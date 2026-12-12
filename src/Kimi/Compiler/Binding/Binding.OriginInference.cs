@@ -469,7 +469,7 @@ public sealed partial class Binding
             {
                 var bound = inference.Bounds[i];
                 if (bound.Condition != 0 && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
-                    (unconditional is null || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
+                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use)) || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
                 {
                     (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.Meet(upper, limit), true);
                 }
@@ -477,14 +477,15 @@ public sealed partial class Binding
 
             // An input's well-formedness only shortens the meet of a covariant variable that other bounds already limit, where they do
             // not prove it: an Origin that no argument bounds, such as a receiver Borrow formed later, stays open, and a redundant
-            // operand would make the solution name an Origin it does not depend on. An Origin that only positions without evidence
+            // operand would make the solution name an Origin it does not depend on. An anchor, also a `let` region's value, joins
+            // whatever they prove, as in Meet: they bound nothing of what is put above it. An Origin that only positions without evidence
             // name (PremiseSolved; SPEC 15.3.6, DECISIONS BU-99) takes the meet of its premises' longer ends as its upper bound, which
             // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above.
             for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
             {
                 var (longer, shorter, condition) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, true, origins, inputs, slotValues) is { } stored &&
-                    (upper is null || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
+                    (upper is null || HasAnchor(this.OriginAtUse(stored, use)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
                 {
                     folds |= condition != 0 && !CaseOpened(variable);
                     upper = condition != 0 && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.Meet(upper, stored);

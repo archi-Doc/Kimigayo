@@ -745,6 +745,19 @@ public sealed partial class Binding
 
         if (origin.Kind == OriginKind.Intersection)
         {
+            // A meet no operand of which a substitution changes is itself: Meet forms every meet as the interned union of its operands
+            // (PLAN G2055: met again one by one, a value of n operands cost n meets at each use).
+            var same = 0;
+            while (same < origin.Operands.Count && ReferenceEquals(this.ResolveOrigin(origin.Operands[same], declaration, depth), origin.Operands[same]))
+            {
+                same++;
+            }
+
+            if (same == origin.Operands.Count)
+            {
+                return origin;
+            }
+
             var result = BoundOrigin.Static;
             for (var i = 0; i < origin.Operands.Count; i++)
             {

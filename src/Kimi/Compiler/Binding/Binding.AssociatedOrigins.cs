@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly AssociatedOriginRows associatedOrigins;
-    private readonly List<(Koto Use, BoundType Projection)> associatedApplications = new();
+    private readonly List<(Koto Use, BoundType Projection, ExecutableBody Body)> associatedApplications = new();
 
     // SPEC 8.5.1, 8.5.4: a Contract's associated Type declaration with Origin parameters, read from where the parser placed it
     // (Parser.ParseAssociatedTypeItem): one without a requirement is a member form, one with a requirement is among the Contract's
@@ -249,7 +249,8 @@ public sealed partial class Binding
             }
 
             projection = this.WithOrigins(projection, null, arguments.AsSpan(0, count));
-            this.associatedApplications.Add((application, projection));
+            this.associatedApplications.Add((application, projection, this.formingBody));
+            this.FormApplicationRows(projection, application, scope);
             HirTables.WriteSymbol(target, associated);
             HirTables.WriteSymbol(application, associated);
             Complete(target, projection);
@@ -261,6 +262,54 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.5.4, 15.3.3, 15.6.1 (DECISIONS R7-M318, PLAN G2002): an associated Type application in a body is a written occurrence that
+    // forms its Type there (FormOwnClauses), though no part of its formation is written at it: what its family's clauses and its formation
+    // (AppliedFormation) need of the body are rows at the application, a layer's by the layer's one formation (RetainLayerOutlives; one that
+    // CompleteOrigins forms here too is the same obligation), and the proof at the pass's end leaves them (ValidateAssociatedApplications).
+    // A signature's input, and a named function's result, is its premise and an obligation of each call, as a written Type there is.
+    private void FormApplicationRows(BoundType projection, OriginApplicationKoto application, BindingScope scope)
+    {
+        var context = this.TypeContext(application, scope);
+        if (!this.formingBody.IsBody || context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
+        {
+            return;
+        }
+
+        this.FormOwnClauses(projection, application);
+        if (this.AppliedFormation(projection, scope) is { } formation)
+        {
+            Form(formation);
+        }
+
+        void Form(BoundType type)
+        {
+            this.FormOwnClauses(type, application);
+            this.RetainLayerOutlives(type, application, OriginDischarge.Judgment);
+            for (var i = 0; type.Kind != BoundTypeKind.Function && i < type.Components.Count; i++)
+            {
+                Form(type.Components[i]);
+            }
+        }
+    }
+
+    // The formation Type that the family of `projection` fixes or names, for the application's Origins and its subject's Type.
+    private BoundType? AppliedFormation(BoundType projection, BindingScope scope)
+    {
+        var declaration = projection.Symbol!.Declaration;
+        if (AssociatedFormationType(declaration) is not { } formation)
+        {
+            return null;
+        }
+
+        formation = this.SubstituteStoredOrigins(formation, declaration, (BoundOrigin[])projection.OriginArguments);
+        formation = this.StoredType(formation, projection.Components[1]) ?? formation;
+
+        // A reference taken from the subject declaration's conformance names that declaration's slots; a subject without a
+        // declaration (a fixed array, Tuple, primitive or Callable Core, SPEC 8.5.2) has no slots to map (PLAN G578).
+        formation = (projection.Components[0].Symbol is null ? null : this.StoredType(formation, projection.Components[0])) ?? formation;
+        return this.ContractType(formation, scope, projection.Components[0]);
+    }
+
     private void ValidateAssociatedApplications()
     {
         foreach (var node in this.nodes)
@@ -269,7 +318,7 @@ public sealed partial class Binding
                 HirTables.Symbol(node) is { Kind: BindingSymbolKind.AssociatedType } associated && AssociatedFormationType(node) is { } definition)
             {
                 definition = this.SubstituteStoredOrigins(definition, associated.Declaration, this.AssociatedParameters(node));
-                if (!this.CheckAssociatedFormation(definition, node))
+                if (!this.CheckAssociatedFormation(definition, node, default))
                 {
                     this.Record(node, BindingFailure.InvalidOrigin, []);
                     if (node is IsKoto { Right: { } specified })
@@ -280,23 +329,10 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var (use, projection) in this.associatedApplications)
+        foreach (var (use, projection, body) in this.associatedApplications)
         {
-            var declaration = projection.Symbol!.Declaration;
-            var formation = AssociatedFormationType(declaration);
-            if (formation is not null)
-            {
-                formation = this.SubstituteStoredOrigins(formation, declaration, (BoundOrigin[])projection.OriginArguments);
-                formation = this.StoredType(formation, projection.Components[1]) ?? formation;
-
-                // A reference taken from the subject declaration's conformance names that declaration's slots; a subject without a
-                // declaration (a fixed array, Tuple, primitive or Callable Core, SPEC 8.5.2) has no slots to map (PLAN G578).
-                formation = (projection.Components[0].Symbol is null ? null : this.StoredType(formation, projection.Components[0])) ?? formation;
-                formation = this.ContractType(formation, this.ConstraintScope(use), projection.Components[0]);
-            }
-
-            if (this.CheckTypeOriginRelations(projection, use) != ConstraintProof.Proven ||
-                (formation is not null && !this.CheckAssociatedFormation(formation, use)))
+            if (this.CheckTypeOriginRelations(projection, use, body) != ConstraintProof.Proven ||
+                (this.AppliedFormation(projection, this.ConstraintScope(use)) is { } formation && !this.CheckAssociatedFormation(formation, use, body)))
             {
                 this.Record(use, BindingFailure.InvalidOrigin, []);
             }

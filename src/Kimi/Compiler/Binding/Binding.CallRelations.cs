@@ -176,7 +176,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3: the declared relations of a selected call, or of a value call's named callee (ValueCalls),
     // as rows of the body (FormBodyRelation), which A5 judges: each substituted clause of the callee's at the first input whose parameter
-    // names its longer Origin and a constructor's owner Type's clauses (RequireResultClause).
+    // names its longer Origin and a constructor's owner Type's clauses (FormOwnClauses).
     // `operations` holds the arguments' and, last, the receiver's; `solved` is the call's solve, whose published Marked fact a clause over
     // a marked variable rests on (rule W, SPEC 23.1.2).
     private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
@@ -201,18 +201,10 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.3, 15.6.4 step 3 (J2, PLAN G936): a constructor proves nothing of its owner Type's clauses, which are premises
-        // inside the Type and obligations of each use, and it carries no result premises (CarriesResultPremises). Its result is the
-        // construction Type, whose declared relations go to the result's clause judge (RequireResultClause): a row of the call over a
-        // region of the construction, the formation proof's otherwise.
-        if (selected.IsConstructor && declaringType is { Symbol: { } owner } &&
-            this.originDeclarations.TryGetValue(owner.Declaration, out var ownerDeclaration) && ownerDeclaration.Completed)
+        // inside the Type and obligations of each use, and it carries no result premises (CarriesResultPremises).
+        if (selected.IsConstructor && declaringType is not null)
         {
-            foreach (var relation in ownerDeclaration.Relations)
-            {
-                var longer = this.SubstituteStoredOrigin(relation.Longer, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments);
-                var shorter = this.SubstituteStoredOrigin(relation.Shorter, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments);
-                this.RequireResultClause(call, longer, shorter, relation.Equality, relation.Syntax);
-            }
+            this.FormOwnClauses(declaringType, call);
         }
     }
 

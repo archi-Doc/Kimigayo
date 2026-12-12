@@ -15,6 +15,14 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // The chain rows' View and Sink (LetChain; Sink is contravariant in input, SPEC 15.3.5's Callback).
     private const string ChainView = "struct View<T> {source}\n    public let data: ref/T during source\n";
 
+    // A Type whose clause relates its two Origins.
+    private const string ClauseType = "struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: ref/i32 during a\n    public let q: ref/i32 during b\n" +
+        "    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n";
+
+    // AnInferredLocalStatesEachRelationOfItsTypeOnce's Types and the head of its body.
+    private const string InferredTypes = "struct V {a}\n    Self is Copy\n    public let p: ref/i32 during a\n    public init(p: ref/i32 during a) => self.p = p\n" +
+        ClauseType + "func f(y: ref/i32, v: ref/V, d: D, u: V) -> ()\n    var h = v\n    var g = u\n";
+
     private const string SinkView = "struct Sink<T> {input}\n    public let call: (View<T> during input) -> ()\n";
 
     public static TheoryData<string, string?> Families
@@ -773,6 +781,90 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"well-formed parts {string.Join(", ", visits)}");
     }
 
+    // SPEC 15.6.1 (PLAN G1995; DECISIONS R7-M310): what each of n unannotated locals adds to a body, the parts of its Type that are walked
+    // and the relations that it states as rows: nothing for a Type that relates nothing (BoundType.FormsRelation), one row per relation of a
+    // `var`'s own regions, and for a `let` one per relation between two regions of its value and none over fixed Origins or a local's Borrow.
+    [Theory]
+    [InlineData("view", "    var r# = y\n", 0, 0)]
+    [InlineData("layer", "    var r# = v\n", 3, 1)]
+    [InlineData("clause", "    var r# = d\n", 1, 1)]
+    [InlineData("let", "    let r# = h\n", 3, 1)]
+    [InlineData("borrow", "    let r# = g@ref\n", 3, 0)]
+    [InlineData("fixed", "    let r# = v\n", 3, 0)]
+    public void AnInferredLocalStatesEachRelationOfItsTypeOnce(string form, string local, int parts, int rows)
+    {
+        var small = Cost(16);
+        var large = Cost(32);
+        Assert.Equal((form, parts, rows), (form, (int)(large.Parts - small.Parts) / 16, (large.Rows - small.Rows) / 16));
+
+        (long Parts, int Rows) Cost(int locals)
+        {
+            var source = new StringBuilder(InferredTypes);
+            for (var i = 0; i < locals; i++)
+            {
+                source.Append(local.Replace("#", i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+            }
+
+            var (c, visits) = WellFormedParts(source.Append("public func main() => ()\n").ToString());
+            return (visits, c.Binding.Obligations.Count(static x => x.WellFormed || x.Clause is not null));
+        }
+    }
+
+    // The same for one `let`: a borrow of the last of n locals that pair the one before (2^n paths over two regions), and a value of 2n slots,
+    // every other one without a candidate, whose clauses relate each slot to the next.
+    [Theory]
+    [InlineData("shared")]
+    [InlineData("slots")]
+    public void AnInferredTypesRelationsAreReadLinearly(string form)
+    {
+        var visits = new[] { 16, 32, 64 }.Select(n => WellFormedParts(form == "shared" ? SharedBorrow(n) : OpenSlotChain(n)).Parts).ToArray();
+        output.WriteLine($"{form}, n 16, 32, 64: well-formed parts {string.Join(", ", visits)}");
+        Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"{form}: well-formed parts {string.Join(", ", visits)}");
+    }
+
+    // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2055; DECISIONS R7-M321): n `var`s built from t's parts in one loop, and t from each, of a Type whose
+    // clause bounds b by a, so the value of the cycle of b regions meets the n + 2 regions of a's cycle; each call's retention resolves it
+    // at its use (PremiseNode). The meets formed grow linearly with n = 16, 32, 64: no use meets such a value's operands again.
+    [Fact]
+    public void AValueOfMeetsIsResolvedWithoutMeetingItAgain()
+    {
+        var unions = new[] { 16, 32, 64 }.Select(static n => CarriedMetrics(ClauseLoop(n)).Unions).ToArray();
+        output.WriteLine($"n 16, 32, 64: meets formed {string.Join(", ", unions)}");
+        Assert.True(MirBorrowsTest.Grows(unions, 2), $"meets formed {string.Join(", ", unions)}");
+
+        static string ClauseLoop(int n)
+            => ClauseType + "func f(x: ref/i32, y: ref/i32) -> i32\n    var t = D.init(p: x, q: y)\n    var i = 0\n    while i < 3\n        i += 1\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"        var a{i} = D.init(p: t.p, q: t.q)\n        t = D.init(p: a{i}.p, q: a{i}.q)\n")) +
+                "    return x@follow\npublic func main() => ()\n";
+    }
+
+    // A chain of n borrows, each of the one before: each local's Type has as many layers as its place in the chain and each layer one relation,
+    // to the nearest layer below it (NextStored), so the parts of n locals grow as n^2. A `let` states no row, since its layers are a
+    // local's Borrows; a `var` one for each pair of its own regions. The form withdrawn before R7-M310 took n^4 steps here.
+    [Theory]
+    [InlineData("let")]
+    [InlineData("var")]
+    public void AChainOfBorrowsStatesOneRelationPerLayer(string binding)
+    {
+        var sizes = new[] { 16, 32, 64 }.Select(Chain).ToArray();
+        var text = string.Join(", ", sizes.Select(static x => $"{x.Parts} parts {x.Rows} rows"));
+        output.WriteLine($"{binding}, n 16, 32, 64: {text}");
+        Assert.True(sizes[2].Parts <= (4 * sizes[1].Parts) + 64 && sizes[2].Rows <= (4 * sizes[1].Rows) + 64, text);
+        Assert.Equal(binding == "let", sizes[2].Rows == 0);
+
+        (long Parts, int Rows) Chain(int n)
+        {
+            var source = new StringBuilder("func f(x: ref/i32) -> ()\n    ").Append(binding).Append(" a0 = x\n");
+            for (var i = 1; i < n; i++)
+            {
+                source.Append(CultureInfo.InvariantCulture, $"    {binding} a{i} = a{i - 1}@ref\n");
+            }
+
+            var (c, visits) = WellFormedParts(source.Append("public func main() => ()\n").ToString());
+            return (visits, c.Binding.Obligations.Count(static x => x.WellFormed || x.Clause is not null));
+        }
+    }
+
     // P Fixed Origins a{i}, equal by the premises z{i} (SPEC 15.3.3), each with an in- and an out-edge: all joined through one covariant
     // chain of K copies (each q{i} into t0, t{K} into each o{i}.*), or, at K = 0, each through a copy of its own; before them, a local's
     // borrow stored through p's reborrowed referent (a Refuted relation, rule W's query).
@@ -1244,14 +1336,48 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         source.Append(CultureInfo.InvariantCulture, $"    see(a{locals - 1}@ref)\n    let r = pick(a{locals - 1}@ref)\n    return\n");
+        var parts = WellFormedParts(source.Append("public func main() -> ()\n    let x = 1\n    f(x@ref)\n    return\n").ToString()).Parts;
+        Assert.NotEqual(0, parts);
+        return parts;
+    }
+
+    private static (Compilation Compilation, long Parts) WellFormedParts(string source)
+    {
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
-        c.Kotonoha.AddSource(new SourceDocument("shared.kimi", source.Append("public func main() -> ()\n    let x = 1\n    f(x@ref)\n    return\n").ToString()));
+        c.Kotonoha.AddSource(new SourceDocument("shared.kimi", source));
         var metrics = new OriginProofMetrics();
         c.Binding.OriginProofMetrics = metrics;
         Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
-        Assert.NotEqual(0, metrics.WellFormedParts);
-        return metrics.WellFormedParts;
+        return (c, metrics.WellFormedParts);
+    }
+
+    // AnInferredTypesRelationsAreReadLinearly's `let` of a borrow of a Tuple DAG over two `var` regions.
+    private static string SharedBorrow(int n)
+    {
+        var source = new StringBuilder("func f(x: ref/i32, y: ref/i32) -> ()\n    var v = x\n    var w = y\n    let a0 = (v, w)\n");
+        for (var i = 1; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let a{i} = (a{i - 1}, a{i - 1})\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let r = a{n - 1}@ref\npublic func main() => ()\n").ToString();
+    }
+
+    // Its `let` of a value with 2n slots, the even ones `.None` and the odd ones borrows of locals, each slot outliving the next.
+    private static string OpenSlotChain(int n)
+    {
+        var slots = Enumerable.Range(0, 2 * n).ToArray();
+        var source = new StringBuilder("struct S {").AppendJoin(", ", slots.Select(static i => $"s{i}")).Append("}\n");
+        foreach (var i in slots.SkipLast(1).Reverse())
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    origin s{i} outlives s{i + 1}\n");
+        }
+
+        source.AppendJoin(string.Empty, slots.Select(static i => $"    public let p{i}: Option<ref/i32 during s{i}>\n")).Append("    public init(");
+        source.AppendJoin(", ", slots.Select(static i => $"p{i}: Option<ref/i32 during s{i}>")).Append(")\n");
+        source.AppendJoin(string.Empty, slots.Select(static i => $"        self.p{i} = p{i}\n")).Append("func f() -> ()\n    let x: i32 = 1\n    let t = S.init(");
+        return source.AppendJoin(", ", slots.Select(static i => i % 2 == 0 ? $"p{i}: .None" : $"p{i}: .Some(x@ref)")).Append(")\npublic func main() => ()\n").ToString();
     }
 
     private static OriginProofMetrics Measure(string family, int size, string? code)

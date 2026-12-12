@@ -79,19 +79,19 @@ public sealed partial class Binding
     // with shared or exclusive access binds ref/T or uniq/T of the Place the step selected, also for a Copy T.
     // The binding is a body local initialized by that value (SPEC 14.8.2, 15.4.4): a reassignable one has its own region slots, as a var
     // local does (LocalBorrowType, PLAN G817); a `let` one stores T unchanged (14.8.3), and the layer its reach adds is its own region
-    // whose value is the reach's dependency (ValuedRegion; SPEC 15.6.5, PLAN G922).
+    // whose value is the reach's dependency (ValuedRegion; SPEC 15.6.5, PLAN G922). Its Type is stated well formed (FormInferredType).
     private BoundType BindingTypeOf(BoundType selected, in PatternReach reach, Koto declaration)
     {
         if (reach.Access == PatternAccessMode.Owned)
         {
-            return this.LocalBorrowType(selected, declaration, declaration, -1);
+            return this.FormInferredType(this.LocalBorrowType(selected, declaration, declaration, -1), declaration, declaration);
         }
 
         var origin = reach.Origin is { } reached && !IsMutableDeclaration(declaration)
             ? this.ValuedRegion(declaration, -1, OriginVariance.Covariant, reached, declaration) : reach.Origin;
         var bound = this.types.Intern(
             BoundTypeKind.Semantics, null, reach.Access == PatternAccessMode.Shared ? SemanticsKind.Ref : SemanticsKind.Uniq, [selected], origin: origin);
-        return this.LocalBorrowType(bound, declaration, declaration, -1);
+        return this.FormInferredType(this.LocalBorrowType(bound, declaration, declaration, -1), declaration, declaration);
     }
 
     /// <summary>What a Pattern path has reached (SPEC 13.5.5's mode M and dependencies p, 15.1.6): the access the Place reached so far
