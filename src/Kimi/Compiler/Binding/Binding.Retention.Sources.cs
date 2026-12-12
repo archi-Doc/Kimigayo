@@ -9,7 +9,8 @@ namespace Kimi.Compiler;
 // Responsibility: the input fold of the one walk (StorageWalk; DECISIONS R4-M154, r2.3): the Value sources of each input
 // (RetentionSources, Source, Through: a value of its Type, of a part it holds by value, or a borrow formed through it, each named by its
 // layer's node with the layers it is formed through), whether a position can hold one (CanHold, Holds, Borrows, Fits), and whether an
-// abstract part may keep an input by a callable's fill (Binding.Retention.Rows.cs, Filled; DECISIONS BU-66, PLAN G935 R1.3);
+// abstract part may keep an input by the fill of a callable taking its value or a part it holds by value (Binding.Retention.Rows.cs,
+// Filled, Takes; DECISIONS BU-66, PLAN G935 R1.3, G1080);
 // Binding.Retention.Rows.cs reads them into a storage's Value kinds and pairs.
 // Inputs: the contract's instantiated inputs, the walk's visits, the nodes of a Type's own layers and arguments (OwnNodes), the parts a
 // value holds (Holdings) and the pair layers' admitted cases (LayerAdmitted).
