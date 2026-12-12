@@ -2238,24 +2238,28 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(broken is null ? [] : [MirViolation.Local], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
     }
 
-    // PLAN G2012 (SPEC 16.2.2, 23.1.2): a transfer's result of no Type in transit, a whole temp, is moved into a temp of no Type, which judges
-    // nothing of it; into a variable of no Type it is a Local finding, as a write's value there is in transit as Assigned alone.
+    // PLAN G2012, G2053 (SPEC 16.2.2, 23.1.2): a transfer's result of no Type in transit, a whole temp, is moved into a temp of no Type, which
+    // judges nothing of it. Into a variable of no Type (a write's value there is in transit as Assigned alone), out of one (the read of a
+    // failed slot is Failed, R7-M64) and into a typed _0 it is a Local finding.
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AResultOfNoTypeInTransitIsMovedIntoATempAlone(bool temp)
+    [InlineData("temp", "")]
+    [InlineData("into variable", "Local")]
+    [InlineData("out of variable", "Local")]
+    [InlineData("typed result", "Local")]
+    public void AResultOfNoTypeInTransitIsMovedBetweenTempsAlone(string form, string expected)
     {
         var c = MirBuildTest.Compile("func f() => ()\n");
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
         body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
-        var held = new MirPlace(body.AddLocal(c.Types, new(null, MirLocalKind.Temp, At)));
-        var result = new MirPlace(body.AddLocal(c.Types, new(null, temp ? MirLocalKind.Temp : MirLocalKind.Var, At)));
+        MirPlace Local(bool variable) => new(body.AddLocal(c.Types, new(null, variable ? MirLocalKind.Var : MirLocalKind.Temp, At)));
+        var held = Local(form == "out of variable");
+        var result = form == "typed result" ? new(0) : Local(form == "into variable");
         var block = body.AddBlock();
         body.Push(block, MirStatement.Assign(held, MirRvalue.Use(AddOperands(body, [MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, 5)))])), At));
         body.Push(block, MirStatement.Assign(result, MirRvalue.Use(AddOperands(body, [MirOperand.Move(held)])), Broken));
         body.Terminate(block, MirTerminator.Return(At));
-        Assert.Equal(temp ? [] : [MirViolation.Local], Validate(body, c.Types).Select(static x => x.Rule));
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries), Validate(body, c.Types).Select(static x => x.Rule.ToString()));
     }
 
     // PLAN G1184 (SPEC 23.1.2, rule W; the Z28 design's C1 and D1): a Field step over a stored Field whose slot failed is admitted, of no
