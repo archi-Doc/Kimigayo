@@ -463,7 +463,7 @@ public sealed partial class Binding
                 parameter.Type = HirTables.State(written) == BindingState.Unvisited ? this.BindType(written, scope) : HirTables.TypeOf(written);
                 if (parameter.Type is { } type)
                 {
-                    this.LocalInputRows(type, OriginVariance.Contravariant); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
+                    this.LocalInputRows(type, literal); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
                 }
             }
 
