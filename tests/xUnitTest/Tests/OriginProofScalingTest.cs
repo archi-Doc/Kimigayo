@@ -245,6 +245,24 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} during raw{i} = m{i-1}, the last returned at t. Each borrow adds
+    // two rows to the body, its own at raw{i} and m{i}'s fit, so A5's work grows linearly with n = 8 to 64 (asserted; the counts are
+    // printed). Each size is valid, by `x outlives t`.
+    [Fact]
+    public void AChainOfRawBorrowsHasItsRowsOnce()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n =>
+        {
+            var c = Carried(RawChain(n));
+            _ = CarriedMetrics(c);
+            return (Borrows: n, Rows: c.Binding.Obligations.Count(static x => x.Kind == BindingObligationKind.OriginOutlives && x.Body.IsBody), Work: OriginWork(RawChain(n)));
+        }).ToArray();
+        output.WriteLine($"raw borrows {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.All(rows, x => Assert.Equal(2 * (x.Borrows - rows[0].Borrows), x.Rows - rows[0].Rows));
+        Assert.True(MirBorrowsTest.Grows(rows.Select(static x => x.Work).ToArray(), 2.5), string.Join(' ', rows));
+    }
+
     // RS-F1b (PLAN G1904, Q3r; SPEC 15.3.6, 15.6.5; F's C2): rc2-v's d over a diamond ladder, b{i} and c{i} each pick(b{i-1}, c{i-1}) from
     // z (y.s, carried, limited where s is ref and t owner), b{n} returned at t0. The oracle's memo answers each region once per Close and
     // condition, and a λ entry that held is the Close's, named once (UniversalRelations.lambdaReads), never copied per path, so the region
@@ -457,6 +475,31 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(static n => (Work: OriginWork(RawBorrows(n)), CarriedMetrics(RawBorrows(n)).Insertions)).ToArray();
         output.WriteLine($"raw borrows N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Insertions)], 2.5), string.Join(' ', rows));
+    }
+
+    // PLAN G2000 (SPEC 10.8, 15.3.6): in a chain `let k1 = pickw(k0, n, .None)`, ... each call opens its own region for the waiting part, so
+    // the i-th result is a meet with i regions, as in a chain over an Origin parameter (`j1(k0, .None)`, ...). The slot step's walks and the
+    // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's. That work grows about eightfold when n doubles
+    // (PLAN G2009): counted on dev e0b8753bb at n = 50, 100, 200, the j1 chain takes 95,080, 712,655 and 5,515,305 steps with and without
+    // G2000's rule, the pickw chain 95,381, 713,256 and 5,516,506 with it, and 125, 225 and 425 without it, its later regions left out.
+    [Fact]
+    public void AGenericCallChainsRegionsCostWhatAnOriginParameterChainsCost()
+    {
+        var rows = new[] { 10, 20, 40 }.Select(static n =>
+        {
+            var c = MirBuildTest.Compile(Chain(n, "pickw", ", n"));
+            return (Walks: c.Binding.SlotWalkWork, Relation: c.Binding.RelationVisitWork, Work: OriginWork(c), Twin: OriginWork(Chain(n, "j1", string.Empty)));
+        }).ToArray();
+        output.WriteLine(string.Join(' ', rows));
+        Assert.Equal(2 * (rows[1].Walks - rows[0].Walks), rows[2].Walks - rows[1].Walks);
+        Assert.Equal(2 * (rows[1].Relation - rows[0].Relation), rows[2].Relation - rows[1].Relation);
+        Assert.All(rows, static x => Assert.True(x.Walks > 0 && x.Work <= 1.1 * x.Twin, x.ToString()));
+
+        static string Chain(int n, string call, string argument)
+            => "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n" +
+                "func f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin p outlives m\n    origin n outlives m\n    let k0 = p\n" +
+                string.Concat(Enumerable.Range(1, n).Select(i => $"    let k{i} = {call}(k{i - 1}{argument}, .None)\n")) +
+                $"    let g = func [k{n}] () -> ref/i32 during m => k{n}\n    return g()\npublic func main() => ()\n";
     }
 
     // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
@@ -790,9 +833,10 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // A5's Origin work over a program's bodies, each body's Judge summed (MirOriginsTest.AShorterMeetsOperandEdgesFormOncePerClass).
-    private static long OriginWork(string source)
+    private static long OriginWork(string source) => OriginWork(MirBuildTest.Compile(source));
+
+    private static long OriginWork(Compilation c)
     {
-        var c = MirBuildTest.Compile(source);
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
         var total = 0L;
         foreach (var body in c.BuildMir().Bodies.ToArray())
@@ -1316,6 +1360,12 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             .AppendJoin(string.Empty, all.Skip(1).Select(i => hops ? $"    var r{i} = r{i - 1}\n" : $"    let e{i}: Option<ref/(ref/i32 during r0) during t{i}> = .None\n"));
         return source.Append(CultureInfo.InvariantCulture, $"    return r{(hops ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
     }
+
+    // AChainOfRawBorrowsHasItsRowsOnce's program at n.
+    private static string RawChain(int n)
+        => new StringBuilder("func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n    origin x outlives t\n    unsafe\n        let m0 = x\n")
+            .AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $"        let raw{i} = (*p)@ref\n        let m{i}: ref/i32 during raw{i} = m{i - 1}\n"))
+            .Append(CultureInfo.InvariantCulture, $"        return m{n}\npublic func main() => ()\n").ToString();
 
     // ADiamondLaddersLambdaReadsAreNamedOncePerClose's program at n: rc2-v with d returning a diamond ladder of n levels over z.
     private static string LimitedLadder(int n)
