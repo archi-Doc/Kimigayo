@@ -16,9 +16,10 @@ namespace Kimi.Compiler;
 //   since the normal value depends on the operand alone.
 // - Invariants: the plan is reused across rebinds and every field is written at each binding; FailureType null means the failure path
 //   is rejected with its record (RecordTry, an erasure's own record, the failed written or inferred result it rests on, or the lint
-//   walk's InvalidJumpTarget_Kd), or, with ErrorFit (Move, Erasure), that its error's erasure is under the failure path's own check
-//   (ErasingFailurePath); the failure path is checked where and against what a written `return .None` / `return .Err(error)` at the
-//   try's position is, never against the expectation on the try.
+//   walk's InvalidJumpTarget_Kd), that it waits for its function's inferred result (for good in a body CheckUnselectedClosure binds),
+//   or, with ErrorFit (Move, Erasure), that its error's erasure is under the failure path's own check (ErasingFailurePath); the
+//   failure path is checked where and against what a written `return .None` / `return .Err(error)` at the try's position is, never
+//   against the expectation on the try.
 // - Prohibitions: no synthesized node; no record of a check that reads a failed input of the same try (SPEC 23.1.2).
 public sealed partial class Binding
 {
@@ -227,9 +228,10 @@ internal sealed class TryPlan
     internal Koto? Target { get; set; }
 
     /// <summary>Gets or sets the failure value's Type, the target's result (<c>Option&lt;U&gt;</c>, or a <c>Result&lt;U, F&gt;</c> that E fits);
-    /// null where the failure path is rejected, with its record, or while its error's erasure is judged (Binding.ErasingFailurePath). Its
-    /// writers: CheckFailurePath, CheckErrorFit (once the erasure passes) and JudgeErasedOwned (withheld while the erasure's deferred Owned
-    /// part is judged).</summary>
+    /// null where the failure path is rejected, with its record, while it waits for its function's inferred result (for good in a body
+    /// Binding.CheckUnselectedClosure binds), or while its error's erasure is judged (Binding.ErasingFailurePath). Its writers:
+    /// CheckFailurePath, CheckErrorFit (once the erasure passes) and JudgeErasedOwned (withheld while the erasure's deferred Owned part is
+    /// judged).</summary>
     internal BoundType? FailureType { get; set; }
 
     /// <summary>Gets or sets the conversion the error takes into F, in BindNode's order: (Move, None) where it fits, else (Move, Erasure),
