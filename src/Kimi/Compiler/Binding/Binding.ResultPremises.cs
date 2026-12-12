@@ -127,6 +127,10 @@ public sealed partial class Binding
     // there), else the function itself.
     private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
 
+    // A premise as a row of the forming body at `at`: a Type's declared clause, or a borrow layer's stored relation (WellFormed).
+    private static BindingObligation WellFormedRow(in WellFormedPremise premise, Koto at)
+        => new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, Equality: premise.Equality, Clause: premise.Clause, WellFormed: premise.Clause is null, Condition: premise.Condition);
+
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
     // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
@@ -394,14 +398,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (premise.Clause is { } clause)
-                {
-                    this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Longer, premise.Outer, Equality: premise.Equality, Clause: clause));
-                }
-                else
-                {
-                    this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, WellFormed: true, Condition: premise.Condition));
-                }
+                this.FormBodyRelation(WellFormedRow(premise, at));
             }
         }
     }
