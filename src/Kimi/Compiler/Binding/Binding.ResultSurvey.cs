@@ -265,8 +265,10 @@ public sealed partial class Binding
 
                 return null;
             case InvocationKoto { Method: IdentifierNameKoto callee }:
+                // A declaration's Type is its result; a parameter's or a capture's is the callee's own (its declaration is the function that
+                // holds it), so a call of a value supplies nothing here.
                 var function = this.Lookup(callee.IdentifierName, this.NodeScope(callee, scope), callee).Symbol;
-                return function is { Next: null, Declaration: FunctionKoto { GenericArguments.Count: 0 } } ? this.CallResultEvidence(function.Type, scope, source, readConversions) : null;
+                return function is { Next: null, Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { GenericArguments.Count: 0 } } ? this.CallResultEvidence(function.Type, scope, source, readConversions) : null;
             case InvocationKoto { Method: MemberAccessKoto member } when !this.MayBeValueQualifier(member.Left is GenericsKoto generic ? generic.Identifier : member.Left, this.NodeScope(member, scope)):
                 // A Type-qualified, fully formed container supplies its constructor/Case result without surveying arguments
                 // or evaluating a receiver. Unbound qualifiers and overloaded functions still wait for ordinary binding.
