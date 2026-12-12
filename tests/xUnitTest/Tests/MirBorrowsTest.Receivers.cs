@@ -50,6 +50,9 @@ public sealed partial class MirBorrowsTest
             public let p: Option<ref/i32 during a>
             public let q: Option<ref/i32 during b>
             public let f = func [] (z: ref/i32 during a) -> ref/i32 during b => z
+            public let item = func [] ()
+                func inner(z: ref/i32 during a) -> ref/i32 during b => z
+                return inner
             public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
                 self.p = p
                 self.q = q
@@ -69,7 +72,8 @@ public sealed partial class MirBorrowsTest
     // ownMethodBad's does; countBad is its everyday form. Since PLAN G2037: a Closure that another made, whose own body rests on its maker's
     // environment (madeBad, madeLayerBad), and a region that only a later input's premise names, below a raw layer (rawInputBad) or the
     // callee's own maker's input names (rawMadeBad), and a held Item of a nested function, whose maker's input relates its Origins (itemBad).
-    // Since PLAN G2045: a Field initializer's Closure, whose body rests on its Type's clause, over the instance (initBad, initLocalBad).
+    // Since PLAN G2045: a Field initializer's Closure, whose body rests on its Type's clause, over the instance (initBad, initLocalBad), and the
+    // Item of a function in it, called itself (initItemBad).
     [Fact]
     public void AClosureCallKeepsWhatItsEnvironmentRelates()
         => Assert.Equal(
@@ -77,6 +81,7 @@ public sealed partial class MirBorrowsTest
                 "layerNestBad: own = 8", "caseBad: own = 8", "writtenBad: own = 8", "uniqBad: own = 8", "storeBad: own = 8", "heldBad: own = 8",
                 "rawBad: own = 8", "patternBad: own = 8", "forBad: own = 8", "forRefBad: own = 8", "ownBad: own = 8", "ownMethodBad: own = 8",
                 "madeBad: own = 8", "madeLayerBad: own = 8", "rawInputBad: own = 8", "rawMadeBad: own = 8", "itemBad: own = 8", "initBad: own = 8", "initLocalBad: own = 8",
+                "initItemBad: own = 8",
                 "countBad: own = 8"],
             Problems(Receivers + """
                 func equalBad(y: ref/i32) -> i32
@@ -314,6 +319,12 @@ public sealed partial class MirBorrowsTest
                     let w = k(own@ref)
                     own = 8
                     return w@follow
+                func initItemBad(y: ref/i32) -> i32
+                    let s = Made.init(p: .None, q: .None)
+                    var own: i32 = 7
+                    let w = ((s.item)())(own@ref)
+                    own = 8
+                    return w@follow
                 func countBad() -> i32
                     let c: i32 = 1
                     let best = c@ref
@@ -466,9 +477,9 @@ public sealed partial class MirBorrowsTest
                     let s = Made.init(p: .None, q: .None)
                     let k = s.f
                     var own: i32 = 7
-                    let n = (s.f)(own@ref)@follow + k(own@ref)@follow
+                    let n = (s.f)(own@ref)@follow + k(own@ref)@follow + ((s.item)())(own@ref)@follow
                     own = 8
-                    return (s.f)(y)@follow + k(y)@follow + n
+                    return (s.f)(y)@follow + k(y)@follow + ((s.item)())(y)@follow + n
                 func countOk() -> i32
                     let c: i32 = 1
                     let best = c@ref
