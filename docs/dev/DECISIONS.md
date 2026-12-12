@@ -31633,6 +31633,25 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     later line can still put x above the anchor (ownlate-i). `T is Owned` over `ref/i32 during u` held x and erased it with no Loan: a generic body returned it in a Function value,
     wrote it to a `var` outside the block or kept it in an Array, and a caller's ended local was read natively (g1997/atk2: 32758 for 41). An anchor with no source stays `static`
     (ownone-v). A source above a meet alone stays the meet's (R7-M312, An inferred result); where an operand reaches no fixed Origin, no fit asks it (PLAN G2080). The Function Type erasure's own Owned (`OwnedConversions`) already refused it (atk2/a5-i; it also refuses the valid twins a5v-v and a5u-v, PLAN G2081).
+  - **A meet under the premises (PLAN G2080 commit 1; SPEC 15.2.2, 15.2.3).** `static` is the meet's identity also where the premises of the declaration being checked make an
+    operand equal to it (`origin t outlives static`, and what their closure derives): `SuppliedAtUse` (the atom that supplies an Origin at its use, which `OriginAtUse`, every judgment,
+    the region graph's record and the C1-F4 view read) drops such an operand, a declaration's Origin, while another remains (`PremiseMeet`), as `Meet` drops a written `static`. So
+    `let m: ref/i32 during (u and t) = x` records x as u's source, and every reader of u (`Owned` through `ValueIn` and `AnchorSources`, the chains) reads it; before, the meet law's
+    choice for u was vacuous (u reaches no fixed Origin), x went unasked, and a generic `T is Owned` kept x past its end (meetvarrun-i in safe code, meetrun-i: natively 0 for 57,
+    0 for 55).
+    **New representation: the premises' published fact** (`PremisesProveStatic`, Binding.OriginPremises.cs, the premise environment's owner): which declaration Origins the
+    premises of a signature prove `static` in every Semantics case, formed once per signature and BindDeclarations run where the premises are formed (one environment rented at the
+    signature, `ExtractOriginPremises` from it outward with the result premise never set aside, one `Close` from `static` only where a premise of every case ends at
+    `static`, `OriginPremiseClosure.Bounded`; elsewhere none can be proven `static` and the fact is empty without a closure), kept as `staticPremises` (the signature by
+    `SourceRef`, each reached Parameter or Input Origin) and cleared with the declarations (`PrepareOriginDeclarations`): a per-pass cache both passes use
+    (KimiLibraryShapeTest's disposition `Rule.Program`). A read makes no proof request: no premise session's
+    environment is built inside `SuppliedAtUse` (R7-M120 F-1), and a signature's reads cost its one closure. A signature whose header is being bound (its Origin declaration not
+    completed, a Closure's header) has no fact yet and drops nothing. `OriginProofMetrics.StaticPremises` counts the facts formed with a closure and their insertions. The environment's body is the
+    declaration frame, where every anchor is top, as in a declaration's own requests.
+    **Rejected:** a premise proof per meet read (the first try: one environment per read, seven `OriginProofScalingTest` rows quadratic, and a request inside an open premise
+    session between region-graph writes, R7-M120 F-1, on `CallOriginRelationTest`'s ws20 row); folding in `Meet` (one interned Origin for every declaration, no premises); the meet
+    law's reader (`LowerReach`, A5's `MirOrigins.Meets`: dropping t there leaves u with no choice, and fold-i asks `Owned` of u with no meet at the use); the obligation storing the
+    folded end (F's (b): one more per-site store). The wider cause, a region read as its candidate by one reader and by its chains by another, is G2080's open row (the owner's question).
   - **Reason.** `AnchorsTopIn` is a fact of the anchor alone. Its readers took it as the answer for the whole relation `u outlives b` and dropped the edge, so
     `x -> u -> t` was never asked: `let u = (*p)@ref`, `let m: ref/i32 during u = x`, `return m` returned any x during t, a caller's own local included, and
     `mk((*p)@ref)(x)` did so with no annotation and no local.
