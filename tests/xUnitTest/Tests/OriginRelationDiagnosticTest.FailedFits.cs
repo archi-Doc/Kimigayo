@@ -292,8 +292,8 @@ public partial class OriginRelationDiagnosticTest
     public void AFailedSourceRestsItsJoinOnlyAtItsVerdict(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
-    // G368 (1) (SPEC 14.9.2 step 2, 10.5.1, 23.1.2; DECISIONS BU-78 as amended): a typed join whose survey found a typed part and which
-    // holds a failed source is its call's Join, as a literal one is (site 4): the call selects with the failed part a wildcard, and the
+    // G368 (1) (SPEC 14.9.2 step 2, 10.5.1, 23.1.2; DECISIONS BU-78 as amended): a typed join, one of whose sources supplied a candidate
+    // and one failed, is its call's Join, as a literal one is (site 4): the call selects with the failed part a wildcard, and the
     // typed source meets the selected candidate's Type on its own, at a named and a value call, a Tuple and an array element and beside a
     // failed operator source. A typed join nested in it rests at its verdict, and its typed sources meet the selected Type when the root
     // binds it (BindWaitedSources: a resting join's bound sources keep their records), also where every typed part lies in nested joins

@@ -6,38 +6,11 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private BindingScope? conversionEvidenceScope;
     private NumberLiteralKoto? floatingIntegerLiteral;
 
     // SPEC 13.5.3: E@copy is bound as the Identity acquisition of a proven-Copy value.
     internal static bool IsCopyOperation(ConversionKoto conversion)
         => TargetOperation(ConversionTargetSyntax(conversion)) == Constants.CopyOperation;
-
-    internal bool ResultNeverEvidence(Koto source)
-    {
-        if (HirTables.TypeOf(source) is { } known)
-        {
-            return ReferenceEquals(known, BoundType.Never);
-        }
-
-        // Probe only ordinary name/signature evidence, without binding operands
-        // or reentering conversion inference during the structural traversal.
-        if (this.conversionEvidenceScope is not { } scope || source is not (InvocationKoto or IdentifierNameKoto))
-        {
-            return false;
-        }
-
-        for (var parent = source.Parent; parent is not null; parent = parent.Parent)
-        {
-            if (this.ScopeOf(parent) is { } enclosing)
-            {
-                scope = enclosing;
-                break;
-            }
-        }
-
-        return ReferenceEquals(this.ResultEvidence(source, scope), BoundType.Never);
-    }
 
     // SPEC 13.5: a bare Semantics name or operation directly after @ completes the operation. A grouped target is a Type,
     // so a grouped bare name such as (ref) is bound, and rejected, as a Type; grouping stays transparent for complete targets.
@@ -77,8 +50,8 @@ public sealed partial class Binding
 
     // SPEC 13.5.1, 13.5.4, F.9.4 (R9-M39): the Type syntax a conversion's target writes. An operation target `wrap<...>` or `bits<...>`
     // holds its word and its Type arguments as written (a GenericsKoto, never a Type use): it writes its one argument U, or no Type for
-    // another number, the operation's own failure. Any other target writes itself. BindConversion's operation arm and IndependentTargetType
-    // read it, so no binder binds an operation's word or list as a Type.
+    // another number, the operation's own failure. Any other target writes itself. BindConversion's operation arm reads it, so no binder
+    // binds an operation's word or list as a Type.
     private static Koto? WrittenTarget(ConversionKoto conversion)
         => conversion.Right is not TypeSemanticsKoto { ConversionOperation: not null, Type: GenericsKoto written } ? conversion.Right
             : written.TypeArguments is [var argument] ? argument : null;
@@ -90,7 +63,7 @@ public sealed partial class Binding
         => ConversionTargetSyntax(conversion) is not TypeSemanticsKoto { Type: not null, SemanticsParameter: null } written || !IsObjectSemantics(written.SemanticsKind);
 
     // SPEC 13.5.1, 13.5.6, 13.6.1: a typed borrow's target. Its outer layer's Origin is the Borrow's new Loan, which only BindConversion's
-    // borrow arm forms, after the operand (SuppressOuter); the arm and IndependentTargetType read this.
+    // borrow arm forms, after the operand (SuppressOuter).
     private static bool IsBorrowTarget(Koto syntax)
         => syntax is TypeSemanticsKoto { Type: not null, SemanticsParameter: null, SemanticsKind: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq };
 
@@ -114,8 +87,8 @@ public sealed partial class Binding
         => IsOperationOrigin(use, slot, conversion) || TakesOperandOrigins(conversion);
 
     // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only NamesOperand completes; an operand's open Origin, a
-    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, the pointer step, the typed
-    // borrow's case guard and the result survey.
+    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, the pointer step and the typed
+    // borrow's case guard.
     private static bool HoldsTargetOmission(BoundType type, ConversionKoto conversion)
     {
         if (!type.CarriesOrigin)
@@ -364,42 +337,11 @@ public sealed partial class Binding
         return Complete(conversion, type);
     }
 
-    private bool ConversionCanComplete(Koto source, BindingScope scope)
-    {
-        var structural = this.ResultStructure();
-        this.conversionEvidenceScope = scope;
-        try
-        {
-            return structural.CanComplete(source);
-        }
-        finally
-        {
-            this.conversionEvidenceScope = null;
-        }
-    }
-
     // SPEC 8.2.3 with 13.5.1: a conversion's written target (a Type target, a typed borrow's, the U of @wrap<U> and @bits<U>) is the
     // one Type the identity premises of the conversion's scope make of it, as its operand's is ((ii), BindAndAdaptNode), so the
     // operation's comparisons meet identical Types as one Type (PLAN G1240).
     private BoundType? BindConversionTarget(Koto target, BindingScope scope, TypeBindingContext context)
         => this.BindType(target, scope, context) is { } bound ? this.ClassForm(bound, scope, out _) : null;
-
-    // SPEC 14.9.2, 15.4.2: the Type a conversion supplies before its operand is bound (ResultEvidence): the Type its target writes
-    // (WrittenTarget), bound as BindConversion binds it, or none where the target names an operation (13.5.1: the operand forms the Type),
-    // writes no one Type (13.5.4: the operation's own failure), holds a target omission or is a typed borrow's outside a local (13.5.6: its
-    // outer Origin is the Borrow's Loan), whose Origins only the conversion's binding forms.
-    private BoundType? IndependentTargetType(ConversionKoto conversion, BindingScope scope)
-    {
-        var syntax = ConversionTargetSyntax(conversion);
-        if (TargetOperation(syntax) is not null || WrittenTarget(conversion) is not { } written)
-        {
-            return null;
-        }
-
-        var context = this.TypeContext(written, scope);
-        return context.Position == TypePosition.AdaptationTarget && IsBorrowTarget(syntax) ? null
-            : this.BindConversionTarget(written, scope, context) is { } target && !HoldsTargetOmission(target, conversion) ? target : null;
-    }
 
     private BoundType? BindConversion(ConversionKoto conversion, BindingScope scope, BoundType? expected = null)
     {

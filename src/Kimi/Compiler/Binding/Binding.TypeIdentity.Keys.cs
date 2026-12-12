@@ -138,7 +138,7 @@ public sealed partial class Binding
     //   gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
-    //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; the survey reads published Types; PLAN G1226). The
+    //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; PLAN G1226). The
     //   inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a judgment of that
     //   scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form

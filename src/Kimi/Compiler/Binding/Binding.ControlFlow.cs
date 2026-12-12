@@ -170,14 +170,14 @@ public sealed partial class Binding
     }
 
     // SPEC 14.5.2, 14.9.2 step 1, 17.3: the Type a transfer's operand is checked against when it binds: a function's fixed result, an
-    // accessor's, Unit at an iteration or a deferred block, else its target's result context's Target (null while an anonymous
-    // function's result is inferred and its survey found none). The JumpKoto binding and a try's failure return (Binding.Try) read it, as
+    // accessor's, Unit at an iteration or a deferred block, else its target's result context's Target; null while an anonymous function's
+    // or a join's result is inferred. The JumpKoto binding and a try's failure return (Binding.Try) read it, as
     // the body's view forms it (BodyForm, SPEC 8.2.3): a published result keeps its projection as written.
     private BoundType? ResultTypeOf(Koto? target, ResultContext? context, BindingScope scope)
     {
         var result = target switch
         {
-            FunctionKoto f => this.symbols.GetValueOrDefault(f)?.Type ?? context?.Target,
+            FunctionKoto f => this.symbols.GetValueOrDefault(f)?.Type,
             PropertyAccessorKoto a => Accessor(a).Result,
             ForKoto or WhileKoto or DeferredBlockKoto => BoundType.Unit,
             _ => context?.Target,
@@ -233,8 +233,7 @@ public sealed partial class Binding
 
     // SPEC 3.5.3, 14.9.2 step 2: beside literal sources, the typed sources' common Type `common` ending in a read Type through safe
     // reference layers gives that read Type: the literals are literals of it and the reference sources supply it by a value read. Every
-    // formation with literal sources reads it: a join's own sources, before they bind (InferResultExpected) and at step 2 (DecideResult),
-    // and a position's parts (PositionType).
+    // formation with literal sources reads it: a join's own sources at step 2 (DecideResult) and a position's parts (PositionType).
     private BoundType? BesideLiterals(BoundType? common, BindingScope scope, QuerySite site)
         => common is not null && this.ReadTypeReferent(common, scope, site) is { } terminal ? terminal : common;
 
@@ -247,7 +246,7 @@ public sealed partial class Binding
         this.resultContexts[target] = context;
         if (expected is null && !deferEvidence)
         {
-            this.InferResultExpected(target, scope, context);
+            this.BeginSources(target, scope, context);
         }
 
         return context;
@@ -279,8 +278,7 @@ public sealed partial class Binding
         }
     }
 
-    // The one structural completion of result, body and conversion checks, cleared for a new query. Its Never evidence is the
-    // bound Type, or during a conversion probe the operand's signature (ResultNeverEvidence), whichever check asks first.
+    // The one structural completion of result and body checks, cleared for a new query. Its Never evidence is the bound Type.
     private StructuralCompletion ResultStructure()
     {
         var structural = this.resultStructure ??= new(this, null, static (ref NodeColumns columns) => ref columns.ResultCompletions);

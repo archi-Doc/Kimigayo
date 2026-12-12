@@ -303,9 +303,8 @@ public class ControlFlowAnalysisTest
     public void AJoinPastAnUnresolvedCallPublishesOnlyItsCause()
         => Assert.Equal(["UnresolvedBinding_Kd abort"], PublishedErrors("let x = if true\n    abort()\nelse => 1"));
 
-    // SPEC 13.5.1, 14.9.2, 23.1.2: a result source's target that names an operation is no Type, so the result survey binds nothing there
-    // (IndependentTargetType) and the conversion's records are its operand's and its own, never UnresolvedBinding_Kd at the operation's
-    // word, even where its arm leaves the target uncompleted.
+    // SPEC 13.5.1, 14.9.2, 23.1.2: a result source's target that names an operation is no Type: the conversion's records are its operand's
+    // and its own, never UnresolvedBinding_Kd at the operation's word, even where its arm leaves the target uncompleted.
     [Theory]
     [InlineData("func f() -> i32\n    let g = func () => zz@follow\n    return 1", "UnresolvedBinding_Kd zz")]
     [InlineData("func f() -> i32\n    let g = func () => zz@move\n    return 1", "UnresolvedBinding_Kd zz")]

@@ -189,11 +189,11 @@ public sealed partial class Binding
 
         this.AcquireReferenceBindings(plan); // Before the guards and bodies, which state the bindings' atoms.
 
-        // Pattern bindings must have their Subject Types before collecting result evidence.
-        // Otherwise an unfitted literal arm could default to f64 before seeing an f32 binding.
+        // A written array shape binds the arms' elements for its holes (SPEC 4.3.1, InferArrayResult), so the Pattern bindings must have their
+        // Subject Types before it.
         if (resultContext.Target is null)
         {
-            this.InferResultExpected(match, scope, resultContext);
+            this.BeginSources(match, scope, resultContext);
         }
 
         this.CalculateMatchCoverage(plan, subject);

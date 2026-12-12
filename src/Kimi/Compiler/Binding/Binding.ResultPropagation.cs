@@ -680,8 +680,8 @@ public sealed partial class Binding
                 // structurally is converted here for its record. A resting join's bound parts keep their records (DecideWaiting's
                 // contract, rule W: DECISIONS BU-79, G368 (1)); a Conflict join's own record stands for its sources.
                 // R7-O1: a part whose only misfit is Origin positions fits, its positions rows of the body that A5 judges once: at a
-                // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or step 2's
-                // choice from independent evidence) at the source's value, by step 4's check of every source (DecideResult), so here
+                // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or a written
+                // array shape's) at the source's value, by step 4's check of every source (DecideResult), so here
                 // by its structure alone; at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
                 // at `node`: one row per relation).
                 fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Target is not null

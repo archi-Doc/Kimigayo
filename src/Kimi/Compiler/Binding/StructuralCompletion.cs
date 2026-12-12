@@ -320,7 +320,7 @@ internal sealed class StructuralCompletion(Binding binding, Func<Koto, bool>? is
             }
         }
 
-        if (binding.ResultNeverEvidence(node))
+        if (ReferenceEquals(HirTables.TypeOf(node), BoundType.Never))
         {
             result = result with { Normal = false };
         }

@@ -8,28 +8,28 @@ namespace Kimi.Compiler;
 // Join formation (SPEC 14.9.2, 10.5.1, 10.5.4; DECISIONS BU-43, BU-87, BU-220, R7-M182, R7-M189): the one owner of what a join, one
 // constraint `Join(J; S1..Sn)` at a result target, knows before it decides.
 // - Responsibility: (1) a result target's context (ResultContext) with its one outcome (JoinOutcome), rented in the pass by its cursor
-//   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 steps
-//   1-2), written by its one writer SetTarget: the expectation the join begins with (BeginResult, step 1), the survey's (the declared
-//   array annotation, step 1 with 4.3.1; the common Type of independent evidence, step 2, none where the join holds a whole (Whole); or
-//   its withdrawal) and the one its Waiting join's position decides (DecideWaiting, step 1); (3) what a Waiting join awaits (Awaiting,
+//   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 step
+//   1), written by its one writer SetTarget: the expectation the join begins with (BeginResult), a written array shape's Type (4.3.1,
+//   InferArrayResult) and the one its Waiting join's position decides (DecideWaiting); step 2's is decided once, over the bound sources
+//   (DecideResult), and is never Target; (3) what a Waiting join awaits (Awaiting,
 //   DECISIONS BU-87): published with the outcome by its one writer Wait and republished, innermost first, by PublishAwaiting, which
 //   each binder of its held parts calls right after it binds them (the call's completion after its take, taken or failed; a Case
 //   construction's completion; BindWaitedSources after step 3) and no query calls; every reader reads it as AwaitsFor does
 //   (AwaitingOf); (4) the tries whose failure return waits for an anonymous function's inferred result (FailureReturns, SPEC 17.3),
 //   listed by Binding.Try and checked by it once the result is decided (CheckFailureReturns).
-// - Inputs: the expectation and the survey's evidence a join begins with; its sources as they are bound (Sources, SourceNodes); the
-//   held-part walk (AddHeldParts) and each held join's sources (SourcesAwait).
+// - Inputs: the expectation a join begins with and what its sources' forms give it (Binding.ResultSurvey); its sources as they are bound
+//   (Sources, SourceNodes); the held-part walk (AddHeldParts) and each held join's sources (SourcesAwait).
 // - Outputs: the context every reader of a result target takes in its pass; Target, which readers test or bind the join's sources and
 //   bodies at, and which step 4 checks each source against (DecideResult, BindWaitedSources); the Awaiting fact, which every reader of a
 //   Waiting join reads (AwaitsFor); the outcome and its cause and conflict kind, which every enclosing join and call reads; and whether
-//   the target acquires its sources by value (AcquiresByValue: one value by its survey, SPEC 14.9.2 step 3, or a given owner Target, step
-//   1), which CheckTransfers' S4 reads in the pass.
+//   the target acquires its sources by value (AcquiresByValue: one value by its sources' forms, SPEC 14.9.2 step 3, or a given owner
+//   Target, step 1), which CheckTransfers' S4 reads in the pass.
 // - Invariants: the decided J is the node's BoundType, never Target; a context is rented once per target in a pass and lives until the
 //   next pass's reset (Pass), a Closure's being its latest binding's; a Waiting join's Awaiting is what its sources awaited when Wait
 //   or PublishAwaiting last wrote it. The conflict kind (ConflictKind, R7-M182) is folded by Conflict (JoinFailure) and reset by Clear,
-//   Wait and DecideWaiting. An outcome is its decider's, reached over the join's bound sources, never the survey's, and no join rests on
-//   one that is withdrawn since: so a Cause leads through verdicts made before it to a failed part or a Conflict, never in a cycle
-//   (RestInput).
+//   Wait and DecideWaiting. No Type of a source exists before the source is bound. An outcome is its decider's, reached over the join's
+//   bound sources, and no join rests on one that is withdrawn since: so a Cause leads through verdicts made before it to a failed part or
+//   a Conflict, never in a cycle (RestInput).
 // - Prohibitions: no join decision here: the verdict writers (Conflict, RestOn, DecideRest, Withhold) are members whose callers
 //   decide (DecideResult and PublishVerdict in Binding.ControlFlow.cs; AwaitsByParts, DecideWaiting and BindWaitedSources in
 //   Binding.ResultPropagation.cs; JudgeOwn in Binding.ResultPropagation.Parts.cs); no republication from a query walk.
@@ -143,7 +143,7 @@ public sealed partial class Binding
 
         internal Koto? ArrayFailure { get; set; }
 
-        // J known before the sources bind (SPEC 14.9.2 steps 1-2); the decided J is the node's BoundType.
+        // J known before the sources bind (SPEC 14.9.2 step 1); the decided J is the node's BoundType.
         internal BoundType? Target { get; private set; }
 
         // Whether no declaration, construct rule or caller's expected Type fixed the result, so Binding infers it.
@@ -154,11 +154,9 @@ public sealed partial class Binding
         // Each source's node beside its Type: the body or transfer operand that supplies it, or null for a structural Unit.
         internal List<Koto?> SourceNodes { get; } = new();
 
-        internal List<BoundType> Evidence { get; } = new();
-
         internal bool Pending { get; set; }
 
-        // Whether the target collects its sources after its survey, so that a literal source waits for its Type (SPEC 14.9.2 step 3).
+        // Whether the target collects its sources as they are bound, so that a literal source waits for its Type (SPEC 14.9.2 step 3).
         internal bool Collecting { get; set; }
 
         // The join's one outcome (DECISIONS BU-43), written once where it becomes true and read by every enclosing join and call, and
@@ -187,35 +185,27 @@ public sealed partial class Binding
         // Dictionary literal, at any depth of nested control flow; an untyped literal is HasLiteral's.
         internal bool HasValue { get; set; }
 
-        // SPEC 14.9.2 step 3, 3.4.1: whether the survey found the target one value, a literal or an owner value of a literal form among its
-        // sources at any depth (HasLiteral or HasValue), so that each source is acquired by value (Materialization's join row; AcquiresByValue).
+        // SPEC 14.9.2 step 3, 3.4.1: whether the target is one value, a literal or an owner value of a literal form among its sources at any
+        // depth (HasLiteral or HasValue), so that each source is acquired by value (Materialization's join row; AcquiresByValue).
         internal bool OneValue => this.HasLiteral || this.HasValue;
 
-        // SPEC 14.9.2 steps 1 and 3, 10.2, 3.5: whether the target acquires each source by value: it is one value (OneValue, the survey's
-        // where step 1 gave no Target), or step 1 gave it an owner Target (OwnerResult; a one-value selection at a given ref/U is bound at
+        // SPEC 14.9.2 steps 1 and 3, 10.2, 3.5: whether the target acquires each source by value: it is one value (OneValue, known where
+        // step 1 gave no Target), or step 1 gave it an owner Target (OwnerResult; a one-value selection at a given ref/U is bound at
         // U by Materialization), so a bare Non-Copy Place source moves whatever the join's verdict (CheckTransfers' S4).
         internal bool AcquiresByValue => this.OneValue || (!this.Inferred && this.Target is { } given && OwnerResult(given));
 
         // Whether the join holds a whole (SPEC 4.3.1 Places, 14.9.2 step 2): a Tuple, array, fill or Dictionary literal source, directly
-        // or through a nested selection, `do` or `loop` (a mixed range is none). One writer, the survey (SourceEvidence); readers: the
-        // survey, which forms no step-2 Type where it holds, and DecideResult, which forms the join at its root (AwaitsByParts).
+        // or through a nested selection, `do` or `loop` (a mixed range is none). One writer, BeginSources; DecideResult forms such a join at
+        // its root (AwaitsByParts).
         internal bool Whole { get; set; }
 
-        // Whether the join holds a typed part (G368 (1)): its survey found one at any depth (its evidence, ResultSurvey.Typed), kept
-        // after the survey drops its evidence and whatever Target it chose, or a collected source is one (ResultCandidates).
+        // Whether the join holds a typed part (G368 (1)): a collected source supplied a candidate (ResultCandidates, its one writer), a
+        // nested join's own among them.
         internal bool HasTyped { get; set; }
-
-        internal bool PartialEvidence { get; set; }
-
-        internal bool HasNever { get; set; }
-
-        // A survey's default of the first literal source.
-        internal BoundType? LiteralDefault { get; set; }
 
         internal void Clear()
         {
-            this.HasLiteral = this.HasValue = this.Whole = this.HasTyped = this.PartialEvidence = this.HasNever = false;
-            this.LiteralDefault = null;
+            this.HasLiteral = this.HasValue = this.Whole = this.HasTyped = false;
             this.SetTarget(null);
             this.Inferred = true;
             this.Pending = this.Collecting = false;
@@ -225,15 +215,14 @@ public sealed partial class Binding
             this.Cause = null;
             this.Sources.Clear();
             this.SourceNodes.Clear();
-            this.Evidence.Clear();
             this.FailureReturns?.Clear();
             this.ArrayShape = null;
             this.ArrayElement = this.ArrayDefault = null;
             this.ArrayFailure = null;
         }
 
-        // The one writer of Target (DECISIONS R7-M189): the expectation the join begins with, the survey's or its withdrawal, and the one
-        // its Waiting join's position decides.
+        // The one writer of Target (DECISIONS R7-M189): the expectation the join begins with, a written array shape's Type and the one its
+        // Waiting join's position decides.
         internal void SetTarget(BoundType? target) => this.Target = target;
 
         internal void Add(Koto? node, BoundType? type)
