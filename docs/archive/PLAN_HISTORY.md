@@ -402,6 +402,8 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2037 (Front):** a Closure's call kept no Loan that only the enclosing declarations of a held Closure or Item, or of the callee itself, relate (`let k = make()`, `func [k] (z) => k(z)`), nor one through a region that only a later input below a raw layer names; safe code read ended storage; closed by R7-M324's second and third commit (Q-1199, Q-1201).
 - **G1984 (Back):** a nested join's conflict under a call argument had no record; it is the call's, as the plain join's. Closed by R7-I2 g-n (R7-M309).
 - **G1990 (Back):** three nested joins under a call argument with a conflict in the innermost did not end; valid programs hung too (locals that hold two Items, at a Function Type). Closed by R7-I2 g-n and the rule for nested joins (R7-M309).
+- **G2053 (Middle):** `MirValidator` admitted two Moves of no Type that are broken contracts; `Bounded` now asks that a result of no Type in transit is a temp and that the `_0` it is delivered into has no Type (R7-M64 as amended; Q-1204).
+- **G2046 (Front; O-736 (A)):** a function literal with an omitted result that returns a call of a captured value (`let g = func [d] () => d()`) was rejected, and so was an `if` or `match` whose sources call a parameter of a Type parameter's Type: the survey of result sources took the callee's own Type for its result, since a capture's and a parameter's declaration is the function that holds it; only a function's Type is its result (Q-1203).
 
 ## Retired audit records
 
