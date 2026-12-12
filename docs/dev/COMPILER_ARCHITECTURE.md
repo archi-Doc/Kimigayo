@@ -335,6 +335,7 @@ is restricted to Parsing/Binding.
   - RS-F8's (DECISIONS R7-M298): `LocalRegion.MeetTargets`, the lower bounds a region has as a meet's operand, apart from `Targets` because
     LowerEnds compares a call's region as an atom; it joins `Targets` when LowerEnds reads a call's region in turn (PLAN G1589, RegionSolution
     RS-4b).
+  - G966's (DECISIONS R7-M321): `JoinOwnerClauses` (`Binding.Structs.cs`), removed with `ConstructorType`'s match by PLAN G1957's C4.
 - **Performance and allocation.** Generated native code may not regress in O2 run time or allocation counts (plan §18
   P1, P2); O0 run time and compiler processing time may, when recorded (P1, P3). A timing regression exceeds the
   variation of repeated matched runs (P4). Compiler allocations follow the owner's decision of 2026-10-11 (DECISIONS
