@@ -990,6 +990,8 @@ public sealed partial class RetentionTest
     // Fail-before on 7c258a4f50: each premised record but the associated Type's kept only `0 Content` (the method's `0 Content, 1 Content`,
     // the raw row `own {0 Content}, reached {0 Content}`).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
+    // PLAN G1976 (class 1; R7-E5 `same`): `X.(K<V>).Y` and `X.(K<i32>).Y` are one Type under `V is i32`, though no premise names either, so
+    // slot and the result keep y (the last two rows; fail-before: neither did).
     [Theory]
     [InlineData("func f<T, V>(slot: uniq/T, y: V) -> ()\n    T is V\n    return", "func f<T>(slot: uniq/T, y: T) -> ()\n    return", "1 Value")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    T is U\n    return", "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> T) -> ()\n    return", "1 Value, 2 Value")]
@@ -1001,10 +1003,33 @@ public sealed partial class RetentionTest
     [InlineData("func f<T>(t: uniq/(uniq/T during a))\n    T is raw/u8\n    t@follow@follow = t@follow@raw@raw/u8", "func f(t: uniq/(uniq/(raw/u8) during a))\n    t@follow@follow = t@follow@raw@raw/u8", "")]
     [InlineData("contract HoldsV<V>\n    associate Item is V\nfunc f<I, V>(slot: uniq/I.Item, y: V) -> ()\n    I is HoldsV<V>\n    return", "contract HoldsV<V>\n    associate Item is V\nfunc f<I, V>(slot: uniq/V, y: V) -> ()\n    I is HoldsV<V>\n    return", "1 Value")]
     [InlineData("contract HasItem\n    associate Item\nfunc f<I, V>(slot: uniq/I.Item, y: V) -> ()\n    I is HasItem\n    I.Item is V\n    return", "contract HasItem\n    associate Item\nfunc f<I>(slot: uniq/I.Item, y: I.Item) -> ()\n    I is HasItem\n    return", "1 Value")]
+    [InlineData("contract K<B>\n    associate Y\nfunc f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<i32>).Y) -> ()\n    X is K<V>\n    X is K<i32>\n    V is i32\n    return", "contract K<B>\n    associate Y\nfunc f<X>(slot: uniq/X.(K<i32>).Y, y: X.(K<i32>).Y) -> ()\n    X is K<i32>\n    return", "1 Value")]
+    [InlineData("contract K<B>\n    associate Y\nfunc f<X, V>(y: X.(K<i32>).Y) -> X.(K<V>).Y\n    X is K<V>\n    X is K<i32>\n    V is i32\n    return y@move", "contract K<B>\n    associate Y\nfunc f<X>(y: X.(K<i32>).Y) -> X.(K<i32>).Y\n    X is K<i32>\n    return y@move", "result {0 Value}")]
+    [InlineData("contract K1<B>\n    associate A is B\ncontract W<B>\n    associate C is K1<B>\nfunc f<L, V>(slot: uniq/L.(W<V>).C.(K1<V>).A, y: V) -> ()\n    L is W<V>\n    return", "contract K1<B>\n    associate A is B\ncontract W<B>\n    associate C is K1<B>\nfunc f<L, V>(slot: uniq/V, y: V) -> ()\n    L is W<V>\n    return", "1 Value")]
     public void AFunctionsDeclaredRecordReadsItsOwnTypesUnderItsPremises(string premised, string spelled, string kept)
     {
         var record = Declared(Bind(premised + "\n"), "f");
         Assert.Equal((Declared(Bind(spelled + "\n"), "f"), true), (record, record.Contains(kept, StringComparison.Ordinal)));
+    }
+
+    // SPEC 8.2.3 (equal projections of identical subjects and Contract arguments are identical), 15.6.4 (PLAN G1976, class 1; R7-E5 `same`):
+    // a handed `set` that takes `X.(K<i32>).Y` takes f's `y: X.(K<V>).Y` under `V is i32` (t3), and one that takes `B.(K<i32>).Y` takes
+    // `y: A.(K<i32>).Y` under `A is B` (t4): no premise names either projection. So h keeps y's Loan, as with one spelling (t3s), and
+    // `y = 3` conflicts while h is used. Without the premise `set` cannot take y (t3n, t4n: valid). Fail-before: t3 and t4 were accepted.
+    [Theory]
+    [InlineData("t3", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, y: X.(K<V>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<V>\n    X is K<i32>\n    V is i32\n    set(slot, y@move)\n", "7", "ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("t3n", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, y: X.(K<V>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<V>\n    X is K<i32>\n    ()\n", "7", "")]
+    [InlineData("t3s", "<T, X>(slot: uniq/T, x: ref/X, v: i32, y: X.(K<i32>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<i32>\n    set(slot, y@move)\n", "7", "ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("t4", "<T, A, B>(slot: uniq/T, a: ref/A, b: ref/B, y: A.(K<i32>).Y, set: (uniq/T, B.(K<i32>).Y) -> ())\n    A is K<i32>\n    B is K<i32>\n    A is B\n    set(slot, y@move)\n", "k@ref", "ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("t4n", "<T, A, B>(slot: uniq/T, a: ref/A, b: ref/B, y: A.(K<i32>).Y, set: (uniq/T, B.(K<i32>).Y) -> ())\n    A is K<i32>\n    B is K<i32>\n    ()\n", "k@ref", "")]
+    public void AHandedCallableTakesAnInputOfAnIdenticalProjection(string name, string function, string second, string records)
+    {
+        _ = name;
+        Assert.Equal(records, MirBorrowsTest.Records(
+            "contract K<B>\n    associate Y\nstruct SK {a}\n    Self is K<i32>\n    associate K<i32>.Y is ref/i32 during a\n    let q: ref/i32 during a\n" +
+            "    public init(q: ref/i32 during a) => self.q = q\n" + ChainHolder + "func store(h: uniq/(Hd during o), v: ref/i32 during o) => h.r = v\nfunc f" + function +
+            $"func g()\n    var x = 1\n    var y = 2\n    let z = 4\n    var h = Hd.init(x@ref)\n    let k = SK.init(z@ref)\n    f(h@uniq, k@ref, {second}, y@ref, store)\n" +
+            "    y = 3\n    let r = h.r@follow\npublic func main() => ()\n"));
     }
 
     // SPEC 8.2.3, 15.6.4 (PLAN G986): a call's record reads its instance in the scope of the definition whose abstract Types it names:

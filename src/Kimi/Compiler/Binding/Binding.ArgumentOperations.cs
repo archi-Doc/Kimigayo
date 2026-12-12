@@ -225,11 +225,6 @@ public sealed partial class Binding
     // has no row and no limit. The node's readers rest on it by the prerequisite rule.
     private BoundType? ExpectedAdaptation(Koto node, BoundType actual, BoundType expected, bool recordPair = true)
     {
-        if (IsTransfer(node) && actual is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq })
-        {
-            return actual; // SPEC 10.2: a transferred reference is not corrected by a later adaptation.
-        }
-
         var enclosing = this.acquisitionFailure;
         this.acquisitionFailure = null;
         try
@@ -437,13 +432,13 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!receiver && IsTransfer(source) && actual is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq } &&
-            pattern.Kind is BoundTypeKind.Semantics or BoundTypeKind.Primitive && (fixedPattern.NamesOpenSlot || !TyCtxt.StorageMatches(actual, pattern)))
+        if (!receiver && !fixedPattern.NamesOpenSlot && IsTransfer(source) && TyCtxt.StorageMatches(actual, pattern))
         {
-            // SPEC 10.2: an explicit @move runs first and is not corrected by a later adaptation, so a transferred reference is passed,
-            // unadapted, only to an expectation of its own Type. A pattern naming an open slot is completed from it by inference (SPEC
-            // 10.2.2 item 1), and the candidate's fit judges the completed Type here (FixedPattern.Open: NamesOpenSlot is false).
-            return fixedPattern.NamesOpenSlot;
+            // SPEC 10.2, 10.2.2 item 3: an explicit @move runs first, and a transferred value that directly fits is passed unchanged, a
+            // reference without Reborrow (Exact). Any other takes the one row below that its complete Type selects, as every value of that
+            // Type does. A pattern naming an open slot is completed from that row by inference (10.2.2 item 1), and the candidate's fit
+            // judges the completed Type here (FixedPattern.Open).
+            return true;
         }
 
         var projected = path is not null;

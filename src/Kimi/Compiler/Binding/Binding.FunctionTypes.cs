@@ -195,7 +195,8 @@ public sealed partial class Binding
     // SPEC 7.7.4, 17.3: the plan of a try at `use` whose failure path erases its error (ErrorFit (Move, Erasure)), a failure value with
     // no node. The failure path's own check judges that erasure with FailureType withheld, published once it passes (CheckErrorFit at
     // binding; its deferred Owned part, JudgeErasedOwned at Final); a consumer erases the try's value only after BindTry, the plan then
-    // settled or rejected (ErrorFit withdrawn). RecordErasure and JudgeErasedOwned read it.
+    // settled, rejected (ErrorFit withdrawn) or waiting for its function's result (ErrorFit still default). RecordErasure and
+    // JudgeErasedOwned read it.
     private static TryPlan? ErasingFailurePath(Koto use)
         => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure } plan ? plan : null;
 

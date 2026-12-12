@@ -61,6 +61,11 @@ public partial class TypeIdentityTest
 
     private const string Opt = "contract Marker\nstruct Opt<A>\n    Self is HasItem when A is Marker\n        associate HasItem.Item is A\n    public init() => ()\n";
 
+    // R7-E5 `same`'s rows: a chain of associated Types no premise names, and an Item two requirements' results determine.
+    private const string Supplied = "contract K1\n    associate A\ncontract W\n    associate C is K1\n    associate D\ncontract Z\n    associate E is W\n";
+
+    private const string TwoItems = "contract HasItem\n    associate Item\n    func a(self: ref/Self) -> Self.(HasItem).Item\n    func b(self: ref/Self) -> Self.(HasItem).Item\n";
+
     // O-639 (e) A1a's rows (r8 §5.2's declarations): two paths to C through D1 and D2, K's binding Y, two references It<..>, HasMore.
     private const string PathC = "contract C\n    associate X\ncontract D1: C\ncontract D2: C\n";
 
@@ -647,6 +652,19 @@ public partial class TypeIdentityTest
     [InlineData("guard", "a3-adv-layer", "contract It<T>\n    associate X\nstruct S\n    Self is It<ref/i32 during static>\n    associate It<ref/i32 during static>.X is bool\nfunc f<U>(x: bool, r: ref/i32 during a) -> U\n    U is S.(It<ref/i32 during a>).X\n    return x\n", "TypeMismatch_Kd: return x | UnprovenConstraint_Kd: U is S.(It<ref/i32 during a>).X | UnprovenConstraint_Kd: func f<U>(x: bool, r: ref/i32 during a) -> U")]
     [InlineData("guard", "ref-sel-n", "contract HasItem\n    associate Item\ncontract Marker\ncontract Describe\n    func describe(self: ref/Self) -> string\ncontract Iter<T>\n    associate Tag\nstruct Opt<A>\n    Self is HasItem when A is Marker\n        associate HasItem.Item is A\n    public init() => ()\nstruct Two\n    Self is Iter<i32>\n    associate Iter<i32>.Tag is u8\n    Self is Iter<u8>\n    associate Iter<u8>.Tag is string\nfunc r<X, Y>(y: Y) -> u8\n    X is i64\n    Y is Two.(Iter<X>).Tag\n    return y\n", "TypeMismatch_Kd: return y | UnsatisfiedConstraint_Kd: Y is Two.(Iter<X>).Tag | UnsatisfiedConstraint_Kd: func r<X, Y>(y: Y) -> u8")]
     [InlineData("guard", "ref-sel-d", "contract HasItem\n    associate Item\ncontract Marker\nstruct Opt<A>\n    Self is HasItem when A is Marker\n        associate HasItem.Item is A\n    public init() => ()\ncontract Iter<T>\n    associate Tag\ncontract Has<Q>\n    associate Item\nstruct Pick<A>\n    Self is Has<i32>\n    associate Has<i32>.Item is A\n    public init() => ()\nfunc r<T, V>(x: ref/T, t: T.(Iter<V>).Tag) -> ()\n    T is Iter<Pick<V>.(Has<i32>).Item>\n    ()\n", "")]
+    // R7-E5 `same` (SPEC 8.2.3: identity is closed under replacing a Type by an identical one inside any Type; equal projections of identical
+    // subjects, Contract arguments and Origin arguments are identical): two projections no premise names are one Type
+    // where their subjects (s1), Contract arguments (s5c: V and i32 under `V is i32`) and Origins (s6: `origin a == b`) are. So two
+    // implementations determine one Item (8.5.5), and two identity Constraints bind one Type (8.5.3; b2). Fail-before: s1, s5c and s6
+    // AssociatedTypeInferenceFailed_Kd, b2 InvalidAssociatedType_Kd. Their twins without the identity (s1x, s5x, s6x, b2x) stay rejected.
+    [InlineData("R7-E5", "s1", Supplied + TwoItems + "struct S<L, M>\n    L is Z\n    M is Z\n    L.(Z).E is M.(Z).E\n    Self is HasItem\n    public init() => ()\n    public func a(self: ref/Self) -> L.(Z).E.(W).C => self.a()\n    public func b(self: ref/Self) -> M.(Z).E.(W).C => self.b()\n", "")]
+    [InlineData("R7-E5", "s1x", Supplied + TwoItems + "struct S<L, M>\n    L is Z\n    M is Z\n    Self is HasItem\n    public init() => ()\n    public func a(self: ref/Self) -> L.(Z).E.(W).C => self.a()\n    public func b(self: ref/Self) -> M.(Z).E.(W).C => self.b()\n", "AssociatedTypeInferenceFailed_Kd: Self is HasItem")]
+    [InlineData("R7-E5", "s5c", "contract K<B>\n    associate Y\n" + TwoItems + "struct S<X, V>\n    X is K<i32>\n    X is K<V>\n    V is i32\n    Self is HasItem\n    public init() => ()\n    public func a(self: ref/Self) -> X.(K<i32>).Y => self.a()\n    public func b(self: ref/Self) -> X.(K<V>).Y => self.b()\n", "")]
+    [InlineData("R7-E5", "s5x", "contract K<B>\n    associate Y\n" + TwoItems + "struct S<X, U, V>\n    X is K<U>\n    X is K<V>\n    Self is HasItem\n    public init() => ()\n    public func a(self: ref/Self) -> X.(K<U>).Y => self.a()\n    public func b(self: ref/Self) -> X.(K<V>).Y => self.b()\n", "AssociatedTypeInferenceFailed_Kd: Self is HasItem")]
+    [InlineData("R7-E5", "s6", "contract K<B>\n    associate Y\n" + TwoItems + "struct S<X> {a, b}\n    X is K<ref/i32 during a>\n    X is K<ref/i32 during b>\n    origin a == b\n    Self is HasItem\n    public init() => ()\n    public func a(self: ref/Self) -> X.(K<ref/i32 during a>).Y => self.a()\n    public func b(self: ref/Self) -> X.(K<ref/i32 during b>).Y => self.b()\n", "")]
+    [InlineData("R7-E5", "s6x", "contract K<B>\n    associate Y\n" + TwoItems + "struct S<X> {a, b}\n    X is K<ref/i32 during a>\n    X is K<ref/i32 during b>\n    Self is HasItem\n    public init() => ()\n    public func a(self: ref/Self) -> X.(K<ref/i32 during a>).Y => self.a()\n    public func b(self: ref/Self) -> X.(K<ref/i32 during b>).Y => self.b()\n", "AssociatedTypeInferenceFailed_Kd: Self is HasItem")]
+    [InlineData("R7-E5", "b2", Supplied + "contract HasItem\n    associate Item\ncontract PC<A, B>: HasItem\n    A is W\n    B is W\n    Self.(HasItem).Item is A.(W).C\n    Self.(HasItem).Item is B.(W).C\nstruct S<L, M>\n    L is Z\n    M is Z\n    L.(Z).E is M.(Z).E\n    Self is PC<L.(Z).E, M.(Z).E>\n    public init() => ()\n", "")]
+    [InlineData("R7-E5", "b2x", Supplied + "contract HasItem\n    associate Item\ncontract PC<A, B>: HasItem\n    A is W\n    B is W\n    Self.(HasItem).Item is A.(W).C\n    Self.(HasItem).Item is B.(W).C\nstruct S<L, M>\n    L is Z\n    M is Z\n    Self is PC<L.(Z).E, M.(Z).E>\n    public init() => ()\n", "InvalidAssociatedType_Kd: Self is PC<L.(Z).E, M.(Z).E>")]
     public void ContractReferencesAreIdentifiedByTheirNormalizedForm(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

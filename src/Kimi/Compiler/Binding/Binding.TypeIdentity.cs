@@ -15,7 +15,8 @@ namespace Kimi.Compiler;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
 //   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
 //   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), Cyclic only through a
-//   constructor edge (R7-C2c2 c2-4b); a Type that is no node is in the class of the node it is congruent with (ClassOf); the
+//   constructor edge (R7-C2c2 c2-4b); a Type that is no node is in the class of the node it is congruent with (ClassOf), and two
+//   Types of no class are one by replacement (Same); the
 //   premise error an error class is (SPEC 8.2.3's table), recorded once per pass at the declaration whose premises first form it, one
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
@@ -105,8 +106,8 @@ public sealed partial class Binding
     private readonly List<BoundType> omitMembers = new(); // ClassOmits' members, a stack of ranges
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
-    // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps and the class members
-    // its Representative scanned, and the kept readings ReadingOf's key scan compared.
+    // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps, the class members
+    // its Representative scanned and the pairs Same compared, and the kept readings ReadingOf's key scan compared.
     internal int IdentityClassWork { get; private set; }
 
     internal long IdentityKeyWork { get; private set; }

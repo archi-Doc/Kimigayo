@@ -116,7 +116,8 @@ internal sealed class MirCases(TyCtxt types)
     internal ulong Borrows()
     {
         var bits = 0UL;
-        for (var b = 0; b < this.width; b++)
+        // A binder beyond the 64th has no bit (Binding.PairSlotCondition), and a shift past 63 would name an earlier one.
+        for (var b = 0; b < this.width && b < 64; b++)
         {
             if (MirTypes.IsBorrow(this.view[b].Semantics))
             {

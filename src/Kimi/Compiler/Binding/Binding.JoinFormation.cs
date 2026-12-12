@@ -15,7 +15,8 @@ namespace Kimi.Compiler;
 //   DECISIONS BU-87): published with the outcome by its one writer Wait and republished, innermost first, by PublishAwaiting, which
 //   each binder of its held parts calls right after it binds them (the call's completion after its take, taken or failed; a Case
 //   construction's completion; BindWaitedSources after step 3) and no query calls; every reader reads it as AwaitsFor does
-//   (AwaitingOf).
+//   (AwaitingOf); (4) the tries whose failure return waits for an anonymous function's inferred result (FailureReturns, SPEC 17.3),
+//   listed by Binding.Try and checked by it once the result is decided (CheckFailureReturns).
 // - Inputs: the expectation and the survey's evidence a join begins with; its sources as they are bound (Sources, SourceNodes); the
 //   held-part walk (AddHeldParts) and each held join's sources (SourcesAwait).
 // - Outputs: the context every reader of a result target takes in its pass; Target, which readers test or bind the join's sources and
@@ -173,6 +174,11 @@ public sealed partial class Binding
         // waiting reads it (AwaitingOf).
         internal Awaiting Awaiting { get; private set; }
 
+        // SPEC 17.3 Inference: the tries whose failure return goes to this anonymous function while its result is inferred. Such a return
+        // supplies no candidate, so it is no source; it is checked against the decided result (Binding.Try's CheckFailureReturns). Null
+        // for none.
+        internal List<TryKoto>? FailureReturns { get; set; }
+
         internal bool HasLiteral { get; set; }
 
         // Whether a source is an owner value of a literal form (SPEC 3.6, 14.9.2; PLAN G924 rule B): a Tuple, array, fill, mixed range or
@@ -222,6 +228,7 @@ public sealed partial class Binding
             this.Sources.Clear();
             this.SourceNodes.Clear();
             this.Evidence.Clear();
+            this.FailureReturns?.Clear();
             this.ArrayShape = null;
             this.ArrayElement = this.ArrayDefault = null;
             this.ArrayFailure = null;

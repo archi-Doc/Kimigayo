@@ -122,16 +122,6 @@ public sealed partial class Binding
 
             if (symbol.Kind == BindingSymbolKind.Local && declared is not null && inferred is not null)
             {
-                // Select the Copy-read shape before inferring omitted Origins. Comparing the
-                // unresolved Origin with the stored reference's Origin would reject ref/ref/T
-                // initializers before the ordinary lifetime constraints can be inferred.
-                if (variable.InitializerKoto is { } value && !TyCtxt.StorageMatches(inferred, declared) &&
-                    this.ReadTypeReferent(inferred, scope, variable) is { } referent && TyCtxt.StorageMatches(referent, declared))
-                {
-                    this.adaptations[value] = new(ExpectedAdaptationKind.ReferentRead, referent);
-                    inferred = referent;
-                }
-
                 declared = this.InferLocalOrigins(declared, inferred, variable, scope, slot);
             }
 
