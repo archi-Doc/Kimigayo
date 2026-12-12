@@ -120,7 +120,8 @@ public sealed partial class MirBorrowsTest
     // (outerBad, PLAN G2014's Field half), a made function whose own `==` names its Type's Origin (resolvedBad), and the held instance's
     // own well-formedness, a Type argument's clause that makes its two Origins one (argClauseBad, SPEC 15.3.6), for a held Item of a local's
     // instance too, whose Origins are the local's regions, one only by their values (argItemBad; after another instance, argItemFirstBad;
-    // inside Boxed, argItemBoxBad).
+    // inside Boxed, argItemBoxBad), and an Item that a Closure made, neither a Closure nor held, whose maker's input relates the contract's
+    // regions only through a local's values (itemValueBad).
     [Fact]
     public void AClosureCallKeepsWhatItsEnvironmentRelates()
         => Assert.Equal(
@@ -130,7 +131,7 @@ public sealed partial class MirBorrowsTest
                 "madeBad: own = 8", "madeLayerBad: own = 8", "rawInputBad: own = 8", "rawMadeBad: own = 8", "itemBad: own = 8", "initBad: own = 8", "initLocalBad: own = 8",
                 "initItemBad: own = 8", "makerBad: var own: i32 = 7", "makerMadeBad: own = 8", "twoInstBad: own = 8", "twoRevBad: own = 8",
                 "outerBad: own = 8", "resolvedBad: own = 8", "argClauseBad: own = 8", "argItemBad: own = 8", "argItemFirstBad: own = 8", "argItemBoxBad: own = 8",
-                "countBad: own = 8"],
+                "itemValueBad: own = 8", "countBad: own = 8"],
             Problems(Receivers + """
                 func equalBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
@@ -463,6 +464,20 @@ public sealed partial class MirBorrowsTest
                     own = 8
                     let last = w
                     return own
+                func itemValueBad(y: ref/i32) -> i32
+                    let t = Over.init(t: 1, p: .None, q: .None)
+                    let p: Option<ref/i32 during t.a> = .None
+                    let q: Option<ref/i32 during t.b> = .None
+                    let u = Over.init(t: 1, p: p, q: q)
+                    let make = func (m: Option<ref/(ref/i32 during u.a) during u.b>)
+                        func inner(z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => .None
+                        return inner
+                    let k = make(.None)
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    let last = w
+                    return own
                 func countBad() -> i32
                     let c: i32 = 1
                     let best = c@ref
@@ -480,7 +495,8 @@ public sealed partial class MirBorrowsTest
     // The valid twins: the result read before the write, another argument's value, an environment whose Origins are unrelated to z's or related
     // the other way (by a Closure in a Closure too, and by one that another made), a parameter without the captured Origin (countOk), an argument of no captured Origin, and a generic callee, which sees the Closure as an
     // abstract Type: it relates none of its other arguments. A held Item of a local's instance whose Type argument relates its Origins the
-    // other way (argItemOk: Up, `b outlives a`) keeps nothing (PLAN G2045).
+    // other way (argItemOk: Up, `b outlives a`) keeps nothing (PLAN G2045), nor does an Item that a Closure made whose maker's input relates
+    // them the other way through a local's values (itemValueOk).
     [Fact]
     public void AClosureCallKeepsNothingItsEnvironmentDoesNotRelate()
         => Assert.Empty(
@@ -655,6 +671,20 @@ public sealed partial class MirBorrowsTest
                     let v = ((e.item)())(own@ref)
                     own = 8
                     let last = (w, v)
+                    return own
+                func itemValueOk(y: ref/i32) -> i32
+                    let t = Over.init(t: 1, p: .None, q: .None)
+                    let p: Option<ref/i32 during t.a> = .None
+                    let q: Option<ref/i32 during t.b> = .None
+                    let u = Over.init(t: 1, p: p, q: q)
+                    let make = func (m: Option<ref/(ref/i32 during u.b) during u.a>)
+                        func inner(z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => .None
+                        return inner
+                    let k = make(.None)
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    let last = w
                     return own
                 func countOk() -> i32
                     let c: i32 = 1
