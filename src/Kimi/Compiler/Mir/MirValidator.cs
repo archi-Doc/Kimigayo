@@ -46,6 +46,7 @@ internal enum MirViolation : byte
     Type, // An rvalue, an aggregate's operand, a call's argument or result, or _0 at a Return that disagrees with the Type it goes to; a
     // testRecordValue's value other than a Scalar.
     Operation, // An operator's, a Cast's, a SwitchInt's or an Adapt's operand, a Ref's Type or an Adapt's case operation, that its kind does not admit;
+    // an exclusive borrow of a raw Place whose Type names its raw anchor in the shared mode (SPEC 5.2.2);
     // a PairAcquire other than the operand of a Use assigned to a local's whole Place with the Uniq or TwoPhaseUniq it marks (A3 E13 (4)), a
     // marked Use of another operand, a function item constant other than the operand of an Assign's Use, the collector's site (G154), a
     // constant record other than an input of a Fn call that keeps nothing of it (ConstantRecords), or a Copy, other than a case site's

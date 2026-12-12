@@ -34,7 +34,8 @@ internal enum OriginRowSource : byte
     Contained,
 }
 
-/// <summary>SPEC 15.6.5's kinds of an Origin relative to the checked body (2a0-D D6); and Dependent (SPEC 23.1.2, DECISIONS R4-M118), an
+/// <summary>SPEC 15.6.5's kinds of an Origin relative to the checked body (2a0-D D6), an exclusive raw borrow's Finite with a bound that
+/// excludes only `static` (BoundOrigin.Exclusive; MirOrigins.AtStatic); and Dependent (SPEC 23.1.2, DECISIONS R4-M118), an
 /// end a Binding failure left Unbound, an unclassified Closure's pending atom (R4-M126 §2.5 (c)), an atom no row classes in an incomplete
 /// compilation (§3 rows 1 and 9, BU-102's placeholder), a meet with such an operand, or an enclosing body's region whose carried value is
 /// Dependent (row 6), never in a complete compilation: never a source or

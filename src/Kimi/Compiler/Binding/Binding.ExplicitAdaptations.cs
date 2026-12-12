@@ -99,8 +99,10 @@ public sealed partial class Binding
             return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, conversion.Left, scope), true);
         }
 
-        // A value application: the object family above takes every source an object case borrows, so its cases are value Borrows.
-        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null : this.SlotOrigin(conversion.Left);
+        // A value application: the object family above takes every source an object case borrows, so its cases are value Borrows, at one
+        // Origin, an exclusive borrow's where a case is one (SPEC 5.2.2, 8.15.2: the body holds in that case; LentOrigin).
+        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null
+            : this.LentOrigin(this.SlotOrigin(conversion.Left), (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0);
         var target = ReferenceEquals(payload, semantics.Pair.Type) && origin is null
             ? whole : this.types.Intern(BoundTypeKind.SemanticsApplication, semantics.Pair, SemanticsKind.Parameter, [payload], origin: origin);
         return this.BindCaseAdaptation(conversion, scope, source, target, true);
@@ -357,12 +359,22 @@ public sealed partial class Binding
     // fits its matched base). A safe borrow's result, a value or an object Borrow's, lives within the Origin the Borrow takes in the
     // case judged (BorrowOrigin; SPEC 13.5.6, 15.6.3): its outer Origin, the operation's (13.5.1), fits that Origin at a covariant root
     // (15.3.5), first. The shorthand's is that Origin (identity). The typed case route's is the pair Place's, which each case's view
-    // outlives by well-formedness (15.3.4). A written case target's omission (a Local row's variable, an open stand-in) gets the row.
+    // outlives by well-formedness (15.3.4), each in the exclusive mode of a raw anchor where the target's is (LentOrigin). A written
+    // case target's omission (a Local row's variable, an open stand-in) gets the row.
     // That fit differs in the outer Origin only, so it is a row and never a failure, and the referent's fit is always judged (SPEC
     // 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M199, R7-M201).
     private bool FitsResult(ConversionBinding operation, BoundType operand, BoundType target, Koto value, out ComparisonFailure failure)
     {
         failure = default;
+        if (operation == ConversionBinding.Borrow && target is { Components: [var below], Origin: { } outer })
+        {
+            var origin = this.LentOrigin(this.BorrowOrigin(value, operand, target.Semantics), IsExclusive(target.Semantics) || AnchorModes(outer, this.formingBody).Exclusive);
+            if (!this.CheckTypeUse(this.types.Rebuild(target, [below], origin, (BoundOrigin[])target.OriginArguments), target, value, OriginVariance.Covariant, out failure))
+            {
+                return false;
+            }
+        }
+
         (BoundType Actual, BoundType Written, OriginVariance Root)? fit = operation switch
         {
             ConversionBinding.Identity => (operand, target, OriginVariance.Covariant),
@@ -372,8 +384,6 @@ public sealed partial class Binding
                 => (this.types.Rebuild(target, [operand], target.Origin, (BoundOrigin[])target.OriginArguments), target, OriginVariance.Covariant),
             _ => null,
         };
-        return (operation != ConversionBinding.Borrow || target is not { Components: [var below], Origin: not null } ||
-                this.CheckTypeUse(this.types.Rebuild(target, [below], this.BorrowOrigin(value, operand, target.Semantics), (BoundOrigin[])target.OriginArguments), target, value, OriginVariance.Covariant, out failure)) &&
-            (fit is not { } part || this.CheckTypeUse(part.Actual, part.Written, value, part.Root, out failure));
+        return fit is not { } part || this.CheckTypeUse(part.Actual, part.Written, value, part.Root, out failure);
     }
 }

@@ -103,7 +103,7 @@ public sealed partial class Binding
         {
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = this.StaticOrigin(origins[i], work.Scope);
+            var proof = this.StaticOrigin(origins[i], work.Scope, 0);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(types.Count + i, proof, this.ScopeReads.Origin, saved, null);
         }

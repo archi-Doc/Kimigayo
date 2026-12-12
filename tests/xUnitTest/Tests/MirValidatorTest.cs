@@ -2137,6 +2137,34 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(broken ? [MirViolation.Operation] : [], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
     }
 
+    // SPEC 5.2.2, 15.2.3 (DECISIONS R7-M300): an exclusive borrow of a raw Place, a Ref's or an Adapt's in the view of its exclusive case,
+    // names the body's raw anchor in the exclusive mode (Binding.LentOrigin), so the built body is valid; its Type at a shared borrow's
+    // anchor, as a former that missed the mode would give it, is an Operation finding.
+    [Theory]
+    [InlineData("func f<T>(p: raw/T)", "uniq", false)]
+    [InlineData("func f<T>(p: raw/T)", "uniq", true)]
+    [InlineData("func f<s/T>(p: raw/T)\n    s is ref or uniq", "s", false)]
+    [InlineData("func f<s/T>(p: raw/T)\n    s is ref or uniq", "s", true)]
+    public void AnExclusiveRawBorrowNamesItsAnchorInItsMode(string head, string target, bool broken)
+    {
+        var c = MirBuildTest.Compile($"{head}\n    unsafe\n        let a = (*p)@ref\n        let b = (*p)@{target}\n");
+        var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
+        var statements = body.Statements.ToArray();
+        var shared = statements.First(static x => x.Rvalue is { Kind: MirRvalueKind.Ref, Op: (byte)MirRefKind.Shared }).Rvalue.Type!.Origin!;
+        var at = Array.FindIndex(statements, static x => x.Rvalue is { Kind: MirRvalueKind.Ref or MirRvalueKind.Adapt, Type.Origin.Exclusive: true });
+        Assert.Equal((OriginKind.Anchor, false, true), (shared.Kind, shared.Exclusive, at >= 0));
+        if (broken)
+        {
+            var type = statements[at].Rvalue.Type!;
+            Unsafe.AsRef(in body.Statements[at]) = statements[at] with
+            {
+                Rvalue = statements[at].Rvalue with { Type = c.Types.Rebuild(type, (BoundType[])type.Components, shared, []) },
+            };
+        }
+
+        Assert.Equal(broken ? [MirViolation.Operation] : [], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
+    }
+
     // DECISIONS BU-48 (amended by G283, SPEC 16.3.1): MirLocalRole.Receiver marks exactly a constructor's _0, its construction receiver, and
     // a destructor's _1, its destruction receiver: the builder's are valid; the role dropped from either, set on another local of the
     // constructor or on a destructor's _0, set on _0 of a body that is neither, or set on _1 of a by-value Self method (`consume`, `take`)

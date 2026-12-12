@@ -2,7 +2,7 @@
 
 // Capture formation (SPEC 7.7.2): which binding a capture entry or a use in an omitted-list Closure captures, the environment binding
 // it initializes and how (CaptureAcquisition), the enclosing regions its entries name (BoundClosure.Carried, its own entries' regions;
-// CarryRegions, SPEC 15.6.5, R7-O2 A1; read by Binding.CarriedRegion, which admits them and reads what is carried in turn), and the
+// CarryRegions, SPEC 15.6.5, R7-O2 A1; read by Binding.CarriedIn, which admits them and reads what is carried in turn), and the
 // repeated names of a written list. A literal's written header is bound only in the scope ClosureHeaderScope gives (R7-O2 O2-H), which
 // records first the literal's evaluating body and the regions its written entries name, in its Carried and in each enclosing omitted
 // list's that forwards the entry (ForwardsThrough, the one statement of forwarding); it forms no capture. An omitted list's own entries
@@ -129,7 +129,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 7.7.2, 15.4.4 (R7-O2 O2-H; the owner's O-487 (a)): the scope in which every binding of a literal's written header is
     // bound (BindClosureHeader, the header probe ClosureSignatureFits, FailClosureHeader and the call-signature evidence InferClosureHeader
-    // each take it here, the one way to it), with what the header's Owned proofs read recorded first, so CarriedRegion reads a complete
+    // each take it here, the one way to it), with what the header's Owned proofs read recorded first, so CarriedIn reads a complete
     // set at any of them: the literal's plan (created when absent; its evaluating body is the index walk's, DECISIONS BU-258's rule);
     // and the regions its written list's entries name, each entry's binding's Type fixed by its declaration, in the literal's
     // Carried and in that of each enclosing omitted list that forwards the entry (ForwardsThrough). It forms no environment binding: the
@@ -155,10 +155,10 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.CarryRegions(plan, type);
+            this.CarryRegions(plan, type, literal);
             for (var at = scope; ForwardsThrough(source, at, out var outer) && outer is { } enclosingLiteral && HirTables.ClosureStorage(enclosingLiteral) is { } enclosing; at = this.scopes[outer])
             {
-                this.CarryRegions(enclosing, type);
+                this.CarryRegions(enclosing, type, literal);
             }
         }
 
@@ -273,20 +273,24 @@ public sealed partial class Binding
         environment.Slot = index;
         environment.MutableCapture = false;
         plan.Storage.Add(new(source, environment));
-        this.CarryRegions(plan, type);
+        this.CarryRegions(plan, type, function);
         scope.Values[source.Name] = environment;
         return environment;
     }
 
     // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (BoundClosure.Carried): each local region an entry's Type names
     // (the source's: an entry's binding holds it, by value or under a borrow of its slot) that the evaluating body reads as its value, a
-    // region of that body or one it carries, kept once; each distinct part of the Type once (DECISIONS BU-19).
-    private void CarryRegions(BoundClosure plan, BoundType type)
+    // region of that body or one it carries, under the Condition of the slot it stands at (SPEC 8.15.2: each case has its own complete
+    // Type), numbered by the pair binders of `literal`, those of every Closure of its definition; each distinct part of the Type once
+    // (DECISIONS BU-19), as a pair layer's target is in every case. The case Types of an adaptation family's binding (SemanticsAdaptation)
+    // are read in every case: no program is known where one of them alone names a region.
+    private void CarryRegions(BoundClosure plan, BoundType type, FunctionKoto literal)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
+        var use = new UseScope(literal);
         try
         {
-            this.CarryPart(plan, type, query);
+            this.CarryPart(plan, type, ref use, query);
         }
         finally
         {
@@ -294,47 +298,57 @@ public sealed partial class Binding
         }
     }
 
-    private void CarryPart(BoundClosure plan, BoundType type, uint query)
+    // A Type's own Origin under its slot's Condition (StoredSlot: 0 but for a pair layer's outer slot; none where the slot never exists), and
+    // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). A Closure Type names its
+    // signature's fixed Origins (15.2.3), so its signature (ClosureSignature) is one more part; its own Origin arguments are atoms the
+    // signature names, read there at their slots. A binder beyond the 64th has no bit (PairSlotCondition's ulong.MaxValue, the case with every
+    // binder a borrow): its definition is a located limit (CheckCaseBound).
+    private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
     {
         if (!type.CarriesAnyOrigin)
         {
             return;
         }
 
-        this.CarryOrigin(plan, type.Origin);
-        var parts = this.PartsOf(type);
-        for (var i = 0; i < parts.Origins.Count; i++)
+        this.CarryOrigin(plan, this.StoredSlot(type, ref use, out var slot, default), slot);
+        var (parts, signature) = (this.PartsOf(type), type.Kind == BoundTypeKind.Closure ? this.ClosureSignature(type) : null);
+        for (var i = signature is null ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
-            this.CarryOrigin(plan, parts.Origins[i]);
+            this.CarryOrigin(plan, parts.Origins[i], 0);
+        }
+
+        if (signature is not null && this.FirstVisit(signature, query))
+        {
+            this.CarryPart(plan, signature, ref use, query);
         }
 
         for (var i = 0; i < parts.Types.Count; i++)
         {
             if (this.FirstVisit(parts.Types[i], query))
             {
-                this.CarryPart(plan, parts.Types[i], query);
+                this.CarryPart(plan, parts.Types[i], ref use, query);
             }
         }
     }
 
-    // Each region slot `origin` names, kept once: the Closure's own entries' regions alone, with no test of whether one is carried; the
-    // walk admits them, and reads what is carried in turn through their values, once no body is being bound (CarriedRegions; R7-O2
-    // A1+A2: the capture formation reads no candidate).
-    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin)
+    // Each region slot `origin` names under `condition`, kept minimal (MergeEntry): the Closure's own entries' regions alone, with no test of
+    // whether one is carried; the walk admits them, and reads what is carried in turn through their values, once no body is being bound
+    // (CarriedRegions; R7-O2 A1+A2: the capture formation reads no candidate).
+    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin, ulong condition)
     {
         if (origin is null)
         {
             return;
         }
 
-        if (RegionVariable(origin) && !plan.Carried.Contains(origin))
+        if (RegionVariable(origin))
         {
-            plan.Carried.Add(origin);
+            MergeEntry(null, plan.Carried, new RegionEntry(origin, condition));
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            this.CarryOrigin(plan, origin.Operands[i]);
+            this.CarryOrigin(plan, origin.Operands[i], condition);
         }
     }
 

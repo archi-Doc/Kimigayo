@@ -115,12 +115,13 @@ internal sealed partial class MirOrigins
         return count;
     }
 
+    // An exclusive raw borrow's atom, Finite but for its bound (AtStatic), is equal to a Fixed one as an Inferred one is.
     private bool IsFixed(BoundOrigin origin, SourceRef site, ulong views)
-        => types.OriginAtom(this.key, origin, site) is var atom && this.slice.Atoms[atom].Kind switch
+        => types.OriginAtom(this.key, origin, site) is var atom && this.slice.Atoms[atom] is var entry && entry.Kind switch
         {
             OriginAtomKind.Fixed => true,
             OriginAtomKind.Inferred => this.Equal(atom, views),
-            _ => false,
+            _ => entry.Atom.Exclusive && this.Equal(atom, views),
         };
 
     // Whether an Inferred atom is equal to a Fixed one in every class of the views: Pin has marked it in each; no view, or a view no class

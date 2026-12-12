@@ -57,7 +57,7 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the local regions the fixed-fixed oracle read through their bounds (<c>UniversalRelations.Outlives</c>).</summary>
     internal long RegionReads { get; private set; }
 
-    /// <summary>Gets the carried-region walks formed (<c>Binding.CarriedWalk</c>: one per Closure per region-graph version).</summary>
+    /// <summary>Gets the carried-region walks formed (<c>Binding.CarriedRegions</c>: one per Closure per region-graph version).</summary>
     internal long CarriedWalks { get; private set; }
 
     /// <summary>Gets the admissions of a Closure's own entry's region (<c>Binding.AdmittedEntry</c>: while a body is bound, one per

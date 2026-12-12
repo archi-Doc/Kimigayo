@@ -59,6 +59,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     private readonly List<Pending> pending = []; // The problems Judge found, in order, with their class's views.
     private readonly List<ProblemFact> pendingFacts = [];
     private readonly MirReach reach = new(); // In a body with a case branch, the blocks the view being classified reaches.
+    private readonly ulong[] viewBorrows = new ulong[PairBinder.CaseBound]; // Per view: its borrow binders (Classify).
     private MirStep[] walk = [];
     private Ref[] refs = []; // The body's Refs with an Origin outside every Inlined scope, in body order.
     private int[] blockOf = []; // In a body with a case branch, each statement's block.
@@ -222,6 +223,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     // view equal to an earlier one joins that class, whose condition keeps the borrow binders every view of it has (SPEC 15.6.5).
     private void Classify(long view, ulong borrows)
     {
+        this.viewBorrows[view] = borrows;
         var words = this.rowWords;
         MirDataflow.Grow(ref this.rowBits, (this.classCount + 1) * words);
         MirDataflow.Grow(ref this.classes, this.classCount + 1);

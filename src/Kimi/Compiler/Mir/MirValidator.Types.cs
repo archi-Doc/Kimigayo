@@ -10,7 +10,9 @@ namespace Kimi.Compiler.Mir;
 //   Adapts; an operator takes its operands in the operator table's domain, Operates; a keyed Storage's key is one whose start is
 //   open by the one rule of the start, MirTypes.StartsAtStorage: Keyed); every Semantics case view resolves each
 //   Adapt and PairAcquire (Views), whose exclusive borrow or Reborrow there is W1 rule 1's (MirValidator.SharedPaths); each view borrows a
-//   Closure callee in the receiver its case admits (Receivers, SPEC 7.7.3); and the temps whose Type the tier reads as unknown
+//   Closure callee in the receiver its case admits (Receivers, SPEC 7.7.3); an exclusive borrow of a raw Place, a Ref's or an Adapt's in
+//   a view, names its raw anchor in the exclusive mode (LendsRawShared, SPEC 5.2.2; the closing check of Binding.LentOrigin's formers,
+//   each borrow's one place in MIR); and the temps whose Type the tier reads as unknown
 //   (Unknown).
 // - Inputs: an rvalue whose arity holds, with its destination's Type, and an aggregate's shape (MirValidator.Rvalues' Shape); operands
 //   and their Places; the body's case views (MirCases).
@@ -120,6 +122,12 @@ internal sealed partial class MirValidator
                         this.IsSharedPath(resolved.Place, assignment))
                     {
                         this.Report(MirViolation.SharedPath);
+                        break;
+                    }
+
+                    if (resolved.Kind == MirRvalueKind.Ref && this.LendsRawShared(resolved.Place, resolved.Type!))
+                    {
+                        this.Report(MirViolation.Operation);
                         break;
                     }
                 }
@@ -248,6 +256,35 @@ internal sealed partial class MirValidator
                 ((uint)token >= (uint)body.Consts.Length ||
                 (body.Consts[token] is { Kind: MirConstKind.TypeToken, Type: var key } && MirTypes.StartsAtStorage(key) is null)));
 
+        // SPEC 5.2.2, 15.2.3, 15.6.5: whether an exclusive borrow of a raw Place, or of a payload reached from one through owning layers
+        // (the walk from its last step meets a raw pointer before any borrow layer), has a Type whose Origin names the body's raw anchors
+        // in the shared mode alone: its former did not take the mode's Origin (Binding.LentOrigin).
+        private readonly bool LendsRawShared(MirPlace place, BoundType reference)
+        {
+            if (!MirTypes.IsExclusive(reference) || reference.Origin is not { } origin || Binding.AnchorModes(origin, body.Key.Body) != (true, false))
+            {
+                return false;
+            }
+
+            for (var id = place.Projection; id != 0; id = body.Projections[id].Prefix)
+            {
+                var type = body.TypeOf(place with { Projection = body.Projections[id].Prefix });
+                if (type is not { Kind: BoundTypeKind.Semantics } layer)
+                {
+                    if (body.Projections[id].Kind == MirProjectionKind.PairLayer || type?.Kind == BoundTypeKind.Slice)
+                    {
+                        return false;
+                    }
+                }
+                else if (layer.IsPointer || Binding.IsBorrow(layer.Semantics))
+                {
+                    return layer.IsPointer;
+                }
+            }
+
+            return false;
+        }
+
         // SPEC 3.2-3.4, 13.2-13.5: the Type an rvalue gives agrees with its destination's: a Use's or a unary operator's operand's, another
         // operator's left operand's, a comparison's bool, a Discriminant's or Len's isize, else its own Type. An operator takes its operands
         // in the operator table's domain (Operates); they agree (a comparison's at their premised terminals) but for a shift count, any
@@ -286,7 +323,7 @@ internal sealed partial class MirValidator
                     {
                         MirRefKind.Shared => reference.Semantics is SemanticsKind.Ref or SemanticsKind.ObjRef,
                         MirRefKind.Raw => reference.IsPointer,
-                        _ => MirTypes.IsExclusive(reference),
+                        _ => MirTypes.IsExclusive(reference) && !this.LendsRawShared(rvalue.Place, reference),
                     })),
                 _ => (rvalue.Type, true),
             };

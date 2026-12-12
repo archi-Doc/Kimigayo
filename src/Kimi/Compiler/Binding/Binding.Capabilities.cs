@@ -6,7 +6,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly Dictionary<(BoundConstraint Proposition, BindingScope Scope, bool Derivation), CapabilityWork> capabilityNodes = new();
+    private readonly Dictionary<(BoundConstraint Proposition, BindingScope Scope, bool Derivation, ulong Slot), CapabilityWork> capabilityNodes = new();
 
     private readonly HashSet<(CapabilityWork Source, CapabilityWork Consumer)> capabilityEdges = new();
     private readonly Queue<CapabilityWork> capabilityQueue = new();
@@ -280,21 +280,24 @@ public sealed partial class Binding
     // R7-C3 (C7): a capability work is keyed by the subject its judge judged (CapabilityKey): the proposition in its form in the view
     // (ProveProposition's normalization, J1), its subject read as its class's Member (RequestCapability). A reader of the work the judge
     // formed for a proposition it asked reads that key, never the proposition as written (rv.tp3-u: an anonymous function's header
-    // under `U is W` forms the erasure subject).
-    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope)
+    // under `U is W` forms the erasure subject). `slot` is the request's (CapabilityKey).
+    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, ulong Slot) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope, ulong slot)
     {
         var judged = this.NormalizeProofConstraint(asked, scope, out _);
-        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _, out _), judged.Contract!, scope, derivation: false);
+        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _, out _), judged.Contract!, scope, derivation: false, slot);
     }
 
-    // The one key of capability works: the judged subject (its class's Member) and the intrinsic Contract in the view.
-    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation)
-        => (this.InternConstraint(new(ConstraintKind.Contract, member, contract: intrinsic)), scope, derivation);
+    // The one key of capability works: the judged subject (its class's Member) and the intrinsic Contract in the view, and `slot`, the
+    // Condition of the slot the subject's own Origin stands at (SPEC 8.1.2, 8.15.2): for Owned, a pair layer's borrow case judged by
+    // SymbolicCapability, whose Origin is Owned where its value is `static` in the cases that have the slot; 0, every case, otherwise. The
+    // same Type at another slot is another question.
+    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, ulong Slot) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation, ulong slot)
+        => (this.InternConstraint(new(ConstraintKind.Contract, member, contract: intrinsic)), scope, derivation, slot);
 
     // A capability request from `site` (QuerySite; PLAN G651 a1): the outermost request drains the engine (a judgment's, or a
     // proposition's atom inside its proof, JudgeConstraintAtom: QuerySite.Nested), a request inside a work's evaluation is the work's
-    // read (QuerySite.Nested).
-    private ConstraintProof RequestCapability(BoundType type, BindingSymbol intrinsic, BindingScope scope, QuerySite site, bool derivation = false)
+    // read (QuerySite.Nested). `slot` is the slot the subject stands at (CapabilityKey).
+    private ConstraintProof RequestCapability(BoundType type, BindingSymbol intrinsic, BindingScope scope, QuerySite site, bool derivation = false, ulong slot = 0)
     {
         var contexts = this.OperandContexts(type);
         if (contexts.Unresolved)
@@ -347,10 +350,10 @@ public sealed partial class Binding
         // normalized at the use through a conformance binding that uses itself): each re-entry forms a higher Type, so the first one past
         // the height limit is refused where it is formed, the limit's one Resource record, which the proof rests on (SPEC 8.3.3 Limits,
         // Binding.TypeHeight; R7-C6 a, PLAN G200). No guard of the proof's own: whether the limit is reached depends on the Type alone.
-        var key = this.CapabilityKey(type, intrinsic, scope, derivation);
+        var key = this.CapabilityKey(type, intrinsic, scope, derivation, slot);
         if (!this.capabilityNodes.TryGetValue(key, out var work))
         {
-            work = new(type, intrinsic, scope, derivation);
+            work = new(type, intrinsic, scope, derivation, slot);
             this.capabilityNodes.Add(key, work);
         }
 
@@ -775,9 +778,9 @@ public sealed partial class Binding
                 return this.StorageFormation(work, type.Symbol!);
             }
 
-            // A layer's own Origin is its first Origin part (CapabilityPart).
+            // A layer's own Origin is its first Origin part (CapabilityPart), judged in the cases of the slot it stands at.
             var own = type.Origin;
-            var origin = own is null ? ConstraintProof.Proven : this.StaticOrigin(own, work.Scope);
+            var origin = own is null ? ConstraintProof.Proven : this.StaticOrigin(own, work.Scope, work.Slot);
             this.ScopeReads.Origin = work.Part(type.Components.Count, origin, own, this.ScopeReads.Origin, null);
             return this.InstanceCapability(work, CombineProof(origin, this.StructuralCapability(work), true));
         }
@@ -906,7 +909,7 @@ public sealed partial class Binding
             var (part, origin, argument) = parts.Current;
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = part is null ? (work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.StaticOrigin(origin, work.Scope) : ConstraintProof.Proven)
+            var proof = part is null ? (work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.StaticOrigin(origin, work.Scope, 0) : ConstraintProof.Proven)
                 : argument ? this.RequestCapability(part, work.Intrinsic, work.Scope, QuerySite.Nested)
                 : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, part, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);
@@ -1053,6 +1056,10 @@ public sealed partial class Binding
             // Semantics evidence (no premise row reads a Semantics fact's mask); cases that differ give none: Unknown Copy is never
             // Non-Copy (SPEC 8.14), and Owned's refuted case reaches the erasure through its part (OwnedMember). So Copy in every case
             // is the engine's Proven. A binder that admits no case has a failed environment, whose Error the premise loop returns.
+            // A borrow case's own Origin stands at the layer's slot, so Owned asks of it with the slot's Condition (CapabilityKey); its
+            // target, and any other case, is in every case of the layer.
+            var use = new UseScope(JudgedAt(work.Scope));
+            var slot = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? RequiredCondition(this.PairSlotCondition(work.Type, ref use, default)) : 0;
             ConstraintProof? cases = null;
             for (var i = 0; i < SemanticsOrder.Length; i++)
             {
@@ -1065,8 +1072,9 @@ public sealed partial class Binding
                 var type = this.CaseType(work.Type, new ReadOnlySpan<PairCase>(in single));
                 var saved = this.ScopeReads.Origin;
                 this.ScopeReads.Origin = null;
-                var proof = this.RequestCapability(type, work.Intrinsic, work.Scope, QuerySite.Nested);
-                this.ScopeReads.Origin = work.Part(i, proof, this.ScopeReads.Origin, saved, type);
+                var at = IsBorrow(SemanticsOrder[i]) ? slot : 0;
+                var proof = this.RequestCapability(type, work.Intrinsic, work.Scope, QuerySite.Nested, slot: at);
+                this.ScopeReads.Origin = work.Part(i, proof, this.ScopeReads.Origin, saved, type, at);
                 if (proof == ConstraintProof.Error)
                 {
                     return proof;
