@@ -404,13 +404,13 @@ public sealed partial class Binding
     // reading (BindAndAdaptNode's expected and bound Types, RestOf) and a transfer's fit (ResultTypeOf) as its rested form.
     private BoundType BodyForm(BoundType type, BindingScope scope) => this.formingBody.IsBody && type.HasAbstractPart ? this.ContractType(type, scope) : type;
 
-    // SPEC 10.2, 14.4: a group (parentheses, a label) delivers its operand, whose one adaptation is the group's row (AdaptationRows), which
-    // the group's consumer applies to the group (the Adjust rule's Group row). So the group's Type is the value it delivers before that
-    // adaptation: its operand's own where the operand delivered the adapted Type, else what the operand delivered; the consumer gets that.
+    // SPEC 10.2, 14.4, 3.5: a group (parentheses, a label) delivers its operand, whose one operation is the group's row (AdaptationRows),
+    // which the group's consumer applies (the Adjust rule's Group row), by the rule of a Type known late (LateType): a Place's operation is at
+    // the Place, so the group is that Place and has the Type the operation delivers (a bare Reborrow's, DECISIONS BU-27); a value's reads the
+    // value at its outermost group, which keeps the value's Type, its operand's own. The consumer gets what the operand delivered.
     private BoundType? CompleteGroup(Koto group, Koto operand, BoundType? delivered)
     {
-        var adapted = delivered is not null && this.adaptations.TryGetValue(operand, out var adaptation) && ReferenceEquals(adaptation.Type, delivered);
-        Complete(group, adapted ? HirTables.TypeOf(operand) : delivered);
+        Complete(group, delivered is not null && this.adaptations.ContainsKey(operand) && !this.IsBarePlace(group) ? HirTables.TypeOf(operand) : delivered);
         return delivered;
     }
 
