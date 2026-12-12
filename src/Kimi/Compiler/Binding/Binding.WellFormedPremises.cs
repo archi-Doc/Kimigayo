@@ -43,7 +43,7 @@ public sealed partial class Binding
 
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own
     // clauses included); a named function's result, which its definition may prove without the premise; a selected call's result,
-    // those premises and its Types' own clauses, which are the call's where they are over its region (RequireResultClause); or the Type that
+    // those premises and its Types' own clauses, which are the call's where they are relations of the body (RequireClause); or the Type that
     // a body's binding takes without a written one, or a Closure carries (FormInferredType, RelateCarriedAnchors), as pattern and Type alike.
     private enum WellFormedSubject : byte
     {
@@ -81,14 +81,14 @@ public sealed partial class Binding
         BoundOrigin Longer, BoundOrigin Outer, BoundOrigin Value, BoundOrigin Substituted, ulong Condition, BoundType Type, OriginRelationKoto? Clause, bool Equality);
 
     // A part of an enumeration's walk: a pattern part beside its Type at the use and the argument part beside them, above a borrow layer
-    // or below one (Stored), with the step it resumes at and, above a layer, the declaration whose clauses its Type adds.
+    // or below one (Stored), with the step it resumes at and, above a layer, the next of the clauses its Type adds (NextClause).
     private record struct WellFormedFrame(BoundType Pattern, BoundType Type, BoundType? Argument, bool Stored)
     {
-        internal int Step { get; set; }
+        internal (Koto? Declaration, int Next) Clauses;
 
         internal bool Signature { get; init; } // Below a layer, whether the part lies in a held Function Type's signature.
 
-        internal OriginDeclaration? Clauses { get; init; }
+        internal int Step { get; set; }
     }
 
     private ref struct WellFormedPremises
@@ -229,17 +229,10 @@ public sealed partial class Binding
             this.Push(new(pattern, type, argument, Stored: true) { Signature = signature || type.Kind == BoundTypeKind.Function });
         }
 
-        // The declaration whose clauses a part's Type adds (SPEC 15.3.3): an input's or a selected call's result's, completed, with Origin
-        // arguments other than the argument's own Type's, whose well-formedness covers them.
-        private readonly OriginDeclaration? TypeClauses(BoundType type, BoundType? argument)
-        {
-            if (this.subject == WellFormedSubject.NamedResult || type.Symbol is not { } symbol || type.OriginArguments.Count == 0 || SameOriginArguments(type, argument))
-            {
-                return null;
-            }
-
-            return this.binding.originDeclarations.TryGetValue(symbol.Declaration, out var declaration) && declaration.Completed ? declaration : null;
-        }
+        // The clauses a part's Type adds (SPEC 15.3.3; NextClause): an input's or a selected call's result's, with Origin arguments other
+        // than the argument's own Type's, whose well-formedness covers them.
+        private readonly (Koto? Declaration, int Next) TypeClauses(BoundType type, BoundType? argument)
+            => this.subject == WellFormedSubject.NamedResult || type.OriginArguments.Count == 0 || SameOriginArguments(type, argument) ? default : ClausesOf(type);
 
         // One step of a part above a borrow layer: its Type's next clause, then the stored walk of the layer it forms at the use, then its
         // components; whether the step formed an item. The layer is the one the substituted part forms (WellFormedLayer), its pair layer's
@@ -249,20 +242,15 @@ public sealed partial class Binding
         // over an anchor, whose relations the comparison then proves.
         private bool NextPart(ref WellFormedFrame frame)
         {
-            var clauses = frame.Clauses is { } declaration ? declaration.Relations.Length : 0;
-            var step = frame.Step++;
-            if (step < clauses)
+            if (this.binding.NextClause(frame.Type, ref frame.Clauses, out var clause))
             {
-                var relation = frame.Clauses!.Relations[step];
-                var arguments = (BoundOrigin[])frame.Type.OriginArguments;
-                var longer = this.binding.SubstituteStoredOrigin(relation.Longer, frame.Type.Symbol!.Declaration, arguments);
-                var shorter = this.binding.SubstituteStoredOrigin(relation.Shorter, frame.Type.Symbol!.Declaration, arguments);
-                this.Current = new(longer, shorter, longer, shorter, 0, frame.Type, relation.Syntax, relation.Equality);
+                this.Current = new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, 0, frame.Type, clause.Syntax, clause.Equality);
                 return true;
             }
 
             var pattern = frame.Pattern;
-            if (step == clauses)
+            var step = frame.Step++;
+            if (step == 0)
             {
                 var at = new UseScope(this.use);
                 if (pattern.Components.Count != 0 && pattern.Origin is { } outer && this.binding.WellFormedLayer(frame.Type, ref at, this.comparison) is { } formed)
@@ -285,7 +273,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            var i = step - clauses - 1;
+            var i = step - 1;
             if (i < pattern.Components.Count)
             {
                 var argument = frame.Argument?.Components[i];
@@ -356,7 +344,7 @@ public sealed partial class Binding
         private bool Premise(BoundOrigin longer, BoundType type, BoundOrigin value, BoundOrigin? kept, ulong condition)
         {
             condition |= this.layer.Condition;
-            if (OriginOutlives(longer, this.layer.Outer) || OriginOutlives(value, this.layer.Substituted) ||
+            if (HeldAlone(longer, this.layer.Outer) || HeldAlone(value, this.layer.Substituted) ||
                 (kept is not null && ReferenceEquals(this.binding.OriginAtUse(value, this.use, this.comparison), this.binding.OriginAtUse(kept, this.use, this.comparison))) ||
                 this.DefinitionProves(longer, condition))
             {

@@ -362,19 +362,20 @@ public partial class LocalOriginClauseTest
         Assert.True(output.Accepted, string.Join("\n", output.Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
     }
 
-    // SPEC 15.6.1, 15.6.4, 15.6.5: a Type's own clause stays a premise that every formation of the Type must prove: in a body, where
-    // a use ties the formed S to fixed Origins (the chain p -> a -> b -> q needs p outlives q), and at a call of a function whose result
-    // is the Type (the call proves the instantiated result well-formed: m outlives n). Forming the Type as the definition's own result is
-    // proven, since a definition may assume its result Type well-formed (ATypesClauseThatALocalProvesIsAccepted; G962 C1). A construction's
-    // own formation takes the clause as a bound (b = (q and p)), so its record is the chain's, at the use (PLAN G966).
+    // SPEC 15.6.1, 15.6.4, 15.6.5, 15.3.6: a Type's own clause holds wherever the Type is formed. Its clause bounds the solve of a
+    // construction (PLAN G966) and of a call whose result is the Type (PLAN G990's D2, DECISIONS R7-M318): b = (q and p), so the Type is
+    // well formed and the read that ties it to fixed Origins fails, once (the chain p -> a -> b -> q needs p outlives q). Where the Origins
+    // are fixed before the solve (an annotation that names m and n), the Type cannot be formed and the call has the record, beside the
+    // annotation's own (DECISIONS Q13: each is judged by itself, SPEC 23.1.2). Forming the Type as the definition's own result is proven,
+    // since a definition may assume its result Type well-formed (ATypesClauseThatALocalProvesIsAccepted; G962 C1).
     [Theory]
-    [InlineData("func make(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let t = S.init(p, q)\n    return t.y\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "t.y")]
-    [InlineData(Make + "func g(m: ref/i32, n: ref/i32) -> ref/i32 during n\n    let t = make(m, n)\n    return t.y\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "make(m, n)")]
-    public void ATypePremiseIsRequiredWhereTheTypeIsFormed(string body, string code, string at)
+    [InlineData("func make(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let t = S.init(p, q)\n    return t.y\n", "UnprovenOriginRelation_Kd@t.y")]
+    [InlineData(Make + "func g(m: ref/i32, n: ref/i32) -> ref/i32 during n\n    let t = make(m, n)\n    return t.y\n", "UnprovenOriginRelation_Kd@t.y")]
+    [InlineData(Make + "func g(m: ref/i32, n: ref/i32) -> i32\n    let t: S{w} = make(m, n)\n        origin w.a == m\n        origin w.b == n\n    return 0\n", "UnprovenOriginRelation_Kd@S{w}|UnprovenConstraint_Kd@make(m, n)")]
+    public void ATypesClauseFailsAtTheFormationOrAtTheReadThatBreaksIt(string body, string records)
     {
         var source = Ordered + body + Main;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((code, at), (error.Code, Text(source, error.Span)));
+        Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + "@" + Text(source, x.Span))));
     }
 
     // SPEC 15.3.3, 15.6.1: a local annotation proves its Type's own clauses substituted with the Origins it binds; each that does not
@@ -426,7 +427,7 @@ public partial class LocalOriginClauseTest
     // an initializer whose Type proves the clause, and the meet of a parameter with its Borrow, kept as the local's Origin. The last
     // row forms the Type as the definition's own result, whose well-formedness the definition may assume (SPEC 15.6.1): it was
     // UnprovenConstraint_Kd at S.init(p, q) until G962 C1 made the result Type's own clauses premises of the definition (a change of
-    // the row's subject, kept by ATypePremiseIsRequiredWhereTheTypeIsFormed's programs).
+    // the row's subject, kept by ATypesClauseFailsAtTheFormationOrAtTheReadThatBreaksIt's programs).
     [Theory]
     [InlineData("func f(p: ref/i32, q: ref/i32, r: ref/i32, s: S{u}) -> i32\n    origin u.a == p\n    origin u.b == q\n    origin p outlives r\n    origin r outlives q\n    let s2: S{w} = s@move\n        origin w.a == r\n        origin w.b == q\n    return s2.x@follow + s2.y@follow\n")]
     [InlineData("func f(p: ref/i32, q: ref/i32, r: ref/i32, s: S{u}) -> i32\n    origin u.a == p\n    origin u.b == q\n    origin p outlives r\n    let s2: S{w} = s@move\n        origin w.a == p\n        origin w.b == q\n    return s2.x@follow + s2.y@follow\n")]
