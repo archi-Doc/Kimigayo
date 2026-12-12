@@ -28,6 +28,7 @@ public sealed partial class Binding
         private readonly List<bool> transparent = new(); // a pair application admitting exactly `owner`: its target (SPEC 8.2.3)
         private readonly List<(BoundOrigin A, BoundOrigin B)> correspondence = new(); // one Function pair's quantified Origins, by position
         private readonly List<(BoundType A, BoundType B)> parts = new(); // a meet's decomposition, read by its consumer and removed
+        private readonly HashSet<(BoundType A, BoundType B)> compared = new(); // the pairs the running Same judged by Meet
         private readonly List<(BoundType A, BoundType B)> decomposition = new(); // the last round's agreeing meets' parts (Decomposition)
         private readonly HashSet<(int Node, BoundType Binding)> grounded = new(); // each projection node's binding instances joined (BindingGrounds, R7-C2c2 c2-4; per instance: O-639 (e) A1c)
         private readonly HashSet<int> resting = new(); // RS (O-639 (e) A1c): projection nodes resting in an inference's view, kept across the build's rounds (RestingPass)
@@ -512,48 +513,16 @@ public sealed partial class Binding
             CollectionsMarshal.AsSpan(into).Slice(start, into.Count - start).Sort(static (x, y) => Order(x, y));
         }
 
-        // Verdict's Proven: one final class in state One, or one head and agreeing attributes over Proven parts.
+        // Verdict's Proven (SPEC 8.2.3), read on a closed table: every pair at corresponding positions is SamePair, each distinct pair judged
+        // once (BU-55: linear in the Types' distinct parts, not in the paths to them).
         internal bool Same(BoundType a, BoundType b)
         {
-            (a, b) = (this.Applied(this.Target(a)), this.Applied(this.Target(b))); // R7-C3: a family application reads as its instance
-            if (ReferenceEquals(a, b))
-            {
-                return true;
-            }
-
-            if (this.ClassOf(a) is var rx && rx >= 0 && this.ClassOf(b) is var ry && ry >= 0)
-            {
-                if (rx == ry)
-                {
-                    return this.state[rx] == One && !this.incompleteClass[rx];
-                }
-
-                if (this.state[rx] != One || this.state[ry] != One)
-                {
-                    return false;
-                }
-            }
-
-            if (a.IsAbstractType || b.IsAbstractType)
-            {
-                return false;
-            }
-
-            var start = this.parts.Count;
-            bool same;
-            this.reading++;
-            try
-            {
-                same = this.Meet(a, b) == One;
-            }
-            finally
-            {
-                this.reading--;
-            }
-
+            var (start, same) = (this.parts.Count, true);
+            this.compared.Clear();
+            this.parts.Add((a, b));
             for (var i = start; same && i < this.parts.Count; i++)
             {
-                same = this.Same(this.parts[i].A, this.parts[i].B);
+                same = this.SamePair(this.parts[i].A, this.parts[i].B);
             }
 
             this.parts.RemoveRange(start, this.parts.Count - start);
@@ -1609,6 +1578,46 @@ public sealed partial class Binding
 
             var component = paired ? otherTarget : other is { Kind: BoundTypeKind.Semantics, Components: [var inner] } ? inner : null;
             return (component is null ? Unsupported : admitted == outer && admitted.IsSingle() ? One : Unproven, pair, other, target, component);
+        }
+
+        // One pair of Same: one Type; one final class in state One; or one head and agreeing attributes (Meet), its components left in `parts`.
+        // An abstract Type is decided by its components too (8.2.3's replacement: a projection by its subject and Contract reference) where
+        // neither side has a class: a class holds every Type congruent with a member of it (ClassOf), so no ground of the view reaches a
+        // Type of none, and it is identical with another only by replacement, never with a Type of a class.
+        private bool SamePair(BoundType a, BoundType b)
+        {
+            (a, b) = (this.Applied(this.Target(a)), this.Applied(this.Target(b))); // R7-C3: a family application reads as its instance
+            if (ReferenceEquals(a, b))
+            {
+                return true;
+            }
+
+            var (x, y) = (this.ClassOf(a), this.ClassOf(b));
+            if (x >= 0 && x == y)
+            {
+                return this.state[x] == One && !this.incompleteClass[x];
+            }
+
+            if ((x >= 0 && y >= 0 && (this.state[x] != One || this.state[y] != One)) || ((x >= 0 || y >= 0) && (a.IsAbstractType || b.IsAbstractType)))
+            {
+                return false;
+            }
+
+            if (!this.compared.Add((a, b)))
+            {
+                return true; // judged already in this query
+            }
+
+            binding.IdentityKeyWork++;
+            this.reading++;
+            try
+            {
+                return this.Meet(a, b) == One;
+            }
+            finally
+            {
+                this.reading--;
+            }
         }
 
         // SPEC 8.2.3 (Refuted, Cycles): whether `part` is a proper part of `whole` up to structure (Origins are never a known
