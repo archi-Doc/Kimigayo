@@ -16230,6 +16230,10 @@ Closure row of `MirCases.Branch`).
     nullable for every case reader (a 46-reader family in A4 and A5); builder-side checks at each borrow site.
   - Amended by R7-M140: a temp also has no Type where it holds a node Binding gave no Type that is no Error (a join no source
     supplied a candidate to), its value its failed sources' Opaques.
+  - Applied to a stored exclusive reference (R7-I2, Q-1182; consent: Middle): `MirBuilder.Reborrowed` takes the stored Type where its consumer has none, as a by-case take and every
+    other borrow do. Such a delivery into a failed slot had an `InternalInvariant_Kd` beside the slot's record (`func f(u: uniq/i64) -> Missing => u`; PLAN G2012's captured Place).
+  - Amended (Middle, 2026-12-12; PLAN G2012; R7-I2, Q-1182): `Bounded` also admits the Move of a whole temp of no Type into a whole temp of no Type, a transfer's result in transit (SPEC 16.2.2,
+    R5-M50); into a variable or a Field of no Type only a write's value in transit (`Assigned`, R7-M88), as before.
 - **R7-M65 The cause contract of derived values and the one `Keeps` rule** (Front with the Middle's builder half, 2026-11-21; R7
   plan stream Z, Z16 (PLAN G396 (4)), Q-583; Major; Z15 2g-D Revision 2 D1-D3; the owner's O-447 (a) and (i); F's G147 rulings 2, 5
   and 27) SPEC 3.4, 12, 13.4, 14, 23.1.2. Amends R4-M88, R5-M63 and BU-106 (their keep rules become cases of `Keeps`); supersedes the
@@ -31318,6 +31322,57 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: a value-read exception in ExpectedAdaptation (a second owner of one row); an unchanged transfer at an open slot (`Infer` needs the pattern's
     Semantics, so `refer(u@move)` at `ref/T` would be refused where `refer(mk(u))` is accepted).
 
+- **R7-M309 A join's conflict is a verdict over its bound sources; a join's tree is one search; a match that is not exhaustive judges its sources and withholds its
+  Type** (Back, 2026-12-12; R7-I2 g-1a, g-n and the rule for nested joins, Q-1182; Major, an acceptance mover; consent: Middle; PLAN G539, G1984, G1990) SPEC 7.7.4, 10.2,
+  10.5.1, 14.8.4, 14.9.2 steps 1-2, 23.1.2.
+  - Rule (the conflict): an outcome is written by the join that decides, over its bound sources (`DecideResult`, `JudgeOwn`), and no join rests on one that
+    is withdrawn. So every `Cause` names a part whose failure was final when it was written, and causes form no cycle (`RestInput`).
+  - At a call argument every conflict waits, nested or not, whatever its Types: the Target Result Type is each candidate's parameter Type (step 1), and parts
+    that do not meet make a candidate inapplicable (10.5.1). The record is the call's `NoApplicableOverload_Kd` or the misfitting source's. Elsewhere it is the
+    innermost join's whose own parts conflict.
+  - Rule (the tree): a join takes a Type from its own typed sources only if no nested join that still waits holds a typed part (`HoldsTypedJoin`). Otherwise its
+    formation is its tree's: `AwaitsByParts` at the root, `JudgeOwn` over the flattened parts. "Nested results propagate the same way" (14.9.2), so a nested join
+    that waits is accepted exactly where the same sources of one join are. It waits for its call with its own conflict, or for a leaf (an anonymous function, a
+    name that needs S, a generic call); the second half needs no call. R7-M268 made this entry for a join that holds a whole, and this is its second reason;
+    R7-M221 promised it ("a typed join waits only for a decider that reads its parts"). A nested join whose own sources are all bound still decides first (PLAN G2050).
+  - Valid programs accepted: a nested join, under a call argument, whose innermost sources are locals of different Function Item or Closure Types, at a Function
+    Type (`let g1 = f1`, `let g2 = f2`, `ap(if c => (if b => g1 else => g2) else => fail())`), whatever stands beside the inner join: Never, another join or a
+    typed source (`... else => g3`; PLAN G539's nested form). dev rejected them, or did not end on them at three levels. The Function Type takes both by erasure,
+    as it does the flat join. Without a call: a nested generic call of a literal beside `i64` and a borrow of it
+    (`let j = if a => (if b => id(1) else => x) else => n`, `n: ref/i64`).
+  - Valid programs accepted at any position, where the survey read a source's Type otherwise than its binding does and so wrote a conflict that is none, each
+    beside a source of the same Type (`x: i64`): an inferred constructor beside the written Type (`let j = if c => Box.init(x) else => Box<i64>.init(1)`); a call of
+    a function value (`if c => g(1) else => x`, `g: (i64) -> i64`); unary `+`, a shift, `&`, `|` or `^` of a pair layer, directly or through a local's initializer
+    (`if c => +v else => x`, `v << 1`, `v & 1`, `v: s/i64`).
+  - Invalid programs that become errors: a nested join that waits and holds an Item or a Closure, beside a source that has the Function Type S, where the Type is
+    formed by the search, which never erases (7.7.4): at an open T, `ref/T` or `F is Callable` (`id(if a => (if b => h1@move else => inc) else => mkf())`, `h1: S`,
+    `mkf() -> S`), and without a call (`let j = if a => (if b => sh else => inc) else => mkf()`, `sh` overloaded). dev took S alone and erased the Item. No leak. Also R7-M323's form at `ref/F`
+    behind a source of Type S: `apr(if a => (if b => h1@move else => inc) else => mkf())`, `apr(f: ref/((i64) -> i64))`.
+  - Extent: 48,870 generated programs, each join of three sources nested both ways and flat. Of 32,580 pairs of a nested form and its flat one none differs; no flat
+    form moved. Of 129,000 further programs (borrowed and Non-Copy callables, borrowed temporaries, Options, wholes) 632 pairs differ, all as before (PLAN G2050).
+  - An anonymous function whose own sources conflict is bound once (`BindClosure`; 10.5.4: a body is never retried). A call whose slot stays unbound binds it twice, and the second
+    binding has not the sources that the body's transfers added; the survey's conflict had hidden that.
+  - Cause removed: `InferResultExpected` wrote `Conflict` before any source was bound, over the whole tree's sources. Under a probe a held join rested on it
+    and `Wait` then withdrew it: the conflict had no record, and from three levels on `RestInput` did not end.
+  - One path is left by reading: `AwaitsByParts` returns with Conflict, its waited sources bound and resting on the join, and `DecideResult` may then ask
+    `WaitsForItsCall`. It needs a probe whose call has taken the argument (elsewhere `ConflictWaits` has withheld the conflict), and it strands nobody: the
+    join is judged again when its position binds it (`DecideWaiting`), and no Type is left then that could repair the conflict those sources rest on. 404
+    programs written for it, with an assertion in `Wait`, did not reach it.
+  - Rule (the match): the coverage reads the Subject's Type and the Patterns, the join the result sources: two independent requirements. A match that is not
+    exhaustive judges its sources as any join does, keeps its join's own conflict beside the coverage's record, and publishes neither a Type nor a rest
+    (`Withheld`): a join that rests has its sources bound again at its position's Type (`DecideWaiting`), and these were judged at the Type of their own join.
+  - `Binding.NonExhaustiveMatch` is a Stated row (R7-M243): no Cause, since a Subject without a Type, or a failed Pattern, leaves the coverage undecided
+    (`CalculateMatchCoverage`). A limit or a recovery in a body or a guard no longer hides its record.
+  - Amends BU-43's outcome rule (the survey was a second writer), R7-M182's list of `ConflictKind`'s writers and R7-M268 (`AwaitsByParts` has a second reason). BU-97's
+    U1.6g (a) stands.
+  - Rejected: the outer join waiting by the nested conflict alone (it leaves the half without a call); only the root deciding (against 10.5.1: the flat join of one Type
+    is independently typable; every nested argument would become a Join record); the nested parts added to `ResultCandidates` (on a conflict `DecideResult` binds no
+    waited source, so an undeclared name in a waiting body would lose its record, as it does in the flat form, PLAN G2048); a visited set or a depth limit in
+    `RestInput` (a guard on the symptom; the record stays lost); a list of Types whose conflict may wait (an open family; it would fix a conflict before step 1); the
+    inner join's own record beside the call's (one failure, two records); waiting for R7-I2 g-3, which deletes the same lines; landing the conflict's rule before the
+    match's (a match that is not exhaustive would lose its conflict's record); letting the match rest on its failed source (measured: false records at the enclosing
+    join's Type, and an enclosing array's conflict lost); a state "decided without a Type" that keeps a Closure's second binding from binding the match again (about
+    20 lines for one false record on a rejected program, PLAN G2004, which a Case inside a Tuple has without any match).
 - **R7-M311 A returned value fits its Closure's published result with its Type as written** (Middle; 2026-12-12; Major, an acceptance mover (class 1);
   PLAN G1996; Q-1184, D-1829; `artifacts/units/rs-f12/form2/design.md`, the review that changed the form `rs-f12/review/review.md`, M's ruling `rs-f12/m-ruling.md`; 872060712)
   SPEC 15.8.2, 15.6.5, 15.3.6, 15.3.5. Amends R4-M152 (P8: "its regions resolved as the result's are").
