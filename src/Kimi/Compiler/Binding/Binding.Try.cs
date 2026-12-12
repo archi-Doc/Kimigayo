@@ -6,15 +6,17 @@ namespace Kimi.Compiler;
 
 // A try's binding through its plan (SPEC 17.3; DECISIONS R7-M227).
 // - Responsibility: BindTry binds the operand, checks it, builds and publishes the try plan and checks the failure path
-//   (CheckFailurePath, CheckErrorFit); TryFailure is InvalidTry_Kd's adapter row.
+//   (CheckFailurePath, CheckErrorFit), or, in an anonymous function that still infers its result, lists the try at that function's result
+//   context (ResultContext.FailureReturns) for the check at the decided result (CheckFailureReturns); TryFailure is InvalidTry_Kd's
+//   adapter row.
 // - Inputs: the try, its scope, the operand's Type, the failure return's target (TransferTarget) and the Type a written return there is
 //   checked against (ResultTypeOf).
 // - Outputs: the TryPlan in the try's plan row (HirTables.TryPlanOf), which MIR lowers HirOp.Try from (MirBuilder.Try); the try's Type,
 //   the payload T; each check's record at the try's span: the operand's fails the try, the failure path's are beside it (RecordBeside),
 //   since the normal value depends on the operand alone.
 // - Invariants: the plan is reused across rebinds and every field is written at each binding; FailureType null means the failure path
-//   is rejected with its record (RecordTry, an erasure's own record, the failed written result it rests on, or the lint walk's
-//   InvalidJumpTarget_Kd), or, with ErrorFit (Move, Erasure), that its error's erasure is under the failure path's own check
+//   is rejected with its record (RecordTry, an erasure's own record, the failed written or inferred result it rests on, or the lint
+//   walk's InvalidJumpTarget_Kd), or, with ErrorFit (Move, Erasure), that its error's erasure is under the failure path's own check
 //   (ErasingFailurePath); the failure path is checked where and against what a written `return .None` / `return .Err(error)` at the
 //   try's position is, never against the expectation on the try.
 // - Prohibitions: no synthesized node; no record of a check that reads a failed input of the same try (SPEC 23.1.2).
@@ -63,8 +65,8 @@ public sealed partial class Binding
 
     // SPEC 17.3 Return target: the failure return is a `return .None` / `return .Err(error)` at the try's position, checked where and
     // against what that written return is (the JumpKoto binding): at binding, against the target's fixed result or its result context's
-    // Target (ResultTypeOf), never the expectation on the try. Without one it rests on a failed written result (RestsOnSupplier: no
-    // record), and in an anonymous function whose result is still inferred it has no expected Type, as a written Case return, and fails.
+    // Target (ResultTypeOf), never the expectation on the try. A function's failed written result rests it whatever Type the body forms
+    // (RestsOnSupplier: no record), and a result an anonymous function still infers makes it wait for the decision (CheckFailureReturns).
     // The error fits F by ordinary rules (CheckErrorFit). Each record is beside the try: the normal value depends on the operand alone.
     private void CheckFailurePath(TryKoto attempt, TryPlan plan, BindingScope scope)
     {
@@ -74,11 +76,20 @@ public sealed partial class Binding
             return; // The lint walk records the missing target, as for a written return there (KotoHelper.TransfersControl).
         }
 
+        if (target is FunctionKoto function && RestsOnSupplier(this.symbols.GetValueOrDefault(function)?.Type, function.ReturnType))
+        {
+            return;
+        }
+
         this.resultContexts.TryGetValue(target, out var targetResult);
         var result = this.ResultTypeOf(target, targetResult, scope);
         if (result is null)
         {
-            if (!RestsOnSupplier(result, (target as FunctionKoto)?.ReturnType))
+            if (targetResult is not null)
+            {
+                (targetResult.FailureReturns ??= new()).Add(attempt);
+            }
+            else
             {
                 this.RecordTry(attempt, plan.Operand, null, TryCheck.Return);
             }
@@ -94,6 +105,21 @@ public sealed partial class Binding
         else
         {
             this.CheckErrorFit(attempt, plan, error, result);
+        }
+    }
+
+    // SPEC 17.3 Inference, 23.1.2 (PLAN G1761): the failure returns that waited for `function`'s inferred result, each checked against the
+    // decided result in the body's frame, as a written Case return is. With no decided Type they rest on the result's failure: no record.
+    private void CheckFailureReturns(FunctionKoto function, ResultContext context)
+    {
+        if (this.symbols[function].Type is null || context.FailureReturns is not { } waiting)
+        {
+            return;
+        }
+
+        foreach (var attempt in waiting)
+        {
+            this.CheckFailurePath(attempt, HirTables.TryPlanOf(attempt)!, this.ConstraintScope(attempt));
         }
     }
 
@@ -131,7 +157,7 @@ public sealed partial class Binding
     }
 
     // A failure-path check's record beside the try (SPEC 17.3; RecordBeside): the Type it read, the Type it was checked against (none
-    // where an anonymous function's result is not yet inferred) and the check, TryFailure's Reason.
+    // where the target has no result Type) and the check, TryFailure's Reason.
     private void RecordTry(TryKoto attempt, BoundType actual, BoundType? expected, TryCheck check)
     {
         var site = this.FactSite(attempt.Expression);
