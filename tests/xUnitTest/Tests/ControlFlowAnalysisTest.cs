@@ -177,6 +177,44 @@ public class ControlFlowAnalysisTest
         Assert.Equal(code.Length == 0 ? [] : [$"{code} {at ?? body}"], PublishedErrors(Prelude + body + "\npublic func main() => ()"));
     }
 
+    // SPEC 14.9.2 step 2 (DECISIONS R7-M309): a join's common Type is its bound sources', also where a source's syntax alone reads otherwise: a
+    // constructor whose Type argument is inferred, a call of a function value, an operator over a pair layer (3.5.3, 13.3.4).
+    [Theory]
+    [InlineData("if c => Box.init(x) else => Box<i64>.init(1)", "")]
+    [InlineData("if c => g(1) else => x", "")]
+    [InlineData("if c => +v else => x", "")]
+    [InlineData("if c => v << 1 else => x", "")]
+    [InlineData("if c => Box.init(d) else => Box<i64>.init(1)", "TypeMismatch_Kd")]
+    [InlineData("if c => g(1) else => c", "TypeMismatch_Kd")]
+    public void AJoinsTypeIsThatOfItsBoundSources(string join, string code)
+    {
+        const string Prelude = "struct Box<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n" +
+            "func f<s/T>(c: bool, d: i32, x: i64, g: (i64) -> i64, v: s/i64, w: s/T) -> ()\n    s is value or valueborrow\n    let j = ";
+        Assert.Equal(code.Length == 0 ? [] : [$"{code} {join}"], PublishedErrors(Prelude + join + "\npublic func main() => ()"));
+    }
+
+    // SPEC 14.9.2 step 3, 10.2, 7.7.4: at ref/U a join is one value, borrowed once, where a source at any depth is an owner value. One of Places only
+    // fits source by source, so locals that hold two Items, which need an erasure and a borrow each, fit no `ref/((i64) -> i64)`, nested or not;
+    // by value they need the erasure alone.
+    [Theory]
+    [InlineData("apr(if b => g1 else => g2)", false)]
+    [InlineData("apr(if c => (if b => g1 else => g2) else => fail())", false)]
+    [InlineData("apr(if c => (if b => (if c => g1 else => g2) else => fail()) else => fail())", false)]
+    [InlineData("ap(if b => g1 else => g2)", true)]
+    [InlineData("ap(if c => (if b => g1 else => g2) else => fail())", true)]
+    [InlineData("rp(if c => (if b => p else => p) else => (1, x))", true)]
+    [InlineData("ri(if c => (if b => x else => x) else => 1)", true)]
+    [InlineData("ri(if b => x else => id(1))", true)]
+    [InlineData("ro(if b => o else => .None)", true)]
+    public void AJoinOfPlacesIsNoValueAtABorrow(string call, bool valid)
+    {
+        const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc fail() -> Never => $abort(\"x\")\n" +
+            "func ap(v: (i64) -> i64) -> () => ()\nfunc apr(v: ref/((i64) -> i64)) -> () => ()\nfunc rp(v: ref/(i64, i64)) -> () => ()\n" +
+            "func ri(v: ref/i64) -> () => ()\nfunc ro(v: ref/Option<i64>) -> () => ()\nfunc f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\n" +
+            "func f(c: bool, b: bool, x: i64, p: (i64, i64), o: Option<i64>) -> ()\n    let g1 = f1\n    let g2 = f2\n    ";
+        Assert.Equal(valid ? [] : [$"NoApplicableOverload_Kd {call}"], PublishedErrors(Prelude + call + "\npublic func main() => ()"));
+    }
+
     [Fact]
     public void EnvironmentDirectivesAreSelectedBeforeControlFlowAnalysis()
     {
