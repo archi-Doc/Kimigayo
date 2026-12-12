@@ -99,8 +99,9 @@ internal sealed partial class TyCtxt
     // R4-M148 as Z4-M amends it): the receiver the callee's Type admits (ClosureReceiverIn: a view's case Type its case's, so a by-case
     // call's Shared side reads its environment and writes none of it, SPEC 15.8.2) over the callee (Binding.ClosureReceiver), whose
     // environment the walk reads as the body sees it (ClosureEnvironment); its key holds the instance, its definition (by its symbol),
-    // context and that receiver. A callee that a Type's instance holds (HeldType), an item alike, is read under that instance's clauses
-    // too. A Closure whose definition did not bind is keyed as an item is, by the signature, its owner and context,
+    // context and that receiver. A callee that a Type's instance holds (HeldType), an item alike, has the walk of its enclosing
+    // declarations read under that instance (Binding.ExtractHeldPremises). A Closure whose definition did not bind is keyed as an item is,
+    // by the signature, its owner and context,
     // the shape of a bound one without a receiver, which is complete: a definition's bound state is fixed for one Binding result, whose
     // edit discards the memo. `cases`: the view the call reads the signature in (SPEC 8.15.2); both keys hold its cases of the binders
     // the callee and the signature read (CasesOf's rule: a Closure's or nested Item's callee, the whole view), so one case's answer
@@ -342,7 +343,7 @@ internal sealed partial class TyCtxt
             bounds[i] = bounds[i] with { Signature = this.CaseType(bound, cases), Declared = bounds[i].Signature };
         }
 
-        return binding.Retains(declaration, inputs, result, types, types?.Declaring, CollectionsMarshal.AsSpan(bounds), new(scope, held));
+        return binding.Retains(declaration, inputs, result, types, null, CollectionsMarshal.AsSpan(bounds), new(scope, held));
     }
 
     // SPEC 16.3.1, 15.6.4 (DECISIONS BU-47): the destruction receiver of a destroyed part, input 0 of its destruction's retention: `uniq/P`
