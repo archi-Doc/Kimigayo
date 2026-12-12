@@ -124,6 +124,40 @@ public class ControlFlowAnalysisTest
         Assert.Equal(["UnresolvedBinding_Kd value"], CompilationTestHelper.PublishedErrors(c).Select(static x => $"{x.Code} {x.Text}"));
     }
 
+    // SPEC 14.9.2 step 3, 10.2, 7.7.4: at ref/U a join is one value, borrowed once, but no source is itself erased, as an erased value is not
+    // then borrowed (the owner's O-733 (A)). Whatever the other sources are, a function name, a local that holds an Item, its @move and an
+    // anonymous function are errors at `ref/((i64) -> i64)` as when passed directly; by value they need the erasure alone. A source that has
+    // the Function Type, a Tuple's element and an Item at its own Type are not erased.
+    [Theory]
+    [InlineData("apr(f1)", false)]
+    [InlineData("apr(if b => f1 else => f2)", false)]
+    [InlineData("apr(if b => f1 else => f1)", false)]
+    [InlineData("apr(if b => g1 else => g2)", false)]
+    [InlineData("apr(if b => g1@move else => g2@move)", false)]
+    [InlineData("apr(if b => (func (v: i64) -> i64 => v) else => (func (v: i64) -> i64 => 1))", false)]
+    [InlineData("apr(if b => h1@move else => f1)", false)]
+    [InlineData("apr(if b => f1 else => h1@move)", false)]
+    [InlineData("apr(do => f1)", false)]
+    [InlineData("apr(if c => (if b => f1 else => f2) else => fail())", false)]
+    [InlineData("apr(if b => h1@move else => h2@move)", true)]
+    [InlineData("ap(if b => f1 else => f2)", true)]
+    [InlineData("ap(if b => g1 else => g2)", true)]
+    [InlineData("rt(if b => (1, f1) else => (2, f2))", true)]
+    [InlineData("rg(if b => f1 else => f1)", true)]
+    [InlineData("rp(if b => p else => (1, x))", true)]
+    [InlineData("ri(if b => x else => 1)", true)]
+    [InlineData("ro(if b => o else => .None)", true)]
+    public void NoSourceOfAJoinIsErasedAtABorrow(string call, bool valid)
+    {
+        const string Prelude = "func fail() -> Never => $abort(\"x\")\nfunc f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\n" +
+            "func ap(v: (i64) -> i64) -> () => ()\nfunc apr(v: ref/((i64) -> i64)) -> () => ()\nfunc rp(v: ref/(i64, i64)) -> () => ()\n" +
+            "func rt(v: ref/(i64, (i64) -> i64)) -> () => ()\nfunc rg<T>(v: ref/T) -> () => ()\n" +
+            "func ri(v: ref/i64) -> () => ()\nfunc ro(v: ref/Option<i64>) -> () => ()\n" +
+            "func f(c: bool, b: bool, x: i64, p: (i64, i64), o: Option<i64>, h1: (i64) -> i64, h2: (i64) -> i64) -> ()\n" +
+            "    let g1 = f1\n    let g2 = f2\n    ";
+        Assert.Equal(valid ? [] : [$"NoApplicableOverload_Kd {call}"], PublishedErrors(Prelude + call + "\npublic func main() => ()"));
+    }
+
     [Fact]
     public void EnvironmentDirectivesAreSelectedBeforeControlFlowAnalysis()
     {
