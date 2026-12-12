@@ -13483,8 +13483,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - FixedPattern publishes `NamesOpenSlot`, read from Of's input pattern (as the callee declares it), FixedSlots.Fixes and the
     slots in which FittedPattern formed a layer (`ref SlotSet formed`, a formed layer being in the caller's terms), never from
     `Type`. `FixedPattern.Open` and a FixedSlots without an owner (a value call's) publish false. While it holds, no AdaptInput
-    row compares a part of `Type` with a Type of the call's scope; the `@move` row passes the transfer unadapted and the
-    candidate's fit judges the completed Type (FixedPattern.Open). It steers nothing else.
+    row compares a part of `Type` with a Type of the call's scope, and the candidate's fit judges the completed Type
+    (FixedPattern.Open). It steers nothing else. (The `@move` row's exception here: superseded by R7-M308.)
   - Removed: `SlotFrame.Fixed(slot)`, `SlotFrame.Open(slot)` and `InferCtxt.Open(id, slot)`.
   - Reason: AdaptInput read an open slot, interned to the caller's Type of the same symbol, as a fixed `ref/U`
     (SharedReferenceThroughLayers' identity), so a self-call's or an own construction's `rx: ref/(ref/T)` bound T' := T, not
@@ -13493,8 +13493,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: MentionsSlots over `Type` (reads by symbol; disables e6's fixed U); over AllSlots on the declared pattern (disables
     e5 and `f<i32>(rr)`); a flag from AdaptPart (a bool steering AdaptInput, missing four producers); a located Unsupported_Kd;
     distinct slot Types per call (BU-294); FixedPattern as a ref struct answering lazily (no measured need); for the `@move` row a
-    StorageMatches skipping open positions (a second copy of its rule) or skipping the row (later rows would correct a
-    transfer, which SPEC 10.2 forbids); for fitted layers a position-level MentionsSlots (a mode).
+    StorageMatches skipping open positions (a second copy of its rule) (skipping the row, rejected here at first, is R7-M308's
+    rule); for fitted layers a position-level MentionsSlots (a mode).
   - Residuals (no twin reaches them; the candidate's fit re-judges before selection): an unformed occurrence of a formed binder
     below its formed layer is also left out of the open slots; at a fixed slot's position inside an open pattern the evidence pass is lenient.
   - Cost: a SlotSet rent and one MentionsSlots walk per FixedPattern.Of with an owner; one rent per adaptation for `formed`.
@@ -31251,6 +31251,20 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     Where the result's Type makes the call's region the shorter end (`ref/(ref/i32 during x)` from a raw Borrow), the region is now fixed at `x`,
     so a later use at an unrelated `y` is rejected (short-i, cell-i; invalid: `let t = mk()` has the one candidate `x`).
   - **Open:** wrw-i (the result in a `var`) stays accepted by another cause, which needs no Closure call: PLAN G1995.
+
+- **R7-M308 A transferred reference is adapted after its @move as a call result of its Type is** (Back, 2026-12-12; R7-I2 g-1b, Q-1181; Front's ruling of
+  2026-12-12 10:08; Major, an acceptance mover; consent: Middle) SPEC 10.2, 10.2.2 items 1 and 3, 3.5.1, 3.5.3. An explicit `@move` runs first; then one row
+  of 10.2 is selected by the acquired value's complete Type and category, so `u@move` and `mk(u)` have one verdict and one row at every position.
+  - Owner: AdaptInput's transfer arm says only that a transfer which directly fits a complete pattern is passed unchanged (Exact, no Reborrow); every other
+    transfer goes on to the ordinary rows. ExpectedAdaptation and a deferred local's initializer own no copy of the rule (their arms are deleted).
+  - At a pattern that names an open slot the transfer takes the ordinary row, as a call result does; the candidate's fit then judges the completed Type,
+    where a direct fit is taken unchanged. Supersedes BU-300's clause "the `@move` row passes the transfer unadapted" and, in its Rejected bullet, "or
+    skipping the row (later rows would correct a transfer, which SPEC 10.2 forbids)": the text of 10.2 that forbade it is gone.
+  - `u@move@ref` and `u@move@uniq` are the written borrow of the transferred temporary (SPEC 13.5.6), no row of 10.2; the temporary slot ends with its statement.
+  - Reason: the arm followed a text of 10.2 ("it is not adapted afterwards") older than SPEC commit 46b55e3b4, whose three pinned rows
+    (ATransferredReferenceIsNotAdaptedAfterwards) are corrected.
+  - Rejected: a value-read exception in ExpectedAdaptation (a second owner of one row); an unchanged transfer at an open slot (`Infer` needs the pattern's
+    Semantics, so `refer(u@move)` at `ref/T` would be refused where `refer(mk(u))` is accepted).
 
 ## Tatara (adopted 2026-11-19)
 
