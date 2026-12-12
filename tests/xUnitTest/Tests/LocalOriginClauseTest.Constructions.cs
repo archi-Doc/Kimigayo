@@ -88,7 +88,7 @@ public partial class LocalOriginClauseTest
 
         // Kept: a slot that the expected result or a written Type fixes, and one beside a slot that no argument gives.
         { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{r}\n    origin x outlives k\n    origin r.a == x\n    origin r.b == k\n    origin r.c == k\n    return Iv.init(v: x)\n", string.Empty },
-        { "gbt-i", Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o = (Rel{s}).init(v: x, w: t)\n        origin s.b == t\n    return 0\n", "UnprovenConstraint_Kd: let o = (Rel{s}).init(v: x, w: t)" },
+        { "gbt-i", Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o = (Rel{s}).init(v: x, w: t)\n        origin s.b == t\n    return 0\n", Unproven + "let o = (Rel{s}).init(v: x, w: t)" }, // The clause over the `let`'s region is the construction's row (R7-M318).
         { "noneret-v", Waiting + "func f(t: ref/i32) -> ref/i32 during t\n    let o = Wa.init(v: .None, w: t)\n    return o.w\n", string.Empty },
         { "nonecp-v", Waiting + "func f(t: ref/i32) -> i32\n    let o = Wa.init(v: .None, w: t)\n    let c = func [o] () -> ref/i32 during t => o.w\n    return c()@follow\n", string.Empty },
 
