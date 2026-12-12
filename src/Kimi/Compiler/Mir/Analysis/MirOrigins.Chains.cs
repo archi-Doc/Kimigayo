@@ -4,7 +4,8 @@
 // G318): its edges (each active row, Longer -> Shorter and back for an equality, a meet expanded by MeetNode's rule, a shorter meet's
 // operand edges once per class; each containment edge; the meet law's, MirOrigins.Meets.cs); an edge between two Fixed Origins judged at
 // once, one oracle test (an Equality row failing both ways is one problem); the chains through the inner nodes (OriginChains); and at each
-// edge into a Fixed node a problem per finite source (Refuted) and per fixed source the oracle does not derive (Unknown), the oracle closed
+// edge into a Fixed node a problem per finite source (Refuted; an exclusive raw borrow's where that node is at `static` alone, AtStatic) and
+// per fixed source the oracle does not derive (Unknown), the oracle closed
 // once per target and part under the class's borrow binders. An edge of the layer's part (a layer row, or an edge between a Field
 // initializer's atoms) is judged with the layer's oracle, the Type's public premises (DECISIONS R4-M101 E4, R4-M110 Q1 (a), R4-M114). A
 // Dependent node, an end a Binding failure left Unbound or an unclassified Closure's pending atom (DECISIONS R4-M126 §2.5 (c)), an atom
@@ -26,6 +27,7 @@ internal sealed partial class MirOrigins
 {
     private readonly TyCtxt.OriginChains chains = new();
     private readonly HashSet<(int Operand, bool InTurn)> splitNodes = []; // The operands one failed source's split has judged (Unproven), reused.
+    private readonly Dictionary<(int Node, bool Layer), bool> atStatic = []; // AtStatic's answers in the judged class.
     private ulong classViews; // The judged class's views and the borrow binders they all share, the oracle's condition (SPEC 15.6.5).
     private ulong condition;
     private long arenaWords; // The last arena the chains asked for, with the meet law's words (D20).
@@ -41,6 +43,7 @@ internal sealed partial class MirOrigins
     {
         ref readonly var known = ref this.classes[c];
         (this.classViews, this.condition, this.lastDirect) = (known.Views, known.Borrows, (-1, -1, -1, -1));
+        this.atStatic.Clear();
         if (!this.ClassEdges(c))
         {
             this.StorageLimit(report, this.meetWords);
@@ -274,7 +277,31 @@ internal sealed partial class MirOrigins
         }
     }
 
-    // An edge into a Fixed node with the finite sources reaching its tail: one problem per source, at the edge's site, with its facts.
+    // Whether a Fixed node is at `static` in the case of some view of the judged class (SPEC 5.2.2, 15.2.3, 15.6.5), where an exclusive raw
+    // borrow's atom does not outlive it; once per class, part and node. Each view's closure follows the edges of its borrow binders and the
+    // owner case of every other one (OriginPremiseRule.OwnerCase), unlike a proof, whose condition every view of the class has. An answer
+    // that holds only by a limited case is the located limit (Derives).
+    private bool AtStatic(int node, bool layer)
+    {
+        if (!this.atStatic.TryGetValue((node, layer), out var known))
+        {
+            var oracle = this.Oracle(layer);
+            for (var views = this.classViews; !known && views != 0; views &= views - 1)
+            {
+                var borrows = this.viewBorrows[BitOperations.TrailingZeroCount(views)];
+                oracle.Close(BoundOrigin.Static, borrows, owners: ~borrows);
+                this.work += 2;
+                known = this.Derives(oracle, node);
+            }
+
+            this.atStatic.Add((node, layer), known);
+        }
+
+        return known;
+    }
+
+    // An edge into a Fixed node with the finite sources reaching its tail: one problem per source, at the edge's site, with its facts; none
+    // for an exclusive raw borrow's where the node is not at `static` (AtStatic).
     private void Refuted(int e, ReadOnlySpan<ulong> reached)
     {
         var atoms = this.slice.Atoms;
@@ -286,7 +313,8 @@ internal sealed partial class MirOrigins
             for (var word = reached[w]; word != 0; word &= word - 1)
             {
                 var source = this.chains.FiniteNode((w << 6) + BitOperations.TrailingZeroCount(word));
-                if (this.NestedLimit(source, head, edge.Site))
+                if ((atoms[source].Atom.Exclusive && !this.AtStatic(head, this.InLayer(this.chains.Tail(e), head, edge.Row))) ||
+                    this.NestedLimit(source, head, edge.Site))
                 {
                     continue;
                 }

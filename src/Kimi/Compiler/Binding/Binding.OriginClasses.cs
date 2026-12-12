@@ -27,6 +27,7 @@
 //   inferred result (Binding.ClosureResults.cs) and Owned's static check (Binding.OwnedConversions.cs); a receiver atom (ReceiverAtom)
 //   also by a Callable Constraint's record (Binding.CallableProofs.cs, ReportCallableConstraint), an Origin contract record
 //   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
+//   A raw anchor's modes (AnchorModes) are read by an adaptation's fit (FitsResult) and MirValidator's check of them (LendsRawShared).
 // - Invariants: AnchorsTopIn reads only the atom's Body, and the premise graph is Within's one reader (OriginPremiseClosure.Node).
 //   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedIn and
 //   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark, LocalRegion.FixedBy, read once no
@@ -147,7 +148,8 @@ public sealed partial class Binding
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
         => BodyLocalIn(longer, body) && FixedIn(shorter, body);
 
-    // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`: an anchor `body` formed
+    // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
+    // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
     // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin
     // equal to the Origin its pointer states (BoundOrigin.Within, the premise graph's two edges), with no premise without one.
     internal static bool AnchorsTopIn(BoundOrigin origin, ExecutableBody body)
@@ -166,6 +168,24 @@ public sealed partial class Binding
         }
 
         return true;
+    }
+
+    // SPEC 5.2.2, 15.2.3: the modes of the borrows whose raw anchors `origin` is or meets, of those `body` formed (BoundOrigin.Exclusive).
+    internal static (bool Shared, bool Exclusive) AnchorModes(BoundOrigin origin, ExecutableBody body)
+    {
+        if (origin.Kind == OriginKind.Anchor)
+        {
+            return origin.Body != body ? default : (!origin.Exclusive, origin.Exclusive);
+        }
+
+        var modes = default((bool Shared, bool Exclusive));
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            var operand = AnchorModes(origin.Operands[i], body);
+            modes = (modes.Shared || operand.Shared, modes.Exclusive || operand.Exclusive);
+        }
+
+        return modes;
     }
 
     // SPEC 15.6.5: an Origin that `body` judges through the sources the region graph records for it; an enclosing body's atom, fixed in
@@ -286,11 +306,14 @@ public sealed partial class Binding
     private static bool FormedIn(BoundOrigin atom, ExecutableBody body)
         => atom.Kind is OriginKind.Projection or OriginKind.Anchor && !EnclosingAtom(atom, body) && !PendingAtom(atom);
 
-    // SPEC 15.6.5: a finite Origin local to `body` (a Borrow's), or a meet with one; an enclosing body's Borrow is fixed in it, a pending
-    // atom neither, and a raw anchor is never finite (AnchorsTopIn).
+    // SPEC 15.6.5: a finite Origin local to `body`, a Borrow's or an exclusive raw borrow's anchor, or a meet with one. The anchor's bound
+    // excludes only `static`: a fixed Origin it does not outlive is at `static` (OriginPremiseClosure.AtStatic), since the judge asks after its
+    // proof failed and splits a meet before it asks (JudgeOriginRelation; LocalRegionSources holds operands, never a meet), so a meet here
+    // hides no other operand's failure. An enclosing body's Borrow is fixed in it, a pending atom neither, and a shared raw borrow's anchor is
+    // never finite (AnchorsTopIn).
     private static bool BodyLocalIn(BoundOrigin origin, ExecutableBody body)
     {
-        if (origin.Kind == OriginKind.Projection)
+        if (origin.Kind == OriginKind.Projection || origin.Exclusive)
         {
             return FormedIn(origin, body);
         }
