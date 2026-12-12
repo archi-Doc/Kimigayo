@@ -42,7 +42,8 @@ internal sealed partial class MirOrigins
     /// <returns>The problems.</returns>
     internal ReadOnlySpan<int> Causes(int statement)
     {
-        var (low, high) = (0, this.refCount - 1);
+        var low = 0;
+        var high = this.refCount - 1;
         while (low <= high)
         {
             var mid = (low + high) >> 1;
@@ -114,19 +115,21 @@ internal sealed partial class MirOrigins
         return count;
     }
 
+    // An exclusive raw borrow's atom, Finite but for its bound (AtStatic), is equal to a Fixed one as an Inferred one is.
     private bool IsFixed(BoundOrigin origin, SourceRef site, ulong views)
-        => types.OriginAtom(this.key, origin, site) is var atom && this.slice.Atoms[atom].Kind switch
+        => types.OriginAtom(this.key, origin, site) is var atom && this.slice.Atoms[atom] is var entry && entry.Kind switch
         {
             OriginAtomKind.Fixed => true,
             OriginAtomKind.Inferred => this.Equal(atom, views),
-            _ => false,
+            _ => entry.Atom.Exclusive && this.Equal(atom, views),
         };
 
     // Whether an Inferred atom is equal to a Fixed one in every class of the views: Pin has marked it in each; no view, or a view no class
     // covers, fails.
     private bool Equal(int atom, ulong views)
     {
-        var (covered, equal) = (0UL, views != 0);
+        var covered = 0UL;
+        var equal = views != 0;
         for (var c = 0; equal && c < this.classCount; c++)
         {
             if ((this.classes[c].Views & views) != 0)
@@ -169,7 +172,8 @@ internal sealed partial class MirOrigins
                 continue;
             }
 
-            var (mark, up) = (++this.pinMark, this.Reach(f, this.queryInStart, this.queryIn, this.queryTails));
+            var mark = ++this.pinMark;
+            var up = this.Reach(f, this.queryInStart, this.queryIn, this.queryTails);
             foreach (var node in this.reachQueue.AsSpan(0, up))
             {
                 this.pinMarks[node] = mark;

@@ -107,6 +107,7 @@ public partial class SourceDocumentAndDiagnosticTest
         Assert.Equal(expected.Span, imported.Span);
         Assert.True(Binding.IsRecovery(error, out var cause));
         Assert.Equal(error.Cause, cause);
+        _ = SourceRef.Of(error); // The recipient is not bound: its recorder numbers the subject, as Binding's does (DECISIONS R7-M152).
         error.ReportDerived(DiagnosticRequirement.Binding(BindingFailure.MissingType), [cause]);
         Assert.Equal(imported, Assert.Single(owner.Finalize().Diagnostics));
     }
@@ -133,5 +134,93 @@ public partial class SourceDocumentAndDiagnosticTest
         Assert.All(KotoTree.Walk(tail), node => Assert.Same(recipient.Kotonoha, node.Kotonoha));
         Assert.Equal(recipientDiagnostics, TestDiagnostics.Of(recipient));
         Assert.Equal(donorDiagnostics, TestDiagnostics.Of(donor));
+    }
+
+    // Root provenance replacement carries a malformed char literal's key: c (V) takes the literal of a custom owner's
+    // `let changed = 'ab'` (I, InvalidCharLiteral_Kd: a char literal holds one scalar) and holds its lexical Error, imported.
+    [Fact]
+    public void SameModuleAttachmentImportsAMalformedCharLiteralsError()
+    {
+        var c = CompilationTestHelper.ParseSuccess("let value = 'a'");
+        var owner = new DiagnosticOwner();
+        c.Kotonoha.CreateCodeContext(owner.GetOrAddCollection("custom.kimi")).Parse(c.Kotonoha.RootKoto, new SourceDocument("custom.kimi", "let changed = 'ab'"));
+        var fields = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FieldKoto>().ToArray();
+        var value = Assert.Single(fields, node => node.NameKoto.IdentifierName == "value");
+        var changed = Assert.Single(fields, node => node.NameKoto.IdentifierName == "changed");
+        var literal = Assert.IsType<CharLiteralKoto>(changed.InitializerKoto);
+        var expected = Assert.Single(owner.Finalize().Diagnostics);
+        Assert.Equal("InvalidCharLiteral_Kd", expected.Code);
+        ParseTestHelper.Detach(literal, new CodeBlockKoto(literal.CodeContext));
+        Assert.True(KotoHelper.Replace(value, value.InitializerKoto!, literal));
+        Assert.NotSame(owner, literal.DiagnosticCollection!.Owner);
+        var imported = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal(expected.Code, imported.Code);
+        Assert.True(c.Bind().IsComplete); // A malformed literal keeps its Type; it lacks only its value (CharLiteralKoto.Value).
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(imported, Assert.Single(TestDiagnostics.Of(c)));
+        Assert.Contains(owner.Finalize().Diagnostics, diagnostic => diagnostic.Code == expected.Code);
+    }
+
+    // Root provenance replacement carries a virtual admission's key: a custom owner's `virtual func changed() => ()` (I,
+    // InvalidVirtualDeclaration_Kd: SPEC 6.4.1, not a struct function) replaces c's root function; c holds the parser's record,
+    // imported, and no PrerequisiteUnavailable_Kd, and the custom owner keeps its own (AST2).
+    [Fact]
+    public void SameModuleAttachmentImportsAVirtualDeclarationsRecord()
+    {
+        var c = CompilationTestHelper.ParseSuccess("func original() => ()");
+        var owner = new DiagnosticOwner();
+        c.Kotonoha.CreateCodeContext(owner.GetOrAddCollection("custom.kimi")).Parse(c.Kotonoha.RootKoto, new SourceDocument("custom.kimi", "virtual func changed() => ()"));
+        var original = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "original");
+        var changed = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "changed");
+        var expected = Assert.Single(owner.Finalize().Diagnostics);
+        Assert.Equal("InvalidVirtualDeclaration_Kd", expected.Code);
+        ParseTestHelper.Detach(changed, new CodeBlockKoto(changed.CodeContext));
+        Assert.True(KotoHelper.Replace(original.Parent!, original, changed));
+        var imported = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal(expected.Code, imported.Code);
+        Assert.False(c.Bind().IsComplete);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(imported, Assert.Single(TestDiagnostics.Of(c)));
+        Assert.Contains(owner.Finalize().Diagnostics, diagnostic => diagnostic.Code == expected.Code);
+    }
+
+    // Relocation carries a held placement Error's key: a specialization in a body (I, MisplacedSyntax_Kd: SPEC 8.13.1, F.6) moves
+    // with its function into another compilation, whose store then holds the placement's record and nothing derived from it.
+    [Fact]
+    public void MovingAMisplacedSpecializationImportsItsPlacementError()
+    {
+        var donor = CompilationTestHelper.Parse("func host()\n    specialize func id<i32>(x: i32) -> i32 => x\n    ()", "donor.kimi");
+        var expected = Assert.Single(TestDiagnostics.Of(donor));
+        Assert.Equal("MisplacedSyntax_Kd", expected.Code);
+        var host = Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "host");
+        Assert.NotNull(Assert.Single(KotoTree.Walk(host).OfType<FunctionKoto>(), node => node.IsSpecialization).Placement);
+        AssertMovedRecord(donor, host, expected);
+    }
+
+    // Relocation carries an effect item's key: an effect clause in a plain function's leading region (I, InvalidEffectBound_Kd:
+    // SPEC 8.11.1, 7.5, F.3) moves with its function into another compilation, whose store then holds the item's record.
+    [Fact]
+    public void MovingAMisplacedEffectItemImportsItsRecord()
+    {
+        var donor = CompilationTestHelper.Parse("func host()\n    effect confined\n    ()", "donor.kimi");
+        var expected = Assert.Single(TestDiagnostics.Of(donor));
+        Assert.Equal("InvalidEffectBound_Kd", expected.Code);
+        var host = Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "host");
+        Assert.NotNull(Assert.Single(host.EffectBounds).Misplacement);
+        AssertMovedRecord(donor, host, expected);
+    }
+
+    // Moves a donor's root function over a recipient's: the recipient holds the donor's record, imported, before and after Binding.
+    private static void AssertMovedRecord(Compilation donor, FunctionKoto moved, TestDiagnostic expected)
+    {
+        var recipient = CompilationTestHelper.ParseSuccess("func original() => ()", "recipient.kimi");
+        var original = Assert.Single(KotoTree.Walk(recipient.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "original");
+        ParseTestHelper.Detach(moved, new CodeBlockKoto(moved.CodeContext));
+        Assert.True(KotoHelper.Replace(original.Parent!, original, moved));
+        Assert.Equal(expected, Assert.Single(TestDiagnostics.Of(recipient)));
+        Assert.Equal(expected, Assert.Single(TestDiagnostics.Of(donor)));
+        Assert.False(recipient.Bind().IsComplete);
+        recipient.Binding.ReportDiagnostics();
+        Assert.Equal(expected, Assert.Single(TestDiagnostics.Of(recipient)));
     }
 }

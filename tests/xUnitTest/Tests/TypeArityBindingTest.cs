@@ -10,6 +10,10 @@ namespace XunitTest;
 public class TypeArityBindingTest
 {
     private const string Contract = "contract C<T>\n    func get(self) -> i32\n";
+    private const string TwoGeneric = "enum A<T>\n    B(T)\nenum A<T, U>\n    B(T)\n";
+    private const string TwoGenericSwapped = "enum A<T, U>\n    B(T)\nenum A<T>\n    B(T)\n";
+    private const string TwoGenericP = "enum P<T>\n    A\nenum P<T, U>\n    A\n";
+    private const string OuterAlias = "alias Outer<i32>\nstruct Outer<O>\n    public enum E<T>\n        A(O, T)\n        N\n";
 
     [Theory]
     [InlineData("struct Box\nstruct Box<T>")]
@@ -108,7 +112,7 @@ public class TypeArityBindingTest
     [InlineData("contract C<T, U>\n    func get(self) -> i32\nfunc f<X>(x: X)\n    X is C<Missing>\n    return", "InvalidConstraint_Kd func f<X>(x: X)\n    X is C<Missing>\n    return|TypeMismatch_Kd C<Missing>|UnresolvedBinding_Kd Missing")]
     [InlineData("contract D\n    func get(self) -> i32\nfunc f<X>(x: X)\n    X is D<i32>\n    return", "InvalidConstraint_Kd func f<X>(x: X)\n    X is D<i32>\n    return|TypeMismatch_Kd D<i32>")]
     [InlineData("contract D\n    func get(self) -> i32\nfunc f<X>(x: X)\n    X is D<Missing>\n    return", "InvalidConstraint_Kd func f<X>(x: X)\n    X is D<Missing>\n    return|TypeMismatch_Kd D<Missing>|UnresolvedBinding_Kd Missing")]
-    [InlineData(Contract + "struct S\n    Self is C<i32, Missing>\n    public func get(self) -> i32 => 1", "InvalidConstraint_Kd Self is C<i32, Missing>|InvalidConstraint_Kd struct S|TypeMismatch_Kd C<i32, Missing>|UnresolvedBinding_Kd Missing")]
+    [InlineData(Contract + "struct S\n    Self is C<i32, Missing>\n    public func get(self) -> i32 => 1", "TypeMismatch_Kd C<i32, Missing>|UnresolvedBinding_Kd Missing")] // R7-E5 c2-0: both InvalidConstraint_Kd rest on Missing (R7-M62), derived issues.
     [InlineData(Contract + "contract D : C<i32, Missing>\n    func put(self) -> i32", "InvalidConstraint_Kd C<i32, Missing>|InvalidConstraint_Kd contract D|TypeMismatch_Kd C<i32, Missing>|UnresolvedBinding_Kd Missing")]
     [InlineData("struct T<U>\nfunc f(b: T<i32, bool>) => ()", "InvalidTypeFormation_Kd T<i32, bool>")]
     [InlineData("struct T<U>\nfunc f(b: T<i32>) => ()", "")]
@@ -116,11 +120,56 @@ public class TypeArityBindingTest
     [InlineData("contract D\n    func get(self) -> i32\nfunc f<X>(x: X)\n    X is D\n    return", "")]
     [InlineData(Contract + "contract D : C<i32>\n    func put(self) -> i32", "")]
     public void AFailedHeadOrArityKeepsItsArgumentsOwnFailures(string source, string records)
-    {
-        var c = Parse(source);
-        Assert.Equal(records.Length == 0, c.Bind().IsComplete);
-        Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
-    }
+        => AssertRecords(source, records);
+
+    // SPEC 9.7 ¶2, 9.6, F.10.3, 23.1.2 (R7-M159; PLAN G1545, G1546): an omitted own list before a Case reference, in an expression, a
+    // Pattern, a nested, inherited or rooted path or through an alias import, selects the zero-own-arity references, else the single
+    // generic one; several are ambiguous whatever the declaration order, the expected Type or the arguments. A Case Pattern keeps its
+    // record beside its qualifier's (R7-M145), a value whose own path succeeds is the sole success (9.6 ¶2), and a non-Case member
+    // stays ¶1's exact zero. A member that is a Case of some candidate of the stage makes the stage ¶2's (O-568 (a)), where a
+    // zero-own-arity candidate still decides first.
+    [Theory]
+    [InlineData(TwoGeneric + "func f() -> ()\n    let x = ::A.B(1)", "AmbiguousBinding_Kd A")]
+    [InlineData(TwoGeneric + "func f() -> ()\n    let x = A.B(1)", "AmbiguousBinding_Kd A")]
+    [InlineData(TwoGenericSwapped + "func f() -> ()\n    let x = A.B(1)", "AmbiguousBinding_Kd A")]
+    [InlineData(TwoGeneric + "func f() -> ()\n    let x: A<i32, i64> = A.B(1)", "AmbiguousBinding_Kd A")]
+    [InlineData("enum A<T>\n    B(T)\nenum A<T, U>\n    B(T, U)\nfunc f() -> ()\n    let x = A.B(1, 2)", "AmbiguousBinding_Kd A")]
+    [InlineData("enum A<T>\n    B(T)\n    C\nenum A<T, U>\n    B(T)\n    C\nfunc f() -> ()\n    let x: A<i32> = A.C", "AmbiguousBinding_Kd A")]
+    [InlineData("enum A<T>\n    C\n    func m(self: ref/Self) -> i32 => 0\nenum A<T, U>\n    C\n    func m(self: ref/Self) -> i32 => 0\nfunc f() -> ()\n    let y = A.C.m()", "AmbiguousBinding_Kd A")]
+    [InlineData("group G\n    public enum A<T>\n        B(T)\n    public enum A<T, U>\n        B(T)\nfunc f() -> ()\n    let x = G.A.B(1)", "AmbiguousBinding_Kd G.A")]
+    [InlineData("open struct Base\n    public enum A<T>\n        B(T)\n    public enum A<T, U>\n        B(T)\nstruct Derived : Base\nfunc f() -> ()\n    let x = Derived.A.B(1)", "AmbiguousBinding_Kd Derived.A")]
+    [InlineData(TwoGenericP + "func g() -> P<i32, i32> => P.A", "AmbiguousBinding_Kd P")]
+    [InlineData("group G\n    public enum P<T>\n        A\n    public enum P<T, U>\n        A\nfunc g() -> G.P<i32, i32> => G.P.A", "AmbiguousBinding_Kd G.P")]
+    [InlineData(TwoGeneric + "func g(a: A<i32>) -> i32\n    return match a\n        A.B(let x) => x", "AmbiguousBinding_Kd A|InvalidPattern_Kd A.B(let x)")]
+    [InlineData(TwoGenericSwapped + "func g(a: A<i32>) -> i32\n    return match a\n        A.B(let x) => x", "AmbiguousBinding_Kd A|InvalidPattern_Kd A.B(let x)")]
+    [InlineData(TwoGenericP + "func g(o: P<i32, i32>) => match o\n    P.A => ()\n    _ => ()", "AmbiguousBinding_Kd P|InvalidPattern_Kd P.A")]
+    [InlineData(TwoGenericP + "func g(o: Option<P<i32, i32>>) => match o\n    .Some(P.A) => ()\n    _ => ()", "AmbiguousBinding_Kd P|InvalidPattern_Kd P.A")]
+    [InlineData("group G\n    public enum P<T>\n        A\n    public enum P<T, U>\n        A\nfunc g(o: G.P<i32, i32>) => match o\n    G.P.A => ()\n    _ => ()", "AmbiguousBinding_Kd G.P|InvalidPattern_Kd G.P.A")]
+    [InlineData(TwoGenericP + "func g(o: P<i32, i32>) => match o\n    ::P.A => ()\n    _ => ()", "AmbiguousBinding_Kd P|InvalidPattern_Kd ::P.A")]
+    [InlineData("struct S<T>\nstruct S<T, U>\nenum E\n    A\nfunc g(a: E) => match a\n    S.A => ()\n    _ => ()", "AmbiguousBinding_Kd S|InvalidPattern_Kd S.A")]
+    [InlineData(TwoGeneric + "func g(a: A<i32>) -> i32\n    return match a\n        A.Zz(let x) => x\n        _ => 0", "AmbiguousBinding_Kd A|InvalidPattern_Kd A.Zz(let x)")]
+    [InlineData(OuterAlias + "func g() -> Outer<i32>.E<i64> => E.A(1, 2@i64)", "")]
+    [InlineData(OuterAlias + "func g(e: Outer<i32>.E<i64>) => match e\n    E.N => ()\n    _ => ()", "")]
+    [InlineData(TwoGeneric + "struct V\n    public var B: i32 = 0\nfunc f(A: V) -> i32 => A.B", "")]
+    [InlineData(TwoGeneric + "struct V\n    public func B(self, x: i32) -> i32 => x\nfunc f(A: V) -> i32 => A.B(1)", "")]
+    [InlineData(TwoGeneric + "struct V\n    public func B(x: i32) -> i32 => x\nfunc f(A: V) -> i32 => A.B(1)", "AmbiguousBinding_Kd A")] // PLAN G1557 (O-569 (a)): the value path fails at the Type function B (SPEC 9.6 ¶2), so the Type path's record stays, as with a value that has no B (the next rows); G1545-6 item 1's NoApplicableOverload_Kd was the value path's admitted B.
+    [InlineData(TwoGeneric + "struct W\n    public var C: i32 = 0\nfunc f(A: W) -> ()\n    let x = A.B(1)", "AmbiguousBinding_Kd A")]
+    [InlineData(TwoGeneric + "struct W\n    var A: i32 = 0\n    func m(self) -> ()\n        let x = A.B(1)", "AmbiguousBinding_Kd A")]
+    [InlineData(TwoGeneric + "func f() -> ()\n    let x = A<i32>.B(1)", "")]
+    [InlineData("enum A\n    B(i32)\nenum A<T>\n    B(T)\nfunc f() -> ()\n    let x = A.B(1)", "")]
+    [InlineData("enum A<T>\n    B(T)\nfunc f() -> ()\n    let x = A.B(1)", "")]
+    [InlineData("enum A<T>\n    B(T)\nfunc g(a: A<i32>) -> i32\n    return match a\n        A.B(let x) => x", "")]
+    [InlineData("group G\n    public enum A<T>\n        B(T)\nfunc f() -> ()\n    let x = G.A.B(1)", "")]
+    [InlineData(OuterAlias + "func g() -> Outer<i32>.E<i64> => E<i64>.A(1, 2@i64)", "")]
+    [InlineData(TwoGeneric + "func g(a: A) -> ()\n    ()", "InvalidTypeFormation_Kd A")]
+    [InlineData("enum A<T>\n    B(T)\n    public func f() -> i32 => 0\nenum A<T, U>\n    B(T)\n    public func f() -> i32 => 0\nfunc h() -> ()\n    let x = A.f()", "InvalidTypeFormation_Kd A")]
+    [InlineData("struct S<T>\n    func f() -> i32 => 0\nstruct S<T, U>\n    func f() -> i32 => 0\nfunc h() -> ()\n    let x = S.f()", "InvalidTypeFormation_Kd S")]
+    [InlineData("enum A<T, U>\n    B(T, U)\nenum A<T>\n    C(T)\nfunc f() -> ()\n    let x = A.B(1, 2)", "AmbiguousBinding_Kd A")]
+    [InlineData("enum A<T>\n    C(T)\nenum A<T, U>\n    B(T, U)\nfunc f() -> ()\n    let x = A.B(1, 2)", "AmbiguousBinding_Kd A")]
+    [InlineData("alias G\nalias H\ngroup G\n    public enum A<T, U>\n        B(T, U)\ngroup H\n    public enum A<T>\n        C(T)\nfunc f() -> ()\n    let x = A.B(1, 2)", "AmbiguousBinding_Kd A")]
+    [InlineData("enum A\n    C\nenum A<T>\n    B(T)\nfunc f() -> ()\n    let x = A.B(1)", "UnresolvedBinding_Kd A.B")]
+    public void AnOmittedListBeforeACaseSelectsByParagraphTwo(string source, string records)
+        => AssertRecords(source, records);
 
     [Theory]
     [InlineData(false)]
@@ -210,6 +259,14 @@ public class TypeArityBindingTest
         var c = Parse(source);
         Assert.False(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+    }
+
+    // The located records, `Code Node` in ordinal order; none means the program binds.
+    private static void AssertRecords(string source, string records)
+    {
+        var c = Parse(source);
+        Assert.Equal(records.Length == 0, c.Bind().IsComplete);
+        Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
     }
 
     private static Compilation Parse(string source)

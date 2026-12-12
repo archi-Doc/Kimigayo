@@ -103,6 +103,8 @@ public partial class LayoutTest
     [Theory]
     [InlineData("struct S\n    var a: u8\n    var b: i64\n    var c: u16", "S", "{ [0 x i64], [16 x i8] }", 16, 8, "10,0,8")]
     [InlineData("#Layout(\"C\")\nstruct S\n    var a: u8\n    var b: u64\n    var c: u8", "S", "{ i8, i64, i8 }", 24, 8, "0,8,16")]
+    // IMPL 21.6 (OSF3a): Kimi.X86's interrupt frame, the processor's push in 64-bit mode, whose storage OSF3b's entry takes byval.
+    [InlineData("", "X86.InterruptFrame", "{ i64, i64, i64, i64, i64 }", 40, 8, "0,8,16,24,32")]
     [InlineData("", "(u8, i32, bool)", "{ [0 x i32], [8 x i8] }", 8, 4, "4,0,5")]
     [InlineData("", "(i32, ())", "{ [0 x i32], [4 x i8] }", 4, 4, "0,4")]
     [InlineData("", "[3 of i16]", "{ [0 x i16], [6 x i8] }", 6, 2, "")]
@@ -612,17 +614,6 @@ public partial class LayoutTest
     [Fact]
     public void ATypeWithoutARowIsAnInternalError()
         => Assert.Throws<InvalidOperationException>(() => CompilationTestHelper.BindSuccess("()").Layout.Of(BoundType.Range));
-
-    // SPEC 5.7, R5-M37 (DECISIONS BU-24): a raw Origin is no part of a layout; the memo is keyed by the interned Type, so a Type that
-    // differs in a raw Origin alone is its own entry with the same layout.
-    [Fact]
-    public void ARawOriginChangesNoLayout()
-    {
-        var c = CompilationTestHelper.BindSuccess("func probe(r: ref/i32, p: (raw/i32 during r, isize), q: (raw/i32, isize)) => ()");
-        var parameters = Parameters(c);
-        Assert.NotSame(parameters[1], parameters[2]);
-        Assert.Equal(Row(c.Layout.Of(parameters[2]).Value!), Row(c.Layout.Of(parameters[1]).Value!));
-    }
 
     private static (string Storage, int Size, int Alignment, int Stride, string Computation, string? Argument) Row(ValueLowering value)
         => (value.Layout.StorageType, value.Layout.Size, value.Layout.Alignment, value.Layout.Stride, value.ComputationType, value.ArgumentType);

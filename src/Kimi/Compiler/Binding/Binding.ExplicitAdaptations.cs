@@ -11,15 +11,24 @@ public sealed partial class Binding
     // The plan of a conversion bound as a case adaptation (BindCaseAdaptation below) of the current pass (IsCurrent); null for any other
     // conversion.
     internal ExplicitAdaptationPlan? AdaptationOf(ConversionKoto conversion)
-        => this.IsCurrent(conversion) && conversion.ConversionBinding == ConversionBinding.CaseAdaptation ? conversion.AdaptationStorage : null;
+        => this.IsCurrent(conversion) && HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation ? HirTables.AdaptationStorage(conversion) : null;
 
     // SPEC 13.5.6, 15.1.5, 8.14: whether an explicit adaptation borrows its operand exclusively (AdaptationBorrow), a case adaptation in
     // some admitted case: every case of its plan holds, and a case whose target is an exclusive reference or object view borrows there.
     internal bool BorrowsExclusively(ConversionKoto conversion)
-        => conversion.ConversionBinding == ConversionBinding.CaseAdaptation
+        => HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation
             ? this.AdaptationOf(conversion) is { } plan &&
                 (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0
-            : conversion.BoundType is { } target && AdaptationBorrow(conversion.ConversionBinding, target) == true;
+            : HirTables.TypeOf(conversion) is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) == true;
+
+    // SPEC 13.5.6, 5.4, 8.14 (G1615): whether an explicit adaptation lends its operand, its result a reference, object view or address
+    // of the operand's Place (AdaptationBorrow), a case adaptation in some admitted case: a case whose target is a reference or object
+    // view, or an address (the plan's AddressBorrow).
+    internal bool LendsOperand(ConversionKoto conversion)
+        => HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation
+            ? this.AdaptationOf(conversion) is { } plan && (plan.AddressBorrow is not null ||
+                (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & SemanticsMask.Borrow) != 0)
+            : HirTables.TypeOf(conversion) is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) is not null;
 
     // Inputs and acquisition were verified at definition. A context substitutes them and selects the canonical factory.
     internal CallPlan ResolveObjectCreation(ConversionKoto conversion, BoundType source, BoundType target, CallPlan destination)
@@ -49,14 +58,13 @@ public sealed partial class Binding
         if (ReferenceEquals(source, BoundType.Never))
         {
             Complete(conversion.Right, source);
-            conversion.ConversionBinding = ConversionBinding.Abrupt;
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
             return Complete(conversion, source);
         }
 
         var whole = semantics.Pair!.WholeType!;
         var admitted = this.AdmittedSemantics(whole, scope);
         var payload = source;
-        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null : this.SlotOrigin(conversion.Left);
         const SemanticsMask objectFamily = SemanticsMask.Object | SemanticsMask.ObjectBorrow;
         if ((admitted & ~(SemanticsMask.Owner | objectFamily)) == 0 &&
             TryPairLayer(source, out var original, out _) && ReferenceEquals(original, whole))
@@ -66,7 +74,7 @@ public sealed partial class Binding
 
         if ((admitted & SemanticsMask.ObjectBorrow) != 0 && (TryAdaptationSelector(source, out _) || IsObjectSemantics(source.Semantics)))
         {
-            return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, origin, scope), true);
+            return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, conversion.Left, scope), true);
         }
 
         if ((admitted & ~objectFamily) == 0)
@@ -88,9 +96,13 @@ public sealed partial class Binding
         }
         else if ((admitted & objectFamily) != 0 && (TryAdaptationSelector(source, out _) || IsObjectSemantics(source.Semantics)))
         {
-            return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, origin, scope), true);
+            return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, conversion.Left, scope), true);
         }
 
+        // A value application: the object family above takes every source an object case borrows, so its cases are value Borrows, at one
+        // Origin, an exclusive borrow's where a case is one (SPEC 5.2.2, 8.15.2: the body holds in that case; LentOrigin).
+        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null
+            : this.LentOrigin(this.SlotOrigin(conversion.Left), (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0);
         var target = ReferenceEquals(payload, semantics.Pair.Type) && origin is null
             ? whole : this.types.Intern(BoundTypeKind.SemanticsApplication, semantics.Pair, SemanticsKind.Parameter, [payload], origin: origin);
         return this.BindCaseAdaptation(conversion, scope, source, target, true);
@@ -146,7 +158,12 @@ public sealed partial class Binding
             return Complete(conversion, null);
         }
 
-        var plan = conversion.AdaptationStorage ??= new();
+        var plan = HirTables.AdaptationStorage(conversion);
+        if (plan is null)
+        {
+            HirTables.WriteAdaptationStorage(conversion, plan = new());
+        }
+
         plan.Source = source;
         plan.Target = target;
         plan.Operations = operations;
@@ -155,16 +172,16 @@ public sealed partial class Binding
             : this.types.Reference(SemanticsKind.Ref, source, this.SlotOrigin(conversion.Left));
         if (plan.Creates)
         {
-            Complete(conversion.CreationStorage!, target);
+            Complete(HirTables.CreationStorage(conversion)!, target);
         }
 
         Complete(conversion.Right, target);
-        conversion.ConversionBinding = ConversionBinding.CaseAdaptation;
+        HirTables.WriteConversion(conversion, ConversionBinding.CaseAdaptation);
         return Complete(conversion, target);
     }
 
     // Judges the cases a row selects up to the first that fails (false); otherwise null when some hold only but for a Borrow Binding
-    // cannot form yet, true when all hold (CheckAdaptationCase).
+    // cannot form yet, true when all hold (CheckAdaptationCase). Each admitted case adds its operation.
     private bool? CheckAdaptationRows(
         ConversionKoto conversion,
         BindingScope scope,
@@ -228,10 +245,10 @@ public sealed partial class Binding
             return unsupported ? null : true;
         }
 
-        var operation = ExplicitAdaptationPlan.Select(source, target, shorthand);
+        var operation = ExplicitAdaptationPlan.Select(this, source, target, out var failure, shorthand);
         if (operation == ConversionBinding.None)
         {
-            this.FailMismatch(conversion, conversion, writtenSource, writtenTarget, ComparisonFailure.Shape);
+            this.FailMismatch(conversion, conversion, writtenSource, writtenTarget, failure);
             return false;
         }
 
@@ -252,17 +269,12 @@ public sealed partial class Binding
     }
 
     // Judges one case: true when it holds, null when it holds but for a Borrow SPEC lends and Binding cannot form yet (BorrowFailure:
-    // Unsupported, not recorded, so that another case's Language error is reported instead, SPEC 23.1.1), false once its failure is
-    // recorded or it depends on one.
+    // Unsupported, not recorded, so that another case's Language error is reported instead, SPEC 23.1.1), false once its failure (an
+    // Origin relation the result does not rest on excepted) is recorded or it depends on one. `operation` is never None: each caller
+    // records a None with the failure of the walk that selected it (ExplicitAdaptationPlan.Select; OE-417).
     private bool? CheckAdaptationCase(
         ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target, ConversionBinding operation, ReadOnlySpan<PairCase> cases)
     {
-        if (operation == ConversionBinding.None)
-        {
-            this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
-            return false;
-        }
-
         if (operation == ConversionBinding.Identity && !this.CanSelectIdentity(source, scope, conversion, cases))
         {
             this.Fail(conversion, BindingFailure.UnprovenConstraint);
@@ -291,8 +303,24 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 23.1.2: any other operation's result fit and its acquisition are both judged, their inputs independent, the fit first (as
+        // ObjectUpcastFits and CompleteIdentity).
+        var fits = true;
+        if (operation != ConversionBinding.ObjectUpcast && !this.FitsResult(operation, source, target, conversion.Left, out var fitFailure))
+        {
+            this.FailMismatch(conversion, conversion, source, target, fitFailure);
+            fits = false;
+        }
+
         if (AdaptationBorrow(operation, target) is { } exclusive)
         {
+            // SPEC 5.7 J4: an exclusive case's borrow is final here, the adaptation family's one site; every case row records the same
+            // problem at the conversion, kept once (RecordBeside).
+            if (exclusive)
+            {
+                this.RecordOwningLayerBorrow(conversion.Left, conversion);
+            }
+
             // SPEC 13.5.6, 15.1.5: a borrowing case, shared or exclusive, Reborrows an object view that lends its object in its mode
             // (LendsView), as the concrete @objref and @objuniq do (AdaptObjectBorrow), and otherwise borrows a Place that lends in its
             // mode or a Temporary Value (OwnedLending's written form).
@@ -302,7 +330,7 @@ public sealed partial class Binding
                 var failure = this.BorrowFailure(conversion.Left, scope, exclusive);
                 if (failure == BindingFailure.Unsupported)
                 {
-                    return null;
+                    return fits ? null : false;
                 }
 
                 this.RecordWrite(conversion, failure, conversion.Left);
@@ -320,6 +348,42 @@ public sealed partial class Binding
             return false;
         }
 
-        return operation != ConversionBinding.ObjectUpcast || this.ObjectUpcastResult(conversion, scope, source, target) is not null;
+        return operation == ConversionBinding.ObjectUpcast ? this.ObjectUpcastResult(conversion, scope, source, target) is not null : fits;
+    }
+
+    // SPEC 13.5.2, 13.5.3, 13.5.6, 13.6.1, 15.3.5 (PLAN G1553): an operation selected by structure, its Origins set aside (Select), fits
+    // its result against the written target: the operand under the target's layer, at a covariant root, and a safe borrow's referent
+    // exactly (13.5.6: the written V is the stored Type), each layer below the root as the relation makes it (IsInvariantLayer). An
+    // Origin-only difference is a row A5 judges at `value` (R7-O1), never a Type mismatch (SPEC 3.8); `failure` is the fit's, which the
+    // caller records. A raw pointer conversion fits nothing here (SPEC 5.4 reads it exactly), nor an upcast's operand (ObjectUpcastFits
+    // fits its matched base). A safe borrow's result, a value or an object Borrow's, lives within the Origin the Borrow takes in the
+    // case judged (BorrowOrigin; SPEC 13.5.6, 15.6.3): its outer Origin, the operation's (13.5.1), fits that Origin at a covariant root
+    // (15.3.5), first. The shorthand's is that Origin (identity). The typed case route's is the pair Place's, which each case's view
+    // outlives by well-formedness (15.3.4), each in the exclusive mode of a raw anchor where the target's is (LentOrigin). A written
+    // case target's omission (a Local row's variable, an open stand-in) gets the row.
+    // That fit differs in the outer Origin only, so it is a row and never a failure, and the referent's fit is always judged (SPEC
+    // 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M199, R7-M201).
+    private bool FitsResult(ConversionBinding operation, BoundType operand, BoundType target, Koto value, out ComparisonFailure failure)
+    {
+        failure = default;
+        if (operation == ConversionBinding.Borrow && target is { Components: [var below], Origin: { } outer })
+        {
+            var origin = this.LentOrigin(this.BorrowOrigin(value, operand, target.Semantics), IsExclusive(target.Semantics) || AnchorModes(outer, this.formingBody).Exclusive);
+            if (!this.CheckTypeUse(this.types.Rebuild(target, [below], origin, (BoundOrigin[])target.OriginArguments), target, value, OriginVariance.Covariant, out failure))
+            {
+                return false;
+            }
+        }
+
+        (BoundType Actual, BoundType Written, OriginVariance Root)? fit = operation switch
+        {
+            ConversionBinding.Identity => (operand, target, OriginVariance.Covariant),
+            ConversionBinding.Borrow when target.SafeReferent is { } referent => (operand, referent, OriginVariance.Invariant),
+            ConversionBinding.Borrow => (this.types.Rebuild(target, [operand.Components[0]], target.Origin, (BoundOrigin[])target.OriginArguments), target, OriginVariance.Covariant),
+            ConversionBinding.Address or ConversionBinding.ObjectCreation or ConversionBinding.ObjectUpcast
+                => (this.types.Rebuild(target, [operand], target.Origin, (BoundOrigin[])target.OriginArguments), target, OriginVariance.Covariant),
+            _ => null,
+        };
+        return fit is not { } part || this.CheckTypeUse(part.Actual, part.Written, value, part.Root, out failure);
     }
 }

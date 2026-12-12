@@ -8,9 +8,11 @@ namespace Kimi.Compiler;
 // Binding's obligations (DECISIONS BU-85). Responsibility: record each obligation a rule requires (AddObligation), one entry per
 // distinct obligation, and judge at the Final pass the obligations still recorded. Inputs: the obligations the Type, Origin, length,
 // call and erasure rules form while binding. Outputs: Binding.Obligations, read by the Origin judgment, and the failures published at
-// the obligations' uses. Invariants: an obligation with an Unstated end is never recorded (a Refuted one is a problem of its use, which
-// it leaves Resolved: RecordResolvedOrigin); each is stamped with the body Binding formed it in, but an Origin relation formed in a
-// body with an end foreign to it (ForeignEnd) is its nested signature's declaration row (R7-O3 U-O3); a Definition obligation still
+// the obligations' uses. Invariants: no obligation has a raw layer's end (SPEC 5.7: a raw layer states no Origin, so no fit relates
+// one); each is stamped with the body Binding formed it in, but an Origin relation formed in a
+// body with an end foreign to it (ForeignEnd) is its nested signature's declaration row (R7-O3 U-O3); a local's clause is also
+// recorded as a region bound at its declaration with no obligation, stamped as one (Stamped; FixDeclaredRegions), and formed as one
+// row after its body (FormLocalClause), which A5 judges; a Definition obligation still
 // recorded at Final fails its use; an Owned obligation is judged at Final by its discharge: an erasure's Owned condition deferred while
 // a body is bound (Judgment), its failure the erasure's Language record at its use (JudgeErasedOwned), or a result slot's default
 // deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault); any other obligation
@@ -21,7 +23,7 @@ public sealed partial class Binding
     internal bool IsVerifiedLengthObligation(BindingObligation obligation)
     {
         if (obligation is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.Instantiation, Length: { } length } ||
-            obligation.Use.BindingState != BindingState.Resolved || obligation.Use.BoundType is not { IsInteger: true })
+            HirTables.State(obligation.Use) != BindingState.Resolved || HirTables.TypeOf(obligation.Use) is not { IsInteger: true })
         {
             return false;
         }
@@ -38,7 +40,7 @@ public sealed partial class Binding
         {
             if (current is VariableKoto local)
             {
-                return local.InitializerKoto?.BindingState == BindingState.Resolved && local.TypeKoto?.BindingState is null or BindingState.Resolved;
+                return local.InitializerKoto is not null && HirTables.State(local.InitializerKoto) == BindingState.Resolved && (local.TypeKoto is null || HirTables.State(local.TypeKoto) == BindingState.Resolved);
             }
         }
 
@@ -79,7 +81,7 @@ public sealed partial class Binding
     private bool IsUnjudged(in BindingObligation obligation) => obligation switch
     {
         { Discharge: OriginDischarge.CallBorrows } or { Kind: BindingObligationKind.OriginOutlives, Longer: not null, Shorter: not null } => false,
-        { Length: not null } => obligation.Use.BindingState == BindingState.Resolved && !this.IsVerifiedLengthObligation(obligation),
+        { Length: not null } => HirTables.State(obligation.Use) == BindingState.Resolved && !this.IsVerifiedLengthObligation(obligation),
         { Kind: BindingObligationKind.OriginInference } => LocalBound(obligation.Use) && !this.IsVerifiedOriginObligation(obligation),
         _ => true,
     };
@@ -93,7 +95,7 @@ public sealed partial class Binding
     // (SPEC 15.4.4), inside them the pure FitsOriginOutlives; (3) a body chain (an end not fixed in the body, an Unbound end included,
     // or a region chain) is the row whatever (2) said, since its obligation bounds the region graph (RecordLocalRegionBound), its ends
     // read as the fit reads them, a `let` region of the use's body as its value (RegionValueAtUse; PLAN G492-a (ii)); (4) a fixed-fixed
-    // relation (2) proves needs no row; (5) any other is the row, through AddObligation, whose Unstated rule is SPEC 5.7's.
+    // relation (2) proves needs no row; (5) any other is the row, through AddObligation.
     private void FormBodyRelation(in BindingObligation row)
     {
         var (at, longer, shorter, equality, condition) = (row.Use, row.Longer!, row.Shorter!, row.Equality, row.Condition);
@@ -123,27 +125,7 @@ public sealed partial class Binding
 
     private void AddObligation(BindingObligation obligation)
     {
-        // Rulings S4, design-final §13 A2: a relation with an Unstated end forms no obligation; a Refuted one is a problem of its use,
-        // its Unstated end first, that leaves the use Resolved (R7-O1 B4; SPEC 15.6.1: a failed relation adds no constraint, so the
-        // use's Loans reach MIR; 23.1.2: its other records are independent).
-        if (obligation is { Longer: { } longer, Shorter: { } shorter } && UnstatedRelation(longer, shorter) is { } holds)
-        {
-            if (!holds || (obligation.Equality && UnstatedRelation(shorter, longer) == false))
-            {
-                var at = obligation.Site ?? obligation.Use; // Where A5 reports the row's record (H11b D5).
-                // The record states the producer's kind: a declared clause, a well-formedness relation or a fit.
-                var fact = holds ? new OriginRelationFact(at, shorter, this.SuppliedAtUse(shorter, at), longer, Equality: true, obligation.Type, Refuted: true, obligation.Clause, WellFormed: obligation.WellFormed)
-                    : new(at, longer, this.SuppliedAtUse(longer, at), shorter, obligation.Equality, obligation.Type, Refuted: true, obligation.Clause, WellFormed: obligation.WellFormed);
-                this.RecordResolvedOrigin(at, fact);
-            }
-
-            return;
-        }
-
-        // The body Binding formed it in (DECISIONS R4-M101 E1), except a relation formed in a body with an end the view's row 1 classes
-        // foreign to it (a nested signature's per-call Origin): that signature's declaration row (SPEC 15.3.4; R7-O3 U-O3), stamped with
-        // the declaration judge's frame, where it bounds no local region (BoundableIn), for JudgeDeclarationRows to judge at its use.
-        obligation = obligation with { Body = this.formingBody.IsBody && this.ForeignEnd(obligation) ? ExecutableBody.Declarations : this.formingBody };
+        obligation = this.Stamped(obligation);
         if (this.obligationSet.Add(new(obligation)))
         {
             this.obligations.Add(obligation);
@@ -151,6 +133,13 @@ public sealed partial class Binding
             this.RecordLocalRegionBound(obligation);
         }
     }
+
+    // A row's body (AddObligation; FixDeclaredRegions' clause bounds): the body Binding formed it in (DECISIONS R4-M101 E1), except a
+    // relation formed in a body with an end the view's row 1 classes foreign to it (a nested signature's per-call Origin): that
+    // signature's declaration row (SPEC 15.3.4; R7-O3 U-O3), stamped with the declaration judge's frame, where it bounds no local region
+    // (BoundableIn), for JudgeDeclarationRows to judge at its use.
+    private BindingObligation Stamped(in BindingObligation obligation)
+        => obligation with { Body = this.formingBody.IsBody && this.ForeignEnd(obligation) ? ExecutableBody.Declarations : this.formingBody };
 
     // The obligation list's dedup key (R7-N5 B8, the Front's C-521 form (d); DECISIONS BU-220): the obligation with each node it names
     // as its SourceRef (B7's per-pass memo form), equal exactly when the obligations are, since every such node is numbered when its

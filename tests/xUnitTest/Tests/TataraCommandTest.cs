@@ -24,13 +24,12 @@ public sealed class TataraCommandTest : IDisposable
 
     public void Dispose() => Directory.Delete(this.directory, true);
 
-    // The gate's rows (§2.1): an empty line does nothing; an unknown first word, exit with an argument and an unenclosed '|' are that
-    // line's error and the session continues; build in another case is build; a quoted path with a space is one argument; exit ends.
+    // The gate's rows (§2.1): an empty line does nothing; an unknown first word and exit with an argument are that line's error and
+    // the session continues; build in another case is build; a quoted path with a space is one argument; exit ends.
     [Theory]
     [InlineData("\n\n", 0, null)]
     [InlineData("frob x\n", 1, "Unknown command 'frob'. A kimi tatara line is build, run or exit.")]
     [InlineData("exit now\n", 1, "Use exit without arguments.")]
-    [InlineData("build Lib/Lib.kimiproj | build Lib/Lib.kimiproj\n", 1, "A line takes no unenclosed '|'")]
     [InlineData("BUILD Lib/Lib.kimiproj\n", 0, "Project: Lib (Lib.kimiproj)")]
     [InlineData("build \"With space/Lib.kimiproj\"\n", 0, "Project: Lib (Lib.kimiproj)")]
     public async Task ALineIsGatedByItsFirstWord(string lines, int exit, string? expected)
@@ -46,6 +45,46 @@ public sealed class TataraCommandTest : IDisposable
 
         Assert.Equal(exit != 0, text.Contains("Exit code: 1", StringComparison.Ordinal));
         Assert.Equal(lines.Contains("BUILD", StringComparison.Ordinal) || lines.Contains("With space", StringComparison.Ordinal) ? 2 : 1, Count(text, "Project: Lib (Lib.kimiproj)"));
+    }
+
+    // A line's '|' word is a word like any other (the owner's O-627 (a); IMPL 20.3): the line runs as kimi <line> runs, so --Target
+    // takes it as its value, the project's line names it and the preparation, not the gate, fails the line.
+    [Fact]
+    public async Task ALinesBarWordIsAWord()
+    {
+        this.Library("Lib");
+        var (code, text, _) = await this.Session("build Lib/Lib.kimiproj --Target |\nexit\n");
+        Assert.Equal(1, code);
+        Assert.Contains("Target: |", text, StringComparison.Ordinal);
+    }
+
+    // A line's words are a command line's (PLAN G1603; DECISIONS T-M69): Words reads a line as the C runtime reads the arguments after
+    // a program's name, the rule JobProcess writes a child's words by, so a line reads as kimi <line>: a space or a tab outside quotes
+    // ends a word; ',', braces, an apostrophe and '|' are a word's characters; a backslash is itself unless a run of them precedes a
+    // quote (2n: n, and the quote quotes; 2n+1: n and a quote); two quotes inside quotes are one quote; "" is an empty word.
+    [Theory]
+    [InlineData(" \t")]
+    [InlineData("build C:\\p,1\\a{b}\\it's\\x\\'q", "build", "C:\\p,1\\a{b}\\it's\\x\\'q")]
+    [InlineData("build \"With space/Lib.kimiproj\"", "build", "With space/Lib.kimiproj")]
+    [InlineData(" \tbuild  a\t", "build", "a")]
+    [InlineData("a\\\"b", "a\"b")]
+    [InlineData("\"a\\\\\" b", "a\\", "b")]
+    [InlineData("a\\\\b", "a\\\\b")]
+    [InlineData("\"a\"\"b\"", "a\"b")]
+    [InlineData("\"a\"\"b c\"", "a\"b c")]
+    [InlineData("x \"\"", "x", "")]
+    [InlineData("'a b'", "'a", "b'")]
+    [InlineData("a|b | c \"|\"", "a|b", "|", "c", "|")]
+    public void ALinesWordsAreACommandLinesWords(string line, params string[] words) => Assert.Equal(words, TataraCommand.Words(line));
+
+    // A line's path is one word (PLAN G1603): a path holding ',' reaches build whole, as kimi build p,1/Lib.kimiproj gives it.
+    [Fact]
+    public async Task ALinesPathIsOneWord()
+    {
+        this.Library("p,1");
+        var (code, text, _) = await this.Session("build p,1/Lib.kimiproj\n");
+        Assert.Equal(0, code);
+        Assert.Equal(1, Count(text, "Project: Lib (Lib.kimiproj)"));
     }
 
     // A line above the limit (32,767 code units, a command line's) is refused before every other rule, not cut, exit padded with
@@ -76,8 +115,8 @@ public sealed class TataraCommandTest : IDisposable
         Assert.Equal(position, stream.Position);
     }
 
-    // An unknown option is reported as single-shot reports it (the same parser and options), and a Library's build gives the files,
-    // records and console text single-shot's build gives (the folder replaced).
+    // An unknown option is reported as single-shot reports it (the same command word reading and option table), and a Library's build
+    // gives the files, records and console text single-shot's build gives (the folder replaced).
     [Theory]
     [InlineData("build Lib/Lib.kimiproj --NoSuchOption x")]
     [InlineData("build Lib/Lib.kimiproj")]
@@ -97,7 +136,7 @@ public sealed class TataraCommandTest : IDisposable
         try
         {
             Environment.ExitCode = 0;
-            await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -127,8 +166,8 @@ public sealed class TataraCommandTest : IDisposable
         Assert.Equal(1, code);
     }
 
-    // A removed option fails its line alone (Tatara B6b4, design §5.2 row 3): its text on standard error and the line's exit code 1;
-    // the next line builds, and the session returns 1.
+    // A removed option fails its line alone (Tatara B6b4, design §5.2 row 3): its text on the session's console (standard error;
+    // R9-M25) before the line's exit code 1; the next line builds, and the session returns 1.
     [Fact]
     public async Task ARemovedOptionFailsItsLineAlone()
     {
@@ -142,13 +181,16 @@ public sealed class TataraCommandTest : IDisposable
             Assert.Equal(1, code);
             Assert.Equal(1, Count(text, "Exit code: 1"));
             Assert.Equal(1, Count(text, "Project: Lib (Lib.kimiproj)"));
+            const string removal = "--ToolchainRoot was removed: Kimi carries its toolchain.\n";
+            Assert.Equal(1, Count(text, removal));
+            Assert.True(text.IndexOf(removal, StringComparison.Ordinal) < text.IndexOf("Exit code: 1", StringComparison.Ordinal), text);
         }
         finally
         {
             Console.SetError(error);
         }
 
-        Assert.Equal("--ToolchainRoot was removed: Kimi carries its toolchain.", stderr.ToString().TrimEnd());
+        Assert.Equal(string.Empty, stderr.ToString());
     }
 
     // The Ctrl+C action (§2.4): the session replaces Program.CancelKey and restores it at its end; a press during a line cancels that
@@ -252,7 +294,7 @@ public sealed class TataraCommandTest : IDisposable
         Program.CancelKey = action;
         try
         {
-            var command = Unit(new SessionConsole()).Context.ServiceProvider.GetRequiredService<TataraCommand>();
+            var command = ActivatorUtilities.CreateInstance<TataraCommand>(Unit(new SessionConsole()).Context.ServiceProvider);
             Assert.Equal(0, await command.Run(new LineStream([("exit", () => Program.CancelKey())]), TestContext.Current.CancellationToken));
             Assert.Equal(1, pressed);
             Assert.Same(action, Program.CancelKey);
@@ -310,13 +352,13 @@ public sealed class TataraCommandTest : IDisposable
     internal static async Task<(int Code, string Text)> Session(Stream input, string folder, SessionConsole console, CancellationToken cancellationToken)
     {
         var provider = Unit(console).Context.ServiceProvider;
-        var command = provider.GetRequiredService<TataraCommand>();
+        var command = ActivatorUtilities.CreateInstance<TataraCommand>(provider);
         var current = Environment.CurrentDirectory;
         Environment.CurrentDirectory = folder;
         try
         {
             Environment.ExitCode = 0;
-            var code = await CommandExecution.Execute(provider.GetRequiredService<Kimigayo>(), TataraCommand.Name, [], (_, _) => command.Run(input, cancellationToken));
+            var code = await CommandExecution.Execute(provider.GetRequiredService<Kimigayo>(), TataraCommand.Name, [], cancellationToken, static (_, _) => null, (_, _) => command.Run(input, cancellationToken));
             Assert.Equal(0, Environment.ExitCode);
             return (code, console.Text);
         }

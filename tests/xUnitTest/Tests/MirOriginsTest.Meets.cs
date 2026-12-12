@@ -16,6 +16,10 @@ public sealed partial class MirOriginsTest
     // `x: (a and d)` with two call regions bounded by distinct ends r1 and q1 (C-49's B1).
     internal const string DistinctMk = "func mk(p: Option<ref/(ref/i32 during a) during r1>, w: Option<ref/(ref/i32 during d) during q1>, x: ref/i32 during (a and d), y: uniq/(ref/i32 during r1), z: uniq/(ref/i32 during q1)) -> i32 => 0\n";
 
+    // hole9 (`probe-u3a-r/`'s hole family; invalid): hole9_ok with the outer `y` and `z` at a local's Borrow, so the Closure's chain
+    // `a outlives static` over the enclosing call's region `a` holds only if `short outlives static`, Refuted (SPEC 15.6.5).
+    internal const string Hole9 = "func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n";
+
     // `x: (a and d)` with a call region `a` bounded by r1 (a forcing reference) and `d` taken from a parameter: one literal Fixed operand.
     private const string LiteralMk = "func mk(p: Option<ref/(ref/i32 during a) during r1>, y: uniq/(ref/i32 during r1), w: ref/i32 during d, x: ref/i32 during (a and d)) -> i32 => 0\n";
 
@@ -45,15 +49,31 @@ public sealed partial class MirOriginsTest
 
     // The nested-body limit (U3-design.md's N4): an enclosing body's call region is Fixed in a Closure's body, where only the enclosing
     // body's rows decide it, so a failing chain with such an end is the located Unsupported_Kd at the chain's site: Refuted at a target
-    // region (a literal's Borrow through pick into the Closure's result), Unknown at a target region (a captured parameter returned) and
-    // Unknown at a source region (hole9_ok's `a outlives static`, valid, the owner's (i), here with `d` and `e` also named inside a
-    // Function Type, `h`, so that J2 leaves them to the evidence: hole9_ok itself is accepted since J2, the owner's O-362 (a), PLAN G936,
-    // a CallOriginRelationTest row).
+    // region (a literal's Borrow through pick into the Closure's result) and Unknown at a target region (a captured parameter returned).
+    // Unknown at a source region (hole9's `a outlives static` in the Closure's body) left this theory with PLAN G1862, which fixes hole9's
+    // `a` at its call (AFailingChainAtAFixedCallRegionIsItsOwnRecord); no row reaches that path now. No valid program reached it since
+    // PLAN G942: its valid witness, h9h (hole9_ok with `d` and `e` also named inside a Function Type `h`), opens them by the direction of
+    // the bound each position gives (SPEC 15.3.6, 10.8), as hole9_ok, and is accepted (a CallOriginRelationTest row), as is each valid
+    // variant tried in its place, with a fixed input on `a`, `b`, `d` or `e`.
     [Theory]
     [InlineData(RegionMk + "func pick(x: ref/i32 during s, y: ref/i32 during s) -> ref/i32 during s => x\nfunc k(t: ref/i32, u: ref/i32) -> i32\n    return mk(.None, t, func [] (v) => pick(v, 7@ref))\n", "Unsupported_Kd pick(v, 7@ref)")]
     [InlineData(RegionMk + "func k(t: ref/i32, u: ref/i32) -> i32\n    return mk(.None, t, func [u] (v) => u)\n", "Unsupported_Kd u")]
-    [InlineData("func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32, h: (ref/i32 during d, ref/i32 during e) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, s, s, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0, func [] (t2: ref/i32, t4: ref/i32) => 0), func [] (t3: ref/i32, t5: ref/i32) => 0)\n", "Unsupported_Kd v")]
     public void AFailingChainAtAnEnclosingCallRegionIsTheLocatedLimit(string source, string problem)
+        => Assert.Equal([problem], Origins(MirBuildTest.Compile(source + Main)));
+
+    // SPEC 15.3.6, 15.4.4 and 15.6.5's Closure sentence (PLAN G1544; FCR's F1; PLAN G1862): a call's region that a local's declaration
+    // or its call fixed (LocalRegion.FixedBy) is no call region still forming (Binding.FormingCallRegion), whatever bounds it records, so
+    // the view's row 6 leaves it unmarked and A5 judges a failing chain at it in the Closure's body as its own record, Unknown: an
+    // annotated local (`let k: ref/i32`, its declared region fixed to the call's), a meet's operand (`choose` fixes k's region to the
+    // meet of the call's region and p), a region with a recorded bound (keep0's waiting fit, WaitedSolution's cap12) and an enclosing
+    // call region fixed at its call (hole9's `a outlives static` at the inner call's `v`, labelled Unknown in
+    // artifacts/units/g1862/out-r/census-labels.md; also OriginRelationDiagnosticTest's row).
+    [Theory]
+    [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k: ref/i32 = constant()\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
+    [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc choose(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during (a and b) => x\nfunc f(p: ref/i32) -> i32\n    let k = choose(constant(), p)\n    let g = func () -> ref/i32 during p => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
+    [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc f(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] (q: ref/i32) -> ref/i32 during q => r\n    return 0\n", "UnprovenOriginRelation_Kd r")]
+    [InlineData(Hole9, "UnprovenOriginRelation_Kd v")]
+    public void AFailingChainAtAFixedCallRegionIsItsOwnRecord(string source, string problem)
         => Assert.Equal([problem], Origins(MirBuildTest.Compile(source + Main)));
 
     // The law's cost (MirOrigins.Meets.cs): Work grows linearly in a close's choices, the product of its operands' bound counts (the

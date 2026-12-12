@@ -6,27 +6,32 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Argument kinds (SPEC 10.5.1; DECISIONS BU-2, BU-43): what each argument part is to the candidates of a call.
-// - Responsibility: the kind of every argument part: a call argument and, recursively, an element of a Tuple or array literal
-//   argument, a written boundary of a mixed range and a payload of a Case construction, as one closed PartKind. Literal: an unfitted
-//   literal (SPEC 12.3), or control flow whose result sources other than Never are all such, at least one (SPEC 14.9.1). Aggregate: a
-//   Tuple or array literal or a mixed range, whose parts are classified instead. Join: a control-flow part its call completes, one
-//   whose source call the probe deferred (P3) and one whose join supplies no candidate and has Tuple or array results or results that
+// - Responsibility: the kind of every argument part: a call argument and, recursively, a part of a literal argument (LiteralPart), a
+//   written boundary of a mixed range and a payload of a Case construction, as one closed PartKind. Literal: an unfitted literal
+//   (SPEC 12.3), or control flow whose result sources other than Never are all such, at least one (SPEC 14.9.1). Aggregate: a Tuple,
+//   array or Dictionary literal or a mixed range, whose parts are classified instead. Join: a control-flow part its call completes, one
+//   whose source call the probe deferred (P3) and one whose join supplies no candidate and has aggregate results or results that
 //   hold a part awaiting its call (ClassifiedByCall; DECISIONS BU-43), whose results are classified position by position
 //   (Binding.ArgumentKinds.Positions.cs), one whose typed parts have no common Type (ConflictWaits, U1.6g), and a typed one that holds
-//   a failed source (ClassifiedByCall, G368 (1)). Function: an anonymous function. Reference: a function reference that needs S, at a
+//   a failed source (ClassifiedByCall, G368 (1)), or one whose results hold a part awaiting its call (ClassifiedByCall from
+//   WaitsForItsCall; DECISIONS R7-M212). Function: an anonymous function. Reference: a function reference that needs S, at a
 //   call argument (P1) or at a result of the probe's control flow (P2);
 //   a name there that needs none is bound as its Function Item, a typed part (SPEC 10.5.3, 14.9.2 step 2; the owner's reading).
 //   Case: a contextual `.Case(...)` (it resolves only in its expected enum). Call: a nested call or construction the argument probe
 //   deferred.
 //   A part its producer records as a Join, Case, Reference, Function or Call awaits its call (CallRelation.Awaits, AwaitsCall) while
-//   its core is unbound and has no failure of its own. A join's step 3 may bind it while its call classifies the argument (SPEC
+//   its core is unbound and has no failure of its own, or at a result target's source position its join's step 3 (BindStepThree;
+//   R7-M221). A join's step 3 may bind it while its call classifies the argument (SPEC
 //   14.9.2), so its binding is not its completion: a call argument is taken by its call when the call has selected (CallRelation.Taken,
 //   TakeArgument). All but a Join are SPEC 10.5.1's waiting parts, which the selected candidate completes. Typed: every other part.
 // - Inputs: the part's syntax and binding state; ControlFlow's survey of a control-flow part's result sources (SurveyResult); the
-//   argument probe (BindIndependentArgument), which reaches the result sources of a control-flow part (UnderArgumentProbe) and under
-//   which each part that is not an Aggregate or Join is bound: a nested call that only an outer expectation could type defers
-//   (DeferNestedCall) and its kind is recorded, and a function name stays unbound (AtArgumentPosition); arithmetic operands have their
-//   own probe (SPEC 13.3.4) and share the Literal control-flow predicate (ResultSurvey.AllLiteral).
+//   classified positions (AtClassifiedPosition): the argument probe (BindIndependentArgument), which reaches the result sources of a
+//   control-flow part (UnderArgumentProbe), and the source positions of a result target that collects them without a Target Result
+//   Type (DecidesLater: a selection, `do` or `loop`, or an anonymous function inferring its result; SPEC 14.9.2), and the places of a
+//   collecting literal's root, which reads its parts (SPEC 4.3.1); at them a whole literal waits (WaitsAsWhole, SPEC 4.3.1) and each
+//   part that is not an Aggregate or Join is bound: a nested call that only an outer expectation could type defers (DeferNestedCall)
+//   and its kind is recorded, and a function name stays unbound (AtArgumentPosition); arithmetic operands have their own probe (SPEC
+//   13.3.4) and share the Literal control-flow predicate (ResultSurvey.AllLiteral).
 // - Outputs: KindOf, ClassifyPart and AwaitsCall; the preparation of a call's arguments and of each part (PrepareArgument, PrepareComposite); the
 //   fit walk, a part's fit to the parameter Type at its position (FitArgument, Binding.ArgumentKinds.Fit.cs) for call arguments,
 //   elements, Case payloads and value calls, and the erasure of a callable completed there (ErasePart); SolveSelected, the selected
@@ -37,20 +42,22 @@ namespace Kimi.Compiler;
 //   walk to the waiting callables at an F that the call's queries and the completions share; SlotSolution
 //   (Binding.ArgumentKinds.Solution.cs), the SPEC 10.8 solve state of one candidate or one Case construction, whose evidence walk takes
 //   each part's evidence for the slots by its kind (InferArgument, Binding.ArgumentKinds.Evidence.cs) and applies the defaults
-//   (DefaultArguments, DefaultPayloads), and whose candidate operations substitute the solution (Type) and judge the Constraints over it
+//   (DefaultArguments), and whose candidate operations substitute the solution (Type) and judge the Constraints over it
 //   (Prove); F1 (DECISIONS R4-M164), what each argument's position contributes to its selected call, one closed Contribution
 //   (Evidence, Signature): PartContribution by the part's recorded kind, and SlotSolution.Contribute, which writes each candidate's
 //   root rows (SlotSolution.Rows, PositionRow; Binding.ArgumentKinds.Rows.cs, with their child rows) after its late evidence pass, read
 //   by SolveLate and JudgeSelectedCall.
-// - Invariants: a recorded part (ArgumentPart: its kind, a Literal's default and its relation to its call, CallRelation) is keyed by
+// - Invariants: a recorded part (KindRecord: its kind, a Literal's default and its relation to its call, CallRelation) is keyed by
 //   its core's syntax identity (PartCore, SourceRef) and lives for one pass; RecordPart is the one writer of its kind and Awaits, by one
 //   row (every kind awaits but Literal), TakeArgument the one writer of Taken, and a writer of another column keeps the rest of the
 //   relation (RecordPart keeps Taken; SlotSolution.Default records a Literal's default through RecordPart); a record TakeArgument
-//   creates reads as an absent one; a producer records every part that awaits its call and a Literal control-flow part: P1
+//   creates reads as an absent one; a producer records every part that awaits its call or its join's step 3 and a Literal control-flow
+//   part: P1
 //   (PrepareArgument) a Function, Case, Reference or Literal, P2 a Function or Case result (AwaitsCallAtResult) or a Reference one
 //   (AtArgumentPosition), P3 (DeferNestedCall) a Call and its Join, P4 (ClassifiedByCall, ConflictWaits) a Join, and the operand probe
 //   (BindIndependentOperand) a Function or Case; ClassifyPart derives Literal, Aggregate, Function, Case and Typed; KindOf alone
-//   combines the two; a deferred part (WasDeferred, a recorded Call) stays so after its
+//   combines the two, and PrepareArgument reads it before any probe, so a Join or a deferred Call is probed once per pass; a
+//   deferred part (WasDeferred, a recorded Call) stays so after its
 //   completion, so its Type is never evidence for an outer slot, and so does a callable one (WasWaitingCallable), whose completion
 //   context the fixed-binding check derives again; a Literal is evidence only through the default recorded for the
 //   selected candidate; a Never-typed part is no evidence (SPEC 10.8).
@@ -63,7 +70,7 @@ namespace Kimi.Compiler;
 //   their own; no Koto-keyed table (COMPILER_ARCHITECTURE, Code rules: Syntax identity).
 public sealed partial class Binding
 {
-    private readonly Dictionary<SourceRef, ArgumentPart> argumentParts = new();
+    private readonly Dictionary<SourceRef, KindRecord> kindRecords = new();
     private Koto? argumentProbe;
     private InvocationKoto? nestedOperandProbe;
 
@@ -97,11 +104,11 @@ public sealed partial class Binding
     // waiting parts, which the selected candidate completes (CompleteAtSelectedParameters, TakeWaiting): a Call or Case is SPEC 10.5.1's part checked
     // against the expected Type, checked at each candidate's Type first (FitChecked; IsCheckedCall), and a Function or Reference one
     // that 10.5.4 checks by its header or at S; a Join keeps its own rows (FitArgument, CompleteAtSelectedParameters).
-    private static bool Awaits(Koto core, ArgumentPart record)
-        => (record.Relation & CallRelation.Awaits) != 0 && core.BoundType is null && core.BindingFailure == BindingFailure.None;
+    private static bool Awaits(Koto core, KindRecord record)
+        => (record.Relation & CallRelation.Awaits) != 0 && HirTables.TypeOf(core) is null && core.BindingFailure == BindingFailure.None;
 
-    // SPEC 10.5.1: the kind a part's form gives it: an unfitted literal, a Tuple or array literal or mixed range, an anonymous function, a
-    // contextual Case, or Typed. A Join, a Call, a Reference and a Literal control-flow part are their producers' records instead
+    // SPEC 10.5.1: the kind a part's form gives it: an unfitted literal, a Tuple, array or Dictionary literal or mixed range, an anonymous
+    // function, a contextual Case, or Typed. A Join, a Call, a Reference and a Literal control-flow part are their producers' records instead
     // (RecordPart; KindOf combines the two).
     private static PartKind ClassifyPart(Koto part) => part switch
     {
@@ -112,8 +119,11 @@ public sealed partial class Binding
         _ => PartKind.Typed,
     };
 
+    // SPEC 10.5.1, 12.3.1, 12.4.3 (PLAN G924 rule A; DECISIONS G980): a literal whose parts are checked against their expected Types: a
+    // Tuple literal with elements, an array literal or fill, a Dictionary literal (`[:]` included, as `[]` is), or a mixed range.
     private static bool IsAggregateArgument(Koto source)
-        => KotoHelper.UnwrapParentheses(source) is ArrayLiteralKoto or TupleLiteralKoto { Elements.Count: > 0 } || IsMixedRange(source);
+        => KotoHelper.UnwrapParentheses(source) is ArrayLiteralKoto or DictionaryLiteralKoto or TupleLiteralKoto { Elements.Count: > 0 } ||
+            IsMixedRange(source);
 
     // SPEC 4.6.2: a range with a literal-only and a typed written boundary. Like a tuple element, each literal-only boundary
     // takes the S or E of the candidate's parameter, while a typed boundary keeps its independent Type.
@@ -130,13 +140,7 @@ public sealed partial class Binding
         => state == CandidateApplicability.Inapplicable && failure is { Proof: ConstraintProof.Refuted } ? selected : state;
 
     // SPEC 10.5.1: whether the part awaits its call, from its producer's record (Awaits): the one query of call waiting.
-    private bool AwaitsCall(Koto part) => this.AwaitedKind(part) is not null;
-
-    // The kind its producer recorded for a part that awaits its call (Awaits), else null: the record is read once, and only for an
-    // unbound core, for AwaitsCall and the readers that also ask the kind (AwaitsParameterType, IsWaitingCallable). An awaiting part's KindOf is
-    // that recorded kind.
-    private PartKind? AwaitedKind(Koto part)
-        => PartCore(part) is { BoundType: null } core && this.RecordedPart(core) is var record && Awaits(core, record) ? record.Kind : null;
+    private bool AwaitsCall(in ArgumentPart part) => this.AwaitedKind(part) is not null;
 
     // SPEC 10.5.1: the kind of an argument part as this pass has decided it so far: a literal or an aggregate by its form, an unbound
     // part by the kind its producer recorded while it awaits its call (Awaits) or a Literal one, else ClassifyPart's. The only reader
@@ -145,7 +149,7 @@ public sealed partial class Binding
     {
         part = PartCore(part);
         var kind = ClassifyPart(part);
-        if (kind is PartKind.Literal or PartKind.Aggregate || part.BoundType is not null)
+        if (kind is PartKind.Literal or PartKind.Aggregate || HirTables.TypeOf(part) is not null)
         {
             return kind;
         }
@@ -156,26 +160,25 @@ public sealed partial class Binding
 
     // Whether the argument probe deferred the part (a recorded Call): it stays so after its completion, so its Type is never evidence
     // for an outer slot.
-    private bool WasDeferred(Koto node) => this.RecordedPart(node).Kind == PartKind.Call;
+    private bool WasDeferred(in ArgumentPart part) => this.RecordOf(part).Kind == PartKind.Call;
 
     // SPEC 10.5.1: whether the part is waiting, which the selected candidate completes: it awaits its call and is not a Join, which keeps
     // its own rows.
-    private bool AwaitsParameterType(Koto part) => this.AwaitedKind(part) is not (null or PartKind.Join);
+    private bool AwaitsParameterType(in ArgumentPart part) => this.AwaitedKind(part) is not (null or PartKind.Join);
 
-    // SPEC 10.5.1 (DECISIONS BU-43), P2: whether an anonymous function or a contextual Case reached without an expected Type is a result
-    // of a call's control-flow argument at a position its call completes (CallableTarget): it then awaits that call, its kind recorded
-    // once, and the call completes it as a waiting argument (TakeWaiting); a Case's payloads are prepared there (PreparePayloads). Only
-    // under an argument probe (UnderArgumentProbe), which is asked first: BindNode asks this of every node, and outside a probe no form
-    // is classified.
+    // SPEC 10.5.1, 14.9.2 step 3 (DECISIONS BU-43, R7-M221), P2: whether an anonymous function or a contextual Case reached without an
+    // expected Type is a result of control flow at a classified position (CallableTarget, AtClassifiedPosition): it then awaits the Type
+    // its decider fixes, its kind recorded once, and its call completes it as a waiting argument (TakeWaiting) or its join's step 3 binds
+    // it at step 2's Type (BindStepThree); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
     private bool AwaitsCallAtResult(Koto node, BindingScope scope, BoundType? expected)
     {
-        if (expected is not null || this.argumentProbe is null || node.BindingState != BindingState.Unvisited)
+        if (expected is not null || HirTables.State(node) != BindingState.Unvisited)
         {
             return false;
         }
 
         var kind = ClassifyPart(node);
-        if (kind is not (PartKind.Function or PartKind.Case) || CallableTarget(node) is not { } target || !this.UnderArgumentProbe(target))
+        if (kind is not (PartKind.Function or PartKind.Case) || CallableTarget(node) is null || !this.AtClassifiedPosition(node))
         {
             return false;
         }
@@ -186,35 +189,48 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5: whether the part is a waiting callable, a Function or Reference that awaits its call.
-    private bool IsWaitingCallable(Koto part) => this.AwaitedKind(part) is PartKind.Function or PartKind.Reference;
+    private bool IsWaitingCallable(in ArgumentPart part) => this.AwaitedKind(part) is PartKind.Function or PartKind.Reference;
 
     // SPEC 10.5: whether its producer recorded the part as a callable, the kinds of IsWaitingCallable: it stays so after its completion,
     // which gave it the fixed expected call signature S as its context, as WasDeferred does for a Call.
-    private bool WasWaitingCallable(Koto node) => this.RecordedPart(node).Kind is PartKind.Function or PartKind.Reference;
+    private bool WasWaitingCallable(in ArgumentPart part) => this.RecordOf(part).Kind is PartKind.Function or PartKind.Reference;
 
     // SPEC 10.5.1 (PLAN G924, the owner's O-408 (a)): the order in which, after selection, the parts at positions that hold a slot still
-    // unsolved take their own Types (SlotSolution.DefaultArguments, DefaultPayloads), each step over the slots the steps before it left
+    // unsolved take their own Types (SlotSolution.DefaultArguments), each step over the slots the steps before it left
     // unsolved: the literals' defaults, then the waiting nested calls (constructions included), which do not feed each other. The late
     // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266): each literal's default where the
-    // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered).
+    // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered). A join's formation
+    // takes the same order by structure, with no slot (R7-M221): its literals' defaults first (DefaultsType), then, where they form
+    // nothing, the rows of JoinOwnTypeRows, which its root takes (ownTypeParts, TakeOwnTypes).
     private static readonly PartKind[] OwnTypeSteps = [PartKind.Literal, PartKind.Call];
+
+    // SPEC 10.5.1, 10.2.1, 7.7.1, 4.3.1 (R7-M221): the kinds of the waiting parts that take their own Types (OwnType) at a join's
+    // position where its literals' defaults form none, in 10.5.1's order, each row only where the rows before it hold no part there: a
+    // nested call (constructions included), resolved alone, OwnTypeSteps' call row; then an anonymous function, bound with no expected
+    // Type (10.2.1: a typed one's fallback is its Concrete Closure Type; an untyped one has none and fails there, 14.9.2 step 4), a row no
+    // call has, since a body binds no slot (10.5.4). No other waiting part has an own Type (10.2.1, 6.5.2, 10.5.3): `null`, an empty
+    // literal, a Case and a reference that needs S are checked at the Type these rows fix (step 3) or bound at none, or resting on a
+    // failed join (BindWaitedSources).
+    private static readonly PartKind[] JoinOwnTypeRows = [PartKind.Call, PartKind.Function];
 
     // SPEC 10.2.1 (PLAN G924, the owner's O-341 (a)): the Type a part that no expected Type reaches takes for the selected candidate of
     // its call (OwnType), once DefaultArguments applied it.
-    private BoundType? DefaultOf(Koto part)
-        => this.RecordedPart(part) is { Default: { } own } ? own : null;
+    private BoundType? DefaultOf(in ArgumentPart part)
+        => this.RecordOf(part) is { Default: { } own } ? own : null;
 
     // SPEC 10.2.1, 10.5.1 (PLAN G924, the owner's O-341 (a)): after selection, the own Type of a part that no expected Type reaches,
     // which binds a still-unbound slot: a literal's default, a waiting nested call's resolution with no expected result (its own
-    // literals defaulting); none for any other part. A failure is the part's own record and never reselects. The resolved call awaits
-    // its call no more, whatever the resolution gave it (EndAwait).
+    // literals defaulting); and, at a join's position its literals and calls leave without a Type (JoinOwnTypeRows; R7-M221), a
+    // waiting anonymous function's binding with no expected Type (7.7.1: a typed one's Concrete Closure Type; an untyped one's record),
+    // which no call's step takes (10.5.4); none for any other part. A failure is the part's own record and never reselects. The
+    // resolved part awaits no more, whatever the resolution gave it (EndAwait).
     private BoundType? OwnType(Koto part, BindingScope scope)
     {
         switch (this.KindOf(part))
         {
             case PartKind.Literal:
                 return this.PartDefault(part, scope);
-            case PartKind.Call when this.AwaitsCall(part):
+            case PartKind.Call or PartKind.Function when this.AwaitsCall(part):
                 var type = this.BindNode(part, scope, null);
                 this.EndAwait(part);
                 return type;
@@ -223,9 +239,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.5.1 (the owner's O-341 (a)): the one writer that ends Awaits: the selected candidate's defaults resolved the waiting
-    // nested call alone (OwnType), so it is no waiting part any more: one that got no Type and no failure of its own (it rests on a
-    // part of its own, such as an anonymous function without a Type) is a failed part to its readers (PartFailed), as one with its
+    // SPEC 10.5.1 (the owner's O-341 (a)): the one writer that ends Awaits: the selected candidate's defaults, or a join's root
+    // (TakeOwnTypes), resolved the waiting part alone (OwnType), so it is no waiting part any more: one that got no Type and no failure
+    // of its own (it rests on a part of its own, such as an anonymous function without a Type) is a failed part to its readers (PartFailed), as one with its
     // own failure already is. A failed resolution whose failure is reported, its own record or one it rests on at any depth
     // (FailureReported), is final (SPEC 10.5.1: a failure is an error and never reselects; 23.1.2): it is Invalid, so the call's
     // re-check rests on it (FitArgument's rule-W row) and no later binding at the Type its call fixed (the argument's, a payload's or
@@ -235,9 +251,9 @@ public sealed partial class Binding
     {
         ref var record = ref this.PartRecord(part);
         record = record with { Relation = record.Relation & ~CallRelation.Awaits };
-        if (KotoHelper.UnwrapParentheses(part) is { BoundType: null } failed && this.FailureReported(failed))
+        if (KotoHelper.UnwrapParentheses(part) is { } failed && HirTables.TypeOf(failed) is null && this.FailureReported(failed))
         {
-            failed.BindingState = BindingState.Invalid;
+            HirTables.WriteState(failed, BindingState.Invalid);
         }
     }
 
@@ -245,7 +261,7 @@ public sealed partial class Binding
     // DeferNestedCall, P4 ClassifiedByCall), keyed by its core's syntax identity (PartCore) for this pass, and of its Awaits by one row:
     // every recorded kind awaits its call but Literal. It keeps Taken, since ClassifiedByCall and DeferNestedCall re-record the probe
     // while DecideTaken decides it again. SlotSolution.Default records a Literal through it and adds its default.
-    private ref ArgumentPart RecordPart(Koto part, PartKind kind)
+    private ref KindRecord RecordPart(Koto part, PartKind kind)
     {
         ref var record = ref this.PartRecord(part);
         record = new(kind, null, (record.Relation & CallRelation.Taken) | (kind == PartKind.Literal ? CallRelation.None : CallRelation.Awaits));
@@ -264,11 +280,11 @@ public sealed partial class Binding
     private bool TakenByCall(Koto argument) => (this.RecordedPart(argument).Relation & CallRelation.Taken) != 0;
 
     // The record of a part for its writers, created when absent.
-    private ref ArgumentPart PartRecord(Koto part)
-        => ref CollectionsMarshal.GetValueRefOrAddDefault(this.argumentParts, SourceRef.Of(PartCore(part)), out _);
+    private ref KindRecord PartRecord(Koto part)
+        => ref CollectionsMarshal.GetValueRefOrAddDefault(this.kindRecords, SourceRef.Of(PartCore(part)), out _);
 
-    private ArgumentPart RecordedPart(Koto node)
-        => this.argumentParts.TryGetValue(SourceRef.Written(PartCore(node)), out var part) ? part : default;
+    private KindRecord RecordedPart(Koto node)
+        => this.kindRecords.TryGetValue(SourceRef.Written(PartCore(node)), out var part) ? part : default;
 
     // SPEC 10.5.1: whether the part is a nested call or construction checked against the expected Type that still awaits its call, a
     // deferred Call not yet completed and with no failure of its own (KindOf).
@@ -289,6 +305,14 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 10.5.1, 14.9.2 steps 2-3 (R7-M221): whether a part is at a classified position, where each source is classified "as that
+    // argument would be" (10.5.1) and a part checked against the expected Type is recorded by its producer and awaits the Type its decider
+    // fixes: under a call's argument probe (UnderArgumentProbe) the call's, and at a source position of a result target that decides later
+    // (DecidesLater: it collects its sources without a Target Result Type) that target's step-2 Type, at which its step 3 binds the
+    // part (BindStepThree); and at an element, key or value place of a collecting literal's root, which reads its parts (SPEC 4.3.1),
+    // the Type its places form. A whole literal there waits whole (WaitsAsWhole). Its decider is DecidedLater's.
+    private bool AtClassifiedPosition(Koto part) => this.UnderArgumentProbe(part) || this.DecidedLater(part);
+
     // SPEC 10.5.1, 14.9.2: whether a join is a Literal or waiting control-flow part under the argument probe, or nested in one, so that
     // its call decides the Type its literal sources take (DecidedLater).
     private bool WaitsForCall(Koto target)
@@ -296,11 +320,12 @@ public sealed partial class Binding
             this.UnderArgumentProbe(target);
 
     // SPEC 10.5.1 (the owner, 2026-10-26: element by element; DECISIONS BU-43): whether a join that supplies no candidate, or a typed
-    // one that holds a failed source (G368 (1)), is the argument probe's control flow, which its call classifies and completes at the
-    // selected candidate's Type. One of Tuple or array results (`shape`, its first aggregate part), one whose results hold a part
-    // awaiting its call (AwaitsCall), or one its survey left unclassified (no Literal record: a failed or unknown source beside its
-    // literals; U1.6h site 4; a typed one) is Join: its results are classified position by position
-    // (Binding.ArgumentKinds.Positions.cs); a scalar one of literals keeps the kind its survey gave it.
+    // one that holds a failed source (G368 (1)) or whose results hold a part awaiting its call (WaitsForItsCall; DECISIONS R7-M212),
+    // is the argument probe's control flow, which its call classifies and completes at the selected candidate's Type. One of
+    // aggregate results (`shape`, its first aggregate part), one whose results hold a part awaiting its call (AwaitsCall), or one
+    // its survey left unclassified (no Literal record: a failed or unknown source beside its literals; U1.6h site 4; a typed one)
+    // is Join: its results are classified position by position (Binding.ArgumentKinds.Positions.cs); a scalar one of literals
+    // keeps the kind its survey gave it.
     private bool ClassifiedByCall(Koto join, Koto? shape)
     {
         if (this.argumentProbe is not { } probe || !ReferenceEquals(ControlFlowExpression(probe), join))
@@ -308,7 +333,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (shape is TupleLiteralKoto or ArrayLiteralKoto || this.HoldsPartAwaitingCall(join) || this.RecordedPart(probe).Kind != PartKind.Literal)
+        if (shape is not null || this.HoldsPartAwaitingCall(join) || this.RecordedPart(probe).Kind != PartKind.Literal)
         {
             this.RecordPart(probe, PartKind.Join);
         }
@@ -317,11 +342,13 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 14.9.2 step 2 (U1.6g (a); supersedes BU-43's "fails it at once" for call arguments): a join under the argument probe
-    // that classifies its call's argument, whose typed parts have no common Type, fixes no complete Type without its call's expectation,
-    // so it waits: P4 records it as a Join, which its call completes at the selected candidate's Type, an enclosing join holding it as
-    // a waiting source. Once its call has selected and taken the argument (TakenByCall), as when DecideTaken decides it again, no
-    // expectation is left to wait for (the owner's answer, 2026-10-31: (i)); there, as outside a call argument, the conflict is the
-    // join's own record. A part a nested join's step 3 bound (SPEC 14.9.2: no call involved) leaves the argument untaken.
+    // that classifies its call's argument, whose typed parts have no common Type, or whose places disagree with a standing Type (SPEC
+    // 4.3.1 P1: its call's places judge them with the slot's other parts, its wholes waiting, WaitsAsWhole), fixes no complete Type
+    // without its call's expectation, so it waits: P4 records it as a Join, which its call completes at the selected candidate's Type,
+    // an enclosing join holding it as a waiting source. Once its call has selected and taken the argument (TakenByCall), as when
+    // DecideTaken decides it again, no expectation is left to wait for (the owner's answer, 2026-10-31: (i)); there, as outside a call
+    // argument, the conflict is the join's own record. A part a nested join's step 3 bound (SPEC 14.9.2: no call involved) leaves the
+    // argument untaken.
     private bool ConflictWaits(Koto join)
     {
         if (!this.UnderArgumentProbe(join) || this.TakenByCall(this.argumentProbe!))
@@ -332,6 +359,15 @@ public sealed partial class Binding
         this.RecordPart(join, PartKind.Join);
         return true;
     }
+
+    // SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-2 (R7-M221): whether a decider judges a join's places, so that the join is never its
+    // whole's root: at a classified position (AtClassifiedPosition: its call's argument probe, a result target that decides later or a
+    // collecting literal's root reads its parts), or classified by its call (its Join record, ClassifiedByCall's or ConflictWaits', kept
+    // once the call selects: the selection judged the slot's places, whole by WholeEvidence or below a slot by its bindings
+    // (SlotSolution.InferParts, PLAN G1841), or fixes them, step 1), as where DecideTaken decides outside the probe a join whose only
+    // waiting parts were callables the take completed (R7-M197).
+    private bool JudgedByDecider(Koto join)
+        => this.AtClassifiedPosition(join) || this.RecordedPart(join).Kind == PartKind.Join;
 
     // SPEC 10.5.1, 12.3, 14.9.2: the default of a Literal part; a control-flow one takes its first literal source's, which every other
     // source must fit once it applies.
@@ -351,17 +387,17 @@ public sealed partial class Binding
 
     // SPEC 10.5: a function name that is a call argument or the part under the argument probe is not bound as its Item without an
     // expectation; PrepareArgument decides whether it is evidence or waits for S. P2 (SPEC 10.5.3, 14.9.2): a function name that is a
-    // result of the probe's control flow, at a position its call completes (CallableTarget), stays unbound as a Reference when it
-    // needs S; one that needs none (IndependentFunctionItem, P1's rule) is bound as its Function Item, a typed part.
-    private bool AtArgumentPosition(Koto node)
+    // result of control flow at a classified position (CallableTarget, AtClassifiedPosition), stays unbound as a Reference when it
+    // needs S (NeedsCallSignature, P1's predicate); one that needs none, an explicit reference included, is bound as its Function Item,
+    // a typed part.
+    private bool AtArgumentPosition(Koto node, BindingSymbol item, BindingScope scope)
     {
         if ((TryNameRoot(node, out var root) && root.Parent is InvocationKoto) || ReferenceEquals(this.argumentProbe, node))
         {
             return true;
         }
 
-        if (CallableTarget(node) is not { } target || !this.UnderArgumentProbe(target) ||
-            this.IndependentFunctionItem(node, node.BoundSymbol) is not null)
+        if (CallableTarget(node) is null || !this.AtClassifiedPosition(node) || !this.NeedsCallSignature(node, item, scope))
         {
             return false;
         }
@@ -376,16 +412,16 @@ public sealed partial class Binding
     private bool PrepareCallArguments(InvocationKoto call, BindingScope scope, FunctionGroup group = default, bool callableContext = false)
     {
         var valid = true;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            valid &= this.PrepareArgument(call.ArgumentNodes[i], scope, group, callableContext);
+            valid &= this.PrepareArgument(PartAt(call, i), scope, group, callableContext);
         }
 
         return valid;
     }
 
     // SPEC 6.5.2, 10.5.1 (G812 ruling 123): prepares the payloads of each contextual Case awaiting its call that a value call on the
-    // split meets in `part` (the part, a Tuple or array literal's elements, a join's results, a Case's payloads), as a call's arguments
+    // split meets in `part` (the part, a literal's parts (LiteralPart), a join's results, a Case's payloads), as a call's arguments
     // are prepared (PrepareCallArguments), before the call's search, so that no run of it binds. A Case whose payload fails is left
     // there: it rests on that payload's record.
     private void PrepareWaitingCases(Koto part, BindingScope scope)
@@ -395,20 +431,20 @@ public sealed partial class Binding
         {
             if (node is InvocationKoto call && this.PrepareCallArguments(call, scope, callableContext: true))
             {
-                for (var i = 0; i < call.ArgumentNodes.Count; i++)
+                for (var i = 0; i < PartCount(call); i++)
                 {
-                    this.PrepareWaitingCases(call.ArgumentNodes[i], scope);
+                    this.PrepareWaitingCases(PartAt(call, i), scope);
                 }
             }
 
             return;
         }
 
-        if (CallableParts(node) is { } elements)
+        if (LiteralPartCount(node) is var count and >= 0)
         {
-            for (var i = 0; i < elements.Count; i++)
+            for (var i = 0; i < count; i++)
             {
-                this.PrepareWaitingCases(elements[i], scope);
+                this.PrepareWaitingCases(LiteralPart(node, i, out _), scope);
             }
         }
         else if (this.KindOf(node) == PartKind.Join && ControlFlowExpression(node) is { } join)
@@ -441,9 +477,12 @@ public sealed partial class Binding
 
         var kind = ClassifyPart(part);
 
-        if (this.KindOf(part) == PartKind.Join)
+        // Prepared once per pass, by its probe (DECISIONS BU-2): a Join, on which the call rests when it failed, and a Call the probe
+        // deferred, bound again only by a completion that binds it (its call's or a join's, at a Type or alone); neither is probed again.
+        var recorded = this.KindOf(part);
+        if (recorded is PartKind.Join or PartKind.Call)
         {
-            return !this.PartFailed(part); // Prepared once per pass, by its probe; the call rests on a failed one.
+            return recorded == PartKind.Call || !this.PartFailed(part);
         }
 
         if (kind == PartKind.Aggregate)
@@ -469,16 +508,14 @@ public sealed partial class Binding
             return true;
         }
 
-        if (KotoHelper.UnwrapParentheses(part) is not { BindingState: BindingState.Resolved, BoundSymbol: { Kind: BindingSymbolKind.Function } item })
+        if (KotoHelper.UnwrapParentheses(part) is not { } argument || HirTables.State(argument) != BindingState.Resolved || HirTables.Symbol(argument) is not { Kind: BindingSymbolKind.Function } item)
         {
             return false;
         }
 
         // SPEC 10.5: a single closed declaration supplies its own Item Type as generic argument evidence. A generic Callable contract
         // checks that Type without erasing it to a common Function handle.
-        if ((callableContext || this.TakesCallableContext(group)) &&
-            this.IndependentFunctionItem(part, item) is null &&
-            !this.ExplicitReferenceValue(part, item, scope))
+        if ((callableContext || this.TakesCallableContext(group)) && this.NeedsCallSignature(part, item, scope))
         {
             this.RecordPart(part, PartKind.Reference); // SPEC 10.5.3: it needs S, so it stays unbound until its call completes it.
             return true;
@@ -514,9 +551,9 @@ public sealed partial class Binding
         }
 
         var valid = true;
-        for (var i = 0; i < construction.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(construction); i++)
         {
-            valid &= this.PrepareArgument(construction.ArgumentNodes[i], scope, default, callableContext: true);
+            valid &= this.PrepareArgument(PartAt(construction, i), scope, default, callableContext: true);
         }
 
         return valid;
@@ -561,10 +598,11 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.5.1: under the argument probe and without an expectation, a nested call or construction waits for its outer call.
+    // SPEC 10.5.1, 14.9.2 step 3 (R7-M221): at a classified position (AtClassifiedPosition), or as an operator's operand, and without
+    // an expectation, a nested call or construction waits for its outer call, its join's step 3 or its operator.
     private bool DeferNestedCall(Koto call, BoundType? expected)
     {
-        if (expected is not null || !(this.UnderArgumentProbe(call) || ReferenceEquals(this.nestedOperandProbe, call)))
+        if (expected is not null || !(this.AtClassifiedPosition(call) || ReferenceEquals(this.nestedOperandProbe, call)))
         {
             return false;
         }
@@ -579,8 +617,9 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 10.2.1, 10.8: the selected candidate of a call whose slot no evidence binds or that holds a waiting part, or of a
-    // nested call with another applicable candidate. Under the argument probe the nested call waits when another candidate is applicable
-    // or its result holds a slot that neither evidence nor a waiting callable fixes (ResultHoldsUnsolved); a candidate that left a checked
+    // nested call with another applicable candidate. At a classified position (AtClassifiedPosition) the nested call waits when another
+    // candidate is applicable or its result holds a slot that neither evidence nor a waiting callable fixes (ResultHoldsUnsolved); a
+    // candidate that left a checked
     // part unqueried there reaches it unranked (ClassifySelection's DeferredCandidate) and waits so. Otherwise the parts' own Types
     // apply to the selected candidate step by step (OwnTypeSteps), its checks running once more after each; a failure reports that
     // candidate, never another (its Constraints are the selected call's obligation, CheckDefaulted), and a slot still unbound is the
@@ -595,8 +634,8 @@ public sealed partial class Binding
         var call = evaluation.Call;
         var selected = (FunctionKoto)evaluation.Evaluated[winner].Symbol!.Declaration;
         var solution = this.Solution(evaluation, winner, selected, declaringType);
-        var argument = evaluation.Expected is null && this.UnderArgumentProbe(call);
-        if (argument && (evaluation.Applicable > 1 || solution.ResultHoldsUnsolved()))
+        var classified = evaluation.Expected is null && this.AtClassifiedPosition(call);
+        if (classified && (evaluation.Applicable > 1 || solution.ResultHoldsUnsolved()))
         {
             this.DeferNestedCall(call, evaluation.Expected);
             Complete(call, null);
@@ -635,23 +674,31 @@ public sealed partial class Binding
         else
         {
             // SPEC 10.8, 10.6: the selected candidate's unsolved slot is the inference boundary; the checks that need it are derived.
-            this.FailUnboundSlots(in solution, operations);
+            this.FailUnboundSlots(in solution, operations, evaluation.Evaluated[winner].CallableRead, evaluation.Evaluated[winner].RequiredRead);
         }
 
         return false;
     }
 
-    // SPEC 10.2.1: the selected candidate's checks run once more with its Literal parts' defaults; a failure is its own record and
-    // never reselects.
+    // SPEC 10.2.1: the selected candidate's checks run once more with its Literal parts' defaults; a failure is its own record, an Error
+    // rests on its cause (RestSelection), and it never reselects.
     private bool CheckDefaulted(ref CallEvaluation evaluation, int winner, SlotSolution solution, Span<BoundArgumentOperation> operations)
     {
         var trial = evaluation.Evaluated[winner]; // A local copy: the row takes back only State and Unsolved.
+        this.failedCause = null; // The channel is clear before the re-run's proof, so a cause it holds after it is that proof's (ICheckCause).
         this.TryCandidate(solution, evaluation.Expected, operations, ref trial);
         var state = AsSelected(trial.State, trial.ConstraintFailure, evaluation.Evaluated[winner].State);
         if (state is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
         {
             (evaluation.Evaluated[winner].State, evaluation.Evaluated[winner].Unsolved) = (state, trial.Unsolved);
             return true;
+        }
+
+        if (state == CandidateApplicability.Error)
+        {
+            this.MarkWaitingHeaders(evaluation.Call); // As a failed selection (FailWaitingSelection); the record is the cause's.
+            this.RestSelection(evaluation.Call, this.SelectionCause(evaluation));
+            return false;
         }
 
         // A Pending outcome records no candidate (R7-M62: its record shows none).
@@ -675,7 +722,7 @@ public sealed partial class Binding
         }
 
         var syntax = KotoHelper.UnwrapParentheses(boundary);
-        return IsLiteralOnlyPosition(syntax) || syntax.BoundType is not { } actual ? null : this.ReadTypeReferent(actual, syntax) ?? actual;
+        return IsLiteralOnlyPosition(syntax) || HirTables.TypeOf(syntax) is not { } actual ? null : this.ReadTypeReferent(actual, syntax) ?? actual;
     }
 
     // A literal-only boundary beside a typed one: that boundary's integer Type, or its T for FromEnd<T>, else i32 (SPEC 4.6.2).
@@ -694,9 +741,11 @@ public sealed partial class Binding
         return KotoHelper.UnwrapParentheses(boundary) is FromEndIndexKoto ? this.FromEndType(integer) : integer;
     }
 
-    // SPEC 10.5.1, 4.6.2, 12.3.1 (PLAN G924 rule A): an Aggregate's parts: each element of a Tuple or array literal is prepared as an
-    // argument at its position (a function reference among them waits when it needs S), the payloads of a contextual Case likewise, and
-    // the written boundaries of a mixed range too, each checked against its S or E (a nested call there waits for its call).
+    // SPEC 10.5.1, 4.6.2, 12.3.1, 12.4.3 (PLAN G924 rule A): an Aggregate's parts: each part of a Tuple, array or Dictionary literal
+    // (LiteralPart) is prepared as an argument at its position (a function reference among them waits when it needs S; at a slot that
+    // takes the literal whole an anonymous function there is a hole, WholeEvidence, SPEC 10.8), the payloads of a contextual Case
+    // likewise, and the written boundaries of a mixed range too, each checked against its S or E (a nested call there waits for its
+    // call).
     private bool PrepareComposite(Koto part, BindingScope scope)
     {
         var source = KotoHelper.UnwrapParentheses(part);
@@ -706,16 +755,23 @@ public sealed partial class Binding
                 (range.End is null || IsUnfittedLiteral(range.End) || this.PrepareArgument(range.End, scope, default, callableContext: false));
         }
 
-        var elements = source is ArrayLiteralKoto array ? array.Elements : ((TupleLiteralKoto)source).Elements;
+        var count = LiteralPartCount(source);
+        if (count < 0)
+        {
+            throw new InvalidOperationException("A composite part is a Tuple, array or Dictionary literal or a mixed range (InternalInvariant).");
+        }
+
         var valid = true;
         if (source is ArrayLiteralKoto { FillLength: { } length } fill)
         {
-            valid = (fill.FillCount = this.BindLength(length, scope)) is not null;
+            var bound = this.BindLength(length, scope);
+            HirTables.WriteFillCount(fill, bound);
+            valid = bound is not null;
         }
 
-        for (var i = 0; i < elements.Count; i++)
+        for (var i = 0; i < count; i++)
         {
-            valid &= this.PrepareArgument(elements[i], scope, default, callableContext: true);
+            valid &= this.PrepareArgument(LiteralPart(source, i, out _), scope, default, callableContext: true);
         }
 
         return valid;
@@ -723,5 +779,5 @@ public sealed partial class Binding
 
     // A part's kind as the pass recorded it where its syntax does not give it, the default a Literal part takes for the selected
     // candidate (SPEC 10.2.1), and its relation to its call (CallRelation).
-    private readonly record struct ArgumentPart(PartKind Kind, BoundType? Default, CallRelation Relation);
+    private readonly record struct KindRecord(PartKind Kind, BoundType? Default, CallRelation Relation);
 }

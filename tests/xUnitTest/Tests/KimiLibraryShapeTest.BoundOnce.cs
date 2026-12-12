@@ -142,44 +142,6 @@ public partial class KimiLibraryShapeTest
             c.Types.Imports.Where(x => ReferenceEquals(x.Declaration.Kotonoha, c.Library.Kotonoha)).Select(static x => x.Name));
     }
 
-    // PLAN G949 S1-r1b (s1r1-design 8.1, v9, at the layer below MIR's holding check: no existing row observes a library slot's keepers,
-    // r1b/plan.md 11.3): a library slot's keepers are current after each Bind. A slot's list is found by the parts' one find (the
-    // library layer's part first) and is current when its Pass is the RequirementCall of the part that holds it, the requirement
-    // counter's value at that part's latest call. On the trial split without the parts the program pass's calls advanced the one
-    // counter, and every read of a library slot's keepers after the Bind was stale (357,327 reads over 28 classes). The library keeps
-    // 59 slots today (BorrowingIterator's `source` among them); the same slots are current after a second Bind.
-    [Fact]
-    public void ALibrarySlotsKeepersAreCurrentAfterEachBind()
-    {
-        var c = Compilation.CreateForTest();
-        Assert.True(c.Prepare(TargetProfile.Windows.Target));
-        c.Kotonoha.AddSource(new SourceDocument("Program.kimi", Repository.ReadText("docs/examples/Hello/Hello.kimi".Split('/'))));
-        var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        var layer = c.Library.Layer.Part;
-        var first = -1;
-        for (var bind = 0; bind < 2; bind++)
-        {
-            Assert.True(c.Bind().IsComplete);
-            var kept = own.Keepers.Concat(layer.Keepers)
-                .Where(x => x.Value.Count != 0 && x.Key.Origin.Binder is { } binder && ReferenceEquals(binder.Kotonoha, c.Library.Kotonoha)).ToArray();
-            Assert.NotEmpty(kept);
-            foreach (var (slot, list) in kept)
-            {
-                var holder = Binding.PassPart.Find(Binding.PassPart.Parts(layer.Keepers, own.Keepers), slot, out var found);
-                Assert.Same(list, found);
-                Assert.Equal(ReferenceEquals(holder, layer.Keepers) ? layer.RequirementCall : own.RequirementCall, list.Pass);
-            }
-
-            first = first < 0 ? kept.Length : first;
-            Assert.Equal(first, kept.Length);
-
-            // Disjointness (v9): a slot is kept only by its declaration's pass, so Binding's own part holds no library slot and the
-            // layer's no program slot (Keep writes the running part without the find).
-            Assert.DoesNotContain(own.Keepers.Keys, x => x.Origin.Binder is { } binder && ReferenceEquals(binder.Kotonoha, c.Library.Kotonoha));
-            Assert.DoesNotContain(layer.Keepers.Keys, x => x.Origin.Binder is { } binder && !ReferenceEquals(binder.Kotonoha, c.Library.Kotonoha));
-        }
-    }
-
     // PLAN G949 S1-r1b (s1r1-design 8.2, v10): the Contract shapes are a part of each pass, and RecursiveContracts reads every pass's
     // shapes after a Bind. No library Contract is recursive today (SPEC 8.3.3: none of the library's 24 Contracts constrains an
     // associated Type of its own to itself), so no program can show a lost library shape: on the trial split without the part, 54
@@ -284,8 +246,8 @@ public partial class KimiLibraryShapeTest
     {
         var c = Bound(string.Empty);
         Assert.False((bool)typeof(Binding).GetField("secondRun", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!);
-        Assert.False(c.Library.Kotonoha.Syntax.Hir.Families.KnownBases.Enumerate().MoveNext()); // R7-N5 B5a: the kept family's rows.
-        Assert.False(c.Kotonoha.Syntax.Hir.Families.KnownBases.Enumerate().MoveNext());
+        Assert.False(HirTables.In(c.Library.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext()); // R7-N5 B5a: the kept family's rows.
+        Assert.False(HirTables.In(c.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext());
     }
 
     // PLAN G949 S1-r1b (r1b plan section 1, step 0; s1r1-design 8.10's first branch): the library declares no shape contract and no
@@ -297,7 +259,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Bound(string.Empty);
         var heads = 0;
-        foreach (var head in c.Library.Kotonoha.Syntax.Hir.Families.ShapeContractHeads.Enumerate(c.Binding))
+        foreach (var head in HirTables.In(c.Library.Kotonoha.Syntax).Families.ShapeContractHeads.Enumerate(c.Binding))
         {
             heads += head == 0 ? 0 : 1; // A row is its first shape contract's index + 1.
         }

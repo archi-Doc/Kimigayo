@@ -24,8 +24,8 @@ public sealed partial class Binding
     /// <param name="exclusive">Whether the exclusive requirement is selected.</param>
     /// <returns>The bound call, or null for built-in indexing or an unbound mode.</returns>
     internal InvocationKoto? IndexerCall(Koto node, bool exclusive)
-        => KotoHelper.UnwrapParentheses(node) is IndexKoto index && index.BindingState == BindingState.Resolved &&
-            this.indexerCalls.TryGetValue((index, exclusive), out var call) && call.BindingState == BindingState.Resolved ? call : null;
+        => KotoHelper.UnwrapParentheses(node) is IndexKoto index && HirTables.State(index) == BindingState.Resolved &&
+            this.indexerCalls.TryGetValue((index, exclusive), out var call) && HirTables.State(call) == BindingState.Resolved ? call : null;
 
     /// <summary>Gets the call a user or view index expression selects (SPEC 4.7.1): its indexer in the mode given, else its view range call.</summary>
     /// <param name="node">The index expression.</param>
@@ -47,7 +47,7 @@ public sealed partial class Binding
     private static BoundType? KeyType(Koto keyNode)
     {
         var key = KotoHelper.UnwrapParentheses(keyNode);
-        return key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null ? null : key.BoundType;
+        return key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null ? null : HirTables.TypeOf(key);
     }
 
     // SPEC 4.7.1: the element a selected index or indexUniq call lends, the referent of the reference its plan returns; the index
@@ -55,15 +55,11 @@ public sealed partial class Binding
     private BoundType? LentElement(InvocationKoto? call)
         => call is not null ? this.CallOf(call)?.ReturnType?.SafeReferent : null;
 
-    private bool TryBindIndexer(IndexKoto source, BindingScope scope, BoundType? receiver, out BoundType? result)
+    // `core` is the receiver's terminal (BindElement's; SPEC 3.4.3); the synthesized calls acquire the receiver by the ordinary
+    // receiver rows (AdaptInput: TryPairReceiver through one pair layer, the through-layers row below several; SPEC 4.7.1, 7.3).
+    private bool TryBindIndexer(IndexKoto source, BindingScope scope, BoundType? core, out BoundType? result)
     {
         result = null;
-        var core = receiver is null ? null : ComparisonReferent(receiver); // SPEC 3.4.3: selection continues at the referent.
-        var layered = core;
-        if (TryPairLayer(core, out _, out _))
-        {
-            core = this.OperandTerminal(source.Left, core!); // SPEC 13.5.5: and past each followable pair layer.
-        }
 
         // SPEC 4.7, 4.7.1: a Dictionary or user receiver takes a key of the key's own Type, a range literal among them, when it
         // takes a Range key; for any other receiver a range reads as the slice that only the concrete sequences offer
@@ -98,7 +94,9 @@ public sealed partial class Binding
                 {
                     // Several by the key are the members its record names. None, and a key without a reference, keep the fact-less
                     // record until PLAN G1252 chooses one record for every index no conformance fits and fits a literal key per conformance.
-                    result = byKey != 0 ? this.RecordKeyAmbiguity(source, core, indexable, reference!, scope, site) : this.Record(source, BindingFailure.Ambiguous, []);
+                    // A failed key is that record's input (SPEC 23.1.2, PLAN G1141), not a rule-W wildcard (BU-79): it selects no conformance.
+                    result = byKey != 0 ? this.RecordKeyAmbiguity(source, core, indexable, reference!, scope, site)
+                        : this.Record(source, BindingFailure.Ambiguous, this.FailedInput(source.Right) is { } input ? [input] : []);
                     return true;
                 }
 
@@ -115,23 +113,16 @@ public sealed partial class Binding
 
             exclusiveAvailable = this.ConformsHere(core, uniq, scope, source);
         }
-        else if (core.Kind == BoundTypeKind.Parameter && this.PremiseRefines(core, indexable, scope))
+        else if (core.IsAbstractType && this.PremiseRefines(core, indexable, scope))
         {
-            // SPEC 4.7.1, 8.4, 8.3.2: a constrained Type parameter indexes through its Indexable row; the synthesized call
-            // resolves to the requirement, and the instance supplies the conforming Type's implementation.
+            // SPEC 4.7.1, 8.4, 8.3.2: an abstract Type (SPEC 8.2.3: a Type parameter, a pair target, a Contract's Self or an unresolved
+            // projection) indexes through its Indexable premise; the synthesized call resolves to the requirement, and the instance
+            // supplies the conforming Type's implementation.
             exclusiveAvailable = this.Library.UniqIndexable is { } uniqIndexable && this.PremiseRefines(core, uniqIndexable, scope);
         }
         else
         {
             return false;
-        }
-
-        if (!ReferenceEquals(core, layered))
-        {
-            // A user index selected through a pair layer is not implemented (PLAN G179); the key is still bound for its own failures.
-            this.BindNode(source.Right, scope);
-            result = this.Fail(source, BindingFailure.Unsupported);
-            return true;
         }
 
         this.uniqIndexing[source] = new(exclusiveAvailable, uniq, key);
@@ -154,7 +145,7 @@ public sealed partial class Binding
     }
 
     // Whether a registered Indexable conformance of the receiver's declaration takes a Range or ClosedRange key for the receiver: its
-    // bound reference instantiated for `core` and normalized in `scope` (a key named through a projection, as NamesReference reads it).
+    // instance at `core` (ConformanceInstance) normalized in `scope` (a key named through a projection, as NamesReference reads it).
     private bool TakesRangeKey(BoundType core, BindingSymbol indexable, BindingScope scope)
     {
         if (core.Symbol is not { Declaration: StructKoto or EnumKoto } owner || this.ConformancesOf(owner) is not { } identities)
@@ -169,7 +160,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.StoredType(formal, core) is { } instance && this.ContractType(instance, scope) is { Components: [var key] } && IsRangeShape(key))
+            if (this.ConformanceInstance(formal, core) is { } instance && this.ContractType(instance, scope) is { Components: [var key] } && IsRangeShape(key))
             {
                 return true;
             }
@@ -215,9 +206,10 @@ public sealed partial class Binding
 
     private InvocationKoto? BindIndexerCall(IndexKoto source, BindingScope scope, bool exclusive)
     {
-        // A cached call is reused only while it names the current receiver and key; an edit may replace either.
-        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || !ReferenceEquals(call.ArgumentNodes[0], source.Right) ||
-            !ReferenceEquals(((MemberAccessKoto)call.Method).Left, source.Left))
+        // A cached call is reused only while it is this producer's and names the current receiver and key; an edit may replace any. A
+        // view's element call in the same row is pinned (BindViewCall), and its pin, not its callee, says so (DECISIONS R7-M210).
+        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || HirTables.CallStorage(call)?.Pin is not null ||
+            !ReferenceEquals(call.ArgumentNodes[0], source.Right) || !ReferenceEquals(((MemberAccessKoto)call.Method!).Left, source.Left))
         {
             var callee = new MemberAccessKoto(source, source.Left, new IdentifierNameKoto(source, exclusive ? "indexUniq" : "index"));
             call = new InvocationKoto(source, callee, [source.Right]);
@@ -227,14 +219,14 @@ public sealed partial class Binding
         {
             // A synthesized node is outside the tree that each Bind resets.
             this.ResetSynthetic(call);
-            this.ResetSynthetic(call.Method);
-            this.ResetSynthetic(((MemberAccessKoto)call.Method).Right);
+            this.ResetSynthetic(call.Method!);
+            this.ResetSynthetic(((MemberAccessKoto)call.Method!).Right);
         }
 
         // SPEC 10.2: a literal key is an unfitted literal that each call fits to ref/Key once; the second synthesized call
         // fits the key the first one already completed.
         var key = KotoHelper.UnwrapParentheses(source.Right);
-        if (key.BoundType is not null && (key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null))
+        if (HirTables.TypeOf(key) is not null && (key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null))
         {
             if (key is UnaryKoto prefix)
             {
@@ -270,7 +262,7 @@ public sealed partial class Binding
         }
 
         internal UniqIndexing GetValueOrDefault(IndexKoto index)
-            => index.SyntaxOwner is { } table ? table.Hir.Families.UniqIndexing.Get(index.SyntaxId, binding) : default;
+            => index.SyntaxOwner is { } table ? HirTables.In(table).Families.UniqIndexing.Get(index.SyntaxId, binding) : default;
     }
 
     /// <summary>The `indexerCalls` family's one accessor (DECISIONS BU-220): a kept family, an index expression's synthesized `index` and
@@ -279,7 +271,7 @@ public sealed partial class Binding
     /// place by each pass (ResetSyntheticCalls). Its members keep the names its readers use.</summary>
     private readonly struct IndexerCallRows(Binding binding)
     {
-        internal FamilyRows<InvocationKoto?[]?> Values => new(binding, static (table, _) => table.Hir.Families.IndexerCalls.Enumerate());
+        internal FamilyRows<InvocationKoto?[]?> Values => new(binding, static (table, _) => HirTables.In(table).Families.IndexerCalls.Enumerate());
 
         internal InvocationKoto this[(IndexKoto Source, bool Exclusive) key]
         {
@@ -287,6 +279,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue((IndexKoto Source, bool Exclusive) key, [NotNullWhen(true)] out InvocationKoto? value)
-            => (value = key.Source.SyntaxOwner is { } table && table.Hir.Families.IndexerCalls.Get(key.Source.SyntaxId) is { } row ? row[key.Exclusive ? 1 : 0] : null) is not null;
+            => (value = key.Source.SyntaxOwner is { } table && HirTables.In(table).Families.IndexerCalls.Get(key.Source.SyntaxId) is { } row ? row[key.Exclusive ? 1 : 0] : null) is not null;
     }
 }

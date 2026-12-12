@@ -12,7 +12,6 @@ global using ValueLink;
 using System.Runtime.InteropServices;
 using Kimi.Command;
 using Kimi.Unit;
-using SimpleCommandLine;
 
 namespace Kimi;
 
@@ -40,7 +39,7 @@ public partial class Program
         root?.RequestTermination();
     };
 
-    public static async Task Main()
+    public static async Task Main(string[] args)
     {
         AppCloseHandler.Register(() =>
         {// Closing the console window or terminating the process.
@@ -54,8 +53,9 @@ public partial class Program
             CancelKey();
         };
 
-        var args = SimpleParserHelper.GetCommandLineArguments();
-        SuppressConsoleOutput = args.StartsWith($"{LspCommand.Name}", StringComparison.OrdinalIgnoreCase);
+        // The process's own words (IMPL 20.3): never joined into a text and split again, so each reaches its reader unchanged (PLAN
+        // G1603); lsp's when the first word names lsp's Commands row, by the one lookup of a command's name (R9-M20).
+        SuppressConsoleOutput = args is [var word, ..] && KimiOptions.CommandRow(word)?.Name == LspCommand.Name;
         var builder = new CommandUnit.Builder();
         var unit = builder.Build();
         root = unit.Context.ExecutionRoot;

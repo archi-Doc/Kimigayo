@@ -20,7 +20,7 @@ namespace Kimi.Compiler;
 // function's own declaration that its identity class gives a constructed form, or identifies with a Type the function does not own,
 // is that form, shown, and is no kept Type. Each carrier's Signature is formed in the view: the retention walks take the declared
 // inputs, the result and the handed signatures viewed at every depth (Viewed; DeclareSignature, RetentionPremises), so every
-// counterpart paired below them is in the view; the key walk views each step (OwnParts, Select, Base). Two own abstract Types an
+// counterpart paired below them is in the view; the key walk views each step (OwnParts). Two own abstract Types an
 // identity premise identifies (`T is V`) both stay kept: View chooses no member between them, and the fit of one to the other is
 // Identical's (Binding.Retention.Rows.cs: Binding.TypeIdentity's judge), which HiddenKind, the write test and Occurs read.
 // Inputs: the declared and the instantiated Types, Holdings' entries, the declaring function's identity classes (Binding.TypeIdentity).
@@ -31,7 +31,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly List<BoundType> viewMembers = new(); // View's scratch: an identity class's members.
+    private readonly List<BoundType> viewMembers = new(); // View's scratch: an identity class's members, emptied before View returns.
 
     // The declared counterpart of a Type's component `index` (StorageAt.Signature, RetentionAtom.Signature): that component of the declared
     // Type where it has the same constructor; null below any other declared Type (inside a hidden binding, Below keeps the abstract Type).
@@ -71,7 +71,8 @@ public sealed partial class Binding
     // replacement inside any Type, so an abstract Type of the function's own declaration takes the form its identity class in the
     // function's view fixes (Binding.TypeIdentity, the one judge): a constructed member (then paired as any declared Type: `S.Item is
     // raw/u8` shows the layer), else a member that is no abstract Type of the function (an enclosing Type's parameter: shown), else itself.
-    // Any other Type is itself. A class's constructed members are one Type, so the first in index order is taken.
+    // Any other Type is itself. Each is the least such member by Order (Representative's rule, G1406-47), never the first in the class's
+    // index order, which is the walk's schedule: a class's constructed members are one Type, and so are the members it shows.
     private BoundType? View(BoundType? signature)
     {
         if (OwnAbstract(signature) is not { } function)
@@ -79,21 +80,24 @@ public sealed partial class Binding
             return signature;
         }
 
-        this.viewMembers.Clear();
         this.IdentityMembers(signature!, this.ConstraintScope(function), this.viewMembers);
-        var shown = signature;
+        BoundType? constructed = null;
+        BoundType? shown = null;
         for (var i = 0; i < this.viewMembers.Count; i++)
         {
             var member = this.viewMembers[i];
             if (member.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection))
             {
-                return member;
+                constructed = constructed is null || Order(member, constructed) < 0 ? member : constructed;
             }
-
-            shown = ReferenceEquals(shown, signature) && OwnAbstract(member) is null ? member : shown;
+            else if (OwnAbstract(member) is null)
+            {
+                shown = shown is null || Order(member, shown) < 0 ? member : shown;
+            }
         }
 
-        return shown;
+        this.viewMembers.Clear();
+        return constructed ?? shown ?? signature;
     }
 
     // SPEC 8.2.3 ("identity is closed under replacement inside any Type"; PLAN G935 c3-2): a declared Type as its declaring function's
@@ -106,7 +110,15 @@ public sealed partial class Binding
     private BoundType? Viewed(BoundType? declared, out bool past)
     {
         past = false;
-        return this.Viewed(declared, 0, this.viewedParts.Begin(this.storageVersion), ref past);
+        var query = this.viewedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.Viewed(declared, 0, query, ref past);
+        }
+        finally
+        {
+            this.viewedParts.End(query);
+        }
     }
 
     private BoundType? Viewed(BoundType? declared, int depth, uint query, ref bool past)
@@ -166,7 +178,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var reference = entry.Step is HoldStep.Shared or HoldStep.Exclusive && (entry.Flags & HoldFlags.Raw) == 0;
+        var reference = entry.IsReference;
         if (Hides(declared))
         {
             return reference || this.HiddenLayer(declared, entry) ? null : declared;
@@ -182,28 +194,20 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 5.7 Calls' last sentence (PLAN G964): whether an entry is a raw layer the binding of an abstract Type of the walked
     // function's own declaration holds, where the declared counterpart ends (SignaturePast): the holder it addresses is reached by route
-    // 1 and read by its own Type, and past that holder a generic body writes only by the routes (StorageAt.Routed). An operation whose
+    // 1 and read by its own Type, and past that holder a generic body writes only by the routes. An operation whose
     // writes SPEC states keeps the Type there (StatesWrites).
     private bool HiddenLayer(BoundType? declared, in Hold entry)
         => (entry.Flags & HoldFlags.Raw) != 0 && OwnAbstract(declared) is { } function && !this.StatesWrites(function);
 
-    // SPEC 5.7 Calls' last sentence, 15.6.4 ("its calls and destruction store within that reach"; PLAN G964, F's ruling 4): whether the
-    // walk is Routed past the holder a hidden layer addresses: only a generic body acts there, by the routes. The declaring code's own
-    // actions there act by the declaration's statement: a `drop` of a struct of the kept binding holding the layer by value (Dropped)
-    // and a callable the callee's declaration hands its body that writes the kept Type (HandWrites, OutputRetention.Handed's test).
-    // Past the holder no declaration's statement applies otherwise, the holder's own Type's included (F's ruling 7, F1).
-    private bool Routes(in StorageAt at, in Hold entry)
-        => this.HiddenLayer(at.Signature, entry) && !at.Dropped && !this.HandWrites(at.Signature!);
-
     // The declared counterparts of a run's parts by value, the one pairing (Parts, OwnParts; DECISIONS BU-113): the declared Type's entries
     // (Holdings) on retentionHeld after the run, in the run's order, where the declared Type has the instantiated one's constructor (Same)
-    // and as many entries; none for a Closure's environment or any other declared Type. It reads Holdings only and sets no storage-walk
-    // state (retentionLimit).
-    private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run)
+    // and as many entries; none for a Closure's environment or any other declared Type. It reads the producer only (HeldRun, in `cases`:
+    // the declared reading's view, Kept's inside a computation, [] on A5's key path) and sets no storage-walk state (retentionLimit).
+    private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run, ReadOnlySpan<PairCase> cases)
     {
         var start = this.retentionHeld.Count;
         if (type.Kind != BoundTypeKind.Closure && Same(declared, type) &&
-            (!this.Holdings(declared!, null, null, this.retentionHeld) || this.retentionHeld.Count - start != run.End - run.Start))
+            (this.HeldRun(declared!, null, null, cases, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
         {
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         }

@@ -11,24 +11,22 @@ namespace Kimi.Compiler;
 //   case assignment (SPEC 8.15.2: each assigned pair binder's layers take its case, every other layer its weakest case; the empty
 //   assignment is every layer at its weakest case, which an operation valid in every case reads) and the
 //   one diagnostic for a capability it denies (AccessFailure), and continued through the Place's own layers (ReferentAuthority);
-//   whether the path passes a conformance selection (PathPrefix.Conformance, SPEC 4.7.1, 5.4: an address through one has `index`'s
-//   shared authority; the address mark reads it);
-//   whether a Place offers Write (Writable), as a whole Place, the question of an assignment's whole target and of a pair layer's
-//   owner-case operand (WritablePlace), and what a part's owner grants it or lends it (WritableOwner, LendsOwner: the one reading
-//   of SPEC 15.1.5's writable roots for a part, a writable temporary's included, WritableTemporary, whose whole Temporary Place no
-//   lowering writes yet, IsTemporaryPlace); whether a receiver can be
+//   whether a Place offers Write as a whole Place (Writable, the question of an assignment's whole target; a getter result offers
+//   none, SPEC 11.5; a pair layer's owner-case operand reads its fold's), and what a part's owner grants it or lends it
+//   (WritableOwner, LendsOwner: the one reading of SPEC 15.1.5's writable roots for a part, a writable temporary's included,
+//   WritableTemporary, whose whole Temporary Place no lowering writes yet, IsTemporaryPlace); whether a receiver can be
 //   exclusively acquired for indexUniq or an exclusive view (ExclusivelyAcquirable, SPEC 15.1.5; its denial,
 //   ExclusiveAcquisitionDenial); whether a Place offers Take (OffersTake, and TakeJudgment for a repair candidate) and may be
-//   borrowed in a mode (BorrowablePlace; as SPEC lends it: LendsPlace and, for a handle, LendsHandle, with the static root), with the
-//   one diagnostic for a written Borrow it may not (BorrowFailure), the one lending verdict of an owned input, written or implicit
-//   (OwnedLending), and whether an implicit Borrow lends a static root (BorrowsStaticRoot);
+//   borrowed in a mode (BorrowablePlace; as SPEC lends it: LendsPlace, and a handle's object through the fold's LendsHandle step,
+//   with the static root), with the one diagnostic for a written Borrow it may not (BorrowFailure), the one lending verdict of an
+//   owned input, written or implicit (OwnedLending), and whether an implicit Borrow lends a static root (BorrowsStaticRoot);
 //   whether an explicit discard's allowed Take of a raw Place destroys it in place (DestroysInPlace, SPEC 14.2.4; the HIR publisher
 //   writes it).
 //   The in-place reads it decides the paths of are Binding.InPlaceReads'.
 // - Inputs: the bound syntax (Types, symbols, conversions), the selected index and getter calls, the pair-layer facts (PairAdmitted,
 //   PairCapability), a named root's reassignability (Reassignable) and a special receiver's authority (Receiver).
-// - Outputs: the predicates above, and the failures AccessFailure, BorrowFailure, OwnedLending (null: nothing lent) and
-//   ExclusiveAcquisitionDenial (null: acquirable) name.
+// - Outputs: the predicates above, and the failures AccessFailure, BorrowFailure, OwnedLending (null: nothing lent),
+//   ExclusiveAcquisitionDenial (null: acquirable) and OwningLayerBorrow (null: no owning raw layer; SPEC 5.7 J4) name.
 // - Invariants: one path computation decides writes, Moves and borrows: a query folds the Place's path once from its root (PathFold;
 //   LendFold for a borrow in a mode from a scope), each prefix's grant, writability and lending decided from its owner prefix's, never by
 //   a new query on the path (D-941); the one reading of a receiver outside the path is a node the path stops at (a getter result, a view
@@ -36,8 +34,10 @@ namespace Kimi.Compiler;
 //   (ExclusiveAccessType) takes the receiver's ReferentAuthority from the fold, so no rule queries a path again. A shared layer anywhere
 //   on a path bounds it to Read; a path's layer below a Place is its own Type's (LayerAuthority).
 // - Prohibitions: nothing here reports a diagnostic (callers record the failure AccessFailure, BorrowFailure, OwnedLending or
-//   ExclusiveAcquisitionDenial names, and a selected input's static-root limit is JudgeSelectedInput's), selects a candidate or
-//   changes a Type.
+//   ExclusiveAcquisitionDenial names; a selected input's static-root limit and an owning-layer borrow are JudgeSelectedInput's, an
+//   explicit borrow's owning-layer borrow its conversion's (and its case row's) and a `uniq` match binding's its pattern's, each beside
+//   its Resolved node, RecordOwningLayerBorrow),
+//   selects a candidate or changes a Type.
 public sealed partial class Binding
 {
     private long pathFoldSteps;
@@ -66,16 +66,16 @@ public sealed partial class Binding
         {
             switch (place)
             {
-                case IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture }:
+                case IdentifierNameKoto name when HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture }:
                     return AcquisitionJudgment.Verified;
                 case IdentifierNameKoto:
                     return AcquisitionJudgment.Refuted;
-                case IndexKoto index when index.Left.BoundType?.Kind == BoundTypeKind.FixedArray && KotoHelper.UnwrapParentheses(index.Right) is NumberLiteralKoto:
+                case IndexKoto index when HirTables.TypeOf(index.Left)?.Kind == BoundTypeKind.FixedArray && KotoHelper.UnwrapParentheses(index.Right) is NumberLiteralKoto:
                     place = KotoHelper.UnwrapParentheses(index.Left);
                     break;
                 case IndexKoto or InvocationKoto:
                     return AcquisitionJudgment.Refuted;
-                case MemberAccessKoto { BoundSymbol.Property.Getter.IsStandard: false }:
+                case MemberAccessKoto access when HirTables.Symbol(access) is { Property.Getter.IsStandard: false }:
                     return AcquisitionJudgment.Refuted;
                 case MemberAccessKoto member:
                     place = KotoHelper.UnwrapParentheses(member.Left);
@@ -112,11 +112,6 @@ public sealed partial class Binding
         _ => null,
     };
 
-    // SPEC 8.15.2: the cases of a pair layer, of the pair whose whole Type is given, under a case assignment: its binder's assigned
-    // Semantics, else its admitted set.
-    private static SemanticsMask CaseAdmitted(BoundType whole, SemanticsMask admitted, ReadOnlySpan<PairCase> assignment)
-        => CaseOf(assignment, whole.Symbol!) is { } assigned ? assigned.ToMask() : admitted;
-
     // SPEC 13.5.5: a pair layer's weakest admitted case: shared when it admits a shared one, and otherwise exclusive unless it
     // admits an owner, an owning handle or a raw pointer, which keeps the operand's own path.
     private static SemanticsKind? PairAuthority(SemanticsMask admitted) => admitted switch
@@ -141,13 +136,13 @@ public sealed partial class Binding
     // SPEC 15.6.2, 22.4.4: a static Field, the root Place of a path through the keys of its group's storage: a group's Property read
     // through its standard getter, named qualified or in its group. IsBarePlace includes it; lending and Take keep their own rules.
     private static bool IsStaticField(Koto node)
-        => KotoHelper.UnwrapParentheses(node).BoundSymbol?.Property is { Getter.IsStandard: true, Symbol.Scope.Owner: GroupKoto };
+        => HirTables.Symbol(KotoHelper.UnwrapParentheses(node))?.Property is { Getter.IsStandard: true, Symbol.Scope.Owner: GroupKoto };
 
     // SPEC 7.7.2, 11.8: whether `symbol`, named in `scope`, is a static Property's `storage` outside its accessor's own function (a
     // Closure's or nested function's): a static access, neither a capture nor the accessor's binding, so a Borrow of it has a static
     // root (LendsPlace; DECISIONS BU-25's exception binds only the accessor's own Borrow of its storage).
     private static bool StaticStorageAccess(BindingSymbol symbol, BindingScope scope)
-        => symbol.Kind == BindingSymbolKind.Storage && IsStatic(symbol.Declaration.BoundSymbol) && scope.Function != symbol.Scope.Function;
+        => symbol.Kind == BindingSymbolKind.Storage && IsStatic(HirTables.Symbol(symbol.Declaration)) && scope.Function != symbol.Scope.Function;
 
     // The steps that end a path (NextPathStep): a root or a raw dereference, a guard candidate and a special receiver.
     private static bool IsPathRoot(PathStep step) => step is PathStep.Root or PathStep.RawFollow or PathStep.Candidate or PathStep.Receiver;
@@ -227,21 +222,17 @@ public sealed partial class Binding
             PathStep.Receiver when Receiver(source)?.Parts == SemanticsKind.Uniq => PathGrant.Owner with { Authority = SemanticsKind.Uniq },
             _ => PathGrant.Owner,
         };
-        return new(root, root.Access, step == PathStep.RawFollow, this.Writes(source, root.Access, step == PathStep.RawFollow, null), false);
+        return new(root, root.Access, step == PathStep.RawFollow, this.Writes(source, root.Access, step == PathStep.RawFollow, null));
     }
 
     // One prefix of a fold, from the prefix it selects from (owner): its grant under the case assignment (Then), its access under the
-    // empty one, whether it is a raw Place's inline part (SPEC 5.2), whether it offers Write (Writes), and whether the path passes a
-    // conformance selection (SPEC 4.7.1: a user index's element, or an Array's or Dictionary's, owned or through a borrow; a fixed array's
-    // is a built-in projection).
+    // empty one, whether it is a raw Place's inline part (SPEC 5.2) and whether it offers Write (Writes).
     private PathPrefix Prefix(Koto source, PathStep step, Koto next, in PathPrefix owner, ReadOnlySpan<PairCase> assignment)
     {
         var grant = this.Then(owner.Grant, step, source, next, owner, assignment);
         var access = assignment.IsEmpty ? grant.Access : this.Then(PathGrant.Owner with { Authority = owner.Access }, step, source, next, owner, []).Access;
         var raw = owner.Raw && source is BinaryKoto part && this.IsInlinePart(part);
-        var conformance = owner.Conformance || step is PathStep.UserIndex or PathStep.ArrayElement ||
-            (step == PathStep.BorrowedElement && next.BoundType?.SafeReferent?.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary);
-        return new(grant, access, raw, this.Writes(source, access, raw, owner), conformance);
+        return new(grant, access, raw, this.Writes(source, access, raw, owner));
     }
 
     // One step of PathFold: what `source`'s path grants under a case assignment, from what the path of `next`, the prefix it selects
@@ -260,12 +251,12 @@ public sealed partial class Binding
         switch (step)
         {
             case PathStep.Follow:
-                layer = next.BoundType?.Semantics;
+                layer = HirTables.TypeOf(next)?.Semantics;
                 layers |= layer?.ToMask() ?? SemanticsMask.None;
                 break;
             case PathStep.PairFollow:
                 var admitted = this.PairAdmitted(source);
-                admitted = TryPairLayer(next.BoundType, out var followed, out _) ? CaseAdmitted(followed, admitted, assignment) : admitted;
+                admitted = TryPairLayer(HirTables.TypeOf(next), out var followed, out _) ? PairCase.Cases(assignment, followed.Symbol!, admitted) : admitted;
                 layer = PairAuthority(admitted);
                 layers |= admitted;
                 break;
@@ -283,16 +274,15 @@ public sealed partial class Binding
                 break;
             case PathStep.SliceElement:
                 return PathGrant.Shared; // SPEC 4.8.2: a Slice element Place is shared.
-            case PathStep.BorrowedElement:
-                layer = next.BoundType!.Semantics;
-                break;
             case PathStep.ArrayElement:
                 // SPEC 4.7.1: an Array element is selected like a user index's, an inline part of its owner's path when the receiver can
                 // be exclusively acquired.
                 denied |= !this.AcquirableByBinding(next, owner, assignment);
                 break;
-            case PathStep.Member:
-                layer = this.LayerAuthority(next, assignment); // SPEC 3.4.3: a member is reached through every layer of its receiver's own Type.
+            case PathStep.Member or PathStep.BorrowedElement:
+                // SPEC 3.4.3: a member, or an element of the collection below its receiver's layers, is reached through every layer of
+                // its receiver's own Type.
+                layer = this.LayerAuthority(next, assignment);
                 layers |= this.LayerCases(next, assignment);
                 break;
         }
@@ -318,12 +308,12 @@ public sealed partial class Binding
         next = source;
         switch (source)
         {
-            case IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.PatternCandidate }:
+            case IdentifierNameKoto candidate when HirTables.Symbol(candidate) is { Kind: BindingSymbolKind.PatternCandidate }:
                 return PathStep.Candidate;
-            case ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow } selected:
+            case ConversionKoto selected when HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow:
                 next = selected.Left;
                 return PathStep.Follow;
-            case ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair:
+            case ConversionKoto pair when HirTables.Conversion(pair) == ConversionBinding.PairFollow:
                 next = pair.Left;
                 return PathStep.PairFollow;
             case Koto when IsRawRoot(source):
@@ -332,14 +322,14 @@ public sealed partial class Binding
             case IndexKoto userIndex when this.IsUserIndex(userIndex):
                 next = userIndex.Left;
                 return PathStep.UserIndex;
-            case IndexKoto index when index.Left.BoundType?.Kind == BoundTypeKind.Slice ||
-                index.Left.BoundType is { Kind: BoundTypeKind.Semantics, Components: [{ Kind: BoundTypeKind.Slice }] }:
+            case IndexKoto index when HirTables.TypeOf(index.Left)?.Kind == BoundTypeKind.Slice:
                 next = index.Left;
                 return PathStep.SliceElement;
-            case IndexKoto index when index.Left.BoundType?.SafeReferent is { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Dictionary }:
+            case IndexKoto index when this.CollectionBelowLayers(index.Left, HirTables.TypeOf(index.Left)) is { } collection:
+                // SPEC 3.4.3, 4.7.1, 4.8.2: an element of the collection below every layer of the receiver's own Type (PLAN G179).
                 next = index.Left;
-                return PathStep.BorrowedElement;
-            case IndexKoto element when element.Left.BoundType?.Kind == BoundTypeKind.Array && !this.IsSlicing(element):
+                return collection.Kind == BoundTypeKind.Slice ? PathStep.SliceElement : PathStep.BorrowedElement;
+            case IndexKoto element when HirTables.TypeOf(element.Left)?.Kind == BoundTypeKind.Array && !this.IsSlicing(element):
                 next = element.Left;
                 return PathStep.ArrayElement;
             case MemberAccessKoto member when !IsGetterResult(member):
@@ -355,17 +345,27 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 3.4, 5.2, 13.5.5, 15.6.2: whether a Place offers Write: a writable root or an inline part of one, an exclusive path, a raw
-    // Place, a setter or an indexUniq selection; a shared layer anywhere on the path grants Read only (PathFold, Writes).
+    // SPEC 3.4, 5.2, 13.5.5, 13.7.1, 15.1.5, 15.6.2: whether a whole Place offers Write, the question of an assignment's whole target: a
+    // writable root or an inline part of one, an exclusive path, a raw Place, a setter or an indexUniq selection, each prefix decided
+    // from its owner prefix's and a stored Field by its own permission (PathFold, Writes); a shared layer anywhere on the path grants
+    // Read only. A Temporary Value is none, also parenthesized: it is no Place expression (SPEC 13.7.1, the owner's O-438 (a)). Nor yet
+    // is a writable temporary's whole Temporary Place (IsTemporaryPlace): SPEC grants it Write, but no lowering writes it whole, so
+    // AccessFailure names the write Unsupported. Nor is a getter result (SPEC 11.5, 3.6), whatever its Property's permission, so no
+    // payload of an owning handle it holds offers Write (13.5.5's read-only owning path); a setter's call is its target's own (Writes).
     private bool Writable(Koto node) => this.PathFold(node, []).Writable;
 
     // Writable's rule for one prefix of a folded path (PathFold): `node`, whose path grants access under the empty assignment, raw when
     // it is a raw Place's root or an inline part of one (SPEC 5.2), owner the prefix it is selected from (Owner).
     private bool Writes(Koto node, SemanticsKind access, bool raw, PathPrefix? owner)
     {
-        if (node.BoundSymbol?.Property is { IsStored: false, Setter.IsPresent: true })
+        if (HirTables.Symbol(node)?.Property is { Setter.IsPresent: true } property && IsWriteTarget(node, out _) && (!property.IsStored || !StorageAccess(node, property.Setter)))
         {
-            return true; // The accessor's Receiver Expression checks its own capability.
+            return true; // A setter's call (CallsAccessor's set): its Receiver Expression checks its own capability (rule D).
+        }
+
+        if (IsGetterResult(node))
+        {
+            return false; // SPEC 11.5, 3.6: a getter result's Temporary Place offers no Write, whatever its Property's own permission.
         }
 
         // SPEC 5.2, 5.7: binding mutability does not decide pointee write permission, nor does any raw Origin (condition 3 of SPEC 5.2.1
@@ -375,27 +375,27 @@ public sealed partial class Binding
             return access != SemanticsKind.Ref;
         }
 
-        if (node.BoundSymbol?.Kind == BindingSymbolKind.PatternCandidate || access == SemanticsKind.Ref)
+        if (HirTables.Symbol(node)?.Kind == BindingSymbolKind.PatternCandidate || access == SemanticsKind.Ref)
         {
             return false; // SPEC 3.4, 15.6.2: a shared layer anywhere on the path grants Read only.
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.Follow } selected)
+        if (node is ConversionKoto selected && HirTables.Conversion(selected) == ConversionBinding.Follow)
         {
             // SPEC 13.5.5: the referent of uniq/T offers Write; a shared layer on the path bounds it.
-            return selected.Left.BoundType?.Semantics == SemanticsKind.Uniq && this.Owner(owner, selected.Left).Access != SemanticsKind.Ref;
+            return HirTables.TypeOf(selected.Left)?.Semantics == SemanticsKind.Uniq && this.Owner(owner, selected.Left).Access != SemanticsKind.Ref;
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair)
+        if (node is ConversionKoto pair && HirTables.Conversion(pair) == ConversionBinding.PairFollow)
         {
             // SPEC 13.5.5 pair layers: the weakest admitted capability. A shared case, or a shared path to the operand, makes the path
-            // shared (above); the owner case selects P itself, which a write needs to be a whole Place offering Write (WritablePlace).
-            return (this.PairAdmitted(pair) & SemanticsMask.Owner) == 0 || this.WritablePlace(pair.Left, this.Owner(owner, pair.Left));
+            // shared (above); the owner case selects P itself, which a write needs to be a whole Place offering Write (its fold's).
+            return (this.PairAdmitted(pair) & SemanticsMask.Owner) == 0 || this.Owner(owner, pair.Left).Writable;
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow } payload)
+        if (node is ConversionKoto payload && HirTables.Conversion(payload) == ConversionBinding.PayloadFollow)
         {
-            return payload.Left.BoundType?.Semantics switch
+            return HirTables.TypeOf(payload.Left)?.Semantics switch
             {
                 SemanticsKind.ObjUniq => this.Owner(owner, payload.Left).Access != SemanticsKind.Ref,
                 SemanticsKind.Obj => this.WritableOwner(payload.Left, this.Owner(owner, payload.Left)),
@@ -408,6 +408,14 @@ public sealed partial class Binding
             return this.IndexerCall(userIndex, true) is not null; // SPEC 4.7.1: an update selects indexUniq.
         }
 
+        if (node is IndexKoto borrowed && this.CollectionBelowLayers(borrowed.Left, HirTables.TypeOf(borrowed.Left)) is not null)
+        {
+            // SPEC 3.4.3, 4.7.1, 13.5.5: an element of the collection below its receiver's own layers lies, as a stored Field does, in
+            // what they reach: on a path that is not shared (above), it offers Write through an exclusive layer, and past layers that keep
+            // the owner's path (a pair layer admitting owner) when the receiver's binding permits exclusive acquisition.
+            return borrowed.Right is not RangeKoto && !this.IsSlicing(borrowed) && this.AcquirableByBinding(borrowed.Left, this.Owner(owner, borrowed.Left), []);
+        }
+
         if (node is IndexKoto element && this.IsExclusiveArrayElement(element, this.Owner(owner, element.Left).Access))
         {
             return true;
@@ -417,17 +425,9 @@ public sealed partial class Binding
         // entry excluded) is an inline part of its owner's path (PathFold) and offers Write when its owner does, as a Field does
         // below: a mutable static's `State.pair.0` as its `State.point.x`.
         if (node is MemberAccessKoto { Right: NumberLiteralKoto } or IndexKoto && node is BinaryKoto inline && this.IsInlinePart(inline) &&
-            inline.Left.BoundType?.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array)
+            HirTables.TypeOf(inline.Left)?.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array)
         {
             return this.WritableOwner(inline.Left, this.Owner(owner, inline.Left));
-        }
-
-        if (node is MemberAccessKoto { Right: NumberLiteralKoto } nested && this.AccessType(nested.Left)?.SafeReferent is not { Kind: BoundTypeKind.Tuple } &&
-            this.BorrowedPathRoot(nested) is { } root)
-        {
-            // An inline Tuple level below a borrowed base: the steps from the base to this node pass the base's own layers, then
-            // stored inline parts that add none (BorrowedPathRoot), so this prefix's access is the base's ReferentAuthority.
-            return this.ExclusiveAccessType(root, access)!.Semantics == SemanticsKind.Uniq;
         }
 
         if (node is MemberAccessKoto tupleElement && this.AccessType(tupleElement.Left)?.SafeReferent is { Kind: BoundTypeKind.Tuple })
@@ -436,22 +436,17 @@ public sealed partial class Binding
             return this.ExclusiveAccessType(tupleElement.Left, referent)!.Semantics == SemanticsKind.Uniq && this.TryBorrowedTupleElement(tupleElement, out _, out _);
         }
 
-        if (node is MemberAccessKoto { BoundSymbol.Property.IsStored: true } throughLayers &&
-            this.TryGetAdaptation(throughLayers.Left, out var receiver) && receiver.Kind == ExpectedAdaptationKind.ReferenceRead)
-        {
-            return receiver.Type.Semantics == SemanticsKind.Uniq; // SPEC 3.4.3: a shared layer bounds the path to shared access.
-        }
-
         // SPEC 13.5.5: the receiver's own Type adds no exclusive or shared layer, so the Field lies inline in its storage, past an
         // owning handle or in the owner case of a pair layer too (no member is selected through a raw pointer).
-        if (node is MemberAccessKoto { BoundSymbol.Property.IsStored: true } field &&
-            this.LayerAuthority(field.Left, []) is null && AdtDef.IsStruct(DeclaringType(field.Left.BoundType)) &&
+        var field = node is MemberAccessKoto member && HirTables.Symbol(member) is { Property.IsStored: true } ? member : null;
+        if (field is not null &&
+            this.LayerAuthority(field.Left, []) is null && AdtDef.IsStruct(DeclaringType(HirTables.TypeOf(field.Left))) &&
             Receiver(field.Left) is null && !this.WritableOwner(field.Left, this.Owner(owner, field.Left)))
         {
             return false; // A mutable field still requires a mutable owning root.
         }
 
-        if (node.BoundSymbol is { Kind: BindingSymbolKind.Storage, Scope.Owner: PropertyAccessorKoto syntax })
+        if (HirTables.Symbol(node) is { Kind: BindingSymbolKind.Storage, Scope.Owner: PropertyAccessorKoto syntax })
         {
             var accessor = Accessor(syntax);
             if (accessor.Receiver is { Semantics: not SemanticsKind.Uniq })
@@ -460,7 +455,7 @@ public sealed partial class Binding
             }
         }
 
-        return node.BoundSymbol is { } symbol && Reassignable(symbol);
+        return HirTables.Symbol(node) is { } symbol && Reassignable(symbol);
     }
 
     // SPEC 15.1.5: whether a receiver's own binding permits exclusive acquisition, which storage rooted in a let binding or an owned
@@ -470,18 +465,10 @@ public sealed partial class Binding
     private bool AcquirableByBinding(Koto receiver, in PathPrefix path, ReadOnlySpan<PairCase> assignment)
         => this.LayerAuthority(receiver, assignment) == SemanticsKind.Uniq || this.WritableOwner(receiver, path);
 
-    // SPEC 13.7.1, 13.5.5, 15.1.5: whether a whole Place offers Write by its path and binding, the question of an assignment's whole
-    // target and of a pair layer's owner-case operand (P itself): Writable, or an inline part of a writable root
-    // (WritableRoot; the Property permissions on its path are the binding's: ValidPropertyWritePath, BindReference). A
-    // Temporary Value is none, also parenthesized: it is no Place expression (SPEC 13.7.1, the owner's O-438 (a)). Nor yet is a
-    // writable temporary's whole Temporary Place (IsTemporaryPlace): SPEC grants it Write, but no lowering writes it whole, so
-    // AccessFailure names the write Unsupported. Path is the Place's fold (PathFold).
-    private bool WritablePlace(Koto place, in PathPrefix path) => path.Writable || this.WritableRoot(place) is not null;
-
     // SPEC 15.1.5, 3.4.1, 3.6: whether the owner a standard projection, a member selection or a payload selects from grants the part
-    // Write by its root's permission: a whole Place offering Write (WritablePlace) or a writable temporary, in whose Temporary Place
-    // the part is a Place (WritableTemporary). Path is the owner's fold (PathFold).
-    private bool WritableOwner(Koto owner, in PathPrefix path) => this.WritablePlace(owner, path) || this.WritableTemporary(owner);
+    // Write by its root's permission: a whole Place offering Write (its fold's Writable) or a writable temporary, in whose Temporary
+    // Place the part is a Place (WritableTemporary). Path is the owner's fold (PathFold).
+    private bool WritableOwner(Koto owner, in PathPrefix path) => path.Writable || this.WritableTemporary(owner);
 
     // SPEC 3.6, 11.5, 15.1.5: a newly owned temporary, a writable root: a Temporary Value (no Place, IsBarePlace) that is no getter
     // result, or its whole Temporary Place as a Place expression designates it (IsTemporaryPlace). Its callers pass an owner whose own
@@ -492,7 +479,7 @@ public sealed partial class Binding
     // SPEC 13.5.5, 3.6: whether a Place expression designates a writable temporary's whole Temporary Place: a pair layer's selection
     // whose weakest case keeps the operand's own path (PairAuthority: the owner case selects P itself) of a writable temporary.
     private bool IsTemporaryPlace(Koto node)
-        => KotoHelper.UnwrapParentheses(node) is ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair &&
+        => KotoHelper.UnwrapParentheses(node) is ConversionKoto pair && HirTables.Conversion(pair) == ConversionBinding.PairFollow &&
             PairAuthority(this.PairAdmitted(pair)) is null && this.WritableTemporary(pair.Left);
 
     // SPEC 3.4.3, 13.5.5, 15.6.2: the layer a Place's own Type adds to a path below the Place: Ref when its reference layers pass a
@@ -501,7 +488,7 @@ public sealed partial class Binding
     private SemanticsKind? LayerAuthority(Koto place, ReadOnlySpan<PairCase> assignment)
     {
         SemanticsKind? authority = null;
-        for (var type = KotoHelper.UnwrapParentheses(place).BoundType; BelowLayer(type) is { } below; type = below)
+        for (var type = HirTables.TypeOf(KotoHelper.UnwrapParentheses(place)); BelowLayer(type) is { } below; type = below)
         {
             var layer = this.LayerStep(place, type!, assignment, out _);
             if (SharedLayer(layer))
@@ -518,14 +505,14 @@ public sealed partial class Binding
     // SPEC 3.4.3, 13.5.5, 15.6.2: whether the outer layer of a Place's own Type grants shared access only (a pair layer by its weakest
     // case, LayerStep): the write and exclusive-use test of a receiver's own layer.
     private bool SharesOwnLayer(Koto place)
-        => KotoHelper.UnwrapParentheses(place).BoundType is { } type && BelowLayer(type) is not null && SharedLayer(this.LayerStep(place, type, [], out _));
+        => HirTables.TypeOf(KotoHelper.UnwrapParentheses(place)) is { } type && BelowLayer(type) is not null && SharedLayer(this.LayerStep(place, type, [], out _));
 
     // SPEC 3.4.3, 13.5.5: the cases of the layers a Place's own Type adds to a path below the Place: a pair layer's cases under the case
     // assignment and any other layer's Semantics; None for a Type without a layer.
     private SemanticsMask LayerCases(Koto place, ReadOnlySpan<PairCase> assignment)
     {
         var cases = SemanticsMask.None;
-        for (var type = KotoHelper.UnwrapParentheses(place).BoundType; BelowLayer(type) is { } below; type = below)
+        for (var type = HirTables.TypeOf(KotoHelper.UnwrapParentheses(place)); BelowLayer(type) is { } below; type = below)
         {
             _ = this.LayerStep(place, type!, assignment, out var layerCases);
             cases |= layerCases;
@@ -535,7 +522,7 @@ public sealed partial class Binding
     }
 
     // SPEC 3.4.3, 8.15.2, 13.5.5: one layer of a Place's own Type, the step LayerAuthority and LayerCases walk: its cases (a pair
-    // layer's under the case assignment, CaseAdmitted; any other layer's Semantics) and what it adds to the path (a pair layer the
+    // layer's under the case assignment, PairCase.Cases; any other layer's Semantics) and what it adds to the path (a pair layer the
     // weakest of its cases, PairAuthority; any other layer its Semantics).
     private SemanticsKind? LayerStep(Koto place, BoundType layer, ReadOnlySpan<PairCase> assignment, out SemanticsMask cases)
     {
@@ -545,7 +532,7 @@ public sealed partial class Binding
             return layer.Semantics;
         }
 
-        cases = CaseAdmitted(whole, this.LayerAdmitted(layer), assignment);
+        cases = PairCase.Cases(assignment, whole.Symbol!, this.LayerAdmitted(layer));
         return PairAuthority(cases);
     }
 
@@ -590,7 +577,7 @@ public sealed partial class Binding
     // (HirTables.DestroysInPlace).
     private bool DestroysInPlace(DiscardKoto discard)
         => KotoHelper.UnwrapParentheses(discard.Operand) is ConversionKoto transfer &&
-            HirTables.PlanOf(transfer).Conversion == ConversionBinding.Transfer && this.IsRawPlace(transfer.Left);
+            HirTables.Conversion(transfer) == ConversionBinding.Transfer && this.IsRawPlace(transfer.Left);
 
     // SPEC 3.5: a bare Place, as opposed to a Temporary Value or an explicit @ operation. Only a Place's
     // acquisition is restricted by the lending rule; a temporary transfers its ownership freely. SPEC 3.4.1, 5.2: a raw Place is a Place.
@@ -599,14 +586,14 @@ public sealed partial class Binding
         source = KotoHelper.UnwrapParentheses(source);
         return IsStaticField(source) || IsRawRoot(source) || source switch
         {
-            IdentifierNameKoto => source.BoundSymbol?.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.Capture or BindingSymbolKind.PatternCandidate,
-            ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow } => true, // SPEC 13.5.5: a selected referent is a Place.
+            IdentifierNameKoto => HirTables.Symbol(source)?.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.Capture or BindingSymbolKind.PatternCandidate,
+            ConversionKoto selected when HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow => true, // SPEC 13.5.5: a selected referent is a Place.
             MemberAccessKoto member => DeclaringType(this.AccessType(member.Left)) is var declaring &&
-                ((member.BoundSymbol?.Property is { Getter.IsStandard: true } && AdtDef.IsStruct(declaring)) || declaring?.Kind == BoundTypeKind.Tuple),
+                ((HirTables.Symbol(member)?.Property is { Getter.IsStandard: true } && AdtDef.IsStruct(declaring)) || declaring?.Kind == BoundTypeKind.Tuple),
             // SPEC 4.7.1: a user index publishes a Place, whatever its key; a range selection of a sequence is a value (SPEC 4.8.2).
             IndexKoto index => this.IsUserIndex(index) || (!this.IsSlicing(index) &&
-                (index.Left.BoundType?.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary ||
-                index.Left.BoundType?.SafeReferent is { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Dictionary })),
+                (HirTables.TypeOf(index.Left)?.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary ||
+                this.CollectionBelowLayers(index.Left, HirTables.TypeOf(index.Left)) is not null)),
             _ => false,
         };
     }
@@ -630,7 +617,7 @@ public sealed partial class Binding
         var inline = unwrapped is BinaryKoto stored && this.IsSyntax(stored);
         return !this.IsBarePlace(root) &&
             (!exclusive || (spelled && !inline && this.WritableTemporary(root) && !this.ReachedThroughShared(unwrapped))) &&
-            (fixedExpectation || (source.BoundType is { } temporary && !ReferenceEquals(temporary, BoundType.Never)));
+            (fixedExpectation || (HirTables.TypeOf(source) is { } temporary && !ReferenceEquals(temporary, BoundType.Never)));
     }
 
     // SPEC 3.4.2, 13.5.5, 13.5.6: whether an object view lends its object in a mode, as BorrowablePlace says of a slot: a Reborrow's
@@ -639,10 +626,10 @@ public sealed partial class Binding
     private bool LendsView(Koto source, BoundType view, bool exclusive)
         => !exclusive || (view.Semantics == SemanticsKind.ObjUniq && !this.ReachedThroughShared(source));
 
-    // SPEC 13.5.5, 13.5.6, 15.6.2: whether SPEC lends an owning handle's object or payload, from a Place it lends (LendsPlace, with the
-    // static Field at the root of the handle Place's path) or from a Temporary Value materialized for the operation; the handle's own
-    // authority (shared for rc/arc) is checked by the caller.
-    // Lent is the handle Place's lending fold in the mode (LendFold).
+    // SPEC 13.5.5, 13.5.6, 15.6.2: one step of the lending fold past an owning handle, beside LendsOwner and LendsPart: whether SPEC lends
+    // the handle's object or payload, from the handle Place's prefix fold in the mode (`lent`, with the static Field at its root) or a
+    // Temporary Value materialized for the operation; the handle's own authority (shared for rc and arc) is the caller's. Only the fold
+    // (Lends) calls it; a whole Place's verdict is OwnedLending, whose receiver None is this step at the Place (D-1573).
     private bool LendsHandle(Koto source, in PathLend lent, out Koto? staticRoot)
     {
         staticRoot = lent.StaticRoot;
@@ -729,24 +716,24 @@ public sealed partial class Binding
             return true; // SPEC 5.2.2, 5.7: a raw Place is lent in either mode, never as static storage; only a safe shared layer inside it denies (above).
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.Follow } followed)
+        if (node is ConversionKoto followed && HirTables.Conversion(followed) == ConversionBinding.Follow)
         {
             // SPEC 13.5.5: the referent of uniq/T offers Read and Write, that of ref/T Read only; a shared layer
             // anywhere on the path bounds the capability to shared access.
-            return !exclusive || (followed.Left.BoundType?.Semantics == SemanticsKind.Uniq && this.LentOwner(owner, followed.Left, scope, exclusive).Path.Access != SemanticsKind.Ref);
+            return !exclusive || (HirTables.TypeOf(followed.Left)?.Semantics == SemanticsKind.Uniq && this.LentOwner(owner, followed.Left, scope, exclusive).Path.Access != SemanticsKind.Ref);
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair)
+        if (node is ConversionKoto pair && HirTables.Conversion(pair) == ConversionBinding.PairFollow)
         {
             // SPEC 13.5.5: the weakest admitted capability.
             return this.PairCapability(this.PairAdmitted(pair), pair.Left, this.LentOwner(owner, pair.Left, scope, exclusive));
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow } payload)
+        if (node is ConversionKoto payload && HirTables.Conversion(payload) == ConversionBinding.PayloadFollow)
         {
             // SPEC 13.5.5, 15.6.2: an owning path inherits the root's mutability, the payload of an owning handle extending the handle
             // Place's path (lent with it, or with the Temporary Value holding it); rc/arc/objref paths are shared.
-            var handle = payload.Left.BoundType!;
+            var handle = HirTables.TypeOf(payload.Left)!;
             var lent = this.LentOwner(owner, payload.Left, scope, exclusive);
             return handle.Semantics switch
             {
@@ -762,14 +749,16 @@ public sealed partial class Binding
             return !exclusive || this.IndexerCall(userIndex, true) is not null; // SPEC 4.7.1
         }
 
-        if (node is IndexKoto { Left.BoundType.Kind: BoundTypeKind.Slice })
+        if (node is IndexKoto { Left: { } indexed } && HirTables.TypeOf(indexed) is { Kind: BoundTypeKind.Slice })
         {
             return !exclusive;
         }
 
-        if (node is IndexKoto index && index.Left.BoundType?.SafeReferent is { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Dictionary })
+        if (node is IndexKoto index && this.CollectionBelowLayers(index.Left, HirTables.TypeOf(index.Left)) is { } collection)
         {
-            return !exclusive || index.Left.BoundType!.Semantics == SemanticsKind.Uniq;
+            // SPEC 3.4.3, 4.8.2, 13.5.5: lent past every layer of its receiver's own Type, as a stored Field (LendsPart); a Slice's
+            // element shared.
+            return collection.Kind == BoundTypeKind.Slice ? !exclusive : this.LendsPart(index.Left, owner, scope, exclusive, out staticRoot);
         }
 
         if (node is MemberAccessKoto element && this.TryBorrowedTupleElement(element, out _, out _))
@@ -777,14 +766,14 @@ public sealed partial class Binding
             return this.LendsPart(element.Left, owner, scope, exclusive, out staticRoot); // A Tuple element through its receiver's layers.
         }
 
-        if (node.BoundSymbol?.Property is { } property)
+        if (HirTables.Symbol(node)?.Property is { } property)
         {
-            if (!property.Getter.IsStandard || !this.Accessible(property.Symbol, scope, property.Getter.Access, (node as MemberAccessKoto)?.Left.BoundType))
+            if (!property.Getter.IsStandard || !this.Accessible(property.Symbol, scope, property.Getter.Access, node is MemberAccessKoto readAccess ? HirTables.TypeOf(readAccess.Left) : null))
             {
                 return false;
             }
 
-            if (exclusive && (!property.Setter.IsStandard || !this.Accessible(property.Symbol, scope, property.Setter.Access, (node as MemberAccessKoto)?.Left.BoundType)))
+            if (exclusive && (!property.Setter.IsStandard || !this.Accessible(property.Symbol, scope, property.Setter.Access, node is MemberAccessKoto writeAccess ? HirTables.TypeOf(writeAccess.Left) : null)))
             {
                 return false;
             }
@@ -806,7 +795,7 @@ public sealed partial class Binding
                 }
 
                 // SPEC 13.5.5, 15.6.2: a payload Field extends the handle Place's path, exclusively only through an exclusive payload.
-                if (access.Left.BoundType?.HandleMode is { } handle)
+                if (HirTables.TypeOf(access.Left)?.HandleMode is { } handle)
                 {
                     return (!exclusive || handle.PayloadAuthority == LoanRequirement.Uniq) &&
                         this.LendsHandle(access.Left, this.LentOwner(owner, access.Left, scope, exclusive), out staticRoot);
@@ -830,7 +819,7 @@ public sealed partial class Binding
             return false;
         }
 
-        staticRoot = node.BoundSymbol is { } symbol && StaticStorageAccess(symbol, scope) ? node : null;
+        staticRoot = HirTables.Symbol(node) is { } symbol && StaticStorageAccess(symbol, scope) ? node : null;
         return true;
     }
 
@@ -843,16 +832,16 @@ public sealed partial class Binding
         return lent.Lends || this.WritableTemporary(owner);
     }
 
-    // SPEC 3.4.3, 13.5.5: whether a stored Field or a Tuple element is lent in a mode past every layer of its receiver's own Type (one
-    // or several, as selection reached it; PLAN G1122): past an exclusive layer, a pair layer admitting only uniq included, in either
-    // mode; past another reference, view or raw pointer shared; an owned receiver, also past a pair layer admitting owner, as the
-    // receiver Place lends it (owner, the receiver's prefix in the lending fold: LentOwner). A shared layer on the path above the
-    // receiver is the fold's (Lends).
+    // SPEC 3.4.3, 13.5.5: whether a stored Field, a Tuple element or an element of the collection below them (Lends) is lent in a mode
+    // past every layer of its receiver's own Type (one or several, as selection reached it; PLAN G1122): past an exclusive layer, a pair
+    // layer admitting only uniq included, in either mode; past another reference, view or raw pointer shared; an owned receiver, also
+    // past a pair layer admitting owner, as the receiver Place lends it (owner, the receiver's prefix in the lending fold: LentOwner). A
+    // shared layer on the path above the receiver is the fold's (Lends).
     private bool LendsPart(Koto receiver, PathLend? owner, BindingScope scope, bool exclusive, out Koto? staticRoot)
     {
         staticRoot = null;
         return this.LayerAuthority(receiver, []) == SemanticsKind.Uniq ||
-            (receiver.BoundType?.Kind == BoundTypeKind.Semantics ? !exclusive : this.LendsOwner(receiver, this.LentOwner(owner, receiver, scope, exclusive), out staticRoot));
+            (HirTables.TypeOf(receiver)?.Kind == BoundTypeKind.Semantics ? !exclusive : this.LendsOwner(receiver, this.LentOwner(owner, receiver, scope, exclusive), out staticRoot));
     }
 
     // The forms of one path step (NextPathStep).
@@ -879,10 +868,10 @@ public sealed partial class Binding
         // A user index's element Place (SPEC 4.7.1).
         UserIndex,
 
-        // A Slice element, through the Slice or a reference to it (SPEC 4.8.2).
+        // A Slice element, through the Slice or every layer of its receiver's own Type (SPEC 4.8.2, CollectionBelowLayers).
         SliceElement,
 
-        // An element of a fixed array, Array or Dictionary reached through a ref or uniq reference to it.
+        // An element of a fixed array, Array or Dictionary reached through every layer of its receiver's own Type (CollectionBelowLayers).
         BorrowedElement,
 
         // An element of an owned Array, not a range selection (SPEC 4.7.1).
@@ -912,10 +901,8 @@ public sealed partial class Binding
 
     // One prefix of a Place's path, folded from its root (PathFold): Grant under the query's case assignment; Access, the path's access
     // under the empty assignment (ReachedThroughShared's reading); Raw, whether the prefix is a raw Place's root or an inline part of
-    // one (SPEC 5.2); Writable, whether it offers Write (Writes); Conformance, whether the path passes a conformance selection since its
-    // root (Prefix), through which an address selects `index` and has its shared authority whatever the path grants (SPEC 5.4; the
-    // address mark, MarkLimits).
-    private readonly record struct PathPrefix(PathGrant Grant, SemanticsKind Access, bool Raw, bool Writable, bool Conformance);
+    // one (SPEC 5.2); Writable, whether it offers Write (Writes).
+    private readonly record struct PathPrefix(PathGrant Grant, SemanticsKind Access, bool Raw, bool Writable);
 
     // One prefix of a lending fold (LendFold): its path (PathFold's prefix), the query's mode, whether SPEC lends it in that mode, and
     // the static Field or static storage at the root of the path that lends it (LendsPlace).

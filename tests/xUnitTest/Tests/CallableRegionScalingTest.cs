@@ -10,6 +10,9 @@ namespace XunitTest;
 
 public class CallableRegionScalingTest(ITestOutputHelper output)
 {
+    // AMeetsValuelessPartsAreReadWithinTheirCases' two premises that make `b == d` (i3-na2-inv-v's w1 and w2).
+    private const string Premises = "w1: ref/(ref/i32 during b) during d, w2: ref/(ref/i32 during d) during b";
+
     public static TheoryData<string, int> Workloads => new()
     {
         { "candidates", 4 }, { "candidates", 8 }, { "candidates", 16 },
@@ -41,10 +44,11 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // R6-check H8c D8 (H8a OQ2): A5's work and Loan-set bytes (A3 6.2's ν) on each axis at N = 16, 32, 64 grow within the axis's bound.
-    // Work: A3 6.3's dense terms "(ended points) × holders" and "accesses × live nodes" with the factor 5 of the dense rows of
-    // MirBorrowsTest.TheWorkScalesWithTheProgram, where N holders live across N writes, StorageLives and StorageDeads or N references are
-    // read at the end; linear (2) on results. Bytes: linear on every axis. candidates has no MIR term and no row: its N Callable
-    // constraints are Binding's, and A5's work and bytes, the MIR size and the cold analysis are constant over N.
+    // Work: A3 6.3's dense terms "(ended points) × holders" (over E8's held slots, MirBorrows.Solve) and "accesses × live nodes" with
+    // the factor 5 of the dense rows of MirBorrowsTest.TheWorkScalesWithTheProgram, where N holders live across N writes, StorageLives
+    // and StorageDeads or N references are read at the end; linear (2) on results. Bytes: linear on every axis. candidates has no MIR
+    // term and no row: its N Callable constraints are Binding's, and A5's work and bytes, the MIR size and the cold analysis are constant
+    // over N.
     [Theory]
     [InlineData("results", 2)]
     [InlineData("regions", 5)]
@@ -55,24 +59,87 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         => WorkScales(output, Sizes(axis), factor);
 
     // Z5-F and Z5-R1 (Z5-F's review N3, Z5-R1's design section 7): A5's work and Loan-set bytes on a chain of n Copies of a borrow of a
-    // layer's enclosing Place, each read through right after it is made, at n = 64, 128, 256, every read placed by its exact lent position
-    // (MirBorrows.Addresses' Place, one Lent per listed row; a whole local's lender kept per view): linear.
+    // layer's enclosing Place, each read through right after it is made, at n = 64, 128, 256 (the read carries its layer only since raw C
+    // A3a): linear.
     [Fact]
     public void PlacedReadsAreLinearInACopyChain()
         => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.LentChain)], 2);
 
+    // G1301 U1 (its design section 5, scaling row 1; the Middle's ruling U2 item 15): A5's work and Loan-set bytes on a local stored
+    // n + 1 times, read through after each later store, at n = 64, 128, 256. The key's span is made once (Lender's memo) and the
+    // Place's row once, and each read selects its entries by walking its parents, the smaller side (one Loan: a complete replacement
+    // ends the old ones). The program's n Loans of b.pair give the work a dense term, so it keeps the factor 5 of the dense rows
+    // (measured: 17,798, 34,121, 67,151; on U1b1, every read Unplaced, 16,384, 31,299, 61,513: the same n²/64 term, so the forks and
+    // rows add about 22 work per read, linear); the bytes are linear.
+    [Fact]
+    public void StoredReadsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredChain)], 5);
+
+    // G1301 U1 (its design section 5, scaling row 7): A5's work and Loan-set bytes on n locals, each a Copy of a hub stored n times that
+    // a branch may replace, read after the join, at n = 64, 128, 256: each local's key shares the hub's span by reference, and its
+    // Place's row lists the hub's n candidates, a dense term, so it keeps the factor 5 of the dense rows.
+    [Fact]
+    public void ForksThroughAHubScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredHub)], 5);
+
+    // G1301 U1d (its design section 5, scaling row 3; Revision 2b N2; ruling U2 item 17): A5's work and Loan-set bytes on an n-member
+    // store cycle read at each member, at n = 64, 128, 256: the members join one span (b's store and the cycle's open candidate), made
+    // once on the cycle stack, so each read reads it once, where unmemoized members are quadratic. The work carries the base's dense term
+    // (measured: 57,632, 176,146, 601,334; on 7b27dcb193, 59,457, 187,955, 657,687: U1d's growth at or under the base's), so it keeps
+    // the factor 5 of the dense rows; the bytes are linear (the cycle stack's frames add a linear term).
+    [Fact]
+    public void StoreCyclesScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredCycle)], 5);
+
+    // G1301 U1c (its design section 5, scaling row 2; the Middle's ruling U2 item 16): A5's work and Loan-set bytes on an n-long
+    // Ref-Deref chain read at each depth, at n = 64, 128, 256: each p_k's key continues past q_k's Deref (`*(&P)` is P) to p_(k-1)'s and
+    // takes its span, so each read reads one. The work carries the base's dense term (measured: 50,561, 166,084, 596,810; on be3e000848,
+    // every read open, 50,294, 165,561, 595,775: the same growth within 1%), so it keeps the factor 5 of the dense rows; U1c adds a
+    // linear term; the bytes are linear.
+    [Fact]
+    public void RefDerefChainsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.RefDerefChain)], 5);
+
+    // G1301 U1c (its design section 5, scaling row 4; Revision 2c B1; ruling U2 item 16): A5's work and Loan-set bytes on an n-long chain
+    // of fixed arrays, each of its predecessor's element at a runtime index, at n = 64, 128, 256: each element key forks over its operands
+    // once (a key), where walks without keys are 2^n. The work carries the base's dense term (measured: 57,958, 157,199, 486,241; on
+    // be3e000848, the read open, 57,111, 155,584, 483,090), so it keeps the factor 5 of the dense rows; U1c adds a linear term.
+    [Fact]
+    public void IndexChainsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.IndexChain)], 5);
+
+    // G1301 U1c (its design section 5, scaling row 5; Revision 2c B1; ruling U2 item 16): A5's work and Loan-set bytes on an n-long chain
+    // of Tuples, each stored twice from its predecessor's element, at n = 64, 128, 256: each element key forks over its stores once, where
+    // walks without keys are 2^n. It guards U1b2's forks, which U1c leaves unchanged (measured: 30,773, 69,372, 175,370 on both), and
+    // keeps the factor 5 of the dense rows for the base's dense term.
+    [Fact]
+    public void TupleChainsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.TupleChain)], 5);
+
+    // G1301 U1c (its design section 5, scaling row 6; Revision 2c B2; ruling U2 item 16): A5's work and Loan-set bytes on n nested structs,
+    // each level a Reborrow of one of two fields, at n = 4, 8, 16 (S1 holds 2^(n-1) Packets): each span holds at most two frontiers, where
+    // whole runs are 2^n. It guards U1b2's frontiers, which U1c leaves unchanged (measured: 3,153, 5,001, 8,793 on both), and keeps the
+    // factor 5 of the dense rows for the base's dense term.
+    [Fact]
+    public void NestedStructReborrowsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 4, 8, 16 }.Select(MirBorrowsTest.NestedStructs)], 5);
+
+    // G1301 C (its design section 7; the review's N3): A5's work and Loan-set bytes on n reads, each through a call's result made from a
+    // borrow of b.pair right before it, at n = 64, 128, 256 (the read carries its layer only since raw C A3a). The chain's n Loans of
+    // b.pair give the work a dense term, so it keeps the factor 5 of the dense rows; the bytes are linear.
+    [Fact]
+    public void UnplacedReadsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.UnplacedChain)], 5);
+
     // Z5-R2 (its design section 6): A5's work and Loan-set bytes on a chain of n Copies of a layer's enclosing Place through no
-    // dereference, each used right after it is made, at n = 64, 128, 256, each Copy carrying its owner's one own-step entry
-    // (MirBorrows.Addresses' Layer, one row per Place a location uses): the work has a dense term, so it keeps the factor 5 of the dense
-    // rows (measured: 8,870, 16,488, 32,108, about 116 n + n²/64; on dev, a located Unsupported_Kd at each Copy, 7,484, 13,884, 26,684);
-    // the bytes are linear.
+    // dereference, each used right after it is made, at n = 64, 128, 256 (each Copy carries its layer only since raw C A3a): the work has
+    // a dense term, so it keeps the factor 5 of the dense rows; the bytes are linear.
     [Fact]
     public void EnclosingCopiesScaleWithTheDenseTerm()
         => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.EnclosingCopyChain)], 5);
 
     // Z5-R2 (its design section 6): A5's work and Loan-set bytes on a Field enclosing a layer k Tuples deep, read whole and used through
-    // its k steps, at k = 16, 32, 64: within the per-prefix Owned walk's O(k²) (each prefix's walk and Encloses descent are bounded by the
-    // Type's depth), the base's order.
+    // its k steps, at k = 16, 32, 64: within O(k²), the base's order (the per-prefix own-step walk went with raw C A3a).
     [Fact]
     public void ADeepEnclosingReadIsWithinItsWalk()
         => WorkScales(output, [.. new[] { 16, 32, 64 }.Select(MirBorrowsTest.DeepEnclosingRead)], 4);
@@ -130,6 +197,123 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         output.WriteLine($"premise work {string.Join(", ", measured)}");
         Assert.True(measured[1].Work <= 2.25 * measured[0].Work && measured[2].Work <= 2.25 * measured[1].Work, $"premise work {string.Join(", ", measured)}");
         Assert.All(measured, x => Assert.Equal(measured[0].Environments, x.Environments));
+    }
+
+    // PLAN G1801 (DECISIONS R7-M249, R7-M251): a pair-binder Closure's omitted result is a Tuple of m Closures, each naming the body's
+    // `var` region r at its input in a distinct part (`ref/[k of i32] during r`, or invariantly `uniq/(ref/[k of i32] during r)`), at m =
+    // 16, 32, 64 (V: under `origin o outlives static` r is `static` in every case, its value at its weakest case, so the published input
+    // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M251). Resolve reads
+    // r's position once per root (PositionOf's memo: one OccurrenceOf walk of the root), so OccurrenceWork grows linearly in m, where a
+    // walk per part is quadratic. PositionValue's memo of the weakest values and OneValueAbove's proofs has no counter, so this row does
+    // not guard it. With `(r and o)` at every input, the m occurrences join one meet's group (MeetPosition.Join; R7-M254). A body with no
+    // pair binder (`pair` false) is read the same way: its one case can have two ends (PLAN G1961).
+    [Theory]
+    [InlineData("ref/[{0} of i32] during r", true)]
+    [InlineData("uniq/(ref/[{0} of i32] during r)", true)]
+    [InlineData("ref/[{0} of i32] during (r and o)", true)]
+    [InlineData("ref/[{0} of i32] during r", false)]
+    [InlineData("uniq/(ref/[{0} of i32] during r)", false)]
+    public void APublishedRegionsPositionIsWalkedOncePerRoot(string slot, bool pair)
+    {
+        var work = new[] { 16, 32, 64 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        output.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]), text);
+
+        int Work(int m)
+        {
+            var closures = string.Join(", ", Enumerable.Range(1, m).Select(k => $"func [] (z: {string.Format(slot, k)}) -> i32 => 0"));
+            var c = MirBuildTest.Compile(!pair
+                ? $"func k(p: ref/i32 during static) -> i32\n    let f = func [p] ()\n        var r = p\n        return ({closures})\n    let g = f()\n    return 0\n\npublic func main() => ()\n"
+                : "func k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    origin o outlives static\n" +
+                "    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n" +
+                $"        r = p\n        let e = c(x2@move)\n        return ({closures})\n    let g = f(x@move)\n    return 0\n\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.OccurrenceWork;
+        }
+    }
+
+    // PLAN G1801 (14) (DECISIONS R7-M254): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
+    // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
+    // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. MeetAt's
+    // n reads of the meet share one memoized PositionValue (positionReads: the meet and its weakest cases), but each first checks the n
+    // regions for an answer (NoAnswer, before the memo): O(n^2), which has no counter, so this row does not guard it.
+    [Fact]
+    public void AMeetOfManyRegionsIsWalkedOncePerRegion()
+    {
+        var work = new[] { 16, 32, 64 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        output.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]), text);
+
+        int Work(int n)
+        {
+            var regions = string.Concat(Enumerable.Range(1, n).Select(k => $"        var r{k} = p\n        r{k} = p\n"));
+            var meet = string.Join(" and ", Enumerable.Range(1, n).Select(k => $"r{k}"));
+            var c = MirBuildTest.Compile("func k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    origin o outlives static\n" +
+                $"    let f = func [p] (x2: s/T during o)\n{regions}        let c = func [r1] (y: s/T during r1) -> i32 => 0\n        let e = c(x2@move)\n" +
+                $"        return func [] (z: ref/i32 during ({meet})) -> i32 => 0\n    let g = f(x@move)\n" +
+                "    return 0\n\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.OccurrenceWork;
+        }
+    }
+
+    // PLAN G1801 (3) (DECISIONS R7-M280): a callback input naming a call's open region r of n sources, half under the binder s, during
+    // b1..bh, and half under t, during d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
+    // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, so PositionValue reads the two cases above
+    // it (AboveCases), each proving the n/2 entries absent there once (OneValueAbove): k = 2 at every n, so the proof requests grow
+    // linearly in n.
+    [Fact]
+    public void AValuelessCasesEntriesAreProvenOncePerCaseAbove()
+    {
+        var work = new[] { 8, 16, 32, 64 }.Select(static n => Metrics(Sources(n / 2)).Entries).ToArray();
+        var text = string.Join(' ', work);
+        output.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]) && work[3] - work[2] <= 2.3 * (work[2] - work[1]), text);
+
+        static string Sources(int h)
+        {
+            string Each(Func<int, string> s, Func<int, string> t) => string.Join(", ", Enumerable.Range(1, h).Select(s).Concat(Enumerable.Range(1, h).Select(t)));
+            return $"func mk<s2/U, t2/V>({Each(static i => $"x{i}: Option<s2/U during q>", static i => $"y{i}: Option<t2/V during q>")}) -> ref/i32 during q\n" +
+                "    s2 is owner or ref\n    t2 is owner or ref\n    return $abort(\"no\")\n" +
+                $"func k<s/T, t/U>({Each(static i => $"x{i}: s/T during b{i}", static i => $"y{i}: t/U during d{i}")}) -> i32\n    s is owner or ref\n" +
+                $"    t is owner or ref\n{string.Concat(Enumerable.Range(1, h).Select(static i => (i > 1 ? $"    origin b{i} == b1\n" : string.Empty) + $"    origin d{i} == b1\n"))}" +
+                $"    let c = func ({Each(static i => $"a{i}: s/T during b{i}", static i => $"c{i}: t/U during d{i}")})\n" +
+                $"        let r = mk<s/T, t/U>({Each(static i => $".Some(a{i}@move)", static i => $".Some(c{i}@move)")})\n" +
+                $"        return func [] (z: ref/i32 during r) -> i32 => 0\n    let g = c({Each(static i => $"x{i}@move", static i => $"y{i}@move")})\n" +
+                "    return 0\n\npublic func main() => ()\n";
+        }
+    }
+
+    // PLAN G1801 (3) (DECISIONS R7-M280; design C1's meet axis): a callback input naming `(r1 and r2)`, two call regions whose sources lie
+    // under disjoint binders, r1's under s1..sm during b and r2's under t1..tm during d, at m = 1, 2, 3 (2m binders, within CaseBound; V:
+    // w1 and w2 make `b == d`). Above expands only the part with no value at a case, so PositionValue reads
+    // k = (m + 1)^2 cases (the weakest, the m cases of each part above it, and the m^2 above those), each proving at most 2m entries absent
+    // once; SameIn runs at most k^2 times. So the proof requests grow at most as k^2 from one m to the next: within (16 / 9)^2 from m = 2
+    // to 3.
+    [Fact]
+    public void AMeetsValuelessPartsAreReadWithinTheirCases()
+    {
+        var work = new[] { 1, 2, 3 }.Select(static m => Metrics(Source(m)).Entries).ToArray();
+        var text = string.Join(' ', work);
+        output.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[1] < work[2] && work[2] <= (16.0 / 9) * (16.0 / 9) * work[1], text);
+
+        static string Source(int m)
+        {
+            string Each(Func<int, string> s) => string.Join(", ", Enumerable.Range(1, m).Select(s));
+            var binders = $"{Each(static i => $"s{i}/T{i}")}, {Each(static i => $"t{i}/U{i}")}";
+            var clauses = string.Concat(Enumerable.Range(1, m).Select(static i => $"    s{i} is owner or ref\n    t{i} is owner or ref\n"));
+            return $"func mk<{Each(static i => $"s{i}/V{i}")}>({Each(static i => $"x{i}: Option<s{i}/V{i} during q>")}) -> ref/i32 during q\n" +
+                string.Concat(Enumerable.Range(1, m).Select(static i => $"    s{i} is owner or ref\n")) + "    return $abort(\"no\")\n" +
+                $"func k<{binders}>({Premises}, {Each(static i => $"x{i}: s{i}/T{i} during b")}, {Each(static i => $"y{i}: t{i}/U{i} during d")}) -> i32\n{clauses}" +
+                $"    let c = func ({Each(static i => $"a{i}: s{i}/T{i} during b")}, {Each(static i => $"c{i}: t{i}/U{i} during d")})\n" +
+                $"        let r1 = mk<{Each(static i => $"s{i}/T{i}")}>({Each(static i => $".Some(a{i}@move)")})\n" +
+                $"        let r2 = mk<{Each(static i => $"t{i}/U{i}")}>({Each(static i => $".Some(c{i}@move)")})\n" +
+                $"        return func [] (z: ref/i32 during (r1 and r2)) -> i32 => 0\n" +
+                $"    let g = c({Each(static i => $"x{i}@move")}, {Each(static i => $"y{i}@move")})\n    return 0\n\npublic func main() => ()\n";
+        }
     }
 
     // A5's work and Loan-set bytes on three sizes of a workload, each double the one before, without a Loan problem
@@ -194,7 +378,8 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     {
         // V16: the cold analysis's allocation on each axis at N = 16, 32, 64 grows linearly (3), fixed-roots since a shorter meet's operand
         // edges form once per class (MirOrigins.Relate), fixed-joins since its ended sets lie apart from every holder's, so their Removes
-        // make no memo entry (MirLoanSets.Remove, PLAN G768), though A3 6.3's "(ended points) × holders" visits stay in its Work.
+        // make no memo entry (MirLoanSets.Remove, PLAN G768), and an ending visits only E8's held slots (MirBorrows.Solve), so its Work
+        // keeps (ended points) × held slots, not A3 6.3's "(ended points) × holders".
         [Theory]
         [InlineData("results", 3)]
         [InlineData("regions", 3)]
@@ -205,8 +390,9 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
             => ColdAnalysisScales(output, Sizes(axis), factor);
 
         // PLAN G768 (V16): N chained borrows (`let a_k = a_(k-1)@ref`) end each borrowed local's Loan at its StorageLive, write and
-        // StorageDead in every holder (E8), whose sets all lie apart from it, so an apart Remove makes no memo entry (MirLoanSets.Remove)
-        // and the cold analysis allocates linearly in N (the memo held one entry per distinct holder set and ended set, N(N + 1)/2).
+        // StorageDead in every held slot (E8's, MirBorrows.Solve: each a_k holds a Loan, so all of them), whose sets all lie apart from it,
+        // so an apart Remove makes no memo entry (MirLoanSets.Remove) and the cold analysis allocates linearly in N (the memo held one entry
+        // per distinct holder set and ended set, N(N + 1)/2).
         [Fact]
         public void TheColdAnalysisOfABorrowChainAllocatesLinearly()
             => ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(BorrowChain)], 3);

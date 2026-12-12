@@ -153,13 +153,16 @@ public class QualificationRequiredTest
     [Fact]
     public void ValidAndRejectedLookupsReuseTheirStorage()
     {
-        foreach (var qualifier in new[] { string.Empty, "Self." })
+        // The third form's stop records its parties at each miss (R7-N1 d-2): `Self.`, an enclosing Container's and an opened alias target's path.
+        const string Derived = "open struct Base\n    public func marker() -> i32 => 1\nstruct Derived: Base\n    func read() -> i32 => ";
+        const string Candidates = "alias Tools\ngroup Tools\n    public func marker() -> i32 => 2\ngroup Outer\n    public func marker() -> i32 => 3\n    open struct Base\n        public func marker() -> i32 => 1\n    struct Derived: Base\n        func read() -> i32 => marker()";
+        foreach (var (source, valid) in new[] { (Derived + "marker()", false), (Derived + "Self.marker()", true), (Candidates, false) })
         {
-            var c = MinimalEmissionTest.Analyze("open struct Base\n    public func marker() -> i32 => 1\nstruct Derived: Base\n    func read() -> i32 => " + qualifier + "marker()");
-            var valid = true;
-            Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete == (qualifier.Length != 0)));
-            Assert.True(valid);
-            Assert.Equal(qualifier.Length != 0, CompilationTestHelper.Reload(c).Bind().IsComplete);
+            var c = MinimalEmissionTest.Analyze(source);
+            var expected = true;
+            Assert.Equal(0, AllocationMeasurement.Measure(() => expected &= c.Bind().IsComplete == valid));
+            Assert.True(expected);
+            Assert.Equal(valid, CompilationTestHelper.Reload(c).Bind().IsComplete);
         }
     }
 
@@ -241,12 +244,73 @@ public class QualificationRequiredTest
     }
 
     // SPEC 6.1, 9.6: a Type function (no receiver) through the same Type paths is a static use: valid and accepted, as the sole path and
-    // beside a value path that fails (`T: ref/H`, H has no `zero`).
+    // beside a value path that fails (`T: ref/H`, H has no `zero`), or beside a value path whose member is a Type function too, or the
+    // same group (the value path fails at it, SPEC 9.6 ¶2; PLAN G1557).
     [Theory]
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\nfunc c() -> i32 => T.zero()\n")]
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\nfunc d(T: ref/H) -> i32 => T.zero()\n")]
+    [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\n    public func zero() -> i32 => 0\nfunc d(T: ref/H) -> i32 => T.zero()\n")] // T4 (fail-before: AmbiguousBinding_Kd T.zero)
+    [InlineData("struct A\n    public func B(x: i32) -> i32 => x\nfunc f(A: A) -> i32 => A.B(1)\n")] // p11: one group through both paths
+    [InlineData("func f(A: A) -> i32 => A.B(1)\nstruct A\n    public func B(x: i32) -> i32 => x\n")] // p12
     public void ATypeFunctionReachedByATypePathIsAStaticUse(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source, "Library", string.Empty).Diagnostics);
+
+    // SPEC 9.6 ¶2, 7.3.2 (O-569 (a); PLAN G1557): a value path's static or instance use. A function group none of whose candidates takes a
+    // receiver, reached through a value (a Name, a member access, `self`, a parenthesized callee; called, with Type arguments or not
+    // called), fails the path: QualificationRequired_Kd at the access with its own cause, ValuePath, the scope declaring the member as
+    // its container (Base for an inherited member, the Contract for a requirement: PLAN G1197's Message), and no repair (`V.B` would
+    // drop the receiver's evaluation). Fail-before: NoApplicableOverload_Kd at the call, and the uncalled forms accepted. A member of a
+    // conditional block keeps the path's record alone: its condition is judged only over a member the lookup selected (SPEC 8.8.1; Q13
+    // rule W; fail-before: UnsatisfiedConstraint_Kd at the access). The group is the call's, whatever its head: a group with a receiver
+    // shape passes (p9 and its swap keep the call's record, a Constraint-gathered group its group's own), and two paths to one function never count once (a mixed group through a value named as its Type, in both
+    // orders; fail-before: the instance function first was accepted, its lookup head the Type function), as two paths to two functions do not (an instance function on H).
+    // An uncalled mixed group through a value is SPEC 7.3.4's bound method in both orders, with or without an expected Function Type,
+    // relating the receiver function (mg1-mg4; fail-before: Unsupported_Kd with the receiver function first, the lookup head the Type
+    // function: mg2, mg4); called, it selects it (mg7).
+    [Theory]
+    [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nfunc f(A: V) -> i32 => A.B(1)\n", "QualificationRequired_Kd A.B", "V")] // p1
+    [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nstruct W\n    public var v: V = V.init()\nfunc f(w: W) -> i32 => w.v.B(1)\n", "QualificationRequired_Kd w.v.B", "V")] // p3
+    [InlineData("struct V\n    public func B(x: i32) -> i32 => x\n    public func C(self) -> i32 => self.B(1)\n", "QualificationRequired_Kd self.B", "V")] // p4
+    [InlineData("func f(v: V) -> i32 => v.B(1)\nstruct V\n    public func B(x: i32) -> i32 => x\n", "QualificationRequired_Kd v.B", "V")] // p8
+    [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nfunc f(v: V) -> i32\n    let h = v.B\n    return 0\n", "QualificationRequired_Kd v.B", "V")] // p10
+    [InlineData("struct V\n    public func B(x: i32) -> i32 => x\n    public func C(self) -> i32\n        let h = self.B\n        return 0\n", "QualificationRequired_Kd self.B", "V")] // T3
+    [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nfunc f(v: V) -> i32\n    let h: (i32) -> i32 = v.B\n    return h(1)\n", "QualificationRequired_Kd v.B", "V")] // T3b
+    [InlineData("struct V\n    public func B(x: i32) -> i32 => x\n    public func B(x: i32, y: i32) -> i32 => x\nstruct W\n    public var v: V = V.init()\nfunc f(w: W) -> i32 => w.v.B(1)\n", "QualificationRequired_Kd w.v.B", "V")] // T1
+    [InlineData("struct V\n    public func B<T>(x: T) -> i32 => 0\nfunc f(v: V) -> i32 => v.B<i32>(1)\n", "QualificationRequired_Kd v.B", "V")] // T2a
+    [InlineData("struct V<T>\n    public func B(x: T) -> i32 => 0\nfunc f(v: V<i32>) -> i32 => v.B(1)\n", "QualificationRequired_Kd v.B", "V")] // T2b
+    [InlineData("contract Empty\n    func empty() -> Self\nfunc f<T>(t: T) -> T\n    T is Empty\n    return t.empty()\n", "QualificationRequired_Kd t.empty", "Empty")] // T6
+    [InlineData("open struct Base\n    public init() => ()\n    public func B(x: i32) -> i32 => x\nstruct D : Base\n    public init() : base() => ()\nfunc f(d: D) -> i32 => d.B(1)\n", "QualificationRequired_Kd d.B", "Base")] // T8
+    [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nfunc f(v: V) -> i32 => (v.B)(1)\n", "QualificationRequired_Kd v.B", "V")] // T10
+    [InlineData("contract C\nstruct S<T>\n    Self is C when T is Copy\n        public func f() -> i32 => 1\nfunc use(x: ref/S<string>) => x.f\n", "QualificationRequired_Kd x.f", "S")] // R2
+    [InlineData("struct V\n    public func B(self, x: i32) -> i32 => x\n    public func B(x: i32, y: i32) -> i32 => x\nfunc f(v: V) -> i32 => v.B(1, 2)\n", "NoApplicableOverload_Kd v.B(1, 2)", "")] // p9
+    [InlineData("struct V\n    public func B(x: i32, y: i32) -> i32 => x\n    public func B(self, x: i32) -> i32 => x\nfunc f(v: V) -> i32 => v.B(1, 2)\n", "NoApplicableOverload_Kd v.B(1, 2)", "")] // T11
+    [InlineData("contract C1\n    func B(x: i32) -> i32\ncontract C2\n    func B(self, x: i32, y: i32) -> i32\nfunc f<T>(t: T) -> i32\n    T is C1\n    T is C2\n    return t.B(1, 2)\n", "ParameterShapeMismatch_Kd B", "")] // T7
+    [InlineData("struct A\n    public func B(x: i32) -> i32 => x\n    public func B(self, x: i32, y: i32) -> i32 => x\nfunc f(A: A) -> i32 => A.B(1)\n", "AmbiguousBinding_Kd A.B", "")] // T9a
+    [InlineData("struct A\n    public func B(self, x: i32, y: i32) -> i32 => x\n    public func B(x: i32) -> i32 => x\nfunc f(A: A) -> i32 => A.B(1)\n", "AmbiguousBinding_Kd A.B", "")] // T9b
+    [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\n    public func zero(self) -> i32 => 0\nfunc d(T: ref/H) -> i32 => T.zero()\n", "AmbiguousBinding_Kd T.zero", "")] // T4's control
+    [InlineData("struct V\n    public func m(x: i32) -> i32 => x\n    public func m(self) -> i32 => 0\nfunc f(v: V) -> i32\n    let h = v.m\n    return 0\n", "BoundMethodValue_Kd v.m", "")] // mg1
+    [InlineData("struct V\n    public func m(self) -> i32 => 0\n    public func m(x: i32) -> i32 => x\nfunc f(v: V) -> i32\n    let h = v.m\n    return 0\n", "BoundMethodValue_Kd v.m", "")] // mg2
+    [InlineData("struct V\n    public func m(x: i32) -> i32 => x\n    public func m(self) -> i32 => 0\nfunc f(v: V) -> i32\n    let h: (i32) -> i32 = v.m\n    return 0\n", "BoundMethodValue_Kd v.m", "")] // mg3
+    [InlineData("struct V\n    public func m(self) -> i32 => 0\n    public func m(x: i32) -> i32 => x\nfunc f(v: V) -> i32\n    let h: (i32) -> i32 = v.m\n    return 0\n", "BoundMethodValue_Kd v.m", "")] // mg4
+    [InlineData("struct V\n    public func m(x: i32) -> i32 => x\n    public func m(self) -> i32 => 0\nfunc f(v: V) -> i32 => v.m()\n", "", "")] // mg7
+    public void AValuePathToAGroupWithNoReceiverShapeFails(string source, string records, string container)
+    {
+        var diagnostics = DiagnosticCorpus.Check(source, "Library", string.Empty).Diagnostics;
+        Assert.Equal(records, string.Join("; ", diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal)));
+        foreach (var record in diagnostics.Where(static x => x.Code == "QualificationRequired_Kd"))
+        {
+            Assert.Equal("ValuePath", Assert.Single(record.Reason!, static x => x.Name == "cause").Value);
+            Assert.Equal(container, Assert.Single(record.Reason!, static x => x.Name == "container").Value);
+            Assert.Empty(record.Repairs ?? []);
+        }
+
+        foreach (var record in diagnostics.Where(static x => x.Code == "BoundMethodValue_Kd"))
+        {
+            // SPEC 7.3.4: the related declaration is the group's receiver function (FunctionGroup.ReceiverShape), whatever the head.
+            var related = Assert.Single(record.Related!, static x => x.Role == "declaration").Span!.Value.Start;
+            Assert.Equal(source.LastIndexOf('\n', source.IndexOf("(self", StringComparison.Ordinal)), source.LastIndexOf('\n', related));
+        }
+    }
 
     // SPEC 9.6, 9.5, 23.1.2 (R7-N1 c-b, Q2 (b)): when no reading of a member access's left succeeds, a reading that failed at its own
     // stage keeps its record and the other's failure is not reported: an ambiguous import stage (k18i, rb42i, rb52i; rb42v its valid
@@ -258,6 +322,7 @@ public class QualificationRequiredTest
     [InlineData("alias A\nalias C\ngroup A\n    public let B: i32 = 1\ngroup C\n    public let B: i32 = 2\nstruct B<T>\n    public func k() -> i32 => 1\nfunc f() -> i32 => B<i32>.k()\n", "")]
     [InlineData("struct T\n    public func m() -> i32 => 1\nstruct S\n    public let T: i32\n    public init() => self.T = 1\n    public func g() -> i32 => T.zz()\n", "QualificationRequired_Kd T.zz")]
     [InlineData("struct H\n    public init() => ()\n    public func k(self) -> i32 => 2\nopen struct Base\n    public init() => ()\n    public struct T\n        public init() => ()\n        public func k() -> i32 => 1\nstruct D : Base\n    public init() : base() => ()\n    public func g(T: ref/H) -> i32 => T.zz()\n", "QualificationRequired_Kd T.zz")]
+    [InlineData("struct H\n    public init() => ()\n    public func k(self) -> i32 => 2\nopen struct Base\n    public init() => ()\n    public struct T\n        public init() => ()\n        public func k() -> i32 => 1\nstruct D : Base\n    public init() : base() => ()\n    public func g(T: ref/H) -> i32 => T.k()\n", "")] // T5's control: the value path is the sole success (PLAN G1557)
     [InlineData("struct B<T>\n    public func k() -> i32 => 1\nstruct S\n    public let B: i32\n    public init() => self.B = 1\n    public func g() -> i32 => B<i32>.m()\n", "QualificationRequired_Kd B<i32>.m")]
     [InlineData("struct T\n    public group G\n        public let n: i32 = 1\nstruct S\n    public let T: i32\n    public init() => self.T = 1\n    public func g() -> i32 => T.G.m\n", "QualificationRequired_Kd T.G.m")]
     // PLAN G1156's t7 (F's ruling G1156-4; fail-before: CheckFaulted_Kd): the selected reading is the value path's 9.5 stop at Box's
@@ -270,6 +335,18 @@ public class QualificationRequiredTest
         var c = CompilationTestHelper.Parse(source);
         Assert.Equal(records.Length == 0, c.Bind().IsComplete);
         Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+    }
+
+    // T5 (PLAN G1557; fail-before: NoApplicableOverload_Kd T.k()): H's `k` is a Type function, so the value path `T: ref/H` fails at it
+    // (SPEC 9.6 ¶2) and the Type walk's 9.5 stop at the inherited `Base.T` keeps its record, cause Inherited, as `T.zz` does above (the
+    // `T.k()` row above with `k(self)` is its control: the value path is the sole success).
+    [Fact]
+    public void AValuePathFailedAtATypeFunctionKeepsTheTypeWalksStop()
+    {
+        const string source = "struct H\n    public init() => ()\n    public func k() -> i32 => 2\nopen struct Base\n    public init() => ()\n    public struct T\n        public init() => ()\n        public func k() -> i32 => 1\nstruct D : Base\n    public init() : base() => ()\n    public func g(T: ref/H) -> i32 => T.k()\n";
+        var record = Assert.Single(DiagnosticCorpus.Check(source, "Library", string.Empty).Diagnostics);
+        Assert.Equal("QualificationRequired_Kd", record.Code);
+        Assert.Equal("Inherited", Assert.Single(record.Reason!, static x => x.Name == "cause").Value);
     }
 
     // SPEC 9.5, 9.5.1, 18.2.2 (R7-N1 c2): an import stage's same-name declarations are checked for a conflict before 9.5's stop, Cases
@@ -338,6 +415,62 @@ public class QualificationRequiredTest
         var source = declarations + "\npublic func main() => ()";
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(("UnresolvedBinding_Kd", "Opt.None"), (record.Code, source.Substring(record.Span!.Value.Start, record.Span.Value.Length)));
+    }
+
+    // SPEC 9.4, 9.5, 9.6, 12.5.2, 18.2.1, 18.2.3, 23.1.2, 23.3 (R7-N1 d-2; design 1's rows, labelled from SPEC before any run; records and
+    // repairs are dev 6cc6a7c6f's, but r09i's ::C., P2's named Q13 class 4 move by SPEC 9.6's inherited lookup): the resolver's miss
+    // records a stop's QualificationRequired_Kd once, with the repairs the walk selects at the miss (`self.` in a constructor only for an
+    // own stored Field, none from a closure; an opened or default alias target's and an enclosing Container's path; none for a mismatched
+    // arity or an inaccessible candidate), and nothing beside a record its lookup made
+    // (an ambiguity, an access, a dependent's rest). The repairs are decided with no consultation frame open, so a later Container's
+    // failed base clause is no prerequisite of the stopped use (M's B1: b1c, b1r, b1r2). Repairs: text, then verified/required conditions.
+    [Theory]
+    [InlineData("struct S\n    public var count: i32 = 0\n    public init()\n        let k: i32 = count\n", "", "QualificationRequired_Kd count", "self. Selection/UsageLegality")] // r01i
+    [InlineData("struct S\n    public var count: i32 = 0\n    public computed total: i32\n        get(self: ref/Self) -> i32 => self.count\n    public init()\n        let k: i32 = total\n", "", "QualificationRequired_Kd total", "")] // r01c
+    [InlineData("alias Color\nenum Color\n    Red\n    Green\nfunc f() -> Color => Red\n", "", "QualificationRequired_Kd Red", "Color. /UsageLegality,Selection|::Color. /UsageLegality,Selection")] // r02i
+    [InlineData("alias Outer.Inner\ngroup Outer\n    public group Inner\n        public func marker() -> i32 => 1\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()\n", "", "QualificationRequired_Kd marker", "::Outer.Inner. /UsageLegality,Selection")] // r04i
+    [InlineData("group Outer\n    public struct Item\n        public init() => ()\n    open struct Base\n        public struct Item<T>\n            public init() => ()\n        public init() => ()\n    struct Derived: Base\n        public init(): base() => ()\n        func read(x: Item<i32>) => ()\n", "", "QualificationRequired_Kd Item", "Self. Selection/")] // r05i
+    [InlineData("alias Tools\ngroup Tools\n    private func marker() -> i32 => 1\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()\n", "", "QualificationRequired_Kd marker", "")] // r06i
+    [InlineData("group Outer\n    public func marker() -> i32 => 1\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()\n", "Alias=\n  \"Outer\"\n", "QualificationRequired_Kd marker", "::Outer. /UsageLegality,Selection")] // r07i
+    [InlineData("struct S\n    public var count: i32 = 0\n    public init() => ()\n    func f(self: ref/Self) -> i32\n        let g = func () -> i32 => count\n        return 0\n", "", "QualificationRequired_Kd count", "")] // r08i
+    [InlineData("open struct B\n    public init() => ()\n    public func m() -> i32 => 1\nstruct C: B\n    public init(): base() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> i32 => m()\n", "", "QualificationRequired_Kd m", "::C. /UsageLegality,Selection")] // r09i
+    [InlineData("struct S\n    private var p: i32 = 0\n    public init() => ()\nfunc f(o: S) -> i32 => o.p\n", "", "InaccessibleBinding_Kd o.p", "")] // f01i
+    [InlineData("struct S\n    public init() => ()\n    func g<T>(self: ref/Self) -> i32 => 0\n    func h(self: ref/Self) -> i32 => g<i32>()\n", "", "QualificationRequired_Kd g", "self. /UsageLegality,Selection")] // f04i
+    [InlineData("func f<T>(v: T.(Nope).X) -> () => ()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // f05i
+    [InlineData("struct P\n    public var x: i32 = 0\n    public init() => ()\nstruct S\n    public var count: P = P.init()\n    public init() => ()\n    func second(self: ref/Self) -> i32 => count.x\n", "", "QualificationRequired_Kd count", "self. Selection/UsageLegality")] // f06i
+    [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "", "UnresolvedBinding_Kd (x)", "")] // p1
+    [InlineData("func f() -> i32\n    return (1)(2)\n", "", "UnresolvedBinding_Kd (1)", "")] // p2
+    [InlineData("func h(x: i32) -> i32 => x\nfunc f() -> i32\n    return (h)(1)\n", "", "", "")] // p3
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "", "AmbiguousBinding_Kd A", "")] // p4
+    [InlineData("func f() -> i32\n    return (missing)(1)\n", "", "UnresolvedBinding_Kd missing", "")] // p6
+    [InlineData("func g() -> i32 => f(1)\n", "", "UnresolvedBinding_Kd f", "")] // f1 (R7-E5 c2-call's twins: f1 to bref)
+    [InlineData("enum Color\n    Red\nfunc f() -> i32 => .Red(1)\n", "", "UnresolvedBinding_Kd .Red", "")] // ic
+    [InlineData("struct S\n    public var pair: (i32, i32) = (1, 2)\n    public init()\n        let k: i32 = pair.0(1)\n", "", "QualificationRequired_Kd pair", "self. Selection/UsageLegality")] // nrest
+    [InlineData("func f(pair: (i32, i32)) -> i32 => pair.5(1)\n", "", "TypeMismatch_Kd pair.5", "")] // nrec
+    [InlineData("open struct B\n    public init() => ()\nstruct C: B\n    public init(): base() => ()\n    func m(self) -> i32 => base(1)\n", "", "InvalidBaseCall_Kd base", "")] // bref
+    [InlineData("struct A\n    public init() => ()\nfunc f() -> i32 => A(1)\n", "", "UnresolvedBinding_Kd A", "")] // amb1 (SPEC 12.5.2's T(args): the Value role finds no A, 9.2; design-g1817)
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public init() => ()\ngroup G2\n    public struct A\n        public init() => ()\nfunc f() -> i32 => A(1)\n", "", "UnresolvedBinding_Kd A", "")] // amb (opened Types join stage 5 in their own namespace, 18.2.1: no ambiguity; p4 is the Type role's)
+    [InlineData("alias Nowhere\nfunc f() -> i32 => foo\n", "", "UnresolvedBinding_Kd Nowhere", "")] // s2m
+    [InlineData("struct C: Missing\n    public init() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> ()\n            let k = m()\n", "", "QualificationRequired_Kd m; UnresolvedBinding_Kd Missing", "")] // b1c
+    [InlineData("struct C:\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r
+    [InlineData("struct C: ,\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "ExpectedSyntax_Kd ,; MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r2
+    public void TheMissRecordsOnceWithTheRepairsTheWalkSelects(string source, string settings, string records, string repairs)
+    {
+        var diagnostics = DiagnosticCorpus.Check(source, "Library", settings).Diagnostics;
+        Assert.Equal(records, string.Join("; ", diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal)));
+        Assert.Equal(repairs, string.Join("|", diagnostics.SelectMany(static x => x.Repairs ?? []).Select(static x => $"{x.Edits.Single().Text} {string.Join(",", x.Verified)}/{string.Join(",", x.Required.Select(static c => c.Condition))}")));
+    }
+
+    // r03i (SPEC 9.5, 18.1, 18.2.1; R7-N1 d-2): the candidate in a direct dependency's group, opened by an alias: its path repair spells
+    // the use module's reference name (dev 6cc6a7c6f's repair).
+    [Fact]
+    public void ADependencysCandidateIsQualifiedByItsReferenceName()
+    {
+        var c = ModuleBindingTest.Create("alias Lib.Outer\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()", "public group Outer\n    public func marker() -> i32 => 1");
+        Assert.False(c.Bind().IsComplete);
+        c.Binding.ReportDiagnostics();
+        var record = Assert.Single(c.Diagnostics.Finalize().Diagnostics);
+        Assert.Equal(("QualificationRequired_Kd", "::Lib.Outer."), (record.Code, Assert.Single(record.Repairs!).Edits.Single().Text));
     }
 
     // SPEC 9.5, 8.6.4 (PLAN G656): an opened Type-function requirement needs no receiver and is no Case, so 9.5 does not stop it; its

@@ -1,8 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the published shape of a selected call and its ordered operands.
-// Input: Binding's selection, arguments and default declarations. Output: CallPlan.Of(binding, node, ordinal), read through the reader's
-// Binding.
+// Input: Binding's selection, arguments, default declarations, and a synthesized call's creator (Prepared, Pin).
+// Output: CallPlan.Of(binding, node, ordinal), read through the reader's Binding.
 // The selected callee, acquisition and omitted defaults come from the same Binding decision.
 // Must not resolve a call again or make consumers inspect syntax to recover its meaning.
 
@@ -26,6 +26,24 @@ public enum CalleeKind : byte
 /// This plan is not a certificate of default ownership or cleanup verification.</summary>
 public readonly record struct BoundDefaultArgument(Koto Expression, BindingSymbol Parameter, BoundType ParameterType);
 
+/// <summary>A call's target as its selection reads it (DECISIONS R7-M203): the function group's head, the declaring Type its creator
+/// selected it in (a view's receiver Type, a formatting target's; null where lookup's tables decide it, Binding.CallDeclaringType), the
+/// call's receiver (a member access's Value-side qualifier, a view's or a `for` entry's input), and <paramref name="Unrestricted"/>:
+/// whether the target is a built-in operation's helper, fixed by that operation's rule by identity and named by no use, so that access,
+/// which judges a use of a Name (SPEC 9.4), does not judge it: the range functions (4.6.2), a view's position functions (4.7.1 item 1,
+/// position normalization) and an object creation's factory (13.6.2, 22.1). A pinned call's explicit Type arguments and requirement
+/// group are its pin's too (DECISIONS R7-M210): <paramref name="TypeArguments"/> (a range key's Type, a range form's operand
+/// Types, a view's key, a factory's source, a Never write's Unit; empty for a written call, whose are its GenericsKoto's) and
+/// <paramref name="Requirements"/> (a selected requirement's group at its Contract and Self; null for a written call, whose group is
+/// its lookup's).</summary>
+internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? DeclaringType, Koto? Receiver, bool Unrestricted, BoundType[] TypeArguments, Binding.RequirementGroup? Requirements)
+{
+    /// <summary>Gets the Type of the call's prepared input (CallPlan.Prepared; DECISIONS R7-M213, R9-M37): a range key's length (isize), an
+    /// interpolation's capacity (isize), buffer and writer borrows, <c>$tryWrite</c>'s writer borrow and its acquisition's Unit; null for a
+    /// call without a prepared position. Its creator writes it with the pin every pass.</summary>
+    internal BoundType? PreparedType { get; init; }
+}
+
 /// <summary>The default of parameter <paramref name="Index"/> of a function (DefaultDecl, plan 5.6.2): one template per declaration and
 /// default, owned by the declaration a call selects statically, never an override or a specialization. It reads each earlier parameter
 /// i as the slot its call prepared (Res PreparedParam) of the declared Type <see cref="Parameter"/>(i) and produces
@@ -41,7 +59,7 @@ internal readonly record struct DefaultDecl(FunctionKoto Function, int Index)
     internal static DefaultDecl Of(in BoundDefaultArgument argument) => Of(argument.Parameter);
 
     // P_i, the declared Type of parameter i.
-    internal BoundType Parameter(int i) => this.Function.Parameters[i].Type.BoundType!;
+    internal BoundType Parameter(int i) => HirTables.TypeOf(this.Function.Parameters[i].Type)!;
 }
 
 /// <summary>The committed callee and argument mapping of one call; storage is reused when the same call is rebound.</summary>
@@ -104,7 +122,7 @@ public sealed class CallPlan
     /// <summary>Gets the invoked callable value of a value call.</summary>
     public Koto CalleeValue => this.Kind == CalleeKind.Value ? this.receiver! : null!;
 
-    public BoundType CalleeType => this.CalleeValue.BoundType!;
+    public BoundType CalleeType => HirTables.TypeOf(this.CalleeValue)!;
 
     /// <summary>Gets a value call's signature after argument instantiation.</summary>
     public BoundType Signature { get; private set; } = null!;
@@ -126,10 +144,22 @@ public sealed class CallPlan
     /// default where <see cref="CaseDecider"/> is null.</summary>
     public BoundArgumentOperation SharedReceiver { get; private set; }
 
-    // The position in ArgumentOperations of the argument that stands for an operand its expansion already evaluated (ExpansionPlan's
-    // Evaluated): a key resolution's length of the receiver the selection evaluated, an update setter's computed value; -1 for any other
-    // call. Binding fixes it where it creates the call, with the argument list.
-    internal int Evaluated { get; init; } = -1;
+    // The prepared position: the position in ArgumentOperations of the argument that stands for an operand its expansion already
+    // evaluated, which MIR's call builder takes from the expansion by this position (MirBuilder.Call's `prepared`) and HasFacts does not
+    // require to have a Source: a key resolution's length of the receiver the selection evaluated, an update setter's computed value, whose
+    // operation has no Source (it has no syntax, SPEC 13.7.1), an owning interpolation's heap, adapter and writes (0, its storage operand),
+    // a $tryWrite's writes and status (0, its writer) and acquisition (1, its Unit); -1 for any other call. Binding fixes it where it
+    // creates the call, with the argument list; a pinned call's prepared Type is its pin's (CallTarget.PreparedType).
+    internal int Prepared { get; init; } = -1;
+
+    // DECISIONS R7-M203: a synthesized call's target, written by its creator before the call is bound (Ranges, Views, ObjectCreation,
+    // Interpolation, BindSelectedRequirement) and read as the call's input (Binding.CallTargetOf); null for a written call, whose target
+    // is its lookup's. Selection never writes it.
+    internal CallTarget? Pin { get; set; }
+
+    // The Type arguments a creator pins (DECISIONS R7-M210): the last pin's array when equal by reference, so a warm pass allocates none.
+    internal BoundType[] PinnedTypes(ReadOnlySpan<BoundType> types)
+        => this.Pin?.TypeArguments is { } kept && kept.AsSpan().SequenceEqual(types, ReferenceEqualityComparer.Instance) ? kept : types.ToArray();
 
     // Selected from source syntax, never inferred again after generic substitution.
     internal bool TupleOperator { get; set; }
@@ -172,7 +202,7 @@ public sealed class CallPlan
     /// <returns>The call, or null when the node has no call at that position.</returns>
     internal static CallPlan? Of(Binding binding, Koto node, int ordinal = 0)
     {
-        if (node.Formatting is { } format)
+        if (HirTables.Formatting(node) is { } format)
         {
             // A $tryWrite's acquisition is no call: it only acquires the writer operand.
             var write = format.Acquisition is null ? ordinal - 2 : ordinal;
@@ -188,15 +218,18 @@ public sealed class CallPlan
             IndexKoto index => Nth(ordinal, Plan(binding.ResolvedKeyCall(index)), Plan(binding.IndexerCall(index, false)), Plan(binding.IndexerCall(index, true)), Plan(binding.ViewRangeCall(index))),
             RangeKoto or FromEndIndexKoto => Nth(ordinal, Plan(binding.RangeValueCall(node))),
             MemberAccessKoto or IdentifierNameKoto => Nth(ordinal, Plan(binding.PropertyCall(node, PropertyAccessorKind.Get)), Plan(binding.PropertyCall(node, PropertyAccessorKind.Set))),
-            BinaryKoto binary => Nth(ordinal, Plan(binary.ArithmeticCall ?? binary.ComparisonCall)),
-            UnaryKoto unary => Nth(ordinal, Plan(unary.ArithmeticCall)),
-            ForKoto { BindingState: BindingState.Resolved } loop => Nth(ordinal, Plan(loop.EntryCall), Plan(loop.Iteration?.Next)),
-            DictionaryLiteralKoto { BindingState: BindingState.Resolved, BoundType: { Kind: BoundTypeKind.Dictionary, Components: [var key, var value] } } when ordinal == 0 =>
-                binding.DictionaryStorageCall(key, value),
+            BinaryKoto binary when HirTables.State(binary) == BindingState.Resolved =>
+                Nth(ordinal, Plan(ActiveCall(HirTables.ArithmeticStorage(binary)) ?? (HirTables.ComparisonActive(binary) ? HirTables.ComparisonStorage(binary) : null))),
+            UnaryKoto unary when HirTables.State(unary) == BindingState.Resolved => Nth(ordinal, Plan(ActiveCall(HirTables.ArithmeticStorage(unary)))),
+            ForKoto loop when HirTables.State(loop) == BindingState.Resolved => Nth(ordinal, Plan(HirTables.EntryCall(loop)), Plan(HirTables.Iteration(loop)?.Next)),
+            DictionaryLiteralKoto dictionary when ordinal == 0 && HirTables.State(dictionary) == BindingState.Resolved &&
+                HirTables.TypeOf(dictionary) is { Kind: BoundTypeKind.Dictionary, Components: [var key, var value] } => binding.DictionaryStorageCall(key, value),
             _ => null,
         };
 
-        static CallPlan? Plan(InvocationKoto? call) => call is { BindingState: BindingState.Resolved } ? call.CallStorage : null;
+        static CallPlan? Plan(InvocationKoto? call) => call is not null && HirTables.State(call) == BindingState.Resolved ? HirTables.CallStorage(call) : null;
+
+        static InvocationKoto? ActiveCall(BoundArithmetic? plan) => plan is { Active: true } ? plan.Call : null;
 
         static CallPlan? Nth(int ordinal, params ReadOnlySpan<CallPlan?> calls)
         {
@@ -222,8 +255,8 @@ public sealed class CallPlan
     internal static Koto? Called(Binding binding, Koto node, int ordinal = 0) => node switch
     {
         InvocationKoto invocation => ordinal == 0 && binding.CallOf(invocation) is { } call ? binding.Library.PresentedTarget(call.Target).Declaration : null,
-        MemberAccessKoto or IdentifierNameKoto when node.BoundSymbol?.Property is not null =>
-            Of(binding, node, ordinal)?.Target.Declaration is FunctionKoto { Accessor.Declaration: { } accessor } ? accessor : null,
+        MemberAccessKoto or IdentifierNameKoto when HirTables.Symbol(node)?.Property is not null =>
+            Of(binding, node, ordinal)?.Target.Declaration is FunctionKoto view && HirTables.Accessor(view)?.Declaration is { } accessor ? accessor : null,
         _ => null,
     };
 
@@ -233,7 +266,7 @@ public sealed class CallPlan
     /// <param name="accessor">An accessor with a body.</param>
     /// <returns>The executing function's symbol.</returns>
     internal static BindingSymbol Accessor(Binding binding, PropertyAccessorKoto accessor)
-        => binding.AccessorFunction(Binding.Accessor(accessor)).BoundSymbol!;
+        => HirTables.Symbol(binding.AccessorFunction(Binding.Accessor(accessor)))!;
 
     /// <summary>Gets how a call of a function is selected (SPEC 6.4.6, 8.4): a virtual slot dispatches on its receiver's Type, a requirement
     /// to its conforming Type's witness, any other function is called directly.</summary>

@@ -27,7 +27,7 @@ public class PublishedPlaceProjectionTest
     public void StoredExclusiveReferencesKeepTheSelectedPlaceCapability(string name, string selection)
     {
         var source = Header + "var value = 0\nvar values = [1: (value@uniq, 7)]\n" + selection + ".0@follow = 39\n" +
-            selection + ".0@follow++\nchange(" + selection + ".0)\nrequire value == 42 else => $abort(\"value\")";
+            selection + ".0@follow += 1\nchange(" + selection + ".0)\nrequire value == 42 else => $abort(\"value\")";
         ScalarEmissionTest.EmitFixture("PublishedPlaceReference" + name, source, string.Empty);
     }
 
@@ -37,7 +37,7 @@ public class PublishedPlaceProjectionTest
     [InlineData("Generic", "slot(values@uniq, 1)")]
     public void CopyFieldsUpdateTheSelectedStorage(string name, string selection)
     {
-        var source = Header + "var values = [1: (0, 7)]\n" + selection + ".0 = 39\n" + selection + ".0++\n" + selection + ".0 += 2\nrequire values[1].0 == 42 else => $abort(\"value\")";
+        var source = Header + "var values = [1: (0, 7)]\n" + selection + ".0 = 39\n" + selection + ".0 += 1\n" + selection + ".0 += 2\nrequire values[1].0 == 42 else => $abort(\"value\")";
         ScalarEmissionTest.EmitFixture("PublishedPlaceCopy" + name, source, string.Empty);
     }
 
@@ -98,7 +98,7 @@ public class PublishedPlaceProjectionTest
     public void NamedStoredFieldsUseTheSameAcquisition(string name, string selection)
     {
         var source = Header + "struct Pair\n    public var item: i32\n    public init(item: i32) => self.item = item\n" +
-            "var values = [1: Pair.init(0)]\n" + selection + ".item = 39\n" + selection + ".item++\n" + selection + ".item += 2\nrequire values[1].item == 42 else => $abort(\"value\")";
+            "var values = [1: Pair.init(0)]\n" + selection + ".item = 39\n" + selection + ".item += 1\n" + selection + ".item += 2\nrequire values[1].item == 42 else => $abort(\"value\")";
         ScalarEmissionTest.EmitFixture("PublishedPlaceField" + name, source, string.Empty);
     }
 

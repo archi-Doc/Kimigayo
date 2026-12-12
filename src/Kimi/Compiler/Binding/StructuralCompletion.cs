@@ -182,7 +182,7 @@ internal sealed class StructuralCompletion(Binding binding, Func<Koto, bool>? is
 
     private Completion Visit(Koto node)
     {
-        if (node.SyntaxOwner is { } table && memo(ref table.Hir.Families).Get(node.SyntaxId, binding) is var row && row.Query == this.query)
+        if (node.SyntaxOwner is { } table && memo(ref HirTables.In(table).Families).Get(node.SyntaxId, binding) is var row && row.Query == this.query)
         {
             return row.Completion;
         }

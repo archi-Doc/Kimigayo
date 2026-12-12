@@ -11,6 +11,8 @@ namespace XunitTest;
 
 public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
 {
+    private const string ContractC = "contract C\n    func c(self: ref/Self) -> i32\n";
+
     [Theory]
     [InlineData("let x = 1\nlet x = 2\nlet x = 3", "x", "x")]
     [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i32) -> i32 => y\nfunc f(z: i32) -> i32 => z", "f", "f(y: i32) -> i32")]
@@ -47,11 +49,12 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     // SPEC 9.1, 9.3, 7.3, 23.1.2 (R7-E2 E2-4's B1; the Front's r1, r1b, r1t): a constructor whose written `self` redeclares the contextual
     // receiver and whose Signature `(i32)` another constructor repeats is invalid, never a compiler defect. Since R7-E2 E2-4b's O-d (b) (B's
     // ruling 2, superseding E2-4's R2.1 B1 (a)) the receiver's problem and the Signature group's each take their own key (RecordNumbered),
-    // so every independent failure is reported (M1: r1 one more record, r1b two) and no InternalInvariant_Kd appears. Distinct Signatures
-    // without a written `self` are valid.
+    // so every independent failure is reported (M1: r1 one more record, r1b two) and no InternalInvariant_Kd appears. The written `self` is
+    // no receiver (SPEC 9.3, 6.3.1), so its duplicate is its one record (G1141-in B1, k8t's form, DECISIONS Q13 class 4:
+    // InvalidTypeFormation_Kd -1 in r1, -2 in r1b). Distinct Signatures without a written `self` are valid.
     [Theory]
-    [InlineData("init(self: i32) => ()\n    init(x: i32) => ()", "2*DuplicateBinding_Kd 1*InvalidTypeFormation_Kd")] // r1
-    [InlineData("init(self: i32) => ()\n    init(self: i32) => ()", "3*DuplicateBinding_Kd 2*InvalidTypeFormation_Kd")] // r1b
+    [InlineData("init(self: i32) => ()\n    init(x: i32) => ()", "2*DuplicateBinding_Kd")] // r1
+    [InlineData("init(self: i32) => ()\n    init(self: i32) => ()", "3*DuplicateBinding_Kd")] // r1b
     [InlineData("init(x: i32) => ()\n    init(y: i64) => ()", "clean")] // r1t
     public void AWrittenSelfInADuplicateConstructorKeepsTheGroupsRecord(string constructors, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct S\n    " + constructors + "\npublic func main() => ()\n", "Application"));
@@ -69,8 +72,26 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     public void AFurtherDuplicateProblemKeepsItsOwnKey(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics.Select(static x => x.Code + string.Concat(x.Related?.Select(static r => ", " + r.Label) ?? []))));
 
+    // SPEC 8.6.1, 8.6.3, 23.1.2 (G1141-B2): a duplicated conformance's first declaration is verified and reports its own failed
+    // requirements; its later declarations are the group's (DuplicateBinding_Kd). The first is the group's earliest, so a conditional
+    // declaration before the unconditional pair is it (dfirst-a) as well as an unconditional one (dfirst-b); `Self is C and C` declares
+    // (S, C) twice in one clause, verified once (conj-self); `Self is K<i32> and K<i32>` is that duplicate for a generic reference
+    // (conj-gen); with `contract D: C0`, `Self is D and C0` is one conformance, a redundant explicit one (conj-refine, valid); and with
+    // `contract C: A`, the first `Self is A` and C's own path of A at `Self is C` each report the missing `a`, which replaces
+    // InvalidConstraint_Kd at `Self is C`, a record resting on the duplicate (f1b). Each missing requirement was lost (Q13 class 4:
+    // independent records regained).
+    [Theory]
+    [InlineData("dfirst-a", ContractC + "contract P\n    func p(self: ref/Self) -> i32\nstruct W<T>\n    Self is C when T is P\n    Self is C\n    Self is C\n", "MissingContractImplementation_Kd 6:5 Self is C,  | DuplicateBinding_Kd 7:5 Self is C, first declaration | DuplicateBinding_Kd 8:5 Self is C, first declaration")]
+    [InlineData("dfirst-b", ContractC + "contract P\n    func p(self: ref/Self) -> i32\nstruct W<T>\n    Self is C\n    Self is C when T is P\n    Self is C\n", "MissingContractImplementation_Kd 6:5 Self is C,  | DuplicateBinding_Kd 7:5 Self is C, first declaration | DuplicateBinding_Kd 8:5 Self is C, first declaration")]
+    [InlineData("conj-self", ContractC + "struct S\n    Self is C and C\n", "DuplicateBinding_Kd 4:5 Self is C and C | MissingContractImplementation_Kd 4:5 Self is C and C, ")]
+    [InlineData("conj-gen", "contract K<E>\nstruct S\n    Self is K<i32> and K<i32>\n", "DuplicateBinding_Kd 3:5 Self is K<i32> and K<i32>")]
+    [InlineData("conj-refine", "contract C0\ncontract D: C0\nstruct S\n    Self is D and C0\n", "")]
+    [InlineData("f1b", "contract A\n    func a(self: ref/Self) -> i32\ncontract C: A\nstruct S\n    Self is A\n    Self is A\n    Self is C\n", "MissingContractImplementation_Kd 5:5 Self is A,  | DuplicateBinding_Kd 6:5 Self is A, first declaration | MissingContractImplementation_Kd 7:5 Self is C, ")]
+    public void ADuplicatedConformancesFirstDeclarationReportsItsOwnRequirements(string form, string program, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))}");
+
     // SPEC 6.1, 9.1, 23.1.2 (R7-E2 E2-3b, the Front's d4): the repeated Name is judged from the two declarations alone, so the later's
-    // initializer's syntax error, which its own binding consulted, does not derive it (IsDerived's JudgedByDeclaredNames row): both are
+    // initializer's syntax error, which its own binding consulted, does not derive it (the Duplicate row's Inputs, Declared): both are
     // reported, as dev's group walk did; the twin with another name reports the syntax error alone.
     [Theory]
     [InlineData("x", "1*DuplicateBinding_Kd 1*ExpectedSyntax_Kd")]

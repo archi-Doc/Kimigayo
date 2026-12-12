@@ -10,7 +10,7 @@ namespace XunitTest;
 
 /// <summary>The per-declaration component summaries (SPEC 15.2.3, 15.3.5; docs/dev/DECISIONS.md BU-22): Owned of a nominal instance read
 /// through its declaration's summary, never by instantiating storage; a projection family's or a limit's located Unsupported_Kd at its
-/// stored Type. Rows follow the component-summary prototype's cases (draft/Sketches/A5 Step 2/ComponentSummaryPrototype.md), Owned
+/// stored Type. Rows follow the component-summary prototype's cases (docs/archive/Sketches/A5 Step 2/ComponentSummaryPrototype.md), Owned
 /// column; the Transferable column waits for unit 2b-4.</summary>
 public class ComponentSummaryTest
 {
@@ -20,7 +20,27 @@ public class ComponentSummaryTest
 
     private const string SiteContract = "struct Plain\n    let x: i32\ncontract V\n    associate A is Owned\n    associate B is Copy\n";
 
+    // G1585 (SPEC 8.3.3): Z's `Self is V` rests on the stored Type's limit alone; Y reads it through C, or through C2 beside an exact
+    // refutation (K Plain); W reads Y through D.
+    private const string LimitedZ = "struct Z<U>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is i32\n";
+    private const string YReadsZ = "contract C\n    associate X is V\nstruct Y<U>\n    U is OTree\n    Self is C\n    associate C.X is Z<U>\n";
+    private const string Y2ReadsZ = "contract C2\n    associate X is V\n    associate K is Copy\nstruct Y<U>\n    U is OTree\n    Self is C2\n    associate C2.X is Z<U>\n    associate C2.K is Plain\n";
+    private const string WReadsY = "contract D\n    associate Q is C\nstruct W<U>\n    U is OTree\n    Self is D\n    associate D.Q is Y<U>\n";
+
+    // R7-M258 (SPEC 8.3.3, 8.6.1): Z's `Self is V2` rests on its ancestor V's limit alone; Y reads V2 (or the ancestor path V) beside an
+    // exact refutation (K Plain). A refinement's ancestor conformance VA whose own answer is the limit, two ancestors deep (AncDeep),
+    // beside a second ancestor VD with its own limit, TreeNode2's stored Type (AncTwo), and beside a missing implementation (AncItem).
+    private const string AncV = "struct Plain\n    let x: i32\ncontract V\n    associate A is Owned\ncontract V2: V\n";
+    private const string AncZ = "struct Z<U>\n    U is OTree\n    Self is V2\n    associate V.A is TreeNode<U>\n";
+    private const string Y2ReadsV2 = "contract C2\n    associate X is V2\n    associate K is Copy\nstruct Y<U>\n    U is OTree\n    Self is C2\n    associate C2.X is Z<U>\n    associate C2.K is Plain\n";
+    private const string AncDeep = "contract VA\n    associate A is Owned\ncontract VB: VA\n    associate B is Copy\ncontract WC: VB\nstruct Y<U>\n    U is OTree\n    Self is WC\n    associate VA.A is TreeNode<U>\n";
+    private const string AncTwo = "struct TreeNode2<T>\n    T is Tree\n    let v: T\n    let kids: Array<TreeNode2<T.(Tree).Child>>\ncontract VA\n    associate A is Owned\ncontract VD\n    associate D is Owned\ncontract W2: VA, VD\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is W2\n    associate VA.A is TreeNode<U>\n    associate VD.D is TreeNode2<U>\n";
+    private const string AncItem = "contract VA\n    associate A is Owned\ncontract WF: VA\n    func get(self: ref/Self) -> i32\nstruct Y<U>\n    U is OTree\n    Self is WF\n    associate VA.A is TreeNode<U>\n";
+
     private const string OwnerPair = "contract Has\n    associate Out\nstruct EP<s/T>\n    s is owner\n    T is Has\n    let v: s/T\n";
+
+    // EP2 stores a projection of its pair target, which Owned's summary of a declaration storing EP2<A> maps through A (BU-22's option 2).
+    private const string StoredPair = "contract Has\n    associate Out\nstruct EP2<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n";
 
     private const string ManyWide = "contract Many\n    associate A1 is Deep\nstruct Wide<T>\n    T is Many\n";
 
@@ -54,10 +74,56 @@ public class ComponentSummaryTest
 
     private const string Need = "func need<T>(x: T)\n    T is Owned\n    ()\n";
 
+    // R7-C6 c's binding-node twins (design P'; ABindingNodeLeavesOptionTwoToItsReader): D's binding under `when X is ObjectPayload`, E's
+    // reading it, and a capture through `need`.
+    private const string ReaderPair = "contract Has\n    associate Out\ncontract K\n    associate B\n";
+
+    private const string WhenBinding = "struct D<X>\n    X is Has\n    Self is K when X is ObjectPayload\n        associate K.B is EP2<X>\n    let x: X\nstruct PK<T>\n    T is K\n    let v: T.(K).B\n";
+
+    private const string WhenReader = "struct E<W>\n    W is Has\n    Self is K when W is ObjectPayload\n        associate K.B is PK<D<W>>\n    let w: W\nstruct S<Y>\n    Y is Has and ObjectPayload\n    let p: PK<E<Y>>\n";
+
+    private const string NeedsS = "func need<T>(x: T) -> ()\n    T is Owned\n    return\nfunc inspect<U>(s: S<U>) -> ()\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(s@move)\n    return\n" +
+        "public func main() -> ()\n    return\n";
+
+    private const string OriginalPairs = "struct EP2<s/T>\n    T is Has\n    let v: T.(Has).Out\nstruct D<t/Z>\n    Z is Has\n    Self is K\n    associate K.B is EP2<t/Z>\n    let x: t/Z\n" +
+        "struct PK<T>\n    T is K\n    let v: T.(K).B\nstruct E<u/V>\n    V is Has\n    Self is K\n    associate K.B is PK<D<u/V>>\n    let w: u/V\nstruct S<Y>\n    Y is Has and ObjectPayload\n    let p: PK<E<Y>>\n";
+
+    private const string DeferredRoute = "contract D\ncontract C\n    associate X\ncontract K\n    associate B\nstruct Box<A>\n    Self is C when A is D\n        associate C.X is A\n    let a: A\nstruct E<T>\n    T is C\n    let t: T.(C).X\n" +
+        "struct Q<Z>\n    Self is K\n    associate K.B is E<Box<Z>>\n    let z: Z\nstruct PK<T>\n    T is K\n    let v: T.(K).B\nstruct S<V>\n    V is D\n    let p: PK<Q<V>>\nfunc need<T>(x: T) -> ()\n    T is Owned\n    return\n" +
+        "func inspect<W>(s: S<W>) -> ()\n    W is D and Owned\n    need(s@move)\n    return\npublic func main() -> ()\n    return\n";
+
     // R7-C2e2 e2-5a's valid twin of an instance family beside a Proof (T is K, Wrap is K): no record (AnIndependentRecordBesideAnInstanceFamilyIsKept).
     private const string MixValid = "contract K\nstruct S2<U, V>\n    U is Owned\n    V is K\n    public var u: U\nstruct Wrap<A>\n    Self is K\n    public var a: A\nstruct R<T>\n    T is Owned\n    T is K\n    let next: Array<S2<R<Wrap<T>>, T>>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<Wrap<Wrap<i32>>>) -> ()\n    needOwned(r)\npublic func main() => ()\n";
 
     private const string Site = "Unsupported_Kd Array<TreeNode<T.(Tree).Child>>";
+
+    // SPEC 8.11.4 with 8.3.3 (R7-C5 CE): Pq's equation cuts the closure of T.(Pq).Up; NextN is N Next steps of Pq. Run is Runner's
+    // requirement `run` and Y's implementation of it (OnUp its signature and premises), whose clause on T.(Pq).Up adds `effect confined`
+    // (RunsY).
+    private const string Pq = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
+    private const string Next2 = ".(Pq).Next.(Pq).Next";
+    private const string Next10 = Next2 + Next2 + Next2 + Next2 + Next2;
+    private const string Next20 = Next10 + Next10;
+    private const string Next40 = Next20 + Next20;
+    private const string Next78 = Next40 + Next20 + Next10 + Next2 + Next2 + Next2 + Next2;
+    private const string OnUp = "<T>(self: ref/Self, f: ref/T.(Pq).Up) -> i32\n        T is Pq\n        T.(Pq).Up is Callable<(i32) -> i32>\n";
+    private const string Run = "run" + OnUp;
+    private const string RunTU = "run<T, U>(self: ref/Self, f: ref/T.(Pq).Up, g: ref/U) -> i32\n        T is Pq\n";
+    private const string Confined = "            effect confined\n";
+    private const string RunsY = "    public func " + Run + Confined + "        return 1\n";
+
+    // SPEC 8.3.3, IMPL A.4 (R7-C5 r3): D13<i32>.Item has height exactly H = 8,192, so HP's Contract-wide clause on D0<W.(HP).Item>.Item,
+    // (D13<i32>.Item, i32), passes H inside W's verification; HeightW ends at HP.B's binding.
+    private const string HeightW =
+        "contract HasItem\n    associate Item\nstruct D0<T>\n    Self is HasItem\n    associate HasItem.Item is (T, i32)\n" +
+        "struct D1<T>\n    Self is HasItem\n    associate HasItem.Item is D0<D0<T>.Item>.Item\nstruct D2<T>\n    Self is HasItem\n    associate HasItem.Item is D1<D1<T>.Item>.Item\n" +
+        "struct D3<T>\n    Self is HasItem\n    associate HasItem.Item is D2<D2<T>.Item>.Item\nstruct D4<T>\n    Self is HasItem\n    associate HasItem.Item is D3<D3<T>.Item>.Item\n" +
+        "struct D5<T>\n    Self is HasItem\n    associate HasItem.Item is D4<D4<T>.Item>.Item\nstruct D6<T>\n    Self is HasItem\n    associate HasItem.Item is D5<D5<T>.Item>.Item\n" +
+        "struct D7<T>\n    Self is HasItem\n    associate HasItem.Item is D6<D6<T>.Item>.Item\nstruct D8<T>\n    Self is HasItem\n    associate HasItem.Item is D7<D7<T>.Item>.Item\n" +
+        "struct D9<T>\n    Self is HasItem\n    associate HasItem.Item is D8<D8<T>.Item>.Item\nstruct D10<T>\n    Self is HasItem\n    associate HasItem.Item is D9<D9<T>.Item>.Item\n" +
+        "struct D11<T>\n    Self is HasItem\n    associate HasItem.Item is D10<D10<T>.Item>.Item\nstruct D12<T>\n    Self is HasItem\n    associate HasItem.Item is D11<D11<T>.Item>.Item\n" +
+        "struct D13<T>\n    Self is HasItem\n    associate HasItem.Item is D12<D12<T>.Item>.Item\n" +
+        "contract HP\n    associate Item\n    associate B is Copy\n    D0<Self.(HP).Item>.Item is Copy\nstruct W\n    Self is HP\n    associate HP.Item is D13<i32>.Item\n    associate HP.B is ";
 
     // The prototype's id, the queried Type, its premises (U a Type parameter when they name it) and SPEC's Owned, with a projection
     // family's located U as Error (F5 (a)). The Origin rows name an input Origin `a` or prove `x.a == static`.
@@ -191,12 +257,14 @@ public class ComponentSummaryTest
         Assert.Equal(again.InvalidCount, bound.InvalidCount);
     }
 
-    // SPEC 8.3.3 (DECISIONS BU-22): a conformance binding that uses itself at a deeper instance grows a proof without end, at the use
-    // (the growth guard) and in a summary's walk (Error resting on the stored Type); the binding, which stores itself inline, has its own
-    // record (SPEC 6.2, DECISIONS BU-128), and Binding ends. A deeper instance of a declaration reached through another conformance is no
-    // such growth and stays exact.
+    // SPEC 8.3.3, 6.2 (DECISIONS BU-22, BU-128, R7-M233): a conformance binding that uses itself at a deeper instance grows a proof
+    // without end at the use (the growth guard); the binding, which stores itself inline, has its own record, and a summary's walk reads
+    // it as rejected (ProjectionOutcome.Failed): Error resting on that specification, never an expansion. A deeper instance of a
+    // declaration reached through another conformance is a binding node read under its Subject and stays exact.
     [Theory]
-    [InlineData("n1", "func inspect(a: PH<W<i32>>)\n    need(a@move)", "PH<W<(X, X)>>", "Unknown")]
+    // O-639 (e) A4-2 (DECISIONS R7-M275, C4: a Failed specification publishes its rest to every reader): n1's Owned judgment reads W's
+    // rejected binding as its limit, Error as n2's; no record moves (review-a4-2-r2 §3).
+    [InlineData("n1", "func inspect(a: PH<W<i32>>)\n    need(a@move)", "PH<W<(X, X)>>", "Error")]
     [InlineData("n2", "struct S\n    let p: PH<W<i32>>\nfunc inspect(a: S)\n    need(a@move)", "PH<W<(X, X)>>", "Error")]
     [InlineData("x1", "struct S\n    let p: PH<W<i32>>\nfunc inspect(a: S)\n    need(a@move)", "PH<V<Option<X>>>", "Proven")]
     [InlineData("x2", "func inspect(a: PH<W<i32>>)\n    need(a@move)", "PH<V<Option<X>>>", "Proven")]
@@ -213,6 +281,46 @@ public class ComponentSummaryTest
         Assert.Equal(!complete, records.Contains("InvalidInlineLayout_Kd Has2.Out is " + binding));
         Assert.DoesNotContain(records, static x => x.StartsWith("Unsupported_Kd", StringComparison.Ordinal));
     }
+
+    // SPEC 8.2.3 Projections (revised (4)), 8.3.2, 8.9.1, 23.1.2 (O-639 (e) A4; DECISIONS R7-M233 as amended by A4, R7-C3 C3-1b; twins
+    // `artifacts/units/o639-e/twins/a4`, labelled from SPEC before any run): Owned of W reads its field's projection through the route's
+    // rows. A selected path that is a failed input makes the outcome Failed whatever row precedes it (FailedPath). B2's timing is A4-2's
+    // (O-639 (e) A4-1, OE-331 item 2): FailedPath reads a path's or its conformance's Invalid flag only where that verification came
+    // first, and W's field is formed and its Owned read before it, so the invalid programs' Owned is A4-1's measured value, not Error:
+    // a4-inv (its missing `get`) and a4-inv-inh (its Leaf clause, beside the path Leaf inherits from Base) are Proven (no row is a failed
+    // input yet), and a4-ord's colliding `K<T>` and `K<i32>`, in either clause order (a4-ord-r), are Unknown (the two rows block each
+    // other). A4-2 makes all four Error. A valid twin (a4-inv-v) and a binding node read under its Subject (a4-node) are Proven.
+    [Theory]
+    [InlineData("a4-inv", "contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\ncontract Mk\nstruct A\n    Self is Mk\nstruct Inner<T>\n    let t: T\nstruct S<T>\n    Self is C when T is Mk\n        associate C.Item is Inner<T>\nstruct W\n    let x: S<A>.(C).Item\n", "Proven", false)]
+    [InlineData("a4-inv-v", "contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\ncontract Mk\nstruct A\n    Self is Mk\nstruct Inner<T>\n    let t: T\nstruct S<T>\n    Self is C when T is Mk\n        associate C.Item is Inner<T>\n    public func get(self: ref/Self) -> Inner<T> => $abort(\"x\")\nstruct W\n    let x: S<A>.(C).Item\n", "Proven", true)]
+    [InlineData("a4-node", "contract Has\n    associate Out\ncontract K\n    associate B is Has\nstruct Src\n    Self is Has\n    associate Has.Out is i32\nstruct Q<Z>\n    Z is Has\n    Self is K\n    associate K.B is Z\n    let z: Z\nstruct S<T>\n    T is K\n    let v: T.(K).B.(Has).Out\nstruct W\n    let s: S<Q<Src>>\n", "Proven", true)]
+    [InlineData("a4-ord", "contract K<R>\n    associate X\n    func f(self: ref/Self, x: ref/R) -> Self.X\nstruct Inner<T>\n    let t: T\nstruct S<T>\n    Self is K<T>\n    associate K<T>.X is Inner<T>\n    Self is K<i32>\n    associate K<i32>.X is Inner<i32>\n    public func f(self: ref/Self, x: ref/i32) -> Inner<i32> => $abort(\"x\")\nstruct W\n    let x: S<i32>.(K<i32>).X\n", "Unknown", false)]
+    [InlineData("a4-ord-r", "contract K<R>\n    associate X\n    func f(self: ref/Self, x: ref/R) -> Self.X\nstruct Inner<T>\n    let t: T\nstruct S<T>\n    Self is K<i32>\n    associate K<i32>.X is Inner<i32>\n    Self is K<T>\n    associate K<T>.X is Inner<T>\n    public func f(self: ref/Self, x: ref/i32) -> Inner<i32> => $abort(\"x\")\nstruct W\n    let x: S<i32>.(K<i32>).X\n", "Unknown", false)]
+    [InlineData("a4-inv-inh", "contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct Inner<T>\n    let t: T\nopen struct Base\n    Self is C\n    associate C.Item is Inner<i32>\n    public init() => ()\nstruct Leaf: Base\n    Self is C\n    associate C.Item is Inner<i32>\n    public func get(self: ref/Self) -> Inner<i32> => $abort(\"x\")\n    public init() => ()\nstruct W\n    let x: Leaf.(C).Item\n", "Proven", false)]
+    public void OwnedReadsTheRoutesSelectedRow(string id, string program, string owned, bool valid)
+    {
+        var c = CompilationTestHelper.ParseSuccess(program + Need + "func inspect(w: W)\n    need(w@move)\n");
+        Assert.True(c.Bind().IsComplete == valid, id);
+        var f = Function(c, "inspect");
+        Assert.Equal(owned, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f).ToString());
+    }
+
+    // SPEC 8.8.1, 8.8.2, 8.6.3, 8.7.3, 15.2.3 (DECISIONS R7-M233, design P'): a binding node's proofs read its path's D + P, and option 2 on
+    // its own formal is decided by its reader at the Subject. r1p4 (V): D<t/Z> binds EP2<t/Z> and E<u/V> binds PK<D<u/V>>, each passing its
+    // pair's original, so each node maps its part to its own formal's target untested and S decides at E<Y>, Y an owner Type: no record.
+    // r1p, r1p2, r1p3 (V by SPEC): D's binding EP2<X> under `when X is ObjectPayload` is UnprovenConstraint_Kd where written (PLAN G886 (3)),
+    // a rejected binding its readers rest on, so the capture adds none. r4e (I): Q's specification E<Box<Z>> needs `Box<Z> is C`, Unknown
+    // in Q (Z is not proven D there): its record. Q's node reads `Box<Z>.(C).X` as Box's head selects it (O-639 (e) A4: the route's row,
+    // no longer a Deferred route), Z, so Owned of S<W> holds under `W is D and Owned` and need(s@move) adds no dependent record (DECISIONS
+    // Q13: -1 on a rejected program; R7-M233's +1 withdrawn by A4).
+    [Theory]
+    [InlineData("r1p", ReaderPair + "struct EP2<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n" + WhenBinding + "struct S<Y>\n    Y is Has and ObjectPayload\n    let p: PK<D<Y>>\n" + NeedsS, "UnprovenConstraint_Kd: associate K.B is EP2<X>")]
+    [InlineData("r1p2", ReaderPair + "struct EP2<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n" + WhenBinding + WhenReader + NeedsS, "UnprovenConstraint_Kd: associate K.B is EP2<X>")]
+    [InlineData("r1p3", ReaderPair + "struct EP2<s/T>\n    T is Has\n    let v: T.(Has).Out\n" + WhenBinding + WhenReader + NeedsS, "UnprovenConstraint_Kd: associate K.B is EP2<X>")]
+    [InlineData("r1p4", ReaderPair + OriginalPairs + NeedsS, "")]
+    [InlineData("r4e", DeferredRoute, "UnprovenConstraint_Kd: associate K.B is E<Box<Z>>")]
+    public void ABindingNodeLeavesOptionTwoToItsReader(string id, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(id, program, records);
 
     // SPEC 15.3.5 Fixed points, 8.3.3 Finality (R7-C2e2 e2-5a): an instance family. R<T> stores S<R<Wrap<T>>> and S needs its argument
     // Owned. The stored instance is formed once, in R's formals under R's premises, never at an instance of R, so nothing grows: the
@@ -374,18 +482,140 @@ public class ComponentSummaryTest
     [InlineData("guard", "g207-calln", SiteNodes + SiteCells + "func inspect<U>(x: TreeNode<U>)\n    U is OTree\n    two<TreeNode<U>, OnlyCopy<i32>>(x@move)\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
     [InlineData("C5", "g207-ref", SiteNodes + SiteCells + "func inspect<U>(x: TreeNode<U>)\n    U is OTree\n    let f: (TreeNode<U>) -> () = two<TreeNode<U>, OnlyCopy<Plain>>\n    ()\n", "UnsatisfiedConstraint_Kd: let f: (TreeNode<U>) -> () = two<TreeNode<U>, OnlyCopy<Plain>>", Explicit = true)]
     [InlineData("guard", "g207-refn", SiteNodes + SiteCells + "func inspect<U>(x: TreeNode<U>)\n    U is OTree\n    let f: (TreeNode<U>) -> () = two<TreeNode<U>, OnlyCopy<i32>>\n    ()\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
-    [InlineData("C5", "g207-conf", SiteNodes + SiteContract + "struct Y<U>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: *", Explicit = true)]
+    [InlineData("guard", "g207-conf", SiteNodes + SiteContract + "struct Y<U>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is V")]
     [InlineData("guard", "g207-conf2", SiteNodes + SiteContract + "struct Y<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: *")]
     [InlineData("guard", "g207-confn", SiteNodes + SiteContract + "struct Y<U>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is i32\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
 
-    // SPEC 8.7.3, 8.1.1: a Proven ObjectPayload makes the Type an owner Type, so it fits `s is owner`; without the premise its Semantics is unknown.
-    [InlineData("C6", "g201", OwnerPair + "struct DP<X>\n    X is Has and ObjectPayload\n    let e: EP<X>\n", "", Explicit = true)]
+    // SPEC 8.3.2, 8.3.3 Limits, 8.6.1, 8.6.3, 8.8.2, 23.1.2 (R7-C5 r3; DECISIONS BU-22): a conformance's own parts are one judgment, so
+    // their limits (the stored Type's located Unsupported_Kd) settle at its close, and an exact refutation in another part decides: through
+    // an ancestor's verification (c5-anc-both, c5-anc-rev), a conditional's (c5-cond) and a requirement's compatibility (c5-eff); an
+    // ancestor's Unknown stays the refinement's record (c5-anc-u). The ancestors' verifications are parts of the scope (R7-M258): an
+    // intrinsic parent is a requirement of the Contract's body (8.7.1), so its limit is the refinement's alone (rev-own; alone,
+    // rev-own-v), while an ancestor conformance is also its own judgment (8.6.1), whose limit is its record beside the refinement's
+    // refutation (c5-anc-split, two ancestors deep c5-anc-deep, two ancestors each with its own limit c5-anc-two); alone, the limit's
+    // (the -v rows; each ancestor's own in c5-anc-two-v). Beside a missing implementation the root fails in the pass's first run, before
+    // its answers are verdicts, and is not verified again, so its ancestor's limit has no judgment: c5-anc-item is Explicit at its label
+    // until PLAN G207 (b). A missing implementation is the conformance's own record (c5-item); a failed premise of the conforming scope
+    // rests a verdict otherwise Proven (c5-prem2) and keeps an independent refutation (c5-prem). The V rows guard Proven. A Type over the
+    // height limit formed in the verification is refused at once outside a capability work (RefuseHeight), so the site keeps the refusal's
+    // own record, not the refutation (R7-M286's conjunction does not change it, run 12-11): c5-height is Explicit at its label until
+    // Binding.TypeHeight's open issue (G1612); c5-height-v guards the limit.
+    [InlineData("guard", "c5-anc-both", SiteNodes + SiteContract + "contract W: V\nstruct Y<U>\n    U is OTree\n    Self is W\n    associate V.A is TreeNode<U>\n    associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is W")]
+    [InlineData("guard", "c5-anc-rev", SiteNodes + SiteContract + "contract VA\n    associate B is Copy\ncontract WB: VA\n    associate A is Owned\nstruct Y<U>\n    U is OTree\n    Self is WB\n    associate VA.B is Plain\n    associate WB.A is TreeNode<U>\n", "UnsatisfiedConstraint_Kd: Self is WB")]
+    [InlineData("guard", "c5-anc-u", SiteContract + "contract W: V\nstruct Y<U>\n    Self is W\n    associate V.A is i32\n    associate V.B is U\n", "UnprovenConstraint_Kd: Self is W")]
+    [InlineData("C5", "c5-anc-split", SiteNodes + SiteContract + "contract VA\n    associate A is Owned\ncontract WB: VA\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is WB\n    associate VA.A is TreeNode<U>\n    associate WB.B is Plain\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is WB")]
+    [InlineData("guard", "c5-anc-split-v", SiteNodes + SiteContract + "contract VA\n    associate A is Owned\ncontract WB: VA\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is WB\n    associate VA.A is TreeNode<U>\n    associate WB.B is i32\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("C5", "c5-anc-deep", SiteNodes + SiteContract + AncDeep + "    associate VB.B is Plain\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is WC")]
+    [InlineData("guard", "c5-anc-deep-v", SiteNodes + SiteContract + AncDeep + "    associate VB.B is i32\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("C5", "c5-anc-two", SiteNodes + SiteContract + AncTwo + "    associate W2.B is Plain\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | Unsupported_Kd: let kids: Array<TreeNode2<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is W2")]
+    [InlineData("C5", "c5-anc-two-v", SiteNodes + SiteContract + AncTwo + "    associate W2.B is i32\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | Unsupported_Kd: let kids: Array<TreeNode2<T.(Tree).Child>>")]
+    [InlineData("G207", "c5-anc-item", SiteNodes + SiteContract + AncItem, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | MissingContractImplementation_Kd: Self is WF", Explicit = true)]
+    [InlineData("guard", "c5-anc-item-v", SiteNodes + SiteContract + AncItem + "    public func get(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "c5-anc-v", SiteNodes + SiteContract + "contract W: V\nstruct Y<U>\n    U is OTree\n    Self is W\n    associate V.A is i32\n    associate V.B is i32\n", "")]
+    [InlineData("guard", "c5-cond", SiteNodes + SiteContract + "struct Y<U>\n    Self is V when U is OTree\n        associate V.A is TreeNode<U>\n        associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is V when U is OTree")]
+    [InlineData("guard", "c5-cond-v", SiteNodes + SiteContract + "struct Y<U>\n    Self is V when U is OTree\n        associate V.A is i32\n        associate V.B is i32\n", "")]
+    [InlineData("guard", "c5-v", SiteNodes + SiteContract + "struct Y<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is i32\n", "")]
+    [InlineData("guard", "c5-item-v", SiteNodes + SiteContract + "contract VF\n    associate A is Owned\n    func get(self: ref/Self) -> i32\nstruct Y<U>\n    U is OTree\n    Self is VF\n    associate VF.A is TreeNode<U>\n    public func get(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("C5", "rev-own", SiteNodes + SiteContract + "contract VO: Owned\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is VO")]
+    [InlineData("guard", "rev-own-v", SiteNodes + SiteContract + "contract VO: Owned\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is i32\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "c5-item", SiteNodes + SiteContract + "contract VF\n    associate A is Owned\n    func get(self: ref/Self) -> i32\nstruct Y<U>\n    U is OTree\n    Self is VF\n    associate VF.A is TreeNode<U>\n", "MissingContractImplementation_Kd: Self is VF")]
+    [InlineData("guard", "c5-prem", SiteNodes + SiteContract + "struct Y<U>\n    U is Option<U>\n    Self is V\n    associate V.A is i32\n    associate V.B is Plain\n", "InvalidConstraint_Kd: U is Option<U> | UnsatisfiedConstraint_Kd: Self is V")]
+    [InlineData("guard", "c5-prem2", SiteNodes + SiteContract + "struct Y<U>\n    U is Option<U>\n    Self is V\n    associate V.A is i32\n    associate V.B is i32\n", "InvalidConstraint_Kd: U is Option<U>")]
+    [InlineData("G1612", "c5-height", SiteNodes + SiteContract + HeightW + "Plain\n", "UnsatisfiedConstraint_Kd: Self is HP", Explicit = true)]
+    [InlineData("guard", "c5-height-v", SiteNodes + SiteContract + HeightW + "i32\n", "TypeHeightLimit_Kd: Self is HP")]
+
+    // SPEC 8.7.3, 8.1.1: a Proven ObjectPayload makes the Type an owner Type, its own target (the owner row's `W` itself), so it fits `s is owner`
+    // in a Field, a signature and a call's pair slot; a pair target under `t is owner` is one too; without the premise its Semantics is unknown.
+    [InlineData("C6", "g201", OwnerPair + "struct DP<X>\n    X is Has and ObjectPayload\n    let e: EP<X>\n", "")]
+    [InlineData("C6", "g201-param", OwnerPair + "func use<X>(e: EP<X>)\n    X is Has and ObjectPayload\n    ()\n", "")]
+    [InlineData("C6", "g201-call", OwnerPair + "func take<s/T>(w: s/T, t: ref/T) -> ()\n    s is owner\n    T is Has\n    ()\nfunc use2<X>(x: X, y: ref/X) -> ()\n    X is Has and ObjectPayload\n    take(x@move, y)\n", "")]
+    [InlineData("guard", "g201-pair", OwnerPair + "struct DQ<t/U>\n    t is owner\n    U is Has\n    let e: EP<U>\n", "")]
     [InlineData("guard", "g201n", OwnerPair + "struct DP<X>\n    X is Has\n    let e: EP<X>\n", "UnprovenConstraint_Kd: let e: EP<X>")]
+
+    // SPEC 15.2.3, 8.7.2, 8.7.3, 8.1.1 owner row (DECISIONS BU-22's option 2 with R2-1's owner-known split, R7-C6 b): a pair argument its
+    // premises prove owner (ObjectPayload, Sealed) is its own target, so Owned's summary maps a stored projection of the pair target exactly:
+    // a formal asked from a call (c15) or first from D's assertion (c15d), a projection (c15p) and a pair target under `t is owner` (c13n);
+    // an unproven mapped projection is the call's own record (c16). Where D's premises leave the outer Semantics unknown, D's Field is
+    // rejected (c15w, c17), whoever asks Owned of D (c15mg, c15mng: a call inside D's member). c15mq4 keeps dev's InvalidConstraint_Kd at
+    // the assertion, which follows the asker (PLAN G1550).
+    [InlineData("C6", "c15", StoredPair + Need + "struct DP2<X>\n    X is Has and ObjectPayload\n    let e: EP2<X>\nfunc inspect<U>(d: DP2<U>)\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c15d", StoredPair + Need + "struct DP2<X>\n    X is Has and ObjectPayload\n    Self is Owned when X is Owned, X.(Has).Out is Owned\n    let e: EP2<X>\nfunc inspect<U>(d: DP2<U>)\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c15s", StoredPair + Need + "struct DP2s<X>\n    X is Has and Sealed\n    let e: EP2<X>\nfunc inspects<U>(d: DP2s<U>)\n    U is Has and Sealed and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c15p", "contract Src\n    associate Item\n" + StoredPair + Need + "struct DP2p<X>\n    X is Src\n    X.(Src).Item is Has and ObjectPayload\n    let e: EP2<X.(Src).Item>\nfunc inspectp<U>(d: DP2p<U>)\n    U is Src and Owned\n    U.(Src).Item is Has and ObjectPayload and Owned\n    U.(Src).Item.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c13n", StoredPair + Need + "struct DQ2<t/U>\n    t is owner\n    U is Has\n    let e: EP2<U>\nfunc inspectq<V>(d: DQ2<V>)\n    V is Has and ObjectPayload and Owned\n    V.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c16", StoredPair + Need + "struct DP2<X>\n    X is Has and ObjectPayload\n    let e: EP2<X>\nfunc inspect<U>(d: DP2<U>)\n    U is Has and ObjectPayload and Owned\n    need(d@move)\n", "UnprovenConstraint_Kd: need(d@move)")]
+    [InlineData("guard", "c15w", StoredPair + Need + "struct DP2w<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\nfunc inspectw<U>(d: DP2w<U>)\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
+    [InlineData("guard", "c15mg", StoredPair + "group Kq\n    public func need<T>(x: T)\n        T is Owned\n        ()\nstruct DP2m<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\n    public func m(self: ref/Self, d: DP2m<X>) -> ()\n        X is ObjectPayload and Owned\n        X.(Has).Out is Owned\n        Kq.need(d@move)\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
+    [InlineData("guard", "c15mng", StoredPair + "group Kq\n    public func need<T>(x: T)\n        T is Owned\n        ()\nstruct DP2n<X>\n    X is Has\n    let e: EP2<X>\n    public func m(self: ref/Self, d: DP2n<X>) -> ()\n        X is ObjectPayload and Owned\n        X.(Has).Out is Owned\n        Kq.need(d@move)\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
+    [InlineData("guard", "c17", "contract Has\n    associate Out\n" + Need + "struct EP3<s/T>\n    T is Has\n    let v: T.(Has).Out\nstruct DP3<X>\n    X is Has\n    let e: EP3<X>\nfunc inspect3<U>(d: DP3<U>)\n    U is Has\n    U.(Has).Out is Owned\n    need(d@move)\n", "UnprovenConstraint_Kd: let e: EP3<X>")]
+    [InlineData("guard", "c15mq4", StoredPair + "struct DP2m<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\n    public func m(self: ref/Self) -> () => ()\n", "InvalidConstraint_Kd: Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned | UnprovenConstraint_Kd: let e: EP2<X>")]
 
     // SPEC 15.2.3, 8.3.2: `contract Deep: Owned` proves every step of a stored projection of the formal; without it the step is Unknown.
     [InlineData("C6", "g208-2", "contract Deep: Owned\n    associate Next is Deep\n" + ManyWide + "    let field1: T.(Many).A1.(Deep).Next\n" + Need + InspectWide, "")]
     [InlineData("C6", "g208-8", "contract Deep: Owned\n    associate Next is Deep\n" + ManyWide + "    let field1: T.(Many).A1.(Deep).Next.(Deep).Next.(Deep).Next.(Deep).Next.(Deep).Next.(Deep).Next.(Deep).Next\n" + Need + InspectWide, "")]
     [InlineData("guard", "g208n", "contract Deep\n    associate Next is Deep\n" + ManyWide + "    let field1: T.(Many).A1.(Deep).Next\n" + Need + InspectWide, "UnprovenConstraint_Kd: need(x@move)")]
+
+    // SPEC 8.11.4, 8.3.3 Limits (R7-C5 CE; DECISIONS BU-22): the Callable effect bound is a proof part. Where the scope states no premise
+    // with a covering receiver, an applying bound and a signature that can match, the miss is exact, with no limit read (rev-cfx,
+    // rev-cfx-sig, rev-cfx-rcv: I); where one is stated and the cut rows miss it, the miss is the limit's alone (tw-veq80, ce-b2-v with
+    // an abstract signature, c5-eff-v beside a Proven conjunct: V with the limit), and an exact refutation elsewhere decides over it
+    // (c5-eff, I, made to pass by C5r3). rev-cfx-u is I by 8.2.3 (no premise relates U to T: ICI alone) and asserts that label, Explicit
+    // until Binding.TypeIdentity publishes the fact that refutes U's class against T.(Pq).Up's past the cut (G1601): its ICI rested on
+    // T.(Pq).Up's Limited reading, so C5-CE reports the limit's record alone by rule W. The V rows and ce-cfx-r (a complete closure) guard
+    // Proven and Refuted.
+    [InlineData("C5-CE", "rev-cfx", Pq + "contract Runner\n    func " + Run + "struct Y\n    Self is Runner\n" + RunsY, "IncompatibleContractImplementation_Kd: Self is Runner")]
+    [InlineData("C5-CE", "rev-cfx-sig", Pq + "contract Runner\n    func " + RunTU + "        T.(Pq).Up is Callable<(i32) -> i32>\n        U is Callable<(i64) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    public func " + RunTU + "        T.(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "        U is Callable<(i64) -> i32>\n" + Confined + "        return 1\n", "IncompatibleContractImplementation_Kd: Self is Runner")]
+    [InlineData("C5-CE", "rev-cfx-rcv", Pq + "contract Runner\n    func " + RunTU + "        T.(Pq).Up is Callable<uniq, (i32) -> i32>\n        U is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    public func " + RunTU + "        T.(Pq).Up is Callable<uniq, (i32) -> i32>\n" + Confined + "        U is Callable<(i32) -> i32>\n" + Confined + "        return 1\n", "IncompatibleContractImplementation_Kd: Self is Runner")]
+    [InlineData("G1601", "rev-cfx-u", Pq + "contract Runner\n    func " + RunTU + "        T.(Pq).Up is Callable<(i32) -> i32>\n        U is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    public func " + RunTU + "        T.(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "        U is Callable<(i32) -> i32>\n" + Confined + "        return 1\n", "IncompatibleContractImplementation_Kd: Self is Runner", Explicit = true)]
+    [InlineData("C5-CE", "tw-veq80", Pq + "contract Runner\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n" + RunsY, "AnalysisLimit_Kd: Self is Runner")]
+    [InlineData("C5-CE", "ce-b2-v", Pq + "contract Runner\n    func run<T, S>(self: ref/Self, f: ref/T.(Pq).Up) -> i32\n        T is Pq\n        S is Pq\n        T.(Pq).Up is Callable<(S.(Pq).Up) -> i32>\n        T" + Next78 + ".(Pq).Up is Callable<(S" + Next78 + ".(Pq).Up) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    public func run<T, S>(self: ref/Self, f: ref/T.(Pq).Up) -> i32\n        T is Pq\n        S is Pq\n        T.(Pq).Up is Callable<(S.(Pq).Up) -> i32>\n" + Confined + "        return 1\n", "AnalysisLimit_Kd: Self is Runner")]
+    [InlineData("C5-CE", "c5-eff-v", Pq + "contract Runner\n    associate B is Copy\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    associate Runner.B is i32\n" + RunsY, "AnalysisLimit_Kd: Self is Runner")]
+    [InlineData("guard", "c5-eff", "struct Plain\n    let x: i32\n" + Pq + "contract Runner\n    associate B is Copy\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    associate Runner.B is Plain\n" + RunsY, "UnsatisfiedConstraint_Kd: Self is Runner")]
+
+    // SPEC 8.3.3 Limits and Finality, 23.1.2 (R7-C5 r3): S's two paths share its one refusal, which the effect judge reads in the proof
+    // channel with no node, so Runner4's exact refutation (B Plain) is its own record in either clause order, and the limit's record is
+    // Runner3's, whose verification depends on it alone. SPEC 8.6.2: D inherits no conformance Y's limit leaves unverified, and its
+    // inherited path, read before any verification scope, adds no record (tw-veq80-inh: the limit's record alone).
+    [InlineData("guard", "tw-two-c", "struct Plain\n    let x: i32\n" + Pq + "contract Runner3\n    associate B is Copy\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "contract Runner4\n    associate B is Copy\n    func walk" + OnUp + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct S\n    Self is Runner3\n    Self is Runner4\n    associate Runner3.B is i32\n    associate Runner4.B is Plain\n" + RunsY + "    public func walk" + OnUp + Confined + "        return 2\n", "AnalysisLimit_Kd: Self is Runner3 | UnsatisfiedConstraint_Kd: Self is Runner4")]
+    [InlineData("guard", "tw-two-c2", "struct Plain\n    let x: i32\n" + Pq + "contract Runner3\n    associate B is Copy\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "contract Runner4\n    associate B is Copy\n    func walk" + OnUp + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct S\n    Self is Runner4\n    Self is Runner3\n    associate Runner3.B is i32\n    associate Runner4.B is Plain\n" + RunsY + "    public func walk" + OnUp + Confined + "        return 2\n", "AnalysisLimit_Kd: Self is Runner3 | UnsatisfiedConstraint_Kd: Self is Runner4")]
+    [InlineData("guard", "tw-veq80-inh", Pq + "contract Runner\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "open struct Y\n    Self is Runner\n    public init() => ()\n" + RunsY + "struct D: Y\n    public init() => ()\n", "AnalysisLimit_Kd: Self is Runner")]
+    [InlineData("guard", "rev-cfx-v", Pq + "contract Runner\n    func " + Run + Confined + "struct Y\n    Self is Runner\n" + RunsY, "")]
+    [InlineData("guard", "rev-cfx-eq20", Pq + "contract Runner\n    func " + Run + "        T" + Next20 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n" + RunsY, "")]
+    [InlineData("guard", "rev-cfx-eq40", Pq + "contract Runner\n    func " + Run + "        T" + Next40 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n" + RunsY, "")]
+    [InlineData("guard", "ce-cfx-r", "contract Pq\n    associate Next is Pq\n    associate Up\ncontract Runner\n    func " + Run + "struct Y\n    Self is Runner\n" + RunsY, "IncompatibleContractImplementation_Kd: Self is Runner")]
+
+    // SPEC 8.3.2, 8.3.3 Limits and Finality, 23.1.1, 23.1.2 (G1585): a reader of a clause whose root's last verification rested on a limit
+    // reads that limit, in either declaration order (-rev). Alone its failure is the limit's: g-nest-v, two steps down (g-two-v), through
+    // the root's ancestor path (g-root-v), a Type use (g-use-v) and a Resource limit (g-nest-h); a disjunction with a Proven operand is Proven
+    // (g-or-v). An exact refutation decides beside it, in the reader (g-indep-i) or in another declaration (g-sep-i), and beside an Error
+    // reason of the read path, which is no L (g-ctx-i). Without a limit, a refuted root's reader may keep a dependent record (g-nest-r) and a
+    // Proven root's is valid (g-nest-c). The root's limit includes its ancestors' (R7-M258): a reader of the root (g-anc-i) or of the ancestor
+    // path (g-anc-i-ctx) reads it in either order (g-anc-i-rev), alone the limit's (g-anc-v); a declaration whose context failed after its
+    // root's first completion requires no limit, and none is recorded (g-ctx-anc-i: a wildcard never admits one).
+    [InlineData("guard", "g-nest-v", SiteNodes + SiteContract + LimitedZ + YReadsZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "g-nest-v-rev", SiteNodes + SiteContract + YReadsZ + LimitedZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "g-two-v", SiteNodes + SiteContract + LimitedZ + YReadsZ + WReadsY, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "g-two-v-rev", SiteNodes + SiteContract + WReadsY + YReadsZ + LimitedZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "g-root-v", SiteNodes + "contract V\n    associate A\ncontract V2: V\n    Self.(V).A is Owned\nstruct Z<U>\n    U is OTree\n    Self is V2\n    associate V.A is TreeNode<U>\n" + YReadsZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "g-use-v", SiteNodes + SiteContract + LimitedZ + "struct H<T>\n    T is V\n    let t: i32\nstruct Y<U>\n    U is OTree\n    let h: H<Z<U>>\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "g-nest-h", HeightW + "i32\nstruct Pl\n    let x: i32\ncontract C\n    associate X is HP\nstruct Y\n    Self is C\n    associate C.X is W\n", "TypeHeightLimit_Kd: Self is HP")]
+    [InlineData("guard", "g-or-v", SiteNodes + SiteContract + "contract W2\nstruct Z<U>\n    U is OTree\n    Self is V\n    Self is W2\n    associate V.A is TreeNode<U>\n    associate V.B is i32\ncontract C\n    associate X\n    Self.(C).X is V or W2\nstruct Y<U>\n    U is OTree\n    Self is C\n    associate C.X is Z<U>\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "g-indep-i", SiteNodes + SiteContract + LimitedZ + Y2ReadsZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is C2")]
+    [InlineData("guard", "g-indep-i-rev", SiteNodes + SiteContract + Y2ReadsZ + LimitedZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is C2")]
+    [InlineData("C5", "g-anc-i", SiteNodes + AncV + AncZ + Y2ReadsV2, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is C2")]
+    [InlineData("guard", "g-anc-i-rev", SiteNodes + AncV + Y2ReadsV2 + AncZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is C2")]
+    [InlineData("C5", "g-anc-i-ctx", SiteNodes + AncV + AncZ + Y2ReadsZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is C2")]
+    [InlineData("C5", "g-anc-v", SiteNodes + AncV + AncZ + "contract C2\n    associate X is V2\n    associate K is Copy\nstruct Y<U>\n    U is OTree\n    Self is C2\n    associate C2.X is Z<U>\n    associate C2.K is i32\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
+    [InlineData("guard", "g-ctx-anc-i", SiteNodes + AncV + "open struct Base<T>\n    T is Copy\n    public var count: i32 = 1\nstruct Z<U>: Base<Plain>\n    U is OTree\n    Self is V2\n    associate V.A is TreeNode<U>\n    public init() => ()\n" + Y2ReadsV2, "UnsatisfiedConstraint_Kd: struct Z<U>: Base<Plain> | ...")]
+    [InlineData("guard", "g-sep-i", SiteNodes + SiteContract + LimitedZ + YReadsZ + "struct Q\n    Self is V\n    associate V.A is i32\n    associate V.B is Plain\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is V")]
+    // g-ctx-i: SPEC requires two records, the Unsat at Z's refuted base clause `Base<Plain>` (T = Plain is not Copy) and the Unsat at Y's
+    // `Self is C2`, whose `K is Copy` (K = Plain) is refuted on its own (8.6.1). Z's root completes on the limit before its base fails, but Z
+    // is then an invalid declaration, so `Z<U> is V` is Error in Z's own clause and in Y's read (8.3.1, 8.3.2): no L, and in C2's conjunction
+    // that Error yields to the refutation (the owner's O-711 (A), PLAN G1928; before, InvalidConstraint_Kd, Q13 counted). Every other record
+    // is implementation-defined (23.1.2); the base clause's pair of Unsat records is G1279's.
+    [InlineData("guard", "g-ctx-i", SiteNodes + SiteContract + "open struct Base<T>\n    T is Copy\n    public var count: i32 = 1\nstruct Z<U>: Base<Plain>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is i32\n    public init() => ()\n" + Y2ReadsZ, "UnsatisfiedConstraint_Kd: struct Z<U>: Base<Plain> | InvalidConstraint_Kd: Self is V | InvalidConstraint_Kd: associate V.A is TreeNode<U> | NoApplicableOverload_Kd: public init() => () | UnsatisfiedConstraint_Kd: Self is C2")]
+    [InlineData("guard", "g-nest-r", SiteNodes + SiteContract + "struct Z<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is Plain\n" + YReadsZ, "UnsatisfiedConstraint_Kd: Self is V | ...")]
+    [InlineData("guard", "g-nest-c", SiteNodes + SiteContract + "struct Z<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is i32\n" + YReadsZ, "")]
     public void LimitsAndStoredProjectionsHaveTheirVerdicts(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

@@ -104,6 +104,37 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(2, published.Length);
     }
 
+    // raw-c C1a: the lint walk is the last step of every Final pass, the library pass's included, so a library whose only record is a lint
+    // row's is refused with it at its location (R8-M53's "a record of any kind"; ruling 40 (i)); before, no library pass was linted and each
+    // of these froze. Labels: ZUnstated and ZHeld invalid by SPEC 5.7 h31 (a write of a source other than `null` to an owning raw layer's
+    // Place needs an unsafe context); ZArith invalid by SPEC §5 and §5.3 (pointer arithmetic outside an unsafe context; an `unsafe func`
+    // grants none, 7.6); ZCall invalid by SPEC §5 (a call of an unsafe function outside one); ZUnneeded valid with the warning
+    // UnnecessaryUnsafeBlock_Kd (SPEC 14.3), which the freeze refuses as any record.
+    [Theory]
+    [InlineData("public struct ZUnstated\n    var data: raw/u8 during self\n    public init() => self.data = null\n    public func grow(self: uniq/Self)\n        let memory = Raw.allocate<u8>(1)\n        self.data = memory\n", "self.data = memory\n", Kimi.DiagnosticCode.UnsafeBlockRequired_Kd)]
+    [InlineData("public struct ZHeld\n    public var data: raw/u8 during self\n    public init() => self.data = null\npublic group ZHolds\n    public func put() -> ZHeld\n        var held = ZHeld.init()\n        held.data = Raw.allocate<u8>(1)\n        return held@move\n", "held.data = Raw.allocate<u8>(1)\n", Kimi.DiagnosticCode.UnsafeBlockRequired_Kd)]
+    [InlineData("public group ZArith\n    public func step(p: raw/u8) -> raw/u8 => p + 1\n", "p + 1\n", Kimi.DiagnosticCode.UnsafeBlockRequired_Kd)]
+    [InlineData("public group ZCall\n    public func free(p: raw/u8) => Raw.release(p)\n", "Raw.release(p)\n", Kimi.DiagnosticCode.UnsafeBlockRequired_Kd)]
+    [InlineData("public group ZUnneeded\n    public func f() -> i32\n        unsafe => return 1\n", "unsafe ", Kimi.DiagnosticCode.UnnecessaryUnsafeBlock_Kd)]
+    public void ALibraryWhoseOnlyRecordIsALintIsRefusedWithIt(string library, string at, Kimi.DiagnosticCode code)
+    {
+        var record = Assert.Single(RefusedLibrary(library).Library.Layer.Refusal!.Records);
+        Assert.Equal(code, record.Code);
+        Assert.Equal(new SourceSpan(library.LastIndexOf(at, StringComparison.Ordinal), at.Length - 1), record.Span);
+    }
+
+    // raw-c C1a: the repair of the rows above is an unsafe block, and the walk adds no record to a valid library body: each library freezes.
+    // Labels: ZUnstatedUnsafe valid by SPEC 5.7 h31 (the write in an unsafe context); ZArithUnsafe valid by SPEC §5.3 and 14.3.
+    [Theory]
+    [InlineData("public struct ZUnstatedUnsafe\n    var data: raw/u8 during self\n    public init() => self.data = null\n    public func grow(self: uniq/Self)\n        let memory = Raw.allocate<u8>(1)\n        unsafe => self.data = memory\n")]
+    [InlineData("public group ZArithUnsafe\n    public func step(p: raw/u8) -> raw/u8\n        unsafe => return p + 1\n")]
+    public void ALibraryWhoseUnsafeOperationsAreInUnsafeBlocksFreezes(string library)
+    {
+        var c = LibraryProbe(library);
+        Assert.True(c.Bind().IsComplete);
+        Assert.Null(c.Library.Layer.Refusal);
+    }
+
     // s6c2 and h2 (PLAN G949 Stage 2 U3; ruling 15): two compilations given one refused library each run no pass (the library table and
     // every level of its layer keep their counts: a refused library is never sealed, so an intern would write the shared layer), leave
     // no result, and publish the refusal in their own records, each record once, and the same again after a second Bind.
@@ -185,11 +216,18 @@ public partial class KimiLibraryShapeTest
     // library is refused by its freeze compilation (the seam, CompilationTestHelper.UseEditedLibrary) and read here, as Of's would be.
     private static Compilation RefusedLibrary(string library)
     {
+        var c = LibraryProbe(library);
+        Assert.Equal(default, c.Bind());
+        return c;
+    }
+
+    // A compilation, not yet bound, whose library holds a probe source (frozen or refused through the seam) and whose program is valid.
+    private static Compilation LibraryProbe(string library)
+    {
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare("x86_64-pc-windows-msvc"));
         CompilationTestHelper.UseEditedLibrary(c, x => x.Kotonoha.CreateCodeContext().Parse(x.Kotonoha.RootKoto, library));
         c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "func f(v: ref/i32) => ()\n");
-        Assert.Equal(default, c.Bind());
         return c;
     }
 }

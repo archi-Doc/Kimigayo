@@ -199,7 +199,7 @@ public sealed class DiagnosticCollection
 
         // A syntax problem is its token, code and expectation: two expectations at one token are two problems.
         var context = obj is null ? null : obj2 is null ? obj.ToString() : string.Concat(obj.ToString(), "\u001f", obj2.ToString());
-        var key = new DiagnosticKey(null, source, range.Start, length, DiagnosticRequirement.Syntax, 0, context);
+        var key = new DiagnosticKey(default, source, range.Start, length, DiagnosticRequirement.Syntax, 0, context);
         var isError = this.Report(DiagnosticPartition.Syntax, key, range, code, obj, obj2, note, null, sourceDocument, related: related, repairs: repairs);
         if (isError)
         {
@@ -224,7 +224,7 @@ public sealed class DiagnosticCollection
     {
         document ??= this.Document;
         var requirement = DiagnosticRequirement.SyntaxOf(form);
-        var key = new DiagnosticKey(null, this.SourceOf(document), range.Start, document is null ? -1 : range.Length, requirement);
+        var key = new DiagnosticKey(default, this.SourceOf(document), range.Start, document is null ? -1 : range.Length, requirement);
         this.Report(DiagnosticPartition.Syntax, key, range, code, requirement, found, null, null, document, related: related, repairs: repairs);
         this.LastError = key;
         return key;
@@ -237,7 +237,7 @@ public sealed class DiagnosticCollection
     /// <param name="document">The source being recovered.</param>
     internal void AddDependentSyntax(SourceSpan range, string condition, DiagnosticKey cause, SourceDocument document)
     {
-        var key = new DiagnosticKey(null, this.SourceOf(document), range.Start, range.Length, DiagnosticRequirement.Syntax, 0, condition);
+        var key = new DiagnosticKey(default, this.SourceOf(document), range.Start, range.Length, DiagnosticRequirement.Syntax, 0, condition);
         this.Report(DiagnosticPartition.Syntax, key, range, DiagnosticCode.PrerequisiteUnavailable_Kd, null, null, null, [cause], document);
         this.LastError = key;
     }
@@ -278,18 +278,29 @@ public sealed class DiagnosticCollection
     internal DiagnosticKey LocationKey(DiagnosticRequirement requirement, SourceSpan range, SourceDocument? document)
     {
         document ??= this.Document;
-        return new(null, this.SourceOf(document), range.Start, document is null ? -1 : range.Length, requirement);
+        return new(default, this.SourceOf(document), range.Start, document is null ? -1 : range.Length, requirement);
     }
 
-    /// <summary>Gets the key of a check whose subject is a syntax node.</summary>
-    /// <param name="node">The subject.</param>
+    /// <summary>Gets the key of a check whose subject is a syntax node, read as a table reads it: a syntax requirement's subject is its
+    /// location, since the parser records before any numbering (docs/dev/DIAGNOSTICS.md §4.1); an analysis subject was numbered by its
+    /// recorder, and one without an id is a broken contract, never keyed by its location or numbered here.</summary>
+    /// <param name="node">The subject's reference (<see cref="SourceRef.Written"/>).</param>
     /// <param name="span">The subject's span.</param>
     /// <param name="document">The node's document.</param>
     /// <param name="requirement">The requirement.</param>
     /// <param name="condition">The condition within the requirement.</param>
     /// <returns>The key.</returns>
-    internal DiagnosticKey KeyOf(object node, SourceSpan span, SourceDocument? document, DiagnosticRequirement requirement, ushort condition = 0)
+    internal DiagnosticKey KeyOf(SourceRef node, SourceSpan span, SourceDocument? document, DiagnosticRequirement requirement, ushort condition = 0)
     {
+        if (requirement.Partition == DiagnosticPartition.Syntax)
+        {
+            node = default;
+        }
+        else if (node.Id <= 0)
+        {
+            throw new InvalidOperationException($"A {DiagnosticRequirements.NameOf(requirement)} check's subject is a node its recorder did not number (InternalInvariant; DECISIONS R7-M284).");
+        }
+
         document ??= this.Document;
         return new(node, this.SourceOf(document), span.Start, document is null ? -1 : span.Length, requirement, condition);
     }

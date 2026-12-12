@@ -40,7 +40,7 @@ public sealed partial class Binding
             for (var i = 0; i < container.ConstraintNodes.Count; i++)
             {
                 var clause = container.ConstraintNodes[i];
-                if (DeclaresConformance(clause) && clause.BoundConstraint is { } bound && this.DeclaresCopy(bound))
+                if (DeclaresConformance(clause) && HirTables.Constraint(clause) is { } bound && this.DeclaresCopy(bound))
                 {
                     this.RegisterCopy(clause, container, this.scopes[container], null);
                 }
@@ -74,10 +74,20 @@ public sealed partial class Binding
         {
             for (var i = 0; i < declarations!.Count; i++)
             {
-                var declaration = declarations[i];
-                var proof = this.RequestCapability(this.SelfType(declaration.Container.BoundSymbol!), this.Library.Copy, declaration.Scope, declaration.Clause, derivation: true);
-                this.RequireConstraint(declaration.Clause, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(declaration.Container) : null);
+                this.ValidateCopyDeclaration(declarations[i], mode);
             }
+        }
+    }
+
+    // SPEC 3.5.2, 8.7.1: a `Self is Copy` declaration's own check, Validity's for one declaration (R7-D2 R-a): the Type's Copy
+    // capability by derivation in the clause's scope, required at the clause in `mode`, an Error with the container's conformance
+    // cause. ValidateCopyDeclarations calls it in D2b-d's d8 order.
+    private void ValidateCopyDeclaration(CopyDeclaration declaration, BindingMode mode)
+    {
+        var proof = this.RequestCapability(this.SelfType(HirTables.Symbol(declaration.Container)!), this.Library.Copy, declaration.Scope, declaration.Clause, derivation: true);
+        if (this.RequireConstraint(declaration.Clause, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(declaration.Container) : null))
+        {
+            HirTables.WriteClauseFailed(declaration.Clause, true); // G1141-B2 W-o: the same proposition `S is Copy` as the clause's conformance
         }
     }
 
@@ -106,12 +116,12 @@ public sealed partial class Binding
     /// keep the names its readers use.</summary>
     private readonly struct CopyDeclarationRows(Binding binding)
     {
-        internal FamilyRows<CopyDeclaration?> Values => new(binding, static (table, _) => table.Hir.Families.CopyDeclarations.Enumerate());
+        internal FamilyRows<CopyDeclaration?> Values => new(binding, static (table, _) => HirTables.In(table).Families.CopyDeclarations.Enumerate());
 
         internal static ref CopyDeclaration? Slot(Koto clause) => ref HirTables.Of(clause).Families.CopyDeclarations.Ref(clause.SyntaxId);
 
         internal bool TryGetValue(Koto clause, [NotNullWhen(true)] out CopyDeclaration? declaration)
-            => (declaration = clause.SyntaxOwner is { } table ? table.Hir.Families.CopyDeclarations.Get(clause.SyntaxId) : null) is not null;
+            => (declaration = clause.SyntaxOwner is { } table ? HirTables.In(table).Families.CopyDeclarations.Get(clause.SyntaxId) : null) is not null;
     }
 
     /// <summary>The `copyByType` family's one accessor (DECISIONS BU-220): a kept family, a container's Copy declarations kept in its module's
@@ -119,11 +129,11 @@ public sealed partial class Binding
     /// readers use.</summary>
     private readonly struct CopyByTypeRows(Binding binding)
     {
-        internal FamilyRows<List<CopyDeclaration>?> Values => new(binding, static (table, _) => table.Hir.Families.CopyByType.Enumerate());
+        internal FamilyRows<List<CopyDeclaration>?> Values => new(binding, static (table, _) => HirTables.In(table).Families.CopyByType.Enumerate());
 
         internal static ref List<CopyDeclaration>? Slot(DeclarationContainerKoto container) => ref HirTables.Of(container).Families.CopyByType.Ref(container.SyntaxId);
 
         internal bool TryGetValue(DeclarationContainerKoto container, [NotNullWhen(true)] out List<CopyDeclaration>? declarations)
-            => (declarations = container.SyntaxOwner is { } table ? table.Hir.Families.CopyByType.Get(container.SyntaxId) : null) is not null;
+            => (declarations = container.SyntaxOwner is { } table ? HirTables.In(table).Families.CopyByType.Get(container.SyntaxId) : null) is not null;
     }
 }

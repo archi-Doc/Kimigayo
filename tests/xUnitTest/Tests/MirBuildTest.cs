@@ -61,15 +61,16 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         "    public func put(a: i32, self: ref/Self) => ()\nstruct Gauge\n    public var level: i32 = 0\n        set(value: i32) -> ()\n" +
         "            storage = value\n    public init() => ()\nfunc f(x: i32, box: ref/Box)\n    var y: i32 = 0\n    var gauge = Gauge.init()\n";
 
-    // An unbuilt form of a valid program: in a function generic in T under Premise, a selection on a receiver of Type T (`s.0` of
-    // `s: ref/T`), which Binding resolves through the identity premise (DECISIONS BU-72; PLAN G168b; AnIdentityPremisesSelectionIsOneUnsupported's
-    // row), so the MIR records one located Unsupported_Kd at the selection, an Opaque value naming the receiver's root. Declarations
-    // declares Pair. The builder's remaining located Unsupported_Kd; its tests need another unbuilt form when G168b's stage removes it
-    // (G355's ExpansionLimit_Kd, the builder's permanent construction record). Before PLAN G396 (3)'s B3 (the default's copy reads the
-    // instance's formation) it was a call omitting a default over Bx^65<i32>, which is now built; before R7-T1 c4 the tuple operator over
-    // a leaf past the bound, which now builds its comparison (ATupleOperatorBuildsItsComparisonWhateverItsStorage).
-    internal static (string Declarations, string Premise) Unbuilt { get; } = (
-        "struct Pair\n    public var a: i32 = 1\n    public init() => ()\n", "T is (Pair, i32)");
+    // The f-chain of the body budget (IMPL 21.3.2): each template fits (DefaultExpansionStopsAtTheLimit; InstanceCollectorTest.Rounds'
+    // form), and a body's second `f12()`, whose copy of f12's default would take that body past the budget, records ExpansionLimit_Kd,
+    // the builder's permanent construction record, at that call (Refused; VirtualHoverTest's GR-1a carrier).
+    internal static string RefusalChain { get; } = "func f0(x: i32 = 1) -> i32 => x\n" +
+        string.Concat(Enumerable.Range(1, 12).Select(static i => $"func f{i}(x: i32 = f{i - 1}() + f{i - 1}()) -> i32 => x\n"));
+
+    // A valid program the MIR does not build whole: g's second `f12()` (RefusalChain). Before R7-C3e the tests' unbuilt form was a
+    // selection through an identity premise (PLAN G168b), now built at its premised Type (SPEC 8.2.3); before PLAN G396 (3)'s B3 a call
+    // omitting a default over Bx^65<i32>; before R7-T1 c4 the tuple operator over a leaf past the bound.
+    internal static string Refused { get; } = RefusalChain + "func g() -> ()\n    _ = f12()\n    _ = f12()\n";
 
     // PLAN G949 S1-r1b (review-s1r1 Re-check 3, RB1; F's rulings 153, 156 and 158): the library's bodies built after a Provisional Bind
     // are the ones built after a Final Bind: the MIR builder reads the library's published HIR whatever the Bind's mode, and the HIR is
@@ -328,7 +329,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     // PLAN G796: a location's scope is its index in the body's scope table, an int like the table's own (MirScope.Outer), so no count of
     // scopes changes it. 65,540 sibling `do` Bodies in one function (SPEC 14.3; no limit of IMPL 21.3.2 counts them) each hold their
     // assignment in a scope of their own. Fails before G796: the index was narrowed to 16 bits, so the Bodies past the 65,536th joined
-    // the body's first scopes, an Unsafe Block's (A5's storing rule skipped) or an inline default copy's included.
+    // the body's first scopes, an Unsafe Block's or an inline default copy's included.
     [Fact]
     public void ALocationPastThe65536thScopeKeepsItsScope()
     {
@@ -864,7 +865,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         for (var local = 0; local < body.Locals.Length; local++)
         {
             if (body.Locals[local].Kind == MirLocalKind.Temp && live.Contains(local) && written.Contains(local) && !dropped.Contains(local) &&
-                MirTypes.MayNeedDrop(types, body.Locals[local].Type, []))
+                MirTypes.MayNeedDrop(types, body.Locals[local].Type, [], []))
             {
                 return local;
             }

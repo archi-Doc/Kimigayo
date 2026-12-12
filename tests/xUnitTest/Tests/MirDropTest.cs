@@ -46,18 +46,19 @@ public sealed partial class MirDropTest
     // evaluated (_3, _4), are moved by its one aggregate (Elide after it); a transfer out of a later element (`try`'s Err) destroys those
     // secured so far in reverse acquisition order (_4, then _3) and not the unbuilt Array, whose flag the aggregate sets. The Drop after
     // the return, which only the checks reach, destroys the whole Array (PLAN G641 kind 4). SPEC 15.1.6, 17.3, 16.2.1 (F's C8 rulings 24
-    // and 28; C-520 C1): the try's operand `_6` is a by-value Subject whose bindings Move its payload, so its drop elides exactly the moved
-    // parts: case 0's `.0` by the success binding (bb22), case 1 whole by the propagation on the Err path (bb18, where case 0 is kept); it
-    // was kept whole there while the failure binding Copied the i32 (no destruction lost or added: an i32 has none).
+    // and 28; C-520 C1; R7-P11e-2): the try's operand `_6` is a by-value Subject whose payloads its plan moves, so its drop elides exactly
+    // the moved parts: case 0's `.0` by `$try.value` (bb4), case 1 whole by `$try.error` on the Err path (bb16); it was kept whole there
+    // while the failure binding Copied the i32 (no destruction lost or added: an i32 has none). SPEC 15.1.6, 16.3.2 (PLAN G220): the
+    // case test excludes each inactive Case, so case 0 elides on the Err path, and its path, made at the test, comes first.
     [Fact]
     public void AnInterruptedArrayLiteralDestroysItsSecuredElementsInReverse()
     {
         Assert.Equal(
             [
-                "flags 1", "StorageLive(_2) [clear f0]", "drop _6 -> bb22 [open ((_ as case 1) elide, (_ as case 0) open (.0 elide))]",
-                "drop _8 -> bb7 [elide]", "drop _2 -> bb13 [flag f0] [clear f0]", "StorageDead(_2) [clear f0]", "drop _4 -> bb15 [keep]",
-                "drop _3 -> bb16 [keep]", "drop _6 -> bb18 [open ((_ as case 1) elide, (_ as case 0) keep)]", "_2 = Array(move _3, move _4, move _5): Array<Resource> [set f0]",
-                "drop _5 -> bb23 [elide]", "drop _4 -> bb24 [elide]", "drop _3 -> bb25 [elide]", "drop _2 -> bb29 [keep]",
+                "flags 1", "StorageLive(_2) [clear f0]", "drop _6 -> bb21 [open ((_ as case 0) open (.0 elide), (_ as case 1) elide)]",
+                "drop _8 -> bb7 [elide]", "drop _2 -> bb12 [flag f0] [clear f0]", "StorageDead(_2) [clear f0]", "drop _4 -> bb14 [keep]",
+                "drop _3 -> bb15 [keep]", "drop _6 -> bb17 [open ((_ as case 0) elide, (_ as case 1) elide)]", "_2 = Array(move _3, move _4, move _5): Array<Resource> [set f0]",
+                "drop _5 -> bb22 [elide]", "drop _4 -> bb23 [elide]", "drop _3 -> bb24 [elide]", "drop _2 -> bb28 [keep]",
             ],
             Lines(
                 Resource + "func third(ok: bool) -> Result<Resource, i32>\n    if ok => return .Ok(make())\n    return .Err(7)\n" +
@@ -76,11 +77,11 @@ public sealed partial class MirDropTest
                 "drop _6 -> bb6 [elide]", "StorageDead(_2) [clear f0]"],
             Lines(Resource + "func f(flag: bool)\n    let r = make()\n    if flag => consume(r@move)\n", "f"));
         Assert.Equal(
-            ["flags 1 [set f0]", "drop _2 -> bb6 [flag f0] [clear f0]", "_6 = move _2 [clear f0]", "drop _6 -> bb5 [elide]"],
+            ["flags 1 [set f0]", "drop _2 -> bb6 [flag f0] [clear f0]", "_6 = move _2 [clear f0]", "drop _6 -> bb5 [elide]", "StorageDead(_2) [clear f0]"],
             Lines(Resource + "func f(flag: bool, r: Resource)\n    if flag => consume(r@move)\n", "f"));
         const string Exits = Resource + "func log() => ()\nfunc f(flag: bool) -> i32\n    let r = make()\n    defer => log()\n    if flag\n" +
             "        consume(r@move)\n        return 1\n    return 2\n";
-        Assert.Contains("drop _2 -> bb12 [flag f0] [clear f0]", Lines(Exits, "f"));
+        Assert.Contains("drop _2 -> bb13 [flag f0] [clear f0]", Lines(Exits, "f"));
         Assert.Equal(
             ["drop _2 -> bb10 [keep]", "drop _6 -> bb6 [elide]", "drop _2 -> bb8 [elide]", "drop _8 -> bb9 [elide]"],
             Lines(Resource + "func f(flag: bool)\n    var r = make()\n    if flag\n        consume(r@move)\n        r = make()\n", "f"));
@@ -88,7 +89,8 @@ public sealed partial class MirDropTest
 
     // SPEC 16.2.2, 16.3.2: after a Partial Move, the remaining parts are destroyed (Open): each child path by its own verdict, the components
     // without one by the own bit; restoring the part makes the value whole again, and a part moved on some paths only is flagged. An owned
-    // decomposition leaves the enum Subject's other payloads and Cases with the own bit.
+    // decomposition leaves the enum Subject's other payloads and Cases with the own bit; a payload its arm's binding moves is elided where
+    // the arms join, since the other arms' edges exclude its Case (SPEC 15.1.6, PLAN G220).
     [Fact]
     public void OpenAfterAPartialMove()
     {
@@ -100,7 +102,7 @@ public sealed partial class MirDropTest
         Assert.Contains("drop _2 -> bb7 [open (.0 flag f0)] [clear f0]", Lines(Pair + "    if flag => see((pair.0@move, 1))\n", "f"));
         const string Decomposed = Resource + "enum Packet\n    Data(Resource)\n    Empty\nfunc f(packet: Packet)\n    match packet@move\n" +
             "        .Data(let r) => consume(r@move)\n        _ => ()\n";
-        Assert.Contains("drop _3 -> bb9 [open ((_ as case 0) open (.0 flag f0))] [clear f0]", Lines(Decomposed, "f"));
+        Assert.Contains("drop _3 -> bb9 [open ((_ as case 0) open (.0 elide))]", Lines(Decomposed, "f"));
     }
 
     // SPEC 13.7.1, 14.10.3 (DECISIONS R4-M62; the owner's O-336 (a), O-371 (a)): a path on which an overwrite's value holds nothing goes
@@ -112,7 +114,7 @@ public sealed partial class MirDropTest
     {
         const string Source = "func fail() -> Never => $abort(\"no\")\nfunc takeA(a: Array<i32>) => ()\nfunc f(y: i32, c: bool)\n" +
             "    var t: (i32, Array<i32>) = (y, [y])\n    takeA(t.1@move)\n    return\n    t.1 = if c => [y] else => fail()\n";
-        Assert.Contains("drop _3 -> bb18 [open (.1 keep)]", Lines(Source, "f"));
+        Assert.Contains("drop _3 -> bb19 [open (.1 keep)]", Lines(Source, "f"));
     }
 
     // SPEC 15.1.3, 16.3.2: a layer whose Type declares a drop must be complete wherever that drop runs: a Partial Move not restored on every
@@ -185,6 +187,55 @@ public sealed partial class MirDropTest
                 "drop _4 -> bb14 [elide]", "drop _3 -> bb15 [elide]", "drop _1 -> bb16 [keep]"],
             Lines(Pick, "generic"));
         Assert.Empty(Lines(Pick, "concrete", all: true));
+    }
+
+    // SPEC 8.2.3, 16.2.2 (PLAN G355's interim, G986): a Drop's tree reads its root Type as the body's identity premises make it, the Type
+    // the builder's drop rule reads, so a part spelled T moved on some paths is judged as its premise makes it: under `T is raw/u8` a
+    // raw/u8, which destroys nothing (Elide, no flag), under `T is string` a string (its flag).
+    [Theory]
+    [InlineData("raw/u8", "[open (.1 elide)]")]
+    [InlineData("string", "[open (.1 flag f0)] [clear f0]")]
+    public void APremisedPartIsJudgedAsItsPremiseMakesIt(string premise, string verdict)
+        => Assert.Contains(
+            Lines($"func f<T>(s: (string, T), c: bool)\n    T is {premise}\n    if c => _ = s.1@move\n", "f"),
+            x => x.StartsWith("drop _1 ", StringComparison.Ordinal) && x.EndsWith(verdict, StringComparison.Ordinal));
+
+    // SPEC 16.3, 8.2.3 (R7-C3e, C3E-3 and C3E-4; PLAN G355): the destruction walk reads a declared part as the instance gives it (`v: H.Item`),
+    // while a Drop's tree reads it as the body's premises make it (Pair under `H.Item is Pair`), so after a move below it the tree would
+    // write an Open row whose child step names no part of the walk's Type, and the walk would miss the parts still owned. A2 refuses that
+    // row: at a runtime Drop one located Unsupported_Kd at the Drop's subject (a parameter's written Type, an Overwrite's assignment) and
+    // the row Keep with no child rows, after a destructor's MovedPlace_Kd, the arm's record, at the same subject; at a check-only Drop Keep
+    // with no record (fail-before: G168's Unsupported_Kd at the Field, InternalInvariant_Kd at the element step). The refusal cuts rows,
+    // not checks: a destructor below the refused part (`p.v.k: Kept` under `H.Item is Pair3`; I by 15.1.3) keeps its independent
+    // MovedPlace_Kd (SPEC 23.1.2; fail-before on dbdef41f00: Unsupported_Kd alone; dev: both at `p.v.k`). Every part below moved
+    // (s1) is refused too, as `p.v` keeps its own state and its row is Open. The siblings the walk names are accepted (fail-before: G168's
+    // Unsupported_Kd at the Field): the moved part assigned again (s2), the declared part overwritten whole, an Overwrite whose root is the
+    // formed part (s4). Each row: H.Item's premise, f's parameters after p, its statements, the module's problems and the end of `drop
+    // _1`'s line ("" for none).
+    [Theory]
+    [InlineData("Pair", "", "return p.v.a@move", "Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("[2 of Res]", "", "return p.v[0]@move", "Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair", ", r: S<H>", "var q = p@move\n    let a = q.v.a@move\n    q = r@move\n    return a@move", "Unsupported_Kd q = r@move 1", "")]
+    [InlineData("Kept", "", "return p.v.a@move", "MovedPlace_Kd S<H> 1|Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair3", "", "return p.v.k.a@move", "Unsupported_Kd S<H> 1|MovedPlace_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair", "", "let a = p.v.a@move\n    fail()", "", "[open (.0 keep)]")]
+    [InlineData("Pair", "", "let a = p.v.a@move\n    let b = p.v.b@move\n    return a@move", "Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair", "", "var q = p@move\n    let a = q.v.a@move\n    q.v.a = a@move\n    return Res.init()", "", "")]
+    [InlineData("Pair", "", "var q = p@move\n    let a = q.v.a@move\n    q.v = make()\n    return a@move", "", "")]
+    public void AMoveBelowAPartTheWalkCannotNameIsRefused(string item, string parameters, string statements, string problems, string drop)
+    {
+        var source = "func fail() -> Never => $abort(\"no\")\nfunc make() -> Pair => fail()\ncontract Holder\n    associate Item\n" +
+            "struct Res\n    var n: i32 = 0\n    public init() => ()\n    drop => ()\n" +
+            "struct Pair\n    public var a: Res\n    public var b: Res\n" +
+            "struct Kept\n    public var a: Res\n    public var b: Res\n    drop => ()\n" +
+            "struct Pair3\n    public var k: Kept\n    public var r: Res\n" +
+            "struct S<H>\n    H is Holder\n    public var v: H.Item\n" +
+            $"func f<H>(p: S<H>{parameters}) -> Res\n    H is Holder\n    H.Item is {item}\n    {statements}\n";
+        Assert.Equal(problems.Split('|', StringSplitOptions.RemoveEmptyEntries), Problems(source));
+        if (drop.Length > 0)
+        {
+            Assert.Contains(Lines(source, "f", all: true), x => x.StartsWith("drop _1 ", StringComparison.Ordinal) && x.EndsWith(drop, StringComparison.Ordinal));
+        }
     }
 
     // SPEC 6.3, 13.7.1: a constructor's first placement of a Field destroys nothing (Elide), and a placement after a conditional one
@@ -363,14 +414,14 @@ public sealed partial class MirDropTest
     // every runtime path. A Tuple holding a Dictionary literal or a join operand, initialized on some paths and partly moved (ro1, ro5-ro8,
     // the B1 fix's wrong-code shapes), keeps dev's group: its component follows the own bit, so it is destroyed only where the Tuple was.
     [Theory]
-    [InlineData("func g1(x: Never) -> i32\n    let t: (ResA, ResB) = (ResA.init(1), x)\n    return 5\n", "g1", "drop _2 -> bb7 [keep]")]
-    [InlineData("func g2(x: Never) -> i32\n    let t: (ResA, ResB, ResA) = (ResA.init(1), x, ResA.init(3))\n    keep(t.0@move)\n    return 5\n", "g2", "drop _2 -> bb11 [open (.0 elide)]")]
-    [InlineData("func g3(x: Never) -> i32\n    let s: Array<ResB> = [ResB.init(1), x]\n    return 5\n", "g3", "drop _2 -> bb7 [keep]")]
-    [InlineData("func g4(x: Never) -> i32\n    let t: (ResA, (ResB, ResB)) = (ResA.init(1), (ResB.init(2), x))\n    keep(t.0@move)\n    return 5\n", "g4", "drop _2 -> bb12 [open (.0 elide)]")]
+    [InlineData("func g1(x: Never) -> i32\n    let t: (ResA, ResB) = (ResA.init(1), x)\n    return 5\n", "g1", "drop _2 -> bb8 [keep]")]
+    [InlineData("func g2(x: Never) -> i32\n    let t: (ResA, ResB, ResA) = (ResA.init(1), x, ResA.init(3))\n    keep(t.0@move)\n    return 5\n", "g2", "drop _2 -> bb12 [open (.0 elide)]")]
+    [InlineData("func g3(x: Never) -> i32\n    let s: Array<ResB> = [ResB.init(1), x]\n    return 5\n", "g3", "drop _2 -> bb8 [keep]")]
+    [InlineData("func g4(x: Never) -> i32\n    let t: (ResA, (ResB, ResB)) = (ResA.init(1), (ResB.init(2), x))\n    keep(t.0@move)\n    return 5\n", "g4", "drop _2 -> bb13 [open (.0 elide)]")]
     [InlineData("func g5(c: bool) -> i32\n    if c\n        fail()\n        let t: (ResA, ResB, ResA) = (ResA.init(1), fail(), ResA.init(3))\n        keep(t.0@move)\n    return 5\n", "g5", "drop _5 -> bb12 [open (.0 elide)]")]
     [InlineData("func g6(c: bool) -> i32\n    if c\n        fail()\n        let s: Array<ResB> = [ResB.init(1), fail()]\n    return 5\n", "g6", "drop _5 -> bb8 [keep]")]
-    [InlineData("func g7(c: bool) -> i32\n    let t: (ResA, ResB, ResA) = (ResA.init(1), ResB.init(2), ResA.init(3))\n    keep(t.0@move)\n    return 5\n", "g7", "drop _2 -> bb12 [open (.0 elide)]")]
-    [InlineData("func g8(c: bool, d: bool) -> i32\n    var v: (ResA, ResB)\n    if d\n        v = if c => (ResA.init(1), (return 1)) else => (ResA.init(1), ResB.init(2))\n        keep(v.0@move)\n    return 5\n", "g8", "drop _3 -> bb11 [open f0 (.0 elide)] [clear f0]")]
+    [InlineData("func g7(c: bool) -> i32\n    let t: (ResA, ResB, ResA) = (ResA.init(1), ResB.init(2), ResA.init(3))\n    keep(t.0@move)\n    return 5\n", "g7", "drop _2 -> bb13 [open (.0 elide)]")]
+    [InlineData("func g8(c: bool, d: bool) -> i32\n    var v: (ResA, ResB)\n    if d\n        v = if c => (ResA.init(1), (return 1)) else => (ResA.init(1), ResB.init(2))\n        keep(v.0@move)\n    return 5\n", "g8", "drop _3 -> bb12 [open f0 (.0 elide)] [clear f0]")]
     [InlineData("func r1()\n    var i: i32 = 0\n    while i < 2\n        var t: (ResA, Dictionary<i32, ResB>)\n        if i == 0\n            t = (ResA.init(1), [1: ResB.init(2)])\n            keep(t.0@move)\n        i = i + 1\n", "r1", "[open f0 (.0 elide)]")]
     [InlineData("func r5()\n    var i: i32 = 0\n    while i < 2\n        var t: (ResA, ResB)\n        if i == 0\n            t = (ResA.init(1), ResB.init(2))\n            keep(t.0@move)\n        i = i + 1\n", "r5", "[open f0 (.0 elide)]")]
     [InlineData("func r7()\n    var i: i32 = 0\n    while i < 2\n        var t: (ResA, ResB)\n        if i == 0\n            t = (ResA.init(1), if i == 0 => ResB.init(2) else => ResB.init(3))\n            keep(t.0@move)\n        i = i + 1\n", "r7", "[open f0 (.0 elide)]")]
@@ -389,7 +440,8 @@ public sealed partial class MirDropTest
     // order: a struct's Fields from the last, each by its child row (an Open Field its own level, a Flag Field whole, an Elide one no
     // step), a part without a row whole under the level's own bit, then the base; a fixed array's elements from the last, no Run above an
     // element row at the highest position or below one at the lowest, one Run per gap between element rows, a Flag element whole between
-    // its Runs; an enum's Case payloads by ordinal, an Open payload its own level beside a Case without a row, whole. Each walk is
+    // its Runs; an enum's Case payloads by ordinal, an Open payload its own level beside a Keep Case (a case test's Case path, PLAN
+    // G220), whole; the moved payload part, which the other arm's edge excludes, Elide, no step. Each walk is
     // followed by the level of the dropped Type no row governs (MirDropTable.Level, a glue function's): the same enumeration, so every
     // level of a walk names its parts in that level's order (Walks checks each).
     [Fact]
@@ -410,7 +462,7 @@ public sealed partial class MirDropTest
         Assert.Equal(["_( [3..3]:string [2]:string:Flag [1..1]:string )", "_( [0..4]:string )"], Walks(types, program, "elements"));
         Assert.Equal(["_( .0:string base( .1:Array<i32> ) )", "_( .0:string base:Base )"], Walks(types, program, "based"));
         Assert.Equal(
-            ["_( case 0( .1:Array<i32> .0:string:Flag ) case 1:(string, string) )", "_( case 0:(string, Array<i32>) case 1:(string, string) )"],
+            ["_( case 0( .1:Array<i32> ) case 1:(string, string):Keep )", "_( case 0:(string, Array<i32>) case 1:(string, string) )"],
             Walks(types, program, "cases"));
     }
 
@@ -565,7 +617,7 @@ public sealed partial class MirDropTest
             }
 
             steps.Clear();
-            program.Drops.Destroyed(types, body.Ordinal, group, body.TypeOf(terminator.Place)!, steps);
+            program.Drops.Destroyed(types, body.Ordinal, group, body.TypeOf(terminator.Place)!, [], steps);
             for (var open = 0; open < steps.Count; open++)
             {
                 if (steps[open].Kind == MirDropStepKind.Open)
@@ -573,7 +625,7 @@ public sealed partial class MirDropTest
                     var array = steps[open].Type is { Kind: BoundTypeKind.FixedArray } fixedArray ? fixedArray : null;
                     Assert.True(array is null || MirTypes.LevelPart(types, array, 0) == (MirProjectionKind.ConstIndex, array.Length - 1));
                     level.Clear();
-                    MirDropTable.Level(types, steps[open].Type, level);
+                    MirDropTable.Level(types, steps[open].Type, [], level);
                     var (all, at) = (Places(level, 0), 0);
                     foreach (var place in Places(steps, open))
                     {
@@ -584,7 +636,7 @@ public sealed partial class MirDropTest
             }
 
             level.Clear();
-            MirDropTable.Level(types, steps[0].Type, level);
+            MirDropTable.Level(types, steps[0].Type, [], level);
             lines.Add(Text(program, body, steps));
             lines.Add(Text(program, body, level));
         }

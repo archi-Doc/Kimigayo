@@ -43,7 +43,8 @@ internal sealed partial class MirBuilder(Compilation compilation)
     private readonly List<MirOperand> arguments = []; // The evaluated arguments of the calls being built, innermost last.
     private readonly List<int> leastAfter = []; // By argument of the calls being built: the least position of those evaluated after it.
     private readonly List<int> inspections = []; // The pending position of the left operand of each comparison being built, innermost last.
-    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // A Type walk's scratch (MayNeedDrop, HoldsRaw).
+    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // HoldsRaw's scratch.
+    private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private MirBody body = null!;
     private Koto declaration = null!;
     private int named; // The bodies of the version whose program pass ran: a position of the build-order list (Name).
@@ -145,7 +146,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
     /// module is in the root range, whose walk built every body.</returns>
     internal MirBody? Demand(MirDefKey key)
     {
-        var node = (Koto?)(key.Decl?.Declaration as FunctionKoto)?.Accessor?.Declaration ?? key.Decl?.Declaration; // An accessor's executing function's.
+        var node = (Koto?)(key.Decl?.Declaration is FunctionKoto view ? HirTables.Accessor(view)?.Declaration : null) ?? key.Decl?.Declaration; // An accessor's executing function's.
         if (node?.SyntaxOwner is not { } table || table.Module < this.program.RootModules || this.Walked(table, node) is not { } definition || definition.Key != key)
         {
             return null;
@@ -274,12 +275,12 @@ internal sealed partial class MirBuilder(Compilation compilation)
     {
         if (templates)
         {
-            foreach (var node in table.Hir.Broken!)
+            foreach (var node in HirTables.In(table).Broken!)
             {
                 this.program.Report(SourceRef.Of(node), DiagnosticCode.InternalInvariant_Kd); // A broken HIR contract (DECISIONS R4-M61).
             }
 
-            foreach (var decl in table.Hir.Defaults!)
+            foreach (var decl in HirTables.In(table).Defaults!)
             {
                 if (BoundClosure.Of(decl.Function) is null && !this.visited.ContainsKey(decl))
                 {
@@ -385,7 +386,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
     // A body: _0 of the result Type, the arguments with the receiver first (an owned one dropped when the body is left, SPEC 16.2.1), a
     // Closure's being its environment in the mode of its call (SPEC 7.7.3), the value into _0 with its temporaries, then Return where the
     // value completes. A destructor's self (_1) is no owner but its destruction receiver (MirLocalRole.Receiver, SPEC 16.3.1): storage the
-    // destroyed value's creation made; the body's end cleans up its layer's parts (FieldCleanup, SPEC 16.3.2). A
+    // destroyed value's creation made; the body's end cleans up its layer's parts (FieldCleanup, SPEC 16.3.2), then ends its storage. A
     // constructor builds its object in _0, its self (MirLocalRole.Receiver), in the fresh storage its caller's construction expression
     // made (SPEC 6.3.2-6.3.4): the base constructor into the base subobject, this layer's Field initializers in declaration order, then the
     // body, whose Unit value is set aside (6.3.5); a layer body only places the initializers into its _0, also its receiver, and returns
@@ -415,11 +416,22 @@ internal sealed partial class MirBuilder(Compilation compilation)
         PairBinder.Collect(compilation.Binding, declaration, body.Binders);
         var special = template || function is null ? null : CallPlan.Parameter(compilation.Binding, function, -1); // A constructor's or destructor's self.
         var layered = key.Kind == MirBodyKind.Layer; // Its _0 is its struct's object, of the result Type (Definition).
-        var self = layered ? result : !template && AdtDef.IsConstructor(function) ? AdtDef.ReceiverType(compilation.Binding, (FunctionKoto)declaration) : null;
+        BoundType? self;
+        if (layered)
+        {
+            self = result;
+        }
+        else
+        {
+            self = !template && AdtDef.IsConstructor(function) ? AdtDef.ReceiverType(compilation.Binding, (FunctionKoto)declaration) : null;
+        }
+
         this.entry = this.Info(declaration, local: true);
-        body.AddLocal(self is null
-            ? new(result, MirLocalKind.Return, template ? this.entry : this.Info(TyCtxt.SignatureSite(declaration, -1), local: true))
-            : new(self, MirLocalKind.Return, this.entry, Role: MirLocalRole.Receiver));
+        var resultInfo = template ? this.entry : this.Info(TyCtxt.SignatureSite(declaration, -1), local: true);
+        MirLocal returned = self is null
+            ? new(result, MirLocalKind.Return, resultInfo)
+            : new(self, MirLocalKind.Return, this.entry, Role: MirLocalRole.Receiver);
+        body.AddLocal(compilation.Types, returned);
         if (self is not null)
         {
             this.receiver = 0;
@@ -454,9 +466,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
         }
         else if (special is not null)
         {
-            var layer = this.body.AddLocal(
-                new(special.Type, MirLocalKind.Arg, this.Info(declaration, local: true), Name: special.Name, Role: MirLocalRole.Receiver));
-            this.Register(Cleanup.Fields, this.locals[special] = layer, null, parameters);
+            this.locals[special] = this.ArgumentAt(special.Type, special.Name, declaration, parameters, MirLocalRole.Receiver, -1);
         }
         else if (key.Kind == MirBodyKind.Closure && BoundClosure.Of((FunctionKoto)declaration) is { EnvironmentType: { } environment } plan)
         {
@@ -484,7 +494,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
 
         this.current = body.AddBlock();
         this.OpenScope(block: false); // The body value's temporaries, which its end leaves (End).
-        if (function?.Declaration is FunctionKoto { Accessor.SelfSymbol: { Type: null } failed })
+        if (function?.Declaration is FunctionKoto view && HirTables.Accessor(view) is { SelfSymbol: { Type: null } failed })
         {
             // PLAN G1073 (SPEC 23.1.2): an accessor whose written receiver's Type Binding failed executes with no self input, yet its body
             // reads self, by name or through `storage`: the failed slot (a published self of no Type is one, HasFacts' slot rows), bound
@@ -556,12 +566,27 @@ internal sealed partial class MirBuilder(Compilation compilation)
         return true;
     }
 
-    // An argument local located at a syntax node, dropped when the body is left where its Type may need drop (SPEC 16.2.1), that Drop at
-    // an offset of its document (MirTerminator.Offset).
+    // An argument local located at a syntax node (SPEC 16.2.1, 7.2.3, 16.3.1-16.3.2). The storage of every Arg but a default template's
+    // PreparedInput (the caller's pending slot, which the caller's temporaries scope ends) ends with the body's parameters scope after its
+    // value is destroyed: a destructor's receiver (MirLocalRole.Receiver) by its layer's parts, any other where its Type may need drop, that
+    // Drop at an offset of its document (MirTerminator.Offset).
     private int ArgumentAt(BoundType? type, string? name, Koto source, int parameters, MirLocalRole role, int offset)
     {
-        var local = this.body.AddLocal(new(type, MirLocalKind.Arg, this.Info(source, local: true), Name: name, Role: role));
-        this.Created(local, parameters, offset);
+        var local = this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Arg, this.Info(source, local: true), Name: name, Role: role));
+        if (role != MirLocalRole.PreparedInput)
+        {
+            this.Register(Cleanup.StorageDead, local, null, parameters);
+        }
+
+        if (role == MirLocalRole.Receiver)
+        {
+            this.Register(Cleanup.Fields, local, null, parameters);
+        }
+        else
+        {
+            this.Created(local, parameters, offset);
+        }
+
         return local;
     }
 }

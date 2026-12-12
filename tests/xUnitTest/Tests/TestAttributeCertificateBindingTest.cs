@@ -138,7 +138,7 @@ public class TestAttributeCertificateBindingTest
                 if (expectedFailure == BindingFailure.None)
                 {
                     Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, target));
-                    Assert.Contains(cause.Subject, markers);
+                    Assert.Contains(c.SyntaxOf(cause.Subject), markers);
                 }
                 else
                 {
@@ -168,7 +168,7 @@ public class TestAttributeCertificateBindingTest
         Assert.False(c.Bind().IsComplete);
         var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
         var marker = Assert.IsType<AttributeKoto>(type.AttributeChain);
-        Assert.Same(marker, Assert.Single(c.Binding.FailureCauses(type)!).Subject);
+        Assert.Same(marker, c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(type)!).Subject));
         Assert.False(Definition(c).IsVerified);
         Assert.True(type.RemoveAttribute(marker));
         Assert.True(c.Bind().IsComplete);
@@ -176,13 +176,13 @@ public class TestAttributeCertificateBindingTest
         Assert.True(Definition(c).IsVerified);
         type.SetAttributeChain(marker);
         Assert.False(c.Bind().IsComplete);
-        Assert.Same(marker, Assert.Single(c.Binding.FailureCauses(type)!).Subject);
+        Assert.Same(marker, c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(type)!).Subject));
         Assert.False(Definition(c).IsVerified);
         var restored = CompilationTestHelper.Reload(c);
         restored.IsTestBuild = testBuild;
         Assert.False(restored.Bind().IsComplete);
         var restoredType = restored.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
-        Assert.Same(restoredType.AttributeChain, Assert.Single(restored.Binding.FailureCauses(restoredType)!).Subject);
+        Assert.Same(restoredType.AttributeChain, restored.SyntaxOf(Assert.Single(restored.Binding.FailureCauses(restoredType)!).Subject));
         Assert.False(Definition(restored).IsVerified);
     }
 
@@ -210,7 +210,7 @@ public class TestAttributeCertificateBindingTest
             var key = Assert.Single(c.Binding.FailureCauses(function)!);
             if (expectedFailure == BindingFailure.None)
             {
-                Assert.Same(function.AttributeChain, key.Subject);
+                Assert.Same(function.AttributeChain, c.SyntaxOf(key.Subject));
             }
             else
             {
@@ -225,7 +225,6 @@ public class TestAttributeCertificateBindingTest
     }
 
     [Theory]
-    [InlineData("group G\n    #Unknown\n    protected func f() => ()", nameof(BindingFailure.ProtectedPlacement), "ProtectedPlacement_Kd", 1)]
     [InlineData(
         "struct Box<T>\n    func f<U>(x: T) => ()\n    #Unknown\n    func f<V>(x: V) => ()",
         nameof(BindingFailure.ParameterShapeMismatch),
@@ -328,7 +327,7 @@ public class TestAttributeCertificateBindingTest
         complete.Invoke(c.Binding, [function, c.Kotonoha.RootKoto]);
         Assert.Equal(BindingState.Invalid, function.StateOf());
         Assert.Equal(BindingFailure.None, function.FailureOf());
-        Assert.Same(marker, Assert.Single(c.Binding.FailureCauses(function)!).Subject);
+        Assert.Same(marker, c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(function)!).Subject));
         Assert.Equal("InvalidTestDefinition_Kd", Assert.Single(CompilationTestHelper.BindingErrors(c)).Code);
     }
 

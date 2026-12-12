@@ -133,7 +133,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     }
 
     // A3 E14: an intrinsic serving a library declaration takes its parameters first, so its row's arity covers them, and the operand its
-    // row says the result retains is one the builder adds beyond them (RawSlice's backing).
+    // row says the result retains is one the builder adds beyond them (RawSlice's backing); a family's row of arity -1 takes each
+    // declaration's shape, which the validator reads (Instruction's, design C2, and InterruptEntry's, C-457 C4).
     [Fact]
     public void AnIntrinsicsRowCoversItsDeclaration()
     {
@@ -144,10 +145,14 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         foreach (var (row, declaration) in declared)
         {
             _ = c.Types.Signature(declaration!, null, -1, out var count);
-            Assert.True(count <= row.Arity && (row.Retained < 0 || (row.Retained >= count && row.Retained < row.Arity)), declaration!.Name);
+            Assert.True(
+                (row.Arity < 0 && declaration!.Definition.Id is IntrinsicId.Instruction or IntrinsicId.InterruptEntry) ||
+                (count <= row.Arity && (row.Retained < 0 || (row.Retained >= count && row.Retained < row.Arity))),
+                declaration!.Name);
         }
 
         Assert.Equal([IntrinsicId.RawSlice], Enum.GetValues<IntrinsicId>().Where(static x => MirDescriptors.Of(x) is { Defined: true, Retained: >= 0 }));
+        Assert.Equal([IntrinsicId.Instruction, IntrinsicId.InterruptEntry], Enum.GetValues<IntrinsicId>().Where(static x => MirDescriptors.Of(x) is { Defined: true, Arity: < 0 }));
     }
 
     // SPEC 17.4 (A3 E14): the compiler-only $abort is no library declaration, so an Abort call names none; one naming $abort's symbol is
@@ -164,6 +169,41 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(named ? [(MirViolation.Callee, Broken.Syntax)] : [], Validate(body).Select(static x => (x.Rule, x.Subject)));
     }
 
+    // IMPL 21.6 (the Tatara plan's decisions 36-43; design C-457 4.3): the Instruction family's row has arity -1, the declaration a call
+    // names giving its shape, so a call naming none is a Callee finding at the call, and one with an operand beyond the declaration's an
+    // Arity finding there.
+    [Theory]
+    [InlineData("declaration", "Callee")]
+    [InlineData("operand", "Arity")]
+    public void AnInstructionCallHasItsDeclarationsShape(string broken, string rule)
+    {
+        var c = MirBuildTest.Compile("func stamp() -> u64 => X86.readTimestamp()\n");
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "stamp");
+        var call = Array.FindIndex(body.Blocks.ToArray(), static x => x.Terminator is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.Instruction } });
+        var terminator = body.Blocks[call].Terminator;
+        Unsafe.AsRef(in body.Blocks[call]).Terminator = broken == "declaration"
+            ? terminator with { Callee = terminator.Callee with { Symbol = null }, Source = Broken }
+            : terminator with { Start = AddOperands(body, [MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, 1)))]), Count = 1, Source = Broken };
+        Assert.Equal([(Enum.Parse<MirViolation>(rule), Broken.Syntax)], Validate(body, c.Types).Select(static x => (x.Rule, x.Subject)));
+    }
+
+    // IMPL 21.6 (OSF3b; design C-457 C4): so has the InterruptEntry family's, so an entry call naming no declaration is a Callee finding at
+    // the call.
+    [Fact]
+    public void AnInterruptEntryCallHasItsDeclarationsShape()
+    {
+        var c = MinimalEmissionTest.Analyze(TargetProfile.None, TimeLibraryTest.Tick + TimeLibraryTest.Install, "Board.kimi", OutputKind.Library);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "install");
+        var call = Array.FindIndex(body.Blocks.ToArray(), static x => x.Terminator is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Intrinsic, Symbol.Name: "entry" } });
+        var terminator = body.Blocks[call].Terminator;
+        Unsafe.AsRef(in body.Blocks[call]).Terminator = terminator with { Callee = terminator.Callee with { Symbol = null }, Source = Broken };
+        Assert.Equal([(MirViolation.Callee, Broken.Syntax)], Validate(body, c.Types).Select(static x => (x.Rule, x.Subject)));
+    }
+
     // An rvalue's operands before its Place, the index locals of a Place before it, a destination last; static accesses, pair cases,
     // intrinsic and Opaque effects as the rows give them; a diverging Call writes no destination. An Adapt's acquired Place and payload are
     // case-dependent and its creation possible; under a Semantics case view it is the operation its case selects: of a T to s/T (s is
@@ -172,15 +212,15 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     public void UsesFollowTheDescriptorRows()
     {
         var (c, types) = Fixture.Value;
-        var body = MirModelTest.NewBody(types);
-        var pairs = MirModelTest.Local(body, c.Types.Tuple([BoundType.I32, BoundType.Boolean]), MirLocalKind.Arg);
-        var pair = MirModelTest.Local(body, types.Pair, MirLocalKind.Arg);
-        var array = MirModelTest.Local(body, types.Array);
-        var index = MirModelTest.Local(body, BoundType.ISize, MirLocalKind.Temp);
-        var exclusive = MirModelTest.Local(body, c.Types.Reference(SemanticsKind.Uniq, BoundType.I32));
-        var pointer = MirModelTest.Local(body, c.Types.Pointer(BoundType.I32));
+        var body = MirModelTest.NewBody(c.Types, types);
+        var pairs = MirModelTest.Local(c.Types, body, c.Types.Tuple([BoundType.I32, BoundType.Boolean]), MirLocalKind.Arg);
+        var pair = MirModelTest.Local(c.Types, body, types.Pair, MirLocalKind.Arg);
+        var array = MirModelTest.Local(c.Types, body, types.Array);
+        var index = MirModelTest.Local(c.Types, body, BoundType.ISize, MirLocalKind.Temp);
+        var exclusive = MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Uniq, BoundType.I32));
+        var pointer = MirModelTest.Local(c.Types, body, c.Types.Pointer(BoundType.I32));
         _ = TyCtxt.Layer(types.Pair, out var payload, out _);
-        var value = MirModelTest.Local(body, payload!);
+        var value = MirModelTest.Local(c.Types, body, payload!);
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
         var shared = body.Static(new(types.Function, BoundType.I32, false, true));
         var (ensure, entry, abort, drop, exit) = (body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock()); // The ensure first.
@@ -197,13 +237,13 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assign(pointer, MirRvalue.Cast(MirCastKind.IntToPointer, Operands(MirOperand.Copy(index)), body.TypeOf(pointer)!));
         Assign(result, MirRvalue.Opaque(BoundType.I32, body.AddOpaque(default, [new(array.Root)], 1, 0)));
         var token = MirOperand.Const(body.Const(new(MirConstKind.TypeToken, payload!)));
-        Assign(pair, MirRvalue.Adapt(Operands(MirOperand.Copy(value), token), value, types.Pair, shorthand: true, input: false));
+        Assign(pair, MirRvalue.Adapt(Operands(MirOperand.Copy(value), token), value, types.Pair, flags: MirRvalue.AdaptShorthand));
         body.Terminate(entry, MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.MakeObj), Operands(MirOperand.Copy(result)), 1, result, abort, At));
         var text = Operands(MirOperand.Const(body.Const(new(MirConstKind.String, BoundType.String, Value: "abort"))));
         body.Terminate(abort, MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.Abort), text, 1, result, -1, At) with { CheckTarget = drop });
         body.Terminate(drop, MirTerminator.Drop(array, exit, At));
         body.Terminate(exit, MirTerminator.Return(At));
-        var ensured = MirModelTest.Local(body, BoundType.Unit, MirLocalKind.Temp);
+        var ensured = MirModelTest.Local(c.Types, body, BoundType.Unit, MirLocalKind.Temp);
         var slot = MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.ISize, 0)));
         body.Terminate(ensure, MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.StaticEnsure), Operands(slot), 1, ensured, entry, At));
         Assert.Empty(Validate(body));
@@ -346,8 +386,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "w");
         var body = new MirBody();
         body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, At));
-        var target = MirModelTest.Local(body, function.Parameters.Single(x => x.InternalName == parameter).Type.TypeOf()!);
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
+        var target = MirModelTest.Local(c.Types, body, function.Parameters.Single(x => x.InternalName == parameter).Type.TypeOf()!);
         var one = MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, 1)));
         var block = body.AddBlock();
         var aggregate = MirRvalue.Aggregate(Enum.Parse<MirAggregateKind>(kind), AddOperands(body, [.. Enumerable.Repeat(one, count)]), count, body.TypeOf(target)!);
@@ -369,7 +409,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var symbol = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single(static x => x.Name == "S").SymbolOf()!;
         var body = new MirBody();
         body.Reset(new(symbol, MirBodyKind.Layer), default);
-        body.AddLocal(new(broken ? BoundType.I32 : c.Types.SelfType(symbol), MirLocalKind.Return, At, Role: MirLocalRole.Receiver));
+        body.AddLocal(c.Types, new(broken ? BoundType.I32 : c.Types.SelfType(symbol), MirLocalKind.Return, At, Role: MirLocalRole.Receiver));
         body.Terminate(body.AddBlock(), MirTerminator.Return(At));
         var findings = new List<MirFinding>();
         new MirValidator(c.Types).Validate(body, findings);
@@ -427,7 +467,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var (body, types, c) = KeyedStorage("p", "r", 0);
         var view = c.Library.GetSymbol(KimiDeclarationId.ViewStart)!;
         Assert.Equal(DispositionKind.Form, view.Definition.Kind);
-        var (into, next) = (MirModelTest.Local(body, body.TypeOf(new(2))!), body.AddBlock());
+        var (into, next) = (MirModelTest.Local(c.Types, body, body.TypeOf(new(2))!), body.AddBlock());
         var passed = AddOperands(body, [MirOperand.Copy(new(4)), MirOperand.Copy(new(3))]);
         body.Terminate(0, MirTerminator.Call(new(MirCalleeKind.Fn, view), passed, 2, into, next, Broken));
         body.Terminate(next, MirTerminator.Return(At));
@@ -444,9 +484,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "w");
         var body = new MirBody();
         body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, At));
-        var fixedArray = MirModelTest.Local(body, function.Parameters[0].Type.TypeOf()!);
-        var array = MirModelTest.Local(body, function.Parameters[1].Type.TypeOf()!);
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
+        var fixedArray = MirModelTest.Local(c.Types, body, function.Parameters[0].Type.TypeOf()!);
+        var array = MirModelTest.Local(c.Types, body, function.Parameters[1].Type.TypeOf()!);
         var one = MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, 1)));
         var block = body.AddBlock();
         void Assign(MirPlace place, MirAggregateKind kind, MirOperand[] operands)
@@ -473,13 +513,35 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         BindingSymbol Function(string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == name).SymbolOf()!;
         var held = c.Types.Signature(Function("pick"), null, -1, out _)!;
         Assert.True(held.CarriesOrigin);
-        Assert.True(MirTypes.Agree(held, c.Types.Reference(SemanticsKind.Ref, BoundType.I32)));
-        Assert.False(MirTypes.Agree(held, c.Types.Reference(SemanticsKind.Ref, BoundType.Boolean)));
-        Assert.False(MirTypes.Agree(held, c.Types.Reference(SemanticsKind.Uniq, BoundType.I32)));
+        Assert.True(MirTypes.Agree(c.Types, held, c.Types.Reference(SemanticsKind.Ref, BoundType.I32)));
+        Assert.False(MirTypes.Agree(c.Types, held, c.Types.Reference(SemanticsKind.Ref, BoundType.Boolean)));
+        Assert.False(MirTypes.Agree(c.Types, held, c.Types.Reference(SemanticsKind.Uniq, BoundType.I32)));
         var same = Function("same");
         var (s, e) = (c.Types.Signature(same, null, 0, out _)!, c.Types.Signature(same, null, 1, out _)!);
-        Assert.False(MirTypes.Agree(s, e));
+        Assert.False(MirTypes.Agree(c.Types, s, e));
         Assert.Same(c.Types.Premised(same, s), c.Types.Premised(same, e));
+    }
+
+    // SPEC 8.2, 6.1.3 (R7-P7b-2, the owner's O-560 (a)): Closure Types whose held instances differ only in Origins agree (cvj's
+    // Box<ref/i32 during static>.k and Box<ref/i32>.k; b1-selfjoin's self.f and other.f), and ones whose held instances differ otherwise
+    // do not (Box<ref/i32>.k and Box<ref/bool>.k).
+    [Fact]
+    public void HeldClosureTypesAgreeModuloTheirInstancesOrigins()
+    {
+        var c = MirBuildTest.Compile(
+            "struct Box<T>\n    T is Copy\n    public var v: T\n    public var k = func [] (y: T) -> isize => 4\n    public init(v: T) => self.v = v\n" +
+            "func pick(s: ref/i32 during static, x: ref/i32, t: ref/bool) -> isize\n    let hs = Box<ref/i32 during static>.init(v: s).k\n" +
+            "    let hx = Box<ref/i32>.init(v: x).k\n    let hb = Box<ref/bool>.init(v: t).k\n    return 4\n" +
+            "struct Box2<T> {source}\n    T is Copy\n    public var v: T\n    public let d: ref/i32 during source\n    public var f = func [] (x: T) -> T => x\n" +
+            "    public init(v: T, d: ref/i32 during source)\n        self.v = v\n        self.d = d\n" +
+            "    public func both(self: ref/Self, other: ref/(Box2<T> during a)) -> i32\n        origin a == source\n        let p = self.f\n" +
+            "        let q = other.f\n        return 1\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Empty(c.BuildMir().Findings);
+        BoundType Local(string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(x => x.NameKoto.IdentifierName == name).SymbolOf()!.Type!;
+        Assert.True(MirTypes.Agree(c.Types, Local("hs"), Local("hx")));
+        Assert.True(MirTypes.Agree(c.Types, Local("p"), Local("q")));
+        Assert.False(MirTypes.Agree(c.Types, Local("hx"), Local("hb")));
     }
 
     // G131 (DECISIONS R5-M33): only check-only blocks read a Temp whose only writes are diverging Calls' destinations, an argument's here;
@@ -549,17 +611,17 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "both");
         var body = new MirBody();
         body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
+        body.AddLocal(c.Types, new(BoundType.Unit, MirLocalKind.Return, At));
         var (pa, pb) = (function.Parameters[0].Type.TypeOf()!, function.Parameters[1].Type.TypeOf()!);
-        var (a, b) = (MirModelTest.Local(body, pa, MirLocalKind.Arg), MirModelTest.Local(body, pb, MirLocalKind.Arg));
+        var (a, b) = (MirModelTest.Local(c.Types, body, pa, MirLocalKind.Arg), MirModelTest.Local(c.Types, body, pb, MirLocalKind.Arg));
         _ = (TyCtxt.Layer(pa, out var t, out _), TyCtxt.Layer(pb, out var u, out _));
         var py = KotoTree.Walk(function).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "y").SymbolOf()!.Type!;
         Assert.Equal(BoundTypeKind.SemanticsAdaptation, py.Kind);
-        var y = MirModelTest.Local(body, py);
+        var y = MirModelTest.Local(c.Types, body, py);
         PairBinder.Collect(c.Binding, function, body.Binders);
         var block = body.AddBlock();
         void Read(MirOperand operand, BoundType type, SourceInfo source) => body.Push(block, MirStatement.Assign(
-            MirModelTest.Local(body, type),
+            MirModelTest.Local(c.Types, body, type),
             operand.Kind == MirOperandKind.PairAcquire ? MirRvalue.Acquire(body.AddOperand(operand), MirRefKind.Uniq) : MirRvalue.Use(body.AddOperand(operand)),
             source));
         Read(MirOperand.PairAcquire(0, a), pa, At);
@@ -599,12 +661,12 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "both");
         var body = new MirBody();
         body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
+        body.AddLocal(c.Types, new(BoundType.Unit, MirLocalKind.Return, At));
         var (pa, pb) = (function.Parameters[0].Type.TypeOf()!, function.Parameters[1].Type.TypeOf()!);
-        var (a, b) = (MirModelTest.Local(body, pa, MirLocalKind.Arg), MirModelTest.Local(body, pb, MirLocalKind.Arg));
+        var (a, b) = (MirModelTest.Local(c.Types, body, pa, MirLocalKind.Arg), MirModelTest.Local(c.Types, body, pb, MirLocalKind.Arg));
         PairBinder.Collect(c.Binding, function, body.Binders);
-        var (first, second) = (MirModelTest.Local(body, pa, MirLocalKind.Temp), MirModelTest.Local(body, pb, MirLocalKind.Temp));
-        var (tuple, number) = (MirModelTest.Local(body, c.Types.Tuple([pa, BoundType.I32])), MirModelTest.Local(body, BoundType.I32));
+        var (first, second) = (MirModelTest.Local(c.Types, body, pa, MirLocalKind.Temp), MirModelTest.Local(c.Types, body, pb, MirLocalKind.Temp));
+        var (tuple, number) = (MirModelTest.Local(c.Types, body, c.Types.Tuple([pa, BoundType.I32])), MirModelTest.Local(c.Types, body, BoundType.I32));
         var (block, next) = (body.AddBlock(), body.AddBlock());
         SourceInfo Where(string form) => broken == form ? Broken : At;
         void Assign(MirPlace place, MirRvalue rvalue, string form) => body.Push(block, MirStatement.Assign(place, rvalue, Where(form)));
@@ -962,7 +1024,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     }
 
     // G136 (DECISIONS R5-M72): A5 reads the Place a Ref lends into a Call's input temp flow-insensitively (MirBorrows.lent), so each body
-    // of an if, a match or try and a do builds its value for an input that reserves (MirCases.Reserves) in a temp of its own, moved into
+    // of an if, a match and a do builds its value for an input that reserves (MirCases.Reserves) in a temp of its own, moved into
     // the input temp, as an exit's secured value is: the golden's program is valid (a match, an if and a destroying replace; a do of exits
     // and a do of an if; a labeled if's yield; a try; a receiver; a Value callee), and with each move into chosen's input temps replaced by
     // the Ref it moves (the earlier shape) each input temp is a Lent finding at it. A shared input does not reserve, so its two Refs are
@@ -1066,27 +1128,26 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     public void AWriteOrDestructionPastASharedLayerIsAFinding(string form, bool finding)
     {
         var (c, types) = Fixture.Value;
-        var body = MirModelTest.NewBody(types);
+        var body = MirModelTest.NewBody(c.Types, types);
         BoundType Layer(SemanticsKind semantics, BoundType referent) => semantics is SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc
             ? c.Types.Intern(BoundTypeKind.Semantics, null, semantics, [referent]) : c.Types.Reference(semantics, referent);
         var tuple = c.Types.Tuple([BoundType.I32, BoundType.Boolean]);
-        var prepared = new MirPlace(body.AddLocal(new(
-            Layer(SemanticsKind.Ref, form == "slot ref" ? Layer(SemanticsKind.Ref, tuple) : BoundType.I32), MirLocalKind.Arg, At, Role: MirLocalRole.PreparedInput)));
+        var prepared = Prepared(body, c.Types, form == "slot ref" ? Layer(SemanticsKind.Ref, tuple) : BoundType.I32);
         PairBinder.Collect(c.Binding, types.Generic, body.Binders); // Its binder admits owner or uniq.
         if (form == "pair ref")
         {
             body.Binders[0] = body.Binders[0] with { Admitted = SemanticsMask.Ref | SemanticsMask.Uniq };
         }
 
-        MirPlace Local(BoundType type) => MirModelTest.Local(body, type);
+        MirPlace Local(BoundType type) => MirModelTest.Local(c.Types, body, type);
         MirPlace Deref(MirPlace place) => body.Project(c.Types, place, MirProjectionKind.Deref, 0);
-        var index = MirModelTest.Local(body, BoundType.ISize, MirLocalKind.Temp);
+        var index = MirModelTest.Local(c.Types, body, BoundType.ISize, MirLocalKind.Temp);
         var reference = Local(Layer(SemanticsKind.Ref, BoundType.I32));
         var one = MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, 1)));
         var (entry, exit) = (body.AddBlock(), body.AddBlock());
         var at = form switch
         {
-            "inlined" => Broken with { Scope = body.AddScope(0, MirScopeKind.Inlined, default) },
+            "inlined" => Inlined(body),
             "unscoped" => Broken with { Scope = 9 },
             _ => Broken,
         };
@@ -1150,18 +1211,18 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     public void ACopyOperandsTypeIsCopy(string form)
     {
         var (c, types) = Fixture.Value;
-        var body = MirModelTest.NewBody(types);
-        var pair = MirModelTest.Local(body, types.Pair, MirLocalKind.Arg);
+        var body = MirModelTest.NewBody(c.Types, types);
+        var pair = MirModelTest.Local(c.Types, body, types.Pair, MirLocalKind.Arg);
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
         var layer = body.Project(c.Types, pair, MirProjectionKind.PairLayer, 0);
-        var copied = form == "owned" ? MirModelTest.Local(body, types.Point) : MirModelTest.Local(body, BoundType.I32);
+        var copied = form == "owned" ? MirModelTest.Local(c.Types, body, types.Point) : MirModelTest.Local(c.Types, body, BoundType.I32);
         var (entry, exit) = (body.AddBlock(), body.AddBlock());
         var token = MirOperand.Const(body.Const(new(MirConstKind.TypeToken, body.TypeOf(layer)!)));
         var (place, rvalue) = form switch
         {
             "acquired" => (pair, MirRvalue.Acquire(AddOperands(body, [MirOperand.PairAcquire(0, pair)]), MirRefKind.Uniq)),
-            "adapted" => (pair, MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(layer), token]), layer, types.Pair, shorthand: true, input: true)),
-            _ => (MirModelTest.Local(body, body.TypeOf(copied)!), MirRvalue.Use(AddOperands(body, [MirOperand.Copy(copied)]))),
+            "adapted" => (pair, MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(layer), token]), layer, types.Pair, flags: MirRvalue.AdaptShorthand | MirRvalue.AdaptInput)),
+            _ => (MirModelTest.Local(c.Types, body, body.TypeOf(copied)!), MirRvalue.Use(AddOperands(body, [MirOperand.Copy(copied)]))),
         };
         body.Push(entry, MirStatement.Assign(place, rvalue, Broken));
         body.Terminate(entry, MirTerminator.Goto(exit, At));
@@ -1187,8 +1248,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // SharedPath finding at the location, here at Broken, whatever the layer (a ref, objref, rc or arc Deref, a Slice's Index, a pair layer
     // in a shared case). A PairAcquire's and an Adapt's pair layers are read in the view's cases, so the own pair layer is no shared layer;
     // a PairAcquire whose case Types are no exclusive reference only Copies, and one over `uniq/i32` with `s is owner or ref` Reborrows in
-    // the owner case. None for a Ref through a raw pointer past a shared layer (SPEC 5.2.1 (3)); a shared
-    // borrow and an address are the write theory's rows.
+    // the owner case. None for a Ref through a raw pointer past a shared layer (SPEC 5.2.1 (3)), for an Adapt's exclusive borrow of the
+    // Deref directly on a PreparedInput (the caller's slot itself; a shared layer past it is a finding) and for an Adapt at a location in
+    // an inline default copy (its template's check); a shared borrow and an address are the write theory's rows.
     [Theory]
     [InlineData("uniq ref", true)]
     [InlineData("two-phase ref", true)]
@@ -1200,15 +1262,18 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData("acquire ref", true)]
     [InlineData("acquire target past ref", true)]
     [InlineData("adapt ref", true)]
+    [InlineData("adapt slot ref", true)]
     [InlineData("uniq raw", false)]
     [InlineData("acquire own", false)]
     [InlineData("acquire copy", false)]
     [InlineData("acquire target", false)]
     [InlineData("adapt own", false)]
+    [InlineData("adapt slot", false)]
+    [InlineData("adapt inlined", false)]
     public void AnExclusiveAcquisitionPastASharedLayerIsAFinding(string form, bool finding)
     {
         var (c, types) = Fixture.Value;
-        var body = MirModelTest.NewBody(types);
+        var body = MirModelTest.NewBody(c.Types, types);
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
         var admitted = form switch
         {
@@ -1218,16 +1283,17 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         };
         body.Binders[0] = body.Binders[0] with { Admitted = admitted };
         _ = TyCtxt.Layer(types.Pair, out var payload, out var binder); // s/T: T and s.
+        var prepared = Prepared(body, c.Types, form == "adapt slot ref" ? c.Types.Reference(SemanticsKind.Ref, payload!) : payload!);
         var exclusive = c.Types.Reference(SemanticsKind.Uniq, BoundType.I32);
         var target = c.Types.Intern(BoundTypeKind.SemanticsApplication, binder, SemanticsKind.Parameter, [exclusive]); // s/(uniq/i32)
-        MirPlace Local(BoundType type) => MirModelTest.Local(body, type);
+        MirPlace Local(BoundType type) => MirModelTest.Local(c.Types, body, type);
         MirPlace Deref(MirPlace place) => body.Project(c.Types, place, MirProjectionKind.Deref, 0);
         MirPlace Payload(SemanticsKind semantics) => body.Project(
             c.Types,
             Deref(Local(semantics == SemanticsKind.ObjRef ? c.Types.Reference(semantics, types.Point) : c.Types.Intern(BoundTypeKind.Semantics, null, semantics, [types.Point]))),
             MirProjectionKind.Field,
             0);
-        var index = MirModelTest.Local(body, BoundType.ISize, MirLocalKind.Temp);
+        var index = MirModelTest.Local(c.Types, body, BoundType.ISize, MirLocalKind.Temp);
         var place = form switch
         {
             "uniq ref" or "two-phase ref" => Deref(Local(c.Types.Reference(SemanticsKind.Ref, BoundType.I32))),
@@ -1241,17 +1307,19 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             "acquire target past ref" => Deref(Local(c.Types.Reference(SemanticsKind.Ref, target))),
             "acquire target" => Local(target),
             "acquire own" => body.Project(c.Types, Local(c.Types.Intern(BoundTypeKind.SemanticsApplication, binder, SemanticsKind.Parameter, [types.Pair])), MirProjectionKind.PairLayer, 0),
-            _ => Deref(Local(c.Types.Reference(SemanticsKind.Ref, payload!))), // adapt ref: T of s/T, past ref.
+            "adapt slot" => Deref(prepared),
+            "adapt slot ref" => Deref(Deref(prepared)), // The parameter's own shared layer past the slot.
+            _ => Deref(Local(c.Types.Reference(SemanticsKind.Ref, payload!))), // adapt ref and adapt inlined: T of s/T, past ref.
         };
         var type = body.TypeOf(place)!;
         var rvalue = form[..form.IndexOf(' ')] switch
         {
             "acquire" => MirRvalue.Acquire(body.AddOperand(MirOperand.PairAcquire(0, place)), MirRefKind.Uniq),
-            "adapt" => MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(place), MirOperand.Const(body.Const(new(MirConstKind.TypeToken, type)))]), place, types.Pair, shorthand: false, input: false),
+            "adapt" => MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(place), MirOperand.Const(body.Const(new(MirConstKind.TypeToken, type)))]), place, types.Pair, flags: 0),
             var kind => MirRvalue.Ref(kind == "uniq" ? MirRefKind.Uniq : MirRefKind.TwoPhaseUniq, place, c.Types.Reference(SemanticsKind.Uniq, type)),
         };
         var (entry, exit) = (body.AddBlock(), body.AddBlock());
-        body.Push(entry, MirStatement.Assign(Local(rvalue.Type ?? type), rvalue, Broken));
+        body.Push(entry, MirStatement.Assign(Local(rvalue.Type ?? type), rvalue, form == "adapt inlined" ? Inlined(body) : Broken));
         body.Terminate(entry, MirTerminator.Goto(exit, At));
         body.Terminate(exit, MirTerminator.Return(At));
         MirViolation[] expected = finding ? [MirViolation.SharedPath] : [];
@@ -1265,9 +1333,10 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     {
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
-        var view = Fixture.Value.Compilation.Types.Reference(SemanticsKind.Ref, BoundType.String);
-        var (held, block) = (MirModelTest.Local(body, view), body.AddBlock());
+        var types = Fixture.Value.Compilation.Types;
+        body.AddLocal(types, new(BoundType.Unit, MirLocalKind.Return, At));
+        var view = types.Reference(SemanticsKind.Ref, BoundType.String);
+        var (held, block) = (MirModelTest.Local(types, body, view), body.AddBlock());
         var literal = MirOperand.Const(body.Const(new(MirConstKind.String, view, Value: "a")));
         body.Push(block, MirStatement.Assign(held, MirRvalue.Use(AddOperands(body, [literal])), At));
         body.Terminate(block, MirTerminator.Return(At));
@@ -1353,8 +1422,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     {
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
         var (c, types) = Fixture.Value;
+        body.AddLocal(c.Types, new(BoundType.Unit, MirLocalKind.Return, At));
         _ = TyCtxt.Layer(types.Pair, out var parameter, out var binder); // T and s of s/T.
         var type = operand.Replace("never ", string.Empty, StringComparison.Ordinal) switch
         {
@@ -1381,12 +1450,12 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             "uniqNever" => c.Types.Reference(SemanticsKind.Uniq, BoundType.Never),
             _ => BoundType.I32,
         };
-        var left = MirModelTest.Local(body, operand.StartsWith("never", StringComparison.Ordinal) ? BoundType.Never : type);
+        var left = MirModelTest.Local(c.Types, body, operand.StartsWith("never", StringComparison.Ordinal) ? BoundType.Never : type);
         var (unary, code) = Op(op);
         var counterpart = code is MirBinaryOp.Shl or MirBinaryOp.Shr ? BoundType.I32 // A shift's count, a raw pointer's displacement.
             : operand == "raw" && code is MirBinaryOp.Add or MirBinaryOp.Sub ? BoundType.ISize : type;
-        var right = MirModelTest.Local(body, counterpart);
-        var (result, block) = (MirModelTest.Local(body, code >= MirBinaryOp.Eq ? BoundType.Boolean : type), body.AddBlock());
+        var right = MirModelTest.Local(c.Types, body, counterpart);
+        var (result, block) = (MirModelTest.Local(c.Types, body, code >= MirBinaryOp.Eq ? BoundType.Boolean : type), body.AddBlock());
         var rvalue = unary is { } negation ? MirRvalue.Unary(negation, AddOperands(body, [Read(left)]), proven: true)
             : MirRvalue.Binary(code, AddOperands(body, [Read(left), Read(right)]), proven: true);
         body.Push(block, MirStatement.Assign(result, rvalue, At));
@@ -1463,11 +1532,39 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "same");
         var body = new MirBody();
         body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Boolean, MirLocalKind.Return, At));
-        var arguments = function.Parameters.Select(x => MirModelTest.Local(body, x.Type.TypeOf()!, MirLocalKind.Arg)).ToArray();
+        body.AddLocal(c.Types, new(BoundType.Boolean, MirLocalKind.Return, At));
+        var arguments = function.Parameters.Select(x => MirModelTest.Local(c.Types, body, x.Type.TypeOf()!, MirLocalKind.Arg)).ToArray();
         var block = body.AddBlock();
         var operands = AddOperands(body, [MirOperand.Move(arguments[^2]), MirOperand.Move(arguments[^1])]);
-        body.Push(block, MirStatement.Assign(MirModelTest.Local(body, BoundType.Boolean), MirRvalue.Binary(MirBinaryOp.Eq, operands, proven: true), At));
+        body.Push(block, MirStatement.Assign(MirModelTest.Local(c.Types, body, BoundType.Boolean), MirRvalue.Binary(MirBinaryOp.Eq, operands, proven: true), At));
+        body.Terminate(block, MirTerminator.Return(At));
+        Assert.Equal(reported, Validate(body, c.Types).Any(static x => x.Rule == MirViolation.Operation));
+    }
+
+    // SPEC 5.3, 13.3.4, 8.2.3 (PLAN G355, G697; R7-C3e): a raw pointer's displacement takes an isize count, and a local spelled T under
+    // `T is raw/i32` is the raw/i32 the body's premises make it (MirBody.AddLocal): p + n and p - n stand, as the built body does; another
+    // operator, a count of another Type and a pointer count are reported (fail-before: the valid rows reported, the pointer read from the
+    // parameter's own Type). The count: 0 an isize, 1 an i32, 2 the pointer.
+    [Theory]
+    [InlineData((int)MirBinaryOp.Add, 0, false)]
+    [InlineData((int)MirBinaryOp.Sub, 0, false)]
+    [InlineData((int)MirBinaryOp.Add, 1, true)]
+    [InlineData((int)MirBinaryOp.Mul, 0, true)]
+    [InlineData((int)MirBinaryOp.Add, 2, true)]
+    public void ARawDisplacementReadsItsPremisedPointer(int op, int count, bool reported)
+    {
+        var c = MirBuildTest.Compile("func same<T>(p: T) -> T\n    T is raw/i32\n    unsafe\n        return p + 2\n");
+        Assert.Empty(c.BuildMir().Findings);
+        var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "same");
+        var pointer = function.Parameters.First().Type.TypeOf()!;
+        var body = new MirBody();
+        body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
+        body.AddLocal(c.Types, new(pointer, MirLocalKind.Return, At));
+        var p = MirModelTest.Local(c.Types, body, pointer, MirLocalKind.Arg);
+        var block = body.AddBlock();
+        var second = count == 2 ? MirOperand.Move(p) : MirOperand.Const(body.Const(new(MirConstKind.Integer, count == 0 ? BoundType.ISize : BoundType.I32)));
+        var operands = AddOperands(body, [MirOperand.Move(p), second]);
+        body.Push(block, MirStatement.Assign(MirModelTest.Local(c.Types, body, pointer), MirRvalue.Binary((MirBinaryOp)op, operands, proven: true), At));
         body.Terminate(block, MirTerminator.Return(At));
         Assert.Equal(reported, Validate(body, c.Types).Any(static x => x.Rule == MirViolation.Operation));
     }
@@ -1577,8 +1674,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var term = slot is null ? c.Binding.InternLength(LengthOperation.Constant, 3) : lengths[slot];
         var built = new MirBody();
         built.Reset(new(decl, MirBodyKind.Fn), default);
-        built.AddLocal(new(decl is null ? BoundType.Unit : BoundType.ISize, MirLocalKind.Return, At)); // The definition's result Type.
-        var (held, block) = (MirModelTest.Local(built, BoundType.Primitives[type]), built.AddBlock());
+        built.AddLocal(c.Types, new(decl is null ? BoundType.Unit : BoundType.ISize, MirLocalKind.Return, At)); // The definition's result Type.
+        var (held, block) = (MirModelTest.Local(c.Types, built, BoundType.Primitives[type]), built.AddBlock());
         var constant = MirOperand.Const(built.Const(new(MirConstKind.Length, BoundType.Primitives[type], Value: term)));
         built.Push(block, MirStatement.Assign(held, MirRvalue.Use(AddOperands(built, [constant])), Broken));
         built.Terminate(block, MirTerminator.Return(At));
@@ -1601,9 +1698,10 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.DoesNotContain(findings, static x => x.Rule == MirViolation.Const);
     }
 
-    // G644 (BU-72, SPEC 8.2.3, 12.3.1, 14.8.1): Binding types a literal it fits through an identity premise at the complete Type, while
-    // MIR keeps the premised parameter: `T is i32`'s 200 and -1, as values and as Literal Patterns, are i32 constants, and `T is u128`'s
-    // maximum a u128 one, which hold by their width, not as generic literals (0 through 127), so the bodies validate.
+    // G644 (SPEC 8.2.3, 12.3.1, 14.8.1; R7-C3e): Binding types a literal it fits through an identity premise at the complete Type, and a
+    // MIR local spelled T is that Type too (MirBody.AddLocal; before, MIR kept the premised parameter, BU-72): `T is i32`'s 200 and -1, as
+    // values and as Literal Patterns, are i32 constants, and `T is u128`'s maximum a u128 one, which hold by their width, not as generic
+    // literals (0 through 127), so the bodies validate.
     [Theory]
     [InlineData("func f<T>(x: T) -> T\n    T is i32\n    let y: T = 200\n    let z: T = -1\n    return y + z + x\n", "i32", 200)]
     [InlineData("func f<T>(x: T) -> i32\n    T is i32\n    return match x\n        200 => 1\n        -1 => 2\n        _ => 0\n", "i32", -1)]
@@ -1615,7 +1713,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var f = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");
-        Assert.Equal(BoundTypeKind.Parameter, f.Locals[1].Type!.Kind);
+        Assert.Same(BoundType.Primitives[type], f.Locals[1].Type);
         Assert.Contains(f.Consts.ToArray(), x => x.Kind == MirConstKind.Integer && ReferenceEquals(x.Type, BoundType.Primitives[type]) && x.Bits == bits);
     }
 
@@ -1637,9 +1735,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var (c, types) = GenericIntegers();
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
+        body.AddLocal(c.Types, new(BoundType.Unit, MirLocalKind.Return, At));
         var (from, to) = (source < 0 ? BoundType.USize : types[source], target < 0 ? BoundType.USize : types[target]);
-        var (read, held, block) = (MirModelTest.Local(body, from), MirModelTest.Local(body, to), body.AddBlock());
+        var (read, held, block) = (MirModelTest.Local(c.Types, body, from), MirModelTest.Local(c.Types, body, to), body.AddBlock());
         var cast = MirRvalue.Cast(Enum.Parse<MirCastKind>(kind), AddOperands(body, [MirOperand.Move(read)]), to);
         body.Push(block, MirStatement.Assign(held, cast, Broken));
         body.Terminate(block, MirTerminator.Return(At));
@@ -1658,8 +1756,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var (c, types) = GenericIntegers();
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
-        var (held, block) = (MirModelTest.Local(body, types[target]), body.AddBlock());
+        body.AddLocal(c.Types, new(BoundType.Unit, MirLocalKind.Return, At));
+        var (held, block) = (MirModelTest.Local(c.Types, body, types[target]), body.AddBlock());
         var payload = MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.Primitives["i128"], bits)));
         body.Push(block, MirStatement.Assign(held, MirRvalue.Cast(MirCastKind.Wrap, AddOperands(body, [payload]), types[target]) with { Proven = true }, Broken));
         body.Terminate(block, MirTerminator.Return(At));
@@ -1737,8 +1835,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         PairBinder.Collect(Fixture.Value.Compilation.Binding, Fixture.Value.Types.Generic, binders);
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
-        var flag = MirModelTest.Local(body, BoundType.Boolean);
+        body.AddLocal(Fixture.Value.Compilation.Types, new(BoundType.Unit, MirLocalKind.Return, At));
+        var flag = MirModelTest.Local(Fixture.Value.Compilation.Types, body, BoundType.Boolean);
         var (entry, exclusive, shared, join) = (body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock());
         var token = decider == "caseFree" ? BoundType.ISize : Fixture.Value.Types.Pair;
         var operand = decider == "operand" ? MirOperand.Copy(flag) : MirOperand.Const(body.Const(new(MirConstKind.TypeToken, token)));
@@ -1791,11 +1889,12 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var binder = binders[0] with { Admitted = SemanticsMask.Owner | SemanticsMask.Uniq };
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
+        var types = Fixture.Value.Compilation.Types;
+        body.AddLocal(types, new(BoundType.Unit, MirLocalKind.Return, At));
         _ = TyCtxt.Layer(Fixture.Value.Types.Pair, out var payload, out _);
-        var (value, adapted, block) = (MirModelTest.Local(body, payload!), MirModelTest.Local(body, BoundType.Boolean), body.AddBlock());
+        var (value, adapted, block) = (MirModelTest.Local(types, body, payload!), MirModelTest.Local(types, body, BoundType.Boolean), body.AddBlock());
         var token = MirOperand.Const(body.Const(new(MirConstKind.TypeToken, payload!)));
-        var adapt = MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(value), token]), value, BoundType.Boolean, shorthand: false, input: false);
+        var adapt = MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(value), token]), value, BoundType.Boolean, flags: 0);
         body.Push(block, MirStatement.Assign(adapted, adapt, At));
         body.Terminate(block, MirTerminator.Return(At));
         body.Binders.AddRange(Enumerable.Repeat(binder, 6));
@@ -1840,7 +1939,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         void Rebuild(MirBody body, int count)
         {
             body.Reset(new(null, MirBodyKind.Fn), default);
-            body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
+            body.AddLocal(Fixture.Value.Compilation.Types, new(BoundType.Unit, MirLocalKind.Return, At));
             body.Terminate(body.AddBlock(), MirTerminator.Return(At));
             body.Binders.AddRange(Enumerable.Repeat(binder, count));
         }
@@ -1862,8 +1961,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData("again")]
     public void ARegionIsEnteredOnlyAtItsFirstLocation(string? broken)
     {
-        var body = MirModelTest.NewBody(Fixture.Value.Types);
-        var flag = MirModelTest.Local(body, BoundType.Boolean, MirLocalKind.Temp);
+        var body = MirModelTest.NewBody(Fixture.Value.Compilation.Types, Fixture.Value.Types);
+        var flag = MirModelTest.Local(Fixture.Value.Compilation.Types, body, BoundType.Boolean, MirLocalKind.Temp);
         var first = body.AddScope(0, MirScopeKind.Inlined, default);
         var copy = body.AddScope(0, MirScopeKind.Inlined, default);
         var inner = body.AddScope(copy, MirScopeKind.Inlined, default);
@@ -1915,8 +2014,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData("location", -1)]
     public void AScopeTheRegionWalkCannotFollowStopsOnlyIt(string broken, int outside)
     {
-        var body = MirModelTest.NewBody(Fixture.Value.Types);
-        var flag = MirModelTest.Local(body, BoundType.Boolean, MirLocalKind.Temp);
+        var body = MirModelTest.NewBody(Fixture.Value.Compilation.Types, Fixture.Value.Types);
+        var flag = MirModelTest.Local(Fixture.Value.Compilation.Types, body, BoundType.Boolean, MirLocalKind.Temp);
         var scope = body.AddScope(broken == "outer" ? body.Scopes.Length : 0, MirScopeKind.Inlined, default);
         var (entry, loop) = (body.AddBlock(), body.AddBlock());
         body.Push(entry, MirStatement.Of(MirStatementKind.FakeRead, flag, At with { Scope = broken == "outer" ? scope : outside }));
@@ -1996,7 +2095,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
                 break;
             case "elsewhere": // The block's borrow goes to another temp of its Type, so the Call's first operand has none.
                 var borrow = Array.FindLastIndex(body.Statements.ToArray(), blocks[call].Start + blocks[call].Count - 1, static x => x.Rvalue.Kind == MirRvalueKind.Ref);
-                var fresh = body.AddLocal(body.Locals[body.Statements[borrow].Place.Root]);
+                var fresh = body.AddLocal(c.Types, body.Locals[body.Statements[borrow].Place.Root]);
                 Unsafe.AsRef(in body.Statements[borrow]) = body.Statements[borrow] with { Place = new(fresh) };
                 break;
             case "goto":
@@ -2033,6 +2132,34 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         if (broken)
         {
             Unsafe.AsRef(in body.Statements[take]) = statements[take] with { Place = construction };
+        }
+
+        Assert.Equal(broken ? [MirViolation.Operation] : [], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
+    }
+
+    // SPEC 5.2.2, 15.2.3 (DECISIONS R7-M300): an exclusive borrow of a raw Place, a Ref's or an Adapt's in the view of its exclusive case,
+    // names the body's raw anchor in the exclusive mode (Binding.LentOrigin), so the built body is valid; its Type at a shared borrow's
+    // anchor, as a former that missed the mode would give it, is an Operation finding.
+    [Theory]
+    [InlineData("func f<T>(p: raw/T)", "uniq", false)]
+    [InlineData("func f<T>(p: raw/T)", "uniq", true)]
+    [InlineData("func f<s/T>(p: raw/T)\n    s is ref or uniq", "s", false)]
+    [InlineData("func f<s/T>(p: raw/T)\n    s is ref or uniq", "s", true)]
+    public void AnExclusiveRawBorrowNamesItsAnchorInItsMode(string head, string target, bool broken)
+    {
+        var c = MirBuildTest.Compile($"{head}\n    unsafe\n        let a = (*p)@ref\n        let b = (*p)@{target}\n");
+        var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
+        var statements = body.Statements.ToArray();
+        var shared = statements.First(static x => x.Rvalue is { Kind: MirRvalueKind.Ref, Op: (byte)MirRefKind.Shared }).Rvalue.Type!.Origin!;
+        var at = Array.FindIndex(statements, static x => x.Rvalue is { Kind: MirRvalueKind.Ref or MirRvalueKind.Adapt, Type.Origin.Exclusive: true });
+        Assert.Equal((OriginKind.Anchor, false, true), (shared.Kind, shared.Exclusive, at >= 0));
+        if (broken)
+        {
+            var type = statements[at].Rvalue.Type!;
+            Unsafe.AsRef(in body.Statements[at]) = statements[at] with
+            {
+                Rvalue = statements[at].Rvalue with { Type = c.Types.Rebuild(type, (BoundType[])type.Components, shared, []) },
+            };
         }
 
         Assert.Equal(broken ? [MirViolation.Operation] : [], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
@@ -2111,6 +2238,30 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(broken is null ? [] : [MirViolation.Local], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
     }
 
+    // PLAN G2012, G2053 (SPEC 16.2.2, 23.1.2): a transfer's result of no Type in transit, a whole temp, is moved into a temp of no Type, which
+    // judges nothing of it. Into a variable of no Type (a write's value there is in transit as Assigned alone), out of one (the read of a
+    // failed slot is Failed, R7-M64) and into a typed _0 it is a Local finding.
+    [Theory]
+    [InlineData("temp", "")]
+    [InlineData("into variable", "Local")]
+    [InlineData("out of variable", "Local")]
+    [InlineData("typed result", "Local")]
+    public void AResultOfNoTypeInTransitIsMovedBetweenTempsAlone(string form, string expected)
+    {
+        var c = MirBuildTest.Compile("func f() => ()\n");
+        var body = new MirBody();
+        body.Reset(new(null, MirBodyKind.Fn), default);
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
+        MirPlace Local(bool variable) => new(body.AddLocal(c.Types, new(null, variable ? MirLocalKind.Var : MirLocalKind.Temp, At)));
+        var held = Local(form == "out of variable");
+        var result = form == "typed result" ? new(0) : Local(form == "into variable");
+        var block = body.AddBlock();
+        body.Push(block, MirStatement.Assign(held, MirRvalue.Use(AddOperands(body, [MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, 5)))])), At));
+        body.Push(block, MirStatement.Assign(result, MirRvalue.Use(AddOperands(body, [MirOperand.Move(held)])), Broken));
+        body.Terminate(block, MirTerminator.Return(At));
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries), Validate(body, c.Types).Select(static x => x.Rule.ToString()));
+    }
+
     // PLAN G1184 (SPEC 23.1.2, rule W; the Z28 design's C1 and D1): a Field step over a stored Field whose slot failed is admitted, of no
     // Type (MirBody.Selects), and only written: an Assign's destination, also of a write's value in transit, an Assigned
     // temp of no Type its Use places (the builder's Replace). Its FakeRead, Copy, Ref, Drop, Move into _0 and a propagating read of it (the
@@ -2134,9 +2285,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var n = c.Semantics.SelfType(c.Kotonoha.RootKoto.NestedContainers.Single(static x => x.Name == "N").SymbolOf()!);
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, At));
-        var (owner, k, reference) = (MirModelTest.Local(body, n), MirModelTest.Local(body, BoundType.I32), MirModelTest.Local(body, c.Types.Reference(SemanticsKind.Ref, n)));
-        var (held, unknown) = (new MirPlace(body.AddLocal(new(null, MirLocalKind.Temp, At, Role: MirLocalRole.Assigned))), MirModelTest.Local(body, n, MirLocalKind.Temp));
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
+        var (owner, k, reference) = (MirModelTest.Local(c.Types, body, n), MirModelTest.Local(c.Types, body, BoundType.I32), MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, n)));
+        var (held, unknown) = (new MirPlace(body.AddLocal(c.Types, new(null, MirLocalKind.Temp, At, Role: MirLocalRole.Assigned))), MirModelTest.Local(c.Types, body, n, MirLocalKind.Temp));
         var (block, next) = (body.AddBlock(), body.AddBlock());
         var w = body.Project(c.Types, owner, MirProjectionKind.Field, 0);
         Assert.Null(body.TypeOf(w));
@@ -2190,27 +2341,6 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var rules = Validate(body, c.Types).Select(static x => x.Rule).ToArray();
         Assert.Equal(typed, rules.Contains(MirViolation.EndBorrowLocal));
         Assert.True(typed || rules.Length == 0, string.Join(", ", rules));
-    }
-
-    // DECISIONS BU-46: Unstated marks only a kept part's raw layer its declaration writes without `during`, so a local whose Type states it,
-    // as a raw layer or inside a Tuple, is a Local finding; the builder's locals over unstated pointers are valid.
-    [Theory]
-    [InlineData(null)]
-    [InlineData("layer")]
-    [InlineData("component")]
-    public void ALocalsTypeStatesNoUnstatedOrigin(string? broken)
-    {
-        var c = MirBuildTest.Compile("func f()\n    var p: raw/i32 = null\n    var t: (raw/i32, i32) = (null, 0)\n");
-        var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
-        var locals = body.Locals.ToArray();
-        var at = Array.FindIndex(locals, x => x.Name == (broken == "component" ? "t" : "p"));
-        if (broken is not null)
-        {
-            var marked = c.Types.Pointer(BoundType.I32, BoundOrigin.Unstated);
-            Unsafe.AsRef(in body.Locals[at]) = locals[at] with { Type = broken == "layer" ? marked : c.Types.Tuple([marked, BoundType.I32]) };
-        }
-
-        Assert.Equal(broken is null ? [] : [MirViolation.Local], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
     }
 
     // V11: validating a body again, the Type tier's and its Adapt's case views included, an owning interpolation's steps and its end
@@ -2305,8 +2435,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         BindingSymbol Function(string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == name).SymbolOf()!;
         var body = new MirBody();
         body.Reset(new(broken == "return" ? Function("h") : types.Function, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, At));
-        MirPlace Local(BoundType type) => MirModelTest.Local(body, type);
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
+        MirPlace Local(BoundType type) => MirModelTest.Local(c.Types, body, type);
         var (a, flag, index, count, real) = (Local(BoundType.I32), Local(BoundType.Boolean), Local(BoundType.ISize), Local(BoundType.Primitives["u8"]), Local(BoundType.F64));
         var (pointer, view, exclusive) = (Local(c.Types.Pointer(BoundType.I32)), Local(c.Types.Reference(SemanticsKind.Ref, BoundType.I32)), Local(c.Types.Reference(SemanticsKind.Uniq, BoundType.I32)));
         var (tuple, meter) = (c.Types.Tuple([BoundType.I32, BoundType.Boolean]), c.Semantics.SelfType(c.Kotonoha.RootKoto.NestedContainers.Single(static x => x.Name == "Meter").SymbolOf()!));
@@ -2350,14 +2480,14 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assign(pointer, broken == "storage-op" ? storage with { Op = (byte)MirRefKind.Shared } : storage, broken == "storage-op" ? broken : "storage");
         Assign(index, MirRvalue.Discriminant(shape));
         Assign(a, MirRvalue.Use(Operands(broken == "assign" ? MirOperand.Copy(flag) : MirOperand.Copy(body.Project(c.Types, pair, MirProjectionKind.Field, 0)))), "assign");
-        var lost = MirModelTest.Local(body, BoundType.Unit, MirLocalKind.Temp);
+        var lost = MirModelTest.Local(c.Types, body, BoundType.Unit, MirLocalKind.Temp);
         Assign(lost, broken == "opaque" ? MirRvalue.Use(Operands(MirOperand.Const(body.Const(new(MirConstKind.Unit, BoundType.Unit))))) : MirRvalue.Opaque(BoundType.Unit, body.AddOpaque(default, [], 0, 0)));
         Assign(a, MirRvalue.Use(Operands(MirOperand.Move(lost))), "opaque");
         MirOperand Token(BoundType type) => MirOperand.Const(body.Const(new(MirConstKind.TypeToken, type)));
         var (acquired, payload) = (broken == "token" ? flag : a, body.Project(c.Types, handle, MirProjectionKind.Deref, 0));
-        var adapt = MirRvalue.Adapt(Operands(broken == "acquisition" ? one : MirOperand.Copy(acquired), Token(BoundType.I32)), acquired, body.TypeOf(adapted)!, shorthand: false, input: false);
+        var adapt = MirRvalue.Adapt(Operands(broken == "acquisition" ? one : MirOperand.Copy(acquired), Token(BoundType.I32)), acquired, body.TypeOf(adapted)!, flags: 0);
         Assign(adapted, broken == "shorthand" ? adapt with { Op = 4 } : adapt, broken is "acquisition" or "token" or "shorthand" ? broken : "adapt");
-        var borrow = MirRvalue.Adapt(Operands(MirOperand.Copy(handle), Token(body.TypeOf(handle)!)), broken == "payload" ? handle : payload, body.TypeOf(borrowed)!, shorthand: false, input: false);
+        var borrow = MirRvalue.Adapt(Operands(MirOperand.Copy(handle), Token(body.TypeOf(handle)!)), broken == "payload" ? handle : payload, body.TypeOf(borrowed)!, flags: 0);
         Assign(borrowed, borrow, "payload");
 
         body.AddCase(0, blocks[1]);
@@ -2372,13 +2502,13 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             ? (Local(c.Types.Intern(BoundTypeKind.Closure, types.Function, SemanticsKind.Owner, [])), Operands(MirOperand.Copy(a), MirOperand.Copy(a)))
             : (callable, Operands(MirOperand.Copy(broken == "value" ? flag : a)));
         var at = Where(broken is "signature" or "arity" or "returning" ? broken : "value");
-        var into = broken == "returning" ? MirModelTest.Local(body, BoundType.Never, MirLocalKind.Temp) : flag;
+        var into = broken == "returning" ? MirModelTest.Local(c.Types, body, BoundType.Never, MirLocalKind.Temp) : flag;
         var value = MirTerminator.Call(new(MirCalleeKind.Value, Arg: signature), arguments, broken == "arity" ? 2 : 1, into, blocks[3], at);
         body.Terminate(blocks[2], value with { Operand = MirOperand.Copy(callee) });
         body.Terminate(blocks[3], MirTerminator.Call(new(MirCalleeKind.Fn, Function("d"), Arg: 2), Operands(broken == "template" ? MirOperand.Copy(a) : MirOperand.Copy(view)), 1, flag, blocks[4], Where("template")));
         var (receiver, by) = (MirOperand.Copy(gauge), MirOperand.Copy(a));
         body.Terminate(blocks[4], MirTerminator.Call(new(MirCalleeKind.Fn, Function("scaled")), broken == "receiver" ? Operands(by, receiver) : Operands(receiver, by), 2, a, blocks[5], Where("receiver")));
-        var held = MirModelTest.Local(body, BoundType.Unit, MirLocalKind.Temp);
+        var held = MirModelTest.Local(c.Types, body, BoundType.Unit, MirLocalKind.Temp);
         var recorded = MirOperand.Copy(broken == "record" ? view : a);
         var records = broken == "short" // Its side, then the value; a short call its side alone (its row's arity is 2).
             ? MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.TestRecordValue), Operands(one), 1, held, blocks[6], Broken)
@@ -2393,24 +2523,24 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     {
         var (c, types) = Fixture.Value;
         var tuple = c.Types.Tuple([BoundType.I32, BoundType.Boolean]);
-        var body = MirModelTest.NewBody(types);
-        var pairs = MirModelTest.Local(body, tuple, MirLocalKind.Arg);
-        var pair = MirModelTest.Local(body, types.Pair, MirLocalKind.Arg);
-        var point = MirModelTest.Local(body, types.Point);
-        var index = MirModelTest.Local(body, BoundType.ISize, MirLocalKind.Temp);
-        var shape = MirModelTest.Local(body, types.Shape);
-        var array = MirModelTest.Local(body, types.Array);
-        var reference = MirModelTest.Local(body, c.Types.Reference(SemanticsKind.Ref, BoundType.I32));
+        var body = MirModelTest.NewBody(c.Types, types);
+        var pairs = MirModelTest.Local(c.Types, body, tuple, MirLocalKind.Arg);
+        var pair = MirModelTest.Local(c.Types, body, types.Pair, MirLocalKind.Arg);
+        var point = MirModelTest.Local(c.Types, body, types.Point);
+        var index = MirModelTest.Local(c.Types, body, BoundType.ISize, MirLocalKind.Temp);
+        var shape = MirModelTest.Local(c.Types, body, types.Shape);
+        var array = MirModelTest.Local(c.Types, body, types.Array);
+        var reference = MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, BoundType.I32));
         var exclusive = c.Types.Reference(SemanticsKind.Uniq, BoundType.I32);
         var parameter = broken == MirViolation.Lent ? exclusive : BoundType.I32;
-        var function = MirModelTest.Local(body, c.Types.Reference(SemanticsKind.Ref, c.Types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [c.Types.Tuple([parameter]), BoundType.I32]))); // The callee, borrowed (BU-88).
-        var flag = MirModelTest.Local(body, BoundType.Boolean, MirLocalKind.Temp);
+        var function = MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, c.Types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [c.Types.Tuple([parameter]), BoundType.I32]))); // The callee, borrowed (BU-88).
+        var flag = MirModelTest.Local(c.Types, body, BoundType.Boolean, MirLocalKind.Temp);
         if (broken == MirViolation.Local)
         {
-            body.AddLocal(new(BoundType.I32, MirLocalKind.Return, Broken));
+            body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, Broken));
         }
 
-        var parent = MirModelTest.Local(body, types.Base);
+        var parent = MirModelTest.Local(c.Types, body, types.Base);
 
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
         var scope = body.AddScope(0, MirScopeKind.Unsafe, default);
@@ -2442,7 +2572,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assign(pair, MirRvalue.Acquire(Operands(MirOperand.PairAcquire(0, pair)), MirRefKind.TwoPhaseUniq));
         var layer = body.Project(c.Types, pair, MirProjectionKind.PairLayer, 0);
         var token = Const(MirConstKind.TypeToken, body.TypeOf(layer)!);
-        Assign(pair, MirRvalue.Adapt(Operands(MirOperand.Copy(layer), token), layer, types.Pair, shorthand: true, input: true));
+        Assign(pair, MirRvalue.Adapt(Operands(MirOperand.Copy(layer), token), layer, types.Pair, flags: MirRvalue.AdaptShorthand | MirRvalue.AdaptInput));
         Assign(flag, MirRvalue.Opaque(BoundType.Boolean, body.AddOpaque(default, [new(point.Root), x], 0, 0))); // Z17: an undecided use at a Place.
         Assign(index, MirRvalue.Discriminant(shape));
         Assign(index, MirRvalue.Len(array));
@@ -2500,11 +2630,11 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
                 Assign(flag, MirRvalue.Opaque(BoundType.Boolean, 5), Broken);
                 break;
             case MirViolation.NeverWrite: // R5-M38: an operator's value, which no whitelisted writer gives, into a Temp of Type Never.
-                var never = MirModelTest.Local(body, BoundType.Never, MirLocalKind.Temp);
+                var never = MirModelTest.Local(c.Types, body, BoundType.Never, MirLocalKind.Temp);
                 Assign(never, MirRvalue.Unary(MirUnaryOp.Neg, Operands(MirOperand.Copy(never)), false), Broken);
                 break;
             case MirViolation.Lent: // G136: the Value call's input, a Temp of an exclusive Type that a Ref writes, written again.
-                input = MirOperand.Move(new(body.AddLocal(new(exclusive, MirLocalKind.Temp, Broken))));
+                input = MirOperand.Move(new(body.AddLocal(c.Types, new(exclusive, MirLocalKind.Temp, Broken))));
                 Assign(input.Place, MirRvalue.Ref(MirRefKind.Uniq, x, exclusive));
                 Assign(input.Place, MirRvalue.Ref(MirRefKind.Uniq, x, exclusive));
                 break;
@@ -2519,7 +2649,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         body.AddCase(0, abort);
         body.Terminate(entry, MirTerminator.SwitchInt(MirOperand.Copy(flag), 0, 1, call, At));
         var text = Operands(Const(MirConstKind.String, BoundType.String, value: "abort"));
-        var stopped = MirModelTest.Local(body, BoundType.Never, MirLocalKind.Temp); // Only the diverging Abort writes it (G131).
+        var stopped = MirModelTest.Local(c.Types, body, BoundType.Never, MirLocalKind.Temp); // Only the diverging Abort writes it (G131).
         var abortCall = broken == MirViolation.Callee
             ? MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.Abort), text, 1, result, call, Broken)
             : MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.Abort), text, 1, stopped, -1, At) with { CheckTarget = call };
@@ -2537,7 +2667,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         }
 
         body.Terminate(exit, MirTerminator.Goto(ensure, At, check));
-        var ensured = MirModelTest.Local(body, BoundType.Unit, MirLocalKind.Temp); // G191: the static's staticEnsure.
+        var ensured = MirModelTest.Local(c.Types, body, BoundType.Unit, MirLocalKind.Temp); // G191: the static's staticEnsure.
         body.Terminate(ensure, MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.StaticEnsure), Operands(Const(MirConstKind.Integer, BoundType.ISize, 0)), 1, ensured, done, At));
         body.Push(done, MirStatement.Of(MirStatementKind.FakeRead, shared, At)); // After its staticEnsure on every runtime path (G191 rule (3)).
         body.Terminate(done, MirTerminator.Return(At));
@@ -2588,12 +2718,12 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         BoundType Of(string name) => function.Parameters.Single(x => x.InternalName == name).Type.TypeOf()!;
         var body = new MirBody();
         body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
-        var (array, pointer) = (MirModelTest.Local(body, Of("v")), MirModelTest.Local(body, c.Types.Pointer(BoundType.I32)));
-        var start = MirOperand.Copy(MirModelTest.Local(body, form == "flag" ? BoundType.Boolean : BoundType.ISize));
+        body.AddLocal(c.Types, new(BoundType.Unit, MirLocalKind.Return, At));
+        var (array, pointer) = (MirModelTest.Local(c.Types, body, Of("v")), MirModelTest.Local(c.Types, body, c.Types.Pointer(BoundType.I32)));
+        var start = MirOperand.Copy(MirModelTest.Local(c.Types, body, form == "flag" ? BoundType.Boolean : BoundType.ISize));
         MirConst key = form == "value" ? new(MirConstKind.Integer, BoundType.ISize, 0) : new(MirConstKind.TypeToken, Of(form == "flag" ? "r" : form));
         var token = MirOperand.Const(body.Const(key));
-        var place = sequence == "v" ? array : MirModelTest.Local(body, Of(sequence));
+        var place = sequence == "v" ? array : MirModelTest.Local(c.Types, body, Of(sequence));
         var block = body.AddBlock();
         var keyed = MirRvalue.Storage(place, body.TypeOf(pointer)!, AddOperands(body, [start, token, token])) with { Count = count };
         body.Push(block, MirStatement.Assign(pointer, keyed, Broken));
@@ -2627,8 +2757,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     {
         var body = new MirBody();
         body.Reset(new(null, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, At));
-        var (held, block) = (MirModelTest.Local(body, type), body.AddBlock());
+        types ??= Fixture.Value.Compilation.Types;
+        body.AddLocal(types, new(BoundType.Unit, MirLocalKind.Return, At));
+        var (held, block) = (MirModelTest.Local(types, body, type), body.AddBlock());
         var constant = MirOperand.Const(body.Const(new(MirConstKind.Integer, type, bits)));
         body.Push(block, MirStatement.Assign(held, MirRvalue.Use(AddOperands(body, [constant])), Broken));
         body.Terminate(block, MirTerminator.Return(At));
@@ -2655,6 +2786,13 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
 
         return start;
     }
+
+    // A PreparedInput Arg of a body at ref/referent, whose Deref directly on it is the caller's slot itself (plan 5.6.2, A3 E17).
+    private static MirPlace Prepared(MirBody body, TyCtxt types, BoundType referent)
+        => new(body.AddLocal(types, new(types.Reference(SemanticsKind.Ref, referent), MirLocalKind.Arg, At, Role: MirLocalRole.PreparedInput)));
+
+    // Broken at a new scope of an inline default copy (R4-M69: its template's check).
+    private static SourceInfo Inlined(MirBody body) => Broken with { Scope = body.AddScope(0, MirScopeKind.Inlined, default) };
 
     // What a location of a body uses, or under the selected view of it.
     private static string[] Uses(MirBody body, int block, int index, MirCases? view = null)

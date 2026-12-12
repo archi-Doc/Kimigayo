@@ -24,7 +24,7 @@ public sealed partial class Binding
         => this.PlaceCommonType(left, right, OriginVariance.Covariant, site, out failure);
 
     // SPEC 15.6.1: a common supertype of two Types that differ only in Origins, for a reader that needs one both fit (an equality's
-    // operands, a function reference's bindings, a join): the place's common Type, which both must fit, judged once at its root, so an
+    // operands, a function reference's bindings): the place's common Type, which both must fit, judged once at its root, so an
     // invariant difference fails unless the premises prove its Origins equal.
     internal BoundType? CommonOriginType(BoundType left, BoundType right, QuerySite site, out ComparisonFailure failure)
     {
@@ -84,33 +84,14 @@ public sealed partial class Binding
     // `shorter`; none unless Relation). Two written Origins relate. Two pair layers of one binder relate their slots, the implicit `o` of
     // an original `s/T` included, so the original `W` fits `s/T during a` when `o` outlives `a`. A pair layer that stores no slot although
     // a borrow case is admitted is unformed: its formation failure is recorded where it is declared, so the fit derives from that failure
-    // instead of adding a mismatch. Any other difference in presence is structural.
+    // instead of adding a mismatch. Any other difference in presence is structural. SPEC 5.7: a raw layer states no Origin and the owning
+    // mark is its position's, so two raw layers relate none (their `Origin` is null).
     // It reads this Binding's premises, the binder's, whether or not the walk asking has a premises reader (PLAN G758).
-    // RelationWalk, CheckTypeUse, CollectCallRelations, FailedOriginRelation and a place (PlaceOuterOrigin) share this one decision; each states the comparison
-    // its relation belongs to (InactiveOuterOrigin), `default` outside any comparison. A placing fit's walk passes its raw-fit sink
-    // (`fits`, Binding.ValueFits.cs' rawFits; null where the fit places no value) and whether the position is invariant: at a raw layer,
-    // outside a Callable comparison, the decision appends the raw fit by its one entry rule (AddRawFit; G147 rulings 75, 76); it is
-    // otherwise pure.
+    // RelationWalk (CheckTypeUse's, JudgeCallFit's) and a place (PlaceOuterOrigin) share this one decision; each states the comparison
+    // its relation belongs to (InactiveOuterOrigin), `default` outside any comparison. It is pure.
     private (OuterOriginFit Fit, BoundOrigin Longer, BoundOrigin Shorter) FitOuterOrigins(
-        BoundType actual, BoundType expected, Koto? use, QuerySite site, in CallableInstance comparison, List<RawFit>? fits, bool invariant)
+        BoundType actual, BoundType expected, Koto? use, QuerySite site, in CallableInstance comparison)
     {
-        if (actual.IsPointer)
-        {
-            // SPEC 5.7: a raw layer's Origins relate by their regions; a missing one is Unstated, the one producer of that end (S4).
-            var (value, target) = (actual.RawOrigin, expected.RawOrigin);
-            if (ReferenceEquals(value, target))
-            {
-                return (OuterOriginFit.None, value ?? BoundOrigin.Unstated, target ?? BoundOrigin.Unstated);
-            }
-
-            if (fits is not null && comparison.Expected is null)
-            {
-                this.AddRawFit(fits, target, value, invariant);
-            }
-
-            return (OuterOriginFit.Relation, value ?? BoundOrigin.Unstated, target ?? BoundOrigin.Unstated);
-        }
-
         if (ReferenceEquals(actual.Origin, expected.Origin) || this.InactiveOuterOrigin(actual, this, use, site, comparison))
         {
             return (OuterOriginFit.None, null!, null!);
@@ -142,21 +123,22 @@ public sealed partial class Binding
             return common;
         }
 
-        var components = this.RentTypes(common.Components.Count);
-        var origins = this.originScratch.Rent(common.OriginArguments.Count);
+        var (commonParts, expectedParts) = (this.PartsOf(common), this.PartsOf(expected));
+        var components = this.RentTypes(commonParts.Types.Count);
+        var origins = this.originScratch.Rent(commonParts.Origins.Count);
         try
         {
-            for (var i = 0; i < common.Components.Count; i++)
+            for (var i = 0; i < commonParts.Types.Count; i++)
             {
-                components[i] = this.StatedPlaceType(common.Components[i], expected.Components[i]);
+                components[i] = this.StatedPlaceType(commonParts.Types[i], expectedParts.Types[i]);
             }
 
-            for (var i = 0; i < common.OriginArguments.Count; i++)
+            for (var i = 0; i < commonParts.Origins.Count; i++)
             {
-                origins[i] = Stated(expected.OriginArguments[i]) ?? common.OriginArguments[i];
+                origins[i] = Stated(expectedParts.Origins[i]) ?? commonParts.Origins[i];
             }
 
-            return this.types.Rebuild(common, components.AsSpan(0, common.Components.Count), Stated(expected.Origin) ?? common.Origin, origins.AsSpan(0, common.OriginArguments.Count));
+            return this.RebuildParts(common, this.types.Rebuild(common, components.AsSpan(0, common.Components.Count), Stated(expected.Origin) ?? common.Origin, origins.AsSpan(0, common.OriginArguments.Count)), components.AsSpan(0, commonParts.Types.Count), origins.AsSpan(0, commonParts.Origins.Count));
         }
         finally
         {
@@ -178,7 +160,7 @@ public sealed partial class Binding
         }
 
         if (left.Kind == BoundTypeKind.Primitive || right.Kind == BoundTypeKind.Primitive || left.Kind != right.Kind || left.Symbol != right.Symbol || left.Semantics != right.Semantics || left.Length != right.Length ||
-            !ReferenceEquals(left.LengthExpression, right.LengthExpression) || !ReferenceEquals(left.InstanceContext, right.InstanceContext) || !left.LengthArguments.AsSpan().SequenceEqual(right.LengthArguments) || left.Components.Count != right.Components.Count ||
+            !ReferenceEquals(left.LengthExpression, right.LengthExpression) || !this.types.SameContext(left, right) || !left.LengthArguments.AsSpan().SequenceEqual(right.LengthArguments) || left.Components.Count != right.Components.Count ||
             left.OriginArguments.Count != right.OriginArguments.Count)
         {
             failure = ComparisonFailure.Shape;
@@ -192,13 +174,14 @@ public sealed partial class Binding
             return null;
         }
 
-        var components = this.RentTypes(left.Components.Count);
-        var origins = this.originScratch.Rent(left.OriginArguments.Count);
+        var (leftParts, rightParts) = (this.PartsOf(left), this.PartsOf(right));
+        var components = this.RentTypes(leftParts.Types.Count);
+        var origins = this.originScratch.Rent(leftParts.Origins.Count);
         try
         {
-            for (var i = 0; i < left.Components.Count; i++)
+            for (var i = 0; i < leftParts.Types.Count; i++)
             {
-                if (this.PlaceCommonType(left.Components[i], right.Components[i], ComposeVariance(polarity, ComponentVariance(left, i, this)), site, out failure) is not { } part)
+                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), site, out failure) is not { } part)
                 {
                     return null;
                 }
@@ -206,9 +189,9 @@ public sealed partial class Binding
                 components[i] = part;
             }
 
-            for (var i = 0; i < left.OriginArguments.Count; i++)
+            for (var i = 0; i < leftParts.Origins.Count; i++)
             {
-                if (this.PlaceCandidate(left.OriginArguments[i], right.OriginArguments[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i, this)), ref failure) is not { } met)
+                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i, this)), ref failure) is not { } met)
                 {
                     return null;
                 }
@@ -216,7 +199,7 @@ public sealed partial class Binding
                 origins[i] = met;
             }
 
-            return this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder);
+            return this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, leftParts.Types.Count), origins.AsSpan(0, leftParts.Origins.Count));
         }
         finally
         {
@@ -230,7 +213,7 @@ public sealed partial class Binding
     // layer, whose formation record explains it) keeps only an equal Origin; a difference in presence no relation explains is Shape.
     private BoundOrigin? PlaceOuterOrigin(BoundType left, BoundType right, OriginVariance polarity, QuerySite site, ref ComparisonFailure failure)
     {
-        var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site, default, null, false);
+        var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site, default);
         if (fit == OuterOriginFit.Relation)
         {
             return this.PlaceCandidate(longer, shorter, polarity, ref failure);

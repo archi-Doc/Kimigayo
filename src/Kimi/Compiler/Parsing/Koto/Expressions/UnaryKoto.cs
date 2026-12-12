@@ -30,14 +30,10 @@ public class UnaryKoto : ExpressionKoto
         PrefixTexts[(int)KotoKind.Dereference] = "*";
         PrefixTexts[(int)KotoKind.FromEndIndex] = "^";
         PrefixTexts[(int)KotoKind.PrefixPlus] = "+";
-        PrefixTexts[(int)KotoKind.PrefixPlusPlus] = "++";
         PrefixTexts[(int)KotoKind.PrefixMinus] = "-";
-        PrefixTexts[(int)KotoKind.PrefixMinusMinus] = "--";
         PrefixTexts[(int)KotoKind.Not] = TokenKind.Not.ToText() + " ";
         PrefixTexts[(int)KotoKind.Parenthesized] = "(";
         PostfixTexts[(int)KotoKind.Parenthesized] = ")";
-        PostfixTexts[(int)KotoKind.PostfixIncrement] = "++";
-        PostfixTexts[(int)KotoKind.PostfixDecrement] = "--";
     }
 
     /// <summary>Initializes a new instance of the <see cref="UnaryKoto"/> class.</summary>
@@ -61,16 +57,6 @@ public class UnaryKoto : ExpressionKoto
 
     /// <summary>Gets the spelling of a prefix or postfix operator, without the operand or spaces.</summary>
     public string OperatorText => (PrefixTexts[(int)this.Akind] ?? PostfixTexts[(int)this.Akind] ?? string.Empty).Trim();
-
-    [Transitional("R7", Reason = "Arithmetic plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundArithmetic? ArithmeticStorage
-    {
-        get => HirTables.PlanOf(this).Plan as BoundArithmetic;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
-    }
-
-    [Transitional("R7", Reason = "Arithmetic plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal InvocationKoto? ArithmeticCall => this.BindingState == BindingState.Resolved && this.ArithmeticStorage is { Active: true } plan ? plan.Call : null;
 
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
@@ -101,7 +87,7 @@ public class UnaryKoto : ExpressionKoto
 /// </summary>
 public enum AttributeKind : byte
 {
-    /// <summary>A Name the compiler does not read; Binding binds it as an expression.</summary>
+    /// <summary>A Name the compiler does not read: an error at the Name, which Binding never looks up (SPEC 6.7).</summary>
     Unknown,
 
     /// <summary><c>#Layout</c> (SPEC 6.7.1).</summary>
@@ -153,6 +139,10 @@ public sealed class AttributeKoto : UnaryKoto
     /// <summary>Gets the attribute arguments.</summary>
     public List<Koto> Arguments
         => this.Operand is InvocationKoto { Method: IdentifierNameKoto } invocation ? invocation.Arguments : field ??= [];
+
+    /// <summary>Gets the node at which an error of this attribute's Name stands (SPEC 6.7, 23.3): the Name, as a location only. Binding records there
+    /// an attribute that no kind's row takes; it reads <see cref="Kind"/>, never the Name, whose one read stays <see cref="Classify"/>.</summary>
+    internal Koto NameSite => this.IdentifierKoto;
 
     /// <inheritdoc/>
     internal override void CompleteLazyFields() => _ = this.Arguments;

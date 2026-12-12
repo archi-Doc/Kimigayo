@@ -202,11 +202,18 @@ public sealed partial class KimiLibrary
     /// <summary>Gets the ordinal of Option's Some Case, its first (SPEC 22.1 declares <c>Some(T)</c>, then <c>None</c>; AdtDef numbers
     /// Cases in declaration order), or -1 before Binding prepared the library's Cases: the one statement of where Some is
     /// (TyCtxt.NonnullSome, the for statement's Some position).</summary>
-    internal int OptionSome => this.OptionCase(0);
+    internal int OptionSome => CaseOf(this.Option, 0);
 
     /// <summary>Gets the ordinal of Option's None Case, its second, as <see cref="OptionSome"/> is: the one statement of where None is
     /// (the for statement's None position).</summary>
-    internal int OptionNone => this.OptionCase(1);
+    internal int OptionNone => CaseOf(this.Option, 1);
+
+    /// <summary>Gets the ordinal of Result's Ok Case, its first (SPEC 22.1 declares <c>Ok(T)</c>, then <c>Err(E)</c>), as
+    /// <see cref="OptionSome"/> is: the one statement of where Ok is (a try plan's success Case, Binding.BindTry).</summary>
+    internal int ResultOk => CaseOf(this.Result, 0);
+
+    /// <summary>Gets the ordinal of Result's Err Case, its second, as <see cref="ResultOk"/> is (a try plan's failure Case).</summary>
+    internal int ResultErr => CaseOf(this.Result, 1);
 
     /// <summary>Gets the internal group whose receiver functions are the members of the built-in fixed array (SPEC 22.1, PLAN G32).</summary>
     internal DeclarationContainerKoto? FixedArrayMembers { get; private set; }
@@ -338,19 +345,20 @@ public sealed partial class KimiLibrary
     internal void Restore()
     {
         this.Scope.Reset();
-        // The judged intrinsic Contracts are already registered; every other library declaration uses normal indexing.
+        // A declaration Binding does not bind (IntrinsicContract.BindsDeclaration: Callable's) is registered only; every other library
+        // declaration uses normal indexing, which declares the catalog's symbol (DeclaredSymbols).
         foreach (var symbol in this.registeredSymbols)
         {
-            if (symbol.Intrinsic != IntrinsicKind.None)
+            if (!IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.Scope.Types.Add(symbol.Name, symbol);
-                symbol.Declaration.BoundSymbol = symbol;
-                symbol.Declaration.BindingState = BindingState.Resolved;
+                HirTables.WriteSymbol(symbol.Declaration, symbol);
+                HirTables.WriteState(symbol.Declaration, BindingState.Resolved);
             }
         }
 
-        this.Kotonoha.RootKoto.BoundSymbol = this.Module;
-        this.Kotonoha.RootKoto.BindingState = BindingState.Resolved;
+        HirTables.WriteSymbol(this.Kotonoha.RootKoto, this.Module);
+        HirTables.WriteState(this.Kotonoha.RootKoto, BindingState.Resolved);
     }
 
     // IMPL 21.3.4: the declarations whose implementation Attributes the registration reads, from the syntax by the Attribute's Kind (the
@@ -407,14 +415,15 @@ public sealed partial class KimiLibrary
         }
     }
 
-    // IMPL 21.3.4: how a call of a library declaration is served: a lang item whose catalog entry is a Form row by the MIR form the
+    // IMPL 21.3.4: how a call of a library declaration is served: a lang item whose catalog entry has the Form flag by the MIR form the
     // builder writes (DispositionKind.Form; its declaration is bodyless), else its `#Intrinsic` read from the syntax by the Attribute's
-    // Kind: `#Intrinsic("Name")` the IntrinsicId member of that Name, `#Intrinsic("Fail", "Code")` Fail with its SPEC 22.5.2 code; Body
-    // without one. Another argument list or a Name that is no IntrinsicId member is a defect of the compiler build, whose embedded library
+    // Kind: `#Intrinsic("Name")` the IntrinsicId member of that Name, the family form `#Intrinsic("Family", "Member")` a family's id
+    // (IntrinsicDisposition.TakesMember) with its member, Fail's being its SPEC 22.5.2 code; Body without one. Another argument list, a
+    // Name that is no IntrinsicId member or a member on a non-family id is a defect of the compiler build, whose embedded library
     // KimiLibraryShapeTest checks.
     private static IntrinsicDisposition DefinitionOf(Koto declaration, KimiDeclarationId? item)
     {
-        if (item is { } lang && KimiLibraryCatalog.Index(lang) is >= 0 and var index && KimiLibraryCatalog.Entries[index].Form)
+        if (item is { } lang && KimiLibraryCatalog.Index(lang) is >= 0 and var index && KimiLibraryCatalog.Entries[index].Flags.HasFlag(KimiLibraryCatalog.EntryFlags.Form))
         {
             return new(DispositionKind.Form);
         }
@@ -424,19 +433,19 @@ public sealed partial class KimiLibrary
             return default;
         }
 
-        // Unlabeled string literals: the Name, then Fail's code.
-        var (name, code) = attribute.Operand is InvocationKoto call && call.GetArgumentLabel(0) is null ? call.ArgumentNodes switch
+        // Unlabeled string literals: the Name, then a family's member.
+        var (name, member) = attribute.Operand is InvocationKoto call && call.GetArgumentLabel(0) is null ? call.ArgumentNodes switch
         {
             [StringLiteralKoto only] => (only.Literal, null),
             [StringLiteralKoto first, StringLiteralKoto second] when call.GetArgumentLabel(1) is null => (first.Literal, second.Literal),
             _ => (string.Empty, (string?)null),
         } : (string.Empty, null);
-        if (!Enum.TryParse<IntrinsicId>(name, out var id) || id.ToString() != name || id == IntrinsicId.None || (id == IntrinsicId.Fail) != (code is not null))
+        if (!Enum.TryParse<IntrinsicId>(name, out var id) || id.ToString() != name || id == IntrinsicId.None || IntrinsicDisposition.TakesMember(id) != (member is not null))
         {
             throw new InvalidOperationException($"The embedded Kimi library's #Intrinsic at {attribute.Span} names no intrinsic (InternalInvariant).");
         }
 
-        return new(DispositionKind.Intrinsic, id, code);
+        return new(DispositionKind.Intrinsic, id, member);
     }
 
     // The declaration container a library declaration is declared in: its parent, or the container of the conditional conformance
@@ -451,6 +460,9 @@ public sealed partial class KimiLibrary
 
         return (DeclarationContainerKoto)node;
     }
+
+    // The ordinal of a library enum's Case in declaration order, or -1 before Binding prepared the library's Cases.
+    private static int CaseOf(BindingSymbol family, int ordinal) => ordinal < (family.Adt?.Cases.Length ?? 0) ? ordinal : -1;
 
     // The library's private declarations the compiler reads directly, each by its `#Lang`: the Dictionary storage functions, the
     // witness table's groups (R8-M4) and the position syntax group.
@@ -487,33 +499,19 @@ public sealed partial class KimiLibrary
         for (var i = 0; i < entries.Length; i++)
         {
             ref readonly var entry = ref entries[i];
-            // SPEC 22.1: a missing required declaration is a defect of the compiler build, whose embedded library KimiLibraryShapeTest checks.
+            // SPEC 22.1: a missing required declaration is a defect of the compiler build, whose embedded library KimiLibraryShapeTest checks;
+            // a `Kimi.X86` member's (EntryFlags.X86) is absent from every library where X86.kimi's `arch == "x86_64"` does not hold.
             if (declarations[(int)entry.Id] is not { } declaration)
             {
+                if (entry.Flags.HasFlag(KimiLibraryCatalog.EntryFlags.X86))
+                {
+                    continue;
+                }
+
                 throw new InvalidOperationException($"The embedded Kimi library has no declaration of {entry.Id}.");
             }
 
-            var symbol = Register(declaration, entry.Id, entry.Intrinsic);
-            if (IntrinsicContract.Of(entry.Intrinsic).Judged)
-            {
-                symbol.Contract = new(symbol) { State = 2 }; // SPEC 8.4.3, 8.7.1: a refinement parent without members.
-                foreach (var parent in IntrinsicContract.Of(entry.Intrinsic).Parents ?? [])
-                {
-                    // SPEC 8.7.4: the shape's ancestors are its row's parents, which the catalog registers before it.
-                    BindingSymbol? registered = null;
-                    foreach (var candidate in this.registeredSymbols)
-                    {
-                        if (candidate.Intrinsic == parent)
-                        {
-                            registered = candidate;
-                        }
-                    }
-
-                    symbol.Contract.AncestorStorage.Add(registered ?? throw new InvalidOperationException($"The parent {parent} of {entry.Id} is not registered before it (InternalInvariant; R7-C2b)."));
-                }
-            }
-
-            this.symbols[i] = symbol;
+            this.symbols[i] = Register(declaration, entry.Id, entry.Intrinsic);
         }
 
         foreach (var declaration in unnamed)
@@ -532,8 +530,8 @@ public sealed partial class KimiLibrary
                 CallerLocation = declaration.FindAttribute(AttributeKind.CallerLocation) is not null,
                 Definition = DefinitionOf(declaration, id),
             };
-            declaration.BoundSymbol = symbol;
-            declaration.BindingState = BindingState.Resolved;
+            HirTables.WriteSymbol(declaration, symbol);
+            HirTables.WriteState(declaration, BindingState.Resolved);
             this.registeredSymbols.Add(symbol);
             return symbol;
         }
@@ -550,9 +548,6 @@ public sealed partial class KimiLibrary
         }
     }
 
-    // The ordinal of Option's Case in declaration order, or -1 before Binding prepared the library's Cases.
-    private int OptionCase(int ordinal) => ordinal < (this.Option.Adt?.Cases.Length ?? 0) ? ordinal : -1;
-
     private BindingSymbol CreateAbort()
     {
         // Build ordinary declaration syntax once. Its implementation identity, not a fake
@@ -567,12 +562,12 @@ public sealed partial class KimiLibrary
             var reader = new TokenReader(context, ref tokenizer);
             var type = new TypeSemanticsKoto(ref reader, new Token(TokenKind.String));
             var function = new FunctionKoto(ref reader, new(null, ModifierKind.Public, false), default, "$abort", null, [new("text", "text", type, null)], null);
-            type.BoundType = BoundType.String;
-            type.BindingState = BindingState.Resolved;
+            HirTables.WriteMeaning(type, BoundType.String);
+            HirTables.WriteState(type, BindingState.Resolved);
             var symbol = new BindingSymbol("$abort", BindingSymbolKind.Function, function, this.Scope) { Definition = new(DispositionKind.Intrinsic, IntrinsicId.Abort), Type = BoundType.Never };
-            function.BoundSymbol = symbol;
-            function.BoundType = BoundType.Never;
-            function.BindingState = BindingState.Resolved;
+            HirTables.WriteSymbol(function, symbol);
+            HirTables.WriteMeaning(function, BoundType.Never);
+            HirTables.WriteState(function, BindingState.Resolved);
             return symbol;
         }
         finally

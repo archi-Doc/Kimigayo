@@ -45,7 +45,6 @@ public class InheritedAccessorEmissionTest
     // matching aggregate storage" or "Reborrow has no matching reference source").
     [Theory]
     [InlineData("Compound", "var x = Leaf.init()\nx.level += 1\nConsole.writeLine(\"\\(x.level)\")", "2\n")]
-    [InlineData("Increment", "var x = Leaf.init()\nx.level++\nConsole.writeLine(\"\\(x.level)\")", "2\n")]
     [InlineData("Exclusive", "func up(x: uniq/Leaf) -> ()\n    x.level += 1\nvar x = Leaf.init()\nup(x@uniq)\nConsole.writeLine(\"\\(x.level)\")", "2\n")]
     [InlineData("Mixed", "var x = Leaf.init()\nx.level = 5\nx.level += 1\nConsole.writeLine(\"\\(x.level)\")", "6\n")]
     [InlineData("Generic", "struct Other<U>: Leveled<U>\n    public init() => ()\nfunc up<V>(x: uniq/Other<V>) -> ()\n    x.level += 2\nvar x = Other<bool>.init()\nup(x@uniq)\nConsole.writeLine(\"\\(x.level)\")", "3\n")]
@@ -64,15 +63,15 @@ public class InheritedAccessorEmissionTest
         => Assert.Equal("ComparisonLoanConflict_Kd", Assert.Single(DiagnosticCorpus.Check(Source + body).Diagnostics).Code);
 
     [Theory]
-    [InlineData("Leaf.init()")]
-    [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())")]
-    public void ASharedGetterDoesNotProveTheSeparateExclusiveSetter(string value)
+    [InlineData("Leaf.init()", "x.number")]
+    [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())", "x.number")] // U10b fix f1, Q13 (location): G1117 at the access as row 1, was x (R7-M171)
+    public void ASharedGetterDoesNotProveTheSeparateExclusiveSetter(string value, string span)
     {
         var code = "open struct Base\n    public computed number: i32\n        get(self: ref/Self) -> i32 => 42\n        set(self: uniq/Self, value: i32) -> () => ()\nstruct Leaf: Base\n    public init() => ()\nvar x = " + value + "\nx.number = 3";
         var result = DiagnosticCorpus.Check(code);
         var record = Assert.Single(result.Diagnostics);
         Assert.Equal("Unsupported_Kd", record.Code);
-        Assert.Equal("x.number", code.Substring(record.Span!.Value.Start, record.Span.Value.Length));
+        Assert.Equal(span, code.Substring(record.Span!.Value.Start, record.Span.Value.Length));
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(new(result.Diagnostics, result.Sources), string.Empty);
         Assert.Contains(record.Message, console.Text, StringComparison.Ordinal);

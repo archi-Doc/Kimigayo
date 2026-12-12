@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Helper;
 using Kimi.Compiler.Lexing;
@@ -13,7 +14,12 @@ namespace Kimi.Compiler;
 // What comes before an item: attributes (SPEC 6.7), declaration modifiers (Appendix F.3.3) and the compile-time directives before it.
 // Input: a reader at an item's start. Output: the pending prefix in the reader, which the item takes (TokenReader.TakeContext), and where
 // its written header starts (TokenReader.HeaderPosition); whether an unavailable declaration header was recognized, which its caller skips;
-// an attribute chain's nodes.
+// an attribute chain's nodes; and the protected-placement judgment (SPEC 9.4.1, 19.4): the Syntax-requirement record at the function's
+// SignatureSpan or the binding's Name (else at the declaration), written by JudgeProtectedPlacement at its four sites (a Container, a
+// Property, a function and the root group) once the declaration has taken its prefix; and the virtual/override admission (SPEC 6.4.1,
+// 19.4): InvalidVirtualDeclaration_Kd under the Syntax requirement at the dispatch modifier, a record on complete syntax and no recovery,
+// with its record's key published on the function (FunctionKoto.VirtualAdmission), written by JudgeVirtualAdmission at the two
+// named-function sites (a Container's func item, ParseFunctionItem) once the body is parsed.
 // Invariants: a modifier shares the line of the word that introduces its declaration, and modifiers that end their line are dropped with one
 // report; a static, and an open anywhere but before struct, is reported where it is read and kept only for recovery (Judged); the prefix's
 // attributes attach only to the declaration that takes the prefix, and a misplaced or rejected attribute attaches to nothing.
@@ -52,6 +58,18 @@ public static partial class Parser
 
         /// <summary>An unavailable modifier or a dispatch modifier off a function was reported; the reader stands at the introducer.</summary>
         Reported,
+    }
+
+    // SPEC 6.4.1's eligibility and inherited-header rules, in check order; VirtualDeclarationRule explains each (DECISIONS BU-111).
+    private enum VirtualDeclarationCause : byte
+    {
+        NotStructFunction,
+        OwnGenericParameters,
+        Receiver,
+        NoBody,
+        NotOpen,
+        Private,
+        RedeclaredConstraints,
     }
 
     /// <summary>Reports the pending attributes before an item whose production takes none (SPEC 6.7, Appendix F), such as a Contract
@@ -116,6 +134,168 @@ public static partial class Parser
         }
     }
 
+    /// <summary>Judges a protected form (SPEC 9.4.1): protected, protected internal and private protected apply only to the members of a
+    /// struct, including Containers declared directly in it. The row reads the declaration's written access and the kind of the container
+    /// that declares it (<see cref="DeclarationContainerKoto.Declaring"/>), a source check (SPEC 19.4). The record names that container at
+    /// the function's signature, the binding's Name or the Container's word. The access word stays and nothing is recovered, so the
+    /// declaration and its uses are checked as written, in selected and excluded syntax alike. Called once the declaration has taken its
+    /// prefix.</summary>
+    /// <param name="declaration">A Container, function, Property or binding, which takes an access word.</param>
+    /// <param name="host">The container whose items include the declaration.</param>
+    internal static void JudgeProtectedPlacement(DeclarationKoto declaration, DeclarationContainerKoto host)
+    {
+        var access = (declaration switch
+        {
+            DeclarationContainerKoto container => container.Modifier,
+            FunctionKoto function => function.Modifier,
+            VariableKoto variable => variable.Modifier,
+            _ => ModifierKind.NoModifier,
+        }).ExtractAccessibilityModifiers();
+
+        if (access is not (ModifierKind.Protected or ModifierKind.ProtectedAndInternal or ModifierKind.ProtectedOrInternal))
+        {
+            return;
+        }
+
+        var declaring = host.Declaring switch
+        {
+            StructKoto => null,
+            { IsRoot: true } => "the source root",
+            GroupKoto group => $"{TokenKind.Group.ToText()} {group.Name}",
+            EnumKoto enumeration => $"{TokenKind.Enum.ToText()} {enumeration.Name}",
+            ContractKoto => throw new InvalidOperationException("A Contract item holds an access word the parser rejects (InternalInvariant; G689)."),
+            _ => "a Container other than a struct",
+        };
+        if (declaring is null)
+        {
+            return;
+        }
+
+        SourceSpan? span = declaration switch
+        {
+            FunctionKoto { SignatureSpan.Length: > 0 } function => function.SignatureSpan,
+            VariableKoto variable => variable.NameKoto.Span,
+            _ => null,
+        };
+        declaration.Report(DiagnosticRequirement.Syntax, DiagnosticCode.ProtectedPlacement_Kd, declaring, span: span);
+    }
+
+    /// <summary>Judges a virtual or override declaration's admission (SPEC 6.4.1, 19.4): the first cause it breaks, in check order, read
+    /// from the function's written header, body and Constraint region and from the container that declares it
+    /// (<see cref="FunctionKoto.DeclaringContainer"/>: its kind and <c>open</c>). The receiver's Semantics is its written outer layer once
+    /// grouping and redundant <c>owner</c> prefixes normalize away (<see cref="TypeKoto.TransparentInner"/>); its target is Binding's
+    /// (SPEC 7.3.1), and an override's base clause is slot matching's (merging, SPEC 6.1.2). The function's syntax is complete, so the
+    /// record makes it no recovery: each Binding check on it reports by its own inputs (SPEC 23.1.2), and the record's key, written with
+    /// it (<see cref="FunctionKoto.VirtualAdmission"/>), is what its slot eligibility rests on (Binding's RestsOnSyntaxRecord); a recovered
+    /// function (Syntax.SecondModifier, Syntax.OverrideHeader, Syntax.ReceiverParameter) is not judged. Called in selected and excluded
+    /// syntax alike (SPEC 19.4) once the body and the Constraint region are parsed.</summary>
+    /// <param name="function">A named function: a Container's func item, or a function of the execution scope or of a body.</param>
+    internal static void JudgeVirtualAdmission(FunctionKoto function)
+    {
+        if ((!function.IsVirtual && !function.IsOverride) || function.CodeContext.RecoveryCause(function) is not null ||
+            VirtualDeclarationFailure(function) is not { } cause)
+        {
+            return;
+        }
+
+        function.Report(
+            DiagnosticRequirement.Syntax,
+            DiagnosticCode.InvalidVirtualDeclaration_Kd,
+            span: function.DispatchModifierSpan,
+            evidence: [cause, VirtualDeclarationRule(cause)],
+            related: [("declaration", function, "the virtual or override declaration")]);
+        function.VirtualAdmission = function.KeyOf(DiagnosticRequirement.Syntax); // The Report's own key (Koto.ReportIn).
+    }
+
+    // SPEC 6.4.1: the first cause a virtual or override function breaks, or null. The container's kind is the whole first cause at the two
+    // sites: ParseFuncDeclaration sets IsAnonymous, IsConstructor and IsSpecialization from its form (Parser.Functions), and the sites pass
+    // Requirement, Member or Function; IsDestructor is set by the drop item alone; and the Requirement form is a Contract's, whose
+    // DeclaringContainer is a Contract (CreateDetached keeps the kind).
+    private static VirtualDeclarationCause? VirtualDeclarationFailure(FunctionKoto function)
+    {
+        if (function.DeclaringContainer is not StructKoto structure)
+        {
+            return VirtualDeclarationCause.NotStructFunction;
+        }
+
+        if (function.GenericArguments.Count != 0)
+        {
+            return VirtualDeclarationCause.OwnGenericParameters;
+        }
+
+        if (ReceiverSemantics(function) is not (SemanticsKind.ObjRef or SemanticsKind.ObjUniq))
+        {
+            return VirtualDeclarationCause.Receiver;
+        }
+
+        if (function.Body is null && function.ExpressionBody is null && !function.MissingBody)
+        {
+            return VirtualDeclarationCause.NoBody;
+        }
+
+        if (function.IsVirtual)
+        {
+            if ((structure.Modifier & ModifierKind.Open) == 0)
+            {
+                return VirtualDeclarationCause.NotOpen;
+            }
+
+            if (function.Modifier.ExtractAccessibilityModifiers() is ModifierKind.NoModifier or ModifierKind.Private)
+            {
+                return VirtualDeclarationCause.Private;
+            }
+        }
+        else if (function.TypeConstraints.Count != 0)
+        {
+            // The parser judged the rest of the override's header (Syntax.OverrideHeader, F.6.3).
+            return VirtualDeclarationCause.RedeclaredConstraints;
+        }
+
+        return null;
+    }
+
+    // SPEC 6.4.1, 7.3.1: the receiver's written Semantics, or null without a receiver. The receiver is the last parameter named self, as
+    // Binding's ReceiverIndex is. Its Semantics is the outer layer once grouping and redundant owner prefixes normalize away (SPEC 3.3.2);
+    // the shorthand is ref/Self, and any other written Type is an owner Type.
+    private static SemanticsKind? ReceiverSemantics(FunctionKoto function)
+    {
+        Koto? type = null;
+        var parameters = function.Parameters;
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            if (parameters[i].InternalName == "self")
+            {
+                type = parameters[i].Type;
+            }
+        }
+
+        while (type is not null && TypeKoto.TransparentInner(type) is { } inner)
+        {
+            type = inner;
+        }
+
+        return type switch
+        {
+            null => null,
+            SyntaxFormKoto { Akind: KotoKind.InferredType } => SemanticsKind.Ref,
+            TypeKoto written => written.SemanticsKind,
+            _ => SemanticsKind.Owner,
+        };
+    }
+
+    // SPEC 6.4.1: the rule a cause breaks, the record's Label; each rule fits DiagnosticLimits.ValueLength, so none is elided.
+    private static string VirtualDeclarationRule(VirtualDeclarationCause cause) => cause switch
+    {
+        VirtualDeclarationCause.NotStructFunction => "virtual and override require a direct struct instance function",
+        VirtualDeclarationCause.OwnGenericParameters => "a virtual slot has no own generic parameters; enclosing Type parameters remain allowed",
+        VirtualDeclarationCause.Receiver => "the receiver must be objref/Self or objuniq/Self; bare self means ref/Self",
+        VirtualDeclarationCause.NoBody => "a virtual or override function requires a body",
+        VirtualDeclarationCause.NotOpen => "an original virtual slot requires an open struct",
+        VirtualDeclarationCause.Private => "an original virtual slot cannot be private; omitted accessibility is private",
+        VirtualDeclarationCause.RedeclaredConstraints => "an override inherits constraints; do not redeclare them",
+        _ => throw new UnreachableException(),
+    };
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ModifierKind GetAccessibilityModifier(TokenKind tokenKind)
         => tokenKind switch
@@ -141,17 +321,13 @@ public static partial class Parser
     internal static ModifierKind ExtractAccessibilityModifiers(this ModifierKind kind)
         => kind & (ModifierKind)15;
 
-    /// <summary>Consumes attributes, modifiers, and optional compile-time directives before a declaration.</summary>
+    /// <summary>Consumes attributes, modifiers, and the compile-time directives before a declaration.</summary>
     /// <param name="reader">The token reader.</param>
-    /// <param name="isEnd">Whether the declaration sequence has ended.</param>
-    /// <param name="allowCompileTimeDirectives">Whether lowercase compile-time directives are accepted.</param>
     /// <param name="stopAtCaseGroupBoundary">Whether invalid Case Group items must leave the next arm or list end for its owner.</param>
-    /// <returns>Whether an unavailable declaration header was recognized and needs recovery.</returns>
-    public static bool ConsumeAttributeAndModifier(
-        ref TokenReader reader,
-        out bool isEnd,
-        bool allowCompileTimeDirectives = false,
-        bool stopAtCaseGroupBoundary = false)
+    /// <returns>Whether an unavailable declaration header was recognized and needs recovery; otherwise the reader stands at the item, past
+    /// the source's end, or, under <paramref name="stopAtCaseGroupBoundary"/>, at the Case Group boundary
+    /// (<see cref="IsCaseGroupBoundary"/>) with the prefix dropped.</returns>
+    private static bool ConsumeAttributeAndModifier(ref TokenReader reader, bool stopAtCaseGroupBoundary)
     {
         reader.ClearContext();
 
@@ -160,12 +336,11 @@ public static partial class Parser
         var openSpan = default(SourceSpan);
         while (reader.CanRead)
         {
-            if (stopAtCaseGroupBoundary && (reader.CurrentTokenKind == TokenKind.EndBlock || IsCompileTimeCaseStart(ref reader)))
+            if (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader))
             {
                 // A misplaced prefix cannot own an arm. Its placement already failed; do not invent a missing target or
                 // reinterpret this valid arm as an orphan #case while source-checking the preceding invalid segment.
                 reader.ClearContext();
-                isEnd = true;
                 return false;
             }
 
@@ -173,17 +348,13 @@ public static partial class Parser
             {
                 // A line of the prefix, or what follows a `#` form, may start the header: the item's is the last one (Appendix F.6).
                 reader.HeaderPosition = reader.Position;
-                if (allowCompileTimeDirectives)
+                var header = ScanHeaderModifiers(ref reader, HeaderWord.DeclarationIntroducer);
+                if (header == HeaderScan.Reported)
                 {
-                    var header = ScanHeaderModifiers(ref reader, HeaderWord.DeclarationIntroducer);
-                    if (header == HeaderScan.Reported)
-                    {
-                        isEnd = false;
-                        return true;
-                    }
-
-                    functionModifiers = header == HeaderScan.FunctionModifiers;
+                    return true;
                 }
+
+                functionModifiers = header == HeaderScan.FunctionModifiers;
             }
 
             inspectHeader = false;
@@ -251,12 +422,11 @@ public static partial class Parser
 
                 case TokenKind.Sharp:
                     inspectHeader = true;
-                    if (ConsumeSharpPrefix(ref reader, allowCompileTimeDirectives))
+                    if (ConsumeSharpPrefix(ref reader))
                     {
                         continue;
                     }
 
-                    isEnd = false;
                     return false;
 
                 default:
@@ -271,13 +441,11 @@ public static partial class Parser
                         reader.Unexpected(SyntaxForm.OpenModifier, openSpan);
                     }
 
-                    isEnd = false;
                     return false;
             }
         }
 
         ReportDanglingHeader(ref reader);
-        isEnd = true;
         return false;
     }
 
@@ -311,9 +479,8 @@ public static partial class Parser
 
     /// <summary>Consumes a <c>#</c> form of the item prefix: a compile-time directive prefix (Appendix F.11) or an attribute (F.6.1).</summary>
     /// <param name="reader">The token reader at <c>#</c>.</param>
-    /// <param name="allowCompileTimeDirectives">Whether lowercase compile-time directives are accepted.</param>
     /// <returns><see langword="false"/> when a <c>#switch</c> starts: it is the item itself; otherwise the prefix continues.</returns>
-    private static bool ConsumeSharpPrefix(ref TokenReader reader, bool allowCompileTimeDirectives)
+    private static bool ConsumeSharpPrefix(ref TokenReader reader)
     {
         if (reader.ModifierKind != ModifierKind.NoModifier)
         {
@@ -337,30 +504,22 @@ public static partial class Parser
             reader.SecondModifierSpan = default;
         }
 
-        if (allowCompileTimeDirectives && reader.PeekKind(1) == TokenKind.If)
+        if (reader.PeekKind(1) == TokenKind.If)
         {
             ParseCompileTimeIfPrefix(ref reader);
             reader.HasCompileTimeIfPrefix = true;
             return true;
         }
 
-        if (allowCompileTimeDirectives && reader.PeekKind(1) == TokenKind.Switch)
+        if (reader.PeekKind(1) == TokenKind.Switch)
         {
             return false;
         }
 
         if (reader.PeekKind(1) == TokenKind.Case)
         {
-            if (allowCompileTimeDirectives)
-            {
-                // Its Condition is validated and its body is parsed as excluded syntax (SPEC 19.4).
-                reader.HasCompileTimeIfPrefix |= ParseOrphanCompileTimeCase(ref reader);
-                return true;
-            }
-
-            reader.AddDiagnostic(DiagnosticCode.CompileTimeCaseOutsideSwitch_Kd);
-            SkipItemForRecovery(ref reader);
-            reader.ClearContext();
+            // Its Condition is validated and its body is parsed as excluded syntax (SPEC 19.4).
+            reader.HasCompileTimeIfPrefix |= ParseOrphanCompileTimeCase(ref reader);
             return true;
         }
 
@@ -567,6 +726,14 @@ public static partial class Parser
         while ((!beforeList || reader.CurrentTokenKind != TokenKind.OpenParenthesis || IsListFollowedByList(ref reader)) &&
             TryParsePostfixExpression(ref reader, ref operand))
         {
+        }
+
+        // F.6.1: an Attribute is its Name and at most one argument list. Any other suffix is misplaced, as one directly after the Name is, and the
+        // attribute attaches to nothing, so a kept attribute's operand is a Name or one call of it, the shape AttributeKoto's Name and Arguments read.
+        if (wellFormed && operand is not (IdentifierNameKoto or InvocationKoto { Method: IdentifierNameKoto }))
+        {
+            reader.Unexpected(SyntaxForm.AttributeSuffix, operand.Span);
+            wellFormed = false;
         }
 
         if (!wellFormed)

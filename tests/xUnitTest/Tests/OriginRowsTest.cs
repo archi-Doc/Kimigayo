@@ -64,7 +64,7 @@ public sealed partial class OriginRowsTest
 
     // SPEC 15.6.1: in the library, the milestones, the goldens and the accepting SPEC variants, each Origin row lies once in the slice of the
     // body Binding formed it in; Binding's declaration judge consumes a declaration's rows (DECISIONS BU-26), so none remains; every
-    // body's slice builds, so no contract breaks (the view throws, BU-102); no row names another declaration's universal atom (+cen: I-1's
+    // body's slice builds, so no contract breaks (the view throws, BU-102), and no row names another declaration's universal atom (+cen: I-1's
     // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them).
     [Fact]
     public void EachCensusRowLiesOnceInTheSliceOfItsBody()
@@ -74,12 +74,7 @@ public sealed partial class OriginRowsTest
             var program = MirBuildTest.LibraryRange(c); // Every library body, the library case's layers' constructors included (PLAN G951 U2-T).
             foreach (var body in program.Bodies)
             {
-                var slice = c.Types.OriginRows(body.Key.Body);
-                foreach (var atom in slice.Atoms)
-                {
-                    var foreign = atom is { Kind: OriginAtomKind.Unclassed, Atom.Kind: OriginKind.Parameter or OriginKind.Input };
-                    Assert.False(foreign, $"{name}: {atom.Atom.Name} of another declaration");
-                }
+                Assert.NotNull(c.Types.OriginRows(body.Key.Body)); // Its rows' atoms classed: another declaration's throws (row 1, Z9 c2).
             }
 
             foreach (var o in Rows(c, library))
@@ -324,13 +319,28 @@ public sealed partial class OriginRowsTest
     }
 
     // 2a0-D D1 (PLAN G962): a Type's clause at a local annotation whose substituted relation is fixed-fixed and entailed by the premises
-    // at the annotation (`p outlives q`) is Binding's direct proof and forms no row, as a declaration row its premises entail.
+    // at the annotation (`p outlives q`) is Binding's direct proof and forms no row, as a declaration row its premises entail. Both of
+    // the clause's ends are fixed by equalities, so the relation is fixed-fixed when it is formed (R7-O2 A4-L under the owner's
+    // O-544 (b), design-a4l §1: an omitted slot is a region with no value then; AnOmittedSlotsTypeClauseIsAChainRow).
     [Fact]
     public void AFixedTypeClauseThePremisesEntailFormsNoRow()
     {
         var c = MirBuildTest.Compile(ClauseS + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let s: S{w} = S.init(p, q)\n" +
-            "        origin w.a == p\n    return keep(s@move)\n" + Main);
+            "        origin w.a == p\n        origin w.b == q\n    return keep(s@move)\n" + Main);
         Assert.DoesNotContain(Rows(c, false), static x => x.Body.IsBody && x.Clause is { } clause && Within(clause, static y => y is StructKoto));
+    }
+
+    // SPEC 15.3.3, 15.3.6 (R7-O2 A4-L under the owner's O-544 (b), design-a4l §1): with w.b omitted, the Type's clause at the `let`
+    // (`w.a outlives w.b`) is formed while w.b's region has no value, so it is a body chain A5 judges with the value the declaration
+    // fixes (q, from the fit), not Binding's direct proof; the premise `p outlives q` proves it and the program is accepted.
+    [Fact]
+    public void AnOmittedSlotsTypeClauseIsAChainRow()
+    {
+        const string Program = ClauseS + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let s: S{w} = S.init(p, q)\n" +
+            "        origin w.a == p\n    return keep(s@move)\n" + Main;
+        Assert.Empty(DiagnosticCorpus.Check(Program).Diagnostics);
+        var row = Assert.Single(Rows(MirBuildTest.Compile(Program), false), static x => x.Body.IsBody && x.Clause is { } clause && Within(clause, static y => y is StructKoto));
+        Assert.Equal(("S{w}", "origin a outlives b"), (First(row.Use), First(row.Clause!)));
     }
 
     // SPEC 15.6.1, 23.1: a Type occurrence's relation, its inner Origin outliving the outer one, is that occurrence's well-formedness, a

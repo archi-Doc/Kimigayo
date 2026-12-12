@@ -5,7 +5,7 @@
 // Input: IntrinsicId; IntrinsicKind. Output: an intrinsic's written inputs; an intrinsic Contract's row; the categories of a function
 // without a MIR body (BodylessKind, which TyCtxt.Bodyless gives).
 // Each function has one disposition, set where its symbol is made (the library's registration from `#Intrinsic` or its catalog entry's
-// Form row, $abort's, Binding.PrepareBuiltinTargets' shims), and each intrinsic Contract one row; temporary intrinsics keep their
+// Form flag, $abort's, Binding.PrepareBuiltinTargets' shims), and each intrinsic Contract one row; temporary intrinsics keep their
 // recorded removal stage.
 // Must not create a second intrinsic allowlist or hand-written library path.
 
@@ -27,8 +27,8 @@ public enum IntrinsicKind : byte
 // The intrinsic Contract table (SPEC 8.7.1; DECISIONS R4-M89, package 2b-D §3.4): how Binding decides each compiler-intrinsic Contract.
 // Input: an IntrinsicKind. Output: its row, which ProveConstraint, a Contract's Self clause, a struct's or enum's Self clause (plain
 // or conditional), conformance verification and inheritance (VerifyConformance, InheritedConformances, VerifyInheritedConformance) and
-// KimiLibrary's registration (the judged intrinsics' shapes without members, with their Parents as ancestors, which make them
-// refinement parents) read.
+// the library walks (BindsDeclaration: IndexLibrary, BindBodies and KimiLibrary.Restore) read. A judged intrinsic's library declaration
+// is a Contract declaration Binding binds, so its ancestors and Constraints are its written header's (SPEC 8.4.3, 8.7.4).
 // Invariants: one row per IntrinsicKind, None (a declared Contract) included; a new intrinsic adds a row, never a case at a reader.
 // Must not: judge a capability (the capability engine's) or decide a conformance's members (contract matching's).
 
@@ -46,12 +46,6 @@ internal readonly record struct IntrinsicContract
     /// <summary>Gets a value indicating whether a Contract's <c>Self is K</c> is a requirement and a premise (SPEC 8.7.1, 8.7.3).</summary>
     internal bool SelfRequirement { get; init; }
 
-    /// <summary>Gets the judged intrinsics a premise <c>T is K</c> supplies by refinement (SPEC 8.3.2, 8.7.4: PrimitiveInteger's
-    /// Copy and Owned), the registered shape's ancestors; null when none.</summary>
-    internal IntrinsicKind[]? Parents { get; init; }
-
-    private static readonly IntrinsicKind[] CopyAndOwned = [IntrinsicKind.Copy, IntrinsicKind.Owned];
-
     internal static IntrinsicContract Of(IntrinsicKind kind) => kind switch
     {
         IntrinsicKind.None => default,
@@ -60,9 +54,17 @@ internal readonly record struct IntrinsicContract
         IntrinsicKind.Callable => new() { Declaration = BindingFailure.InvalidConstraint }, // Bound as a Callable Constraint, never a Contract one.
         IntrinsicKind.Sealed => new() { Judged = true, Declaration = BindingFailure.InvalidConstraint },
         IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingFailure.InvalidSelfClause, SelfRequirement = true }, // Never granted.
-        IntrinsicKind.PrimitiveInteger => new() { Judged = true, Declaration = BindingFailure.ClosedContractConformance, Parents = CopyAndOwned }, // Twelve integer Types (8.7.4).
+        IntrinsicKind.PrimitiveInteger => new() { Judged = true, Declaration = BindingFailure.ClosedContractConformance }, // Twelve integer Types (8.7.4).
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
+
+    /// <summary>Whether Binding binds K's library declaration as a Contract declaration (SPEC 8.4.3, 8.7.1, 22.1): indexed, its header
+    /// (parents and Constraints, as Core.kimi writes them) bound by BuildContract and its body by BindBodies. A declared Contract's
+    /// (None) and a judged one's are; Callable's, written only as a Callable Constraint and never a refinement parent, has no Contract
+    /// shape and is only registered (KimiLibrary.Restore).</summary>
+    /// <param name="kind">The declaration's intrinsic kind.</param>
+    /// <returns>Whether Binding indexes and binds the declaration.</returns>
+    internal static bool BindsDeclaration(IntrinsicKind kind) => kind == IntrinsicKind.None || Of(kind).Judged;
 }
 
 /// <summary>A compiler intrinsic (plan 5.8): an operation Kimigayo cannot express, which MIR calls as an <c>Intrinsic</c> callee and the
@@ -99,6 +101,8 @@ internal enum IntrinsicId : byte
     VolatileRead, // Volatile access (SPEC 5.6).
     VolatileWrite,
     MonotonicClock, // SPEC 22.8.2, IMPL 21.5.5 (the Tatara plan's decision 25): the platform layer's monotonic clock.
+    Instruction, // A machine instruction, its member a row of the Backend's InstructionRows (IMPL 21.6).
+    InterruptEntry, // The code address of an interrupt entry, its member a row of the Backend's InterruptEntries (IMPL 21.6).
 }
 
 /// <summary>What a function without a MIR body is (SPEC 8.11.2, 22.1, 22.6; TyCtxt.Bodyless), Binding's one category of it, which A4
@@ -135,26 +139,20 @@ internal enum BodylessKind : byte
 internal enum DispositionKind : byte
 {
     Body, // A Kimigayo body, the declaration's own.
-    Intrinsic, // An IntrinsicId; Fail carries its fixed SPEC 22.5.2 code.
+    Intrinsic, // An IntrinsicId; a family's id (IntrinsicDisposition.TakesMember) carries its member, Fail its SPEC 22.5.2 code.
     Shim, // A built-in witness (equality, comparison, arithmetic), whose body the backend generates for its instance.
-    Form, // A call the builder writes as a MIR form, never a Call: its catalog entry's Form row (KimiLibraryCatalog.Entry).
+    Form, // A call the builder writes as a MIR form, never a Call: its catalog entry's Form flag (KimiLibraryCatalog.EntryFlags).
 }
 
 /// <summary>How a call of a function is served (plan 5.8), which its symbol publishes (<see cref="BindingSymbol.Definition"/>): a library
 /// declaration's `#Intrinsic` (IMPL 21.3.4), a built-in target's Shim, a cataloged lang item's Form, otherwise its Body.</summary>
 /// <param name="Kind">How the call is served.</param>
 /// <param name="Id">The intrinsic of an Intrinsic disposition.</param>
-/// <param name="Code">The SPEC 22.5.2 code of <see cref="IntrinsicId.Fail"/>.</param>
-internal readonly record struct IntrinsicDisposition(DispositionKind Kind, IntrinsicId Id = IntrinsicId.None, string? Code = null)
+/// <param name="Member">A family's member, the case its second `#Intrinsic` argument names: <see cref="IntrinsicId.Fail"/>'s SPEC 22.5.2
+/// code, <see cref="IntrinsicId.Instruction"/>'s row of the Backend's InstructionRows, <see cref="IntrinsicId.InterruptEntry"/>'s of its
+/// InterruptEntries.</param>
+internal readonly record struct IntrinsicDisposition(DispositionKind Kind, IntrinsicId Id = IntrinsicId.None, string? Member = null)
 {
-    // SPEC 5.2, 7.7.3 (the owner's O-21 (ii)): the written inputs, whether an intrinsic's contract performs an access that needs
-    // write capability through the raw pointer it takes as a parameter: a construction at `storage`, a relocation's destination and source
-    // (the source as a Take), an in-place destruction and a volatile write at `storage`; a Dictionary entry's placement is the
-    // DictionaryStorage.placeEntry body. Raw.release, Raw.slice and Raw.readVolatile write nothing.
-    internal static bool WritesThrough(IntrinsicId id, int parameter) => id switch
-    {
-        IntrinsicId.RawInitialize or IntrinsicId.DestroyValues or IntrinsicId.VolatileWrite => parameter == 0,
-        IntrinsicId.MoveBytes => parameter is 0 or 1,
-        _ => false,
-    };
+    // IMPL 21.3.4's family form `#Intrinsic("Family", "Member")`: whether an id is a family, whose declarations each name its member.
+    internal static bool TakesMember(IntrinsicId id) => id is IntrinsicId.Fail or IntrinsicId.Instruction or IntrinsicId.InterruptEntry;
 }

@@ -1,8 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the Semantics-case views of a MIR body.
-// Input: the body's pair binders and TyCtxt. Output: case Types, projection, acquisition, adaptation and case branch views, a decider's
-// decision; a pair layer's binder and whether a call's input of a Type is reserved.
+// Input: the body's pair binders, its Place Types (formed by the body's scope, MirBody.AddLocal and MirBody.Selects) and TyCtxt. Output:
+// case Types, projection, acquisition, adaptation and case branch views, a decider's decision; a pair layer's binder and whether a call's
+// input of a Type is reserved.
 // Case order is stable; views share the body and reuse their storage.
 // Must not copy the body per case or re-bind source syntax.
 
@@ -79,12 +80,13 @@ internal sealed class MirCases(TyCtxt types)
 
     /// <summary>Gets the operation an Adapt selects between its two Types, each closed by its reader (SPEC 8.14, 13.5.3): the one Binding
     /// selects (<see cref="TyCtxt.Adaptation"/>), as a shorthand where the Adapt's bit says so.</summary>
+    /// <param name="types">The Type context whose Binding selects.</param>
     /// <param name="source">The closed source Type (<see cref="AdaptSource"/>).</param>
     /// <param name="target">The closed target Type.</param>
     /// <param name="adapt">The Adapt.</param>
     /// <returns>The operation; None where none is selected.</returns>
-    internal static ConversionBinding Operation(BoundType source, BoundType target, in MirRvalue adapt)
-        => TyCtxt.Adaptation(source, target, (adapt.Op & MirRvalue.AdaptShorthand) != 0);
+    internal static ConversionBinding Operation(TyCtxt types, BoundType source, BoundType target, in MirRvalue adapt)
+        => types.Adaptation(source, target, (adapt.Op & MirRvalue.AdaptShorthand) != 0);
 
     /// <summary>Selects a view of a body: for each binder, the admitted Semantics its digit of <paramref name="index"/> picks.</summary>
     /// <param name="body">A validated body (<see cref="Count"/>).</param>
@@ -99,19 +101,7 @@ internal sealed class MirCases(TyCtxt types)
         }
 
         (this.Body, this.width) = (body, binders.Count);
-        for (var b = binders.Count - 1; b >= 0; b--)
-        {
-            var admitted = (uint)binders[b].Admitted;
-            var size = BitOperations.PopCount(admitted);
-            for (var digit = index % size; digit > 0; digit--)
-            {
-                admitted &= admitted - 1;
-            }
-
-            index /= size;
-            this.view[b] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
-        }
-
+        PairBinder.Case(binders, index, this.view.AsSpan(0, binders.Count)); // A validated body's every binder is resolved (Count).
         return this.View;
     }
 
@@ -126,7 +116,8 @@ internal sealed class MirCases(TyCtxt types)
     internal ulong Borrows()
     {
         var bits = 0UL;
-        for (var b = 0; b < this.width; b++)
+        // A binder beyond the 64th has no bit (Binding.PairSlotCondition), and a shift past 63 would name an earlier one.
+        for (var b = 0; b < this.width && b < 64; b++)
         {
             if (MirTypes.IsBorrow(this.view[b].Semantics))
             {
@@ -148,7 +139,8 @@ internal sealed class MirCases(TyCtxt types)
     /// <returns>The views, bit i for view i.</returns>
     internal ulong Views(MirBody callee, Subst? subst)
     {
-        var (count, views) = (Count(callee), Every(callee));
+        var count = Count(callee);
+        var views = Every(callee);
         var weight = 1L; // A digit's weight in a view's number: the last binder advances fastest.
         for (var b = callee.Binders.Count - 1; b >= 0 && subst is not null; b--)
         {
@@ -181,9 +173,9 @@ internal sealed class MirCases(TyCtxt types)
     /// Binding failed, <see cref="MirLocal"/>; PLAN G1073) and a temp of no Type derived from one, accessed only as MirValidator's Bounded
     /// admits. The case readers of each such access take it (rule W: a Type of no Type holds, points and encloses nothing): of every local,
     /// the holder test, the walk's guard and the raw-holding test of a body's inputs; of a whole write, a store's receiving part and the
-    /// pointer test of its destination; of the delivery into <c>_0</c> and of a read by an rvalue that takes its Type from its operands, the
-    /// enclosed-layer test of a read operand, the pointer test of a read input and the whole-value test of a Use (A5's Whole, the write
-    /// slots), and of that rvalue's first operand the raw-displacement test (A5's Keeps). No case reader reads a storage's beginning or end,
+    /// pointer test of its destination; of the delivery into <c>_0</c> or into a temp of no Type (a result in transit, PLAN G2012) and of a
+    /// read by an rvalue that takes its Type from its operands, the enclosed-layer test of a read operand, the pointer test of a read input
+    /// and the whole-value test of a Use (A5's Whole, the write slots), and of that rvalue's first operand the raw-displacement test (A5's Keeps). No case reader reads a storage's beginning or end,
     /// an EndBorrow, the Return's Move of <c>_0</c> or an Opaque site's root.</summary>
     /// <param name="type">The Type, or none.</param>
     /// <returns>The case Type, or none.</returns>
@@ -204,17 +196,16 @@ internal sealed class MirCases(TyCtxt types)
     /// <summary>Gets the Type a Place of the selected body has under the selected view: its Type (<see cref="MirBody.TypeOf"/>), which a
     /// validated body states for every Place a location reads, borrows, drops or projects (<see cref="MirValidator"/> checks each Place a
     /// location names, a diverging Call's destination included; a Place of no Type, a failed slot or a temp derived from one, is only
-    /// written whole, begun, ended, returned, delivered into <c>_0</c>, an Opaque site's root or read by an rvalue that takes its Type from
-    /// its operands, and a Field step of no Type, a stored Field whose slot failed, only written (PLAN G1184), as MirValidator's Bounded
-    /// admits, whose readers take <see cref="KnownTypeOf(MirPlace)"/>: a case reader of a written Place takes it (rule W: A5's Store and
-    /// its pun rule), and every other reads a Place the validator states typed, a step's prefix or the storage below a layer
+    /// written whole, begun, ended, returned, delivered into <c>_0</c> or a temp of no Type, an Opaque site's root or read by an rvalue that
+    /// takes its Type from its operands, and a Field step of no Type, a stored Field whose slot failed, only written (PLAN G1184), as MirValidator's Bounded
+    /// admits, whose readers take <see cref="KnownTypeOf(MirPlace)"/>: a case reader of a written Place takes it (rule W: A5's Store),
+    /// and every other reads a Place the validator states typed, a step's prefix or the storage below a layer
     /// (<see cref="Layer"/>'s included) or a read, moved, borrowed, dropped or called Place (<see cref="Reborrows"/>' included); Binding's
-    /// key walk gives such a Field's key no Type, a part Binding did not bind, PlaceKeys.Select, BU-36), as a case Type
+    /// key walk gives such a Field's key no Type, a part Binding did not bind, BU-36), as a case Type
     /// (<see cref="Type"/>), the one form every case reader of a Place takes.</summary>
     /// <param name="place">A Place of the selected body.</param>
     /// <returns>The case Type.</returns>
-    internal BoundType TypeOf(MirPlace place)
-        => this.Type(this.Body.TypeOf(place) ?? throw new InvalidOperationException($"A case reader read {place} of no Type (InternalInvariant)."));
+    internal BoundType TypeOf(MirPlace place) => this.Type(this.Stated(place));
 
     /// <summary>Gets the Type an operand of the selected body has under the selected view: its constant's Type as a case Type
     /// (<see cref="Type"/>) or its Place's (<see cref="TypeOf(MirPlace)"/>), the one form every case reader of an operand takes.</summary>
@@ -282,7 +273,7 @@ internal sealed class MirCases(TyCtxt types)
         var operands = this.Body.Operands;
         var source = this.Type(AdaptSource(this.Body, adapt));
         var target = this.Type(adapt.Type!);
-        operation = Operation(source, target, adapt);
+        operation = Operation(types, source, target, adapt);
         return operation switch
         {
             ConversionBinding.None => adapt,
@@ -296,6 +287,10 @@ internal sealed class MirCases(TyCtxt types)
                 target),
         };
     }
+
+    // A Place's Type as the validated body states it for a case reader (TypeOf's): none is an InternalInvariant.
+    private BoundType Stated(MirPlace place)
+        => this.Body.TypeOf(place) ?? throw new InvalidOperationException($"A case reader read {place} of no Type (InternalInvariant).");
 
     // Branch's rule under the selected view, the receiver a decider's case acquires: a Closure Type's case receiver, another Type's own
     // Semantics.

@@ -141,7 +141,7 @@ public sealed class BindingReportTest
         var report = new BindingReport();
         var first = report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 1)]);
         report.Add(Problem(Other, Mismatch));
-        Assert.Equal((first, first), report.Unlink(Subject));
+        Assert.Equal((first, first, (ushort)0), report.Unlink(Subject));
         Assert.Equal(-1, report.First(Subject));
         Assert.Equal(-1, report.Find(Subject, Mismatch, 0));
         var second = report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 2)]);
@@ -167,6 +167,26 @@ public sealed class BindingReportTest
         Assert.NotEqual(attempt, report.Add(Problem(Subject, Mismatch, 1)));
     }
 
+    // The slot's record numbered past a problem beside it of its requirement (a try's failure-path record, RecordBeside, R7-P11e-2) is
+    // found at the condition it took (KeepSlot), not at 0; an abandoned attempt gives the condition back with the chain.
+    [Fact]
+    public void TheSlotsProblemIsFoundAtTheConditionItsRecordTook()
+    {
+        var report = new BindingReport();
+        var beside = report.Add(Problem(Subject, Mismatch, 1), [new(ProblemFactKind.Span, Subject, 1)]);
+        Assert.Equal(-1, report.FindSlot(Subject, Mismatch));
+        var condition = report.Condition(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 2)]);
+        Assert.Equal(2, condition);
+        var slot = report.Add(Problem(Subject, Mismatch, condition), [new(ProblemFactKind.Span, Subject, 2)]);
+        report.KeepSlot(Subject, condition);
+        Assert.NotEqual(beside, slot);
+        Assert.Equal(slot, report.FindSlot(Subject, Mismatch));
+        var chain = report.Unlink(Subject);
+        Assert.Equal(-1, report.FindSlot(Subject, Mismatch));
+        report.Restore(Subject, chain);
+        Assert.Equal(slot, report.FindSlot(Subject, Mismatch));
+    }
+
     // The attempt of a subject that had no problem leaves none, and no other subject's problem takes its place.
     [Fact]
     public void AnAbandonedAttemptOfACleanSubjectLeavesNone()
@@ -186,26 +206,38 @@ public sealed class BindingReportTest
     {
         var report = new BindingReport();
         report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Actual, Other, report.Keep(BoundType.Boolean))]);
-        report.IdlessSites = 1;
         report.Clear();
         Assert.Equal(0, report.Count);
-        Assert.Equal(0, report.IdlessSites);
         Assert.Equal(-1, report.First(Subject));
         Assert.Equal(-1, report.Find(Subject, Mismatch, 0));
         Assert.Equal(0, report.Add(Problem(Subject, Mismatch)));
         Assert.Equal(0, report.Keep(BoundType.Boolean));
     }
 
-    // The bridge: the slot's issue names its problem, and a failure no site records as a problem has none.
+    // The bridge: the slot's issue names its problem (p1: the miss at a resolved value callee, FailUnselected's record since R7-E5 c2-call).
     [Theory]
     [InlineData("let x: i32 = true", "TypeMismatch_Kd", true)]
     [InlineData(Import, "Unsupported_Kd", true)]
-    [InlineData("let x = missing", "UnresolvedBinding_Kd", false)]
+    [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
+    [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", true)]
+    [InlineData("struct Holder {source}\n    let loan: Loan<i32>\n    let target: ref/i32 during source\n", "InvalidTypeFormation_Kd", true)]
+    [InlineData("let l = Loan.init(5)", "InvalidTypeFormation_Kd", true)]
+    [InlineData("func f<s/T, q/U>(p: ref/i32) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd", true)]
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);
         var issue = Assert.Single(c.Binding.Issues, x => x.Code.ToString() == code);
         Assert.Equal(recorded, issue.Problem >= 0);
+    }
+
+    // The bridge's other half: a failure no site records as a problem has none. A callee that only rests (`(missing)(1)`) keeps Calls'
+    // fact-less Fail (ValueRecorded's Transitional half, R7-E5 c2-call); R7-E5 b2-sel deletes this Fact with that Fail.
+    [Fact]
+    public void ARestedCalleesIssueNamesNoProblem()
+    {
+        var c = MinimalEmissionTest.Analyze("func f() -> i32\n    return (missing)(1)\n");
+        var issue = Assert.Single(c.Binding.DerivedIssues, static x => x.Node.ToString() == "(missing)");
+        Assert.True(issue.Problem < 0);
     }
 
     // A side that is no Type is a row with, packed above it, a count: the record says what the check found, by the adapter's text alone.
@@ -285,8 +317,8 @@ public sealed class BindingReportTest
     [Fact]
     public void AFurtherRecordIsAnIssueOfItsOwn()
     {
-        var c = MinimalEmissionTest.Analyze("func f(b: bool) -> ()\n    b++\npublic func main() => ()");
-        var issues = c.Binding.Issues.Where(static x => x.Node.ToString() == "b++").ToArray();
+        var c = MinimalEmissionTest.Analyze("func f(b: bool) -> ()\n    b += 1\npublic func main() => ()");
+        var issues = c.Binding.Issues.Where(static x => x.Node.ToString() == "b += 1").ToArray();
         Assert.Equal([DiagnosticCode.InvalidAssignment_Kd, DiagnosticCode.NonNumericOperand_Kd], issues.Select(static x => x.Code));
         // R7-E4 E4a-1 (rulings 2, 3): the denied write records its problem (RecordWrite), the slot's: InvalidAssignment_Kd with the
         // target `b` as its related location (role 0); the operand's NonNumericOperand_Kd is a problem of its own.
@@ -296,7 +328,31 @@ public sealed class BindingReportTest
         Assert.Equal((ProblemFactKind.Related, 0L, "b"), (target.Kind, target.Value, c.SyntaxOf(target.Site).ToString()));
         Assert.Equal(DiagnosticCode.NonNumericOperand_Kd, report.Problem(issues[1].Problem).Code);
         Assert.False(c.Binding.CheckBound().IsComplete);
-        Assert.Equal(issues.Select(static x => x.Code), c.Binding.Issues.Where(static x => x.Node.ToString() == "b++").Select(static x => x.Code));
+        Assert.Equal(issues.Select(static x => x.Code), c.Binding.Issues.Where(static x => x.Node.ToString() == "b += 1").Select(static x => x.Code));
+    }
+
+    // SPEC 23.1.2, DIAGNOSTICS 4.1 (R7-E5 b1): a pending site's record (RecordPending; the resolver's miss, FailUnselected) leaves its node
+    // Unresolved, a later pass may resolve it, with its problem at condition 0.
+    [Fact]
+    public void APendingRecordLeavesItsNodeUnresolvedAtCondition0()
+    {
+        var c = MinimalEmissionTest.Analyze("let x = missing");
+        var issue = Assert.Single(c.Binding.Issues, static x => x.Code == DiagnosticCode.UnresolvedBinding_Kd);
+        var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
+        var problem = report.Problem(issue.Problem);
+        Assert.Equal((BindingState.Unresolved, DiagnosticRequirement.Binding(BindingFailure.MissingName), (ushort)0), (issue.Node.StateOf(), problem.Requirement, problem.Condition));
+    }
+
+    // SPEC 22.6, 23.1.2, DIAGNOSTICS 4.3 (R7-E5 b1, RecordAtOrdinal): an import's failed rows are fact-less problems of its Attribute, each its
+    // ordinal among the failed ones as its condition, so none merges: an expression body and the two empty arguments are three records.
+    [Fact]
+    public void AnImportsFailedRowsAreProblemsAtTheirOrdinals()
+    {
+        var c = MinimalEmissionTest.Analyze("group Native\n    #LibraryImport(\"\", \"\")\n    public func f() -> i32 => 1\n");
+        var issues = c.Binding.Issues.Where(static x => x.Code == DiagnosticCode.InvalidLibraryImport_Kd).ToArray();
+        var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
+        Assert.Equal([0, 1, 2], issues.Select(x => (int)report.Problem(x.Problem).Condition).Order());
+        Assert.Single(issues.Select(static x => x.Node).Distinct());
     }
 
     // n parts at one node: a report takes one step (the key index, not the chain, DIAGNOSTICS 4.3), which a walk of the chain per report would

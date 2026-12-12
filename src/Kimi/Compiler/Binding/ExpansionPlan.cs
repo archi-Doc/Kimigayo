@@ -12,19 +12,17 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 /// <summary>What the MIR builder desugars at a node whose Op is an expansion (plan 5.3): the role of each call that
-/// <see cref="CallPlan.Of"/>'s order does not fix, and the argument that stands for an operand the expansion already evaluated, which the
-/// builder never evaluates again. The node's other calls are <see cref="CallPlan.Of"/> in their order, its Pattern plan
+/// <see cref="CallPlan.Of"/>'s order does not fix (an operand the expansion already evaluated, which the builder never evaluates again,
+/// is its call's prepared position, CallPlan.Prepared). The node's other calls are <see cref="CallPlan.Of"/> in their order, its Pattern plan
 /// <see cref="BoundMatch.Of"/>, and each consumed child's acquisition its Adjust.</summary>
 /// <param name="Kind">The expansion.</param>
 /// <param name="First">An index's key resolution; a compound update's getter.</param>
 /// <param name="Second">An index's selected element or view call, <c>indexUniq</c> for a selection by case; a compound update's setter.</param>
-/// <param name="Evaluated">The argument of the key resolution that reads the length of the receiver the selection evaluated, or of the
-/// setter that takes the value the update computed, as the call's plan records it; -1 when none.</param>
 /// <param name="Direct">An interpolation passed directly as the one argument of <c>Console.writeLine</c>, whose writes the instance places
 /// in a stack region when they are bounded within the profile's limit (SPEC 22.7).</param>
 /// <param name="Shared">An index's <c>index</c> call where its selection is by case (<see cref="HirTables.CaseDecider"/>), the call
 /// the admitted cases its decider does not make exclusive select; null otherwise.</param>
-internal readonly record struct ExpansionPlan(ExpansionKind Kind, CallPlan? First = null, CallPlan? Second = null, int Evaluated = -1, bool Direct = false, CallPlan? Shared = null)
+internal readonly record struct ExpansionPlan(ExpansionKind Kind, CallPlan? First = null, CallPlan? Second = null, bool Direct = false, CallPlan? Shared = null)
 {
     /// <summary>Gets the expansion of a published node, or null when its Op is none.</summary>
     /// <param name="binding">The reader's Binding, whose current pass's plans are read.</param>
@@ -44,14 +42,15 @@ internal readonly record struct ExpansionPlan(ExpansionKind Kind, CallPlan? Firs
             case HirOp.DictionaryLiteral:
                 return new(ExpansionKind.DictionaryLiteral);
             case HirOp.CompoundAssign:
-                var target = node is BinaryKoto update ? update.Left : ((UnaryKoto)node).Operand;
-                var setter = binding.PropertyCall(target, PropertyAccessorKind.Set)?.CallStorage;
-                return new(ExpansionKind.CompoundAssign, binding.PropertyCall(target, PropertyAccessorKind.Get)?.CallStorage, setter, setter?.Evaluated ?? -1);
+                var target = ((BinaryKoto)node).Left;
+                var getter = binding.PropertyCall(target, PropertyAccessorKind.Get);
+                var setter = binding.PropertyCall(target, PropertyAccessorKind.Set);
+                return new(ExpansionKind.CompoundAssign, getter is null ? null : HirTables.CallStorage(getter), setter is null ? null : HirTables.CallStorage(setter));
             case HirOp.Index or HirOp.Call when node is IndexKoto index:
-                var key = binding.ResolvedKeyCall(index)?.CallStorage;
-                var selected = binding.SelectedIndexCall(index, HirTables.PlanOf(index).Mode != 0);
-                var shared = HirTables.CaseDecider(binding, index) is null ? null : binding.IndexerCall(index, exclusive: false)?.CallStorage;
-                return new(ExpansionKind.Index, key, selected?.CallStorage, key?.Evaluated ?? -1, Shared: shared);
+                var key = binding.ResolvedKeyCall(index) is { } resolved ? HirTables.CallStorage(resolved) : null;
+                var selected = binding.SelectedIndexCall(index, HirTables.Selection(index) != 0);
+                var shared = HirTables.CaseDecider(binding, index) is not null && binding.IndexerCall(index, exclusive: false) is { } indexer ? HirTables.CallStorage(indexer) : null;
+                return new(ExpansionKind.Index, key, selected is null ? null : HirTables.CallStorage(selected), Shared: shared);
             default:
                 return null;
         }

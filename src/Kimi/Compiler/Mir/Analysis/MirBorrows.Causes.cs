@@ -26,7 +26,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBorrows
 {
     private readonly List<int> wCauses = []; // The W elements' causes (indices in MirReport.All): element w's from wStart[w] to wStart[w + 1].
-    private readonly List<int> marks = []; // Indirect's scratch.
+    private readonly List<int> marks = []; // Indirect's scratch: each W element's marker.
     private readonly List<int> causes = []; // The causes of the conflict being recorded, consumed by its record.
     private int[] wStart = [];
     private int[] wOfLoan = []; // By Loan: its W index, or -1.
@@ -171,11 +171,18 @@ internal sealed partial class MirBorrows
 
     // An element's W index, or -1: a Loan's or a guard marker's.
     private int W(int element)
-        => element >= this.loanBase ? (element - this.loanBase < this.loanCount ? this.wOfLoan[element - this.loanBase] : -1)
-            : element >= Markers && element < Markers + this.body.Locals.Length ? this.wOfLocal[element - Markers] : -1;
+        => element switch
+        {
+            _ when element >= this.loanBase => element - this.loanBase < this.loanCount ? this.wOfLoan[element - this.loanBase] : -1,
+            >= Markers when element < Markers + this.body.Locals.Length => this.wOfLocal[element - Markers],
+            _ => -1,
+        };
 
     // A W element's indirect marker.
     private int Mark(int w) => Markers + this.body.Locals.Length + w;
+
+    // The first element an ending may remove, the first indirect marker: the markers, then the Loans (MirBorrows.Solve's held slots).
+    private int Endable => this.Mark(0);
 
     // A set with the indirect marker of each of its W elements; the gate is inlined where the run has none (a measured cost, U3).
     private int Indirect(int set) => this.wCount == 0 || set == 0 ? set : this.Marked(set);
@@ -288,9 +295,10 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // Whether a location's E stores (eStores' Sure: the union of its non-resting entries, which Arrive formed) hold a Loan's indirect
+    // Whether a location's E stores (eStores: the union of its entries, which Arrive formed) hold a Loan's indirect
     // marker: the Loan arrived there as no Copy of the borrow (Arrive decided it for E's receiving Type before the store's entry). Marked
-    // adds a marker only to a set holding its element, so Sure holds it exactly when some entry at the location does.
+    // adds a marker only to a set holding its element, and Contains matches by element, so eStores holds it exactly when some entry at
+    // the location does.
     private bool MarkedIn(int set, int loan) => this.wCount > 0 && this.wOfLoan[loan] is var w and >= 0 && this.sets.Contains(set, this.Mark(w));
 
     // A W element's causes joined to the conflict's, each once.

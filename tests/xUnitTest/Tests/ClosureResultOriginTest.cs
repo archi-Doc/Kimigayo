@@ -31,6 +31,10 @@ public partial class ClosureResultOriginTest
 
     private const string FailLiteral = "func [x@ref] () -> i32 => x@follow";
 
+    // A maker's parameter's storage ends with its body (G1549), so the Loan its returned literal's `@ref` capture keeps is A5's conflict
+    // at the parameter's written Type, a record added beside the literal's on a program already rejected (counted, DECISIONS Q13).
+    private const string ParameterEnd = Conflict + " i32";
+
     private const string Confined = "struct Item\n    public var value: i32 = 7\n    drop => Console.writeLine(\"drop\")\nfunc apply<F>(f: F) -> i32\n" +
         "    F is Callable<owner, () -> i32>\n        effect confined\n    return f@move()\npublic func main() => ()\nfunc entry() -> i32\n";
 
@@ -41,6 +45,46 @@ public partial class ClosureResultOriginTest
     private const string NestedCall = "    c()\n    return 0\npublic func main() => ()\n";
 
     private const string Captured = "let n = 7\nlet values: [1 of ref/i32] = [n@ref]\nlet f = func [values] () => values[0]\n";
+
+    // A `D {a, b}` whose second stored view needs the first's Origin to outlive its own, its clause over the two.
+    private const string Related = "struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n" +
+        "    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n";
+
+    private const string RelatedUse = "func f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref/i32 during x\n";
+
+    private const string RelatedOutlives = RelatedUse + "    origin a outlives x\n";
+
+    private const string RawRelated = "    let mk = func [x, p] ()\n        unsafe => return D.init(p: .Some((*p)@ref), q: .Some(x))\n";
+
+    private const string RawBoth = "    let mk = func [p] ()\n        unsafe => return D.init(p: .Some((*p)@ref), q: .Some((*p)@ref))\n    let t = mk()\n";
+
+    private const string RawTuple = "    let mk = func [x, p] ()\n        unsafe => return (D.init(p: .Some((*p)@ref), q: .Some(x)), 1)\n    let t = mk().0\n" + Launder + "    return k(a)\n" + MainUnit;
+
+    private const string RawOption = "    let mk = func [x, p] ()\n        unsafe => return Option.Some(D.init(p: .Some((*p)@ref), q: .Some(x)))\n" +
+        "    match mk()\n        .Some(let t)\n        " + Launder + "            return k(a)\n        .None => return x\n" + MainUnit;
+
+    private const string RawLayer = "struct E {a}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n" +
+        "func lay<T>(v: T, x: ref/i32) -> Option<ref/T during x> => .None\n";
+
+    private const string RawLayerUse = "    let mk = func [x, p] ()\n        unsafe => return lay(E.init(.Some((*p)@ref)), x)\n    match mk()\n        .Some(let e)\n" +
+        "            let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during x => z\n            return k(a)\n        .None => return x\n" + MainUnit;
+
+    private const string RawMaking = "    let mm = func [x, p] ()\n        return func [x, p] ()\n            unsafe => return D.init(p: .Some((*p)@ref), q: .Some(x))\n    let mk = mm()\n    let t = mk()\n" +
+        Launder + "    return k(a)\n" + MainUnit;
+
+    private const string RawNested = "    let go = func [x, p, a] () -> ref/i32 during x\n        let mk = func [x, p] ()\n            unsafe => return D.init(p: .Some((*p)@ref), q: .Some(x))\n" +
+        "        let t = mk()\n    " + Launder + "        return k(a)\n    return go()\n" + MainUnit;
+
+    // A Closure that takes a view at D's first Origin and gives it back at the second, valid by `t`'s own Type.
+    private const string Launder = "    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n";
+
+    private const string LaunderA = "    let t = mk()\n" + Launder + "    return k(a)\n" + MainUnit;
+
+    private const string TakesRelated = "func go(t: D{w}, z: ref/i32 during w.a) -> ref/i32 during w.b => z\n";
+
+    private const string UnprovenMaker = "UnprovenOriginRelation_Kd: let t = mk()";
+
+    private const string UnprovenMatch = "UnprovenOriginRelation_Kd: match mk()";
 
     [Theory]
     [InlineData("Array", Captured + "let first = f()\nlet second = f()\nrequire first == 7 and second == 7 else => $abort(\"result\")")]
@@ -96,6 +140,7 @@ public partial class ClosureResultOriginTest
     [InlineData("let n = 7\nlet outer = func [n] () => func [n@ref] () => n\nlet inner = outer()")]
     [InlineData("func apply(f: () -> i32) -> i32 => f()\nlet n: i32 = 4\nlet get = func [n] () => n@ref\nlet r = apply(func [get] () => get()@follow)")]
     [InlineData("var x: i32 = 1\nlet u = x@uniq\nvar outer = func [u] () -> i32\n    let i = func [u] () => u@move\n    let p = i@move()\n    p@follow = 2\n    return 0\n_ = outer()")]
+    [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t: ref/i32, p: ref/i32) -> i32\n    let k = func [p] ()\n        var a: ref/i32 = p\n        var h: Option<C{x}> = .None\n        let z: ref/i32 during x.s = p\n        a = z\n        return a\n    return 0\nlet n = 7\nlet r = f(n@ref, n@ref)\nlet c = C.init(func (v: ref/i32) -> i32 => 5)")] // l6-resolve: V (SPEC 15.3.6, 15.6.5, 15.8.2): a = (p and x.s), x.s an inferred region, and k's result is outlived by its sources
     public void AResultOverTheEnvironmentIsAccepted(string source)
     {
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
@@ -111,7 +156,7 @@ public partial class ClosureResultOriginTest
     // record, so Binding is complete, and P9 images the Closure's call result atom, a per-call Origin (SPEC 15.8.2), as its call's own
     // call result region in the calling body (B1; P9's Unbound image went with R7-O1 H): a value read in place, called after its `let` or
     // called directly (`outer(3)()`, whose inner call's result names that region, not the maker's atom: F1 is not reached) gives no
-    // record beside the literal's (23.1.2; the direct call's located limit went with B1).
+    // record beside the literal's (23.1.2; the direct call's located limit went with B1) but `ParameterEnd`.
     [Theory]
     [InlineData("let outer = func (x: i32) => func [x@ref] () => x\nlet a = outer(3)\nlet r = a()", "func [x@ref] () => x")]
     [InlineData("let outer = func (x: i32)\n    return func [x@ref] () => x\nlet a = outer(3)\nlet r = a()", "func [x@ref] () => x")]
@@ -127,16 +172,16 @@ public partial class ClosureResultOriginTest
     [InlineData("let outer = func (x: i32) => func [x@ref] () => x\nlet r = outer(3)()", "func [x@ref] () => x")]
     [InlineData("let outer = func (x: i32)\n    return func [x@ref] () => x\nlet r = outer(3)()", "func [x@ref] () => x")]
     public void AFailedReturnedLiteralKeepsItsDefinitionPendingG280(string source, string literal, string? use = null)
-        => Assert.Equal($"{Unsatisfied} {literal}" + (use is null ? string.Empty : $"; {use}"), Records(source));
+        => Assert.Equal($"{ParameterEnd}; {Unsatisfied} {literal}" + (use is null ? string.Empty : $"; {use}"), Records(source));
 
     // DECISIONS R4-M152 (round 3, BU's re-check 2): a returned value P8 failed whose result is `ref/i32`, passed to a generic
     // `F is Callable<() -> i32>`, keeps beside the record at the literal an independent NoApplicableOverload_Kd, since a valid Closure of
     // that signature gets it too (dev had a derived NotCallable_Kd); the literal's record is A5's one (R7-O1 H; its twin at the `return`,
-    // H5, R4-M108, went with Binding's).
+    // H5, R4-M108, went with Binding's), with `ParameterEnd`.
     [Fact]
     public void AFailedReturnedLiteralsCallableUseKeepsItsIndependentRecord()
         => Assert.Equal(
-            "UnsatisfiedOriginRelation_Kd func [x@ref] () => x; NoApplicableOverload_Kd apply(a@ref)",
+            ParameterEnd + "; UnsatisfiedOriginRelation_Kd func [x@ref] () => x; NoApplicableOverload_Kd apply(a@ref)",
             Records("func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return 0\nlet outer = func (x: i32)\n    return func [x@ref] () => x\n" +
                 "let a = outer(3)\nlet r = apply(a@ref)"));
 
@@ -151,7 +196,7 @@ public partial class ClosureResultOriginTest
     // selection at the argument, `UnprovenConstraint_Kd a` (BU-107; R1-a reads the complete region at once; F's R1-a ruling 1 (e), the
     // Middle's agreement on C-488: dev's NoApplicableOverload_Kd at the call came from the maker's atom refuted at step 5, another body's
     // root there); `applyG(a@ref)`'s premise bound relates a region of the calling body, so it gives no record beside the literal's
-    // (23.1.2; dev's located limit at `a@ref`, the view's row 9, went with B1).
+    // (23.1.2; dev's located limit at `a@ref`, the view's row 9, went with B1). Each row also has `ParameterEnd`.
     [Theory]
     [InlineData(Apply + Use + "    let outer = func (x: i32) => func [x@ref] () -> i32 => x@follow\n" + ApplyA, "func [x@ref] () -> i32 => x@follow", "UnprovenConstraint_Kd a", null)]
     [InlineData(Apply + Use + "    let outer = func (x: i32) => (func [x@ref] () -> i32 => x@follow)\n" + ApplyA, "(func [x@ref] () -> i32 => x@follow)", "UnprovenConstraint_Kd a", null)]
@@ -175,7 +220,7 @@ public partial class ClosureResultOriginTest
         "f@move")]
     public void AUseOfAFailedReturnedLiteralReadsItsDefinition(string source, string literal, string? use, string? effect)
     {
-        var expected = $"{Unsatisfied} {literal}" +
+        var expected = $"{ParameterEnd}; {Unsatisfied} {literal}" +
             (use is null ? string.Empty : $"; {use}") +
             (effect is null ? string.Empty : $"; {nameof(DiagnosticCode.UnsatisfiedEffectBound_Kd)} {effect}");
         Assert.Equal(expected, Records(source));
@@ -197,6 +242,16 @@ public partial class ClosureResultOriginTest
             Records(Generic + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n" +
                 "            return func [r] () -> i32 => r@follow\n    let a = outer(p)\n    let r = applyG(a@ref)\npublic func main() => ()\n"));
 
+    // SPEC 15.8.2, 05:96, 15:914 (PLAN G1526 P2a; labels from SPEC b3ed3d884 before the runs, temp\g1526): a raw Borrow formed in a
+    // Closure body is judged there as in its own body: a body-local source returned beside it stays Refuted at the returned value
+    // (rwcr-i), and the raw Borrow returned under a written result is fitted to it, in a function (rw3) and in a Closure (rw3c).
+    [Theory]
+    [InlineData("rwcr-i", "func f(p: raw/i64, c: bool) -> i64\n    let g = func [p, c] ()\n        let local: i64 = 1\n        if c\n            unsafe => return (*p)@ref\n        return local@ref\n    let r = g()\n    return 0\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return local@ref")]
+    [InlineData("rw3", "func f(p: raw/i64, x: ref/i64) -> ref/i64 during x\n    unsafe\n        return (*p)@ref\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw3c", "func f(p: raw/i64) -> i64\n    let g = func [p] (x: ref/i64) -> ref/i64 during x\n        unsafe\n            return (*p)@ref\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    public void ARawBorrowIsJudgedInTheBodyThatFormsIt(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
     // B1 (C-488's coverage rows B6, B7; SPEC 15.8.2, 15.6.4, 15.2.3, 10.1, 23.1.2; the owner's O-523 (a)): each call of a maker images its
     // per-call result Origin as its own region, so a holder fitted twice is a fit that holds (f_raw_two, valid; f_g_var and f_g_twice give
     // the literal's record alone). The region has no source: through a `let` holder or as a direct argument, `apply`'s erasure is Unknown,
@@ -206,23 +261,62 @@ public partial class ClosureResultOriginTest
     // argument (d_var, d_raw_var; dev's NoApplicableOverload_Kd at the call, the owner's O-523 (a)). The same in a nested Closure that calls
     // the maker through a captured reference (b_nested_call, b_raw_nested_call: the Constraint failure at the argument, not dev's
     // NoApplicableOverload_Kd at the call); the raw family's value used by a generic borrow in a nested Closure or after a move to another
-    // `let` is accepted (b_raw_nested_gen, b_raw_move: valid, dev's located limit at the use; R7-M66 Open r01's class).
+    // `let` is accepted (b_raw_nested_gen, b_raw_move: valid, dev's located limit at the use; R7-M66 Open r01's class). Each FailMaker
+    // row also has `ParameterEnd`.
     [Theory]
     [InlineData("f_raw_two", Generic + RawUse + RawMaker + "    var a = outer(p)\n    a = outer(p)\n    let s = applyG(a@ref)\n" + MainUnit, "")]
-    [InlineData("f_g_var", Generic + Use + FailMaker + "    var a = outer(3)\n    a = outer(4)\n    let r = applyG(a@ref)\n" + MainUnit, Unsatisfied + " " + FailLiteral)]
-    [InlineData("f_g_twice", Generic + Use + FailMaker + "    let a = outer(3)\n    let b = outer(4)\n    let r = applyG(a@ref)\n    let t = applyG(b@ref)\n" + MainUnit, Unsatisfied + " " + FailLiteral)]
+    [InlineData("f_g_var", Generic + Use + FailMaker + "    var a = outer(3)\n    a = outer(4)\n    let r = applyG(a@ref)\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral)]
+    [InlineData("f_g_twice", Generic + Use + FailMaker + "    let a = outer(3)\n    let b = outer(4)\n    let r = applyG(a@ref)\n    let t = applyG(b@ref)\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral)]
     [InlineData("d_raw_let", Apply + RawUse + RawMaker + "    let a = outer(p)\n    let r = apply(a)\n" + MainUnit, "UnprovenConstraint_Kd a")]
-    [InlineData("d_direct", Apply + Use + FailMaker + "    let r = apply(outer(3))\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
+    [InlineData("d_direct", Apply + Use + FailMaker + "    let r = apply(outer(3))\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
     [InlineData("d_raw_direct", Apply + RawUse + RawMaker + "    let r = apply(outer(p))\n" + MainUnit, "UnprovenConstraint_Kd outer(p)")]
     [InlineData("x_pair_let", "func run(f: () -> i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + RawUse + RawMaker + "    let a = outer(p)\n    let n = run(a)\n" + MainUnit, "AmbiguousBinding_Kd run(a)")]
-    [InlineData("d_var", Apply + Use + FailMaker + "    var a = outer(3)\n    let r = apply(a)\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; Unsupported_Kd a")]
+    [InlineData("d_var", Apply + Use + FailMaker + "    var a = outer(3)\n    let r = apply(a)\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral + "; Unsupported_Kd a")]
     [InlineData("d_raw_var", Apply + RawUse + RawMaker + "    var a = outer(p)\n    let r = apply(a)\n" + MainUnit, "Unsupported_Kd a")]
-    [InlineData("b_nested_call", Apply + Use + FailMaker + "    let g = func [outer@ref] () -> i32 => apply(outer(3))\n    let n = g()\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
+    [InlineData("b_nested_call", Apply + Use + FailMaker + "    let g = func [outer@ref] () -> i32 => apply(outer(3))\n    let n = g()\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
     [InlineData("b_raw_nested_call", Apply + RawUse + RawMaker + "    let g = func [outer@ref, p] () -> i32 => apply(outer(p))\n    let n = g()\n" + MainUnit, "UnprovenConstraint_Kd outer(p)")]
     [InlineData("b_raw_nested_gen", Generic + RawUse + RawMaker + "    let g = func [outer@ref, p] () -> i32\n        let a = outer(p)\n        return applyG(a@ref)\n    let n = g()\n" + MainUnit, "")]
     [InlineData("b_raw_move", Generic + RawUse + RawMaker + "    let a = outer(p)\n    let b = a@move\n    let r = applyG(b@ref)\n" + MainUnit, "")]
     public void AMakersCallResultIsItsCallsOwnRegion(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
+
+    // SPEC 15.6.4 step 3, 15.3.3, 8.1.1 (PLAN G1988; DECISIONS R7-M307; labels `artifacts/units/g1982/labels*.txt`, from SPEC before the
+    // runs): a raw Borrow left out of a Closure's published result makes the call's result name the call's own region, and the call proves
+    // what that result's Type needs of it, its clause (`c outlives x`) or its borrow layer, as a named callee's call does. Each `-i` was
+    // accepted before R7-M307 (fail-first): the view the caller put in at the region came out at `x`, wr7-i's its own local; the record is
+    // at the call, whose relation fails. The region through a `let`, a Tuple part, a pattern, a maker's Closure and a nested body, with the
+    // twin whose `a` outlives `x`; the guards relate the region to nothing (ok9-v, dir8-v), to the function's own result Origin (ok9b-v), to
+    // itself (rr8-v, rrk-v, and rrk-i, whose record is the launder's alone) or at a parameter of the Type (gr6, ir6), and hold it at the
+    // shorter end (sh13-v, sho13-v).
+    [Theory]
+    [InlineData("wr6-i", Related + RelatedUse + RawRelated + LaunderA, UnprovenMaker)]
+    [InlineData("wr6-v", Related + RelatedOutlives + RawRelated + LaunderA, "")]
+    [InlineData("wr7-i", Related + "func f(x: ref/i32, p: raw/i32) -> ref/i32 during x\n    let own: i32 = 7\n" + RawRelated + "    let t = mk()\n" + Launder + "    return k(own@ref)\n" + MainUnit, "UnsatisfiedOriginRelation_Kd: let t = mk()")]
+    [InlineData("wr7-v", Related + "func f(x: ref/i32, p: raw/i32) -> ref/i32 during x\n    let own: i32 = 7\n" + RawRelated + "    let t = mk()\n" + Launder + "    return k(x)\n" + MainUnit, "")]
+    [InlineData("tup8-i", Related + RelatedUse + RawTuple, "UnprovenOriginRelation_Kd: let t = mk().0")]
+    [InlineData("tup8-v", Related + RelatedOutlives + RawTuple, "")]
+    [InlineData("opt8-i", Related + RelatedUse + RawOption, UnprovenMatch)]
+    [InlineData("opt8-v", Related + RelatedOutlives + RawOption, "")]
+    [InlineData("lay9-i", RawLayer + RelatedUse + RawLayerUse, UnprovenMatch)]
+    [InlineData("lay9-v", RawLayer + RelatedOutlives + RawLayerUse, "")]
+    [InlineData("mak9-i", Related + RelatedUse + RawMaking, UnprovenMaker)]
+    [InlineData("mak9-v", Related + RelatedOutlives + RawMaking, "")]
+    [InlineData("cb9-i", Related + RelatedUse + RawNested, UnprovenMaker)]
+    [InlineData("cb9-v", Related + RelatedOutlives + RawNested, "")]
+    [InlineData("ok9-v", Related + "func f(x: ref/i32, p: raw/i32) -> i32\n" + RawRelated + "    let t = mk()\n    let u = t\n    match u.q\n        .Some(let q) => return q@follow\n        .None => return 0\n" + MainUnit, "")]
+    [InlineData("ok9b-v", Related + "func f(x: ref/i32, p: raw/i32) -> D{r}\n    origin r.b == x\n" + RawRelated + "    return mk()\n" + MainUnit, "")]
+    [InlineData("dir8-v", Related + RelatedOutlives + RawRelated + "    let t = mk()\n    return x\n" + MainUnit, "")]
+    [InlineData("rr8-v", Related + RelatedOutlives + RawBoth + "    let u: ref/i32 during t.b = x\n    return x\n" + MainUnit, "")]
+    [InlineData("rrk-v", Related + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> i32\n" + RawBoth + "    let k = func [t] (z: ref/i32 during t.b) -> i32 => z@follow\n    return k(y)\n" + MainUnit, "")]
+    [InlineData("rrk-i", Related + RelatedUse + RawBoth + Launder + "    return k(a)\n" + MainUnit, "UnprovenOriginRelation_Kd: return k(a)")]
+    [InlineData("gr6-i", Related + TakesRelated + RelatedUse + RawRelated + "    return go(mk(), a)\n" + MainUnit, "UnprovenOriginRelation_Kd: return go(mk(), a)")]
+    [InlineData("gr6-v", Related + TakesRelated + RelatedOutlives + RawRelated + "    return go(mk(), a)\n" + MainUnit, "")]
+    [InlineData("ir6-i", Related + RelatedUse + RawRelated + "    return (func [] (t: D{w}, z: ref/i32 during w.a) -> ref/i32 during w.b => z)(mk(), a)\n" + MainUnit, "UnprovenOriginRelation_Kd: *")]
+    [InlineData("ir6-v", Related + RelatedOutlives + RawRelated + "    return (func [] (t: D{w}, z: ref/i32 during w.a) -> ref/i32 during w.b => z)(mk(), a)\n" + MainUnit, "")]
+    [InlineData("sh13-v", "func f(x: ref/i32, p: raw/(ref/i32 during x)) -> i32\n    let mk = func [p] ()\n        unsafe => return (*p)@ref\n    let t = mk()\n    let u = t@follow\n    return u@follow\n" + MainUnit, "")]
+    [InlineData("sho13-v", "func f(x: ref/i32, y: ref/i32, p: raw/(ref/i32 during x)) -> ref/(ref/i32 during x) during y\n    let mk = func [p] ()\n        unsafe => return (*p)@ref\n    return mk()\n" + MainUnit, "")]
+    public void AClosureCallProvesWhatItsResultNeedsOfTheCallsRegion(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // SPEC 7.7.3, 23.1.2 (DECISIONS R4-M152): the receiver classification reads a nested Closure's definition, so a nested literal whose
     // erasure fails (its creation failed) still makes its maker Exclusive through its `n@uniq` capture: `c()` through a `let` is

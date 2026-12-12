@@ -18,11 +18,12 @@ namespace Kimi.Compiler;
 //   Container's members are read through MemberTypes (SPEC 9.6, 18.2.1): no path, `::` member step or import stage reaches a formal
 //   parameter, which only the scope walk finds.
 // - A component returns through the use verdict (Supported, SPEC 22.1) as the walk completes it, before it is handed on as a qualifier
-//   or ends the path; at a refused one the walk ends Unresolved and the refused Name carries the record, an Unsupported step (an
-//   ordinary path ends at that Name, a `::` path at its outer member node). No publication arm judges.
+//   or ends the path; at a refused one the walk ends Refused and the refused Name carries the record, an Unsupported step (an ordinary
+//   path ends at that Name, a `::` path at its outer member node, which a longer `::` path hands on). No publication arm judges.
 // - Prohibited: reading an outcome from anywhere but the result; a second stage walk; a publish on the way.
 // - Published per use (R7-N1e2-1R): a Type-name use's lookup is published on the use (HirTables.Lookups: its end; its selection in the
-//   Symbols column; an Unresolved end's failing step, wherever it is not the use, in the FailingSteps family: F's ruling N1-13 B1), once;
+//   Symbols column; a failing end's (Unresolved, Ambiguous, Refused) failing step, wherever it is not the use, in the FailingSteps family:
+//   F's ruling N1-13 B1), once;
 //   NamePath, the only entry outside this file, reads the published lookup on every later call, so every reader of a failed walk
 //   (UnselectedTypeSite's record, the node an alias rests on) reads the step the walk failed at. The row is the use's position's (UseRow),
 //   which no caller passes and no column stores.
@@ -54,7 +55,9 @@ internal enum LookupRole : byte
 
 // How a lookup ended; None is a use no lookup has published. Projection: the path names an associated Type of its left's Type (SPEC
 // 8.5.2): the suffix `.(C)`, a Name its Core left may have an associated Type of and declares no member Type of, or any Name after a
-// projection; the reader forms it through BindAssociatedProjection.
+// projection; the reader forms it through BindAssociatedProjection. Refused: no selection, and the walk recorded its failure at its
+// failing step (an Unsupported step: Supported, ImportLimit; an AmbiguousRole step: ResolveAdaptationTarget), published like Unresolved;
+// Ambiguous is recorded from the end itself, Unresolved recorded nothing (DECISIONS R7-M231).
 internal enum PathEnd : byte
 {
     None,
@@ -63,6 +66,7 @@ internal enum PathEnd : byte
     Ambiguous,
     QualificationStop,
     Projection,
+    Refused,
 }
 
 public sealed partial class Binding
@@ -110,15 +114,23 @@ public sealed partial class Binding
     }
 
     // One step of a path, with what its publication writes (PublishPath's table). A Head's role names the namespace whose stop it clears.
-    // A Qualifier is a path's left use, published with its end (End) and the step its walk failed at (Failed). An Unsupported step is a
+    // A Qualifier is a path's left use, published with its end (End), the step its walk failed at (Failed) and the container that step
+    // searched (Searched, ResolvedPath's). An Unsupported step is a
     // component the use verdict refused (Supported), its Use the component's Name. A MemberAccess is a selected member of a member access (SPEC 9.6): its role names the
     // namespace of the path that selected it (Value: the value path, a receiver's member; Qualifier: the Type path), its Qualifier the
     // Type path's left to publish, its Selection the member lookup (none for a constructor). Every site writes every field (no optional
     // parameter, CR-R2); a field its kind does not read is null or default.
     private readonly record struct NameStep(
-        NameStepKind Kind, Koto Use, BindingSymbol? Symbol, BindingSymbol? Qualifier, AliasImport Import, LookupRole Role, PathEnd End, MemberSelection? Selection, Koto? Failed);
+        NameStepKind Kind, Koto Use, BindingSymbol? Symbol, BindingSymbol? Qualifier, AliasImport Import, LookupRole Role, PathEnd End, MemberSelection? Selection, Koto? Failed,
+        BindingSymbol? Searched);
 
-    private readonly record struct ResolvedPath(PathEnd End, BindingSymbol? Symbol, Koto Use, QualificationFact Stop = default);
+    // Searched: the container a member step searched where the step ended Unresolved (ResolveMember), the read PublishUse records; every site writes it (CR-R2), null elsewhere.
+    private readonly record struct ResolvedPath(PathEnd End, BindingSymbol? Symbol, Koto Use, BindingSymbol? Searched, QualificationFact Stop = default)
+    {
+        // Where the walk recorded its failure: an Ambiguous end's node (PublishPath's record), a Refused end's step; null where it recorded
+        // nothing, so a miss records (FailUnselected's `recorded`).
+        public Koto? Recorded => this.End is PathEnd.Ambiguous or PathEnd.Refused ? this.Use : null;
+    }
 
     // SPEC 9.2's eligible declarations of each row. Qualifier: groups, Kotonoha references and the Types that qualify members (no pair
     // binder); Requirement: what requirement syntax admits (SPEC 8.2.1: subjects, Contracts and complete Types); Contract Reference: Contracts.
@@ -199,6 +211,19 @@ public sealed partial class Binding
         };
     }
 
+    // SPEC 9.7 ¶2: the member a qualifier use stands before (the Name of the member access whose left it is), else null. A position
+    // fact beside UseRow, read only under OmittedBeforeMember (an expression's left); a Type position never asks it.
+    private static string? MemberAfter(Koto? use)
+    {
+        var node = use;
+        while (node?.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto or SyntaxFormKoto { Akind: KotoKind.RootName })
+        {
+            node = node.Parent;
+        }
+
+        return node?.Parent is MemberAccessKoto member && ReferenceEquals(member.Left, node) ? TypeSpelling(member.Right) : null;
+    }
+
     // The node a use's lookup is published on: below the transparent wrappers and the parentheses that ResolvePath sees through.
     private static Koto UseNode(Koto syntax)
     {
@@ -220,9 +245,12 @@ public sealed partial class Binding
 
     // Publishes a use's lookup once: a later publication (a path's walk evaluating a published qualifier again) must be equal, and a
     // different end is a broken contract, as a different selection is (the Symbols entry's write, HirTables.WriteSymbol). Every
-    // publication of a use is in UseRow's row (NamePath's and the walk's left), so the column stores no row. An Unresolved end carries
-    // the step its walk failed at when that is not the use (`failed`: FailingSteps), which PublishedStep reads back.
-    private void PublishUse(Koto use, PathEnd end, BindingSymbol? symbol, Koto? failed)
+    // publication of a use is in UseRow's row (NamePath's and the walk's left), so the column stores no row. A failing end (Unresolved,
+    // Ambiguous, Refused) carries the step its walk failed at when that is not the use (`failed`: FailingSteps), which PublishedStep reads
+    // back. SPEC 23.1.2: an Unresolved end's lookup read the container its failing step searched (`searched`), so one left unresolved or
+    // kept as a recovery (a container SyntaxNesting emptied, DECISIONS BU-112) is the use's one read at each publication, in ReadForFailure's
+    // form, so the frame a later publication runs in reads it too (RecordRead).
+    private void PublishUse(Koto use, PathEnd end, BindingSymbol? symbol, Koto? failed, BindingSymbol? searched)
     {
         var published = HirTables.LookupOf(use);
         if (published != PathEnd.None && published != end)
@@ -230,21 +258,30 @@ public sealed partial class Binding
             throw new InvalidOperationException($"`{use}` was published as {published}, then as {end} (InternalInvariant; R7-N1e2-1R).");
         }
 
+        if (end == PathEnd.Unresolved)
+        {
+            this.ReadForFailure(use, searched?.Declaration);
+        }
+
         if (end == PathEnd.Selected)
         {
-            use.BoundSymbol = symbol;
+            HirTables.WriteSymbol(use, symbol);
         }
 
         ref var hir = ref HirTables.Of(use);
         hir.Lookups[use.SyntaxId] = end;
-        if (end == PathEnd.Unresolved && failed is not null && !ReferenceEquals(failed, use))
+        if (end is PathEnd.Unresolved or PathEnd.Ambiguous or PathEnd.Refused && failed is not null && !ReferenceEquals(failed, use))
         {
             hir.Families.FailingSteps.Ref(use.SyntaxId, this) = failed;
         }
     }
 
-    // The step a use's published lookup ended at: an Unresolved end's failing step (PublishUse), else the use.
-    private Koto PublishedStep(Koto use) => use.SyntaxOwner?.Hir.Families.FailingSteps.Get(use.SyntaxId, this) ?? use;
+    // The step a use's published lookup ended at: a failing end's failing step (PublishUse), else the use.
+    private Koto PublishedStep(Koto use) => (use.SyntaxOwner is { } table ? HirTables.In(table).Families.FailingSteps.Get(use.SyntaxId, this) : null) ?? use;
+
+    // A use's published lookup, read: equal to its evaluation (PublishUse), a failing end at the step it failed at.
+    private ResolvedPath PublishedPath(Koto use, PathEnd published)
+        => new(published, published == PathEnd.Selected ? HirTables.Symbol(use) : null, published == PathEnd.Selected ? use : this.PublishedStep(use), null);
 
     // The symbol a Type name selects, published. Its qualifiers' Types are bound once, in the role of the form the name selects, by
     // BindContainerReference for a nested Type and by BindAssociatedProjection for a projection base (SPEC 15.4.2).
@@ -267,7 +304,7 @@ public sealed partial class Binding
         early = false;
         if (HirTables.LookupOf(use) is var published and not PathEnd.None)
         {
-            return new(published, published == PathEnd.Selected ? use.BoundSymbol : null, published == PathEnd.Unresolved ? this.PublishedStep(use) : use);
+            return this.PublishedPath(use, published);
         }
 
         var reads = this.notReadyReads;
@@ -291,14 +328,14 @@ public sealed partial class Binding
         }
 
         var symbol = this.PublishPath(path, mark);
-        this.PublishUse(use, path.End, symbol, path.Use);
+        this.PublishUse(use, path.End, symbol, path.Use, path.Searched);
         return path with { Symbol = symbol };
     }
 
-    // An unqualified value name (SPEC 9.5 in the Value namespace), for a form that selects now. A lookup that saw a base clause not
-    // ready is an early read, noted as NamePath's (BaseLayers) with its name: a value use need not spell it (a capture's source is
-    // looked up at its function).
-    private BindingSymbol? Lookup(string name, BindingScope scope, Koto use)
+    // An unqualified value name (SPEC 9.5 in the Value namespace), for a form that selects now, published: its selection and where the
+    // walk recorded a failure (Recorded). A lookup that saw a base clause not ready is an early read, noted as NamePath's (BaseLayers)
+    // with its name: a value use need not spell it (a capture's source is looked up at its function).
+    private ResolvedPath Lookup(string name, BindingScope scope, Koto use)
     {
         var mark = this.nameSteps.Count;
         var reads = this.notReadyReads;
@@ -308,7 +345,7 @@ public sealed partial class Binding
             this.earlyReads[use] = new(scope, LookupRole.Value, 0, path.Symbol, name);
         }
 
-        return this.PublishPath(path, mark);
+        return path with { Symbol = this.PublishPath(path, mark) };
     }
 
     // SPEC 13.5.1: each role fixes its own first eligible lookup stage before the two roles are compared.
@@ -342,29 +379,29 @@ public sealed partial class Binding
                     this.AddImportCandidates(step.Use, step.Qualifier!, step.Symbol!);
                     break;
                 case NameStepKind.Qualifier:
-                    this.PublishUse(step.Use, step.End, step.Symbol, step.Failed); // The state stays the binder's.
+                    this.PublishUse(step.Use, step.End, step.Symbol, step.Failed, step.Searched); // The state stays the binder's.
                     break;
                 case NameStepKind.Member:
                     var member = (MemberAccessKoto)step.Use;
                     PublishQualifier(member.Left, step.Qualifier!);
-                    member.Right.BoundSymbol = step.Symbol;
-                    member.Right.BindingState = BindingState.Resolved;
+                    HirTables.WriteSymbol(member.Right, step.Symbol);
+                    HirTables.WriteState(member.Right, BindingState.Resolved);
                     break;
                 case NameStepKind.InheritedMember:
                     var inherited = (MemberAccessKoto)step.Use;
-                    inherited.Left.BoundSymbol = step.Qualifier;
-                    inherited.Right.BoundSymbol = step.Symbol;
-                    inherited.Right.BindingState = BindingState.Resolved;
+                    HirTables.WriteSymbol(inherited.Left, step.Qualifier);
+                    HirTables.WriteSymbol(inherited.Right, step.Symbol);
+                    HirTables.WriteState(inherited.Right, BindingState.Resolved);
                     break;
                 case NameStepKind.RootMember:
                     var rooted = (MemberAccessKoto)step.Use;
                     PublishQualifier(rooted.Left, step.Qualifier!);
-                    rooted.Right.BoundSymbol = step.Symbol;
-                    rooted.Right.BindingState = step.Symbol is null ? BindingState.Unresolved : BindingState.Resolved;
+                    HirTables.WriteSymbol(rooted.Right, step.Symbol);
+                    HirTables.WriteState(rooted.Right, step.Symbol is null ? BindingState.Unresolved : BindingState.Resolved);
                     if (step.Symbol is null)
                     {
-                        rooted.BoundSymbol = null;
-                        rooted.BindingState = BindingState.Unresolved;
+                        HirTables.WriteSymbol(rooted, null);
+                        HirTables.WriteState(rooted, BindingState.Unresolved);
                     }
                     else
                     {
@@ -373,22 +410,22 @@ public sealed partial class Binding
 
                     break;
                 case NameStepKind.RootOperand:
-                    step.Use.BoundSymbol = step.Symbol;
-                    step.Use.BindingState = BindingState.Resolved;
+                    HirTables.WriteSymbol(step.Use, step.Symbol);
+                    HirTables.WriteState(step.Use, BindingState.Resolved);
                     break;
                 case NameStepKind.AmbiguousRole:
-                    this.Record(step.Use, BindingFailure.Ambiguous, [], unresolved: true);
+                    this.RecordPending(step.Use, BindingFailure.Ambiguous, []);
                     break;
                 case NameStepKind.Unsupported:
                     this.Fail(step.Use, BindingFailure.Unsupported, unresolved: true); // As the base's miss path fails the Name.
                     break;
                 case NameStepKind.HiddenMember:
-                    ((MemberAccessKoto)step.Use).BoundSymbol = step.Symbol;
+                    HirTables.WriteSymbol((MemberAccessKoto)step.Use, step.Symbol);
                     break;
                 case NameStepKind.ProjectionMember:
                     var projected = (MemberAccessKoto)step.Use;
-                    projected.BoundSymbol = step.Symbol;
-                    projected.Right.BoundSymbol = step.Symbol;
+                    HirTables.WriteSymbol(projected, step.Symbol);
+                    HirTables.WriteSymbol(projected.Right, step.Symbol);
                     break;
                 case NameStepKind.MemberAccess:
                     var access = (MemberAccessKoto)step.Use;
@@ -399,16 +436,16 @@ public sealed partial class Binding
 
                     // After the left's qualifier, so a synthetic access over a synthetic left keeps dev's id order.
                     this.memberSelections.Publish(access, step.Role == LookupRole.Value ? MemberSide.Value : MemberSide.Type, step.Selection);
-                    access.BoundSymbol = step.Symbol;
-                    access.Right.BoundSymbol = step.Symbol;
-                    access.Right.BindingState = BindingState.Resolved;
+                    HirTables.WriteSymbol(access, step.Symbol);
+                    HirTables.WriteSymbol(access.Right, step.Symbol);
+                    HirTables.WriteState(access.Right, BindingState.Resolved);
                     break;
                 case NameStepKind.AdaptationTarget:
                     // A target that already failed selects nothing (SPEC 13.5.1: fitting never reopens the search).
-                    targetFailed = step.Use.BindingState == BindingState.Invalid;
+                    targetFailed = HirTables.State(step.Use) == BindingState.Invalid;
                     if (!targetFailed)
                     {
-                        step.Use.BoundSymbol = step.Symbol;
+                        HirTables.WriteSymbol(step.Use, step.Symbol);
                     }
 
                     break;
@@ -423,12 +460,12 @@ public sealed partial class Binding
             case PathEnd.Selected:
                 return targetFailed ? null : path.Symbol;
             case PathEnd.Ambiguous:
-                this.Record(path.Use, BindingFailure.Ambiguous, [], unresolved: true);
+                this.RecordPending(path.Use, BindingFailure.Ambiguous, []);
                 return null;
             case PathEnd.QualificationStop:
                 this.RecordQualificationStop(path.Use, path.Stop);
                 return null;
-            case PathEnd.Unresolved or PathEnd.Projection:
+            case PathEnd.Unresolved or PathEnd.Refused or PathEnd.Projection:
                 return null;
             default:
                 throw new UnreachableException();
@@ -440,8 +477,8 @@ public sealed partial class Binding
     private BindingSymbol? PublishMemberAccess(MemberAccessKoto member, BindingSymbol selected, BindingSymbol? qualifier, LookupRole path, MemberSelection? selection)
     {
         var mark = this.nameSteps.Count;
-        this.nameSteps.Add(new(NameStepKind.MemberAccess, member, selected, qualifier, default, path, default, selection, null));
-        return this.PublishPath(new(PathEnd.Selected, selected, member), mark);
+        this.nameSteps.Add(new(NameStepKind.MemberAccess, member, selected, qualifier, default, path, default, selection, null, null));
+        return this.PublishPath(new(PathEnd.Selected, selected, member, null), mark);
     }
 
     // A projection path's selection (SPEC 8.5.2, 9.6), published by its ProjectionMember step: the associated Type a projection names,
@@ -449,8 +486,8 @@ public sealed partial class Binding
     private void PublishProjectionMember(MemberAccessKoto syntax, BindingSymbol selected)
     {
         var mark = this.nameSteps.Count;
-        this.nameSteps.Add(new(NameStepKind.ProjectionMember, syntax, selected, null, default, default, default, null, null));
-        this.PublishPath(new(PathEnd.Projection, null, syntax), mark);
+        this.nameSteps.Add(new(NameStepKind.ProjectionMember, syntax, selected, null, default, default, default, null, null, null));
+        this.PublishPath(new(PathEnd.Projection, null, syntax, null), mark);
     }
 
     // SPEC 9.4: a member access whose lookup selected nothing but met an inaccessible member: that member is its failure's evidence,
@@ -458,8 +495,8 @@ public sealed partial class Binding
     private void PublishHiddenMember(MemberAccessKoto member, BindingSymbol hidden)
     {
         var mark = this.nameSteps.Count;
-        this.nameSteps.Add(new(NameStepKind.HiddenMember, member, hidden, null, default, default, default, null, null));
-        this.PublishPath(new(PathEnd.Unresolved, null, member), mark);
+        this.nameSteps.Add(new(NameStepKind.HiddenMember, member, hidden, null, default, default, default, null, null, null));
+        this.PublishPath(new(PathEnd.Unresolved, null, member, null), mark);
         this.RecordAccess(member, hidden, null);
     }
 
@@ -495,11 +532,12 @@ public sealed partial class Binding
     // Unsupported (its value is its own access's selection, which publishes as it selects; ruling 13's Q1); when the Type walk failed,
     // the value reading. The Type reading's lookup is published here; a failed Type walk beside the value reading publishes its
     // outcome too (true facts the inner accesses read, so the chain is walked once), but for the head's own steps when the head is a
-    // value; the value reading is published by its former (BindNode), its own stage's failure by Lookup (ValueFailure).
+    // value; the value reading is published by its former (BindNode), its own stage's failure by Lookup (ValueFailure), whose published
+    // lookup is then `qualifierPath`, the path the access rests on.
     private LeftReading ReadLeft(MemberAccessKoto member, string name, BindingScope scope, out ResolvedPath qualifierPath)
     {
         var mark = this.nameSteps.Count;
-        qualifierPath = this.EvaluateUse(member.Left, scope, 0, out var early);
+        qualifierPath = this.EvaluateUse(member.Left, scope, OmittedBeforeMember, out var early);
         var step = this.nameSteps.Count;
         var typed = qualifierPath.End == PathEnd.Selected ||
             (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.EvaluateProjection(projection, scope, mark, ref step) is not null);
@@ -519,9 +557,10 @@ public sealed partial class Binding
         if (reading == LeftReading.ValueFailure)
         {
             this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
+            qualifierPath = default;
             if (valuePath.Use is IdentifierNameKoto head)
             {
-                this.Lookup(head.IdentifierName, scope, head); // Publishes the value path's stop or conflict, the access's record.
+                qualifierPath = this.Lookup(head.IdentifierName, scope, head); // Publishes the value path's stop or conflict, the access's record.
                 if (member.Left is GenericsKoto applied)
                 {
                     this.CompleteDependent(applied, head); // A left with Type arguments rests on its Name's failure (SPEC 23.1.2).
@@ -537,13 +576,13 @@ public sealed partial class Binding
             return reading;
         }
 
-        qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark, early, scope, 0);
+        qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark, early, scope, OmittedBeforeMember);
         return reading;
     }
 
     // Whether a Type walk the value reading replaces publishes its outcome (SPEC 9.6: a failed path's failure is no error): only an
-    // Unresolved walk with no step that records, and then without the head's own steps when the head is a value (its reading is the
-    // value one); the rest are facts no reading contradicts.
+    // Unresolved walk (one with a step that records ends Refused), and then without the head's own steps when the head is a value (its
+    // reading is the value one); the rest are facts no reading contradicts.
     private bool PublishesFailedWalk(in ResolvedPath qualifierPath, int mark, in ResolvedPath valuePath)
     {
         if (qualifierPath.End != PathEnd.Unresolved)
@@ -553,12 +592,7 @@ public sealed partial class Binding
 
         for (var i = this.nameSteps.Count - 1; i >= mark; i--)
         {
-            if (this.nameSteps[i].Kind is NameStepKind.Unsupported or NameStepKind.AmbiguousRole)
-            {
-                return false;
-            }
-
-            if (valuePath.End != PathEnd.Unresolved && ReferenceEquals(this.nameSteps[i].Use, valuePath.Use))
+            if (valuePath.End is not (PathEnd.Unresolved or PathEnd.Refused) && ReferenceEquals(this.nameSteps[i].Use, valuePath.Use))
             {
                 this.nameSteps.RemoveAt(i);
             }
@@ -568,13 +602,15 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6: a Name left of both readings: each namespace's path, evaluated without publishing; the sole successful one is selected,
-    // and paths to one Symbol that the value access uses with no receiver count once (the Type reading). A path fails at its own stage
-    // (a 9.5 stop or a conflict), at a missing, inaccessible or ambiguous member, and the Type path at a member that needs a receiver and
-    // is no function (its static use; a Type-qualified instance function takes its receiver as an argument, 9.6.1). The Type path's
-    // member is looked up over the qualifier declaration's own Type (arguments never change the selection), the value path's over the
-    // value's declared Type (QueryValueType); a value named with Type arguments is a function, whose value has no members, but its
-    // lookup's own stage failure is its path's (B3). A member-access left comes here when its value reading did not succeed. When no
-    // path succeeds, a path that failed at its own stage keeps its record (the value reading's when only it did), else the Type path's.
+    // and paths to one Symbol that is no function count once (the Type reading): a function a value path admits takes a receiver
+    // (ValuePathFailure), which a Type path never supplies, so the two are distinct paths. A path fails at its own stage (a 9.5 stop or a
+    // conflict), at a missing, inaccessible or ambiguous member, the Type path at a member that needs a receiver and is no function (its
+    // static use; a Type-qualified instance function takes its receiver as an argument, 9.6.1), and the value path at a function group
+    // with no receiver shape (its static use through a receiver). The Type path's member is looked up over the qualifier declaration's
+    // own Type (arguments never change the selection), the value path's over the value's declared Type (QueryValueType); a value named
+    // with Type arguments is a function, whose value has no members, but its lookup's own stage failure is its path's (B3). A
+    // member-access left comes here when its value reading did not succeed. When no path succeeds, a path that failed at its own stage
+    // keeps its record (the value reading's when only it did), else the Type path's.
     private LeftReading PickReading(MemberAccessKoto member, in ResolvedPath qualifierPath, in ResolvedPath valuePath, string name, BindingScope scope)
     {
         var valueMember = this.ValuePathMember(member, valuePath, name, scope);
@@ -583,7 +619,7 @@ public sealed partial class Binding
 
         if (typeMember is not null && valueMember is not null)
         {
-            return ReferenceEquals(typeMember, valueMember) && !IsInstanceMember(valueMember) ? LeftReading.Type : LeftReading.Ambiguous;
+            return ReferenceEquals(typeMember, valueMember) && valueMember.Kind != BindingSymbolKind.Function ? LeftReading.Type : LeftReading.Ambiguous;
         }
 
         return typeMember is not null ? LeftReading.Type : valueMember is not null ? LeftReading.Value
@@ -601,21 +637,22 @@ public sealed partial class Binding
     private BoundType? HeadReceiver(MemberAccessKoto step, in ResolvedPath headPath)
         => step.Left is IdentifierNameKoto && headPath is { End: PathEnd.Selected, Symbol: { Kind: not BindingSymbolKind.Function } value } ? this.DeclaredValueType(value) : null;
 
-    // SPEC 9.6, 7.3.4: the one verdict of the value path at a member step over a receiver Type: the member (ReceiverMember), or none where
-    // the path fails: an ambiguous, missing or inaccessible member, or a function member at a step that is not called (no bound method,
-    // 7.3.4). `valueType` is the member's value Type, its declared Type in its declaring layer, when known before publication.
+    // SPEC 9.6, 7.3.4: the value path at a member step over a receiver Type: the member (ReceiverMember) where the path's verdict
+    // (ValuePathFailure, SelectMember's too) passes, else none; a function member at a step that is not called fails too (no bound
+    // method, 7.3.4: FunctionItems' BoundMethodValue_Kd is the published record). `valueType` is the member's value Type, its declared
+    // Type in its declaring layer, when known before publication.
     private BindingSymbol? ValueStepMember(MemberAccessKoto step, BoundType receiver, string name, BindingScope scope, out BoundType? valueType)
     {
         valueType = null;
         var side = this.ReceiverMember(step, name, scope, receiver, out _);
-        if (side.Selection.Ambiguous || side.Member is not { } found || (found.Kind == BindingSymbolKind.Function && !IsCallee(step)))
+        if (this.ValuePathFailure(side, step, receiver, scope) != BindingFailure.None || side.Member is not { } found || (found.Kind == BindingSymbolKind.Function && !IsCallee(step)))
         {
             return null;
         }
 
         if (found.Kind != BindingSymbolKind.Function && this.DeclaredValueType(found) is { } declared)
         {
-            valueType = this.PartType(declared, side.Selection.DeclaringType ?? receiver);
+            valueType = this.KeptType(declared, side.Selection.DeclaringType ?? receiver);
         }
 
         return found;
@@ -684,7 +721,7 @@ public sealed partial class Binding
         {
             if (node is GenericsKoto generic)
             {
-                node = generic.Identifier!;
+                node = generic.Identifier;
             }
 
             if (node is not MemberAccessKoto member)
@@ -708,7 +745,7 @@ public sealed partial class Binding
             }
             else
             {
-                qualifier = end == PathEnd.Selected ? prefix.BoundSymbol : null;
+                qualifier = end == PathEnd.Selected ? HirTables.Symbol(prefix) : null;
             }
 
             var type = qualifier is not null ? this.OwnType(qualifier)
@@ -722,7 +759,7 @@ public sealed partial class Binding
                 }
 
                 walkFrom = outer;
-                walkReceiver = this.DeclaredValueType(start) is { } declared && (type ?? this.OwnType(qualifier!)) is { } owner ? this.PartType(declared, owner) : null;
+                walkReceiver = this.DeclaredValueType(start) is { } declared && (type ?? this.OwnType(qualifier!)) is { } owner ? this.KeptType(declared, owner) : null;
                 return LeftValueKind.Possible;
             }
 
@@ -738,7 +775,7 @@ public sealed partial class Binding
         headPath = this.EvaluateName(name.IdentifierName, scope, node, LookupRole.Value);
         if (headPath.End != PathEnd.Selected)
         {
-            return headPath.End == PathEnd.Unresolved ? LeftValueKind.None : LeftValueKind.StageFailure;
+            return headPath.End is PathEnd.Unresolved or PathEnd.Refused ? LeftValueKind.None : LeftValueKind.StageFailure;
         }
 
         if (first is null)
@@ -789,7 +826,7 @@ public sealed partial class Binding
         }
         else
         {
-            selected = end == PathEnd.Selected ? prefix.BoundSymbol : null;
+            selected = end == PathEnd.Selected ? HirTables.Symbol(prefix) : null;
         }
 
         var type = selected is not null ? (selected.Kind == BindingSymbolKind.TypeParameter ? selected.Type : this.OwnType(selected))
@@ -800,7 +837,7 @@ public sealed partial class Binding
         }
 
         var environment = scope.EvaluatedPremises;
-        var search = this.SearchAssociated(type, environment, name, contract, projection);
+        var search = this.SearchAssociatedUse(type, environment, name, contract, projection);
         if (search is { Found: { } associated, Alternative: null })
         {
             if (this.UnappliedFamily(associated.Declaration, false))
@@ -842,7 +879,7 @@ public sealed partial class Binding
     private bool MayBeValueQualifier(Koto left, BindingScope scope)
     {
         var mark = this.nameSteps.Count;
-        this.EvaluateUse(left, scope, 0, out _);
+        this.EvaluateUse(left, scope, OmittedBeforeMember, out _);
         var value = this.LeftValue(left, scope, mark, out _, out _, out _) != LeftValueKind.None;
         this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
         return value;
@@ -872,19 +909,20 @@ public sealed partial class Binding
         switch (syntax)
         {
             case GenericsKoto generic:
-                return this.ResolvePath(generic.Identifier!, scope, role, generic.TypeArguments.Count);
+                return this.ResolvePath(generic.Identifier, scope, role, generic.TypeArguments.Count);
             case ParenthesizedTypeKoto parentheses:
                 return this.ResolvePath(parentheses.Type, scope, role, arity);
             case MemberAccessKoto member:
                 var left = UseNode(member.Left);
-                var qualifier = this.ResolvePath(member.Left, scope, UseRow(left)); // The left's row is its position's, as NamePath asks it.
-                this.nameSteps.Add(new(NameStepKind.Qualifier, left, qualifier.Symbol, null, default, default, qualifier.End, null, qualifier.Use));
+                // The left's row is its position's, as NamePath asks it; its own list is ¶2's only under an expression left's row (SPEC 9.7).
+                var qualifier = this.ResolvePath(member.Left, scope, UseRow(left), arity == OmittedBeforeMember ? OmittedBeforeMember : 0);
+                this.nameSteps.Add(new(NameStepKind.Qualifier, left, qualifier.Symbol, null, default, default, qualifier.End, null, qualifier.Use, qualifier.Searched));
                 return this.ResolveMember(member, qualifier, scope, role, arity);
             case SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root:
                 var rooted = this.ResolveRootPath(root.Operands[0], this.ModuleScope(root.Operands[0]), role, arity);
                 if (rooted.End == PathEnd.Selected)
                 {
-                    this.nameSteps.Add(new(NameStepKind.RootOperand, root.Operands[0], rooted.Symbol, null, default, default, default, null, null));
+                    this.nameSteps.Add(new(NameStepKind.RootOperand, root.Operands[0], rooted.Symbol, null, default, default, default, null, null, null));
                 }
 
                 return rooted;
@@ -892,7 +930,7 @@ public sealed partial class Binding
 
         if (TypeSpelling(syntax) is not { } name)
         {
-            return new(PathEnd.Unresolved, null, syntax);
+            return new(PathEnd.Unresolved, null, syntax, null);
         }
 
         if (IsAdaptationTarget(syntax))
@@ -903,29 +941,31 @@ public sealed partial class Binding
         return this.ResolveName(name, scope, syntax, role, arity);
     }
 
-    // The one form with more than one lookup above a mark: both roles' steps replay, and a role's ambiguity stands beside the other's selection.
+    // The one form with more than one lookup above a mark: both roles' steps replay, and a role's ambiguity stands beside the other's
+    // selection; with no selection the walk ends Refused at its AmbiguousRole step, the record.
     private ResolvedPath ResolveAdaptationTarget(Koto syntax, BindingScope scope)
     {
         if (TypeSpelling(syntax) is not { } name)
         {
-            return new(PathEnd.Unresolved, null, syntax);
+            return new(PathEnd.Unresolved, null, syntax, null);
         }
 
         var target = this.ResolveName(name, scope, syntax, LookupRole.Core, 0);
         var parameter = this.ResolveName(name, scope, syntax, LookupRole.TypeSemantics, 0);
-        if (target.End == PathEnd.Ambiguous || parameter.End == PathEnd.Ambiguous)
+        var ambiguousRole = target.End == PathEnd.Ambiguous || parameter.End == PathEnd.Ambiguous;
+        if (ambiguousRole)
         {
-            this.nameSteps.Add(new(NameStepKind.AmbiguousRole, syntax, null, null, default, default, default, null, null));
+            this.nameSteps.Add(new(NameStepKind.AmbiguousRole, syntax, null, null, default, default, default, null, null, null));
         }
 
         if (target.Symbol is not null && parameter.Symbol is not null)
         {
-            return new(PathEnd.Ambiguous, null, syntax);
+            return new(PathEnd.Ambiguous, null, syntax, null);
         }
 
         var selected = parameter.Symbol is not null ? parameter : target;
-        this.nameSteps.Add(new(NameStepKind.AdaptationTarget, syntax, selected.Symbol, null, default, default, default, null, null));
-        return selected;
+        this.nameSteps.Add(new(NameStepKind.AdaptationTarget, syntax, selected.Symbol, null, default, default, default, null, null, null));
+        return ambiguousRole && selected.Symbol is null ? new(PathEnd.Refused, null, syntax, null) : selected;
     }
 
     // SPEC 9.5: stages 1-3 the scope chain with the inherited-layer stop, 4 a Type qualifier's reference names, 5-6 the imports (not
@@ -933,7 +973,7 @@ public sealed partial class Binding
     private ResolvedPath ResolveName(string name, BindingScope scope, Koto use, LookupRole role, int arity)
     {
         var step = this.nameSteps.Count;
-        this.nameSteps.Add(new(NameStepKind.Head, use, null, null, default, role, default, null, null));
+        this.nameSteps.Add(new(NameStepKind.Head, use, null, null, default, role, default, null, null, null));
         for (var current = scope; current is not null; current = current.Parent)
         {
             var stage = InValueNamespace(role) ? this.ValueStage(current, scope, use, name) : this.TypeStage(current, scope, use, name, role, arity, step);
@@ -944,19 +984,19 @@ public sealed partial class Binding
 
             if (this.InheritedStop(current, scope, use, name, role, arity) is { } stop)
             {
-                return new(PathEnd.QualificationStop, null, use, stop);
+                return new(PathEnd.QualificationStop, null, use, null, stop);
             }
         }
 
         // Stage 4, for Type qualifiers only (SPEC 9.5).
         if (role == LookupRole.Qualifier && this.ModuleReference(use, name) is { } reference)
         {
-            return new(PathEnd.Selected, reference, use);
+            return new(PathEnd.Selected, reference, use, null);
         }
 
         if (this.aliasResolutionDepth != 0)
         {
-            return new(PathEnd.Unresolved, null, use);
+            return new(PathEnd.Unresolved, null, use, null);
         }
 
         return InValueNamespace(role) ? this.ResolveImportedValue(name, scope, use, step) : this.ResolveImportedType(name, scope, use, role, arity, step);
@@ -967,9 +1007,9 @@ public sealed partial class Binding
     private ResolvedPath TypeStage(BindingScope current, BindingScope scope, Koto use, string name, LookupRole role, int arity, int step)
     {
         var candidates = default(TypeCandidates);
-        this.AddTypeCandidates(ref candidates, current.Types.GetValueOrDefault(name), scope, role, arity);
-        this.AddTypeCandidates(ref candidates, current.Parameters?.Types.GetValueOrDefault(name), scope, role, arity);
-        return candidates.First is not null ? this.SelectedPath(candidates, use, step) : new(PathEnd.Unresolved, null, use);
+        this.AddTypeCandidates(ref candidates, current.Types.GetValueOrDefault(name), scope, role, arity, use);
+        this.AddTypeCandidates(ref candidates, current.Parameters?.Types.GetValueOrDefault(name), scope, role, arity, use);
+        return candidates.First is not null ? this.SelectedPath(candidates, use, step) : new(PathEnd.Unresolved, null, use, null);
     }
 
     // SPEC 9.3, 9.5: a stage's first visible, accessible value; a Container stage whose candidates are all Cases or members needing a
@@ -987,13 +1027,13 @@ public sealed partial class Binding
 
             if (current.Owner is DeclarationContainerKoto && !this.HasUnqualifiedCandidate(head!, scope))
             {
-                return new(PathEnd.QualificationStop, null, use, new(current, scope, candidate, name, LookupRole.Value, 0));
+                return new(PathEnd.QualificationStop, null, use, null, new(current, scope, candidate, name, LookupRole.Value, 0));
             }
 
-            return new(PathEnd.Selected, candidate, use);
+            return new(PathEnd.Selected, candidate, use, null);
         }
 
-        return current.Parameters?.Values?.GetValueOrDefault(name) is { } slot && this.Accessible(slot, scope) ? new(PathEnd.Selected, slot, use) : new(PathEnd.Unresolved, null, use);
+        return current.Parameters?.Values?.GetValueOrDefault(name) is { } slot && this.Accessible(slot, scope) ? new(PathEnd.Selected, slot, use, null) : new(PathEnd.Unresolved, null, use, null);
     }
 
     // SPEC 9.3, 7.2.3, 15.8.2: whether a value binding is visible at `use`, one row per kind: a local only after its declaration (its
@@ -1013,18 +1053,19 @@ public sealed partial class Binding
     {
         if (candidates.Ambiguous)
         {
-            return new(PathEnd.Ambiguous, null, use);
+            return new(PathEnd.Ambiguous, null, use, null);
         }
 
-        // Retain a mismatching declaration for the existing formation/arity diagnostic.
-        // A populated nearer stage must never fall through to an outer or default stage.
+        // SPEC 9.7 ¶1: a mismatching declaration is kept for its formation record; a qualifier-position mismatch published
+        // Selected(First) is PLAN G1576, removed when a populated stage without a Match ends as a ¶1 mismatch instead. A populated nearer
+        // stage must never fall through to an outer or default stage.
         var symbol = candidates.Match ?? candidates.First;
         if (candidates.Import.Environment is not null)
         {
             this.nameSteps[step] = this.nameSteps[step] with { Import = candidates.Import };
         }
 
-        return new(PathEnd.Selected, symbol, use);
+        return new(PathEnd.Selected, symbol, use, null);
     }
 
     // SPEC 9.1, 9.6: the later components search the selected target's members; a qualified Type name never selects a generic parameter;
@@ -1040,15 +1081,15 @@ public sealed partial class Binding
         {
             return qualifier.End switch
             {
-                PathEnd.Projection or PathEnd.Unresolved => new(PathEnd.Projection, null, member),
-                PathEnd.Selected => new(IsCore(qualifier.Symbol!) ? PathEnd.Projection : PathEnd.Unresolved, null, member),
+                PathEnd.Projection or PathEnd.Unresolved or PathEnd.Refused => new(PathEnd.Projection, null, member, null),
+                PathEnd.Selected => new(IsCore(qualifier.Symbol!) ? PathEnd.Projection : PathEnd.Unresolved, null, member, null),
                 _ => qualifier,
             };
         }
 
         if (qualifier.End == PathEnd.Projection)
         {
-            return new(PathEnd.Projection, null, member); // SPEC 8.5.2: a projection's own associated Type, `T.(C).X`.
+            return new(PathEnd.Projection, null, member, null); // SPEC 8.5.2: a projection's own associated Type, `T.(C).X`.
         }
 
         if (qualifier.End != PathEnd.Selected)
@@ -1059,37 +1100,37 @@ public sealed partial class Binding
         var left = qualifier.Symbol!;
         if (TypeSpelling(member.Right) is not { } name)
         {
-            return new(PathEnd.Unresolved, null, member);
+            return new(PathEnd.Unresolved, null, member, null);
         }
 
         var candidates = default(TypeCandidates);
         if (this.scopes.TryGetValue(left.Declaration, out var members))
         {
-            this.AddTypeCandidates(ref candidates, MemberTypes(members, name), scope, role, arity);
+            this.AddTypeCandidates(ref candidates, MemberTypes(members, name), scope, role, arity, member);
             if (candidates.Ambiguous)
             {
-                return new(PathEnd.Ambiguous, null, member);
+                return new(PathEnd.Ambiguous, null, member, null);
             }
 
             if ((candidates.Match ?? candidates.First) is { } target)
             {
-                this.nameSteps.Add(new(NameStepKind.Member, member, target, left, default, default, default, null, null));
-                return new(PathEnd.Selected, target, member);
+                this.nameSteps.Add(new(NameStepKind.Member, member, target, left, default, default, default, null, null, null));
+                return new(PathEnd.Selected, target, member, null);
             }
         }
 
         if (left.Declaration is StructKoto && this.LookupMember(this.SelfType(left), name, scope, role) is { Member: { } inherited })
         {
-            this.nameSteps.Add(new(NameStepKind.InheritedMember, member, inherited, left, default, default, default, null, null));
+            this.nameSteps.Add(new(NameStepKind.InheritedMember, member, inherited, left, default, default, default, null, null, null));
             candidates = default;
-            this.AddTypeCandidates(ref candidates, inherited, scope, role, arity);
+            this.AddTypeCandidates(ref candidates, inherited, scope, role, arity, member);
             if (candidates.Ambiguous)
             {
-                return new(PathEnd.Ambiguous, null, member);
+                return new(PathEnd.Ambiguous, null, member, null);
             }
 
             var selected = candidates.Match ?? candidates.First;
-            return new(selected is null ? PathEnd.Unresolved : PathEnd.Selected, selected, member);
+            return new(selected is null ? PathEnd.Unresolved : PathEnd.Selected, selected, member, selected is null ? left : null);
         }
 
         // SPEC 8.5.2, 9.6: a Name the Core declares no member Type of is a projection unless the Core is a declared struct or enum whose
@@ -1097,8 +1138,8 @@ public sealed partial class Binding
         // they register every one may (G621's early read); a parameter's, a pair target's or `Self`'s candidates are premises, completed
         // later (an override's selection), so its Name stays a projection. The former decides with evidence.
         var associable = IsCore(left) && (left.Declaration is not (StructKoto or EnumKoto) || left.Kind != BindingSymbolKind.Type || !this.impls.Reached(ImplTable.AdmissionPoint.SelfClauses) ||
-            (left.Named.Type is { } leftType && this.SearchAssociated(leftType, scope, name, null, member).Found is not null));
-        return new(associable ? PathEnd.Projection : PathEnd.Unresolved, null, member);
+            (left.Named.Type is { } leftType && this.SearchAssociatedUse(leftType, scope, name, null, member).Found is not null));
+        return new(associable ? PathEnd.Projection : PathEnd.Unresolved, null, member, associable ? null : left);
     }
 
     // SPEC 9.6: `::A.B` starts at the Compilation root of the use's Kotonoha, ignoring locals and aliases. A component, completed: judged
@@ -1111,27 +1152,33 @@ public sealed partial class Binding
         syntax = UnwrapTypeSyntax(syntax);
         if (syntax is GenericsKoto generic)
         {
-            return this.ResolveRootPath(generic.Identifier!, root, role, generic.TypeArguments.Count);
+            return this.ResolveRootPath(generic.Identifier, root, role, generic.TypeArguments.Count);
         }
 
         if (TypeSpelling(syntax) == "Kimi")
         {
-            return new(PathEnd.Selected, this.Library.Module, syntax);
+            return new(PathEnd.Selected, this.Library.Module, syntax, null);
         }
 
-        if (syntax is MemberAccessKoto member && this.ResolveRootPath(member.Left, root, UseRow(UseNode(member.Left))) is { Symbol: { } qualifier } &&
+        var left = syntax is MemberAccessKoto { Left: var written } ? this.ResolveRootPath(written, root, UseRow(UseNode(written))) : default;
+        if (left.End == PathEnd.Refused)
+        {
+            return left; // A refused left's walk ends at its record (Supported), which the path hands on.
+        }
+
+        if (syntax is MemberAccessKoto member && left.Symbol is { } qualifier &&
             this.scopes.TryGetValue(qualifier.Declaration, out var members) && TypeSpelling(member.Right) is { } rightName)
         {
             var candidates = default(TypeCandidates);
-            this.AddTypeCandidates(ref candidates, MemberTypes(members, rightName), root, role, arity);
+            this.AddTypeCandidates(ref candidates, MemberTypes(members, rightName), root, role, arity, member);
             var selected = candidates.Ambiguous ? null : candidates.Match ?? candidates.First;
-            this.nameSteps.Add(new(NameStepKind.RootMember, member, selected, qualifier, default, default, default, null, null));
+            this.nameSteps.Add(new(NameStepKind.RootMember, member, selected, qualifier, default, default, default, null, null, null));
             if (candidates.Ambiguous)
             {
-                return new(PathEnd.Ambiguous, null, member);
+                return new(PathEnd.Ambiguous, null, member, null);
             }
 
-            return new(selected is null ? PathEnd.Unresolved : PathEnd.Selected, selected, member);
+            return new(selected is null ? PathEnd.Unresolved : PathEnd.Selected, selected, member, null);
         }
 
         if (TypeSpelling(syntax) is { } name)
@@ -1145,9 +1192,9 @@ public sealed partial class Binding
 
             var reference = this.ModuleReference(syntax, name);
             var eligible = reference is not null && HasLookupRole(reference, role) && this.Accessible(reference, root);
-            return new(eligible ? PathEnd.Selected : PathEnd.Unresolved, eligible ? reference : null, syntax);
+            return new(eligible ? PathEnd.Selected : PathEnd.Unresolved, eligible ? reference : null, syntax, null);
         }
 
-        return new(PathEnd.Unresolved, null, syntax);
+        return new(PathEnd.Unresolved, null, syntax, null);
     }
 }

@@ -117,7 +117,7 @@ public static partial class Parser
             }
             else if (owner is IsKoto clause && IsEffectStart(ref reader, specification: true))
             {
-                clause.AddEffectBound(ParseEffectBound(ref reader));
+                clause.AddEffectBound(ParseEffectItem(ref reader, clause));
             }
             else
             {
@@ -274,7 +274,6 @@ public static partial class Parser
     /// <param name="type">The parsed target.</param>
     private static void CheckAdaptationTarget(ref TokenReader reader, Koto type)
     {
-        var outer = true;
         while (!IsRecoveredType(ref reader, type))
         {
             if (type is ParenthesizedTypeKoto grouped)
@@ -283,13 +282,12 @@ public static partial class Parser
             }
             else if (type is TypeSemanticsKoto { Type: { } inner } layer)
             {
-                // SPEC 13.5.1: an outer raw layer states its Origin, a fit or a claim (SPEC 5.7); the chain's other Origins are inferred.
-                if (!layer.IsTransparentWrapper && layer.HasOrigin && !(outer && layer is { SemanticsKind: SemanticsKind.Raw, SemanticsParameter: null }))
+                // SPEC 13.5.1: the chain's Origins are inferred, so no layer of it states one, a raw layer included.
+                if (!layer.IsTransparentWrapper && layer.HasOrigin)
                 {
                     RecoverWrittenType(ref reader, layer, layer.Unexpected(SyntaxForm.AdaptationOrigin));
                 }
 
-                outer &= layer.IsTransparentWrapper;
                 type = inner;
             }
             else
@@ -419,9 +417,12 @@ public static partial class Parser
     {
         if (reader.CurrentTokenKind == TokenKind.OpenParenthesis)
         {
+            // A grouped Origin expression is a delimiter region of its own, as a grouped expression is (SPEC F.4.4).
+            var region = reader.EnterRegion();
             var open = reader.Read().Span;
             var inner = ParseOriginExpression(ref reader);
             var cause = reader.ExpectCloser(TokenKind.CloseParenthesis, out var close);
+            reader.RestoreRegion(region);
             var grouped = new ParenthesizedKoto(ref reader, SourceSpan.FromBounds(open.Start, Math.Max(inner.Span.End, close.End)), inner);
             RecoverItem(ref reader, grouped, cause);
             return grouped;

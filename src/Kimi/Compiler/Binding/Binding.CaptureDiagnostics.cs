@@ -115,9 +115,10 @@ public sealed partial class Binding
             }
         }
 
-        // The written entry `named` is the capture site's (a late source's) or the node's own; an omitted list names its storage row.
-        var list = site ?? node;
-        var name = kind == CaptureProblem.Omitted ? ((FunctionKoto)node).ClosureStorage!.Storage[named].Source.Name
+        // The written entry `named` is the capture site's (a late source's) or the node's own (an entry's record at itself, R7-M150, or a
+        // repeat's at its literal); an omitted list names its storage row.
+        var list = site ?? (node as CaptureKoto)?.Parent ?? node;
+        var name = kind == CaptureProblem.Omitted ? HirTables.ClosureStorage((FunctionKoto)node)!.Storage[named].Source.Name
             : named >= 0 ? ((FunctionKoto)list).Captures![named].Name : list.ToString();
         var (requirement, code, condition) = (problem.Requirement, problem.Code, problem.Condition);
         switch (kind)
@@ -187,7 +188,7 @@ public sealed partial class Binding
                 var self = name == "self";
                 var contextual = self ? "Contextual self is never captured implicitly; an anonymous function without a capture list captures only ordinary bindings (SPEC 7.7.2)"
                     : "A setter's value is never captured implicitly; an anonymous function without a capture list captures only ordinary bindings (SPEC 7.7.2)";
-                var declaring = declaration is FunctionKoto { Accessor.Declaration: { } accessor } ? accessor : declaration!;
+                var declaring = declaration is FunctionKoto view && HirTables.Accessor(view)?.Declaration is { } accessor ? accessor : declaration!;
                 node.ReportIn(store, requirement, code, note: self && prepared ? $"{contextual}; {PreparedNote}" : contextual, span: at, related: [("declaration", declaring, null)], condition: condition);
                 break;
             case CaptureProblem.Repeat or CaptureProblem.ParameterRepeat:
@@ -241,7 +242,7 @@ public sealed partial class Binding
 
             if (node is FunctionKoto nested)
             {
-                for (var i = 0; nested.ClosureStorage is { } plan && i < plan.Storage.Count && this.found is null; i++)
+                for (var i = 0; HirTables.ClosureStorage(nested) is { } plan && i < plan.Storage.Count && this.found is null; i++)
                 {
                     var forwarded = plan.Storage[i];
                     if (ReferenceEquals(forwarded.Source, this.environment))
@@ -253,7 +254,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (ReferenceEquals(node.BoundSymbol, this.environment))
+            if (ReferenceEquals(HirTables.Symbol(node), this.environment))
             {
                 this.found = node;
                 return;

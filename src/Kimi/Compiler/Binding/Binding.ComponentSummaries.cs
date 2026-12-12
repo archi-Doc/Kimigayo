@@ -4,55 +4,78 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Owns the per-declaration component summaries (SPEC 15.2.3, 15.3.5; DECISIONS BU-22): for each struct or enum, what its storage adds,
-// in its own formals, to an instance's Owned beyond the instance's Type and Origin arguments (unit 2b-4 adds Transferable's half), as the
-// least fixed point over the declarations one solve reaches; Owned's judgment of a nominal instance through it; the sites of the located
-// Unsupported_Kd a summary decides (a projection family, F5 (a); the bound; the owner's option 2 for a pair parameter), each a limit (L)
-// a proof carries until its answer is settled (EndProof), and the cause a summary's Error rests on (ICheckCause): the stored Type it
-// reads that failed, that Type's failed operand context, or the hops of a conformance resolution that re-entered itself (SPEC 8.3.3;
-// the steps tested are those the hops resolved, so a step resolved through an identity premise is walked, never a re-entry; DECISIONS
-// BU-22, BU-76), with the site of the stored Type read there, whose Unsupported_Kd a use takes when no hop clause failed (ReentrySite).
-// Input: a declaration's stored shape (AdtDef.Types) with its Binding states; the Owned leaves (TryLeafCapability); the summaries of the
-// declarations its storage names; ContractType's answer and hops, each with the step it resolved, for a mapped projection whose base is
-// not abstract.
+// Owns the Owned component summaries (SPEC 15.2.3, 15.3.5; DECISIONS BU-22, R7-M233): a node per struct or enum declaration and per
+// associated binding a projection reads (keyed by its conformance path, identity and remaining steps, in the path's formals), each
+// summarizing what its storage or Type adds, in its own formals, to an instance's Owned beyond the instance's Type and Origin arguments
+// (unit 2b-4 adds Transferable's half), as the least fixed point over the nodes one solve reaches; Owned's judgment of a nominal
+// instance through it; the sites of the located Unsupported_Kd a summary decides (a projection family, F5 (a); the bound; the owner's
+// option 2 for a pair parameter; a later step's Contract reference with no unique anti-substitution), each a limit (L) a proof carries
+// until its answer is settled (EndProof), at a declaration's stored Type or a binding's record place (BindingSite); and the cause a
+// summary's Error rests on (ICheckCause): the stored Type it reads that failed, that Type's failed operand context, or the rejected
+// binding or failed conformance a node reads.
+// Input: a declaration's stored shape (AdtDef.Types) with its Binding states; a path's binding (ResolveAssociated) and its published
+// verdict (Limit, Unsupported); the Owned leaves (TryLeafCapability); the summaries of the nodes it reads; for a projection whose root is
+// constructed, the one identity judge and its innermost step's specification (ProjectionReading), whose binding is the selected row's
+// (SelectedBindings, R7-M245 as amended by O-639 (e) A4; R7-M216 superseded by A4); an abstract argument's owner reading where its Type
+// is declared (IsAbstractBinding, PremiseScope; R7-M224).
 // Output: Summary; SummaryCapability, Owned of D<A, o>, which rests on StorageFormation, the formation of the constrained instances D's
 // storage writes and names, judged once per declaration in its formals (InstanceFormation); the sites a settled proof needed, which
-// Binding.Check publishes (FailNeededSites, PublishSites).
-// Invariants: storage is walked in the declaration's formals and never instantiated; a summary's projection is based at a formal or the
-// pair target of its declaration; a summary belongs to one capability epoch (ClearCapabilityResults ends it); the declarations one solve
-// reaches are iterated together from no exclusion to their least fixed point, which a family cut keeps finite; a warm rebind allocates
-// nothing; a nested definition's inherited arguments are parts (InheritedArguments), except for a definition the declaration D's own
-// instance holds, read in D's formals: it inherits only D's slots and static (SPEC 6.3.3), which the instance's own arguments already
-// are, so storage adds nothing for them (InheritedArguments' withheld answer is for a Type read outside its frame, which a summary's walk
-// in D's formals never is).
-// Must not instantiate storage, decide Copy, re-derive a leaf rule, record a Language error or cap a result silently.
+// Binding.Check publishes (FailNeededSites, PublishSites); SummaryWalks, the scaling rows' measure.
+// Invariants: storage and bindings are walked in their node's formals and never instantiated; a node is read by its parts mapped
+// through its instance or Subject (a declaration's instance also walks every argument); a node's summary reads its own scope's premises
+// only (a declaration node D's, a binding node its path's D + P as its proofs' scope) and no capability work's verdict for an abstract
+// subject (an abstract Type's capability is the request boundary's leaf answer, R7-M224 (2); the identity judge's preparation and a
+// route's condition on a constructed receiver can still read one); a binding node decides no option 2 on its own formal (its reader
+// does, at the Subject); a summary's part is a formal, a pair target, a formal's target or a projection based at one; a summary belongs
+// to one capability epoch (ClearCapabilityResults ends it); every node is walked at its first read in a solve (Tarjan's visit; a
+// declaration's families are marked at its discovery), and a cyclic component's nodes are re-walked from no exclusion to their least
+// fixed point, which the family cut and ProjectionBound keep finite; given the marks fixed before a first walk the order changes no
+// summary, except where ProjectionBound's family mark is read mid-walk; a warm rebind allocates nothing; a nested definition's inherited
+// arguments are parts (InheritedArguments), except for a definition the declaration D's own instance holds, read in D's formals: it
+// inherits only D's slots and static (SPEC 6.3.3), which the instance's own arguments already are, so storage adds nothing for them.
+// Must not instantiate storage or a binding, decide Copy, re-derive a leaf rule, record a Language error or cap a result silently.
 public sealed partial class Binding
 {
     // A projection of more steps makes its summary a family site too (F-a: a conformance binding can lengthen a projection with no
-    // projection link); it only yields the located Unsupported_Kd, never a verdict (DECISIONS BU-22).
+    // projection link), as does a binding read whose key would have more steps; it only yields the located Unsupported_Kd, never a
+    // verdict (DECISIONS BU-22).
     private const int ProjectionBound = 64;
 
-    private readonly Dictionary<BindingSymbol, ComponentSummary> summaries = new(ReferenceEqualityComparer.Instance);
-    private readonly List<ComponentSummary> summarySet = []; // The declarations the solve in progress reaches, in discovery order.
+    private readonly Dictionary<OwnedNode, ComponentSummary> summaries = new();
+    private readonly List<ComponentSummary> summarySet = []; // The declarations the solve in progress discovered, in discovery order.
+    private readonly List<ComponentSummary> summaryComponents = []; // Tarjan's stack: the nodes whose component is open.
     private readonly List<ComponentSite> neededSites = [];
     private readonly List<(ComponentSummary Summary, int Slot)> linkPending = [];
     private readonly HashSet<(ComponentSummary Summary, int Slot)> linkSeen = [];
     private readonly TypeMemo<BoundType, bool> summaryParts = new(); // The parts one summary walk met.
     private readonly TypeMemo<BoundType, bool> scannedParts = new(); // The parts one storage scan met.
-    private readonly List<BoundType> resolvingSteps = []; // The steps the walk in progress resolved through conformance hops.
-    private int summaryEpoch;
+    private ComponentSummary? walkingSummary; // The node whose walk is open, the reader of a node read.
     private bool solvingSummaries;
+    private int summaryIndex;
+    private int solveWalks;
+    private long summaryGrowth;
 
-    // Whether a pair argument's outer Semantics, and so its target, is unknown in D's formals; D's own pair whole maps to D's target.
-    private static bool OuterUnknown(BoundType argument)
-        => argument.Kind is BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection ||
-            argument is { Kind: BoundTypeKind.Parameter, Symbol.Kind: not BindingSymbolKind.SemanticsTarget };
+    // The scaling rows' measure: the most Owned summary walks one solve made in this compilation, first-read walks and component
+    // re-walks included (DECISIONS R7-M233).
+    internal int SummaryWalks { get; private set; }
 
     // A stored Type's own Type: a Field's annotation, or an inferred Property's.
     private static BoundType? StoredTypeOf(Koto stored) => stored.BoundType ?? (stored as PropertyKoto)?.BoundSymbol?.Type;
 
-    // Owned of D<A, o> (SPEC 15.2.3): Error absorbs, then Refuted, then a site (L), then Unknown. An Error rests on the stored Type that
-    // decided it, a site's Unknown on the site (ReadVerdict). Each Type argument (member i), Origin argument and projection, in that
+    // Whether `argument` is a formal of the walking binding node's subject declaration (P'): its reader decides option 2 there.
+    private static bool OwnFormal(ComponentSummary summary, BoundType argument)
+        => summary.Path is { } path && (argument.Kind == BoundTypeKind.Semantics ? argument.Components[0] : argument) is { Kind: BoundTypeKind.Parameter, Symbol: { } formal } &&
+            ContainerSlot(path.Type.Declaration, formal) >= 0;
+
+    // SPEC 8.1.1, 8.2.3, 8.7.2, 8.7.3 (DECISIONS BU-22: R2-1's owner-known split): whether a pair argument's outer Semantics, and so its
+    // target, is unknown in D's formals: SPEC 8.2.3's abstract Type (a plain formal, a pair target passed whole, a projection) that no
+    // premise proves owner (IsAbstractBinding). An owner-proven one is its own target (DirectTarget) and maps exactly; D's own pair whole is
+    // no abstract Type and maps to D's target. Owned's option-2 site reads it.
+    private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
+
+    // Owned of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
+    // it excludes Owned, Unknown where unresolved) and its parts', then a site (L) above an Unknown. An Error rests on the node that decided
+    // it, a limit's Unknown on the limit (ReadVerdict). Each Type argument (member i), Origin argument and projection part, in that
     // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance.
     private ConstraintProof SummaryCapability(CapabilityWork work, DeclarationContainerKoto container)
     {
@@ -61,13 +84,9 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        var summary = this.Summary(symbol);
-        if (summary.Error)
-        {
-            return this.ReadVerdict(ConstraintProof.Error, summary, null);
-        }
-
-        var result = summary.ExcludesOwned ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
+        var summary = this.Summary(new(symbol, null, default, null));
+        var result = summary.Error ? this.ReadVerdict(ConstraintProof.Error, summary, null)
+            : summary.ExcludesOwned ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
         var types = work.Type.Components;
         var origins = work.Type.OriginArguments;
         for (var i = 0; i < types.Count; i++)
@@ -84,20 +103,26 @@ public sealed partial class Binding
         {
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = this.StaticOrigin(origins[i], work.Scope);
+            var proof = this.StaticOrigin(origins[i], work.Scope, 0);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(types.Count + i, proof, this.ScopeReads.Origin, saved, null);
         }
 
-        for (var i = 0; i < summary.Projections.Count; i++)
+        // A formal part is the Type argument judged above; the projection parts are mapped (the instance's own).
+        for (int i = 0, part = types.Count + origins.Count; i < summary.Parts.Count; i++)
         {
+            if (summary.Parts[i].Kind != BoundTypeKind.AssociatedProjection)
+            {
+                continue;
+            }
+
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var projection = this.StoredType(summary.Projections[i], work.Type);
+            var projection = this.StoredType(summary.Parts[i], work.Type);
             var proof = projection is null ? ConstraintProof.Unknown
                 : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, projection, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);
-            this.ScopeReads.Origin = work.Part(types.Count + origins.Count + i, proof, this.ScopeReads.Origin, saved, projection);
+            this.ScopeReads.Origin = work.Part(part++, proof, this.ScopeReads.Origin, saved, projection);
         }
 
         if (result == ConstraintProof.Proven)
@@ -107,8 +132,8 @@ public sealed partial class Binding
             result = this.RequestCapability(this.SelfType(symbol), work.Intrinsic, this.ConstraintScope(container), QuerySite.Nested, derivation: true);
         }
 
-        return summary.Sites.Count != 0 && result is ConstraintProof.Proven or ConstraintProof.Unknown
-            ? this.ReadVerdict(ConstraintProof.Unknown, summary.Sites[0], null) : result;
+        return summary.Limits.Count != 0 && result is ConstraintProof.Proven or ConstraintProof.Unknown
+            ? this.ReadVerdict(ConstraintProof.Unknown, summary.Limits[0], null) : result;
     }
 
     // Owned's derivation work of a declaration, as Copy's is its declaration's (ComputeCapability): the formation of each constrained
@@ -118,7 +143,7 @@ public sealed partial class Binding
     // instance whose formation reads an open obligation leaves the work Pending (SPEC 8.3.3).
     private ConstraintProof StorageFormation(CapabilityWork work, BindingSymbol declaration)
     {
-        var summary = this.Summary(declaration);
+        var summary = this.Summary(new(declaration, null, default, null));
         var result = ConstraintProof.Proven;
         for (var i = 0; i < summary.Instances.Count; i++)
         {
@@ -127,7 +152,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < summary.Components.Count; i++)
         {
-            var component = summary.Components[i].Declaration;
+            var component = summary.Components[i].Declaration!;
             result = CombineProof(result, this.RequestCapability(this.SelfType(component), work.Intrinsic, this.ConstraintScope(component.Declaration), QuerySite.Nested, derivation: true), true);
         }
 
@@ -155,28 +180,48 @@ public sealed partial class Binding
         this.neededSites.Clear();
     }
 
-    private ComponentSummary Summary(BindingSymbol declaration)
+    // A node's summary: outside a solve, solved with every node it reaches; inside one, visited at its first read (S').
+    private ComponentSummary Summary(OwnedNode key)
     {
-        if (!this.summaries.TryGetValue(declaration, out var summary))
+        if (!this.summaries.TryGetValue(key, out var summary))
         {
-            this.summaries.Add(declaration, summary = new(declaration));
+            this.summaries.Add(key, summary = new(key));
         }
 
-        if (summary.Epoch != this.summaryEpoch)
+        if (!this.solvingSummaries)
         {
-            if (this.solvingSummaries)
-            {
-                this.Discover(summary); // A conformance binding named a declaration no written storage of the solve names.
-            }
-            else
+            if (summary.Epoch != this.capabilityEpoch)
             {
                 this.SolveSummaries(summary);
             }
+
+            return summary;
+        }
+
+        if (summary.Epoch != this.capabilityEpoch)
+        {
+            this.Discover(summary);
+        }
+
+        // A read in Tarjan's order: an unvisited node is visited at once; one whose component is open is read as it stands.
+        var reader = this.walkingSummary;
+        var visited = summary.Index == 0;
+        if (visited)
+        {
+            this.VisitSummary(summary);
+        }
+
+        if (reader is not null && (visited || summary.OnStack))
+        {
+            reader.Low = Math.Min(reader.Low, visited ? summary.Low : summary.Index);
+            reader.SelfEdge |= ReferenceEquals(reader, summary);
         }
 
         return summary;
     }
 
+    // A solve visits its root, then every declaration its discoveries added and no read visited, in discovery order, each as a root of
+    // Tarjan's visit, so a summary of the current epoch is final outside a solve.
     private void SolveSummaries(ComponentSummary root)
     {
         var set = this.summarySet;
@@ -184,54 +229,62 @@ public sealed partial class Binding
         try
         {
             this.Discover(root);
-            var marked = 0;
-            for (var changed = true; changed;)
+            this.VisitSummary(root);
+            for (var i = 0; i < set.Count; i++)
             {
-                changed = false;
-                var count = set.Count;
-                if (marked != count)
+                if (set[i].Index == 0)
                 {
-                    this.MarkFamilies();
-                    marked = count;
+                    this.VisitSummary(set[i]);
                 }
-
-                for (var i = count - 1; i >= 0; i--)
-                {
-                    changed |= this.WalkSummary(set[i]);
-                }
-
-                changed |= set.Count != count;
             }
         }
         finally
         {
             this.solvingSummaries = false;
-            this.resolvingSteps.Clear();
+            this.SummaryWalks = Math.Max(this.SummaryWalks, this.solveWalks);
+            (this.solveWalks, this.summaryIndex) = (0, 0);
+            this.summaryComponents.Clear();
             set.Clear();
         }
     }
 
-    // Adds a declaration and every declaration its written storage names, transitively, at the bottom (no exclusion), with their
-    // projection links: (D, i) -> (E, j) when D's storage names E with argument j equal to D's formal i, after one layer, extended by
-    // projection steps.
+    // A node first read in an epoch, at the bottom (no exclusion). A declaration is discovered with every declaration its written storage
+    // names, transitively, and their projection links: (D, i) -> (E, j) when D's storage names E with argument j equal to D's formal i,
+    // after one layer, extended by projection steps; its families are marked over that discovery's links before any of them is walked (a
+    // link cycle through a new declaration stays among the declarations its discovery adds).
     private void Discover(ComponentSummary root)
     {
         var set = this.summarySet;
         var start = set.Count;
-        root.Reset(this.summaryEpoch);
+        root.Reset(this.capabilityEpoch);
+        if (root.Declaration is null)
+        {
+            return;
+        }
+
         set.Add(root);
         for (var i = start; i < set.Count; i++)
         {
             var summary = set[i];
-            var types = summary.Declaration.Adt!.Types;
+            var types = summary.Declaration!.Adt!.Types;
             for (var t = 0; t < types.Count; t++)
             {
                 if (types[t].BindingState != BindingState.Invalid && StoredTypeOf(types[t]) is { } stored)
                 {
-                    this.Scan(summary, stored, t, this.scannedParts.Begin(this.storageVersion));
+                    var query = this.scannedParts.Begin(this.storageVersion);
+                    try
+                    {
+                        this.Scan(summary, stored, t, query);
+                    }
+                    finally
+                    {
+                        this.scannedParts.End(query);
+                    }
                 }
             }
         }
+
+        this.MarkFamilies(start);
     }
 
     private void Scan(ComponentSummary summary, BoundType type, int stored, uint query)
@@ -245,14 +298,15 @@ public sealed partial class Binding
         if (type.Kind is not (BoundTypeKind.Array or BoundTypeKind.Dictionary) && type.Symbol is { Adt: not null } declaration &&
             declaration.Declaration is DeclarationContainerKoto)
         {
-            if (!this.summaries.TryGetValue(declaration, out var named))
+            var key = new OwnedNode(declaration, null, default, null);
+            if (!this.summaries.TryGetValue(key, out var named))
             {
-                this.summaries.Add(declaration, named = new(declaration));
+                this.summaries.Add(key, named = new(key));
             }
 
-            if (named.Epoch != this.summaryEpoch)
+            if (named.Epoch != this.capabilityEpoch)
             {
-                named.Reset(this.summaryEpoch);
+                named.Reset(this.capabilityEpoch);
                 this.summarySet.Add(named);
             }
 
@@ -266,7 +320,7 @@ public sealed partial class Binding
                 }
 
                 if (root.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection && root.Symbol is { } formal &&
-                    ContainerSlot(summary.Declaration.Declaration, formal) is >= 0 and var slot)
+                    ContainerSlot(summary.Declaration!.Declaration, formal) is >= 0 and var slot)
                 {
                     summary.Links.Add(new(slot, named, j, argument.Kind == BoundTypeKind.AssociatedProjection, stored));
                 }
@@ -280,11 +334,12 @@ public sealed partial class Binding
     }
 
     // F5 (a): a projection link on a cycle of links makes a projection family. Its target's projections are not mapped (the cut), and
-    // the stored Type naming the link is the site; readers meet it through the summaries they read.
-    private void MarkFamilies()
+    // the stored Type naming the link is the site; readers meet it through the summaries they read. Marked over one discovery's slice.
+    private void MarkFamilies(int start)
     {
-        foreach (var summary in this.summarySet)
+        for (var i = start; i < this.summarySet.Count; i++)
         {
+            var summary = this.summarySet[i];
             foreach (var link in summary.Links)
             {
                 if (link.Projection && this.Reaches(link.To, link.Index, summary, link.From))
@@ -310,7 +365,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (summary.Epoch == this.summaryEpoch && this.linkSeen.Add((summary, index)))
+            if (summary.Epoch == this.capabilityEpoch && this.linkSeen.Add((summary, index)))
             {
                 foreach (var link in summary.Links)
                 {
@@ -325,41 +380,109 @@ public sealed partial class Binding
         return false;
     }
 
-    // One walk of a declaration's storage, adding what it finds; the iteration repeats while any summary of the solve grows.
-    private bool WalkSummary(ComponentSummary summary)
+    // Tarjan's visit (SummarizeInlineStorage's form, not shared: that one decides a verdict, this one orders a fixed point): the node's
+    // walk, then, at a component's root, its members re-walked while a summary grows (a cyclic component only: a node on no cycle reads
+    // only finished summaries). A re-walk that reaches a node below the root merges the component into the enclosing one.
+    private void VisitSummary(ComponentSummary summary)
     {
-        var before = (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Sites.Count);
-        var types = summary.Declaration.Adt!.Types;
-        var query = this.summaryParts.Begin(this.storageVersion);
-        for (var t = 0; t < types.Count; t++)
+        summary.Index = summary.Low = ++this.summaryIndex;
+        var start = this.summaryComponents.Count;
+        this.summaryComponents.Add(summary);
+        summary.OnStack = true;
+        this.WalkSummary(summary);
+        if (summary.Low != summary.Index)
         {
-            // As the stored walk judged an instantiated Field: Invalid is Error, an unbound or unresolved one Unknown.
-            if (types[t].BindingState == BindingState.Invalid)
+            return;
+        }
+
+        var cyclic = this.summaryComponents.Count - start > 1 || summary.SelfEdge;
+        for (var growth = -1L; cyclic && growth != this.summaryGrowth;)
+        {
+            growth = this.summaryGrowth;
+            for (var i = start; i < this.summaryComponents.Count; i++)
             {
-                summary.Fail(types[t]);
+                this.WalkSummary(this.summaryComponents[i]);
+                summary.Low = Math.Min(summary.Low, this.summaryComponents[i].Low);
             }
-            else if (StoredTypeOf(types[t]) is not { } stored)
+
+            if (summary.Low != summary.Index)
             {
-                summary.Unresolved = true;
-            }
-            else if (this.OperandContexts(stored) is var (invalid, unresolved) && (invalid || unresolved))
-            {
-                summary.Unresolved |= !invalid;
-                if (invalid)
-                {
-                    summary.Fail(this.InvalidOperandContext(stored)!); // OperandContexts' walk and predicate: an Invalid node.
-                }
-            }
-            else
-            {
-                this.Walk(summary, stored, t, query);
+                return;
             }
         }
 
-        return before != (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Sites.Count);
+        for (var i = start; i < this.summaryComponents.Count; i++)
+        {
+            this.summaryComponents[i].OnStack = false;
+        }
+
+        this.summaryComponents.RemoveRange(start, this.summaryComponents.Count - start);
     }
 
-    // A component of D's storage, as the capability engine decomposes Owned (StructuralCapability), in D's formals.
+    // One walk of a node, adding what it finds, as one query of summaryParts: a declaration's storage, or a binding node's Type (its
+    // remaining steps over the binding) in its path's Scope. A growth moves summaryGrowth, which a cyclic component's root reads.
+    private void WalkSummary(ComponentSummary summary)
+    {
+        this.solveWalks++;
+        var before = (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Parts.Count, summary.Limits.Count);
+        var reader = this.walkingSummary;
+        this.walkingSummary = summary;
+        var query = this.summaryParts.Begin(this.storageVersion);
+        try
+        {
+            if (summary.Declaration is not { } declaration)
+            {
+                this.WalkStored(summary, summary.Steps ?? this.ResolveAssociated(summary.Path!, summary.Identity).Type, 0, query);
+                return;
+            }
+
+            var types = declaration.Adt!.Types;
+            for (var t = 0; t < types.Count; t++)
+            {
+                if (types[t].BindingState == BindingState.Invalid)
+                {
+                    summary.Fail(types[t]);
+                }
+                else
+                {
+                    this.WalkStored(summary, StoredTypeOf(types[t]), t, query);
+                }
+            }
+        }
+        finally
+        {
+            this.summaryParts.End(query);
+            this.walkingSummary = reader;
+            if (before != (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Parts.Count, summary.Limits.Count))
+            {
+                this.summaryGrowth++;
+            }
+        }
+    }
+
+    // A node's stored Type (a declaration's Field, a binding node's Type), as the stored walk judged an instantiated Field: none, an
+    // unbound or unresolved one, is Unknown, a failed operand context Error resting on it; else walked.
+    private void WalkStored(ComponentSummary summary, BoundType? stored, int site, uint query)
+    {
+        if (stored is null)
+        {
+            summary.Unresolved = true;
+        }
+        else if (this.OperandContexts(stored) is var (invalid, unresolved) && (invalid || unresolved))
+        {
+            summary.Unresolved |= !invalid;
+            if (invalid)
+            {
+                summary.Fail(this.InvalidOperandContext(stored)!); // OperandContexts' walk and predicate: an Invalid node.
+            }
+        }
+        else
+        {
+            this.Walk(summary, stored, site, query);
+        }
+    }
+
+    // A component of the node's storage or Type, as the capability engine decomposes Owned (StructuralCapability), in its formals.
     private void Walk(ComponentSummary summary, BoundType type, int stored, uint query)
     {
         if (this.summaryParts.TryGet(type, query, out _))
@@ -382,7 +505,8 @@ public sealed partial class Binding
 
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
-            return; // A formal or the pair target: required as a Type argument.
+            summary.AddPart(type); // A formal or a pair target: required as a Type argument, mapped by a binding node's reader.
+            return;
         }
 
         if (JudgedByDeclaration(type))
@@ -398,14 +522,14 @@ public sealed partial class Binding
                 summary.AddInstance(type);
             }
 
-            this.WalkComponent(summary, type, stored, query);
+            this.ReadNode(summary, new(type.Symbol!, null, default, null), type, stored, query);
             return;
         }
 
-        // A nested definition's inherited arguments are parts (InheritedArguments); a withheld instance is the located limit at the
-        // stored Type. A definition this declaration's own instance holds, in its identity, adds nothing (the contract's invariant).
+        // A nested definition's inherited arguments are parts (InheritedArguments); an image that is not readable is the located limit at
+        // the stored Type. A definition this declaration's own instance holds, in its identity, adds nothing (the contract's invariant).
         var own = type is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, InstanceContext: null, Symbol: { } nested } &&
-            ReferenceEquals(this.types.EnclosingDeclaration(nested), summary.Declaration);
+            summary.Declaration is { } declaration && ReferenceEquals(this.types.EnclosingDeclaration(nested), declaration);
         if ((own ? BoundType.Unit : this.InheritedArguments(type)) is not { } inherited)
         {
             this.AddSite(summary, stored);
@@ -421,178 +545,322 @@ public sealed partial class Binding
         }
     }
 
-    // A nominal component E<B>: E's bits and sites, each Bj, and E's projections mapped through [E's formals -> B] unless E is cut.
-    private void WalkComponent(ComponentSummary summary, BoundType type, int stored, uint query)
+    // A node read under its instance or Subject (S', P): its summary (visited at its first read), whose bits and limits join the reader's
+    // and whose parts are mapped through the Subject (MapPart). A declaration's instance also walks every argument (SPEC 15.2.3 counts
+    // each) and maps its projection parts only; a binding node walks no argument, since a projection's value is its binding's Type, which
+    // stores only the formals it names, and lends the reader the declarations its Type names (StorageFormation). A family member's parts
+    // are not mapped (the cut).
+    private void ReadNode(ComponentSummary summary, OwnedNode key, BoundType subject, int stored, uint query)
     {
-        var component = this.Summary(type.Symbol!);
-        summary.ExcludesOwned |= component.ExcludesOwned;
-        summary.Unresolved |= component.Unresolved;
-        if (component.Error)
+        var node = this.Summary(key);
+        summary.ExcludesOwned |= node.ExcludesOwned;
+        summary.Unresolved |= node.Unresolved;
+        if (node.Error)
         {
-            summary.Fail(component);
+            summary.Fail(node.Use);
         }
 
-        for (var i = 0; i < component.Sites.Count; i++)
+        for (var i = 0; i < node.Limits.Count; i++)
         {
-            summary.AddSite(component.Sites[i]);
+            summary.AddLimit(node.Limits[i]);
         }
 
-        if (!ReferenceEquals(component, summary) && !summary.Components.Contains(component))
+        if (node.Declaration is not null)
         {
-            summary.Components.Add(component);
+            summary.AddComponent(node);
+            for (var i = 0; i < subject.Components.Count; i++)
+            {
+                this.Walk(summary, subject.Components[i], stored, query);
+            }
+        }
+        else
+        {
+            for (var i = 0; i < node.Components.Count; i++)
+            {
+                summary.AddComponent(node.Components[i]);
+            }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            this.Walk(summary, type.Components[i], stored, query);
-        }
-
-        var count = component.Family ? 0 : component.Projections.Count;
+        var count = node.Family ? 0 : node.Parts.Count;
         for (var i = 0; i < count; i++)
         {
-            var projection = component.Projections[i];
-            var pair = projection;
-            while (pair.Kind == BoundTypeKind.AssociatedProjection)
+            if (node.Declaration is null || node.Parts[i].Kind == BoundTypeKind.AssociatedProjection)
             {
-                pair = pair.Components[0];
-            }
-
-            // Option 2 (owner, 2026-10-21): a pair target maps exactly only under a known outer Semantics: not for D's plain formal, its
-            // pair target passed whole (a peel) or a projection; then the obligation is not recorded and the stored Type is a site.
-            if (pair is { Kind: BoundTypeKind.TargetProjection, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } &&
-                ContainerSlot(type.Symbol!.Declaration, target) is >= 0 and var slot && slot < type.Components.Count && OuterUnknown(type.Components[slot]))
-            {
-                this.AddSite(summary, stored);
-                continue;
-            }
-
-            if (this.StoredType(projection, type) is { } mapped)
-            {
-                this.Walk(summary, mapped, stored, query);
-            }
-            else
-            {
-                summary.Unresolved = true;
+                this.MapPart(summary, node.Parts[i], subject, stored, query);
             }
         }
     }
 
-    // A projection based at D's formal or pair target is an obligation of D; one with a base that is not abstract is resolved under D's
-    // premises, by a conformance binding or an identity premise, and walked; the steps its hops resolved through a conformance are
-    // tested for re-entry, and a step resolved through an identity premise is walked untested.
-    private void WalkProjection(ComponentSummary summary, BoundType projection, int stored, uint query)
+    // A node's part mapped through its Subject (StoredType) and walked by the reader (P, P'). Option 2 (owner, 2026-10-21) on a part based
+    // at a pair target: the Subject's argument for that pair maps exactly where owner-proven in its declaring scope (OuterSemanticsUnknown);
+    // at the walking binding node's own formal it maps untested and stays that node's part, its reader deciding at its own Subject; else
+    // the obligation is not recorded and the reading node's site is the limit.
+    private void MapPart(ComponentSummary summary, BoundType part, BoundType subject, int stored, uint query)
     {
-        var root = projection.Components[0];
-        var length = 1;
-        while (root.Kind == BoundTypeKind.AssociatedProjection)
+        var pair = part;
+        while (pair.Kind == BoundTypeKind.AssociatedProjection)
         {
-            root = root.Components[0];
-            length++;
+            pair = pair.Components[0];
         }
 
-        if (root.IsAbstract)
+        if (pair is { Kind: BoundTypeKind.TargetProjection, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } &&
+            ContainerSlot(subject.Symbol!.Declaration, target) is >= 0 and var slot && slot < subject.Components.Count &&
+            !OwnFormal(summary, subject.Components[slot]) && this.OuterSemanticsUnknown(subject.Components[slot]))
         {
-            if (length > ProjectionBound)
+            this.AddSite(summary, stored);
+            return;
+        }
+
+        if (this.StoredType(part, subject) is { } mapped)
+        {
+            this.Walk(summary, mapped, stored, query);
+        }
+        else
+        {
+            summary.Unresolved = true;
+        }
+    }
+
+    // The reading (SPEC 8.2.3, 8.6.1, 15.3.5 Fixed points; DECISIONS R7-M233): a projection at a by-value position of a node's walk. An
+    // abstract root makes it a part of the node (past ProjectionBound, the family site). Else its innermost step over the constructed root
+    // is read (ProjectionReading, the step the inline walk shares): Failed is Error resting on the outcome's Rest (a rejected binding's
+    // record place where that failed, else its clause; a selection's rest, O-639 (e) A4-2); a Type with no Subject is read again with the remaining steps applied to it; a Type with
+    // a Path is that binding's node under the Subject (ReadBinding); Pending, Undecided or none is Unknown.
+    private void WalkProjection(ComponentSummary summary, BoundType projection, int stored, uint query)
+    {
+        var step = projection;
+        var later = 0;
+        while (step.Components[0].Kind == BoundTypeKind.AssociatedProjection)
+        {
+            step = step.Components[0];
+            later++;
+        }
+
+        if (step.Components[0].IsAbstract)
+        {
+            if (later >= ProjectionBound)
             {
                 summary.Family = true; // F-a's closure: the located Unsupported_Kd at the stored Type, never a verdict.
                 this.AddSite(summary, stored);
             }
-            else if (!summary.Projections.Contains(projection))
+            else
             {
-                summary.Projections.Add(projection);
+                summary.AddPart(projection);
             }
 
             return;
         }
 
-        (var resolved, var hops, _) = this.ContractTypeAnswer(projection, this.ConstraintScope(summary.Declaration.Declaration));
-        if (resolved.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(resolved, projection))
+        var outcome = this.ProjectionReading(step, summary.Path?.Scope ?? this.ConstraintScope(summary.Declaration!.Declaration), QuerySite.Nested);
+        if (outcome is { Failed: true, Rest: { } rest })
         {
-            summary.Unresolved = true; // No conformance binding resolves it: Unknown, as an unresolved stored Type is.
-            return;
+            summary.Fail(rest);
         }
-
-        if (hops is null)
+        else if (outcome.Type is not { } type)
         {
-            // SPEC 8.2.3 (DECISIONS BU-22): an answer whose outer step is resolved through an identity premise has no hops; it is walked
-            // untested, with any growth through an inner conformance. A scope's premise identities are finitely many, and a Contract's
-            // own are bounded by SPEC 8.3.3 (unbounded growth through them fails the Contract, and the walk then reads a failed operand
-            // context); an outer step left unresolved ends the walk as Unknown.
-            this.Walk(summary, resolved, stored, query);
-            return;
+            summary.Unresolved = true;
         }
-
-        if (this.Reenters(hops))
+        else if (outcome.Subject is not { } subject)
         {
-            // SPEC 8.3.3: a step a hop resolved re-enters a conformance binding the walk is resolving through, at a deeper instance: a
-            // conformance of the resolution revisits itself and fails with its own record. Error, never a cap, resting on the hops
-            // ContractType resolved through (DECISIONS BU-76); only a hop's step is tested, so an identity step of the chain never is.
-            // The depth test is no proof of growth: when no hop clause fails, the use rests on the stored Type's site (DECISIONS BU-22).
-            summary.Fail(hops.Use, hops.Next, this.OwnSite(summary, stored));
-            return;
+            this.Walk(summary, this.WithInnermost(projection, later, type), stored, query);
         }
-
-        var depth = this.resolvingSteps.Count;
-        for (var hop = hops; hop is not null; hop = hop.Inner)
+        else
         {
-            this.resolvingSteps.Add(hop.Step);
+            this.ReadBinding(summary, outcome.Path!, outcome.Identity, subject, projection, later, stored, query);
         }
-
-        this.Walk(summary, resolved, stored, query);
-        this.resolvingSteps.RemoveRange(depth, this.resolvingSteps.Count - depth);
     }
 
-    // Whether a hop's step re-enters a step the walk is resolving through: the same associated Type on the same root declaration at a
-    // deeper instance (SPEC 8.3.3). The hops of one answer are not compared with each other: one answer's nesting is the projection's
-    // finite syntax.
-    private bool Reenters(ResolutionHops hops)
+    // A binding read under its Subject: the published verdicts first (V: its record place failed, Error resting on it; a root path's
+    // Limit or OCC-X, a limit carried in Limits), else its node keyed by the path, the identity and the later steps over its binding
+    // (Antisubstitute; none or several is the named limit at the reading node's site; more than ProjectionBound steps, the reading node's
+    // family site), read by its parts mapped through the Subject. An inherited path's node is its source's (InheritedBindingSource) under
+    // the base clause's instance.
+    private void ReadBinding(ComponentSummary summary, BoundConformancePath path, BoundRequirement identity, BoundType subject, BoundType projection, int later, int stored, uint query)
     {
-        for (var hop = hops; hop is not null; hop = hop.Inner)
+        while (path.InheritedBase is { } inheritedBase)
         {
-            var root = hop.Step.Components[0];
-            foreach (var outer in this.resolvingSteps)
+            if (this.InheritedBindingSource(path, identity, out _) is not { } source || this.StoredType(inheritedBase, subject) is not { } instance)
             {
-                if (ReferenceEquals(outer.Symbol, hop.Step.Symbol) && ReferenceEquals(outer.Components[0].Symbol, root.Symbol) &&
-                    root.Height > outer.Components[0].Height)
+                summary.Unresolved = true;
+                return;
+            }
+
+            (path, identity, subject) = (source.Source, source.Original, instance);
+        }
+
+        if (this.BindingSite(path, identity) is { BindingState: BindingState.Invalid } site)
+        {
+            summary.Fail(site); // V: the binding's specification failed (its formation's record): Error resting on it.
+        }
+        else if ((path.RootPath.Limit ?? (path.Unsupported ? path : null)) is { } limit)
+        {
+            summary.AddLimit(limit);
+        }
+        else if (this.ResolveAssociated(path, identity).Type is not { } binding)
+        {
+            summary.Unresolved = true;
+        }
+        else if (later > 0 && later + Steps(binding) > ProjectionBound)
+        {
+            summary.Family = true; // N2: a key past ProjectionBound is the reading node's family site, as an abstract root's (F-a).
+            this.AddSite(summary, stored);
+        }
+        else if ((later == 0 ? binding : this.LaterSteps(projection, later, binding, subject, this.SelfType(path.Type))) is not { } type)
+        {
+            this.AddSite(summary, stored); // The named limit (DECISIONS R7-M233; PLAN G1775).
+        }
+        else
+        {
+            this.ReadNode(summary, new(null, path, identity, later == 0 ? null : type), subject, stored, query);
+        }
+
+        static int Steps(BoundType type)
+        {
+            var steps = 0;
+            while (type.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                type = type.Components[0];
+                steps++;
+            }
+
+            return steps;
+        }
+    }
+
+    // A projection's `later` steps above its innermost one, applied to `inner` as written: the innermost step read a Type with no Subject.
+    private BoundType WithInnermost(BoundType projection, int later, BoundType inner)
+        => later == 0 ? inner : this.WithComponent(projection, 0, this.WithInnermost(projection.Components[0], later - 1, inner));
+
+    // A projection's `later` steps above its innermost one, applied to its binding `inner` in the subject declaration's formals (`self`'s
+    // arguments): each step's Contract reference by its unique anti-substitution from the Subject (Antisubstitute), null where one has
+    // none or several.
+    private BoundType? LaterSteps(BoundType projection, int later, BoundType inner, BoundType subject, BoundType self)
+    {
+        if (later == 0)
+        {
+            return inner;
+        }
+
+        if (this.LaterSteps(projection.Components[0], later - 1, inner, subject, self) is not { } below)
+        {
+            return null;
+        }
+
+        var result = this.WithComponent(projection, 0, below);
+        return projection.Components.Count != 2 ? result
+            : this.Antisubstitute(projection.Components[1], subject, self) is { } reference ? this.WithComponent(result, 1, reference) : null;
+    }
+
+    // N1' (SPEC 8.3.3, 8.6.1; DECISIONS R7-M233): the one Type r over the subject declaration's formals (`self`'s arguments), Self and closed
+    // Types that the Subject substitutes to `type`: a subterm equal to one Subject argument is that argument's formal, any other is kept
+    // (closed) or rebuilt. Null when there is none (an abstract part in no Subject argument) or several (a subterm equal to a closed
+    // argument, to two arguments, or to one that contains another): never a chosen one. Interned subterms compared by identity; no proof.
+    private BoundType? Antisubstitute(BoundType type, BoundType subject, BoundType self)
+    {
+        var arguments = subject.Components;
+        var match = -1;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (ReferenceEquals(type, arguments[i]))
+            {
+                if (match >= 0 || !type.HasAbstractPart)
+                {
+                    return null;
+                }
+
+                match = i;
+            }
+        }
+
+        if (match >= 0)
+        {
+            for (var i = 0; i < arguments.Count; i++)
+            {
+                if (i != match && Contains(type, arguments[i]))
+                {
+                    return null;
+                }
+            }
+
+            return self.Components[match];
+        }
+
+        if (type.Components.Count == 0)
+        {
+            return type.HasAbstractPart ? null : type;
+        }
+
+        var result = type;
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (this.Antisubstitute(type.Components[i], subject, self) is not { } component)
+            {
+                return null;
+            }
+
+            result = this.WithComponent(result, i, component);
+        }
+
+        return result;
+
+        static bool Contains(BoundType type, BoundType part)
+        {
+            if (ReferenceEquals(type, part))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                if (Contains(type.Components[i], part))
                 {
                     return true;
                 }
             }
-        }
 
-        return false;
+            return false;
+        }
     }
 
-    private void AddSite(ComponentSummary summary, int stored) => summary.AddSite(this.OwnSite(summary, stored));
+    private void AddSite(ComponentSummary summary, int stored) => summary.AddLimit(this.OwnSite(summary, stored));
 
-    // The site of a stored Type of the declaration, reused across passes.
+    // The site of the node's own record place, reused across passes: a declaration's stored Type, or a binding node's BindingSite.
     private ComponentSite OwnSite(ComponentSummary summary, int stored)
     {
-        var types = summary.Declaration.Adt!.Types;
-        if (summary.OwnSites.Length != types.Count)
+        var count = summary.Declaration?.Adt!.Types.Count ?? 1;
+        if (summary.OwnSites.Length != count)
         {
-            summary.OwnSites = new ComponentSite?[types.Count];
+            summary.OwnSites = new ComponentSite?[count];
         }
 
         var site = summary.OwnSites[stored] ??= new(this.neededSites);
-        site.Use = types[stored];
+        site.Use = summary.Declaration is { } declaration ? declaration.Adt!.Types[stored] : this.BindingSite(summary.Path!, summary.Identity);
         return site;
     }
+
+    // A node of the Owned summary graph (DECISIONS R7-M233): a struct or enum declaration by its symbol, or an associated binding by its
+    // conformance path and identity with the read projection's remaining steps over it (Steps: an interned projection in the path's
+    // formals, null when none remains).
+    private readonly record struct OwnedNode(BindingSymbol? Declaration, BoundConformancePath? Path, BoundRequirement Identity, BoundType? Steps);
 
     // A link of the projection-link graph: D's formal From reaches argument Index of To, through projection steps when Projection.
     private readonly record struct ComponentLink(int From, ComponentSummary To, int Index, bool Projection, int Stored);
 
-    // A summary is the cause its Error rests on: the node the walk read that decided it (a stored Type or its operand context), or the
-    // hops of a resolution that re-entered itself, whose candidates the summary carries with the re-entry's site (DECISIONS BU-76).
-    private sealed class ComponentSummary(BindingSymbol declaration) : ICheckCause
+    // A node's summary, the cause its Error rests on: the one node its walk read that decided it (a stored Type, its operand context, or a
+    // rejected binding's node), DECISIONS R7-M233.
+    private sealed class ComponentSummary(OwnedNode key) : ICheckCause
     {
         public Koto Use { get; private set; } = null!;
 
-        public ICheckCause? Next { get; private set; }
+        internal OwnedNode Key { get; } = key;
 
-        public ICheckCause? ReentrySite { get; private set; }
+        internal BindingSymbol? Declaration => this.Key.Declaration;
 
-        internal BindingSymbol Declaration { get; } = declaration;
+        internal BoundConformancePath? Path => this.Key.Path;
+
+        internal BoundRequirement Identity => this.Key.Identity;
+
+        internal BoundType? Steps => this.Key.Steps;
 
         internal int Epoch { get; private set; } = -1;
 
@@ -602,10 +870,11 @@ public sealed partial class Binding
 
         internal bool Unresolved { get; set; }
 
-        // A projection family member (F5 (a)) or past the bound: its projections are not mapped by its readers.
+        // A projection family member (F5 (a)) or past the bound: its parts are not mapped by its readers.
         internal bool Family { get; set; }
 
-        internal List<BoundType> Projections { get; } = [];
+        // The formals, pair targets, formals' targets and projections based at one that its walk reaches by value.
+        internal List<BoundType> Parts { get; } = [];
 
         // The instances of generic declarations with Constraints that its storage writes, in its formals, and the declarations its
         // storage names: what its storage's formation is judged over, once (StorageFormation). Nothing is mapped in from a component.
@@ -613,30 +882,40 @@ public sealed partial class Binding
 
         internal List<ComponentSummary> Components { get; } = [];
 
-        // Its own sites and those of the summaries it reads, in the order met; a requiring check rests on the first.
-        internal List<ComponentSite> Sites { get; } = [];
+        // Its own sites, the path limits it read and those of the nodes it reads, in the order met; a requiring check rests on the first.
+        internal List<ICheckCause> Limits { get; } = [];
 
         internal List<ComponentLink> Links { get; } = [];
 
-        // A site per stored Type of the declaration, reused across passes.
+        // A site per stored Type of the declaration (one for a binding node), reused across passes.
         internal ComponentSite?[] OwnSites { get; set; } = [];
+
+        internal int Index { get; set; }
+
+        internal int Low { get; set; }
+
+        internal bool OnStack { get; set; }
+
+        internal bool SelfEdge { get; set; }
 
         public void Rest()
         {
         }
 
-        internal void Fail(Koto use) => this.Fail(use, null, null);
-
-        internal void Fail(ICheckCause held) => this.Fail(held.Use, held.Next, held.ReentrySite);
-
-        internal void Fail(Koto use, ICheckCause? next, ICheckCause? reentrySite)
+        internal void Fail(Koto use)
         {
             if (!this.Error)
             {
                 this.Error = true;
                 this.Use = use;
-                this.Next = next;
-                this.ReentrySite = reentrySite;
+            }
+        }
+
+        internal void AddPart(BoundType part)
+        {
+            if (!this.Parts.Contains(part))
+            {
+                this.Parts.Add(part);
             }
         }
 
@@ -648,11 +927,19 @@ public sealed partial class Binding
             }
         }
 
-        internal void AddSite(ComponentSite site)
+        internal void AddComponent(ComponentSummary component)
         {
-            if (!this.Sites.Contains(site))
+            if (!ReferenceEquals(component, this) && !this.Components.Contains(component))
             {
-                this.Sites.Add(site);
+                this.Components.Add(component);
+            }
+        }
+
+        internal void AddLimit(ICheckCause limit)
+        {
+            if (!this.Limits.Contains(limit))
+            {
+                this.Limits.Add(limit);
             }
         }
 
@@ -663,22 +950,22 @@ public sealed partial class Binding
             this.Error = false;
             this.Unresolved = false;
             this.Family = false;
-            this.Projections.Clear();
+            (this.Index, this.Low, this.OnStack, this.SelfEdge) = (0, 0, false, false);
+            this.Parts.Clear();
             this.Instances.Clear();
             this.Components.Clear();
-            this.Sites.Clear();
+            this.Limits.Clear();
             this.Links.Clear();
         }
     }
 
-    // A stored Type whose summary is unsupported (a projection family, the bound, the owner's option 2); one Unsupported_Kd at Use.
+    // A record place whose summary is unsupported (a projection family, the bound, the owner's option 2, a later step's reference with
+    // no unique anti-substitution), or BU-22's located limit of another reader (a capability's unreadable instance or call signature; the
+    // written callee of a call whose step five a Semantics case's own premises leave Unknown, CheckCaseConstraints, G944); one
+    // Unsupported_Kd at Use.
     private sealed class ComponentSite(List<ComponentSite> needed) : ICheckCause
     {
         public Koto Use { get; set; } = null!;
-
-        public ICheckCause? Next => null;
-
-        public ICheckCause? ReentrySite => null;
 
         internal bool Needed { get; set; }
 

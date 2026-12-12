@@ -1,0 +1,210 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+namespace Kimi.Compiler.Mir;
+
+// W's reading keys (PLAN G667b; SPEC 15.6 Holders, 15.6.4). Responsibility: Binding's facts at a Place's key (TyCtxt.OwnLayers),
+// folded once per program version (R4-M140): whether a layer there states an Origin (AnyStated), the Types a write through its layers
+// writes and the keys past them, each past key with the class of its layer (PastLayer), a hidden layer (OwnLayer.Hidden) and a raw
+// layer stating no Origin (HoldStep.Address) with none, and whether every part there is hidden (WhollyHidden: a value that adds no reach
+// of its own); whether W reads a holder at the key by the declared step (Declared: a raw layer at a step other than Address, a part that
+// is no exclusive or shared borrow, or an unknown part); a call input's key and a Closure call receiver's (InputKey); an output's fold
+// (Fold).
+// Input: TyCtxt.OwnLayers, ParameterKey, ReceiverKey and CasesOf; OutputRetention.Handed. Output: key indices into layerKeys, read by
+// MirBorrows.Reach and MirBorrows.Calls. Must not: decide which holders a key's layers reach (MirBorrows.Reach) or what a call retains
+// (Binding's retention).
+internal sealed partial class MirBorrows
+{
+    // The version's keys, indexed by key, fold and the view's cases of the binders the key reads (TyCtxt.CasesOf; by reference).
+    private readonly Dictionary<(PlaceKey Key, int Fold, PairCase[] Cases), int> layerKeyIndex = [];
+    private readonly List<BoundType[]> layerFolds = [[]]; // The Handed lists keys are folded under, by fold; 0 the empty one. Kept across versions (a list is its content), so a warm run allocates none.
+    private readonly List<LayerKey> layerKeys = []; // By index: a key's folded facts.
+    private readonly List<BoundType> layerViewTypes = []; // The keys' write Types (LayerKey's spans).
+    private readonly List<OwnLayer> ownLayers = []; // OwnLayers' scratch.
+    private readonly List<PlaceKey> layerPastKeys = []; // The keys past each key's writable entries (LayerKey's spans).
+    private readonly List<PastLayer> layerPastLayers = []; // Beside layerPastKeys: the class of the layer each lies past (PastLayer).
+    private ulong layerVersion; // The program version whose keys layerKeys answers.
+
+    // The class of the layer a key's past entry lies past (Key; SPEC 15.6.4): a raw layer at a step other than Address (Stated: the owning
+    // mark's Own, an undecided step), which W reads by the declared step, or an exclusive borrow (Borrow), which W reads layer by layer. A
+    // raw layer stating no Origin (the published HoldStep.Address) has no past entry: it is no borrow and adds no reach, so nothing is read
+    // on or recorded past it, whoever writes it (SPEC 15.6.4, S2-h2).
+    private enum PastLayer : byte
+    {
+        Stated,
+        Borrow,
+    }
+
+    // Whether a fold's list holds `kept`: OwnLayer.Kept and OutputRetention.Handed name a kept Type by the one interned
+    // erased Type (TyCtxt.Erase), compared by identity.
+    private static bool Lists(ReadOnlySpan<BoundType> list, BoundType kept)
+    {
+        foreach (var type in list)
+        {
+            if (ReferenceEquals(type, kept))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether two Handed lists are one (Fold), by identity.
+    private static bool Same(ReadOnlySpan<BoundType> list, ReadOnlySpan<BoundType> other)
+    {
+        for (var i = 0; list.Length == other.Length && i < list.Length; i++)
+        {
+            if (!ReferenceEquals(list[i], other[i]))
+            {
+                return false;
+            }
+        }
+
+        return list.Length == other.Length;
+    }
+
+    // The keys belong to one program version.
+    private void KeyVersion()
+    {
+        if (this.layerVersion != this.program.Version)
+        {
+            this.layerVersion = this.program.Version;
+            this.layerKeyIndex.Clear();
+            this.layerKeys.Clear();
+            this.layerViewTypes.Clear();
+            this.layerPastKeys.Clear();
+            this.layerPastLayers.Clear();
+        }
+    }
+
+    // A call input's key, W's (SPEC 15.6.4, 8.2.3; PLAN G823): a called function's parameter key
+    // (TyCtxt.ParameterKey), at which OwnLayers marks Hidden the layers its own Type parameters' bindings hold; a Closure call's receiver
+    // key at its receiver input (TyCtxt.ReceiverKey, Receiver; SPEC 15.8.2); the root key of the input for any other callee (a value, an
+    // intrinsic).
+    private PlaceKey InputKey(in MirTerminator call, int position, BoundType input)
+    {
+        if (call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { Declaration: Parsing.FunctionKoto } function } && position < call.Count)
+        {
+            return types.ParameterKey(function, MirCallee.Slot(function, position), input);
+        }
+
+        return position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
+    }
+
+    // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer there states an Origin
+    // (AnyStated); the write Types (the Part past each raw layer at a step other than Address and each exclusive borrow) and the keys past
+    // them; whether W reads the key by the declared step (Declared). A key at Binding's Limit is read by the declared step.
+    // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
+    // cases of the binders the key reads (TyCtxt.CasesOf, LayerKey.Cases; `[]` for a stated key), in which its past keys and its write
+    // Types are read too: a Closure key's cases cover its body-seen parts (BodySees, CasesOf's rule).
+    private int Key(in PlaceKey key, int fold, ReadOnlySpan<PairCase> view)
+    {
+        this.KeyVersion();
+        var keyCases = types.CasesOf(key, view);
+        if (this.layerKeyIndex.TryGetValue((key, fold, keyCases), out var index))
+        {
+            return index;
+        }
+
+        this.ownLayers.Clear();
+        var complete = types.OwnLayers(key, keyCases, this.ownLayers);
+        var facts = new LayerKey { Declared = !complete, Shown = !complete };
+        var start = this.layerViewTypes.Count;
+        var pastStart = this.layerPastKeys.Count;
+        foreach (var own in this.ownLayers)
+        {
+            var (layer, step, past) = own;
+
+            // A raw layer stating no Origin (the published HoldStep.Address) is no borrow and adds no reach (SPEC 15.6.4, S2-h2): it gives
+            // no past entry and keeps no declared step. A raw layer at another step, and a part that is no exclusive or shared borrow, keep
+            // the declared step; W reads an exclusive borrow layer by layer.
+            var address = layer is not null && step == HoldStep.Address;
+            var declared = layer is not null ? !address : step is not (HoldStep.Exclusive or HoldStep.Shared);
+            facts = facts with { Declared = facts.Declared || declared };
+            if (layer is not null && step == HoldStep.Own)
+            {
+                facts = facts with { AnyStated = true }; // A stated Origin: the owning mark's.
+            }
+
+            // A layer hidden in a called function's own Type parameter's binding adds no reach of its own (SPEC 15.6.4; OwnLayer.Hidden at
+            // a parameter key, TyCtxt.ParameterKey): no write Type, no key past it, unless a callable the callee's declaration
+            // hands its body writes that layer's kept Type (the fold's Handed list holds OwnLayer.Kept; SPEC 15.6.4 "through its result or
+            // its writes"): then the layer is read as shown (hidRawWTwoBad, handedSameBad, hidPunWBad), and another kept Type's stays hidden
+            // (handedOtherOk).
+            var hidden = own.Hidden && !Lists(this.layerFolds[fold], own.Kept!);
+            facts = hidden ? facts with { Hidden = true } : facts with { Shown = true };
+            var pastEntry = (layer is not null || step == HoldStep.Exclusive) && !address;
+            if (pastEntry && past.Type is { } to && !hidden && !own.Loan)
+            {
+                this.layerViewTypes.Add(types.CaseType(to, keyCases));
+                this.layerPastKeys.Add(past);
+                this.layerPastLayers.Add(layer is null ? PastLayer.Borrow : PastLayer.Stated);
+            }
+        }
+
+        index = this.layerKeys.Count;
+        this.layerKeys.Add(facts with
+        {
+            FirstStart = start, FirstCount = this.layerViewTypes.Count - start, PastStart = pastStart, PastCount = this.layerPastKeys.Count - pastStart,
+            Fold = fold, Cases = keyCases,
+        });
+        this.layerKeyIndex.Add((key, fold, keyCases), index);
+        return index;
+    }
+
+    // The fold of a call's output, the one read of OutputRetention.Handed (the kept Types a callable the callee's
+    // declaration hands its body writes; SPEC 15.6.4 "through its result or its writes"): 0 for none, else the list's index in
+    // layerFolds, equal lists one fold. W's walk of the output reads it (Keep).
+    private int Fold(OutputRetention? output)
+    {
+        var handed = output is null ? default : output.Handed;
+        if (handed.IsEmpty)
+        {
+            return 0;
+        }
+
+        for (var fold = 1; fold < this.layerFolds.Count; fold++)
+        {
+            if (Same(handed, this.layerFolds[fold]))
+            {
+                return fold;
+            }
+        }
+
+        this.layerFolds.Add(handed.ToArray());
+        return this.layerFolds.Count - 1;
+    }
+
+    /// <summary>A key's facts (Key), W's (MirBorrows.Reach).</summary>
+    private readonly record struct LayerKey
+    {
+        internal bool AnyStated { get; init; }
+
+        internal int FirstStart { get; init; }
+
+        internal int FirstCount { get; init; }
+
+        internal bool Hidden { get; init; } // A part hidden in a called function's own Type parameter's binding (OwnLayer.Hidden).
+
+        internal bool Shown { get; init; } // A part not hidden there, or a part not known (the layers not all known).
+
+        // Whether every part the value at the key holds lies in a called function's own Type parameter's binding, so that the value adds
+        // no reach of its own and, as storage, holds an argument's own value only where the premises make it one (SPEC 15.6.4; DECISIONS
+        // BU-202; the owner's O-353 (a)).
+        internal bool WhollyHidden => this.Hidden && !this.Shown;
+
+        // Whether W reads a holder at the key by the declared step, not layer by layer (MirBorrows.Reach): a part there is neither a raw
+        // layer stating no Origin nor an exclusive or shared borrow (a raw layer at another step, an own step, an abstract or unbound
+        // part), or the layers are not all known.
+        internal bool Declared { get; init; }
+
+        internal int PastStart { get; init; }
+
+        internal int PastCount { get; init; }
+
+        internal int Fold { get; init; } // The fold the key was folded under (Fold); its past keys are folded under it too.
+
+        // The view's cases of the binders the key reads, its memo key's (TyCtxt.CasesOf); its past keys are read in them too.
+        internal PairCase[] Cases { get; init; }
+    }
+}

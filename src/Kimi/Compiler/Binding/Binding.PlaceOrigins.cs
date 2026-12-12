@@ -6,11 +6,14 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Place Origins (SPEC 13.5.6, 15.6.3, 15.6.5, 15.8.2; DECISIONS BU-27): the Origin of a Borrow of the Place an expression designates
-// (PlaceOrigin), of a slot that stores a reference (SlotOrigin), of a borrow prepared from a source (PreparedOrigin) and of a Borrow of the
-// referent of a stored reference (ReferentOrigin, PathReborrowOrigin), through the one containment walk over a path's steps
+// (PlaceOrigin), of a slot that stores a reference (SlotOrigin), of an adaptation's Borrow of an operand in the case judged
+// (BorrowOrigin), of a borrow prepared from a source (PreparedOrigin), of a Borrow of the
+// referent of a stored reference (ReferentOrigin, PathReborrowOrigin) and of the Place a follow selects (FollowOrigin), through the one
+// containment walk over a path's steps
 // (ContainedOrigin, MeetLayers) and a root's containment (EnvironmentContainment); the binder and Projection slot naming a Place's own
-// atom (PlaceOriginSource, PlaceOriginBinder, PlaceOriginSlot, SymbolOriginSlot, CandidateOriginBinder) and the reserved Projection
-// slots (EnvironmentSlot, CallResultSlot, ClosureValueSlot, HelperSlot, ReceiverSlot).
+// atom (PlaceOriginSource, PlaceOriginBinder, PlaceOriginSlot, SymbolOriginSlot, CandidateOriginBinder), that atom (PlaceAtom) and the
+// reserved Projection slots (EnvironmentSlot, CallResultSlot, ClosureValueSlot, HelperSlot, ReceiverSlot, ClosureTemporarySlot,
+// PreparedPositionSlot).
 // - Inputs: the bound syntax and its path steps (NextPathStep), the recorded adaptations and pair-layer facts, the helper borrow
 //   (HelperOrigin), the indexer calls.
 // - Outputs: Origins interned through OriginAtom and Meet, which adaptations, written Borrows, Subjects, in-place reads and the Origin
@@ -18,8 +21,8 @@ namespace Kimi.Compiler;
 // - Invariants: a Borrow reached through safe borrow layers is named by the meet of their Origins, from its last dereference outward up
 //   to and including the first shared layer, every one when none is shared, and then also the containment of the root they are stored
 //   in, a Closure's receiver Origin ρ for an environment binding (SPEC 15.6.3, 15.8.2; EnvironmentContainment); a reference read in
-//   place is its referent; a binding's own Place is the atom of its binder and slot; a raw dereference ends the walk (raw Origins are
-//   Binding.RawOrigins').
+//   place is its referent; a binding's own Place is the atom of its binder and slot, one atom per Borrow of a local, parameter or
+//   capture root (SPEC 15.6.5; PlaceAtom); a raw dereference ends the walk (raw Origins are Binding.RawOrigins').
 // - Prohibitions: nothing here judges an Origin relation, selects an adaptation or reports a diagnostic; no other component meets the
 //   layers of a Borrow's path or a root's containment (a nested bare entry's Type reads EnvironmentContainment, Binding.Captures), and
 //   a Pattern position's layers (Binding.Patterns.Layers) meet through MeetLayer, this walk's step.
@@ -38,7 +41,7 @@ public sealed partial class Binding
             }
 
             source = KotoHelper.UnwrapParentheses(((BinaryKoto)source).Left);
-            if (source.BoundType?.Origin is not null)
+            if (HirTables.TypeOf(source)?.Origin is not null)
             {
                 break;
             }
@@ -54,8 +57,9 @@ public sealed partial class Binding
     // The Projection slot of a closure's call result, a display end only (SPEC 23.1).
     internal const int CallResultSlot = -1;
 
-    // The Projection slot that names a closure literal's own temporary value, the receiver of a call on that literal, and in the
-    // Closure's body its call receiver's Origin ρ (SPEC 15.8.2; EnvironmentContainment).
+    // The Projection slot of a Closure's call receiver's Origin ρ, in its contract and body (SPEC 15.8.2; EnvironmentContainment); a
+    // call on the literal substitutes it by the receiver acquisition's image (ReceiverImage). Never the literal's own temporary
+    // (ClosureTemporarySlot).
     internal const int ClosureValueSlot = int.MinValue;
 
     // The Projection slot of the helper borrow, a Borrow of the whole destruction receiver (SPEC 16.3.1, Binding.HelperOrigin). Its binder
@@ -67,6 +71,18 @@ public sealed partial class Binding
     // constructor or destructor, never a closure, and every reader of a closure's slots reads their role (RoleOf).
     internal const int ReceiverSlot = int.MinValue + 2;
 
+    // The Projection slot of a Closure literal's own temporary value (SPEC 3.6, 15.6.5; DECISIONS BU-17's pattern: a reserved slot whose
+    // one binder kind its role reads): a Place of the body that evaluates the literal, as any temporary (RoleOf), apart from ρ, so no
+    // Closure's receiver rule reads it. Its binder is always the literal, which owns no other unsited atom at this slot (parameters 0
+    // and up, CallResultSlot, EnvironmentSlot and the three slots above).
+    internal const int ClosureTemporarySlot = int.MinValue + 3;
+
+    // The Projection slot of a call's prepared input (CallPlan.Prepared; SPEC 3.6, 13.5.6; DECISIONS R9-M37), a temporary that a Borrow at
+    // its position takes (an owner temporary at `ref/T`, `$tryWrite`'s acquisition): a Place of the body that evaluates the call, as any
+    // temporary (RoleOf). Its binder is always a call, which owns no other unsited atom at this slot (its own temporary is slot 0,
+    // SlotOrigin), and a call has one prepared position at most, so the slot is the whole key.
+    internal const int PreparedPositionSlot = int.MinValue + 4;
+
     // The Projection slot that names a binding's own Place.
     internal static int SymbolOriginSlot(BindingSymbol symbol) => symbol.Kind == BindingSymbolKind.Capture ? EnvironmentSlot(symbol.Slot) : symbol.Slot;
 
@@ -74,27 +90,41 @@ public sealed partial class Binding
     // but never their storage lifetime. Reuse the name node as the candidate's identity.
     internal static Koto CandidateOriginBinder(BindingSymbol candidate) => ((SyntaxFormKoto)candidate.Declaration).Operands[0];
 
-    // A Closure literal's own temporary is its ClosureValueSlot (SPEC 15.8.2; DECISIONS R4-M152); any other temporary's slot is 0.
+    // A Closure literal's own temporary is its ClosureTemporarySlot (SPEC 3.6; slot 0 would be its parameter 0, DECISIONS R4-M152); any
+    // other temporary's slot is 0.
     internal static int PlaceOriginSlot(Koto source)
     {
         if (source is FunctionKoto { IsAnonymous: true })
         {
-            return ClosureValueSlot;
+            return ClosureTemporarySlot;
         }
 
-        return source.BoundSymbol is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.PatternCandidate or BindingSymbolKind.Capture } symbol
+        return HirTables.Symbol(source) is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.PatternCandidate or BindingSymbolKind.Capture } symbol
             ? SymbolOriginSlot(symbol) : 0;
     }
 
     internal Koto PlaceOriginBinder(Koto source) => this.PropertyCall(source, PropertyAccessorKind.Get) is { } getter ? getter
-        : source.BoundSymbol is { Kind: BindingSymbolKind.PatternCandidate } candidate
+        : HirTables.Symbol(source) is { Kind: BindingSymbolKind.PatternCandidate } candidate
         ? CandidateOriginBinder(candidate)
-        : source.BoundSymbol is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.Capture } symbol ? symbol.Declaration : source;
+        : HirTables.Symbol(source) is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.Capture } symbol ? symbol.Declaration : source;
+
+    // Whether ReferentOrigin follows a Type's layers: a pair layer, or one safe borrow layer.
+    private static bool FollowsLayer(BoundType? reference)
+        => TryPairLayer(reference, out _, out _) || (reference is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } && IsBorrow(reference.Semantics));
+
+    // SPEC 15.6.5: the atom of a Borrow that dereferences nothing, named by its Place's binder and Projection slot (PlaceOriginBinder,
+    // PlaceOriginSlot; a capture entry's, Binding.Captures). The one form of such an atom. A Borrow whose root binding `root` is a local,
+    // a parameter (a constructor's or destructor's `self` among them) or an environment binding has its own finite Origin, so its root
+    // occurrence `at` is also its atom's identity (BorrowRoot), a capture entry's being its literal; any other root names the Place's one
+    // atom (PLAN G922 tms, envr R1.1). An environment binding's Borrow reads as its Closure's receiver Origin under a borrowed receiver
+    // (the receiver resolution, ResolveReceiver; DECISIONS R4-M133).
+    private BoundOrigin PlaceAtom(Koto binder, int slot, BindingSymbol? root, Koto at)
+        => this.OriginAtom(binder, OriginKind.Projection, slot, borrowRoot: root?.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture ? at : null);
 
     // The dependency of a borrow prepared from a source: through an implicitly followed pair layer it is the layer's own
     // (SPEC 13.5.5), as the adaptation recorded it; otherwise the source Place's.
     private BoundOrigin PreparedOrigin(Koto source)
-        => KotoHelper.UnwrapParentheses(source) is var place && this.ImplicitPairAdmitted(place) is var admitted && admitted != SemanticsMask.None && place.BoundType is { } pair
+        => KotoHelper.UnwrapParentheses(source) is var place && this.ImplicitPairAdmitted(place) is var admitted && admitted != SemanticsMask.None && HirTables.TypeOf(place) is { } pair
             ? this.PairOrigin(place, pair, admitted) : this.PlaceOrigin(source);
 
     // SPEC 15.6.3: a Reborrow of the referent of an exclusive reference stored at `place`, whose Origin is `origin`, is contained in that
@@ -109,6 +139,11 @@ public sealed partial class Binding
         => root is { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto closure }
             ? this.OriginAtom(closure, OriginKind.Projection, ClosureValueSlot) : null;
 
+    // SPEC 13.5.5, 15.6.2, 15.6.3: the Origin of a Borrow of the Place that `layers` follows of `operand`, which stores `layer`, select:
+    // a referent or payload keeps the dependencies of its reference or object borrow (ReferentOrigin); where nothing is dereferenced
+    // (an obj, rc or arc handle's payload, an own step; an owner-admitting pair layer) the operand's own Place answers. Never null.
+    private BoundOrigin FollowOrigin(Koto operand, BoundType? layer, int layers = 1) => this.ReferentOrigin(operand, layer, layers) ?? this.PlaceOrigin(operand);
+
     // SPEC 15.6.3, 13.5.5, 3.4.3: a Borrow of the referent that `layers` safe borrow layers of `reference`, stored at `holder`, reach (a
     // follow, a Subject's Reborrow, a read in place or through several layers): those layers first (MeetLayers), then, unless one of
     // them is shared, the layers `holder` is reached through. A Type that is neither a safe borrow layer nor a pair layer (which
@@ -116,7 +151,7 @@ public sealed partial class Binding
     // owner select the Place itself, SPEC 13.5.5, below a root), whose caller names the Place.
     private BoundOrigin? ReferentOrigin(Koto holder, BoundType? reference, int layers = 1)
     {
-        if (!TryPairLayer(reference, out _, out _) && (reference is not { Kind: BoundTypeKind.Semantics, Components.Count: 1 } || !IsBorrow(reference.Semantics)))
+        if (!FollowsLayer(reference))
         {
             return reference?.Origin;
         }
@@ -161,27 +196,27 @@ public sealed partial class Binding
         switch (step)
         {
             case PathStep.Follow:
-                return this.MeetLayers(next.BoundType, 1, ref walk);
+                return this.MeetLayers(HirTables.TypeOf(next), 1, ref walk);
             case PathStep.Member or PathStep.BorrowedElement:
-                return this.MeetLayers(next.BoundType, int.MaxValue, ref walk);
+                return this.MeetLayers(HirTables.TypeOf(next), int.MaxValue, ref walk);
             case PathStep.InlinePart:
                 return false;
             case PathStep.PairFollow:
-                return this.MeetPair(ref walk, next.BoundType, this.PairAdmitted(path));
+                return this.MeetPair(ref walk, HirTables.TypeOf(next), this.PairAdmitted(path));
             case PathStep.UserIndex:
-                walk.Met = this.MeetWith(walk.Met, this.IndexerCall(path, false)?.BoundType?.Origin);
+                walk.Met = this.MeetWith(walk.Met, (this.IndexerCall(path, false) is { } call ? HirTables.TypeOf(call) : null)?.Origin);
                 return true;
             case PathStep.ArrayElement:
                 walk.Met = this.MeetWith(walk.Met, this.PlaceOrigin(next));
                 return true;
             case PathStep.SliceElement:
-                walk.Met = this.MeetWith(walk.Met, (next.BoundType?.Kind == BoundTypeKind.Slice ? next.BoundType : next.BoundType?.Components[0])?.Origin);
+                walk.Met = this.MeetWith(walk.Met, (this.CollectionBelowLayers(next, HirTables.TypeOf(next)) ?? HirTables.TypeOf(next))?.Origin);
                 return true;
             case PathStep.Candidate:
-                walk.Met = this.MeetWith(walk.Met, this.OriginAtom(this.PlaceOriginBinder(path), OriginKind.Projection, PlaceOriginSlot(path)));
+                walk.Met = this.MeetWith(walk.Met, this.PlaceAtom(this.PlaceOriginBinder(path), PlaceOriginSlot(path), HirTables.Symbol(path), path));
                 return true;
             case PathStep.Root when walk.Met is not null || walk.Unbounded is not null:
-                walk.Met = this.MeetWith(walk.Met, walk.Dereferenced ? this.EnvironmentContainment(path.BoundSymbol) : this.OriginAtom(this.PlaceOriginBinder(path), OriginKind.Projection, PlaceOriginSlot(path)));
+                walk.Met = this.MeetWith(walk.Met, walk.Dereferenced ? this.EnvironmentContainment(HirTables.Symbol(path)) : this.PlaceAtom(this.PlaceOriginBinder(path), PlaceOriginSlot(path), HirTables.Symbol(path), path));
                 return true;
             case PathStep.Root or PathStep.Receiver or PathStep.RawFollow:
                 return true;
@@ -218,10 +253,10 @@ public sealed partial class Binding
     }
 
     // SPEC 13.5.5, 15.6.1, 8.15.2: a followed pair layer met into the walk (MeetLayers' pair layers, MeetStep's pair follow) by its cases
-    // under the walk's case assignment (CaseAdmitted, PathAuthority's rule); whether it is shared.
+    // under the walk's case assignment (PairCase.Cases, PathAuthority's rule); whether it is shared.
     private bool MeetPair(ref ContainmentWalk walk, BoundType? pair, SemanticsMask admitted)
     {
-        admitted = !walk.Cases.IsEmpty && TryPairLayer(pair, out var whole, out _) ? CaseAdmitted(whole, admitted, walk.Cases) : admitted;
+        admitted = !walk.Cases.IsEmpty && TryPairLayer(pair, out var whole, out _) ? PairCase.Cases(walk.Cases, whole.Symbol!, admitted) : admitted;
         var slot = this.FollowedSlot(pair, admitted, out var shared, out var inPlace);
         walk.Dereferenced |= !inPlace;
         this.MeetOuter(ref walk, shared ? slot : null, shared ? null : slot, inPlace);
@@ -259,9 +294,18 @@ public sealed partial class Binding
     // a Place of the body or of the closure's receiver (SPEC 15.8.2).
     private BoundOrigin SlotOrigin(Koto source)
         => this.HelperOrigin(source) ?? (KotoHelper.UnwrapParentheses(source) is var slot &&
-            (slot is IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture } ||
+            ((slot is IdentifierNameKoto name && HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture }) ||
             slot is InvocationKoto)
-            ? this.OriginAtom(this.PlaceOriginBinder(slot), OriginKind.Projection, PlaceOriginSlot(slot)) : this.PlaceOrigin(source));
+            ? this.PlaceAtom(this.PlaceOriginBinder(slot), PlaceOriginSlot(slot), HirTables.Symbol(slot), slot) : this.PlaceOrigin(source));
+
+    // SPEC 13.5.6, 15.6.3 (R7-M201): the Origin an adaptation's Borrow of `value` to `semantics` takes where `value`'s Type in the case
+    // judged is `operand`, which every former of an adapted Borrow's Type (AdaptedType's cases, the typed case route, AdaptObjectBorrow)
+    // and FitsResult's outer fit read: a value Borrow depends on the borrowed slot (SlotOrigin); an object Borrow follows the operand to
+    // its object (FollowOrigin): a Copy of an `objref` keeps the view's Origin, a Reborrow of a view is contained in the view and the
+    // layers reaching it, and a handle lends its object from its Place; the typed case route's object Borrow of a pair Place depends on
+    // that Place (PlaceOrigin), which each case's view outlives.
+    private BoundOrigin BorrowOrigin(Koto value, BoundType operand, SemanticsKind semantics)
+        => !IsObjectSemantics(semantics) ? this.SlotOrigin(value) : TryAdaptationSelector(operand, out _) ? this.PlaceOrigin(value) : this.FollowOrigin(value, operand);
 
     // SPEC 13.5.6: the Origin of a Borrow of the Place `source` designates; a caller typing the Places reached through a receiver
     // names one of them, never the receiver.
@@ -277,22 +321,22 @@ public sealed partial class Binding
             return this.OriginAtom(source, OriginKind.Projection, 0);
         }
 
-        if (KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair)
+        if (KotoHelper.UnwrapParentheses(source) is ConversionKoto pair && HirTables.Conversion(pair) == ConversionBinding.PairFollow)
         {
             // SPEC 13.5.5: an admitted owner selects the operand Place itself; with only borrows admitted, the selected
             // referent keeps the dependencies of the stored reference, like a Reborrow.
-            return this.PairOrigin(pair.Left, pair.Left.BoundType, this.PairAdmitted(pair));
+            return this.PairOrigin(pair.Left, HirTables.TypeOf(pair.Left), this.PairAdmitted(pair));
         }
 
-        if (KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow } selected)
+        if (KotoHelper.UnwrapParentheses(source) is ConversionKoto selected && HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow)
         {
             // SPEC 13.5.5, 15.6.3: a selected referent or payload keeps the dependencies of its reference or handle,
             // so a Reborrow depends on the referent and the parent Loan, not on the slot holding the parent; through an
             // exclusive reference, it also stays within the borrows that reach that reference.
-            return this.ReferentOrigin(selected.Left, selected.Left.BoundType) ?? this.PlaceOrigin(selected.Left);
+            return this.FollowOrigin(selected.Left, HirTables.TypeOf(selected.Left));
         }
 
-        if (this.IndexerCall(source, false) is { BoundType.Origin: { } publishedElement })
+        if (this.IndexerCall(source, false) is { } indexer && HirTables.TypeOf(indexer) is { Origin: { } publishedElement })
         {
             return publishedElement; // SPEC 4.7.1: the element Place depends on the receiver under its contract.
         }
@@ -307,10 +351,10 @@ public sealed partial class Binding
             return contained;
         }
 
-        if (source is ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow } reached)
+        if (source is ConversionKoto reached && HirTables.Conversion(reached) is ConversionBinding.Follow or ConversionBinding.PayloadFollow)
         {
             // SPEC 13.5.5, 15.6.3: a part of a selected payload that no borrow layer reaches keeps the dependencies of its handle.
-            return this.ReferentOrigin(reached.Left, reached.Left.BoundType) ?? this.PlaceOrigin(reached.Left);
+            return this.FollowOrigin(reached.Left, HirTables.TypeOf(reached.Left));
         }
 
         // Otherwise the walk dereferenced nothing: the Place is its root's, or (SPEC 5.2.2) one rooted at a raw Place through owned
@@ -319,9 +363,9 @@ public sealed partial class Binding
         // A pair layer's Origin is that of the reference it may hold, so the layer itself is its own dependency.
         var layer = this.AccessType(source) is { Origin: not null } type && !TryPairLayer(type, out _, out _) ? type : null;
         return layer is null || !(reachedThrough || layer.Kind == BoundTypeKind.Semantics)
-            ? (IsRawRoot(source) ? this.RawAnchor(place, place) : this.OriginAtom(this.PlaceOriginBinder(source), OriginKind.Projection, PlaceOriginSlot(source)))
+            ? (IsRawRoot(source) ? this.RawAnchor(place, place) : this.PlaceAtom(this.PlaceOriginBinder(source), PlaceOriginSlot(source), HirTables.Symbol(source), source))
             : reachedThrough ? layer.Origin!
-            : this.MeetWith(layer.Origin!, IsExclusive(layer.Semantics) ? this.EnvironmentContainment(source.BoundSymbol) : null)!;
+            : this.MeetWith(layer.Origin!, IsExclusive(layer.Semantics) ? this.EnvironmentContainment(HirTables.Symbol(source)) : null)!;
     }
 
     // The facts of one containment walk (ContainedOrigin) from a Place's last step outward, decided by the walk alone (SPEC 15.6.3, 13.5.5,

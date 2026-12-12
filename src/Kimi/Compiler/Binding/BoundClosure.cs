@@ -24,8 +24,8 @@
 //   that ends the check faulted, DECISIONS BU-102), never a fallback. Every reader
 //   that needs the closure's definition (its signature, parts or body) reads it, through a Closure Type, a signature or an Origin's
 //   binder (the Type route, which answers only for a Closure Type) or through the literal (the literal route: R5-M63 (1)'s HIR
-//   publisher and MIR builder, and Binding's judgments of a literal's parts, which read it as FunctionKoto.ClosureDefinition until R7).
-//   FunctionKoto.ClosureAsCreated is the closure as created,
+//   publisher and MIR builder, and Binding's judgments of a literal's parts, which read it through Of).
+//   The closure as created (SemanticQuery.ClosureOf) is
 //   that definition while the literal's creation is Resolved and null when the creation failed: only a reader that asks whether the
 //   creation at its position succeeded reads it (control flow's created closure).
 // - Invariants: Receiver is CaseFreeReceiver raised to Exclusive when a capture has BareReborrows, so Consuming never depends on a
@@ -83,16 +83,21 @@ public sealed class BoundClosure
 
     internal List<BoundCapture> Storage { get; } = new();
 
-    // SPEC 15.6.5 (R7-O2 A1+A2, O2-H): the region slots the entries' Types name, the Closure's own entries only, with no test of whether
-    // they are carried (no candidate is read while the body is bound); a written list's own entries recorded before the header (and an
-    // enclosing omitted list's forwarded entries before the nested header), an omitted list's own entries at each use; each kept once by
-    // Binding.Captures (CarryOrigin), read by Binding.CarriedRegion and CarriedRegions, which admit them (AdmittedEntry). MIR never reads it.
-    internal List<BoundOrigin> Carried { get; } = new();
+    // SPEC 15.6.5 (R7-O2 A1+A2, O2-H): the region slots the entries' Types name, each with the Condition it is named under, the Closure's
+    // own entries only, with no test of whether they are carried (no candidate is read while the body is bound); a written list's own
+    // entries recorded before the header (and an enclosing omitted list's forwarded entries before the nested header), an omitted list's own
+    // entries at each use; kept minimal by Binding.Captures (CarryOrigin), read by Binding.CarriedIn and CarriedRegions, which admit them
+    // (AdmittedEntry). MIR never reads it.
+    internal List<Binding.RegionEntry> Carried { get; } = new();
 
-    // SPEC 15.6.5, 15.3.6 (R7-O2 A1+A2; the owner's O-471 (a)): the regions the body carries, in turn included (Binding.CarriedRegions),
-    // formed once no body is being bound and once per region-graph version (WalkVersion; -1 when not formed, reset with Carried when the
-    // literal is bound again); read by Binding.CarriedRegion and the body's oracle (Binding.CarriedWalk). MIR never reads it.
-    internal List<BoundOrigin> Walk { get; } = new();
+    // SPEC 15.6.5, 15.3.6, 8.15.2 (R7-O2 A1+A2; the owner's O-471 (a)): the regions the body carries, in turn included
+    // (Binding.CarriedRegions), each once with the set of cases that carry it, the borrow patterns of WalkVarying (Binding.PatternsAbove's
+    // bits): those cases are no up-set, so one Condition does not state them. Formed once no body is being bound and once per region-graph
+    // version (WalkVersion; -1 when not formed, reset with Carried when the literal is bound again); read by Binding.CarriedIn alone. MIR
+    // never reads it.
+    internal List<(BoundOrigin Region, ulong Cases)> Walk { get; } = new();
+
+    internal ulong WalkVarying { get; set; }
 
     internal int WalkVersion { get; set; } = -1;
 
@@ -107,7 +112,7 @@ public sealed class BoundClosure
     // The literal route to a closure's definition (the file's Access paragraph: R5-M63 (1) as amended, R4-M152): the literal's plan once
     // its latest binding published it (Published); null for a named function, an unbound literal and until the definition is published.
     internal static BoundClosure? Of(FunctionKoto literal)
-        => HirTables.PlanOf(literal).Plan is BoundClosure { Published: true } plan ? plan : null;
+        => HirTables.ClosureStorage(literal) is { Published: true } plan ? plan : null;
 
     // The pass's start (the index walk's reset of the literal, before any binding or demand of it; PLAN G230-H (i)): the environment
     // (Storage, Carried, Walk) is formed once in the pass, by the literal's binding or by a demand from its body that comes first

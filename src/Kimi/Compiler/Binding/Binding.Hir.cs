@@ -11,6 +11,7 @@
 // Two by-case needs meeting at one node have deciders of one pair, which decide alike (UseNeed.Meet: a discarded group's take and its
 // operand's, one pair's occurrences annotated apart); deciders of two pairs meeting is a broken contract (InternalInvariant).
 // Invariant (DECISIONS Z16): every failure fact it publishes (FailureFact) has its causes (RestingCauses); one without is on Broken.
+// Invariant (DECISIONS BU-310): a Place other than a value sits only where HirPlaceKind admits it (PlaceAdmitted); one elsewhere is on Broken.
 // Must not resolve again.
 
 using Kimi.Compiler.Parsing;
@@ -63,13 +64,10 @@ public sealed partial class Binding
         }
 
         var publisher = this.hirPublisher ??= new(this);
-        this.BeginBorrowPublication();
         for (var i = 0; i < this.pass.Count; i++)
         {
             publisher.Publish(this.pass[i].Syntax, this.pass[i].RootKoto);
         }
-
-        this.CheckBorrows(); // The Origin-atom borrows against the published borrow positions (Binding.RawOrigins.Borrows.cs).
     }
 
     // One walk of the tree through its child slots; each node's position follows from the slot its parent holds it in.
@@ -100,7 +98,6 @@ public sealed partial class Binding
             var (parent, parentOp, outer, need, rooted) = (this.parent, this.parentOp, this.position, this.need, this.rooted);
             var position = this.PositionOf(node, parent, parentOp, outer);
             var op = this.OpOf(node, position);
-            binding.PublishedNode(node, op);
             var parts = this.Parts(node, op, position);
             var claimed = this.uses.Claimed(node); // The takes' claim, which the rows of a kept or an Error node replace.
             if (parentOp == HirOp.Error && position == HirPosition.Evaluated)
@@ -121,37 +118,47 @@ public sealed partial class Binding
                 this.completion?.Clear();
             }
 
-            if (node.SyntaxOwner is { Hir.Ops: { } ops, Hir.Completions: { } completions, Hir.Places: { } places } && node.SyntaxId < ops.Length)
+            if (node.SyntaxOwner is { } table)
             {
-                // A failure fact without its causes is a broken HIR contract, such as an Error Binding resolved without rejecting it, which
-                // lacks the facts its Op guarantees (HasFacts); so is an Error with a slot neither typed nor failed, whatever its state
-                // (SlotsStated, PLAN G1073), and a Type holding a split's mark, which is never a node's (BoundTypeKind.Open; G812 ruling 156),
-                // or an open atom, which ends at selection (Binding.OpenSlots).
-                if ((FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
-                    node.BoundType is { ContainsOpen: true } or { ContainsOpenSlot: true })
+                ref var hir = ref HirTables.In(table);
+                if (hir.Ops is { } ops && hir.Completions is { } completions && hir.Places is { } places && node.SyntaxId < ops.Length)
                 {
-                    node.SyntaxOwner.Hir.Broken!.Add(node);
-                }
+                    // A failure fact without its causes is a broken HIR contract, such as an Error Binding resolved without rejecting it, which
+                    // lacks the facts its Op guarantees (HasFacts); so is an Error with a slot neither typed nor failed, whatever its state
+                    // (SlotsStated, PLAN G1073), and a Type holding a split's mark, which is never a node's (BoundTypeKind.Open; G812 ruling 156),
+                    // an open atom, which ends at selection (Binding.OpenSlots), or a rested projection, which never outlives its query's
+                    // consumers: the one validator of "no published Type holds one" (BoundTypeKind.RestedProjection; TyCtxt.Unrested's four
+                    // publishers; the owner's O-690 (a)).
+                    var broken = (FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
+                        HirTables.TypeOf(node) is { ContainsOpen: true } or { ContainsOpenSlot: true } or { ContainsRested: true };
 
-                ops[node.SyntaxId] = op;
-                completions[node.SyntaxId] = op is HirOp.Unset or HirOp.Syntax or HirOp.Body ? HirCompletion.Unset
-                    : (this.completion ??= new(binding, null, static (ref NodeColumns columns) => ref columns.PublishedCompletions)).CanComplete(node) ? HirCompletion.Completes : HirCompletion.Diverges;
-                BoundType? discardedType = null;
-                if (completions[node.SyntaxId] != HirCompletion.Unset)
-                {
-                    places[node.SyntaxId] = new(this.KindOf(node, op), this.Layers(node, parent, parentOp));
-                    if (places[node.SyntaxId].Kind != HirPlaceKind.Value)
+                    ops[node.SyntaxId] = op;
+                    completions[node.SyntaxId] = op is HirOp.Unset or HirOp.Syntax or HirOp.Body ? HirCompletion.Unset
+                        : (this.completion ??= new(binding, null, static (ref NodeColumns columns) => ref columns.PublishedCompletions)).CanComplete(node) ? HirCompletion.Completes : HirCompletion.Diverges;
+                    BoundType? discardedType = null;
+                    if (completions[node.SyntaxId] != HirCompletion.Unset)
                     {
-                        discardedType = this.DiscardRow(node);
+                        places[node.SyntaxId] = new(this.KindOf(node, op), this.Layers(node, parent, parentOp));
+                        if (places[node.SyntaxId].Kind != HirPlaceKind.Value)
+                        {
+                            discardedType = this.DiscardRow(node);
+                        }
                     }
-                }
 
-                // Every node a publish reaches gets its discarded Type, null where it is none, so no row keeps an earlier pass's (BU-98).
-                HirTables.PlanFor(node, discardedType is not null).DiscardedType = discardedType;
-                if (node is DiscardKoto discard)
-                {
-                    var inPlace = binding.DestroysInPlace(discard); // SPEC 14.2.4: a raw Place's Take destroyed in place (HirTables.DestroysInPlace).
-                    HirTables.PlanFor(node, inPlace).Flag = inPlace;
+                    // So is a Place HirPlaceKind does not admit on the node's Op (PlaceAdmitted), read after the node's own write: a plan's write
+                    // on a Pattern binding (Bindings) precedes the binding's visit.
+                    if (broken || !PlaceAdmitted(op, places[node.SyntaxId].Kind))
+                    {
+                        HirTables.In(node.SyntaxOwner).Broken!.Add(node);
+                    }
+
+                    // Every node a publish reaches gets its discarded Type, null where it is none, so no row keeps an earlier pass's (BU-98).
+                    HirTables.PlanFor(node, discardedType is not null).DiscardedType = discardedType;
+                    if (node is DiscardKoto discard)
+                    {
+                        var inPlace = binding.DestroysInPlace(discard); // SPEC 14.2.4: a raw Place's Take destroyed in place (HirTables.DestroysInPlace).
+                        HirTables.WriteDestroysInPlace(discard, inPlace);
+                    }
                 }
             }
 
@@ -164,16 +171,15 @@ public sealed partial class Binding
             {
                 // The selection by which AdjustChildren uses a user index's inputs, recorded for its ExpansionPlan (SPEC 4.7.1, 8.14), and a
                 // selection by case with its decider, read through HirTables.CaseDecider (R7 plan Z23).
-                if (node is IndexKoto)
+                if (node is IndexKoto index)
                 {
-                    var mode = binding.SelectionMode(node, this.need.Use);
-                    ref var row = ref HirTables.PlanFor(node, mode != 0);
-                    (row.Mode, row.Plan) = (mode, mode == 2 ? this.need.Decider : null);
+                    var mode = binding.SelectionMode(index, this.need.Use);
+                    HirTables.WriteSelection(index, mode, mode == 2 ? this.need.Decider : null);
                 }
 
                 binding.AdjustChildren(node, parts, this.need.Use, ref this.uses);
             }
-            else if (parts == HirOp.Error && node.BindingState != BindingState.Unvisited && binding.KindOp(node) is not (HirOp.Unset or HirOp.Syntax) and var form)
+            else if (parts == HirOp.Error && HirTables.State(node) != BindingState.Unvisited && binding.KindOp(node) is not (HirOp.Unset or HirOp.Syntax) and var form)
             {
                 // The takes an Error's form gives its children, of which its kept operands record the whole-Place reads (DECISIONS D-986);
                 // an Error Binding never visited (a parser recovery) keeps none, its children's Op being Unset.
@@ -183,10 +189,10 @@ public sealed partial class Binding
 
             (this.parent, this.parentOp, this.position) = (node, parts, parts == op ? position : HirPosition.None);
             node.VisitChildren(this);
-            if (node is ForKoto { Iteration: { } iteration } && op == HirOp.For)
+            if (node is ForKoto loop && HirTables.Iteration(loop) is { } iteration && op == HirOp.For)
             {
                 this.Visit(iteration.Receiver); // The step's receiver, the iterator local the loop declares (SPEC 14.6.2).
-                if (iteration.Subject.BoundSymbol is not null)
+                if (HirTables.Symbol(iteration.Subject) is not null)
                 {
                     this.Visit(iteration.Subject); // The entry's input, the Subject Place of a Subject borrowed in place (SPEC 15.1.6).
                 }
@@ -198,7 +204,7 @@ public sealed partial class Binding
         internal void Publish(SyntaxTable table, Koto root)
         {
             table.EnsureWritable(nameof(HirPublisher)); // The one entry of the publisher's direct column writes.
-            ref var hir = ref table.Hir;
+            ref var hir = ref HirTables.In(table);
             if (hir.Ops?.Length != hir.States.Length)
             {
                 (hir.Ops, hir.Completions, hir.Adjusts, hir.Places) = (new HirOp[hir.States.Length], new HirCompletion[hir.States.Length], new HirAdjust[hir.States.Length], new HirPlace[hir.States.Length]);
@@ -226,6 +232,17 @@ public sealed partial class Binding
             this.Visit(root);
         }
 
+        // HirPlaceKind's contract (DECISIONS BU-310): a Place other than a value on a node that designates one (SPEC 3.4.3, 3.5, 4.7.1, 15.1.3),
+        // on a group of one, or on a Pattern binding its plan borrows, which is published Syntax (SPEC 15.1.6).
+        private static bool PlaceAdmitted(HirOp op, HirPlaceKind kind) => kind is HirPlaceKind.Unset or HirPlaceKind.Value || op switch
+        {
+            HirOp.Name or HirOp.Field or HirOp.Index or HirOp.Deref => true, // A Place expression.
+            HirOp.Call => kind == HirPlaceKind.CallResult, // A subscript's selected call: the referent of the reference it returns.
+            HirOp.Group => true, // A parenthesized Place: its operand's.
+            HirOp.Syntax => kind is HirPlaceKind.Field or HirPlaceKind.Downcast, // A Pattern binding: an element's Field or a payload's Downcast.
+            _ => false,
+        };
+
         // The constant Binding decided that a node's own plan row keeps (Folded): a number literal's value as Binding fits it (SPEC 3.1,
         // 13.5.4), its floating-point Type's bits, else its integer value as its Type's payload (TyCtxt.Normalize, DECISIONS BU-133;
         // a literal its Type does not hold, the operand of a folded wrap conversion or the number under a direct literal's sign, keeps
@@ -236,8 +253,8 @@ public sealed partial class Binding
         {
             if (op == HirOp.Literal && KotoHelper.SignedNumber(node, out var negative) is { } number)
             {
-                var value = node.BoundType is { IsFloatingPoint: true } type ? TryFloatLiteral(number, type, negative, out var bits) ? (Int128)bits : null
-                    : number.TryGetIntegerMagnitude(out var magnitude) ? (Int128?)TyCtxt.Normalize(unchecked((Int128)(negative ? 0 - magnitude : magnitude)), node.BoundType?.Width ?? 0)
+                var value = HirTables.TypeOf(node) is { IsFloatingPoint: true } type ? TryFloatLiteral(number, type, negative, out var bits) ? (Int128)bits : null
+                    : number.TryGetIntegerMagnitude(out var magnitude) ? (Int128?)TyCtxt.Normalize(unchecked((Int128)(negative ? 0 - magnitude : magnitude)), HirTables.TypeOf(node)?.Width ?? 0)
                     : null;
                 HirTables.PlanFor(node, value is not null).Folded = value;
             }
@@ -266,7 +283,6 @@ public sealed partial class Binding
             {
                 var discarded = binding.Discarded(node);
                 HirTables.PlanFor(node, discarded != default).Adjust = discarded;
-                binding.PublishedAdaptation(node); // The census's input (Binding.RawOrigins.Borrows): Discarded's ChildAdjust reads it first.
             }
 
             return !grouped && (unset || node.Parent is DiscardKoto) && Discards(node) ? binding.SuppliedType(node) : null;
@@ -297,8 +313,8 @@ public sealed partial class Binding
         private ushort Layers(Koto node, Koto? parent, HirOp parentOp)
         {
             var projected = (parentOp is HirOp.Field or HirOp.Index || (parentOp == HirOp.PrimitiveOp && parent is MemberAccessKoto)) && ReferenceEquals(Operand(parent), node);
-            var terminal = projected || !TryPairLayer(node.BoundType, out _, out _) || binding.ImplicitPairAdmitted(node) == SemanticsMask.None ? null : binding.PairTerminalOf(node);
-            var type = node.BoundType;
+            var terminal = projected || !TryPairLayer(HirTables.TypeOf(node), out _, out _) || binding.ImplicitPairAdmitted(node) == SemanticsMask.None ? null : binding.PairTerminalOf(node);
+            var type = HirTables.TypeOf(node);
             ushort layers = 0;
             while ((projected || terminal is not null) && !ReferenceEquals(type, terminal) && TyCtxt.Layer(type, out type, out _) != HirPlaceKind.Value)
             {

@@ -17,13 +17,6 @@ public sealed class ArrayLiteralKoto : ExpressionKoto
     /// <summary>Gets the compile-time length for fill construction, whose sole element is evaluated once.</summary>
     public Koto? FillLength { get; private set; }
 
-    [Transitional("R7", Reason = "Fill-length plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundLength? FillCount
-    {
-        get => HirTables.PlanOf(this).Plan as BoundLength;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
-    }
-
     /// <summary>Initializes a new instance of the <see cref="ArrayLiteralKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
     /// <param name="range">The complete literal span.</param>

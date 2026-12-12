@@ -2,7 +2,7 @@
 
 // Owns the pooled analysis tables: tables of int values by an unmanaged key that a Mir/Analysis owner empties per view or per body and
 // fills again, read and filled only by lookup and insertion (V16; DECISIONS R4-M146), for example the Loan sets' nodes and memos (A5), the
-// Move paths' children and Places (A1, A2, A5) and A5's addresses (MirBorrows.Addresses). A pooled table of another contract is PLAN G136's.
+// Move paths' children and Places (A1, A2, A5) and A5's receiver entries (MirBorrows.Destructions). A pooled table of another contract is PLAN G136's.
 // Input: the keys and the values its owner adds. Output: a key's value, an entry by reference, and Clear, which empties the table in
 // proportion to its entries; Cleared, the slots the last Clear wrote.
 // Invariants: Clear removes the entries one by one while they fill less than a 64th of the storage, else clears the storage whole (its
@@ -70,7 +70,8 @@ internal sealed class MirTable<TKey>(IEqualityComparer<TKey>? comparer = null)
     /// <summary>Removes every entry, keeping the storage: one by one while they fill less than a 64th of it, else the storage whole.</summary>
     internal void Clear()
     {
-        var (count, capacity) = (this.entries.Count, this.entries.EnsureCapacity(0));
+        var count = this.entries.Count;
+        var capacity = this.entries.EnsureCapacity(0);
         if (count * 64L >= capacity)
         {
             this.entries.Clear();

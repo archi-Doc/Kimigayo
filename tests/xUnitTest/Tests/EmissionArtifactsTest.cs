@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kimi;
 using Kimi.Build;
+using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -55,6 +56,20 @@ public sealed class EmissionArtifactsTest : IDisposable
         Assert.Equal("toolchain", libraries[1].GetProperty("resolution").GetString());
         Assert.False(libraries[1].TryGetProperty("input", out _));
         Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(paths.Ir)!, "*.tmp"));
+    }
+
+    // SPEC 21.4.7 (C-597 N1; the Tatara plan's B9f): the none row's manifest head states its own backend package, not Windows':
+    // its package id and ABI version, and its archive hash the none catalog's kimi_backend file (ToolchainIdentity.Packages).
+    [Fact]
+    public void ANoneManifestHeadStatesItsRowsPackage()
+    {
+        var paths = LinuxPair.Publish(TargetProfile.None, this.directory, KernelSources.Hello + KernelSources.Board + KernelSources.BoardTerminate, "O2");
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(paths.Manifest));
+        using var catalog = JsonDocument.Parse(Repository.ReadText("src", "backend", "none-x64", "profile.json"));
+        var head = manifest.RootElement.GetProperty("backendSupport");
+        Assert.Equal(
+            $"kimi-backend-none-x64 1 {Assert.Single(catalog.RootElement.GetProperty("files").EnumerateArray()).GetProperty("sha256").GetString()}",
+            $"{head.GetProperty("packageId").GetString()} {head.GetProperty("abiVersion").GetInt32()} {head.GetProperty("artifactSha256").GetString()}");
     }
 
     [Theory]
@@ -119,7 +134,7 @@ public sealed class EmissionArtifactsTest : IDisposable
     public void ALinuxManifestIsTheRows(bool ffi)
     {
         var source = ffi ? LinuxPair.Program("Ffi", "Ffi.kimi") : LinuxPair.Program("Hello", "Hello.kimi");
-        var paths = LinuxPair.Publish(this.directory, source, "O2", ffi ? [("codec", "static", "codec.a")] : []);
+        var paths = LinuxPair.Publish(TargetProfile.Linux, this.directory, source, "O2", ffi ? [("codec", "static", "codec.a")] : []);
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(paths.Manifest));
         var root = manifest.RootElement;
         Assert.Same(TargetProfile.Linux, NativeToolchain.ValidateManifest(root));
@@ -306,7 +321,8 @@ public sealed class EmissionArtifactsTest : IDisposable
     }
 
     // DECISIONS R5-M165: a publication failure, here an output directory a file blocks, is ArtifactPublicationFailed_Kd (Input) in the
-    // Emission partition, its cause the note, at the project file; kimi build renders it there and publishes nothing.
+    // Emission partition, its cause the note, at the unit's input: the project file, or an implicit unit's .kimi (PLAN G1748); kimi build
+    // renders it there and publishes nothing. Fail-before (the implicit unit, its bin/<target>/ blocked): the record had no location.
     [Fact]
     public async Task APublicationFailureIsAnInputRecordAtTheProject()
     {
@@ -327,6 +343,14 @@ public sealed class EmissionArtifactsTest : IDisposable
         Assert.Contains("ArtifactPublicationFailed_Kd", console.Text, StringComparison.Ordinal);
         Assert.Contains("The build artifacts cannot be published", console.Text, StringComparison.Ordinal);
         Assert.Contains("Hello.kimiproj", console.Text, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFiles(this.directory, "*.ll", SearchOption.AllDirectories));
+
+        File.WriteAllText(Path.Combine(this.directory, "bin"), "a file where the output directory goes");
+        var implicitConsole = new DiagnosticContractTest.DiagnosticConsole();
+        Assert.Null(Project.Load(new Kimigayo(implicitConsole), null, Path.Combine(this.directory, "Hello.kimi"), CheckInputSource.Disk, TargetProfile.Windows.Target, out var unit));
+        Assert.NotNull(unit);
+        Assert.False(await unit.Generate(TestContext.Current.CancellationToken));
+        Assert.Contains($" : {nameof(DiagnosticCode.ArtifactPublicationFailed_Kd)}\n --> Hello.kimi\n", implicitConsole.Text, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(this.directory, "*.ll", SearchOption.AllDirectories));
     }
 
@@ -387,20 +411,28 @@ public sealed class EmissionArtifactsTest : IDisposable
     // InvalidOperationException at the report of the published pair (it escaped Generate; the pair stays, published before the report).
     // The test unit's own result (PrepareTests through Project.OwnResult, PLAN G1011) has the same fault path: its checks read a null
     // target list (it escaped the preparation; kimi test printed "Internal test runner error", 3).
+    // An OperationCanceledException is such an exception unless the command's token is cancelled (DECISIONS R9-M12, PLAN G1717): the
+    // report's line throws one under a live token (it escaped Generate by its type). A fault is at the unit's input (SPEC 23.2.3, IMPL
+    // 20.3.1; PLAN G1730): an implicit unit's at its .kimi (it had no location).
     [Theory]
     [InlineData("check: project checks", 0)]
     [InlineData("test: project checks", 0)]
     [InlineData("project checks", 0)]
     [InlineData("front end", 0)]
     [InlineData("report", 2)]
+    [InlineData("report, not cancelled", 2)]
+    [InlineData("implicit report", 2)]
     [InlineData("publication", 0)]
     public async Task AnExceptionEndsTheCommandsResultAsFaulted(string phase, int published)
     {
         var file = Path.Combine(this.directory, "Hello.kimiproj");
         File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputPath=\"out/Hello.ll\"");
         File.WriteAllText(Path.Combine(this.directory, "main.kimi"), "::Kimi.Console.writeLine(\"Hello\")");
-        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = phase == "report" ? ("Generated LLVM inputs", DiagnosticContractTest.DiagnosticConsole.Fail) : null };
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, file, out var project));
+        Action fail = phase == "report, not cancelled" ? static () => throw new OperationCanceledException() : DiagnosticContractTest.DiagnosticConsole.Fail;
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = phase.Contains("report", StringComparison.Ordinal) ? ("Generated LLVM inputs", fail) : null };
+        var input = phase == "implicit report" ? Path.Combine(this.directory, "main.kimi") : file;
+        Assert.Null(Project.Load(new Kimigayo(console), null, input, CheckInputSource.Disk, TargetProfile.Windows.Target, out var project));
+        Assert.NotNull(project);
         if (phase.EndsWith("project checks", StringComparison.Ordinal))
         {
             project.ProjectFile.Targets = null!;
@@ -430,7 +462,7 @@ public sealed class EmissionArtifactsTest : IDisposable
         Assert.Equal(1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
         Assert.Contains(DiagnosticFaults.Describe(DiagnosticFault.Exception), console.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(nameof(DiagnosticCode.ArtifactPublicationFailed_Kd), console.Text, StringComparison.Ordinal);
-        Assert.Contains("Hello.kimiproj", console.Text, StringComparison.Ordinal);
+        Assert.Contains(Path.GetFileName(input), console.Text, StringComparison.Ordinal);
         Assert.Equal(published, Directory.EnumerateFiles(this.directory, "*.l*", SearchOption.AllDirectories).Count());
     }
 

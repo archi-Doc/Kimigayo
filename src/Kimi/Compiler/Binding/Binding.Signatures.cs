@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 
 // Signatures: a declaration's header, its declared signature (FnSig) and the signature rules of a member group.
 // - Responsibility: BindHeader, the owner of Binding.DeclQuery's Signature kind, binds a function's, property's or annotated variable's
-//   header when first demanded (BindDeclarations' header loop forces the rest), once per pass, except while a pending associated Type
+//   header when first demanded (BindDeclarations' header loop forces the rest), once per pass, except while a withheld node (Withheld)
 //   keeps a function's header open: BindFunctionHeader then leaves it unbound (AbandonQuery), and a later BindHeader binds it again
 //   (never while an associated-inference request is open: its runs read the header bound before it, Binding.AssociatedInference.Demand). A
 //   demand while the header is being bound returns, and an anonymous function's header belongs to its expression context.
@@ -24,12 +24,15 @@ namespace Kimi.Compiler;
 //   and the ReceiverShapeMismatch and Duplicate failures; the parameter-shape checks are Binding.ParameterShapes.cs's.
 // - Invariants: a header is its declaration's, never the body that demands it (BindHeader binds it outside any body). FnSig copies
 //   nothing: a function's parameter Types are its parameter symbols' (BindFunctionHeader's: the Types BindType published on its
-//   parameters, BindType's partial value while a pending associated Type keeps the header open), its result the symbol's Type (likewise),
-//   its receiver index the declaration's `self` parameter (Binding.Indexing); an accessor's are its BoundAccessor's (BindPropertyHeader).
+//   parameters, BindType's formed value while a withheld node (Withheld) keeps the header open), its result the symbol's Type (likewise),
+//   its receiver index the declaration's `self` parameter (Binding.Indexing); an accessor's are its BoundAccessor's (BindPropertyHeader);
+//   a Case construction's are its Case's payload Types (BoundEnumCase.Payload).
 // - Prohibitions: no call is selected and no overload ranked here; ValidateSignatures only fails declarations; no signature
 //   comparison reads a function's parameter Types, receiver index, result or generic count other than through FnSig; SignatureHash
 //   reads nothing SignatureEquals does not compare, and both classify a Type's kind only by SignaturePartsCompared and
-//   SignatureSymbolBySlot, so two functions of one Signature never have different hashes.
+//   SignatureSymbolBySlot, so two functions of one Signature never have different hashes. A value call's FnSig (its callee's
+//   Function Type) is read only as FunctionType: its other members, Parameter included, read a function's or an accessor's header
+//   or a Case's payloads.
 public sealed partial class Binding
 {
     // SPEC 9.1: the member group being checked, its functions in chain order, each with its SignatureHash (null: an unbound parameter Type)
@@ -90,6 +93,8 @@ public sealed partial class Binding
     private static int SignatureLayer(BoundType type)
         => HashCode.Combine(type.Kind, type.Semantics, type.Length, type.Components.Count, SignatureSymbolBySlot(type.Kind) ? type.Symbol?.Slot ?? -1 : RuntimeHelpers.GetHashCode(type.Symbol));
 
+    // SPEC 9.1: whether two Types are one under their binders (`a` under `aBinder`, `b` under `bBinder`): the same layer
+    // (SameSignatureLayer) and, where SignaturePartsCompared, the same parts.
     private static bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder)
     {
         if (ReferenceEquals(a, b))
@@ -97,6 +102,26 @@ public sealed partial class Binding
             return true;
         }
 
+        if (!SameSignatureLayer(a, b, aBinder, bBinder))
+        {
+            return false;
+        }
+
+        for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count; i++)
+        {
+            if (!SignatureEquals(a.Components[i], b.Components[i], aBinder, bBinder))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // What SignatureEquals compares at one node before its parts (SignatureLayer's fields, the lengths under the binders, and the symbol:
+    // by slot number where SignatureSymbolBySlot, by identity elsewhere; a Type without compared parts is decided here).
+    private static bool SameSignatureLayer(BoundType a, BoundType b, Koto aBinder, Koto bBinder)
+    {
         if (a.Kind != b.Kind || a.Semantics != b.Semantics || a.Length != b.Length || !SameLengthSignature(a.LengthExpression, b.LengthExpression, aBinder, bBinder) || a.Components.Count != b.Components.Count || a.LengthArguments.Length != b.LengthArguments.Length)
         {
             return false;
@@ -120,20 +145,41 @@ public sealed partial class Binding
             return a.Symbol is not null && ReferenceEquals(a.Symbol, b.Symbol);
         }
 
-        if (SignatureSymbolBySlot(a.Kind) ? !SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder) : a.Symbol != b.Symbol)
+        return SignatureSymbolBySlot(a.Kind) ? SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder) : a.Symbol == b.Symbol;
+    }
+
+    // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): the identification's relation of a requirement's Type
+    // `a` with an implementation's `b` in the conformance scope `scope` at the conformance's use `site`, SignatureEquals' walk in three
+    // values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
+    // (R9's HeldSide: a projection that depends on a missing associated Type of the current definition or rests on a value held pending in
+    // the run, ProjectionOutcome.Undecided, or a projection rested on a reached limit's record, whose record joins the proof's limit) is
+    // Unknown and binds nothing; a differing layer is Refuted; the parts are conjoined (CombineProof), so a mismatched sibling of an
+    // undecided part refutes the pair. Read by MatchesRequirement and by a stored Field's bridge (MatchPropertyOperation's storage arms,
+    // the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask.
+    private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
+    {
+        if (SignatureEquals(a, b, aBinder, bBinder))
         {
-            return false;
+            return ConstraintProof.Proven;
         }
 
-        for (var i = 0; i < a.Components.Count; i++)
+        if (this.HeldSide(a, this.UndecidedProjection(a, scope, site)) || this.HeldSide(b, this.UndecidedProjection(b, scope, site)))
         {
-            if (!SignatureEquals(a.Components[i], b.Components[i], aBinder, bBinder))
-            {
-                return false;
-            }
+            return ConstraintProof.Unknown;
         }
 
-        return true;
+        if (!SameSignatureLayer(a, b, aBinder, bBinder))
+        {
+            return ConstraintProof.Refuted;
+        }
+
+        var proof = ConstraintProof.Proven;
+        for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count && proof != ConstraintProof.Refuted; i++)
+        {
+            proof = CombineProof(proof, this.SignatureRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site), true);
+        }
+
+        return proof;
     }
 
     private void BindHeader(BindingSymbol symbol)
@@ -271,7 +317,7 @@ public sealed partial class Binding
         // SPEC 8.4.2: a Contract's same-name requirements, including those inherited by refinement, share one receiver shape.
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not ContractKoto { BoundSymbol.Contract: { } shape } contract)
+            if (this.nodes[n] is not ContractKoto contract || HirTables.Symbol(contract) is not { Contract: { } shape })
             {
                 continue;
             }
@@ -349,30 +395,54 @@ public sealed partial class Binding
 
     // A callable's declared signature (SPEC 9.1, 8.6.3): a view over a function's or an accessor's published header (no temporary
     // FunctionKoto or copied parameter lists). An accessor has no generic parameter and two inputs, its receiver and its value input.
+    // A value call's row holds its callee's Function Type (SPEC 7.7, 8.10), read only as FunctionType: the value form's steps read
+    // the Type whole (DECISIONS R7-M132), and no shared step reads a value row's view. A Case construction's signature is its Case's
+    // payload Types in order, with the enum's slots and Origins and no receiver (SPEC 6.5.2, 10.8.1).
     private readonly struct FnSig
     {
         private readonly FunctionKoto? function;
         private readonly BoundAccessor? accessor;
+        private readonly BoundType? functionType;
+        private readonly BoundEnumCase? enumCase;
 
         internal FnSig(FunctionKoto function) => this.function = function;
 
         internal FnSig(BoundAccessor accessor) => this.accessor = accessor;
 
-        internal Koto Binder => (Koto?)this.function ?? this.accessor!.Binder;
+        internal FnSig(BoundType functionType) => this.functionType = functionType;
+
+        internal FnSig(BoundEnumCase enumCase) => this.enumCase = enumCase;
+
+        internal BoundType? FunctionType => this.functionType;
+
+        internal Koto Binder => (Koto?)this.function ?? (Koto?)this.accessor?.Binder ?? this.enumCase!.Owner.Declaration;
+
+        // The function or the accessor viewed, for the signature's parts as written (WrittenSignaturePart).
+        internal FunctionKoto? Function => this.function;
+
+        internal BoundAccessor? Accessor => this.accessor;
 
         internal int GenericCount => this.function?.GenericArguments.Count ?? 0;
 
-        internal int OriginCount => this.function?.Origins.Count ?? this.accessor?.Declaration?.Origins.Count ?? 0;
+        internal int OriginCount => this.enumCase is not null ? CallOriginCount(this.Binder) : this.function?.Origins.Count ?? this.accessor?.Declaration?.Origins.Count ?? 0;
 
-        internal int InputCount => this.function?.Parameters.Count ?? 2;
+        internal int InputCount => this.enumCase?.Payload.Length ?? this.function?.Parameters.Count ?? 2;
 
-        internal int ReceiverIndex => this.function is { } f ? f.BoundSymbol!.ReceiverIndex : this.accessor!.Receiver is null ? -1 : 0;
+        internal int ReceiverIndex => this.enumCase is not null ? -1 : this.function is { } f ? HirTables.Symbol(f)!.ReceiverIndex : this.accessor!.Receiver is null ? -1 : 0;
 
-        internal BoundType? Result => this.function is { } f ? f.BoundSymbol?.Type : this.accessor!.Result;
+        internal BoundType? Result => this.function is { } f ? HirTables.Symbol(f)?.Type : this.accessor!.Result;
 
-        // A function's input is its parameter symbol's Type (BindFunctionHeader's): the Type published on the parameter, or while a pending
-        // associated Type keeps the header open its partial value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
+        // SPEC 6.5.2, 9.7: a construction's result is its owner's Type over all its slots (a constructor's, a Case's).
+        internal bool ResultHoldsEverySlot => this.function is { IsConstructor: true } || this.enumCase is not null;
+
+        // A function's input is its parameter symbol's Type (BindFunctionHeader's): the Type published on the parameter, or while a withheld node
+        // (Withheld) keeps the header open its formed value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
-        internal BoundType? Input(int index) => this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+        internal BoundType? Input(int index) => this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+
+        // SPEC 11.3: the input a call's parameter `index` binds, in the executed function's order (CallPlan's mapping, an operation's
+        // ParameterIndex; FunctionKoto(BoundAccessor)): a function's or a Case's Input; an accessor's receiver, then its value input,
+        // a static accessor having no receiver. Input keeps the signature's two positions (SPEC 9.1, the Origin inputs).
+        internal BoundType? Parameter(int index) => this.accessor is { Receiver: null } ? this.Input(index + 1) : this.Input(index);
     }
 }

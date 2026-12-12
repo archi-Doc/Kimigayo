@@ -16,15 +16,6 @@ public sealed partial class Binding
             return new(at, member, required, written, true, Required: definition);
         }
 
-        if (!ReferenceEquals(expected.RawOrigin, actual.RawOrigin))
-        {
-            // SPEC 5.7, 15.3.7: raw Origins compare by subtyping; the record names the direction that fails, an Unstated end first.
-            var stated = expected.RawOrigin ?? BoundOrigin.Unstated;
-            var own = actual.RawOrigin ?? BoundOrigin.Unstated;
-            return OriginOutlives(own, stated) ? new(at, member, stated, own, Equality: false, definition)
-                : new(at, member, own, stated, Equality: false, definition);
-        }
-
         for (var i = 0; i < Math.Min(expected.OriginArguments.Count, actual.OriginArguments.Count); i++)
         {
             if (!ReferenceEquals(expected.OriginArguments[i], actual.OriginArguments[i]))
@@ -90,7 +81,7 @@ public sealed partial class Binding
         incompatible = null;
         var originalDeclaration = this.originDeclarations.GetValueOrDefault(definition);
         var count = InputOriginCount(definition);
-        var definitionOrigins = definition.BoundSymbol!.Schema?.Origins ?? [];
+        var definitionOrigins = HirTables.Symbol(definition)!.Schema?.Origins ?? [];
         var inputs = this.originScratch.Rent(count);
         var binders = this.originScratch.Rent(definitionOrigins.Count);
         Array.Clear(inputs, 0, count);
@@ -103,15 +94,15 @@ public sealed partial class Binding
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
                 inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
-                if (definition.Parameters[i].Type.BoundType is { } pattern && function.Parameters[i].Type.BoundType is { } actual)
+                if (this.ParameterOf(new FnSig(definition), i) is { } pattern && this.ParameterOf(new FnSig(function), i) is { } actual)
                 {
                     MapInputSlots(pattern, actual);
                 }
             }
 
-            if (definition.BoundSymbol!.AggregateInputOrigins is { } aggregate)
+            if (HirTables.Symbol(definition)!.AggregateInputOrigins is { } aggregate)
             {
-                var slots = function.BoundSymbol!.AggregateInputOrigins ??= new();
+                var slots = HirTables.Symbol(function)!.AggregateInputOrigins ??= new();
                 for (var i = 0; i < aggregate.Count; i++)
                 {
                     var original = aggregate[i];
@@ -146,7 +137,7 @@ public sealed partial class Binding
             }
 
             // SPEC 8.13.2 and 6.4: implementations inherit named Origin binders without adding or renaming them.
-            var written = function.BoundSymbol!.Schema?.Origins ?? [];
+            var written = HirTables.Symbol(function)!.Schema?.Origins ?? [];
             for (var i = 0; i < definitionOrigins.Count; i++)
             {
                 BoundOrigin? inherited = null;
@@ -163,7 +154,7 @@ public sealed partial class Binding
                 for (var p = 0; inherited is null && p < definition.Parameters.Count; p++)
                 {
                     var originalOrigin = originalDeclaration is null ? definitionOrigins[i].Origin : this.ResolveOrigin(definitionOrigins[i].Origin, originalDeclaration);
-                    if (definition.Parameters[p].Type.BoundType is { } parameter && MentionsOrigin(parameter, originalOrigin))
+                    if (this.ParameterOf(new FnSig(definition), p) is { } parameter && MentionsOrigin(parameter, originalOrigin))
                     {
                         inherited = inputs[p];
                     }
@@ -236,13 +227,13 @@ public sealed partial class Binding
             var valid = true;
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
-                var pattern = BindContractType(definition.Parameters[i].Type.BoundType!);
+                var pattern = BindContractType(this.ParameterOf(new FnSig(definition), i)!);
                 if (pattern is null)
                 {
                     return false;
                 }
 
-                if (implementingType is not null && i == definition.BoundSymbol.ReceiverIndex)
+                if (implementingType is not null && i == HirTables.Symbol(definition)!.ReceiverIndex)
                 {
                     // Only the receiver's core Self changes. Its public Origin is inherited unchanged.
                     pattern = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [implementingType], origin: pattern.Origin);
@@ -253,11 +244,11 @@ public sealed partial class Binding
                 Reset(syntax);
                 var actual = this.BindType(syntax, scope);
                 this.ParameterSymbol(function, i).Type = actual;
-                // SPEC 5.7, 15.3.7: an input whose raw Origins differ must accept the required one. R7-C3 (design §3, J3; C-f2's third
-                // comparison): the two are compared in the implementation's view, each in its form there (8.2.3); the parameter keeps
-                // its Type as bound and a record names the Types as written.
+                // SPEC 15.3.7, 5.7: an input's Type is the required one (a raw layer states no Origin, so no two differ by one). R7-C3
+                // (design §3, J3; C-f2's third comparison): the two are compared in the implementation's view, each in its form there
+                // (8.2.3); the parameter keeps its Type as bound and a record names the Types as written.
                 var (required, bound) = (this.ClassForm(pattern, scope, out _), actual is null ? null : this.ClassForm(actual, scope, out _));
-                var fits = ReferenceEquals(required, bound) || (bound is not null && SameExceptRawOrigins(required, bound) && this.IsSubtype(required, bound));
+                var fits = ReferenceEquals(required, bound);
                 valid &= fits;
                 if (actual is not null && !fits)
                 {
@@ -265,7 +256,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (definition.BoundSymbol.Type is not { } output || BindContractType(output) is not { } result)
+            if (HirTables.Symbol(definition)!.Type is not { } output || BindContractType(output) is not { } result)
             {
                 return false;
             }
@@ -278,10 +269,9 @@ public sealed partial class Binding
                 actualResult = this.BindType(returnSyntax, scope);
             }
 
-            function.BoundSymbol!.Type = actualResult;
+            HirTables.Symbol(function)!.Type = actualResult;
             var (requiredResult, boundResult) = (this.ClassForm(result, scope, out _), actualResult is null ? null : this.ClassForm(actualResult, scope, out _));
-            var resultFits = ReferenceEquals(requiredResult, boundResult) ||
-                (boundResult is not null && SameExceptRawOrigins(requiredResult, boundResult) && this.IsSubtype(boundResult, requiredResult));
+            var resultFits = ReferenceEquals(requiredResult, boundResult);
             if (actualResult is not null && !resultFits)
             {
                 incompatible ??= ImplementationOriginMismatch(function.ReturnType ?? function, definition, result, actualResult, "the result");
@@ -416,7 +406,7 @@ public sealed partial class Binding
     // SPEC 15.3.7, 23.1.2 (DECISIONS Q13 rule W; PLAN G739): an implementation's claim is proven from the original's environment, or
     // holds by an end that rests on a failed part of the original (HoldsResting), which gives no evidence against it.
     private bool ClaimHolds(BoundOrigin longer, BoundOrigin shorter, FunctionKoto function)
-        => this.ProvesOriginOutlives(longer, shorter, function) || this.HoldsResting(longer, shorter, 0, new ProofLeaf(this, function, default));
+        => this.ProvesOriginOutlives(longer, shorter, function, this.formingBody) || this.HoldsResting(longer, shorter, 0, new ProofLeaf(this, function, default));
 
     /// <summary>The `inheritedOriginTypes` family's one accessor (DECISIONS BU-220): a pass family, the inherited contract's Type whose
     /// Origins an omitted Origin at a syntax node takes (InheritOriginContract), kept in the node's module's NodeColumns at its SyntaxId;
@@ -429,6 +419,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto use, [NotNullWhen(true)] out BoundType? type)
-            => (type = use.SyntaxOwner is { } table ? table.Hir.Families.InheritedOriginTypes.Get(use.SyntaxId, binding) : null) is not null;
+            => (type = use.SyntaxOwner is { } table ? HirTables.In(table).Families.InheritedOriginTypes.Get(use.SyntaxId, binding) : null) is not null;
     }
 }

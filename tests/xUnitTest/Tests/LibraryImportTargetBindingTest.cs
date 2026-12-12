@@ -234,6 +234,37 @@ public class LibraryImportTargetBindingTest
         }
     }
 
+    // SPEC 22.6, 23.1.2 (DECISIONS R7-M150): each failed requirement row of an import declaration is its own record (an empty name and a
+    // body are two; a generic import with a default is the one shape row), beside the native requirement, which reads the name, and the
+    // signature, which reads the receiverless function's Types. The function's rows and its signature are judged once per declaration,
+    // whatever its number of #LibraryImport Attributes, which keep their own rows and native requirements; the declaration is one import
+    // declaration. A check reading a failed part rests on it: the native requirement on an empty name, a signature Type on an unresolved
+    // one, the signature on a function with a receiver, and a generic parameter's Type, or a borrow of one, on the reported generic
+    // requirement (no Unsupported_Kd: the form is invalid), while `string` beside it keeps its record. Every pass keeps them.
+    [Theory]
+    [InlineData("group G\n    " + Import + "\n    func puts(s: string) -> i32 => 1", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts(s: i32) -> i32 => 1", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    #LibraryImport(\"codec\", \"\")\n    func puts(s: string) -> i32", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    #LibraryImport(\"\", \"symbol\")\n    func puts(s: string) -> i32 => 1", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts(s: Missing) -> i32 => 1", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0", "UnresolvedBinding_Kd@Hello.kimi:Missing")]
+    [InlineData("struct H\n    " + Import + "\n    func puts(self: ref/Self, s: string) -> i32", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts<T>(s: string) -> i32", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts<T>(s: i32 = 1) -> i32", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    #LibraryImport(\"codec\", \"a\")\n    #LibraryImport(\"codec\", \"b\")\n    func puts(s: string) -> i32", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0", "InvalidImportSignature_Kd@Hello.kimi:G1", "InvalidLibraryImport_Kd@Hello.kimi:G1", "MissingNativeRequirement_Kd@Hello.kimi:G1")]
+    [InlineData("#Layout(\"C\")\nstruct S\n    var n: i32\n    var u: ()\ngroup Native\n    #LibraryImport(\"kernel32\", \"VirtualProtect\")\n    #LibraryImport(\"kernel32\", \"VirtualProtect\")\n    public unsafe func imported(value: S) -> i32", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G1", "Unsupported_Kd@Hello.kimi:S")]
+    [InlineData("group G\n    " + Import + "\n    func puts<T>(s: T) -> i32", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    #LibraryImport(\"kernel32\", \"VirtualProtect\")\n    func vp<T>(s: ref/T) -> i32", null, "InvalidLibraryImport_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    #LibraryImport(\"kernel32\", \"VirtualProtect\")\n    func vp<T>(s: i32) -> T", null, "InvalidLibraryImport_Kd@Hello.kimi:G0")]
+    [InlineData("struct S<T>\n    #LibraryImport(\"kernel32\", \"VirtualProtect\")\n    func make(value: T) -> i32", null, "InvalidLibraryImport_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    #LibraryImport(\"kernel32\", \"VirtualProtect\")\n    func vp<T>(s: string, t: T) -> i32", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts(s: i32) -> i32", "codec")]
+    public void EachImportRequirementIsItsOwnRecord(string source, string? requirement, params string[] expected)
+    {
+        var c = AnalyzeImport(source, requirement);
+        AssertRecordsAtImports(c, expected);
+        Assert.Equal(c.Binding.ImportDeclarations.Distinct(), c.Binding.ImportDeclarations);
+    }
+
     // The final symbol table's verdicts stay beside a failed supply: the second import conflicts with the first whatever else failed.
     [Fact]
     public void ASymbolConflictStaysBesideAMissingSupply()
@@ -359,7 +390,7 @@ public class LibraryImportTargetBindingTest
                     var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
                     Assert.Equal(BindingState.Invalid, type.StateOf());
                     Assert.Equal(BindingFailure.None, type.FailureOf());
-                    var cause = Assert.IsType<AttributeKoto>(Assert.Single(c.Binding.FailureCauses(type)!).Subject);
+                    var cause = Assert.IsType<AttributeKoto>(c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(type)!).Subject));
                     var error = Assert.Single(errors);
                     Assert.Equal("InvalidTestDefinition_Kd", error.Code);
                     Assert.Equal(cause.Span, error.Span);
@@ -594,7 +625,7 @@ public class LibraryImportTargetBindingTest
     // supply of the name and the reserved external names are the table's, so an import of a symbol no row's supply of that name provides is
     // unavailable, and one of a reserved name (a memory function, main) invalid, on every target; the selected row decides only the located
     // Unsupported_Kd at the import, for another row's supply or symbol (the Windows import of c's write, the Linux one of kernel32's
-    // GetLastError, which joins Windows' runtime declaration with no conflict; both on the staged none-x64 row, whose one supply is its
+    // GetLastError, which joins Windows' runtime declaration with no conflict; both on the none-x64 row, whose one supply is its
     // kimi_backend); a target without a row (x86_64-unknown-linux-gnu) reports none (G2). The Tatara plan's B9e (IMPL 21.2, 20.4; design
     // §5 rows 15 and 16, change N1): the none row's kimi_backend symbols, compiler-rt's soft-float routines and its fp_mode.c's, are
     // reserved external names on every target, so a program library's import of one is invalid on each, as is the none row's own
@@ -623,6 +654,7 @@ public class LibraryImportTargetBindingTest
     [InlineData("codec", "__divdf3", "codec", "x86_64-unknown-none", "InvalidLibraryImport_Kd")]
     [InlineData("codec", "__fe_getround", "codec", "x86_64-pc-windows-msvc", "InvalidLibraryImport_Kd")]
     [InlineData("codec", "codec_divide", "codec", "x86_64-pc-windows-msvc", "")]
+    [InlineData("codec", "__negdf2", "codec", "x86_64-pc-windows-msvc", "")]
     [InlineData("kimi_backend", "__divdf3", null, "x86_64-unknown-none", "InvalidLibraryImport_Kd")]
     public void ReservedSuppliesAndNamesAreTheTablesOnEveryTarget(string library, string symbol, string? requirement, string target, string code)
     {

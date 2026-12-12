@@ -19,12 +19,15 @@ public sealed partial class Binding
             Binding = this,
             Call = evaluation.Call,
             Binder = function,
+            Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
-            ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.Generic?.TypeArguments.Count ?? 0),
-            ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.Generic?.TypeArguments.Count ?? 0),
+            Receiver = evaluation.Target.Receiver,
+            ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.ExplicitCount),
+            ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.ExplicitCount),
             Scope = evaluation.Scope,
             Self = evaluation.Self,
             DeclaringType = declaringType,
+            FixedConstruction = evaluation.Construction is not null,
             Frame = evaluation.Frames[candidate],
             Mapping = evaluation.MappingOf(candidate),
             Origins = evaluation.OriginsOf(candidate),
@@ -36,10 +39,10 @@ public sealed partial class Binding
 
     // SPEC 6.5.2, 10.8.1: a Case construction's solution: the enum owns its slots and binds its Origins; it has no Self, declaring Type,
     // explicit Type argument or input Origin, and its Type is never inferred apart from its slots. A Case without payload has no call,
-    // and nothing reads it then.
+    // and its Mapping is empty, so no reader reaches it.
     private SlotSolution Solution(
         InvocationKoto? call,
-        EnumKoto declaration,
+        BoundEnumCase enumCase,
         BindingScope scope,
         SlotFrame frame,
         BoundOrigin[] origins)
@@ -47,7 +50,8 @@ public sealed partial class Binding
         {
             Binding = this,
             Call = call!,
-            Binder = declaration,
+            Binder = enumCase.Owner.Declaration,
+            Signature = new(enumCase),
             Scope = scope,
             Frame = frame,
             Origins = origins,
@@ -58,8 +62,9 @@ public sealed partial class Binding
     // The SPEC 10.8 solve state of one candidate or one Case construction (DECISIONS BU-2): its Type, length and Origin slots and its
     // input Origins, with what substitution reads (scope, Self, declaring Type), its explicit Type arguments (their syntax and their
     // Types and lengths, bound once per call), whether a construction's inferred Type is checked fixed (ValidateFixedConstruction), the
-    // slot bindings fixed before any evidence (Fixed, which FixCallSlots publishes as it seeds the frame), the Origin inference its
-    // evidence begins, and a candidate's root rows, what each argument's position contributes to its call (F1, Rows; DECISIONS R4-M164).
+    // slot bindings fixed before any evidence (Fixed, the view of the frame's fixed columns that FixCallSlots or a Case's seeding
+    // publishes as it seeds the frame), the Origin inference its evidence begins, and a candidate's root rows, what each argument's
+    // position contributes to its call (F1, Rows; DECISIONS R4-M164).
     // The binder (a function or an enum) binds the Origins; the slots belong to the SlotOwner: the binder, or the structure for a
     // constructor. Invariant: a Case construction supplies data, and no operation of the shared walks (Pattern, Type, the evidence walk,
     // the defaults, the waiting-binds-F rule) reads Function; only a candidate's operations (its Constraints, its call's arguments) do.
@@ -68,7 +73,12 @@ public sealed partial class Binding
         internal Binding Binding;
         internal InvocationKoto Call;
         internal Koto Binder;
+        // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf), a Case construction's (its
+        // Case's), a property's accessor (PropertyCalls) or a value solve's function binder (ResultPremises); default for a value
+        // call's own solution.
+        internal FnSig Signature;
         internal GenericsKoto? Generic;
+        internal Koto? Receiver; // A candidate's call's receiver (CallEvaluation.Target), Solution's view; null for every other solution.
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
         internal FixedSlots Fixed;
@@ -76,7 +86,9 @@ public sealed partial class Binding
         internal BoundType? Self;
         internal BoundType? DeclaringType;
         internal SlotFrame Frame;
-        internal ReadOnlySpan<int> Mapping; // A candidate's call argument i maps to its parameter Mapping[i] (MapCallArguments); empty outside a named call's candidate.
+        // Call argument i maps to parameter Mapping[i]: a named call's candidate's (MapCallArguments), a Case construction's identity
+        // (SPEC 6.5.1); empty for a property update or a value call.
+        internal ReadOnlySpan<int> Mapping;
         internal Span<BoundOrigin> Origins;
         internal Span<BoundOrigin> Inputs;
         internal BindingSymbol? RequirementContract; // A named call's candidate's (CallEvaluation.RequirementContractOf); its trial runs under it.
@@ -84,8 +96,8 @@ public sealed partial class Binding
 
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
         // its openings start empty there (OpenWaited), and a later run keeps them. Every solution that reaches SolveLate carries a
-        // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins, or a fixed construction's re-check,
-        // which keeps the selected candidate's openings), so each evaluation's first solve clears them.
+        // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins), so each evaluation's first solve clears
+        // them; the fixed-binding query's (R7-M181) is no first solve (FixedConstruction): it keeps each candidate's openings.
         internal bool FirstSolve;
 
         // PLAN G1078: this run's solve, begun at its first bound (BeginInference), and the candidate's state across its runs, the one
@@ -114,10 +126,27 @@ public sealed partial class Binding
         // literals whole there; a slot those steps bound gives the parts at its positions their expected Type (10.8).
         internal SlotSet Left;
 
+        // SPEC 10.1 step 4, 10.5.1 (R7-I2 d2 U1): the Type slots the expected result filled, published by it in the trial's scratch
+        // (InferExpectedResult; nothing else writes that scratch before the trial ends) and read by the evidence walk alone
+        // (InferComposite): a waiting input inferred after step 4 records no whole again at such a slot, whose parts take their expected
+        // Type there and are checked by the fit at step 5 (10.2), never met as a standing binding (4.3.1). Empty before step 4 and in
+        // every other solve.
+        internal SlotSet Filled;
+
+        // SPEC 10.8, 15.3.6 (PLAN G1862): the callee's result pattern the call's expected result was read at, an evidence position of
+        // J2's opening (CollectPositionNames): set by CollectExpectedResult for this solve's callee; a copy inherits it.
+        internal BoundType? ExpectedResult;
+
         // DECISIONS BU-240 (temporary, removed with (R)): the trial's arguments whose own pattern forms no Type, each unknown in the trial, a
         // wildcard in every later check (UnformedPart adds them; SolveLate and the pass loop skip them). The trial's scratch, rented and
         // returned by TryCandidateCore.
         internal SlotSet Unknown;
+
+        // SPEC 15.6.1, 10.1 (P7-F14 2, P7-F15 Q3; temporary, removed with G443's unit, with G886 for the shared unknown write): the
+        // trial bound a slot's place or an adapted position by its first source's structure while the sources' Origins differ, so only
+        // those Origins are unknown. Written by the trial alone (BindWholes from PlaceType's kind, InferAdaptedParts); read by
+        // TryCandidate's verdict (PendingJudgmentKind.OriginsAlone) and InferPayloads.
+        internal bool OriginsAlone;
 
         // The solution's Type and length slots, read-only: the frame's writes are InferCtxt's (DECISIONS R7-I2).
         internal readonly ReadOnlySpan<BoundType?> Types => this.Frame.Types;
@@ -173,6 +202,12 @@ public sealed partial class Binding
         internal readonly CallSubstitution Substitution(ReadOnlySpan<BoundType?> slots)
             => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs);
 
+        // SPEC 10.8, 9.7.1 (selfcall F1): a pattern under the frame's Type and length slots alone, a method's container slots read from the
+        // declaring occurrence its frame is seeded from (CallSubstitution.Slot), then normalized in the caller's terms (CallType's order,
+        // selfcall SF-18); null where a slot it names is unbound.
+        internal readonly BoundType? FrameType(BoundType pattern)
+            => this.Binding.Substitute(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths)) is { } t ? this.Binding.ContractType(t, this.Scope, this.Self) : null;
+
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
             => this.Binding.CallType(pattern, this.Binder, this.Types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, this.Lengths);
@@ -180,7 +215,7 @@ public sealed partial class Binding
         // Whether every own slot is bound.
         internal readonly bool IsComplete()
         {
-            var own = CallOwnSlots(this.Function);
+            var own = CallOwnSlots(this.Binder);
             for (var i = 0; i < own.Count; i++)
             {
                 if (own[i] is LengthParameterKoto ? this.Lengths[i] is null : this.Types[i] is null)
@@ -193,22 +228,22 @@ public sealed partial class Binding
         }
 
         // SPEC 10.5.1 (D4): whether the result holds a Type or Semantics slot that neither evidence nor a waiting callable fixes with
-        // no outer expectation (OpenWaitingSlots), as a construction's does (HoldsOpenSlot); a constructor's result holds all its slots.
-        // Origin slots are not counted.
+        // no outer expectation (OpenWaitingSlots), for a call and a Case construction alike; a construction's result holds all its
+        // slots (FnSig.ResultHoldsEverySlot). Origin slots are not counted.
         internal readonly bool ResultHoldsUnsolved()
         {
-            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Function));
+            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
             try
             {
-                this.Binding.UnsolvedSlots(this.Call, this.Function, this.Types, this.Lengths, this.Mapping, ref unsolved);
+                this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
                 var open = new OpenWaitingSlots(ref unsolved, this);
-                for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
+                for (var i = 0; i < this.Mapping.Length; i++)
                 {
-                    this.Binding.TakeWaiting(this.Call.ArgumentNodes[i], this.Function.Parameters[this.Mapping[i]].Type.BoundType!, this.SlotOwner, open);
+                    this.Binding.TakeWaiting(PartAt(this.Call, i), this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
                 }
 
                 return !unsolved.IsEmpty &&
-                    (this.Function.IsConstructor || (this.Function.BoundSymbol?.Type is { } result && MentionsSlots(result, this.SlotOwner, unsolved)));
+                    (this.Signature.ResultHoldsEverySlot || (HirTables.Symbol(this.Function)?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
             }
             finally
             {
@@ -238,7 +273,7 @@ public sealed partial class Binding
                 var marked = this.StandIns(restored.AsSpan(0, count), marks, false);
                 if (!marked || this.Prove(restored.AsSpan(0, count), false) != ConstraintProof.Proven)
                 {
-                    for (var i = 0; i < this.Call.ArgumentNodes.Count && marked; i++)
+                    for (var i = 0; i < PartCount(this.Call) && marked; i++)
                     {
                         marks[i] = marks[i] with { MissingOrigin = false };
                     }
@@ -274,7 +309,7 @@ public sealed partial class Binding
 
                 var inference = this.BeginInference();
                 var opened = inference.SlotVariableCount;
-                var skeleton = binding.SlotSkeleton(head, this.Call, inference);
+                var skeleton = binding.SlotSkeleton(head, this.Frame.BindsCovariantly(g), this.Call, inference);
                 if (inference.SlotVariableCount == opened)
                 {
                     continue;
@@ -348,24 +383,32 @@ public sealed partial class Binding
             return restored;
         }
 
-        // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936): a callee variable that evidence
-        // names only at covariant positions and a position without evidence also names, neither inside a Function Type nor read by a
-        // Constraint of the callee (CollectPositionNames; O-368 (a)), is an Origin variable that the waiting part's check bounds as well as the evidence's fit, so the call
+        // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944): a callee variable that
+        // evidence names where its bound is an upper bound and a position without evidence also names, not read by a Constraint of the
+        // callee there (CollectPositionNames; O-368 (a)), and bounded at covariant positions only (OriginInference.Openable; BindsCovariantly
+        // below), is an Origin variable that the waiting part's check bounds as well as the evidence's fit, so the call
         // opens it as its region; each relation is then judged after selection at its own source (JudgeSelectedCall, the waiting part's
         // completion, the uses of the result) and ownership analysis solves the region with the body's other regions: with covariant
         // uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
         // explicit or declaring Type, takes its solution with the Origins at its covariant positions opened (OpenSlotOrigins); its
         // structure and Semantics stay the evidence's, so applicability and ranking are unchanged and no candidate is solved twice. Such
-        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.WaitingNamed, by its CallRegion
+        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.OpensRegion, by its CallRegion
         // index: a parameter k at k, an input i at -1 - i, as OpenUnsolvedOrigins keys them), which writes a covariant one as its evidence
         // candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`, SPEC 15.3.6's candidate
         // with the region for the bounds not known yet, and E is kept in the candidate's openings (OriginInference.Opened), which
-        // start empty at its first solve. A candidate without a position without evidence (HasWaitingPosition, the rows
-        // CollectPositionNames reads) reads nothing more. The Origin parameters' half runs before the solve (OpenWaited), the Type slots'
-        // half after it, over the slots' values once the solve's values replaced their variables (OpenWaitedSlots; G1128 R1.3 (f)): a slot
-        // opens only when every binding is covariant (SlotFrame.BindsCovariantly).
+        // start empty at its first solve. The same rule opens an Origin parameter or per-call input whose limits only some Semantics
+        // cases require the solve would fold into one value for every case (OriginInference.CaseLimited, collected here first; SPEC
+        // 8.15.2; PLAN G1801 (13)): it names into `waiting` as a position without evidence does. A candidate with neither
+        // (HasWaitingPosition, the rows CollectPositionNames reads; CaseLimited) reads nothing more. The Origin parameters' half runs
+        // before the solve (OpenWaited), the Type slots' half after it, over the slots' values once the solve's values replaced their
+        // variables (OpenWaitedSlots; G1128 R1.3 (f)): a slot opens only when every binding is covariant (SlotFrame.BindsCovariantly).
         internal readonly void OpenWaited()
         {
+            if (this.OriginInference is { } inference)
+            {
+                this.Binding.CollectCaseLimits(inference);
+            }
+
             if (this.Waited() is not { } waited)
             {
                 return;
@@ -382,7 +425,7 @@ public sealed partial class Binding
             {
                 if (waited.Opens(CallSlotCount(this.Binder) + k))
                 {
-                    this.OriginInference.WaitingNamed.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
+                    this.OriginInference.OpensRegion.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
                 }
             }
 
@@ -409,11 +452,12 @@ public sealed partial class Binding
             waited.Return(this.Binding);
         }
 
-        // J2: the positions CollectPositionNames finds waited, rented for one half of the opening; none without a waiting position.
+        // J2: the positions CollectPositionNames finds waited, rented for one half of the opening; none without a waiting position or a
+        // case-limited variable.
         internal readonly WaitedNames? Waited()
         {
             var binding = this.Binding;
-            if (!binding.HasWaitingPosition(this))
+            if (!binding.HasWaitingPosition(this) && this.OriginInference is not { CaseLimited.Count: > 0 })
             {
                 return null;
             }
@@ -433,13 +477,13 @@ public sealed partial class Binding
         {
             for (var i = 0; i < operations.Length; i++)
             {
-                if (operations[i] is { Source: { } source, ParameterIndex: >= 0 } operation &&
-                    this.Type(this.Function.Parameters[operation.ParameterIndex].Type.BoundType!) is { } completed)
+                if (operations[i] is { Made: true } operation &&
+                    this.Type(this.Binding.ParameterOf(this.Signature, operation.ParameterIndex)!) is { } completed)
                 {
                     operations[i] = operation with { ParameterType = completed };
                     if (operation.ValueAtParameter)
                     {
-                        var value = this.Binding.ExpectedValueType(source, completed, this.Scope, out _, out var borrow);
+                        var value = this.Binding.ExpectedValueType(operation.Source!, completed, this.Scope, out _, out var borrow); // Only a composite's fit (FitComposite) sets ValueAtParameter.
                         operations[i] = operations[i] with { SourceType = value, AdaptedType = borrow };
                     }
                 }
@@ -456,11 +500,18 @@ public sealed partial class Binding
             binding.BeginProof(this.Call); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
             var closedOwner = this.DeclaringType is { } declaringType
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
-            var reference = this.RequirementContract; // The Contract reference the candidate is tried under (SPEC 8.6.4).
+            var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).
             var bindings = new CandidateBindings(
-                function, function.BoundSymbol!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, reference, unbound, constructor);
+                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor)
+            {
+                Call = kept is null ? null : this.Call,
+                Opened = kept?.Opened,
+                Folded = kept?.Folded,
+            };
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
-            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true); // The trial's alone until R7-C2 (b) (PLAN G375).
+
+            // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
+            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested, this.RequirementContract), true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);
@@ -478,12 +529,12 @@ public sealed partial class Binding
         // implementation erased at the common Function Type, a function group or a Closure or Function Item value, whose own per-call
         // input left an open region in `type`. Any other argument keeps its fit (FitArgument): a Function value's fit is structural and
         // judged after selection (DECISIONS R4-M155), an anonymous function written in the call is completed by the selected candidate.
-        internal readonly bool HasPerCallStandIn(Koto argument, BoundType type)
+        internal readonly bool HasPerCallStandIn(in ArgumentPart argument, BoundType type)
         {
-            var node = KotoHelper.UnwrapParentheses(argument);
+            var core = Core(argument);
             return type.Kind == BoundTypeKind.Function &&
-                (this.Binding.KindOf(node) == PartKind.Reference || node.BoundType is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem }) &&
-                this.Binding.PerCallStandIn(type, argument, type) is not null;
+                (this.Binding.KindOf(core) == PartKind.Reference || BoundTypeOf(core) is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem }) &&
+                this.Binding.PerCallStandIn(type, argument.Node!, type) is not null;
         }
 
         // SPEC 10.7, 10.8, 15.3.6: an argument with a per-call stand-in (HasPerCallStandIn) fits once its per-call input is instantiated at
@@ -498,13 +549,13 @@ public sealed partial class Binding
                 this.FitsCallable(node, instantiated))
             {
                 binding.InstantiateOpenOrigins(this.Frame, CallOwnSlots(this.Function).Count, argument, type);
-                operation = new(argument, node.BoundType, instantiated, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
+                operation = new(argument, HirTables.TypeOf(node), instantiated, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             }
 
             if (binding.PerCallStandIn(type, argument, type) is { } standIn && this.FitsCallable(node, standIn))
             {
-                operation = new(argument, node.BoundType, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure, MissingOrigin: true);
+                operation = new(argument, HirTables.TypeOf(node), type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure, MissingOrigin: true);
                 return CandidateApplicability.Applicable;
             }
 
@@ -519,18 +570,20 @@ public sealed partial class Binding
         private readonly bool FitsCallable(Koto node, BoundType type)
         {
             var binding = this.Binding;
-            if (node.BoundType is not { } actual)
+            if (HirTables.TypeOf(node) is not { } actual)
             {
-                return binding.FunctionGroupFits(node, node.BoundSymbol!, type, this.Scope);
+                return binding.FunctionGroupFits(node, HirTables.Symbol(node)!, type, this.Scope);
             }
 
             return binding.ErasureSignatureFits(actual, type, node);
         }
 
-        // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots): an explicit Type argument, or a constructor's slot
-        // that its declaring Type gives (an open construction slot is its own parameter there).
+        // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
+        // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open
+        // (FixedSlots.Fixes), whatever Type its binding is; never in a solution without fixed bindings (a selected call's, whose Fixed is
+        // empty), though its frame keeps its candidate's.
         private readonly bool FixedSlot(int slot)
-            => slot < this.Fixed.Types.Length && this.Fixed.Types[slot] is { } bound && OwnSlot(bound, this.SlotOwner) != slot;
+            => this.Fixed.Fixes(slot);
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
@@ -539,15 +592,14 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
             var replaced = false;
-            for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(this.Call); i++)
             {
-                var source = this.Call.ArgumentNodes[i];
-                if (this.Function.Parameters[this.Mapping[i]].Type.BoundType is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
-                    source.BoundType is null ||
+                var source = PartAt(this.Call, i);
+                if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
+                    BoundTypeOf(source) is null ||
                     !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
-                    binding.CallMemberPattern(requiredSignature, this.Binder, this.DeclaringType) is not { } memberSignature ||
-                    this.Type(binding.ContractType(memberSignature, this.Scope, this.Self)) is not { } required ||
-                    binding.PerCallStandIn(required, source, required, fixedOnly) is null)
+                    this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self, normalize: false)) is not { } required ||
+                    binding.PerCallStandIn(required, source.Node!, required, fixedOnly) is null)
                 {
                     continue;
                 }
@@ -556,7 +608,7 @@ public sealed partial class Binding
                 {
                     if (slots[g] is { } solution)
                     {
-                        slots[g] = binding.ReplaceOpenOrigins(solution, source, required, fixedOnly);
+                        slots[g] = binding.ReplaceOpenOrigins(solution, source.Node!, required, fixedOnly);
                     }
                 }
 

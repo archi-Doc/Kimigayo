@@ -16,12 +16,12 @@ public sealed partial class Binding
     private BindingSymbol? activeRequirementContract;
 
     // SPEC 8.6.4 (F's ruling N1-7 (1)): a requirement is reached through its subject Type: the requirement group a Constraint gave the
-    // use's member lookup, or a callee its creator pinned with its bound Contract. A Name that selected one without (an opened Contract's
-    // direct member at stage 5) names no Type to call it through, as `Empty.empty()` does not: read on the selected candidate (the call
-    // binder's winner, BindReference's group of one; never a gathered group's first: N1-13 B3; a function reference to a group holding
-    // one is the reference reader's limit), and the Name records the miss that use records (UnresolvedBinding_Kd).
-    private bool LacksRequirementSubject(Koto use, BindingSymbol selected)
-        => selected.Declaration is FunctionKoto { IsRequirement: true } && use is not RequirementCalleeKoto && this.ReferenceRequirements(use) is null;
+    // use's member lookup, or a pinned call's (CallTarget.Requirements), as the use's group carries it. A Name that selected one without
+    // (an opened Contract's direct member at stage 5) names no Type to call it through, as `Empty.empty()` does not: read on the selected
+    // candidate (the call binder's winner, BindReference's group of one; never a gathered group's first: N1-13 B3; a function reference to
+    // a group holding one is the reference reader's limit), and the Name records the miss that use records (UnresolvedBinding_Kd).
+    private static bool LacksRequirementSubject(RequirementGroup? requirements, BindingSymbol selected)
+        => selected.Declaration is FunctionKoto { IsRequirement: true } && requirements is null;
 
     private BindingSymbol? RequirementMember(MemberAccessKoto member, BindingScope scope, BoundType type)
     {
@@ -33,52 +33,44 @@ public sealed partial class Binding
         }
 
         var group = this.requirementGroups.Ref(member) ??= this.RentRequirementGroup(); // One group per member access per pass.
-        group.Members.Clear();
-        group.Contracts.Clear();
-        group.Seen.Clear();
-        group.Self = type;
-        group.Active = true;
-        group.PropertyRequirement = false;
-        group.Properties.Clear();
-        group.PropertyContracts.Clear();
+        group.Begin(type);
+        var name = TypeSpelling(member.Right);
         if ((type.Symbol?.SelfOf ?? type.Symbol)?.Contract is { } own)
         {
-            Add(own);
+            Add(Named(own));
         }
 
-        // SPEC 8.3.2, 8.5.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
-        // judged); the reader (Identified) identifies the rest.
+        // SPEC 8.3.2, 8.4.3, 8.9.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
+        // judged), each giving the members its own Contract declares: ContractSupply supplies every ancestor as a row at the subject, Self
+        // the conforming Type, so an inherited member is read on its ancestor's row, never through a descendant's table, which keys it in
+        // the declaring Contract's terms (`Addable<Self>` of `contract PA: Addable<Self>`; R7-M30). The reader (Identified) identifies the rest.
         var start = this.premiseRows.Count;
-        this.PremiseRows(type, scope, this.premiseRows);
+        var classes = this.PremiseRows(type, scope, this.premiseRows);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
-            if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })
+            if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape } && Named(shape) is { } members)
             {
-                Add(shape);
+                for (var j = 0; j < members.Count; j++)
+                {
+                    if (shape.Declares(members[j]))
+                    {
+                        Consider(members[j]);
+                    }
+                }
             }
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
 
-        // SPEC 8.7.4: PrimitiveInteger implies Position, whose requirement is called through an integer Type parameter;
-        // concrete integers gain no members. Temporary: this clause names Position apart from PrimitiveIntegerSupplies until
-        // PLAN G776 decides the member calls an entailed built-in conformance gives; it then reads that list or goes.
-        if (this.Library.Position.Contract is { } position && this.IsGenericInteger(type, scope, member))
+        // SPEC 8.7.4: PrimitiveInteger implies Position, whose requirement is called through an integer Type parameter; concrete integers
+        // gain no members; the arithmetic Contracts are its refinement parents, each read on its own premise row above (SPEC 8.4.3, 8.6.4).
+        // SPEC 8.3.3 (G1406-56 (i)): the PrimitiveInteger judgment is asked only where its answer adds a member of the name, so a lookup
+        // whose result cannot depend on it rests on no answer of it. Temporary: this clause names Position apart from
+        // PrimitiveIntegerSupplies until PLAN G776 decides the member calls an entailed built-in conformance gives; it then reads that
+        // list or goes.
+        if (this.Library.Position.Contract is { } position && Named(position) is { } positional && this.IsGenericInteger(type, scope, member))
         {
-            Add(position);
-        }
-
-        // Numeric witnesses are requirements under generic evidence, not named numeric members.
-        if (this.IsGenericInteger(type, scope, member))
-        {
-            for (var id = KimiDeclarationId.Addable; id <= KimiDeclarationId.RemainderProvider; id++)
-            {
-                if (TypeSpelling(member.Right) == ArithmeticContractSyntax.Method(id))
-                {
-                    Add(this.ArithmeticReference(id, type).Contract!);
-                    break;
-                }
-            }
+            Add(positional);
         }
 
         // Expand the proved contracts of this referenced receiver only, as for an explicit associated
@@ -129,34 +121,37 @@ public sealed partial class Binding
         }
 
         group.Active = group.Members.Count != 0;
+        group.Read = group.Active ? null : classes; // the miss's reading, which the member-miss record reads (RequirementRead)
         return group.Active ? group.Members[0] : null;
 
-        void Add(BoundContract shape)
-        {
-            if (TypeSpelling(member.Right) is not { } name || !shape.MembersByName.TryGetValue(name, out var members))
-            {
-                return;
-            }
+        // The members of the name a Contract holds: the one reading of its member table, before any judgment adds them.
+        List<BoundRequirement>? Named(BoundContract shape) => name is not null && shape.MembersByName.TryGetValue(name, out var members) ? members : null;
 
-            for (var i = 0; i < members.Count; i++)
+        void Add(List<BoundRequirement>? members)
+        {
+            for (var i = 0; members is not null && i < members.Count; i++)
             {
-                // SPEC 8.6.1: one requirement reached through distinct bound references (Indexable<isize>, Indexable<Name>)
-                // is one candidate per reference; a refinement reaches the same reference as its ancestor.
-                var identity = members[i];
-                var requirement = identity.Symbol;
-                if (requirement.Declaration is FunctionKoto && group.Seen.Add(identity) && !Identified(group.Members, group.Contracts, identity))
+                Consider(members[i]);
+            }
+        }
+
+        // SPEC 8.6.1: one requirement reached through distinct bound references (Indexable<isize>, Indexable<Name>) is one candidate per
+        // reference; a refinement's ancestor is its own row.
+        void Consider(BoundRequirement identity)
+        {
+            var requirement = identity.Symbol;
+            if (requirement.Declaration is FunctionKoto && group.Seen.Add(identity) && !Identified(group.Members, group.Contracts, identity))
+            {
+                group.Members.Add(requirement);
+                group.Contracts.Add(identity.Contract);
+            }
+            else if (requirement.Kind == BindingSymbolKind.Property)
+            {
+                group.PropertyRequirement = true;
+                if (group.Seen.Add(identity) && !Identified(group.Properties, group.PropertyContracts, identity))
                 {
-                    group.Members.Add(requirement);
-                    group.Contracts.Add(identity.Contract);
-                }
-                else if (requirement.Kind == BindingSymbolKind.Property)
-                {
-                    group.PropertyRequirement = true;
-                    if (group.Seen.Add(identity) && !Identified(group.Properties, group.PropertyContracts, identity))
-                    {
-                        group.Properties.Add(requirement);
-                        group.PropertyContracts.Add(identity.Contract);
-                    }
+                    group.Properties.Add(requirement);
+                    group.PropertyContracts.Add(identity.Contract);
                 }
             }
         }
@@ -191,12 +186,12 @@ public sealed partial class Binding
     {
         if (self is not null)
         {
-            type = this.ContractType(type, scope, self);
+            type = this.ContractType(type, scope, self, normalize: false); // Self alone: the caller's terms come after the one pass.
         }
 
         for (var i = 0; i < InputCount(binder) && i < inputs.Length; i++)
         {
-            if (InputType(binder, i)?.BoundType?.Origin is { BorrowCondition: { } selector } &&
+            if (InputType(binder, i) is { } inputType && HirTables.TypeOf(inputType)?.Origin is { BorrowCondition: { } selector } &&
                 ContainerSlot(CallSlotOwner(binder), selector) is var slot && slot >= 0 && slot < arguments.Length &&
                 arguments[slot] is { } binding && !this.HasOuterSlot(binding))
             {
@@ -206,7 +201,7 @@ public sealed partial class Binding
 
         // PLAN G457, G707: the call's substitution in one pass over the callee's and its declaring Type's slots, so a Type argument naming
         // either's own slot or Origin (a call in its own body, a call from another member) keeps the caller's; then normalized in the
-        // caller's terms.
+        // caller's terms, never before (selfcall SF-18: a candidate's Types reach the caller's terms only as images of the one pass).
         var result = this.Substitute(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs));
         return result is null ? null : this.ContractType(result, scope, self);
     }
@@ -224,17 +219,18 @@ public sealed partial class Binding
     }
 
     /// <summary>The `requirementGroups` family's one accessor (DECISIONS BU-220): a working-state family, the group a member access's
-    /// lookup through requirements fills in its pass (RequirementMember) and the pass's later readers take (FunctionGroups,
-    /// MissingFailure, BindPropertyCall), kept in the member access's module's NodeColumns at its SyntaxId (null for none): a row of an
-    /// earlier pass reads none, so an edit that leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's
-    /// rows are released at its freeze (NodeColumns.Freeze). The groups are the Binding's pool's (requirementPool), which each pass
+    /// lookup through requirements fills in its pass (RequirementMember) and the pass's later readers take (FunctionGroups, MissingFailure,
+    /// BindPropertyCall), kept in the node's module's NodeColumns at its SyntaxId (null for none): a row of an earlier pass reads none, so
+    /// an edit that leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's rows are released at its freeze
+    /// (NodeColumns.Freeze). A pinned requirement call's group is its pin's (CallTarget.Requirements, DECISIONS R7-M210), never a row,
+    /// so every requirement reference here is a member access's. The groups are the Binding's pool's (requirementPool), which each pass
     /// rewinds. Its members keep the names its readers use.</summary>
     private readonly struct RequirementGroupRows(Binding binding)
     {
-        internal ref RequirementGroup? Ref(MemberAccessKoto member) => ref HirTables.Of(member).Families.RequirementGroups.Ref(member.SyntaxId, binding);
+        internal ref RequirementGroup? Ref(Koto node) => ref HirTables.Of(node).Families.RequirementGroups.Ref(node.SyntaxId, binding);
 
-        internal bool TryGetValue(MemberAccessKoto member, [NotNullWhen(true)] out RequirementGroup? group)
-            => (group = member.SyntaxOwner is { } table ? table.Hir.Families.RequirementGroups.Get(member.SyntaxId, binding) : null) is not null;
+        internal bool TryGetValue(Koto node, [NotNullWhen(true)] out RequirementGroup? group)
+            => (group = node.SyntaxOwner is { } table ? HirTables.In(table).Families.RequirementGroups.Get(node.SyntaxId, binding) : null) is not null;
     }
 
     internal sealed class RequirementGroup
@@ -254,7 +250,24 @@ public sealed partial class Binding
 
         internal bool Active { get; set; }
 
+        /// <summary>Gets or sets the premise rows' reading of a miss (none of the name), which its record's writer reads (G1406-64).</summary>
+        internal IdentityClasses? Read { get; set; }
+
         /// <summary>Gets or sets a value indicating whether a Property requirement matched the name.</summary>
         internal bool PropertyRequirement { get; set; }
+
+        // Starts the group's pass at a use: empty and active at `self` (RequirementMember, BindSelectedRequirement).
+        internal void Begin(BoundType self)
+        {
+            this.Members.Clear();
+            this.Contracts.Clear();
+            this.Seen.Clear();
+            this.Self = self;
+            this.Active = true;
+            this.Read = null;
+            this.PropertyRequirement = false;
+            this.Properties.Clear();
+            this.PropertyContracts.Clear();
+        }
     }
 }

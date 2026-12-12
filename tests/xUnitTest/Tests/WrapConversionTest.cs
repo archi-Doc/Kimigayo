@@ -135,7 +135,6 @@ public class WrapConversionTest
     [InlineData("let w: Wrapping<u32> = 1\nlet f = w@wrap<f64>")]
     [InlineData("let x: u32 = 1\nlet y = x@wrap")] // The Type argument is mandatory.
     [InlineData("let x: u32 = 1\nlet y = x@wrap<ref/u32>")]
-    [InlineData("let x: u32 = 1\nlet y = x@wrap<u32, u8>")]
     [InlineData("let x: u32 = 1\nlet y = x@wrap<bool>")]
     [InlineData("let y = true@wrap<u8>")]
     [InlineData("let y = 'a'@wrap<u32>")]
@@ -160,4 +159,27 @@ public class WrapConversionTest
         Assert.Equal(nameof(Kimi.DiagnosticCode.InvalidWrapConversion_Kd), error.Code);
         Assert.Equal("f@wrap<u32>", error.Text);
     }
+
+    // SPEC 13.5.4, F.9.4, 14.9.2, 23.1.2 (R9-M39): `wrap<...>` and `bits<...>` write F.9.4's TypeArguments. Another number than one is
+    // the operation's own record at the conversion, each argument keeps its own, a list whose closer failed rests on its syntax record, and a
+    // join's survey reads only the one U (probes cw1i-cw9i).
+    [Theory]
+    [InlineData("func f(x: i32) -> u8 => x@wrap<u8, u16>", "InvalidWrapConversion_Kd: x@wrap<u8, u16>")]
+    [InlineData("func f(x: f32) -> u32 => x@bits<u32, i32>", "InvalidBitConversion_Kd: x@bits<u32, i32>")]
+    [InlineData("func f(x: i32) -> u8 => x@wrap<u8, Missing>", "InvalidWrapConversion_Kd: x@wrap<u8, Missing>|UnresolvedBinding_Kd: Missing")]
+    [InlineData("func f(x: i32) -> u8 => x@wrap<u8,", "MissingSyntax_Kd: ")]
+    [InlineData("func f(x: i32, c: bool) -> u8\n    let v = if c => x@wrap<u8, u16> else => x@wrap<u8>\n    return v", "InvalidWrapConversion_Kd: x@wrap<u8, u16>")]
+    [InlineData("func f(x: i32, c: bool) -> u8\n    let v = if c => x@wrap<u8> else => 0\n    return v", "")]
+    [InlineData("func f(x: f32, c: bool) -> u32\n    let v = if c => x@bits<u32> else => 0\n    return v", "")]
+    public void AnOperationTargetBindsItsWrittenTypeArguments(string declarations, string records)
+        => Assert.Equal(records.Length == 0 ? [] : records.Split('|'), RawPointerSyntaxTest.Records(declarations));
+
+    // SPEC 13.5.4, 8.2.3, 23.1.2 (PLAN G1141): a wrap whose failing operand's proof rests on a failed premise derives from the premise's
+    // declaration (also through a literal's target proof); wb's target fails whatever `Missing` names, so the wrap keeps its own record.
+    [Theory]
+    [InlineData("i32\n    T is Missing\n    return v@wrap<i32>", "InvalidConstraint_Kd: g<T>(v: T) -> i32\n    T is Missing\n    return v@wrap<i32>|UnresolvedBinding_Kd: Missing")]
+    [InlineData("T\n    T is Missing\n    return 200@wrap<T>", "InvalidConstraint_Kd: g<T>(v: T) -> T\n    T is Missing\n    return 200@wrap<T>|UnresolvedBinding_Kd: Missing")]
+    [InlineData("bool\n    T is Missing\n    return v@wrap<bool>", "InvalidConstraint_Kd: g<T>(v: T) -> bool\n    T is Missing\n    return v@wrap<bool>|UnresolvedBinding_Kd: Missing|InvalidWrapConversion_Kd: v@wrap<bool>")]
+    public void AWrapOverAFailedPremiseIsThatPremisesDependent(string body, string records)
+        => Assert.Equal(records.Split('|'), RawPointerSyntaxTest.Records("func g<T>(v: T) -> " + body));
 }

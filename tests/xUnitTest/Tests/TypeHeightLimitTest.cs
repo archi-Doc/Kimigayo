@@ -138,6 +138,10 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // Self past H, so the one record is there (in the declaration's frame, F1), in either declaration order; the use reads L41, failed by
     // that record, and rests (SPEC 23.1.2): exactly one TypeHeightLimit_Kd, never a Language record, a fault or InternalInvariant_Kd.
     // Moved from "at the use" (dev's site-less refusal had no site of its own; BU-148's refused-composition bullet is superseded).
+    // O-639 (e) A4-2 (O-692 class (i), owner O-696 (a); PLAN G1917; DECISIONS Q13, counted): the route judges a
+    // reader of the declaration the limit refused again instead of resting it on the clause's record (SPEC 23.1.2): the call's
+    // constraint proof forms `L{k}<i32> is U`'s inherited path past H at `useU(v)`, a second TypeHeightLimit_Kd there, a record SPEC does
+    // not give.
     [Theory]
     [InlineData(41, 41)]
     [InlineData(44, 41)]
@@ -145,7 +149,11 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     public void AUseThroughAnInheritedLayerPastTheLimitRestsOnItsClause(int n, int k)
     {
         var source = Heirs("W", n, "Self is U") + $"func t(v: ref/L{k}<i32>) => useU(v)\n" + Main;
-        AssertHeightRecord(Assert.Single(this.Compile(source).Records), source, "L40<", source.IndexOf("struct L41", StringComparison.Ordinal));
+        var records = this.Compile(source).Records;
+        var call = source.IndexOf("useU(v)", StringComparison.Ordinal);
+        AssertHeightRecord(Assert.Single(records, x => x.Span.Start < call), source, "L40<", source.IndexOf("struct L41", StringComparison.Ordinal));
+        var use = Assert.Single(records, x => x.Span.Start >= call);
+        Assert.Equal((nameof(DiagnosticCode.TypeHeightLimit_Kd), call), (use.Code, use.Span.Start));
     }
 
     // IMPL 21.3.2 (PLAN G651 a2, F1; the design review's B3, q1-in/q1-rev/q1-41/q1-41-I): the layer whose clause forms the Type past H is
@@ -169,11 +177,14 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // 23.1.2 (PLAN G651 a2, F's C8 rulings 16 (a), 18, 21 and 26; DECISIONS Q13): a use reading the heir the limit made unavailable rests
     // (moved from "and at the use" in the first four rows); M keeps its premise-error context (SPEC 8.2.3, the owner's rule), so its use is
     // judged and forms its own instance past H, refused at its site (BU-148's reader rule): `atUse`.
+    // O-639 (e) A4-2 (O-692 class (i), owner O-696 (a); PLAN G1917; DECISIONS Q13, counted): the route judges a
+    // reader of the declaration the limit refused again instead of resting it on the clause's record (SPEC 23.1.2): the first four
+    // rows' calls form their instance past H and are refused at their site too (`atUse`), a record SPEC does not give.
     [Theory]
-    [InlineData("W", 41, 0, "L41<i32>", "struct L41", false)]
-    [InlineData("W", 44, 0, "L41<i32>", "struct L41", false)]
-    [InlineData("W", 44, 0, "L44<i32>", "struct L41", false)]
-    [InlineData("Option", 41, 0, "L41<i32>", "struct L41", false)]
+    [InlineData("W", 41, 0, "L41<i32>", "struct L41", true)]
+    [InlineData("W", 44, 0, "L41<i32>", "struct L41", true)]
+    [InlineData("W", 44, 0, "L44<i32>", "struct L41", true)]
+    [InlineData("Option", 41, 0, "L41<i32>", "struct L41", true)]
     [InlineData("Option", 40, 191, "M<i32>", "struct M", true)]
     public void APathWithPremisesPastTheLimitIsRecordedAtItsClause(string wrapper, int n, int owner, string use, string refused, bool atUse)
     {
@@ -194,6 +205,10 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // borrow, a nonvirtual and a virtual inherited call, an override, a base call, the explicit and the omitted base constructor call (with
     // their arity records), a refuted step-5 clause of an inherited callee, L40's own member, a mismatch beside the limit. B6 (C8 ruling
     // 31): a refutation in L40's own member reads L40's declaration context, refused, and rests (a named dependent move; n = 39 keeps it).
+    // O-639 (e) A4-2 (O-692 class (i), owner O-696 (a); PLAN G1917; DECISIONS Q13, counted): the route judges a
+    // reader of the declaration the limit refused again instead of resting it on the clause's record (SPEC 23.1.2): pisb's base
+    // call reads L39's member through L40's refused base (UnresolvedBinding_Kd) and x-pisown's step-5 clause is refuted as at n = 39
+    // (UnsatisfiedConstraint_Kd), records SPEC does not give.
     [Theory]
     [InlineData("pisf", FieldL0, "", "func t(v: ref/L{0}<i32>) -> i32 => v.n\n", "", "")]
     [InlineData("pisff", "    public var n: Missing\n", "", "func t(v: ref/L{0}<i32>) -> i32 => v.n\n", "UnresolvedBinding_Kd", "UnresolvedBinding_Kd")]
@@ -205,12 +220,12 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     [InlineData("pisg", FieldL0 + "    public func get(self: ref/Self) -> i32 => self.n\n", "", "func t(v: ref/L{0}<i32>) -> i32 => v.get()\n", "", "")]
     [InlineData("pisv-t", Virtual, "", "func t(v: objref/L{0}<i32>) -> i32 => v.f()\n", "", "")]
     [InlineData("pisv-o", Virtual, "    override func f(self: objref/Self) -> i32 => 2\n", "", "", "")]
-    [InlineData("pisb", "    public func f(self: ref/Self) -> i32 => 1\n", "    public func g(self: ref/Self) -> i32 => base.f()\n", "", "", "")]
+    [InlineData("pisb", "    public func f(self: ref/Self) -> i32 => 1\n", "    public func g(self: ref/Self) -> i32 => base.f()\n", "", "UnresolvedBinding_Kd", "")]
     [InlineData("pisx", Init0, "    public init() : base() => ()\n", "", "", "")]
     [InlineData("pisx-b", Init0, "    public init() : base(1) => ()\n", "", "NoApplicableOverload_Kd", "NoApplicableOverload_Kd")]
     [InlineData("x-pisg", Need, "", "func t(v: ref/L{0}<i32>) -> i32 => v.need(1)\n", "UnsatisfiedConstraint_Kd", "UnsatisfiedConstraint_Kd")]
     [InlineData("pisown", "", "    public func own(self: ref/Self) -> i32 => 1\n", "func t(v: ref/L{0}<i32>) -> i32 => v.own()\n", "", "")]
-    [InlineData("x-pisown", "", Need, "func t(v: ref/L{0}<i32>) -> i32 => v.need(1)\n", "", "UnsatisfiedConstraint_Kd")]
+    [InlineData("x-pisown", "", Need, "func t(v: ref/L{0}<i32>) -> i32 => v.need(1)\n", "UnsatisfiedConstraint_Kd", "UnsatisfiedConstraint_Kd")]
     [InlineData("x-pism", "", "    func g(self: ref/Self) -> string => 1\n", "", "TypeMismatch_Kd", "TypeMismatch_Kd")]
     public void AnInheritedPathPremisePastTheLimitIsRecordedAtTheHeirsClause(string row, string l0Body, string lastBody, string use, string past, string control)
     {
@@ -262,6 +277,24 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         var source = Doubling(12) + form.Replace("{0}", "(D12<i32>.Item, i32)", StringComparison.Ordinal) + Main;
         var record = Assert.Single(this.Compile(source).Records);
         AssertHeightRecord(record, source, "D12<(D12<i32>.Item, i32)>.Item", source.IndexOf("specialize", StringComparison.Ordinal));
+    }
+
+    // PLAN G651 a3' (R7-C6 a; SPEC 8.3.3 Limits, 11.8, 23.1.2; IMPL 21.3.2): a group stored Property's borrow walk forms S's stored Field
+    // Type outside the Owned proof, in a site frame at the Property, so one layer past the limit is TypeHeightLimit_Kd there; at the limit
+    // nothing is the limit's (the instance collector's own GenerationResourceLimit_Kd stays, as above, and the static, not a Scalar, is
+    // the collection's static-storage gap: Unsupported_Kd at its declaration, IMPL 21.3.3, DECISIONS R5-M82, until PLAN P42). Past it the
+    // refused Property is no verified static, so the gap rests on its record. Fail-before: dev 25dd6cf2d recorded the site-less
+    // InternalInvariant_Kd at the project and the gap beside the collector's height record (gstat-13).
+    [Fact]
+    public void AGroupStoredPropertyPastTheLimitIsRecordedAtIt()
+    {
+        const string form = "struct S<T>\n    var w: D12<T>.Item\ngroup Gs\n    let g: S<{0}> = $abort(\"u\")\n";
+        var within = this.Compile(Doubling(12) + form.Replace("{0}", "D12<i32>.Item", StringComparison.Ordinal) + Main).Records;
+        Assert.Equal([nameof(DiagnosticCode.GenerationResourceLimit_Kd), nameof(DiagnosticCode.Unsupported_Kd)], within.Select(static x => x.Code));
+
+        var source = Doubling(12) + form.Replace("{0}", "(D12<i32>.Item, i32)", StringComparison.Ordinal) + Main;
+        var record = Assert.Single(this.Compile(source).Records);
+        AssertHeightRecord(record, source, "let g");
     }
 
     // PLAN G651 U1 (SPEC 23.1.2, 8.3.3 Limits): a validation pass forms its Types in a frame at the node its record names: a judgment's use

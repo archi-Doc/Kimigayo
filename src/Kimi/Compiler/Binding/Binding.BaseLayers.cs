@@ -65,18 +65,18 @@ public sealed partial class Binding
             return null;
         }
 
-        if (clause.BoundType is null ? this.resolvingTypes.Contains(clause) : ReferenceEquals(clause, this.verifiedClause))
+        if (HirTables.TypeOf(clause) is null ? this.resolvingTypes.Contains(clause) : ReferenceEquals(clause, this.verifiedClause))
         {
             this.notReadyReads++;
             return null;
         }
 
-        var symbol = structure.BoundSymbol!;
+        var symbol = HirTables.Symbol(structure)!;
         var shape = symbol.Adt ??= new();
         switch (this.BeginQuery(symbol, DeclQueryKind.DirectBase))
         {
             case DeclState.Done:
-                return clause.BoundType?.Symbol ?? shape.DirectBase;
+                return HirTables.TypeOf(clause)?.Symbol ?? shape.DirectBase;
             case DeclState.Running:
                 this.notReadyReads++;
                 return null;
@@ -84,7 +84,7 @@ public sealed partial class Binding
 
         var scope = this.scopes[structure];
         var reads = this.notReadyReads;
-        if (this.clausesBindable && clause.BoundType is null)
+        if (this.clausesBindable && HirTables.TypeOf(clause) is null)
         {
             var consultation = this.SuspendConsultation(); // The clause is its declaration's, never the demander's prerequisite.
             try
@@ -96,16 +96,16 @@ public sealed partial class Binding
                 this.ResumeConsultation(consultation);
             }
         }
-        else if (!this.clausesBindable && clause.BoundType is null && this.knownBases.GetValueOrDefault(structure) is { } known)
+        else if (!this.clausesBindable && HirTables.TypeOf(clause) is null && this.knownBases.GetValueOrDefault(structure) is { } known)
         {
             this.AbandonQuery(symbol, DeclQueryKind.DirectBase);
             this.notReadyReads++;
             return known.Symbol;
         }
 
-        var named = clause.BoundType?.Symbol ?? this.ProbePath(clause, scope, UseRow(clause), 0);
+        var named = HirTables.TypeOf(clause)?.Symbol ?? this.ProbePath(clause, scope, UseRow(clause), 0);
         var failed = this.clausesBindable && clause.BindingFailure != BindingFailure.None;
-        if (clause.BoundType is not null || failed || (reads == this.notReadyReads && named?.Declaration is StructKoto))
+        if (HirTables.TypeOf(clause) is not null || failed || (reads == this.notReadyReads && named?.Declaration is StructKoto))
         {
             shape.DirectBase = named;
             this.CompleteQuery(symbol, DeclQueryKind.DirectBase);
@@ -122,7 +122,7 @@ public sealed partial class Binding
         return null;
     }
 
-    private BaseChain BaseLayers(StructKoto structure) => new(this, structure.BoundSymbol!);
+    private BaseChain BaseLayers(StructKoto structure) => new(this, HirTables.Symbol(structure)!);
 
     // True when the declarations must run again, with every clause that names no struct known. The walk reads the running pass's early
     // reads in d8's order and writes none (PagedColumn's Prohibitions: an enumeration is read to its end before a Ref that carves a
@@ -141,7 +141,7 @@ public sealed partial class Binding
             var final = this.ReadAgain(use, read);
             this.verifiedClause = null;
             var missing = use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType;
-            if (ReferenceEquals(final, read.Symbol) || !(missing || read.Symbol is not null || use.BoundType is not null))
+            if (ReferenceEquals(final, read.Symbol) || !(missing || read.Symbol is not null || HirTables.TypeOf(use) is not null))
             {
                 continue;
             }
@@ -154,8 +154,8 @@ public sealed partial class Binding
 
             if (missing)
             {
-                use.BindingFailure = BindingFailure.None;
-                this.prerequisites.Remove(use);
+                this.ClearFailure(use); // The miss's failure leaves with its problem (the recorder's one way out, Problems.cs).
+                this.ClearRests(use);
             }
 
             this.Fail(use, BindingFailure.Unsupported, missing);
@@ -170,7 +170,7 @@ public sealed partial class Binding
         this.knownBases.Empty();
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is StructKoto { BaseClause: { BoundType: { } type } clause } structure && this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0)?.Declaration is not StructKoto)
+            if (this.nodes[i] is StructKoto { BaseClause: { } clause } structure && HirTables.TypeOf(clause) is { } type && this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0)?.Declaration is not StructKoto)
             {
                 this.knownBases[structure] = type;
             }
@@ -234,7 +234,7 @@ public sealed partial class Binding
     /// the running pass's rows. Its members keep the names its readers use.</summary>
     private readonly struct EarlyReadRows(Binding binding)
     {
-        internal FamilyRows<EarlyRead> Values => new(binding, static (table, b) => table.Hir.Families.EarlyReads.Enumerate(b));
+        internal FamilyRows<EarlyRead> Values => new(binding, static (table, b) => HirTables.In(table).Families.EarlyReads.Enumerate(b));
 
         internal EarlyRead this[Koto use]
         {
@@ -249,20 +249,20 @@ public sealed partial class Binding
     private readonly struct KnownBaseRows(Binding binding)
     {
         // Whether the latest pass's modules hold a known base.
-        internal bool Any => new FamilyRows<BoundType?>(binding, static (table, _) => table.Hir.Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
+        internal bool Any => new FamilyRows<BoundType?>(binding, static (table, _) => HirTables.In(table).Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
 
         internal BoundType this[StructKoto structure]
         {
             set => HirTables.Of(structure).Families.KnownBases.Ref(structure.SyntaxId) = value;
         }
 
-        internal BoundType? GetValueOrDefault(StructKoto structure) => structure.SyntaxOwner is { } table ? table.Hir.Families.KnownBases.Get(structure.SyntaxId) : null;
+        internal BoundType? GetValueOrDefault(StructKoto structure) => structure.SyntaxOwner is { } table ? HirTables.In(table).Families.KnownBases.Get(structure.SyntaxId) : null;
 
         internal void Empty()
         {
             for (var i = 0; i < binding.pass.Count; i++)
             {
-                binding.pass[i].Syntax.Hir.Families.KnownBases.Empty();
+                HirTables.In(binding.pass[i].Syntax).Families.KnownBases.Empty();
             }
         }
     }

@@ -30,7 +30,7 @@ public class ErasureAfterSelectionTest
     private const string GenericK = "func k<T>(g: (T) -> T, x: T) -> T\n    return x@move\n";
 
     // A struct whose Field n holds an i64 34 entries down, past StorageBound: a Closure taking it has a Deep call contract.
-    private const string DeepDS = "struct DS\n    public var p: raw/i32 during static\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i64)))))))))))))))))))))))))))))))))\n";
+    private const string DeepDS = "struct DS\n    public var p: raw/i32\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i64)))))))))))))))))))))))))))))))))\n";
 
     // SPEC 7.7.4, 10.1, 10.2, 15.6.5 (G379 (a) Revision 3; the owner's O-404): a stored Closure holding a borrow of a body local (not
     // Owned) or with an Exclusive receiver has no erasure row, so its lone candidate is not applicable: one record at the call.
@@ -158,36 +158,37 @@ public class ErasureAfterSelectionTest
     public void AGroupedCallableArgumentIsErasedOnce(string form, string source, string records)
         => AssertRecords(form, source, records);
 
-    // SPEC 7.7.4, 15.6.4, 5.7 (the owner's O-28 (a), DECISIONS BU-116): a concrete Closure whose result has a raw layer without an
-    // Origin, also as a Tuple element (e04) or an Option payload (e06), retains its call receiver by rule A, so its result contract
-    // depends on the receiver and it is not erased: at an initialization (t09; e02, the result the fixed expected signature gives; e03,
-    // with no capture; e07, a Copy capture and a parameter), a call argument (e01; e08, a waiting Closure at a pair's instantiated
-    // `raw/i32`) or a return (e05), the Type mismatch of the closure's Type. A result stating an Origin (w01, w06), a Function
-    // Item (w02), a result with no raw layer (w03) and a raw layer the call writes through a parameter, which 7.7.4 does not name (w05),
-    // still convert. A Closure whose input d lies past StorageBound (DeepDS) has a Deep call contract, a lower bound beside its
-    // decided rows; its receiver row with Value is decided, so it keeps the Type mismatch at an initialization (eraBad, e03's form) and
-    // a call argument (eraArgBad, e01's) (the Middle's G408-B A5 consent ruling 2).
+    // SPEC 7.7.4, 15.6.4, 5.7 (DECISIONS BU-116; S1-h12 removes rule A, S2-h2/h3: a raw layer stating no Origin retains nothing): a
+    // concrete Closure is erased where its result contract does not depend on its call receiver. A result whose raw layer states no
+    // Origin, also as a Tuple element (e04) or an Option payload (e06), retains nothing, so it does not depend on the receiver and the
+    // Closure converts: at an initialization (t09; e02, the result the fixed expected signature gives; e03, with no capture; e07, a Copy
+    // capture and a parameter), a call argument (e01; e08, a waiting Closure at a pair's instantiated `raw/i32`) and a return (e05); the
+    // owner's O-37 rows, invalid while rule A retained the receiver. A raw result (w01; w06, its twin stating `static`, went with raw C
+    // C1b-2b, S1-h44, as w01's own `static` did), a Function Item (w02), a
+    // result with no raw layer (w03) and a raw layer the call writes through a parameter (w05) convert too. A Closure whose input d lies
+    // past StorageBound (DeepDS) has a Deep call contract, a lower bound beside its decided rows; with no decided receiver row the bound
+    // leaves its dependence undecided, the located Unsupported_Kd at the Closure's signature (BU-116: a retention past its limits), at
+    // an initialization (eraBad, e03's form) and a call argument (eraArgBad, e01's): valid programs at a limit (a record removed and one
+    // added, DECISIONS Q13).
     [Theory]
-    [InlineData("t09", "func f(p: raw/i32) -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => p\n    return g()\n", "TypeMismatch_Kd func () -> raw/i32 => p")]
-    [InlineData("e01", "func run(g: () -> raw/i32) -> i32 => 0\nfunc f(p: raw/i32) -> i32\n    return run(func () -> raw/i32 => p)\n", "TypeMismatch_Kd func () -> raw/i32 => p")]
-    [InlineData("e02", "func f(p: raw/i32) -> raw/i32\n    let g: () -> raw/i32 = func () => p\n    return g()\n", "TypeMismatch_Kd func () => p")]
-    [InlineData("e03", "func f(p: raw/i32) -> raw/i32\n    let g: (raw/i32) -> raw/i32 = func (q: raw/i32) -> raw/i32 => q\n    return g(p)\n", "TypeMismatch_Kd func (q: raw/i32) -> raw/i32 => q")]
-    [InlineData("e04", "func f(p: raw/i32) -> i32\n    let g: () -> (i32, raw/i32) = func () -> (i32, raw/i32) => (1, p)\n    return g().0\n", "TypeMismatch_Kd func () -> (i32, raw/i32) => (1, p)")]
-    [InlineData("e05", "func mk(p: raw/i32) -> (() -> raw/i32)\n    return func () -> raw/i32 => p\n", "TypeMismatch_Kd func () -> raw/i32 => p")]
-    [InlineData("e06", "func f(p: raw/i32) -> raw/i32?\n    let g: () -> raw/i32? = func () -> raw/i32? => .Some(p)\n    return g()\n", "TypeMismatch_Kd func () -> raw/i32? => .Some(p)")]
-    [InlineData("e07", "func f(address: usize) -> raw/u8\n    let concrete = func [address] (offset: isize) -> raw/u8 => address@raw/u8\n    let erased: (isize) -> raw/u8 = concrete\n    return erased(0)\n", "TypeMismatch_Kd concrete")]
-    [InlineData("e08", "func call<s/T>(v: s/T, f: (s/T) -> s/T) -> s/T => f(v@move)\nfunc g(x: ref/i32, p: raw/i32 during x) -> raw/i32 => call(p, func (w) => w)\n", "TypeMismatch_Kd func (w) => w")]
-    [InlineData("eraBad", DeepDS + "func f() -> i32\n    let g: (DS) -> (raw/i16, i64) = func (d: DS) -> (raw/i16, i64) => (null, 0)\n    return 0\n", "TypeMismatch_Kd func (d: DS) -> (raw/i16, i64) => (null, 0)")]
-    [InlineData("eraArgBad", DeepDS + "func run(g: (DS) -> (raw/i16, i64)) -> i32 => 0\nfunc f() -> i32\n    return run(func (d: DS) -> (raw/i16, i64) => (null, 0))\n", "TypeMismatch_Kd func (d: DS) -> (raw/i16, i64) => (null, 0)")]
-    [InlineData("w01", "func f() -> raw/i32 during static\n    let g: () -> raw/i32 during static = func () -> raw/i32 during static => null\n    return g()\n", "")]
+    [InlineData("t09", "func f(p: raw/i32) -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => p\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e01", "func run(g: () -> raw/i32) -> i32 => 0\nfunc f(p: raw/i32) -> i32\n    return run(func () -> raw/i32 => p)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e02", "func f(p: raw/i32) -> raw/i32\n    let g: () -> raw/i32 = func () => p\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e03", "func f(p: raw/i32) -> raw/i32\n    let g: (raw/i32) -> raw/i32 = func (q: raw/i32) -> raw/i32 => q\n    return g(p)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e04", "func f(p: raw/i32) -> i32\n    let g: () -> (i32, raw/i32) = func () -> (i32, raw/i32) => (1, p)\n    return g().0\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e05", "func mk(p: raw/i32) -> (() -> raw/i32)\n    return func () -> raw/i32 => p\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e06", "func f(p: raw/i32) -> raw/i32?\n    let g: () -> raw/i32? = func () -> raw/i32? => .Some(p)\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e07", "func f(address: usize) -> raw/u8\n    let concrete = func [address] (offset: isize) -> raw/u8 => address@raw/u8\n    let erased: (isize) -> raw/u8 = concrete\n    return erased(0)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e08", "func call<s/T>(v: s/T, f: (s/T) -> s/T) -> s/T => f(v@move)\nfunc g(x: ref/i32, p: raw/i32) -> raw/i32 => call(p, func (w) => w)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("eraBad", DeepDS + "func f() -> i32\n    let g: (DS) -> (raw/i16, i64) = func (d: DS) -> (raw/i16, i64) => (null, 0)\n    return 0\n", "Unsupported_Kd (d: DS) -> (raw/i16, i64)")] // V from B1a (S1-h12, S2-h2/h3): the Deep limit
+    [InlineData("eraArgBad", DeepDS + "func run(g: (DS) -> (raw/i16, i64)) -> i32 => 0\nfunc f() -> i32\n    return run(func (d: DS) -> (raw/i16, i64) => (null, 0))\n", "Unsupported_Kd (d: DS) -> (raw/i16, i64)")] // V from B1a (S1-h12, S2-h2/h3): the Deep limit
+    [InlineData("w01", "func f() -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => null\n    return g()\n", "")]
     [InlineData("w02", "func h(q: raw/i32) -> raw/i32 => q\nfunc f(p: raw/i32) -> raw/i32\n    let g: (raw/i32) -> raw/i32 = h\n    return g(p)\n", "")]
     [InlineData("w03", "func f(n: i32) -> i32\n    let g: () -> i32 = func () -> i32 => n\n    return g()\n", "")]
     [InlineData("w05", "func f(p: raw/i32)\n    let g: (uniq/(raw/i32)) -> () = func (s: uniq/(raw/i32)) => s@follow = p\n    var t: raw/i32 = null\n    g(t@uniq)\n", "")]
-    [InlineData("w06", "func f() -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 during static => null\n    return g()\n", "")]
-    public void AClosureWhoseResultRetainsItsReceiverIsNotErased(string form, string source, string records)
-        => Assert.All(AssertRecords(form, source, records), x => Assert.True(
-            x is { Note: null, Label: { } label } && label.StartsWith("expected ", StringComparison.Ordinal) && label.Contains(", found closure ", StringComparison.Ordinal),
-            $"{form}: {x.Label} / {x.Note}"));
+
+    public void AClosureWhoseResultRetainsNoReceiverIsErased(string form, string source, string records)
+        => AssertRecords(form, source, records);
 
     // The program's records, each `Code text` in report order ("; " between them), with a startup body.
     private static CheckDiagnostic[] AssertRecords(string form, string source, string records)

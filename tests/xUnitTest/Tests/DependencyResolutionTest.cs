@@ -122,6 +122,39 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal("ConflictingInput", Failure(Resolve(root).Product).Code);
     }
 
+    // SPEC 18.4.2 (DECISIONS R9-M33): two inputs of one release have one content. With no decided difference (configuration, listing,
+    // or the bytes of a pair both read), a pair holding a failed read leaves the comparison undecided: a failure naming the project
+    // files, never the source. A decided difference at a later pair is the conflict. Fail-before: each row was B's load failure
+    // (InvalidProjectInput), its note naming B's main.kimi.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnreadSourceLeavesASameReleaseComparisonUndecided(bool differs)
+    {
+        this.Write("A", "library", source: "same");
+        var b = this.Write("B", "library", source: "same");
+        if (differs)
+        {
+            File.WriteAllText(Path.Combine(this.directory, "A", "x.kimi"), "first");
+            File.WriteAllText(Path.Combine(this.directory, "B", "x.kimi"), "second");
+        }
+
+        var root = this.Write("Root", "root", Edge("First", "A", "library") + Edge("Second", "B", "library"));
+        ResolutionFailure failure;
+        using (new FileStream(Path.Combine(this.directory, "B", "main.kimi"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            failure = Failure(Resolve(root).Product);
+        }
+
+        Assert.Equal(differs ? "ConflictingInput" : "InvalidProjectInput", failure.Code);
+        if (!differs)
+        {
+            Assert.Contains("Inputs for library@1 cannot be compared: ", failure.Message, StringComparison.Ordinal);
+            Assert.EndsWith($"; a source of '{b}' could not be read.", failure.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("main.kimi", failure.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void TestOnlyFailureDoesNotInvalidateProductResolution()
     {
@@ -168,7 +201,7 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.True(result.Product.IsResolved, Describe(result.Product));
         var source = Assert.Single(result.Product.Nodes[0].Input.Sources);
         File.WriteAllText(Path.Combine(this.directory, "Root", "main.kimi"), "changed");
-        Assert.Equal("original", System.Text.Encoding.UTF8.GetString(source.Content.GetBytes()));
+        Assert.Equal("original", System.Text.Encoding.UTF8.GetString(source.Content!.GetBytes()));
         Assert.Equal("main.kimi", source.LogicalPath);
     }
 
@@ -214,6 +247,20 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal("ProductUnresolved", Failure(result.Test).Code);
     }
 
+    // SPEC 23.1.2 (DECISIONS R9-M33): a node whose source cannot be read is still created, so its references are walked and their
+    // failures reported. Fail-before: Leaf's load failed at its source and its reference to App was never walked (InvalidProjectInput).
+    [Fact]
+    public void AnUnreadSourceDoesNotStopItsNodesReferences()
+    {
+        this.Write("App", "app", settings: "OutputKind=\"Application\"");
+        this.Write("Leaf", "leaf", Edge("Bad", "App", "app"));
+        var root = this.Write("Root", "root", Edge("Leaf", "Leaf", "leaf"));
+        using (new FileStream(Path.Combine(this.directory, "Leaf", "main.kimi"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(["NotLibrary"], Resolve(root).Product.Failures!.Select(static x => x.Code));
+        }
+    }
+
     // SPEC 23.1.2: a project that fails to load is one failure, however many references reach it.
     [Fact]
     public void AFailedProjectReachedTwiceIsReportedOnce()
@@ -223,11 +270,12 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal("InvalidConfiguration", Failure(Resolve(root).Product).Code);
     }
 
-    // A dependency's configuration failure fails its load, each note at its file (SPEC 23.1.2): a removed setting (Tatara B6b5) and a key
-    // that is not a name (IMPL 20.1; PLAN G1010), never a reader exception.
+    // A dependency's configuration failure fails its load, each note at its file (SPEC 23.1.2): a removed setting (Tatara B6b5), a key
+    // that is not a name (IMPL 20.1; PLAN G1010) and an ill-typed value (IMPL 20.2; PLAN G1363), never a reader exception.
     [Theory]
     [InlineData("LlvmBin=\"C:/llvm/bin\"", "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting.")]
-    [InlineData("2=\"a\"", "A setting name in the project file must be a name.", "Failed to deserialize Kimi.ProjectFile value.")]
+    [InlineData("2=\"a\"", "A setting name in the project file must be a name.")]
+    [InlineData("Targets=5", "Targets has an ill-typed value.")]
     public void ADependencysConfigurationFailureFailsItsLoad(string settings, params string[] notes)
     {
         var leaf = this.Write("Leaf", "leaf", settings: settings);
@@ -237,19 +285,74 @@ public sealed class DependencyResolutionTest : IDisposable
             (partition.Failures ?? []).Select(static x => (x.Code, x.Message)));
     }
 
-    // SPEC 23.1.2 (PLAN G1010): each read of a dependency, its project file's and its source's, is that input's failure; a read that
-    // fails is never the compiler's fault.
-    [Theory]
-    [InlineData("Leaf.kimiproj")]
-    [InlineData("main.kimi")]
-    public void EachReadOfADependencyIsItsInputFailure(string held)
+    // A dependency's text that does not parse is its configuration's failure, the root's form (R9-M12's parse; PLAN G1363).
+    [Fact]
+    public void ADependencysTextThatDoesNotParseFailsItsConfiguration()
+    {
+        var leaf = this.Write("Leaf", "leaf", settings: "Alias=" + new string('{', 200) + new string('}', 200));
+        var failure = Failure(Resolve(this.Write("Root", "root", Edge("Leaf", "Leaf", "leaf"))).Product);
+        Assert.Equal("InvalidConfiguration", failure.Code);
+        Assert.StartsWith($"Invalid project configuration '{leaf}': ", failure.Message, StringComparison.Ordinal);
+    }
+
+    // SPEC 23.1.2 (PLAN G1010): a dependency's project file read is that input's failure, never the compiler's fault; a source read's
+    // failure is carried in its node (DECISIONS R9-M33).
+    [Fact]
+    public void ADependencysProjectFileReadIsItsInputFailure()
     {
         this.Write("Leaf", "leaf", source: "func one() -> i32 => 1\n");
         var root = this.Write("Root", "root", Edge("Leaf", "Leaf", "leaf"));
-        using (new FileStream(Path.Combine(this.directory, "Leaf", held), FileMode.Open, FileAccess.Read, FileShare.None))
+        using (new FileStream(Path.Combine(this.directory, "Leaf", "Leaf.kimiproj"), FileMode.Open, FileAccess.Read, FileShare.None))
         {
             Assert.Equal("InvalidProjectInput", Failure(Resolve(root).Product).Code);
         }
+    }
+
+    // SPEC 23.2.1, IMPL 20.5 (DECISIONS R9-M33; the owner's O-635 (A)): a source read is a check's input, not resolution's, so a
+    // dependency's unreadable source leaves its partition resolved, product or test, and restore's verdict (the product) holds; the
+    // node carries the read's failure in place of content, which the check reports at its path
+    // (CheckServiceTest.ADependencysUnreadableSourceIsReportedAtItsPath). Fail-before: the partition holding Leaf was unresolved
+    // (InvalidProjectInput), and with it the product in the product row.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASourceReadFailureIsCarriedInItsNode(bool test)
+    {
+        this.Write("Leaf", "leaf", source: "func one() -> i32 => 1\n");
+        var reference = Edge("Leaf", "Leaf", "leaf");
+        var root = this.Write("Root", "root", test ? string.Empty : reference, test ? "TestDependencies={" + reference + "}" : string.Empty);
+        DependencyResolution result;
+        using (new FileStream(Path.Combine(this.directory, "Leaf", "main.kimi"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            result = Resolve(root);
+        }
+
+        Assert.True(result.Product.IsResolved, Describe(result.Product));
+        var partition = test ? result.Test : result.Product;
+        Assert.True(partition.IsResolved, Describe(partition));
+        var source = Assert.Single(Assert.Single(partition.Nodes, static x => x.Key == "leaf@1").Input.Sources);
+        Assert.Equal("main.kimi", source.LogicalPath);
+        Assert.Null(source.Content);
+        Assert.IsAssignableFrom<IOException>(source.Failure);
+    }
+
+    // IMPL 20.3 (PLAN G1364): restore's root target is the project's selection. No target configured, several without --Target, or a
+    // --Target the root does not configure is the product partition's one TargetSelection failure with the selection's note, and nothing
+    // else resolves; the sole target resolves. Fail-before: none and several were "Dependency resolution requires one configured target
+    // or an explicit --Target.", and an unconfigured --Target was the root's and its dependency's TargetMismatch.
+    [Theory]
+    [InlineData("", "", null)]
+    [InlineData("Targets={}", "", "At least one compilation target must be configured.")]
+    [InlineData("Targets={\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"}", "", "One of the configured targets must be selected.")]
+    [InlineData("", "x86_64-unknown-linux-musl", "The selected target is not configured in this project.")]
+    public void TheRootsTargetIsItsSelection(string settings, string target, string? note)
+    {
+        this.Write("Leaf", "leaf");
+        var root = this.Write("Root", "root", Edge("Leaf", "Leaf", "leaf"), settings);
+        var product = DependencyResolver.Resolve(root, target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken).Product;
+        (string Code, string Message)[] failures = note is null ? [] : [("TargetSelection", note)];
+        Assert.Equal(note is null, product.IsResolved);
+        Assert.Equal(failures, (product.Failures ?? []).Select(static x => (x.Code, x.Message)));
     }
 
     private static ResolutionFailure Failure(DependencyPartition partition)
@@ -269,8 +372,11 @@ public sealed class DependencyResolutionTest : IDisposable
         var folder = Path.Combine(this.directory, name);
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, name + ".kimiproj");
-        File.WriteAllText(path, $"OutputKind=\"Library\" PackageId=\"{id}\" PackageVersion=\"{version}\" Targets={{\"{TargetProfile.Windows.Target}\"}} Dependencies={{{dependencies}}} {settings}");
+        File.WriteAllText(path, $"{Default("OutputKind", "\"Library\"")}PackageId=\"{id}\" PackageVersion=\"{version}\" {Default("Targets", $"{{\"{TargetProfile.Windows.Target}\"}}")}Dependencies={{{dependencies}}} {settings}");
         File.WriteAllText(Path.Combine(folder, "main.kimi"), source);
         return path;
+
+        // A row's setting replaces the helper's default (IMPL 20.2: a setting written twice is an error).
+        string Default(string key, string value) => settings.Contains(key + "=", StringComparison.Ordinal) ? string.Empty : $"{key}={value} ";
     }
 }

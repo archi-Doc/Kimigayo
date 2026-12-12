@@ -46,6 +46,17 @@ public class GenericFunctionReferenceTest
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc ku<U>(q: ref/i32, f: U) -> i32\n    return 0\nfunc host(s: ref/i32, h: (Option<T during s>) -> Option<T during s>) -> i32\n    let g = ku<(Option<T during s>) -> Option<T during s>>\n    return g(s, h@move)\n", "clean")] // c1rr
     public void ANestedSignatureInAReferencesTypeArgumentIsNotFormedThere(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
+    // R7-N6 (PLAN G535; SPEC 10.5, 23.1.2): every explicit Type argument of a function reference binds, so each failed one reports its own
+    // record and the reference rests on the first (dev: Missing2's record lost); the twin is valid.
+    [Theory]
+    [InlineData("g<Missing1, Missing2>", "2*UnresolvedBinding_Kd")]
+    [InlineData("g<i32, i32>", "clean")]
+    public void EachExplicitTypeArgumentOfAReferenceBinds(string reference, string records)
+    {
+        var source = "func g<A, B>() -> i32 => 1\nfunc f() -> i32\n    let h = " + reference + "\n    return h()\npublic func main() => ()";
+        Assert.Equal(reference + ": " + records, reference + ": " + DiagnosticCorpus.RecordProfile(source, "Application"));
+    }
+
     [Theory]
     [InlineData("Erased", Identity + "let b: (i32) -> i32 = identity\nrequire b(2) == 2 else => $abort(\"erased\")", "")]
     [InlineData("Returned", Identity + "func make() -> (i32) -> i32 => identity\nlet f = make()\nrequire f(3) == 3 else => $abort(\"returned\")", "")]
@@ -315,6 +326,11 @@ public class GenericFunctionReferenceTest
     // A trial that ends before its slots bind (a written argument count that differs) leaves no substituted signature, also where the
     // signature does not mention the slot and its contract would fit (InternalInvariant_Kd before).
     [InlineData(Unbound + Caller + "(ref/i32 during q, ref/i32 during q) -> ref/i32 during q = unbound<i32, i64>\n    return 0", "unbound<i32, i64>", "expected (ref/i32, ref/i32) -> ref/i32, found (ref/i32, ref/i32) -> ref/i32", nameof(DiagnosticCode.TypeMismatch_Kd))]
+
+    // PLAN G515: so does a trial that ends before its comparison (written Type arguments on a non-generic candidate): the record names
+    // no comparison the trial did not run (UnprovenOriginContract_Kd from a re-run of the contract proof before). Step 1 is judged in two
+    // places (without S, `f<i32>` is NoApplicableOverload_Kd; a PLAN open issue), so this cell is G515's, not the step-1 record's final form.
+    [InlineData("func f(y: ref/i32 during k, z: ref/i32 during j) -> ref/i32 during k => y\n" + Caller + "(ref/i32 during q, ref/i32 during q) -> ref/i32 during p = f<i32>\n    return 0", "f<i32>", "expected (ref/i32, ref/i32) -> ref/i32, found (ref/i32, ref/i32) -> ref/i32", nameof(DiagnosticCode.TypeMismatch_Kd))]
     public void AReferenceRecordReadsItsSubstitutedSignature(string source, string reference, string label, string code = nameof(DiagnosticCode.UnprovenOriginContract_Kd))
     {
         var c = MinimalEmissionTest.Analyze(source);

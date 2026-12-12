@@ -6,7 +6,7 @@ namespace Kimi.Compiler;
 
 // Argument completion (SPEC 10.5, 10.5.4, 10.2, 7.7.4, 23.1.2; DECISIONS BU-2, BU-43): the completion of a call's argument parts, an
 // output of Binding.ArgumentKinds.cs. CompleteAtSelectedParameters takes each argument of the selected candidate (TakeArgument), completes its
-// waiting arguments and the waiting callables at its F (TakeWaiting), and decides a join they alone kept waiting (DecideTaken);
+// waiting arguments and the waiting callables at its F (TakeWaiting), and judges a join that awaited them again (DecideTaken);
 // CompleteArguments completes its arguments at its operations and erases a callable completed at a common Function Type (ErasePart);
 // CompleteValueCallPart completes a value call's part at its one candidate's parameter Type, a waiting one (WaitsForValueCallSolve) at
 // the instantiated parameter, and a resting part of a call on the split at the canonical case's open formed parameter (DECISIONS BU-240,
@@ -16,7 +16,7 @@ public sealed partial class Binding
 {
     // SPEC 10.5, 10.5.4: takes each argument first (TakeArgument, CallRelation.Taken), then completes the selected candidate's waiting
     // arguments against its Types, and the waiting callables of its Tuple and array literal arguments and of its control-flow
-    // arguments' results that bind an F, `ref/F` or `uniq/F` of it, a join they alone kept waiting then decided (DecideTaken; DECISIONS
+    // arguments' results that bind an F, `ref/F` or `uniq/F` of it, a join that awaited them then judged again (DecideTaken; DECISIONS
     // BU-43). A body or capture failure never retries another candidate, and an inferred result never supplies outer signature
     // evidence. Every part is completed, a failed one being its own record (SPEC 23.1.2, PLAN G418); false when one fails.
     private bool CompleteAtSelectedParameters(ref CallEvaluation evaluation, int winner, bool[] completedWaiting, BoundType?[] waitingContexts)
@@ -25,36 +25,38 @@ public sealed partial class Binding
         var selected = (FunctionKoto)evaluation.Evaluated[winner].Symbol!.Declaration;
         var solution = this.Solution(evaluation, winner, selected, evaluation.Evaluated[winner].DeclaringType);
         var operations = evaluation.OperationsOf(winner);
-        var contract = this.activeRequirementContract;
-        this.activeRequirementContract = null; // The arguments are expressions of the caller's context.
         var completed = true;
-        try
+        for (var i = 0; i < PartCount(call); i++)
         {
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            var argument = PartAt(call, i);
+            var pattern = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
+            this.TakeArgument(argument); // SPEC 10.5.1: the call has selected; no conflict in the argument waits for it since.
+            if (this.AwaitsParameterType(argument))
             {
-                var argument = call.ArgumentNodes[i];
-                var pattern = selected.Parameters[solution.Mapping[i]].Type.BoundType!;
-                this.TakeArgument(argument); // SPEC 10.5.1: the call has selected; no conflict in the argument waits for it since.
-                if (this.AwaitsParameterType(argument))
-                {
-                    completedWaiting[i] = true;
-                    waitingContexts[i] = operations[i].ParameterType;
-                    completed &= this.CompleteWaitingPart(argument, pattern, solution.SlotOwner, operations[i].ParameterType, evaluation.Scope) is not null;
-                }
-                else
-                {
-                    var awaited = this.AwaitsPosition(argument);
-                    completed &= this.TakeWaiting(argument, pattern, solution.SlotOwner, solution) && (!awaited || this.DecideTaken(argument));
-                }
+                completedWaiting[i] = true;
+                waitingContexts[i] = operations[i].ParameterType;
+                completed &= this.CompleteWaitingPart(argument.Node!, pattern, solution.SlotOwner, operations[i].ParameterType, evaluation.Scope) is not null;
             }
+            else
+            {
+                // What its join awaited before the take; one that awaited nothing waits for its parameter Type alone (DecideTaken).
+                var join = ControlFlowExpression(argument);
+                var awaited = join is not null && this.AwaitsPosition(join);
+                var taken = this.TakeWaiting(argument, pattern, solution.SlotOwner, solution);
+                completed &= taken && (!awaited || this.DecideTaken(argument.Node!, join!));
+            }
+        }
 
-            return completed;
-        }
-        finally
-        {
-            this.activeRequirementContract = contract;
-        }
+        return completed;
     }
+
+    // SPEC 14.9.2 steps 1 and 4, 10.5.1, 3.2.1 (DECISIONS BU-43, R7-M197): a call's waiting join that awaited its position (for example
+    // for the anonymous functions among its results), whose callables its call took (TakeWaiting), is judged again under the call's
+    // argument probe. A conflict among its sources, now typed parts, is its own record; else it waits for the parameter Type that the
+    // re-trial completes, at which the call binds it, and is never decided as a root. False when it fails, on which the call rests.
+    private bool DecideTaken(Koto argument, Koto join)
+        => this.WaitingResult(join) is null || this.BindIndependentArgument(argument, this.ConstraintScope(join)) is not null ||
+            this.WaitingResult(join) is not null;
 
     // SPEC 10.5: a waiting part at F, `ref/F` or `uniq/F`: an anonymous function with the fixed expected call signature S (`context`), a
     // reference selected by S, or without S a value only when it needs none (FailUnfixedReference otherwise); any other at its Type.
@@ -74,7 +76,7 @@ public sealed partial class Binding
         }
 
         return context is { } signature
-            ? this.BindFunctionReference(part, node.BoundSymbol!, signature, scope, erase: false) : this.BindFunctionItem(part, node.BoundSymbol!, scope);
+            ? this.BindFunctionReference(part, HirTables.Symbol(node)!, signature, scope, erase: false) : this.BindFunctionItem(part, HirTables.Symbol(node)!, scope);
     }
 
     // SPEC 10.5, 10.2: completes the selected candidate's arguments at its operations: a part still unbound is bound at its parameter's
@@ -83,25 +85,13 @@ public sealed partial class Binding
     private bool CompleteArguments(InvocationKoto call, BindingScope scope, Span<BoundArgumentOperation> operations)
     {
         var completed = true;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            var argument = call.ArgumentNodes[i];
+            var argument = PartAt(call, i);
             if (this.PropagateBound(argument, operations[i].ParameterType) is null)
             {
-                if (this.FormsBorrows && !this.synthesizedCalls.ContainsKey(call))
-                {
-                    // Selection wrote the call's operations (the receiver's last), and this argument's header may state their Borrows'
-                    // atoms: formed before it binds (Binding.RawOrigins.Borrows). A synthesized call's plan is its consumer's to commit
-                    // (it may replace it: a requirement's witness, BindSelectedRequirement), so its consumer's node forms it.
-                    this.CallBorrows(this.borrows, operations[call.ArgumentNodes.Count], operations[..call.ArgumentNodes.Count]);
-                }
-
-                // The argument is an expression of the caller's context, not of the selected requirement.
-                var selectedContract = this.activeRequirementContract;
-                this.activeRequirementContract = null;
-                this.RequireType(argument, scope, operations[i].SourceType ?? operations[i].ParameterType);
-                this.activeRequirementContract = selectedContract;
-                if (argument.BindingState != BindingState.Resolved)
+                this.RequireType(argument.Node!, scope, operations[i].SourceType ?? operations[i].ParameterType);
+                if (HirTables.State(argument.Node!) != BindingState.Resolved)
                 {
                     completed = false;
                     continue;
@@ -109,10 +99,10 @@ public sealed partial class Binding
 
                 operations[i] = operations[i] with { SourceType = this.ArgumentTypeAt(argument) };
             }
-            else if (argument.BoundType is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } closureType &&
+            else if (BoundTypeOf(argument) is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } closureType &&
                 operations[i].ParameterType is { Kind: BoundTypeKind.Function } erasedType && operations[i].Adaptation == ArgumentAdaptation.Erasure)
             {
-                completed &= this.ErasePart(argument, closureType, erasedType);
+                completed &= this.ErasePart(argument.Node!, closureType, erasedType);
                 operations[i] = operations[i] with { SourceType = erasedType };
             }
         }
@@ -125,7 +115,7 @@ public sealed partial class Binding
     // not Owned the Constraint record and a receiver that is not Shared a Type mismatch (SPEC 23.1.2).
     private bool ErasePart(Koto part, BoundType actual, BoundType erased)
     {
-        if (!this.ErasesToFunction(part, actual, erased))
+        if (!this.ErasesToFunction(part, actual, erased, out var failure))
         {
             // Transitional, R7-E5 (D-924; B's E3a-2 ruling): the erasure recorded its failed Origin condition, Owned part or limit at the
             // part (ErasesToFunction), so a mismatch here is that conversion's second record; the part keeps its first failure, as a Fail
@@ -136,11 +126,11 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.RecordMismatch(part, part, actual, erased, default);
+            this.FailMismatch(part, part, actual, erased, failure); // The erasure's published failure (DecideErasure; OE-419).
             return false;
         }
 
-        part.ErasedFunctionType = erased;
+        HirTables.WriteErasedType(part, erased);
         return true;
     }
 
@@ -151,7 +141,7 @@ public sealed partial class Binding
     // classifies is the solve's evidence only by its typed parts' rows (PLAN G504, SolveValueCallOrigins).
     private bool WaitsForValueCallSolve(Koto part, BoundType parameter) => this.KindOf(part) switch
     {
-        PartKind.Typed => part.BoundType is not { } typed ||
+        PartKind.Typed => HirTables.TypeOf(part) is not { } typed ||
             (typed.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && parameter.Kind == BoundTypeKind.Function),
         _ => true,
     };
@@ -163,7 +153,7 @@ public sealed partial class Binding
     // when it fails.
     private BoundType? CompleteValueCallPart(Koto part, BoundType parameter, BindingScope scope)
     {
-        if (this.KindOf(part) != PartKind.Typed || part.BoundType is not { } typed)
+        if (this.KindOf(part) != PartKind.Typed || HirTables.TypeOf(part) is not { } typed)
         {
             return this.BindNode(part, scope, this.Materialization(part, parameter, scope) ?? parameter);
         }
@@ -172,23 +162,24 @@ public sealed partial class Binding
         // it, as after a named call's selection (ErasePart). Its erasure is decided once, here, by ErasesToFunction under the use's
         // premises; a failed one keeps its own Type and its published outcome, from which the call's fit records it (RecordMismatch).
         if (typed.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || parameter.Kind != BoundTypeKind.Function ||
-            !this.ErasesToFunction(part, typed, parameter))
+            !this.ErasesToFunction(part, typed, parameter, out _))
         {
             return typed;
         }
 
-        part.ErasedFunctionType = parameter;
+        HirTables.WriteErasedType(part, parameter);
         return parameter;
     }
 
     // SPEC 23.1.2, 10.1 (DECISIONS U4b): a call that ends unresolved, with no selected candidate or one that failed before completing
     // its arguments, binds each argument part still unbound on its own under the argument probe, so that the part's own problems are
     // reported once and none that only the missing expectation causes: a control-flow part's literal sources and its source calls that
-    // would wait stay unbound, and the parts of a Tuple or array literal, a contextual Case and a waiting nested call are completed
+    // would wait stay unbound, and the parts of a literal (LiteralPart), a contextual Case and a waiting nested call are completed
     // alike, as is a Typed part no preparation reached (after a value call's or a construction's stop). The call was decided before and
     // reads no result of these parts, so they are bound with its consultation suspended: none is its prerequisite, and its own record
-    // (a failed callee's) stays direct. A control-flow part already bound in this pass is not bound again. Anonymous functions stay
-    // unbound (PLAN R1e); no candidate is selected again (SPEC 10.1); a deferred call is completed by its outer call.
+    // (a failed callee's) stays direct. A control-flow part already bound in this pass is not bound again. An anonymous function's body
+    // is checked by Binding.Closures, unpublished and undecided (CheckUnselectedClosure, with the innermost call whose argument it is;
+    // PLAN R1e); no candidate is selected again (SPEC 10.1); a deferred call is completed by its outer call.
     private BoundType? CompleteUnselected(InvocationKoto call, BindingScope scope, BoundType? type)
     {
         if (type is not null || this.IsCheckedCall(call))
@@ -199,9 +190,9 @@ public sealed partial class Binding
         var consultation = this.SuspendConsultation();
         try
         {
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(call); i++)
             {
-                this.CompleteUnselectedPart(call.ArgumentNodes[i], scope);
+                this.CompleteUnselectedPart(PartAt(call, i), call, scope);
             }
         }
         finally
@@ -230,10 +221,10 @@ public sealed partial class Binding
         this.ResumeConsultation(consultation);
     }
 
-    private void CompleteUnselectedPart(Koto part, BindingScope scope)
+    private void CompleteUnselectedPart(Koto part, InvocationKoto call, BindingScope scope)
     {
         var node = KotoHelper.UnwrapParentheses(part);
-        if (node.BoundType is not null)
+        if (HirTables.TypeOf(node) is not null)
         {
             return;
         }
@@ -247,7 +238,7 @@ public sealed partial class Binding
 
             if (this.KindOf(node) == PartKind.Join)
             {
-                this.CompleteJoinResults(flow, scope);
+                this.CompleteJoinResults(flow, call, scope);
             }
 
             if (this.resultContexts.ContainsKey(flow))
@@ -259,34 +250,41 @@ public sealed partial class Binding
         }
 
         // Unprepared, as a waiting Case's payload is: bound on its own; a nested call that defers under the probe is completed below.
-        if (ClassifyPart(part) == PartKind.Typed && part.BindingState == BindingState.Unvisited && this.BindIndependentArgument(part, scope) is not null)
+        if (ClassifyPart(part) == PartKind.Typed && HirTables.State(part) == BindingState.Unvisited && this.BindIndependentArgument(part, scope) is not null)
         {
             return;
         }
 
-        var waitingCase = this.KindOf(node) == PartKind.Case;
-        IReadOnlyList<Koto>? parts = node switch
+        if (this.KindOf(node) == PartKind.Function)
         {
-            TupleLiteralKoto tuple => tuple.Elements,
-            ArrayLiteralKoto array => array.Elements,
-            InvocationKoto nested when waitingCase || this.WasDeferred(nested) => nested.ArgumentNodes,
-            _ => null,
-        };
-        for (var i = 0; parts is not null && i < parts.Count; i++)
+            this.CheckUnselectedClosure((FunctionKoto)PartCore(node), call, scope);
+            return;
+        }
+
+        for (int i = 0, count = LiteralPartCount(node); i < count; i++)
         {
-            this.CompleteUnselectedPart(parts[i], scope);
+            this.CompleteUnselectedPart(LiteralPart(node, i, out _), call, scope);
+        }
+
+        if (node is InvocationKoto nested && (this.KindOf(node) == PartKind.Case || this.WasDeferred(nested)))
+        {
+            for (var i = 0; i < PartCount(nested); i++)
+            {
+                this.CompleteUnselectedPart(PartAt(nested, i), nested, scope);
+            }
         }
     }
 
-    // SPEC 23.1.2: each result of a Join a call completes none of, completed as an argument part is (CompleteUnselectedPart): a Tuple's
-    // or array's parts, and a waiting Case's payloads bound alone, at any depth (U1.6 fix C: n13b's `(.Some(undefinedName), 3)`).
-    private void CompleteJoinResults(Koto join, BindingScope scope)
+    // SPEC 23.1.2: each result of a Join a call completes none of, completed as an argument part is (CompleteUnselectedPart): a
+    // literal's parts (LiteralPart), and a waiting Case's payloads bound alone, at any depth (U1.6 fix C: n13b's
+    // `(.Some(undefinedName), 3)`).
+    private void CompleteJoinResults(Koto join, InvocationKoto call, BindingScope scope)
     {
         var start = this.positionParts.Count;
         this.AddResults(join);
         for (var i = start; i < this.positionParts.Count; i++)
         {
-            this.CompleteUnselectedPart(this.positionParts[i], scope);
+            this.CompleteUnselectedPart(this.positionParts[i], call, scope);
         }
 
         this.ClosePosition(start);

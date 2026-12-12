@@ -6,9 +6,9 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A5's raw addresses (SPEC 15.6 Addresses and reach, 5.2.2, 5.7; DECISIONS R4-M95, R4-M116): a raw pointer carries the holders it
-/// addresses and the Loans it was formed through, a write through it reaches them, a stored raw layer is classed by its step, and a read
-/// of a `during self` layer or of a Place enclosing one carries its owner's own-step entry.</summary>
+/// <summary>A5 and raw pointers (SPEC 5 "Raw pointers and ownership analysis", 5.2.2, 5.7, 15.6.4; raw C plan A3a): a raw pointer's value
+/// carries no Loan and reaches no holder, a write through it makes no storage retain anything, a stored raw layer is classed by its step,
+/// and a read of a `during self` layer or of a Place enclosing one carries its layer.</summary>
 public sealed partial class MirBorrowsTest
 {
     // Z5-R2's shapes beside LentShapes: a holder of a Type argument beside an enclosing Tuple, a fixed array of enclosing Tuples, and a
@@ -56,7 +56,7 @@ public sealed partial class MirBorrowsTest
             internal var data: raw/T during self
             internal var length: isize
             public init(capacity: isize)
-                unsafe => self.data = Raw.allocate<T>(capacity)@(raw/T during self)
+                unsafe => self.data = Raw.allocate<T>(capacity)
                 self.length = 0
             public func push(self: uniq/Self, value: T)
                 unsafe => Raw.initialize(self.data + self.length, value@move)
@@ -64,7 +64,7 @@ public sealed partial class MirBorrowsTest
         struct Pairs
             internal var pair: (raw/u8 during self, isize)
             public init()
-                unsafe => self.pair = (Raw.allocate<u8>(1)@(raw/u8 during self), 1)
+                unsafe => self.pair = (Raw.allocate<u8>(1), 1)
         struct Hid {a}
             public var r: ref/i32 during a
             public var p: raw/(ref/i32 during a)
@@ -76,9 +76,29 @@ public sealed partial class MirBorrowsTest
             return Hid.init(r: r, p: cell)
         func fill(h: uniq/(Hid during a))
             h.p = Raw.allocate(1)
-        func addr(v: uniq/i64) -> raw/i64 during v => v@follow@raw
+        func addr(v: uniq/i64) -> raw/i64 => v@follow@raw
         func deref2(p: raw/(ref/i32 during a)) -> ref/i32 during a
             unsafe => return *p
+
+        """;
+
+    // The own-step shapes: an object payload's Field, a struct holding an owning handle, a buffer whose destruction releases its storage, a
+    // callee taking an owner by uniq with a pointer, and one storing a pointer where its slot refers.
+    private const string OwnStepShapes = """
+        struct Cell
+            public var x: i32 = 0
+            public init() => ()
+        struct Keeper
+            public var h: obj/Cell
+            public init(h: obj/Cell) => self.h = h@move
+        struct Store
+            internal var data: raw/i32 during self
+            public init()
+                unsafe => self.data = Raw.allocate<i32>(1)
+            drop
+                unsafe => Raw.release(self.data)
+        func takeBoth(b: uniq/Buf<i32>, p: raw/i32) => ()
+        func keepIn(slot: uniq/(raw/i32), p: raw/i32) => slot@follow = p
 
         """;
 
@@ -141,15 +161,16 @@ public sealed partial class MirBorrowsTest
 
         """;
 
-    // SPEC 15.6 Addresses and reach (G184, G160 (b), D2): `w@raw` addresses w's holder, so a read through it carries what w holds and a
-    // write through it adds to w, also through a raw chain; a pointer keeps the holders it addresses used (D2) though nothing reads
-    // through it; a Raw Place borrow of w's referent carries what the pointer reaches (5.2.2); an Adapt the view resolves to a raw Ref
-    // (`w@s` under `s is raw`, SPEC 8.14) addresses w's holder as `w@raw` does; the dead twins are valid, and so is partAddresses
-    // (PartAddressesInOneHolderCostAsTheirEntries' form at N = 4: kk's Loan stored through part addresses of h, and kk not written after).
+    // SPEC 5 "Raw pointers and ownership analysis" (raw C plan A3a, S1-h18; S2-h5 removes 15.6 Addresses): `w@raw` carries no Loan and
+    // reaches no holder, and a read through it keeps no Loan live, so readThrough's q keeps nothing of y; a pointer keeps no holder used
+    // (compared); a Raw Place borrow of w's referent carries its new Loan alone (sliced, 5.2.2 as S1-h21 and h22 revise it); an Adapt the
+    // view resolves to a raw Ref (`w@s` under `s is raw`, SPEC 8.14) is such a pointer (adapted). Each is valid (V-h18, FIRST raw C A3a:
+    // until then each erred at `y = 5` by 15.6 Addresses), as the dead twins and partAddresses are. V from B1a (S2-h2: a raw layer is no
+    // borrow in an argument or in what may retain it; S2-h3: a raw argument retains nothing): chain's `Raw.initialize` through a raw chain
+    // to w stores nothing w retains, so `x = 5` is valid.
     [Fact]
-    public void ARawPointerCarriesTheHoldersItAddresses()
-        => Assert.Equal(
-            ["readThrough: y = 5", "chain: x = 5", "compared: y = 5", "sliced: y = 5", "adapted: y = 5"],
+    public void ARawPointerCarriesNoHolderItAddresses()
+        => Assert.Empty(
             Problems(RawShapes + """
                 func readThrough()
                     var y: i32 = 1
@@ -206,53 +227,17 @@ public sealed partial class MirBorrowsTest
                     y = 5
                 """ + "\n" + PartAddresses(4)));
 
-    // SPEC 15.6 Addresses (DECISIONS R4-M146): A5 empties the addresses and layer entries of a view that formed many whole and a small
-    // view's entry by entry (MirTable), so the views after one with 400 of each report what they report alone (the test above).
-    [Fact]
-    public void TheViewsAfterManyAddressesReportWhatTheyReportAlone()
-    {
-        var many = new StringBuilder("func many()\n");
-        for (var i = 0; i < 400; i++)
-        {
-            many.Append($"    var v{i}: i32 = {i}\n    let c{i} = Cursor.init(p: v{i}@raw)\n    let p{i} = c{i}.p\n");
-        }
-
-        Assert.Equal(
-            ["readThrough: y = 5", "chain: x = 5"],
-            Problems(RawShapes + many + """
-                func readThrough()
-                    var y: i32 = 1
-                    var v: i32 = 2
-                    var w: ref/i32 = y@ref
-                    let p = w@raw
-                    var q: ref/i32 = v@ref
-                    unsafe => q = *p
-                    y = 5
-                    inspect(q)
-                func chain()
-                    var x: i32 = 1
-                    var y: i32 = 2
-                    var w: ref/i32 = y@ref
-                    let p = w@raw
-                    let c = p@raw
-                    unsafe => Raw.initialize(*c, x@ref)
-                    x = 5
-                    inspect(w)
-                """));
-    }
-
-    // SPEC 5.7 Calls, 15.6, 15.6.4 (G160 (a), (c), (d); D6, D10; DECISIONS R4-M116 S2): a call stores through a raw Field what its contract
-    // says, reaching what the holder's pointer reaches; a result whose Type stores a raw Field stating no Origin is tied to no argument (a
-    // hidden pointer, condition 5), so such a holder's pointer reaches storage the body does not own: by uniq, by value, past two uniq
-    // layers (where the call may also store what a read through the outer layer carries, b's Loan), in a Tuple holder, and a cursor built
-    // from w@raw (with the read through it the call may store back); nothing past a shared layer (c, d: a write there is undefined).
+    // SPEC 5.7 Calls, 15.6, 15.6.4 (G160 (a), (c), (d); D6, D10; DECISIONS R4-M116 S2): a result whose Type stores a raw Field stating no
+    // Origin is tied to no argument (a hidden pointer, condition 5), so such a holder's pointer reaches storage the body does not own. V
+    // from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee; S2-h3: a raw argument
+    // retains nothing): a call storing through such a raw Field keeps nothing there, by uniq (byUniq), by value (byValue), past two uniq
+    // layers (twoLayers' `x = 5`), in a Tuple holder (inTuple) and through a cursor built from w@raw (cursorLive), so each is valid.
+    // twoLayers' `var b` (the call's store of what a read through the outer layer carries, b's Loan, into the untied cell) went at raw C
+    // B1b (V, S2-h4: cell, a Raw.allocate result, reaches no storage the body does not own). Nothing past a shared layer (pastShared: a
+    // write there is undefined).
     [Fact]
     public void ACallStoresThroughARawFieldWhereItsPointerReaches()
-        => Assert.Equal(
-            [
-                "byUniq: x = 5", "byValue: x = 5", "twoLayers: x = 5", "twoLayers: var b = RawBox.init(p: cell)", "inTuple: x = 5", "cursorLive: x = 5",
-                "cursorLive: var y: i32 = 1",
-            ],
+        => Assert.Empty(
             Problems(RawShapes + """
                 func byUniq()
                     var x: i32 = 1
@@ -295,214 +280,18 @@ public sealed partial class MirBorrowsTest
                     inspect(w)
                 """));
 
-    // SPEC 5.2.1 condition 3, 5.7 Authority, Calls (DECISIONS BU-108): a callee's contract judges a layer a Type argument supplies by its
-    // own inputs, so where only a shared input borrow states its Origin the call stores nothing past it: refVia and rawVia are valid
-    // (fail-before: a false conflict at `y = 3`). Where a `uniq` input states it too (uniqVia), or a holder keeps the slot it binds by an
-    // exclusive Loan Field (slotAlias, its layer declared; slotBoxAlias, in its Field's Type argument), the call may store past it and
-    // `y = 3` / `z = 5` err, as before (the review's r04, r27n, r29). bothVia (r05), whose callee states the Origin by `ref` and `uniq`,
-    // is valid: h's pointer was taken through `let s = t@ref`, so it has no write authority (SPEC 5.2.1 condition 3, its r@follow@raw
-    // example) and rule W writes no holder that only a shared Loan names (SPEC 15.6.4 item 1, DECISIONS R4-M177); its twins err: the
-    // callee may store v into t2 through u (bothT2), and a pointer taken through `t@uniq` names t by an exclusive Loan (bothUniq). The
-    // cap judges a layer by its route (the owner's O-23, 「aでお願いいたす」): a layer in a Closure's environment steps by its kind, so a
-    // captured layer stating an Origin the enclosing signature also states by `uniq` lets the call store w's address into u's referent
-    // and `z = 5` errs (capturedBox, a supplied one, accepted on feaff9158; capturedRaw, capturedNested and nestedReceives, whose captured
-    // `p` the outer Closure writes, accepted on dev); a layer written in a Closure's or nested function's own signature keeps the cap
-    // whatever binds its Origin, so closureParam, nestedParam and paramOnly (a supplied one) are valid (they err on 22d1216a0, paramOnly
-    // also on dev).
-    [Fact]
-    public void ACallStoresPastASuppliedLayerByItsContractsInputs()
-        => Assert.Equal(
-            [
-                "uniqVia: y = 3", "uniqVia: inspect(t)", "bothT2: y = 3", "bothUniq: y = 3", "slotAlias: z = 5", "slotBoxAlias: z = 5",
-                "capturedBox: z = 5", "capturedRaw: z = 5", "capturedNested: z = 5", "nestedReceives: z = 5",
-            ],
-            Problems("""
-                struct Wrap<E>
-                    var value: E
-                    public init(value: E) => self.value = value@move
-                struct Box2<E>
-                    public var value: E
-                    public init(value: E) => self.value = value@move
-                struct HS {s}
-                    let loan: Loan<uniq/(raw/u8) during s>
-                    let b: raw/(raw/u8) during s
-                    public init(t: uniq/(raw/u8) during s)
-                        self.b = t@follow@raw
-                        self.loan = Loan.init(t)
-                    public func store(self: uniq/Self, v: raw/u8)
-                        unsafe => *self.b = v
-                struct HB {s}
-                    let loan: Loan<uniq/(raw/u8) during s>
-                    var b: Box2<raw/(raw/u8) during s>
-                    public init(t: uniq/(raw/u8) during s)
-                        self.b = Box2.init(t@follow@raw)
-                        self.loan = Loan.init(t)
-                    public func store(self: uniq/Self, v: raw/u8)
-                        unsafe => *self.b.value = v
-                func storeVia(w: uniq/Wrap<raw/(ref/i32 during c) during a>, r: ref/(ref/i32 during c) during a, v: ref/i32 during c) => ()
-                func storeViaU(w: uniq/Wrap<raw/(ref/i32 during c) during a>, r: uniq/(ref/i32 during c) during a, v: ref/i32 during c) => ()
-                func storeViaB(w: uniq/Wrap<raw/(ref/i32 during c) during a>, r: ref/(ref/i32 during c) during a, u: uniq/(ref/i32 during c) during a, v: ref/i32 during c) => ()
-                func storeRawVia(w: uniq/Wrap<raw/(raw/u8) during a>, r: ref/(raw/u8) during a, v: raw/u8) => ()
-                func refVia()
-                    var x = 1
-                    var y = 2
-                    var t: ref/i32 = x@ref
-                    let s = t@ref
-                    var h = Wrap.init(s@follow@raw)
-                    storeVia(h@uniq, s, y@ref)
-                    y = 3
-                    inspect(t)
-                func uniqVia()
-                    var x = 1
-                    var y = 2
-                    var t: ref/i32 = x@ref
-                    var s = t@uniq
-                    var h = Wrap.init(s@follow@raw)
-                    storeViaU(h@uniq, s, y@ref)
-                    y = 3
-                    inspect(t)
-                func bothVia()
-                    var x = 1
-                    var y = 2
-                    var x2 = 4
-                    var t: ref/i32 = x@ref
-                    var t2: ref/i32 = x2@ref
-                    let s = t@ref
-                    var h = Wrap.init(s@follow@raw)
-                    storeViaB(h@uniq, s, t2@uniq, y@ref)
-                    y = 3
-                    inspect(t)
-                func bothT2()
-                    var x = 1
-                    var y = 2
-                    var x2 = 4
-                    var t: ref/i32 = x@ref
-                    var t2: ref/i32 = x2@ref
-                    let s = t@ref
-                    var h = Wrap.init(s@follow@raw)
-                    storeViaB(h@uniq, s, t2@uniq, y@ref)
-                    y = 3
-                    inspect(t2)
-                func bothUniq()
-                    var x = 1
-                    var y = 2
-                    var x2 = 4
-                    var x3 = 5
-                    var t: ref/i32 = x@ref
-                    var t2: ref/i32 = x2@ref
-                    var t3: ref/i32 = x3@ref
-                    var s = t@uniq
-                    var h = Wrap.init(s@follow@raw)
-                    let r3 = t3@ref
-                    storeViaB(h@uniq, r3, t2@uniq, y@ref)
-                    y = 3
-                    inspect(s)
-                func rawVia()
-                    var y = 2
-                    var slot: raw/u8 = null
-                    let s = slot@ref
-                    var h = Wrap.init(s@follow@raw)
-                    let k = y@ref
-                    storeRawVia(h@uniq, s, k@raw@raw/u8)
-                    y = 3
-                    inspect(slot@ref)
-                func slotAlias(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during c)
-                    origin c outlives a
-                    var z = 3
-                    let w = z@ref
-                    let u2: uniq/(raw/u8) during a = u
-                    var hs: HS during a = HS.init(u2)
-                    hs.store(w@raw@raw/u8)
-                    z = 5
-                func slotBoxAlias(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during c)
-                    origin c outlives a
-                    var z = 3
-                    let w = z@ref
-                    let u2: uniq/(raw/u8) during a = u
-                    var hb: HB during a = HB.init(u2)
-                    hb.store(w@raw@raw/u8)
-                    z = 5
-                func capturedBox(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
-                    var z = 3
-                    let w = z@ref
-                    let bx = Box2.init(u@follow@raw)
-                    var k = func [bx@move] (q: ref/(raw/u8) during a, v: raw/u8)
-                        unsafe => *bx.value = v
-                    k(r, w@raw@raw/u8)
-                    z = 5
-                func capturedRaw(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
-                    var z = 3
-                    let w = z@ref
-                    let p = u@follow@raw
-                    var k = func [p] (q: ref/(raw/u8) during a, v: raw/u8)
-                        unsafe => *p = v
-                    k(r, w@raw@raw/u8)
-                    z = 5
-                func capturedNested(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
-                    var z = 3
-                    let w = z@ref
-                    let p = u@follow@raw
-                    var outer = func [p] (r2: ref/(raw/u8) during a, v: raw/u8)
-                        unsafe => *p = null
-                        var inner = func [p] (q: ref/(raw/u8) during a, v2: raw/u8)
-                            unsafe => *p = v2
-                        inner(r2, v)
-                    outer(r, w@raw@raw/u8)
-                    z = 5
-                func closureParam(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
-                    var z = 3
-                    let w = z@ref
-                    var k = func (q: ref/(raw/u8) during a, p: uniq/(raw/(raw/u8) during a), v: raw/u8) => ()
-                    var x = u@follow@raw
-                    k(r, x@uniq, w@raw@raw/u8)
-                    z = 5
-                func nestedParam(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
-                    var z = 3
-                    let w = z@ref
-                    func passOn(q: ref/(raw/u8) during a, p: uniq/(raw/(raw/u8) during a), v: raw/u8) => ()
-                    var x = u@follow@raw
-                    passOn(r, x@uniq, w@raw@raw/u8)
-                    z = 5
-                func nestedReceives(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
-                    var z = 3
-                    let w = z@ref
-                    let p = u@follow@raw
-                    var outer = func [p] (r2: ref/(raw/u8) during a, v: raw/u8)
-                        unsafe => *p = null
-                        var inner = func (q: ref/(raw/u8) during a, pp: raw/(raw/u8) during a, v2: raw/u8) => ()
-                        inner(r2, p, v)
-                    outer(r, w@raw@raw/u8)
-                    z = 5
-                func paramOnly(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
-                    var z = 3
-                    let w = z@ref
-                    var other = Box2.init(u@follow@raw)
-                    var k = func (q: ref/(raw/u8) during a, h: uniq/Box2<raw/(raw/u8) during a>, v: raw/u8) => ()
-                    k(r, other@uniq, w@raw@raw/u8)
-                    z = 5
-                """));
-
-    // SPEC 15.6.4 (PLAN G266; DECISIONS BU-52): a call writes through the raw layers without an Origin a by-value argument holds, in a
-    // struct's Field (viaBad, via2Bad), an enum's payload (optBad), a Type argument's Field (boxPlainBad), an Array's element
-    // (arrPlainBad) or behind a `uniq` Field (uBad), and a consuming callee's cleanup does through its drop (consumeWBad, consumeDrop2Bad,
-    // arrConsumeBad), so `slot` may keep w's address and with it y's Loan: each errs at `y = 5` as its borrowed twin does (fail-before:
-    // accepted). viaUntiedBad leaves `x.p` as `Plain.init` made it, which by that contract may address storage the body does not own, so
-    // the write may keep y's Loan there (R4-M116 S2's hiddenInit), however `slot` is used; so do three forms that use it before `y = 5`
-    // by a constructor's contract: boxUntiedBad boxes x after `x.p = slot@raw`, and `Bx.init`'s result is untied, so the box's `item.p`
-    // may address such storage and writeBP may store w's address there; genUntiedBad's writeG<T> is a valid program, rejected again since c3-5 as on fcd6a5381 (a known limit of this tree's A5, which maps the key past a hidden layer to storage the body does not own: open issue "A5's Φ_E exclusion past a hidden layer", PLAN G935 c3-5): `x.item` is a T, whose
-    // binding's raw Field adds no reach of its own, and q is no T; slot, the holder that Field addresses, may take q but is used only
-    // before `y = 5` (SPEC 15.6.4, the owner's O-360 (a) and O-312 (a)); deepUntiedBad hands `Plain.init(q: w..)`
-    // to `Outer.init`, which may write that chain, y's Loan with it, through `inner.p` as `Plain.init` left it (the reviews' genPOk,
-    // boxPlainOk and deepOk). Valid: a Tuple no untied constructor built, used before `y = 5` (tupOk), and arguments whose chain carries
-    // no Loan (viaQuietOk, consumeQuietOk).
+    // SPEC 15.6.4 (PLAN G266; DECISIONS BU-52): a call writes through a `uniq` Field a by-value argument holds (uBad), so `slot` may keep
+    // w's raw address, which from raw C A3a carries no Loan and no address (SPEC 5, S1-h18; S2-h5): uBad is valid (V, FIRST A3a; it erred
+    // at `y = 5` until then, keeping y's Loan with the address). V from B1a (S2-h3: a raw argument retains nothing, and neither does a
+    // destruction whose drop stores through a raw layer; S2-h2: a raw layer is no borrow in what may retain it): the writes through the raw
+    // layers without an Origin a by-value argument holds, in a struct's Field (viaBad, via2Bad, viaUntiedBad, deepUntiedBad), an enum's
+    // payload (optBad), a Type argument's Field (boxPlainBad, boxUntiedBad, genUntiedBad) or an Array's element (arrPlainBad), and a
+    // consuming callee's cleanup through its drop (consumeWBad, consumeDrop2Bad, arrConsumeBad), keep nothing, so each is valid at `y = 5`;
+    // from B1b (S2-h4) no constructor's raw layer stating no Origin reaches storage the body does not own either (the *Untied* names stay).
+    // Valid as before: a Tuple used before `y = 5` (tupOk), and arguments whose chain carries no Loan (viaQuietOk, consumeQuietOk).
     [Fact]
     public void ACallWritesThroughTheRawLayersOfAByValueArgument()
-        => Assert.Equal(
-            [
-                "viaBad: y = 5", "via2Bad: y = 5", "viaUntiedBad: y = 5", "consumeWBad: y = 5", "consumeDrop2Bad: y = 5", "arrConsumeBad: y = 5",
-                "optBad: y = 5", "boxPlainBad: y = 5", "arrPlainBad: y = 5", "uBad: y = 5", "genUntiedBad: y = 5", "boxUntiedBad: y = 5",
-                "deepUntiedBad: y = 5",
-            ],
+        => Assert.Empty(
             Problems(RawShapes + ReferentShapes + ByValueShapes + """
                 struct WU {a}
                     public var r: uniq/(raw/u8) during a
@@ -657,25 +446,17 @@ public sealed partial class MirBorrowsTest
                     usep(slot)
                 """));
 
-    // SPEC 15.6 Holders, 15.6.4, 5.2.1 (PLAN G582): a keeper held by value (no dereference: a Field or a Tuple element of the argument)
-    // is that argument's own value, so a raw layer without an Origin that the call writes through it never keeps the keeper's Loan, and
-    // `usep(slot)` is valid (keeperOk, keeperTupOk, as uBad's `usep(slot)`). That exclusion is 15.6.4's raw-layer sentence only: safe
-    // storage that can hold a part or a borrow formed through the argument keeps its Loans, and a stated layer retains as its borrow
-    // would (5.7 Calls, PLAN G339). A keeper reached past a dereference, in a borrowed argument's referent (keeperBorrowedBad, as the
-    // drop forms of ADestructionRetainsAsItsDropsCall) or behind a borrow a by-value argument holds (keeperChainBad), is what a chain of
-    // reads through the argument carries, so that raw layer keeps it, and slot's own storage end conflicts too (keeperBorrowedBad's
-    // `var slot`, a true record: the layer a declaration states keeps what it admits, 5.7 Calls; D-757; keeperChainBad's the same).
-    // Another argument's storage (keeperOtherBad) and a raw result (keeperResultBad, keeperTupResultBad) keep the by-value argument's
-    // own value, the keeper's Loan with it (keeperOtherBad's `usep(other)` and `var other`: records added with the A5 landing on a
-    // program rejected anyway, DECISIONS Q13).
+    // SPEC 15.6 Holders, 15.6.4, 5.2.1 (PLAN G582): a keeper held by value (no dereference: a Field or a Tuple element of the argument) is
+    // that argument's own value, so a raw layer without an Origin that the call writes through it never keeps the keeper's Loan, and
+    // `usep(slot)` is valid (keeperOk, keeperTupOk, as uBad's `usep(slot)`). Safe storage that can hold a part or a borrow formed through
+    // the argument keeps its Loans, and a stated layer retains as its borrow would (5.7 Calls, PLAN G339). V from B1a (S2-h3: a raw
+    // argument retains nothing; S2-h2: a raw layer is no borrow in what may retain it, and a result holds a value through a raw layer only
+    // at an owning raw layer's pointee): a keeper reached past a dereference (keeperBorrowedBad) or behind a borrow a by-value argument
+    // holds (keeperChainBad), another argument's raw storage (keeperOtherBad) and a raw result (keeperResultBad) keep nothing, so each is
+    // valid. So is keeperTupResultBad, whose raw result x carries no Loan (V by S2-h13, FIRST A3b; ST-2's E clause ends).
     [Fact]
     public void AByValueKeeperIsItsArgumentsOwnValue()
-        => Assert.Equal(
-            [
-                "keeperBorrowedBad: usep(slot)", "keeperBorrowedBad: var slot: raw/u8 = null", "keeperChainBad: usep(slot)",
-                "keeperChainBad: var slot: raw/u8 = null", "keeperOtherBad: slot = null", "keeperOtherBad: usep(other)",
-                "keeperOtherBad: var other: raw/u8 = null", "keeperResultBad: usep(slot)", "keeperTupResultBad: usep(slot)",
-            ],
+        => Assert.Empty(
             Problems("""
                 func usep<T>(p: raw/T) => ()
                 struct K {s}
@@ -732,12 +513,12 @@ public sealed partial class MirBorrowsTest
     // SPEC 4.9.6, 15.6.4 (DECISIONS BU-52, BU-40): `append` and `insertOrReplace` write only their result and their receiver's element
     // storage, so the raw layers an added value holds by value (an enum's payload, a struct's Field, an Option's Type argument) are no
     // storage they write, and `slot`, which the added value addresses, keeps nothing of the call: appEnumOk, dictEnumOk, appStructOk and
-    // optAppOk, which write w's address into `cell` through `slot` and use `cell` before `y = 5`, are valid (fail-before: each erred at
-    // `y = 5`, the added value's untied record handing `slot` Φ_E; optAppOk on dev too). Their twins that use `cell` after `y = 5` err.
+    // optAppOk, which write w's address into `cell` through `slot` and use `cell` before `y = 5`, are valid (fail-before: each erred at `y
+    // = 5`, the added value's untied record handing `slot` Φ_E; optAppOk on dev too). V from B1a (S2-h3: a raw argument retains nothing):
+    // `put` keeps nothing in `cell`, so the twins that use `cell` after `y = 5` (appEnumBad, dictEnumBad, appStructBad) are valid too.
     [Fact]
     public void ATransferOperationWritesNoRawLayerOfAnAddedValue()
-        => Assert.Equal(
-            ["appEnumBad: y = 5", "dictEnumBad: y = 5", "appStructBad: y = 5"],
+        => Assert.Empty(
             Problems("""
                 func usep<T>(p: raw/T) => ()
                 func put(at: raw/(raw/u8), v: raw/u8)
@@ -824,20 +605,95 @@ public sealed partial class MirBorrowsTest
                     y = 5
                 """));
 
-    // SPEC 15.6 (the owner's 「(B)」 of 2026-10-30, PLAN G264 S1; DECISIONS BU-67): storage the body does not own follows the whole
-    // holder, so a value an untied constructor made (Plain.init's, Writer.init's or Bx.init's result) reaches it through every raw Field,
-    // also after the caller rewrote one. A call that writes through such a value stores there every chain its row retains, y's Loan with
-    // it: x's own (viaOk, consumeDrop2Ok, arrConsumeOk; viaRefOk through a borrow) or input 1's (via2Ok; deepQOk two Fields deep, enumBOk
-    // in an enum's payload, optOk in an Option, boxPLateOk in a box's Field, arrPlainOk in an Array). genPLateOk, the box passed to
-    // `writeG<T>(x: Bx<T>, q: raw/u8)`, is a valid program, rejected again since c3-5 as on fcd6a5381 (the limit genUntiedBad's row names): `x.item` is storage of writeG's own T, Plain's raw Field lies in T's binding, which adds
-    // no reach of its own beyond the address it carries, and q is no T; slot, the holder that Field addresses, may take q (route 1, the
-    // owner's O-312 (a)) but is used only before `y = 5` (SPEC 15.6.4; the owner's O-360 (a)); its purpose is
-    // boxPLateOk's, whose callee `writeBP(x: Bx<Plain>, ..)` writes the Type. Each other is a correct error at `y = 5`
-    // though `slot` is used before it; arrConsumeOk and arrPlainOk also by `append`'s untied receiver store (5.7, 15.6.4). The function
-    // names keep their earlier suffix. The old analysis read no retention and accepted the program; since the MIR decides acceptance
-    // (R6-check H5, DECISIONS R5-M185) check rejects it with these eleven records, each at its function's `y = 5` (H3b's 1r).
+    // SPEC 4.9.6 (a row is the operation's complete published effect; added inputs' dependencies join the collection's set), 15.6.4
+    // (DECISIONS R7-M165, Binding.NoStore): `append` and `insert` store nothing through their added `uniq/(ref/i32)`, so `r` keeps only
+    // y's Loan: premiseStoreOk and premiseInsertOk (`x = 5` while `r` is live, `a` dead) and premiseStoreOk2 (`inspect(s)` while `r` is
+    // live) are valid (fail-before: each erred at `x = 5` or `inspect(s)`, the added input's premise rows keeping x's Loan in `r`).
+    // premiseStoreBad and premiseInsertBad, which use `a` after `x = 5`, err: a's set keeps s's Loan of x. userStoreBad, a user `put2`
+    // with the shape of `append`, is no 4.9 operation (the key is declaring identity): its signature lets `v`'s referent retain what a
+    // read through `a` gives, so `r` may hold x's Loan and `inspect(r)` after `x = 5` errs.
     [Fact]
-    public void ARewrittenRawFieldLeavesItsValueReachingStorageTheBodyDoesNotOwn()
+    public void AFourNineOperationStoresNothingThroughAnAddedInput()
+        => Assert.Equal(
+            ["premiseStoreBad: x = 5", "premiseInsertBad: x = 5", "userStoreBad: x = 5"],
+            Problems("""
+                func put2(a: uniq/Array<uniq/(ref/i32 during o) during p>, v: uniq/(ref/i32 during o)) => ()
+                func premiseStoreOk()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.append(r@uniq)
+                    inspect(a)
+                    x = 5
+                    inspect(r)
+                func premiseStoreOk2()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.append(r@uniq)
+                    inspect(a)
+                    inspect(s)
+                    inspect(r)
+                func premiseStoreBad()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.append(r@uniq)
+                    x = 5
+                    inspect(a)
+                func premiseInsertOk()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.insert(0, r@uniq)
+                    inspect(a)
+                    x = 5
+                    inspect(r)
+                func premiseInsertBad()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.insert(0, r@uniq)
+                    x = 5
+                    inspect(a)
+                func userStoreBad()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    put2(a@uniq, r@uniq)
+                    inspect(a)
+                    x = 5
+                    inspect(r)
+                """));
+
+    // SPEC 15.6.4 (the owner's 「(B)」 of 2026-10-30, PLAN G264 S1; DECISIONS BU-67; raw C plan B1a): a value an untied constructor made
+    // (Plain.init's, Writer.init's or Bx.init's result) may reach storage the body does not own through every raw Field, also after the
+    // caller rewrote one, but a call that writes through such a value stores nothing there. V from B1a (S2-h3: a raw argument retains
+    // nothing, and neither does a destruction whose drop stores through a raw layer; S2-h2: a raw layer is no borrow in what may retain
+    // it): x's own chain (viaOk, consumeDrop2Ok, arrConsumeOk; viaRefOk through a borrow) and input 1's (via2Ok; deepQOk two Fields deep,
+    // enumBOk in an enum's payload, optOk in an Option, genPLateOk and boxPLateOk in a box's Field, arrPlainOk in an Array) keep nothing,
+    // so each `y = 5` is valid. The function names keep their earlier suffix. Since the MIR decides acceptance (R6-check H5, DECISIONS
+    // R5-M185) check accepts the program too.
+    [Fact]
+    public void AWriteThroughARewrittenRawFieldRetainsNothing()
     {
         const string Source = WriterShapes + ByValueShapes + """
             func usep<T>(p: raw/T) => ()
@@ -949,24 +805,20 @@ public sealed partial class MirBorrowsTest
 
             """;
         var c = MirBuildTest.Compile(Source);
-        Assert.Equal(
-            [
-                "viaOk: y = 5", "viaRefOk: y = 5", "consumeDrop2Ok: y = 5", "arrConsumeOk: y = 5", "via2Ok: y = 5", "deepQOk: y = 5", "enumBOk: y = 5",
-                "optOk: y = 5", "genPLateOk: y = 5", "boxPLateOk: y = 5", "arrPlainOk: y = 5",
-            ],
-            Problems(c, Analyze(c), LoanCodes));
+        Assert.Empty(Problems(c, Analyze(c), LoanCodes));
         var analyzed = MinimalEmissionTest.Analyze(Source);
-        Assert.False(analyzed.Accepts);
-        Assert.Equal(string.Join(" | ", Enumerable.Repeat("ComparisonLoanConflict_Kd y = 5", 11)), MinimalEmissionTest.Problems(analyzed));
+        Assert.True(analyzed.Accepts, MinimalEmissionTest.Problems(analyzed));
     }
 
-    // SPEC 5.7 Reading a Field, 5.2.1 (G184, `during self`): a pointer read from a `during self` Field reaches its holder's own storage, so a
-    // Loan pushed into the buffer is read back through it, directly and through a borrow of the buffer; a dead buffer is valid; the Loan
-    // the buffer keeps is checked while it lives.
+    // SPEC 5.7 Reading a Field, 5.2.1 (G184, `during self`): a pointer read from a `during self` Field gives a pointer without an Origin,
+    // which carries no Loan and reaches no holder (SPEC 5, S1-h18, h26), so a Loan pushed into the buffer and read back through it, directly
+    // or through a borrow of the buffer, keeps nothing live: direct and throughRef are valid, with undefined behavior by condition 5 (V,
+    // FIRST raw C A3a; F8, each erred at `y = 5` until then); a dead buffer is valid; the Loan the buffer keeps is checked while it lives
+    // (live, I by B1a's Calls).
     [Fact]
-    public void ADuringSelfLayerReachesItsHolder()
+    public void ADuringSelfLayerKeepsItsOwnLoanOnly()
         => Assert.Equal(
-            ["direct: y = 5", "throughRef: y = 5", "live: y = 5"],
+            ["live: y = 5"],
             Problems(RawShapes + """
                 func direct()
                     var y: i32 = 1
@@ -1002,23 +854,19 @@ public sealed partial class MirBorrowsTest
                     y = 5
                 """));
 
-    // SPEC 15.6 (condition 5, D6; DECISIONS R4-M116 S2, S3, R-B2, B-B1): a pointer the contract ties to nothing reaches storage the body
-    // does not own: in a result's raw Field (hiddenInit, hiddenHolder, where make may also have put its own pointer and stored r through
-    // it, so the end of v's or t's storage destroys a Place that r's Loan covers: PLAN G841 (3), SPEC 15.6.4, 15.6.6, the owner's
-    // O-524 (a)), written into an input's raw Field by the call (fill, which may also
-    // store what a read through h carries, v's Loan, where h's untied pointer reaches); a pointer formed through a local that holds no
-    // Loan stores y's Loan in that local, and a reference read from it carries the Loan (punCall: z is used after y = 5); a raw
-    // argument's pointee is read through it into the result (snap). A pointer that addresses
-    // a Loan-free local, or carries an exclusive Loan on one, stores y's Loan in that local, an exposed holder, unused after (punBorrow,
-    // punAddress: valid, the A5 value redesign's U6; R4-M120's untracked rule sent the store to E), and one that stores a value with
-    // no Loan is valid.
+    // SPEC 15.6 (S2-h4; raw C plan B1a, B1b; formerly condition 5, D6, DECISIONS R4-M116 S2, S3, R-B2, B-B1): from B1b a raw layer stating
+    // no Origin that the contract ties to nothing reaches no storage the body does not own, in a result's raw Field (hiddenInit,
+    // hiddenHolder: the ends of v's and t's storage hold nothing, since S2-h3 removes make's own-pointer store; V, FIRST A2) or written
+    // into an input's raw Field by the call (fill). V from B1a (S2-h3: a
+    // raw argument retains nothing; S2-h2: a raw layer is no borrow in an argument or in what may retain it): `Raw.initialize` through such
+    // a pointer (hiddenInit, hiddenHolder, filled) or through a pointer formed through a Loan-free local (punCall) stores nothing there,
+    // and a raw argument's pointee read into the result (snap) is retained by no result, so each `y = 5` and filled's `var v` are valid. A
+    // pointer that addresses a Loan-free local, or carries an exclusive Loan on one, stores y's Loan in that local, an exposed holder,
+    // unused after (punBorrow, punAddress: valid, the A5 value redesign's U6; R4-M120's untracked rule sent the store to E), and one that
+    // stores a value with no Loan is valid.
     [Fact]
-    public void AnUntiedPointerReachesStorageTheBodyDoesNotOwn()
-        => Assert.Equal(
-            [
-                "hiddenInit: y = 5", "hiddenInit: var v: i32 = 2", "hiddenHolder: y = 5", "hiddenHolder: var t = (5, y@ref)",
-                "filled: y = 5", "filled: var v: i32 = 2", "punCall: y = 5", "snap: y = 5",
-            ],
+    public void AStoreThroughAnUntiedPointerRetainsNothing()
+        => Assert.Empty(
             Problems(RawShapes + """
                 func hiddenInit()
                     var y: i32 = 1
@@ -1081,30 +929,21 @@ public sealed partial class MirBorrowsTest
                     inspect(res)
                 """));
 
-    // SPEC 15.6.4 ("A raw layer that an argument holds by value through no shared layer, a Tuple element, an Option payload, a Field or a
-    // Type argument included, is retained as a raw pointer argument is"; D-933, F's G147 ruling 14): Raw.initialize stores a value whose
-    // raw layer addresses w (y's Loan) in storage the body does not own, where it may be used after every point, so `y@follow = 5` errs
-    // whether the layer is a Tuple element (tupleBad), a Field (fieldBad), a Case payload (payloadBad), a nested Field (nestedBad), a
-    // generic struct's own Field (genericBad) or a Field of its Type argument (argumentBad); each null twin is valid (fail-before: dev
-    // accepted fieldBad, payloadBad and nestedBad, whose raw layers were no raw source). Past an rc or arc payload, a shared layer (SPEC
-    // 15.6), a raw layer is no raw source in a Field as in a Tuple element (rc/arc Field and Tuple twins, a Type argument held past an rc:
-    // each errs through the handle's own retention, on both sides of D-933's C1). The same rule where the storage is the body's own and
-    // read after the write (the Middle's RP17 on Q-586, N1u and X4): Raw.initialize into a local cell (localCellBad) and `replace` placing
-    // the value in its target (replacedFieldBad, SPEC 15.7.3: the placed value's Loans are kept) err at `y@follow = 5`; their twins
-    // without a read after it (localCellOk, replacedFieldOk) are valid (fail-before: dev 8784c091b accepted localCellBad and
-    // replacedFieldBad). w's address enters the value by a body write, as in quietFieldOk: a constructor given it (localCellCtorBad,
-    // replacedFieldCtorBad, the filed localCellOk and replacedFieldOk) errs whether or not the storage is read, since Inq states its raw
-    // Field without an Origin, so the constructor may store w's address through its own pointer there (SPEC 5.7 Calls, 15.6.4; the
-    // owner's O-528 (a); DECISIONS R4-M241).
+    // SPEC 15.6.4 (D-933, F's G147 ruling 14; raw C plan B1a): a raw layer an argument holds by value through no shared layer, a Tuple
+    // element, an Option payload, a Field or a Type argument included, is no raw source. V from B1a (S2-h2: a raw layer is no borrow in an
+    // argument or in what may retain it; S2-h3: a raw argument retains nothing): Raw.initialize stores nothing of a value whose raw layer
+    // addresses w (y's Loan), so `y@follow = 5` is valid whether the layer is a Tuple element (tupleBad), a Field (fieldBad), a Case
+    // payload (payloadBad), a nested Field (nestedBad), a generic struct's own Field (genericBad), a Field of its Type argument
+    // (argumentBad), past an rc or arc payload (the rc/arc Field and Tuple forms, a Type argument held past an rc), or a local cell read
+    // after the write (localCellBad); each null twin stays valid. `replace` placing the value in its target (replacedFieldBad: the placed
+    // value's Loans are kept, SPEC 15.6 Holders) keeps only raw pointers, which carry no Loan and no address (SPEC 5, S1-h18; S2-h5), so it
+    // is valid from raw C A3a (FIRST A3a; it erred at `y@follow = 5` until then by 15.6 Addresses), as its twin replacedFieldOk is
+    // (the Middle's RP17 on Q-586, N1u and X4). w's address enters the value by a body write, as in quietFieldOk: a constructor given it
+    // (localCellCtorBad, replacedFieldCtorBad) is valid: Inq's raw Field without an Origin retains nothing the constructor stores through
+    // it (S2-h2/h3; V, FIRST A2).
     [Fact]
-    public void AFieldOrPayloadRawLayerIsARawSource()
-        => Assert.Equal(
-            [
-                "tupleBad: y@follow = 5", "fieldBad: y@follow = 5", "payloadBad: y@follow = 5", "nestedBad: y@follow = 5", "genericBad: y@follow = 5",
-                "argumentBad: y@follow = 5", "rcFieldBad: y@follow = 5", "rcTupleBad: y@follow = 5", "arcFieldBad: y@follow = 5",
-                "arcTupleBad: y@follow = 5", "argRcFieldBad: y@follow = 5", "argRcTupleBad: y@follow = 5", "localCellBad: y@follow = 5",
-                "localCellCtorBad: y@follow = 5", "replacedFieldBad: y@follow = 5", "replacedFieldCtorBad: y@follow = 5",
-            ],
+    public void AFieldOrPayloadRawLayerRetainsNothing()
+        => Assert.Empty(
             Problems("""
                 struct Fq
                     public var p: raw/(raw/u8)
@@ -1278,24 +1117,18 @@ public sealed partial class MirBorrowsTest
                     y@follow = 5
                 """));
 
-    // SPEC 15.6 (a raw pointer that reaches no holder reaches only storage the body does not own, where what is stored may be used after
-    // every point; condition 5; DECISIONS R4-M120's departure 1, B1): what that storage holds may refer to it, so a pointer read through a
-    // parameter reaches it from any local holder that keeps it, and a call storing x's Loan through the holder keeps it there: a raw local,
-    // a Tuple, and a Tuple beside a direct part (whose own Loan the call may store there too, SPEC 15.6.4's per-argument letter, and
-    // with it the Loan on y two reads through the Tuple's borrow, `t@uniq` -> t -> w, which 15.6.4's chain clause keeps, so y's storage
-    // end conflicts too). Valid: a value with no Loan of the body stored through the pointer read (noLoan). The twins with the pointer
-    // formed to a local holder that is dead after the call (formedLocal, formedTuple, formedMixed) are invalid too (A5 value redesign
-    // U3c): the written storage (c2, t.0) is a raw layer without an Origin, so the call may write its own pointer there and store x
-    // through it in storage the body does not own (SPEC 15.6.4's composition, example twoLayers; 5.7 Calls: also as a Tuple element),
-    // with what a chain of reads through the argument carries (the storage ends of v, w and y). Dev accepted them.
+    // SPEC 15.6 (a raw pointer that reaches no holder reaches only storage the body does not own; condition 5; DECISIONS R4-M120's
+    // departure 1, B1): a pointer read through a parameter reaches that storage from any local holder that keeps it. V from B1a (S2-h3: a
+    // raw argument retains nothing; S2-h2: a raw layer is no borrow in what may retain it): a call storing x's Loan through such a pointer
+    // keeps nothing there, from a raw local (viaUniqLocal), a Tuple (viaUniqTuple) or a Tuple beside a direct part (viaUniqMixed's `var
+    // y`), so those records go. viaUniqMixed's `x = 5` and w's storage end went at A3b (V by S2-h13 and S2-h3: c2, a raw pointer read
+    // from u's raw layer, carries nothing, so t reaches no storage the body does not own; FIRST A3b). Valid as
+    // before: a value with no Loan of the body stored through the pointer read (noLoan), and the twins with the pointer formed to a local
+    // holder that is dead after the call (formedLocal, formedTuple, formedMixed): the written storage (c2, t.0) is a raw layer without an
+    // Origin, through which no call stores a pointer of its own (S2-h3; V, FIRST A2).
     [Fact]
     public void APointerReadFromStorageTheBodyDoesNotOwnReachesIt()
-        => Assert.Equal(
-            [
-                "viaUniqLocal: x = 5", "viaUniqTuple: x = 5", "viaUniqMixed: x = 5", "viaUniqMixed: var w: ref/i32 = y@ref", "viaUniqMixed: var y: i32 = 2",
-                "formedLocal: x = 5", "formedLocal: var v: i32 = 2", "formedTuple: x = 5", "formedTuple: var v: i32 = 2", "formedMixed: x = 5",
-                "formedMixed: var w: ref/i32 = y@ref", "formedMixed: var v: i32 = 3", "formedMixed: var y: i32 = 2",
-            ],
+        => Assert.Empty(
             Problems(RawShapes + """
                 func storeThrough(c: uniq/(raw/(ref/i32 during a)), x: ref/i32 during a)
                     unsafe => Raw.initialize(c@follow, x)
@@ -1351,32 +1184,35 @@ public sealed partial class MirBorrowsTest
                     storeT(t@uniq, k)
                 """));
 
-    // SPEC 15.6.4's transfer rule (DECISIONS R4-M131, BU-40): a Chain row is a read through the argument, never its own Loans, so a popped
-    // or iterated raw item, an exchanged raw pointer's old contents and a user Iterator's item keep no Loan of their receiver or target,
-    // while a swapped pointer keeps what a read through the other argument carries (`y`'s Loan through `w`), and an Array constructed from
-    // a raw value, alone or in a Tuple, or from a pointer to a replaced one keeps that value and what a read through it carries
-    // (`repeating`, the input construction adds, SPEC 4.9.6). Through two or more Derefs (D-935; SPEC 15.6.4's rule A, 15.6.3's parent
-    // Loans): the receiver of `rr@follow.flush()` carries r's Loan and x's, and a read through r's Loan finds x's again in r, which is
-    // only the own value given back, so Writer's raw slot keeps neither: rr2m, rr3m (three), rr2fm (a Field between), rawo (a raw pointer
-    // over the reference), rrcm (a stored Reborrow) and sw2 (`swap`'s second target) are valid, as the one-Deref x8m is, and rawi (a raw
-    // intermediate) and sh2m (a shared one, which writes nothing) stay valid. What the read at the last Deref carries stays: rr2tm keeps
-    // y's Loan read through h.1's address of w (`y@follow = 5`), adXm and adX2m keep v's Loan, which x.r holds, though h.1 holds it too
-    // (`y = 5`; adXm0 without h.1's), stXm keeps it after rr is replaced (the route is never read on the call's state) and mvXm beside
-    // the move of c's prefix rr; and rrAi passes the outer reference itself, which passes no Deref, so r's value stays (`var x` and
-    // `x@ref`). `var z` is the twins' own record on dev too; stXm's and mvXm's `var x` (a stored Reborrow used through one more Deref)
-    // is the open issue D-935 names. Their `var q` is q's storage end: RW states its raw Field without an Origin, so `RW.init(r: u)` may
-    // store u, q's shared Loan, through its own pointer there, where it may be used after every point (SPEC 5.7 Calls, 15.6.4, 15.6.6;
-    // G841c, the owner's O-524 (a)).
+    // SPEC 15.6.4, 15.7 (DECISIONS R4-M131, BU-40; raw C plan B1a, RC-F33): a popped or iterated raw item and a user Iterator's item keep
+    // no Loan of their receiver, and an Array constructed from a raw value, alone or in a Tuple, keeps that value (`repeating`, the input
+    // construction adds, SPEC 4.9.6: repRawBad, repTupBad). 15.7's operations are moves, and a moved value keeps its Loans: `exchange`'s
+    // result is the target's old value and `swap` exchanges the contents; a moved value keeps its Loans, and a raw pointer has none (SPEC 5,
+    // S1-h18; 15.6 :61), so exchangeRawOwnBad's `old`, swapRawBad's and swapRawOwnBad's z, and repRawBad's and repTupBad's Arrays keep no
+    // Loan of y and `y = 5` is valid (V-h18, FIRST raw C A3a; fold r5, P-l). V by the same rule: exchangeRawOwnResultOk's
+    // x, exchangeRawFieldOk's s.q and exchangeRawBoxOk's Box held null, so `old` holds nothing (exchangeRawBoxOk from B1a, S2-h2: Box's
+    // raw Field keeps nothing of the replaced x). V from B1a (S2-h2: a raw layer is no borrow in an argument or in what may retain it;
+    // S2-h3 removes rule A): an Array built from a pointer to a replaced raw value keeps nothing read through it (repTupRepl), and Writer's
+    // or RW's raw slot keeps nothing a flush stores through it (rr2tm, rrAi, adXm, adXm0, adX2m, stXm, mvXm's `var h` and `var z`), so
+    // those records go. Through two or more Derefs (D-935; 15.6.3's parent Loans): rr2m, rr3m (three), rr2fm (a Field between), rawo (a raw
+    // pointer over the reference), rrcm (a stored Reborrow) and sw2 (`swap`'s second target) are valid, as the one-Deref x8m is, and rawi
+    // (a raw intermediate) and sh2m (a shared one, which writes nothing) stay valid. mvXm keeps only the move of c's prefix rr (its `y = 5` went at raw C A3a: V-h18);
+    // its `var x` (a stored Reborrow used through one more Deref, the open issue D-935 names) went at raw C B1b (V, S2-h2, h3, h4: flush's
+    // store through RW's raw p retains nothing, and x, tied to r, reaches no storage the body does not own). The forms' `var q` went with
+    // S2-h3: RW's raw Field without an Origin retains nothing `RW.init(r: u)` stores through it (V, FIRST A2).
     [Fact]
     public void AChainRowIsAReadThroughTheArgument()
         => Assert.Equal(
-            ["swapRawBad: y = 5", "swapRawOwnBad: y = 5", "repRawBad: y = 5", "repTupBad: y = 5", "repTupRepl: y = 5",
-                "rr2tm: y@follow = 5", "rrAi: x@ref", "rrAi: var x = Writer.init(q: null)", "adXm: y = 5", "adXm: var z: i32 = 0",
-                "adXm0: y = 5", "adXm0: var z: i32 = 0", "adX2m: y = 5", "adX2m: var z: i32 = 0", "stXm: y = 5",
-                "stXm: var x = RW.init(r: v)", "stXm: var q: i32 = 3", "stXm: var z: i32 = 0", "mvXm: rr", "mvXm: y = 5",
-                "mvXm: var h = (x@uniq, v)", "mvXm: var x = RW.init(r: v)", "mvXm: var q: i32 = 3", "mvXm: var z: i32 = 0"],
+            ["mvXm: rr"],
             Problems("""
                 func usep<T>(p: raw/T) => ()
+                func uset<T>(p: T) => ()
+                struct Cell
+                    public var q: raw/i32
+                    public init() => self.q = null
+                struct Box
+                    public var q: raw/i32
+                    public init(q: raw/i32) => self.q = q
                 struct Writer
                     public var p: raw/(raw/u8)
                     public var q: raw/u8
@@ -1427,6 +1263,32 @@ public sealed partial class MirBorrowsTest
                     x = null
                     y = 5
                     usep(old)
+                func exchangeRawOwnBad()
+                    var y: i32 = 1
+                    let r = y@ref
+                    var x: raw/i32 = r@follow@raw
+                    let old = Kimi.Intrinsics.exchange(x@uniq, with: null)
+                    x = null
+                    y = 5
+                    usep(old)
+                func exchangeRawFieldOk()
+                    var y: i32 = 1
+                    let r = y@ref
+                    let p = r@follow@raw
+                    var s = Cell.init()
+                    let old = Kimi.Intrinsics.exchange(s.q@uniq, with: p)
+                    s.q = null
+                    y = 5
+                    usep(old)
+                func exchangeRawBoxOk()
+                    var y: i32 = 1
+                    let r = y@ref
+                    let p = r@follow@raw
+                    var x = Box.init(q: null)
+                    let old = Kimi.Intrinsics.exchange(x@uniq, with: Box.init(q: p))
+                    x = Box.init(q: null)
+                    y = 5
+                    uset(old@move)
                 func iterRaw()
                     let a: Array<raw/u8> = [null, null]
                     var it = a.iterate()
@@ -1635,14 +1497,16 @@ public sealed partial class MirBorrowsTest
                     inspect(slot@ref)
                 """));
 
-    // DECISIONS R4-M116 PQ-10 (B′ §4.3; registered for X-2), narrowed by Z5-R1 and Z5-R2: a Copy read of a Tuple or fixed-array Place
-    // enclosing a `during self` layer inline (also inside a nested Tuple) is read element by element and carries its owner's own-step
-    // entry (enclosingCopy, enclosingOnly, arrayCopy, nestedCopy); a Borrow of a layer's Place or
-    // of an enclosing one issues its Loan, and a read through it is placed by its exact lent position (layerRef, enclosingRef; arrayRef
+    // DECISIONS R4-M116 PQ-10 (B′ §4.3), narrowed by Z5-R1 and Z5-R2, removed by G1301 C (R7-M129): a Copy read of a Tuple or fixed-array
+    // Place enclosing a `during self` layer inline (also inside a nested Tuple) is read element by element and carries its owner's own-step
+    // entry (enclosingCopy, enclosingOnly, arrayCopy, nestedCopy); a Borrow of a layer's Place or of an enclosing one issues its Loan, and a read through it is placed by its exact lent position (layerRef, enclosingRef; arrayRef
     // reads none), carrying its parents whole (SPEC 15.6 Holders): layerRef's read carries y's Loan, which b holds, into the generic
-    // call, so y's end conflicts as for the same read through no dereference or through the holder's borrow (the base's CLC on those
-    // twins; the Middle's ruling on Z5-R1, 11-22 13:0x); a Borrow of the holder, a read of the layer through it, a read of an element and
-    // of a scalar beside the layer are precise.
+    // call; under the owner's O-529 (a) that Loan is b's own `during self` content and ends with b, which ends first, so y's end
+    // conflicts only where b outlives y and is used after it (layerOutlived; the Middle's ruling on G415-N3 b2's stop, 11-28, which
+    // supersedes Z5-R1's layerRef label; I by SPEC 15.6 Liveness: r, a borrow of b's raw part b.data, carries a Loan on a Place overlapping
+    // b, so using r uses b, raw-c ruling 88), not where b outlives y unused after it (layerEnded, the dropless twin of the Front's
+    // dropAfterEndBad: Buf declares no `drop`, so its end observes no Loan, SPEC 15.6.6; V, a family-1 acceptance move under O-529 (a));
+    // a Borrow of the holder, a read of the layer through it, a read of an element and of a scalar beside the layer are precise.
     [Fact]
     public void ACopyOrBorrowOfADuringSelfLayersEnclosingPlaceIsPrecise()
     {
@@ -1663,6 +1527,18 @@ public sealed partial class MirBorrowsTest
                 b.push(y@ref)
                 let r = b.data@ref
                 usep(r@follow)
+            func layerOutlived()
+                var b = Buf<ref/i32>.init(4)
+                if true
+                    var y: i32 = 1
+                    b.push(y@ref)
+                let r = b.data@ref
+                usep(r@follow)
+            func layerEnded()
+                var b = Buf<ref/i32>.init(4)
+                if true
+                    var y: i32 = 1
+                    b.push(y@ref)
             func enclosingRef()
                 let s = Pairs.init()
                 let r = s.pair@ref
@@ -1701,17 +1577,18 @@ public sealed partial class MirBorrowsTest
                 return s.nest.1
             """);
         Assert.Equal(
-            "layerRef: var y: i32 = 1",
+            "layerOutlived: var y: i32 = 1",
             string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd])));
     }
 
     // Z5-R2 (SPEC 5.7 Reading and Writing a Field: an enclosing Tuple or fixed-array Place is read element by element, a Move reads the
-    // layer's element; 15.6 Holders; 5.2.1 (3)): a Copy or Move read of the Place through no dereference carries its owner's own-step
-    // entry with the holder's Loans, and the local it fills carries it whole, so the owning value's or an ancestor's Move, exclusive Borrow
-    // or replacing write while the value is used is the Warning (w1, ra5-ra8, ra14, rr5, rr6), a write under the holder's Loan conflicts
-    // (ra2f, ra3f), and a Move of the enclosing Place departs nothing (ra1, rr7); no `self` in a Type argument, no entry (rr9). A
-    // reference stored beside the owner in the same root keeps its exact lender (rr1-rr4, rv3, rv5, ex1: the own-step entry exposes its
-    // owner's storage only). Labels from SPEC (Z5-R2 design, Revision 1 R1.4).
+    // layer's element; 15.6 Holders; 5.2.1 (3)): a Copy or Move read of the Place through no dereference carries the Place's layer, its
+    // root's state read through rule W, and a raw pointer read there carries no Loan (SPEC 5, S1-h18; the owner's own-step entry went
+    // with raw C A3a), so the owning value's or an ancestor's Move, exclusive Borrow or replacing write while the value is used records
+    // nothing (w1, ra5-ra8, ra14, rr5, rr6), nor does a Move of the enclosing Place (ra1, rr7); a write under the holder's Loan conflicts
+    // while a Copy of the layer's Place carries the root's state (ra2f, ra3f: V by S2-h13, FIRST A3b, a raw pointer carrying no Loan as a
+    // part of a value); no `self` in a Type argument (rr9). A reference stored beside the owner in the same root keeps its exact lender
+    // (rr1-rr4, rv3, rv5; ex1's `d` went at A3b as ra2f's). Labels from SPEC (Z5-R2 design, Revision 1 R1.4; A3a design §4.1).
     [Theory]
     [InlineData("ra1", "var b = Packet.init()|let t = b.pair|let m = b.pair@move|b.pair = (null, 2)|usep(t.0)|usep(m.0)", "")]
     [InlineData("ra2vf", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|usep(t.0)|y = 2", "")]
@@ -1719,138 +1596,249 @@ public sealed partial class MirBorrowsTest
     [InlineData("rr5v", "let a = Arr.init()|let t = a.ta|usep(t[1].0)|let c = a@move", "")]
     [InlineData("rr7", "var b = Packet.init()|let p = b.data|let m = b.pair@move|b.pair = (null, 2)|usep(p)|usep(m.0)", "")]
     [InlineData("rr9", "let w = W.init((fresh, 1))|let t = w.v|let c = w@move|usep(t.0)", "")]
-    [InlineData("w1", "let b = Packet.init()|let t = b.pair|let c = b@move|usep(t.0)", "b OwnStepDeparture_Kd")]
-    [InlineData("ra5", "let b = Packet.init()|let t = b.arr|let c = b@move|usep(t[0])", "b OwnStepDeparture_Kd")]
-    [InlineData("ra6", "var b = Packet.init()|let t = b.pair|let w = b@uniq|usep(t.0)", "b@uniq OwnStepDeparture_Kd")]
-    [InlineData("ra7", "var b = Packet.init()|let t = b.pair|b = Packet.init()|usep(t.0)", "b = Packet.init() OwnStepDeparture_Kd")]
-    [InlineData("ra8", "let o = Outer.init()|let t = o.inner.pair|let c = o@move|usep(t.0)", "o OwnStepDeparture_Kd")]
-    [InlineData("ra14", "var b = Packet.init()|let m = b.nest.0@move|b.nest.0 = (null, 1)|let c = b@move|usep(m.0)", "b OwnStepDeparture_Kd")]
-    [InlineData("rr5", "let a = Arr.init()|let t = a.ta|let c = a@move|usep(t[1].0)", "a OwnStepDeparture_Kd")]
-    [InlineData("rr6", "let a = Arr.init()|let i: isize = 1|let e = a.ta[i]|let c = a@move|usep(e.0)", "a OwnStepDeparture_Kd")]
-    [InlineData("ra2f", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|y = 2|usep(t.0)", "y = 2")]
-    [InlineData("ra3f", "var y: i32 = 1|let b = Hp.init(y@ref)|let m = b.pair@move|y = 2|usep(m.0)", "y = 2")]
+    [InlineData("w1", "let b = Packet.init()|let t = b.pair|let c = b@move|usep(t.0)", "")]
+    [InlineData("ra5", "let b = Packet.init()|let t = b.arr|let c = b@move|usep(t[0])", "")]
+    [InlineData("ra6", "var b = Packet.init()|let t = b.pair|let w = b@uniq|usep(t.0)", "")]
+    [InlineData("ra7", "var b = Packet.init()|let t = b.pair|b = Packet.init()|usep(t.0)", "")]
+    [InlineData("ra8", "let o = Outer.init()|let t = o.inner.pair|let c = o@move|usep(t.0)", "")]
+    [InlineData("ra14", "var b = Packet.init()|let m = b.nest.0@move|b.nest.0 = (null, 1)|let c = b@move|usep(m.0)", "")]
+    [InlineData("rr5", "let a = Arr.init()|let t = a.ta|let c = a@move|usep(t[1].0)", "")]
+    [InlineData("rr6", "let a = Arr.init()|let i: isize = 1|let e = a.ta[i]|let c = a@move|usep(e.0)", "")]
+    [InlineData("ra2f", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|y = 2|usep(t.0)", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b: reading t.0 is no use of t
+    [InlineData("ra3f", "var y: i32 = 1|let b = Hp.init(y@ref)|let m = b.pair@move|y = 2|usep(m.0)", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b: reading m.0 is no use of m
     [InlineData("rr5i", "var a = Arr.init()|let r = a.ta[0]@ref|let m = a.ta@move|a.ta = [(null, 3), (null, 4)]|usen(r@follow.1)", "a.ta|a.ta = [(null, 3), (null, 4)]")]
     [InlineData("rr7i", "var b = Packet.init()|let r = b.pair.0@ref|let m = b.pair@move|b.pair = (null, 2)|usep(r@follow)", "b.pair|b.pair = (null, 2)")]
     [InlineData("rr1", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let n = tt.0.pair.1|let x = tt.1@follow.0|usep(x)|usen(n)", "")]
     [InlineData("rr2", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let q = tt.0.pair@ref|let x = tt.1@follow.0|usep(x)|usen(q@follow.1)", "")]
     [InlineData("rv3", "let d = Packet.init()|let tt = (Outer.init(), d.pair@ref)|let n = tt.0.inner.pair.1|let x = tt.1@follow.0|usep(x)|usen(n)", "")]
-    [InlineData("rr3", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let n = tt.0.pair.1|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usen(n)", "d OwnStepDeparture_Kd")]
-    [InlineData("rr4", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let t = tt.0.pair|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usep(t.0)", "d OwnStepDeparture_Kd")]
+    [InlineData("rr3", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let n = tt.0.pair.1|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usen(n)", "")]
+    [InlineData("rr4", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let t = tt.0.pair|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usep(t.0)", "")]
     [InlineData("rv5", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let n = tt.0.pair.1|let c = d@move|usep(tt.1@follow.0)|usen(n)", "d")]
-    [InlineData("ex1", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let t = tt.0.pair|let x = tt.1@follow.pair.0|let c = d@move|usep(x)|usep(t.0)", "d|d OwnStepDeparture_Kd")]
-    public void AnEnclosingPlacesCopyOrMoveCarriesItsOwnersEntry(string id, string lines, string expected)
+    [InlineData("ex1", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let t = tt.0.pair|let x = tt.1@follow.pair.0|let c = d@move|usep(x)|usep(t.0)", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b: x carries nothing, and reading t.0 is no use of t
+    public void AnEnclosingPlacesCopyOrMoveCarriesItsLayer(string id, string lines, string expected)
         => Assert.Equal(OwnStepExpected(id, expected), OwnStepProblems(id, lines));
 
-    // Z5-R2's B1 (SPEC 5.7's Origin table: a `during self` pointer addresses storage the value holding the layer owns; 15.6 Addresses):
-    // an own-step entry exposes its owner's storage, not its whole root, so a reference stored beside the owner in the same root keeps
-    // its exact lender, whatever reads the owner's layer (an enclosing Copy, ex2; the layer's own read, q12, ex2p, q12w): q12's dependent
-    // Warning and q12w's Warning on a valid program (5.2.1 (3), Z5-F's t4c) are recovered, ex2 and ex2p leave the Unplaced limit. A plain
-    // address exposes the whole root (rv1: `tt.1@raw` may address the reference's own position), which stays at the limit.
+    // Z5-R2's B1 (SPEC 5.7's Origin table, 15.6 Holders): a reference stored beside the owner of a `during self` layer in the same root
+    // keeps its exact lender, whatever reads the owner's layer (an enclosing Copy, ex2; the layer's own read, q12, ex2p, q12w), and a raw
+    // pointer to the reference's own position (rv1: `tt.1@raw`) carries no Loan (SPEC 5, S1-h18): nothing conflicts while x is used, and
+    // the valid programs are accepted. q12's `d` went at A3b (p = `tt.0.pair.0`, a raw pointer, carries no Loan: V by S2-h13).
     [Theory]
-    [InlineData("q12", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let p = tt.0.pair.0|let x = tt.1@follow.pair.0|let m = d@move|usep(x)|usep(p)", "d|d OwnStepDeparture_Kd")]
-    [InlineData("q12w", "let d = Packet.init()|let tt = (Packet.init(), d@raw)|let p = tt.0.pair.0|unsafe|    let x = (*tt.1).pair.0|    let c = d@move|    usep(x)|usep(p)", "d OwnStepDeparture_Kd")]
+    [InlineData("q12", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let p = tt.0.pair.0|let x = tt.1@follow.pair.0|let m = d@move|usep(x)|usep(p)", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b
+    [InlineData("q12w", "let d = Packet.init()|let tt = (Packet.init(), d@raw)|let p = tt.0.pair.0|unsafe|    let x = (*tt.1).pair.0|    let c = d@move|    usep(x)|usep(p)", "")]
     [InlineData("ex2", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let t = tt.0.pair|let x = tt.1@follow.0|usep(x)|usep(t.0)", "")]
     [InlineData("ex2p", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let p = tt.0.pair.0|let x = tt.1@follow.0|usep(x)|usep(p)", "")]
-    [InlineData("rv1", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let p = tt.1@raw|let x = tt.1@follow.0|usep(x)", "tt.1@follow.0 Unsupported_Kd")]
-    public void AnOwnStepEntryKeepsTheLenderOfAReferenceBesideIt(string id, string lines, string expected)
+    [InlineData("rv1", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let p = tt.1@raw|let x = tt.1@follow.0|usep(x)", "")]
+    public void AReferenceBesideALayerKeepsItsLender(string id, string lines, string expected)
         => Assert.Equal(OwnStepExpected(id, expected), OwnStepProblems(id, lines));
 
-    // Z5-R1 (SPEC 15.6 Holders, 15.6 Addresses, 5.7 Reading a Field through a dereference, 5.2.1 (3); PQ-10 narrowed): a read of a
-    // `during self` layer or an enclosing Place through a dereference carries its owner's own-step entry at its exact lent position
-    // (MirBorrows.Lent) with every Loan its parents carry, so the owner's Move under it conflicts (and departs the owner's own step where the
-    // position names the owner from its root); where the read's own steps name the owner past the dereference, the base's row (g1, g2, g5,
-    // ix2: the owner the lender's Place or past it). G1276 (E-a, Revision 1c): an owner step in a lender's steps applies to the Place the
-    // steps before it name from the position's root where the body has that Place's row, direct (oh1, oh2: a reference to an owning
-    // handle's payload; oh3, oha: that payload's Deref past a whole-handle lender, oha's an address, which carries no Loan), else to its
-    // Prefix row past the lender's Deref (Lent's LentPlace), so the read carries its parents whole through a raw lender (pr1, pr2, pr3:
-    // two lender segments; pre: an enclosing Tuple; prw: a write; pru: a uniq lender) and a shared one (n2, n2v leave the limit). Where
-    // no exact position exists and the own steps name no owner, in a view whose borrow the base marked, the read's located
-    // Unsupported_Kd (tw3: a reference stored twice); elsewhere silent (G1301's open classes: prs, a pointer stored twice, and prc2, a
-    // call's result whose raw layer states its Origin, `during r`, invalid or undecided by the text and accepted; bn1, bn2, valid reads
-    // through a call's result, accepted; bn3 conflicts by 15.6.4). Where that layer states no Origin, as G1276 filed prc2 and prc2v, the
-    // call may store through its own pointer there a value keeping o@ref's Loan, used after every point (15.6.4, 5.7 Calls; the owner's
-    // O-524 (a)): MirBorrowsTest.CallResult's prc2Bad and prc2vBad (G841c). The Warning of a non-direct entry is PLAN G1277's (N10; pr1:
-    // not given); a plain address is a direct entry and gives it (pra). Labels from SPEC (Z5-R1 design section 5; G1276 design section 6
-    // and Revision 1c section 3, before any run; pra's Warning corrected after it, as the design's section 7 measured it; prc2's and
-    // prc2v's stated layer: G841c's probe, labelled before it ran).
+    // Z5-R1 (SPEC 15.6 Holders, 5.7 Reading a Field through a dereference, 5.2.1 (3); G1276; G1301): a read of a `during self` layer or
+    // of an enclosing Place through a dereference carries its layer, the content of what the dereference goes through, and a raw pointer
+    // read there carries no Loan and reaches no holder (SPEC 5, S1-h18, h26: Reading a Field gives a pointer without an Origin): V-h18, so
+    // the owner's Move, write or Borrow under it records nothing where the read value is a raw pointer no one dereferences (the rows whose
+    // record, until raw C A3a, rested on the owner's own-step entry at its lent position with every Loan its parents carry, or on
+    // `tabling`'s rested parents, R7-M129: FIRST A3a). A safe reference read through the dereference keeps its Loan, so a write under it
+    // while it is used conflicts (bn3, mxq: I). cg1m's record is B1a's (gt's raw result's row). A Place past a dereference whose Type
+    // is no pointer and holds none inline carries its layer alone (nt1hr, nt1). A local stored more than once forks, a complete
+    // replacement ending the old Loans (tw3m, d3, prs2, tw2), a runtime Index reads every element (d7), a Ref's Place continues past its
+    // Deref (d13, d15, v1), and locals stored from one another round a loop share every store (cy1g, cy1h). Labels from SPEC (Z5-R1
+    // design section 5; G1276 design section 6 and Revision 1c; G1301 C's design section 6 and U0's Revision 2g; A3a design §4.1).
     [Theory]
-    [InlineData("t5c", "let t = (b.pair@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
-    [InlineData("mx", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
-    [InlineData("mxi", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = d@move|usep(x)", "", "d|d OwnStepDeparture_Kd")]
-    [InlineData("h1", "let t = (b@ref, d@ref)|let x = t.1@follow.pair.0|let m = b@move|usep(x)", "", "b")]
+    [InlineData("t5c", "let t = (b.pair@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("mx", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("mxi", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("h1", "let t = (b@ref, d@ref)|let x = t.1@follow.pair.0|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("h1v", "let t = (b@ref, d@ref)|let x = t.1@follow.pair.0|usep(x)|let m = b@move", "", "")]
-    [InlineData("n1", "let o = Outer.init()|let r = o.inner.pair@ref|let x = r@follow.0|let m = o@move|usep(x)", "", "o|o OwnStepDeparture_Kd")]
+    [InlineData("n1", "let o = Outer.init()|let r = o.inner.pair@ref|let x = r@follow.0|let m = o@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("n1v", "let o = Outer.init()|let r = o.inner.pair@ref|let x = r@follow.0|usep(x)|let m = o@move", "", "")]
-    [InlineData("ix1", "var i: isize = 1|let r = b.arr@ref|let x = r@follow[i]|let m = b@move|usep(x)", "", "b|b OwnStepDeparture_Kd")]
+    [InlineData("ix1", "var i: isize = 1|let r = b.arr@ref|let x = r@follow[i]|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("ix1v", "var i: isize = 1|let r = b.arr@ref|let x = r@follow[i]|usep(x)|let m = b@move", "", "")]
-    [InlineData("s2c", "let r = b.pair@ref|let r2 = r|let c = r2@follow|let m = b@move|usep(c.0)", "", "b|b OwnStepDeparture_Kd")]
-    [InlineData("g1", "let o = Outer.init()|let r = o.inner@ref|let x = r@follow.data|let m = o@move|usep(x)", "", "o")]
+    [InlineData("s2c", "let r = b.pair@ref|let r2 = r|let c = r2@follow|let m = b@move|usep(c.0)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("g1", "let o = Outer.init()|let r = o.inner@ref|let x = r@follow.data|let m = o@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("g1v", "let o = Outer.init()|let r = o.inner@ref|let x = r@follow.data|usep(x)|let m = o@move", "", "")]
-    [InlineData("g2", "let o = Outer.init()|let r = o@ref|let x = r@follow.inner.pair.0|let m = o@move|usep(x)", "", "o")]
-    [InlineData("g5", "let u = Duo.init()|let r = u.duo@ref|let x = r@follow.0.pair.0|let m = u@move|usep(x)", "", "u")]
-    [InlineData("ix2", "var i: isize = 1|let a = Arr2.init()|let r = a.ps[i]@ref|let x = r@follow.pair.0|let m = a@move|usep(x)", "", "a")]
-    [InlineData("t9", "let o = Outer.init()|let t = (b@ref, o.inner@ref)|let x = t.1@follow.data|let m = b@move|usep(x)", "", "b")]
+    [InlineData("g2", "let o = Outer.init()|let r = o@ref|let x = r@follow.inner.pair.0|let m = o@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("g5", "let u = Duo.init()|let r = u.duo@ref|let x = r@follow.0.pair.0|let m = u@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("ix2", "var i: isize = 1|let a = Arr2.init()|let r = a.ps[i]@ref|let x = r@follow.pair.0|let m = a@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("t9", "let o = Outer.init()|let t = (b@ref, o.inner@ref)|let x = t.1@follow.data|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("cg1", "let x = gt(b.pair@ref)|usep(x)", "func gt(r: ref/(raw/u8, i32)) -> raw/u8 => r@follow.0\n", "")]
-    [InlineData("cg1m", "let x = gt(b.pair@ref)|let m = b@move|usep(x)", "func gt(r: ref/(raw/u8, i32)) -> raw/u8 => r@follow.0\n", "b")]
-    [InlineData("n2", "let o = Outer.init()|let r = o@ref|let q = r@follow.inner.pair@ref|let x = q@follow.0|let m = o@move|usep(x)", "", "o")]
+    [InlineData("cg1m", "let x = gt(b.pair@ref)|let m = b@move|usep(x)", "func gt(r: ref/(raw/u8, i32)) -> raw/u8 => r@follow.0\n", "")] // V from B1a (S2-h2: a raw layer read past a borrow is no raw source; x keeps nothing of b).
+    [InlineData("n2", "let o = Outer.init()|let r = o@ref|let q = r@follow.inner.pair@ref|let x = q@follow.0|let m = o@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("n2v", "let o = Outer.init()|let r = o@ref|let q = r@follow.inner.pair@ref|let x = q@follow.0|usep(x)|let m = o@move", "", "")]
-    [InlineData("pr1", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "o")]
+    [InlineData("pr1", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("pr1v", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    usep(x)|    let m = o@move", "", "")]
-    [InlineData("pr2", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|let p2 = p|unsafe|    let x = (*p2).0|    let m = o@move|    usep(x)", "", "o")]
-    [InlineData("prt", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner@raw|unsafe|    let x = (*p).pair.0|    let m = o@move|    usep(x)", "", "o")]
+    [InlineData("pr2", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|let p2 = p|unsafe|    let x = (*p2).0|    let m = o@move|    usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("prt", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner@raw|unsafe|    let x = (*p).pair.0|    let m = o@move|    usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("prtv", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner@raw|unsafe|    let x = (*p).pair.0|    usep(x)|    let m = o@move", "", "")]
-    [InlineData("pr3", "let o = Outer.init()|let r = o@ref|let q = r@follow.inner@ref|let p = q@follow.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "o")]
+    [InlineData("pr3", "let o = Outer.init()|let r = o@ref|let q = r@follow.inner@ref|let p = q@follow.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("pr3v", "let o = Outer.init()|let r = o@ref|let q = r@follow.inner@ref|let p = q@follow.pair@raw|unsafe|    let x = (*p).0|    usep(x)|    let m = o@move", "", "")]
-    [InlineData("pre", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let t = *p|    let m = o@move|    usep(t.0)", "", "o")]
-    [InlineData("prw", "var o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    o = Outer.init()|    usep(x)", "", "o = Outer.init()")]
-    [InlineData("pru", "var o = Outer.init()|let r = o@uniq|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "o")]
-    [InlineData("pra", "let o = Outer.init()|let p = o.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "o OwnStepDeparture_Kd")]
-    [InlineData("oh1", "let h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|let m = h@move|usep(x)", "", "h|h OwnStepDeparture_Kd")]
+    [InlineData("pre", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let t = *p|    let m = o@move|    usep(t.0)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("prw", "var o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    o = Outer.init()|    usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("pru", "var o = Outer.init()|let r = o@uniq|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("pra", "let o = Outer.init()|let p = o.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")]
+    [InlineData("oh1", "let h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|let m = h@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("oh1v", "let h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|usep(x)|let m = h@move", "", "")]
-    [InlineData("oh2", "var h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|let w = h@uniq|usep(x)", "", "h@uniq|h@uniq OwnStepDeparture_Kd")]
+    [InlineData("oh2", "var h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|let w = h@uniq|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("oh2v", "var h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|usep(x)|let w = h@uniq", "", "")]
-    [InlineData("oh3", "var h = Packet.init()@obj|let rr = h@ref|let r = rr@follow@follow@ref|let x = r@follow.pair.0|let w = h@uniq|usep(x)", "", "h@uniq|h@uniq OwnStepDeparture_Kd")]
+    [InlineData("oh3", "var h = Packet.init()@obj|let rr = h@ref|let r = rr@follow@follow@ref|let x = r@follow.pair.0|let w = h@uniq|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
     [InlineData("oh3v", "var h = Packet.init()@obj|let rr = h@ref|let r = rr@follow@follow@ref|let x = r@follow.pair.0|usep(x)|let w = h@uniq", "", "")]
-    [InlineData("oha", "var h = Packet.init()@obj|let rp = h@raw|unsafe|    let p = (*rp)@follow@raw|    let x = (*p).pair.0|    let w = h@uniq|    usep(x)", "", "h@uniq OwnStepDeparture_Kd")]
+    [InlineData("oha", "var h = Packet.init()@obj|let rp = h@raw|unsafe|    let p = (*rp)@follow@raw|    let x = (*p).pair.0|    let w = h@uniq|    usep(x)", "", "")]
     [InlineData("ohav", "var h = Packet.init()@obj|let rp = h@raw|unsafe|    let p = (*rp)@follow@raw|    let x = (*p).pair.0|    usep(x)|    let w = h@uniq", "", "")]
-    [InlineData("prs", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")]
-    [InlineData("prc2", "let o = Outer.init()|let p = gp(o@ref)|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "func gp(r: ref/Outer) -> raw/(raw/u8 during r, i32) during r => r@follow.inner.pair@raw\n", "")]
-    [InlineData("prc2v", "let o = Outer.init()|let p = gp(o@ref)|unsafe|    let x = (*p).0|    usep(x)|    let m = o@move", "func gp(r: ref/Outer) -> raw/(raw/u8 during r, i32) during r => r@follow.inner.pair@raw\n", "")]
+    [InlineData("prs", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("prs2", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o2@move|    usep(x)", "", "")]
+    [InlineData("prc2", "let o = Outer.init()|let p = gp(o@ref)|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "func gp(r: ref/Outer) -> raw/(raw/u8, i32) => r@follow.inner.pair@raw\n", "")]
+    [InlineData("prc2v", "let o = Outer.init()|let p = gp(o@ref)|unsafe|    let x = (*p).0|    usep(x)|    let m = o@move", "func gp(r: ref/Outer) -> raw/(raw/u8, i32) => r@follow.inner.pair@raw\n", "")]
     [InlineData("prp", "gq(fresh@raw/(raw/u8, i32))", "func gq(p: raw/(raw/u8, i32))\n    unsafe\n        let x = (*p).0\n        usep(x)\n", "")]
     [InlineData("bn1", "var a = (1, 2)|let q = pickN(a@ref)|let t = q@follow|a = (3, 4)|usen(t.0)", "func usen(n: i32) => ()\nfunc pickN(r: ref/(i32, i32)) -> ref/(i32, i32) during r => r\n", "")]
-    [InlineData("bn2", "var a = (fresh, 1)|let q = pickR(a@ref)|let x = q@follow.0|a = (fresh, 2)|usep(x)", "func pickR(r: ref/(raw/u8, i32)) -> ref/(raw/u8, i32) during r => r\n", "")]
+    [InlineData("bn2", "var a = (fresh, 1)|let q = pickR(a@ref)|let x = q@follow.0|a = (fresh, 2)|usep(x)", PickR, "")]
     [InlineData("bn3", "var a = (1, 2)|let q = pickN(a@ref)|let t = q@follow|a = (3, 4)|usen(t.0)|usen(q@follow.0)", "func usen(n: i32) => ()\nfunc pickN(r: ref/(i32, i32)) -> ref/(i32, i32) during r => r\n", "a = (3, 4)")]
-    [InlineData("tw3", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|usep(x)", "", "r@follow.0 Unsupported_Kd")]
-    public void ALayerReadThroughADereferenceCarriesItsOwnersEntryAndItsParents(string id, string lines, string declarations, string expected)
+    [InlineData("nt1hr", "let z = b.pair@ref|let h1 = ((1, 2), b.pair@ref)|var h2 = ((3, 4), b.pair@ref)|var r = h1.0@ref|r = h2.0@ref|let t = r@follow|h2 = ((5, 6), b.pair@ref)|usen(t.0)", "func usen(n: i32) => ()\n", "")]
+    [InlineData("nt1hi", "let z = b.pair@ref|let h1 = Packet.init()|var h2 = Packet.init()|var r = h1.pair@ref|r = h2.pair@ref|let t = r@follow|h2 = Packet.init()|usep(t.0)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("nt1", "let z = b.pair@ref|let a1 = (1, 2)|let a2 = (3, 4)|var r = a1@ref|r = a2@ref|let t = r@follow|usen(t.0)", "func usen(n: i32) => ()\n", "")]
+    [InlineData("tw3", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|usep(x)", "", "")]
+    [InlineData("tw3m", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|let m = b@move|usep(x)", "", "")]
+    [InlineData("tw3d", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("d3", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|usep(x)", "", "")]
+    [InlineData("d3b", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("d3d", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("tw", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|usep(x)", "", "")]
+    [InlineData("tw2", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|let m = b@move|usep(x)", "", "")]
+    [InlineData("twd", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("d7", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|usep(x)", "", "")]
+    [InlineData("d7b", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("d7d", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("lim1i", "var i: isize = 1|let a0: [2 of ref/Packet] = [b@ref, d@ref]|let a1: [2 of [2 of ref/Packet]] = [a0, a0]|let y = a1[i][i]@follow.pair.0|let m = b@move|usep(y)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("d13", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|usep(x)", "", "")]
+    [InlineData("d13d", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("d13b", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("cy1g", "var r = b@ref|var s = d@ref|while cond()|    let t = r|    r = s|    s = t|let n = r@follow.pair.0|usep(n)|let y = s@follow.pair.0|let m = b@move|usep(y)", Cond, "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("cy1h", "var r = b@ref|var s = d@ref|while cond()|    let t = r|    r = s|    s = t|let n = s@follow.pair.0|usep(n)|let y = r@follow.pair.0|let m = d@move|usep(y)", Cond, "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("d15", "var t = (b.pair@ref, d.pair@ref)|let u = t@ref|let x = t.1@follow.0|let y = u@follow.1@follow.0|usep(x)|usep(y)", "", "")]
+    [InlineData("d15d", "var t = (b.pair@ref, d.pair@ref)|let u = t@ref|let x = t.1@follow.0|let y = u@follow.1@follow.0|let m = d@move|usep(x)|usep(y)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("v1", "let r = b.pair@ref|let rr = r@ref|let x = rr@follow@follow.0|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("v1d", "let r = b.pair@ref|let rr = r@ref|let x = rr@follow@follow.0|let m = d@move|usep(x)", "", "")]
+    [InlineData("a04", "let s = b.arr.slice()|let x = s[0]|usep(x)", "", "")]
+    [InlineData("d6arr", "let a = [b.pair@ref, d.pair@ref]|let x = a[1]@follow.0|usep(x)", "", "")]
+    [InlineData("d7arr", "let a = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|usep(x)", "", "")]
+    [InlineData("d14", "var t = (b.pair@ref, d.pair@ref)|let u = t@uniq|let x = t.1@follow.0|usep(x)", "", "")]
+    [InlineData("d14d", "var t = (b.pair@ref, d.pair@ref)|let u = t@uniq|let x = t.1@follow.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("rv1d", "let tt = (Packet.init(), d.pair@ref)|let p = tt.1@raw|let x = tt.1@follow.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("q1", "var tt = (Packet.init(), b.pair@ref)|let p = tt@raw|tt.1 = d.pair@ref|let x = tt.1@follow.0|usep(x)", "", "")]
+    [InlineData("q11", "var tt = (Packet.init(), b.pair@ref)|let p = tt.0@raw|tt.1 = d.pair@ref|let x = tt.1@follow.0|usep(x)", "", "")]
+    [InlineData("ps1", "var t = (b.pair@ref, b.pair@ref)|t.1 = d.pair@ref|let x = t.1@follow.0|usep(x)", "", "")]
+    [InlineData("ps1m", "var t = (b.pair@ref, b.pair@ref)|t.1 = d.pair@ref|let x = t.1@follow.0|let m = d@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("ps1b", "var t = (b.pair@ref, b.pair@ref)|t.1 = d.pair@ref|let x = t.1@follow.0|let m = b@move|usep(x)", "", "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("mxe", "let q = pickR(b.pair@ref)|let x = q@follow.0|let m = b@move|usep(x)", PickR, "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("rbc", "let r: ref/(raw/u8, i32) = b.pair@ref|let q = pickR(r@follow@ref)|let x = q@follow.0|let m = b@move|usep(x)", PickR, "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("rbc2", "let q1 = pickR(b.pair@ref)|let q2 = pickR(q1@follow@ref)|let x = q2@follow.0|let m = b@move|usep(x)", PickR, "")] // V by S1-h18 (the raw pointer read past the dereference carries no Loan and reaches no holder), FIRST raw C A3a (design §4.1)
+    [InlineData("rbcv", "let r: ref/(raw/u8, i32) = b.pair@ref|let q = pickR(r@follow@ref)|let x = q@follow.0|usep(x)|let m = b@move", PickR, "")]
+    [InlineData("mxq", "let q = pickR(b.pair@ref)|let x = q@follow.0|let m = b@move|usep(x)|let y = q@follow.1|usen(y)", PickR + "func usen(n: i32) => ()\n", "b")]
+    public void ALayerReadThroughADereferenceCarriesNoRawLoan(string id, string lines, string declarations, string expected)
     {
         var c = MirBuildTest.Compile(LentShapes + declarations + $"func {id}(fresh: raw/u8)\n    let b = Packet.init()\n    let d = Packet.init()\n" +
             string.Concat(lines.Split('|').Select(static x => "    " + x + "\n")));
         Assert.Equal(
             expected.Length == 0 ? string.Empty : string.Join(" | ", expected.Split('|').Select(x => $"{id}: {x}").Order(StringComparer.Ordinal)),
-            string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnStepDeparture_Kd]).Order(StringComparer.Ordinal)));
+            string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]).Order(StringComparer.Ordinal)));
     }
 
-    // V16 (SPEC 15.6 Addresses; DECISIONS R4-M116): the address pre-pass walks a view's uses only where a raw Ref was issued or a projection
-    // row may be or enclose a `during self` layer, so a body with neither takes no step per location beyond its Loans' scan: 32 more
-    // statements cost at least 32 steps fewer than beside a raw Ref, whose view the walk visits.
+    // G1301 C (SPEC 5.7 Reading a Field through a dereference, 15.6 Holders; the owner's O-547 (a)): a read of a layer through a call's
+    // result or a reference with no closed lent position carries its layer, and a raw pointer read there carries no Loan (SPEC 5, S1-h18):
+    // the rows whose record, until raw C A3a, rested on `tabling`'s rested parents (R7-M129) or 15.6 Addresses' own-step text, which S2-h5
+    // removes, are V and accepted (FIRST A3a); nbkt's `k = 2` went at A3b (x, a raw pointer,
+    // carries no Loan; V by S2-h13); vws keeps its UnsafeBlockRequired_Kd. The rows whose signature or
+    // declarations the template above lacks (UnplacedReads), with their published records; labels from SPEC before any run (G1301 C's
+    // design section 6 and its review's twins; A3a design §4.1).
+    [Theory]
+    [InlineData("cy1", "")] // V (U1's named limit, a store cycle)
+    [InlineData("cy1b", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("cy1bv", "")] // V: cy1b's cycle, the write at b.plain disjoint from b.p.pair
+    [InlineData("cyp", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("cypv", "")] // V: cyp with x dead at `h@move`
+    [InlineData("lim1", "")] // V (U1's named limit, B1's)
+    [InlineData("epr", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("tw3j", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("prsj", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("e1c", "")] // I until raw C C1b-2b; V by S1-h44 (both borrows refer to `(raw/u8, i32)`), FIRST C1b-2b; its CLC at `b@move` went at raw C A3a (V-h18, design §4.1)
+    [InlineData("e1d", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("e1p", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("e1pv", "")] // V (SPEC 5.7, 15.6.2; design 2h item 4, E empty): e1p over Hold, whose closed store hh.plain names no layer, so the union is C
+    [InlineData("pxp", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("nbkt", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b: x, read past q's dereference, carries nothing past `k = 2`
+    [InlineData("lpx", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("nl", "")] // V: only shared reads through r; the view has no Loan (N8's twin)
+    [InlineData("rcall", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("lpr", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("ist", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
+    [InlineData("vst", "")] // V: ist with h dead at `b@move`
+    [InlineData("rbc3v", "")] // V: a Reborrow chain, x dead at `b@move`
+    [InlineData("vws", "UnsafeBlockRequired_Kd: b.data = fresh")] // I by SPEC 5.7 h31 (a write of a non-null source to an owning raw layer's Place outside an unsafe context), an independent record
+    public void ALayerReadThroughACallsResultCarriesNoRawLoan(string id, string records)
+        => Assert.Equal(records.Length == 0 ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(LentShapes + PickR + UnplacedReads[id]));
+
+    // G1301 U1d (its design section 3, Store cycles; Revision 2d R2, Revision 2e Note 1): borrows stored from one another round a loop
+    // through an owning handle's payload keep their own spans, their stores outside the cycle with the cycle's open candidate (SPEC 6.2
+    // permits the reach; 15.6 Holders, 5.7). The read x is Node's `data: raw/u8 during self`, a raw pointer whose value carries no Loan
+    // and reaches no holder (SPEC 5, S1-h18, h26), so neither h@move (cyo) nor k@move (cyw) conflicts while x is used: both are valid
+    // from raw C A3a (FIRST A3a; until then cyo erred by h's closed, direct own-step entry and cyw by the cycle's open candidate), as cyov,
+    // with x dead at the move, is.
     [Fact]
-    public void AViewWithNothingToAddressIsNotWalked()
+    public void ACycleOfBorrowsThroughAPayloadReadsARawLayerThatCarriesNoLoan()
     {
-        const string Plain = "func shape()\n    var x = 0\n«N:    x = {0}\n»";
-        const string Addressed = "func shape()\n    var x = 0\n    let p = x@raw\n«N:    x = {0}\n»    _ = p == null\n";
-        long[] plain = [.. new[] { 32, 64 }.Select(n => Measured(Prelude + Expand(Plain, n, 0)).Work)];
-        long[] addressed = [.. new[] { 32, 64 }.Select(n => Measured(Prelude + Expand(Addressed, n, 0)).Work)];
-        output.WriteLine($"N 32, 64: plain {string.Join(", ", plain)}, addressed {string.Join(", ", addressed)}");
-        Assert.True(addressed[1] - addressed[0] - (plain[1] - plain[0]) >= 32, $"plain {string.Join(", ", plain)}, addressed {string.Join(", ", addressed)}");
+        var c = MirBuildTest.Compile(LentShapes + CycleNode + """
+            func cyo(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let x = p@follow.data
+                let m = h@move
+                usep(x)
+            func cyov(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let x = p@follow.data
+                usep(x)
+                let m = h@move
+            func cyw(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = h@follow@ref
+                var r = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = r@follow.next@follow@ref
+                    r = p@follow.next@follow@ref
+                let x = p@follow.data
+                let m = k@move
+                usep(x)
+
+            """);
+        Assert.Empty(Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
-    // V16 (PLAN G307; DECISIONS R4-M157): the address pre-pass's Type walks visit a Type once per walk, each visit a step, so over BU's
-    // family D_i<T> { x: D_{i+1}<(T, T)> }, whose last part is a Tuple DAG of 2^(n-1) positions, A5's work grows linearly in n: Layering's
-    // raw test over its raw-free Tuples, and at a read of the part Encloses, which a layer below the written region never steps Own for
-    // (DECISIONS BU-58).
+    // V16 (SPEC 5.2.1; raw-c A1, M3; raw C A3a): a view that reads a `during self` layer N times holds no Loan (each read gives a raw
+    // pointer, which carries none, S1-h18, h26), so it runs no stratum: it makes no Loan set at any N (equal bytes), and its work grows
+    // linearly (a work bound; the own-step entries and the address pre-pass went at A3a).
+    [Fact]
+    public void AnOwnStepOnlyViewRunsNoStratum()
+    {
+        const string Shape = "func shape(b: uniq/Buf<i32>)\n«N:    let p{0} = b.data\n»«N:    usep(p{0})\n»";
+        var runs = new[] { 32, 64, 128 }.Select(n => Measured(Prelude + RawShapes + Expand(Shape, n, 0))).ToArray();
+        long[] work = [.. runs.Select(static x => x.Work)];
+        long[] bytes = [.. runs.Select(static x => x.Bytes)];
+        output.WriteLine($"N 32, 64, 128: work {string.Join(", ", work)}, bytes {string.Join(", ", bytes)}");
+        Assert.True(bytes[0] == bytes[1] && bytes[1] == bytes[2], $"bytes {string.Join(", ", bytes)}");
+        Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
+    }
+
+    // V16 (PLAN G307; DECISIONS R4-M157): A5's Type walks visit a Type once per walk, each visit a step, so over BU's family
+    // D_i<T> { x: D_{i+1}<(T, T)> }, whose last part is a Tuple DAG of 2^(n-1) positions, A5's work grows linearly in n (DECISIONS
+    // BU-58). A work bound: the address pre-pass's walks went with raw C A3a, so the work only falls.
     [Theory]
     [InlineData("i32")]
-    [InlineData("raw/i32 during static")]
+    [InlineData("raw/i32")]
     public void TheAddressWalksVisitATypeDagOncePerWalk(string leaf)
     {
         long[] work = [.. new[] { 8, 12, 16 }.Select(n => Measured(Prelude + TypeDag(leaf, n)).Work)];
@@ -1858,11 +1846,24 @@ public sealed partial class MirBorrowsTest
         Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
     }
 
+    // V16 (G1301, design scaling row 8; DECISIONS R4-M157): over BU's family, a chain of shared Reborrows from D_n's part, each level one
+    // of the two parts of the level before, keeps A5's work linear in n: a lent position is its frontier, whose node is the part's Type
+    // DAG node (one per level), not the path to it.
+    [Theory]
+    [InlineData("raw/i32")]
+    public void ATypeDagReborrowChainIsLinearInItsDepth(string leaf)
+    {
+        long[] work = [.. new[] { 8, 12, 16 }.Select(n => Measured(Prelude + TypeDagReborrow(leaf, n)).Work)];
+        output.WriteLine($"N 8, 12, 16: work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
+    }
+
     // V16 (PLAN G667a): an address names its Place (SPEC 5.2.1 condition 1), so the N part addresses of one root h that one holder t
     // holds are N entries, which each of the N stores through t's elements reads: Work and bytes grow as N², within the class's quadratic
     // bound (5; DECISIONS R4-M159). Work and bytes at N 16, 32, 64 with their growth factors: dev (4562e91f0, one root address) 124,823,
-    // 128,842, 136,877 (2.00) and 4,444 flat; G667a 126,068, 133,647, 155,714 (2.91) and 5,044, 6,676, 13,012 (3.88). Its verdict twin
-    // is ARawPointerCarriesTheHoldersItAddresses's partAddresses.
+    // 128,842, 136,877 (2.00) and 4,444 flat; G667a 126,068, 133,647, 155,714 (2.91) and 5,044, 6,676, 13,012 (3.88). A work bound from
+    // raw C A3a, whose raw pointers name nothing (S1-h18; S2-h5), so the work only falls. Its verdict twin is
+    // ARawPointerCarriesNoHolderItAddresses's partAddresses.
     [Fact]
     public void PartAddressesInOneHolderCostAsTheirEntries()
     {
@@ -1877,29 +1878,44 @@ public sealed partial class MirBorrowsTest
         Assert.True(Grows(bytes, 5), $"bytes {string.Join(", ", bytes)}");
     }
 
-    // SPEC 15.6.4's chain clause (DECISIONS R4-M131 Q4 (a), BU-40, R4-M138): a Chain row carries what any chain of reads through its
-    // argument carries, so a pointee the call may retain two or more reads deep keeps its Loan even when a holder on the way is replaced
-    // after the call: a result two raw layers below the argument (also through a reference), a raw slot written from them, the written
-    // argument read through itself, a lent result three raw layers deep, a popped, exchanged or swapped pointer whose pointee is replaced
-    // after the call (SPEC 15.6.4's transfer rule keeps the chain), and a chain through E, the storage the body does not own, where an
-    // earlier store left a holder's address (Φ_E read at a later step). Valid twins: the others with the result's use before `y = 5`,
-    // and viaEOk without the store. Four such twins (getRRROk, fRRROk, unlinkROk, lend3Ok) are invalid too (A5 value redesign U3c): the
-    // written storage (h2, h1, h3) is a raw layer without an Origin, so the call may write its own pointer there and store through it, in storage the body does not
-    // own, what a chain of reads through the argument carries (SPEC 15.6.4: "may retain every argument with what any chain of reads
-    // through it carries"; example twoLayers), which is used after every point, whatever the result's use; lend3's other argument
-    // (z@ref) is kept there as well, so z's storage end conflicts. Dev accepted them.
+    // SPEC 15.6.4 (raw C plan B1a; DECISIONS R4-M131 Q4 (a), BU-40, R4-M138): V from B1a (S2-h3: a raw argument retains nothing, however
+    // many raw layers it has; S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee): no chain
+    // of reads through a raw argument is retained, so a pointee two or more raw reads deep keeps no Loan when a holder on the way is
+    // replaced after the call: a result two raw layers below the argument (getRRRRepl, also through a reference, getRFRRepl), a raw slot
+    // written from them (fRRRRepl), the written argument read through itself (unlinkRBad), a lent result three raw layers deep (lend3Repl),
+    // a popped pointer whose pointee is replaced after the call (popLateBad, popLateBadX), and a chain through E, the storage the body
+    // does not own (viaEBad): each `y = 5` is valid, as are the twins with the result's use before `y = 5` and viaEOk without the store
+    // (getRRROk, fRRROk, unlinkROk, lend3Ok); lend3's other argument (z@ref) is kept nowhere: the written storage (h2, h1, h3) is a raw
+    // layer without an Origin, which retains nothing a call stores through it (S2-h2/h3; V, FIRST A2). By 15.7's identity rule (RC-F33)
+    // `exchange`'s result and `swap`'s other target are moves of x's old value, which keeps its Loans; that value is a raw pointer, which
+    // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so exchangeTwoBadX's `old` and swapTwoBad's z keep nothing of y and their use
+    // after `y = 5` is valid (I by 15.7's identity rule while raw values carried addresses, until raw C A3a; V from A3a), as their twins
+    // (exchangeTwoOk, swapTwoOk) are.
     [Fact]
-    public void AChainRowCarriesWhatAnyChainOfReadsThroughItsArgumentCarries()
-        => Assert.Equal(
-            ["getRRRRepl: y = 5", "getRRROk: y = 5", "getRFRRepl: y = 5", "fRRRRepl: y = 5", "fRRROk: y = 5", "unlinkRBad: y = 5",
-                "unlinkROk: y = 5", "lend3Repl: y = 5", "lend3Repl: var z: i32 = 0", "lend3Ok: y = 5", "lend3Ok: var z: i32 = 0",
-                "popLateBad: y = 5", "popLateBadX: y = 5", "exchangeTwoBadX: y = 5", "swapTwoBad: y = 5", "viaEBad: y = 5"],
+    public void AChainOfReadsThroughARawArgumentRetainsNothing()
+        => Assert.Empty(
             Problems(RawShapes + ChainShapes + ChainForms));
 
-    // SPEC 23.1.2: the chain's error stands beside an unrelated error.
+    // SPEC 23.1.2: the chain's error stands beside an unrelated error. From B1a a raw argument's chain retains nothing (S2-h3; the
+    // getRRRRepl form above is valid), so the chain is a safe one past two shared layers, B1d's must-not-move `pick` (15.6.4).
     [Fact]
     public void AChainRowsErrorStandsBesideAnUnrelatedError()
-        => Assert.Equal(["getRRRRepl: y = 5"], RejectedProblems(RawShapes + ChainShapes + ChainRepl + "    let unrelated: bool = 3\n"));
+        => Assert.Equal(["pickRepl: z = [2]"], RejectedProblems(SafeChainRepl + "    let unrelated: bool = 3\n"));
+
+    // A safe Chain row's form: `pick` reads a copy through two shared layers, so r keeps z's Loan while `z = [2]` writes z.
+    private const string SafeChainRepl = """
+        func pick<T>(p: ref/(ref/T during b)) -> T
+            T is Copy
+            return p@follow@follow@copy
+        func pickRepl()
+            var z: Array<i32> = [1]
+            let a = z@ref
+            let b = a@ref
+            let r = pick<ref/Array<i32>>(p: b@ref)
+            z = [2]
+            inspect(r)
+
+        """;
 
     // PLAN G255 (C3; DECISIONS R4-M143): popLateOk is SPEC-valid (SPEC 4.9.6; the pointee is replaced and the popped pointer used before
     // `y = 5`), as check accepts it: its literal is one aggregate (DECISIONS R5-M129), which writes no receiver store and leaves
@@ -1920,10 +1936,12 @@ public sealed partial class MirBorrowsTest
     public void ABareRawLeavesNoLoan()
         => Assert.Empty(Problems("func rawWrite()\n    var h = 1\n    let p = h@raw\n    h = 2\n    _ = p == null\n"));
 
-    // SPEC 15.6.4, 5.7, 5.2 (PLAN G415; DECISIONS BU-91): raw storage holds what is written there, so a borrow `at` forms within the
-    // storage a receiver holds through a raw layer, punned to another Type than its pointee's (`during self` or no Origin), keeps the
-    // receiver's Loan as the unpunned twin's (IntBuf) does: each err at the free while the result lives (punRefUse also at `b@uniq`;
-    // punStoreUse through a stored local, punHolderAssign in the holder's own Tuple). Fails on dev a788e14d5: the pun forms are valid.
+    // SPEC 15.6.4, 5.7, 5.2 (PLAN G415; DECISIONS BU-91): an owning raw layer's pointee is stored content of the holding value, so a borrow
+    // `at` forms within the storage a receiver holds through a `during self` raw layer, punned to another Type than its pointee's, keeps
+    // the receiver's Loan: each errs at the free while the result lives (punRefUse also at `b@uniq`; punStoreUse through a stored local,
+    // punHolderAssign in the holder's own Tuple). V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an
+    // owning raw layer's pointee): a raw layer stating no Origin (IntBuf, unpunned, and PunNo, punned) holds no storage of the receiver, so
+    // the borrow formed there keeps nothing and intUse and punNoUse are valid. Fails on dev a788e14d5: the pun forms are valid.
     [Fact]
     public void ABorrowFormedInPunnedRawStorageKeepsItsInput()
     {
@@ -1943,7 +1961,7 @@ public sealed partial class MirBorrowsTest
                 internal var buffer: raw/u8 during self
                 public init()
                     unsafe
-                        self.buffer = Raw.allocate<u8>(4)@(raw/u8 during self)
+                        self.buffer = Raw.allocate<u8>(4)
                         Raw.initialize(self.buffer@raw/i32, 7)
                 public func at(self: ref/Self) -> ref/i32
                     unsafe => return (*(self.buffer@raw/i32))@ref
@@ -2014,9 +2032,10 @@ public sealed partial class MirBorrowsTest
 
             """;
         Assert.Equal(
-            ["intUse: b.free() CallActivationConflict_Kd", "punUse: b.free() CallActivationConflict_Kd", "punRefUse: b@uniq",
-                "punRefUse: ub.free() CallActivationConflict_Kd", "punStoreUse: b.free() CallActivationConflict_Kd",
-                "punHolderAssign: h.0.free() CallActivationConflict_Kd", "punNoUse: b.free() CallActivationConflict_Kd"],
+            [
+                "punUse: b.free() CallActivationConflict_Kd", "punRefUse: b@uniq", "punRefUse: ub.free() CallActivationConflict_Kd",
+                "punStoreUse: b.free() CallActivationConflict_Kd", "punHolderAssign: h.0.free() CallActivationConflict_Kd",
+            ],
             Problems(Source));
     }
 
@@ -2033,7 +2052,7 @@ public sealed partial class MirBorrowsTest
                     public var buffer: raw/u8 during self
                     public init(r: ref/i32 during a)
                         self.r = r
-                        unsafe => self.buffer = Raw.allocate<u8>(8)@(raw/u8 during self)
+                        unsafe => self.buffer = Raw.allocate<u8>(8)
                 func make(x: ref/i64 during a, y: ref/i32 during a) -> HolderA during a
                     return HolderA.init(y)
                 func posUse()
@@ -2051,21 +2070,17 @@ public sealed partial class MirBorrowsTest
 
                 """));
 
-    // SPEC 4.8.4, 5.6, 15.6.4 (PLAN G780; C-189): a range selection, a written Raw.slice and Raw.release store nothing through their
-    // storage, so the holder array `values` keeps `cell`'s address alone and `keep` stores `spare` (r's Loan) in `cell`: valid while
-    // `cell` is dead after `kk = 2` (range, written, released); Raw.initialize stores through its storage, here a pointer from an integer
-    // (SPEC 5.5), and a read of `cell` after `kk = 2` keeps the Loan live (the Bad twins). The narrowing follows the declaration, not its
-    // signature: a user function of Raw.slice's shape may store through its storage (userBad, 15.6.4's public contract). `released`
-    // releases a stack element's address and `initializedBad` initializes an Initialized Place: both break 5.6's run-time preconditions
-    // and only probe the analysis. A reslice's range selection stores nothing through its backing either, its Slice tied to that backing
-    // (DECISIONS R4-M63's amendment): subRange `sl[0..1]`, nested `values[..][1..]`, whole `sl[..]` and ending `sl[..1]` are valid while
-    // `values` is dead after `kk = 2`; nestedReadAfter reads it after (ARangeSelectionsSliceReachesWhatItsBackingReaches holds the other
-    // twins). Fails on dev 63878b639: range, written and released conflict (Raw.slice's storage took rule A's untied store); the
-    // reslices on dev 3dc197857.
+    // SPEC 4.8.4, 5.6, 15.6.4 (PLAN G780; C-189; raw C plan B1a): a range selection, a written Raw.slice and Raw.release store nothing
+    // through their storage, so the holder array `values` keeps `cell`'s address alone. V from B1a (S2-h3: a raw argument retains nothing):
+    // `keep` stores nothing of `spare` (r's Loan) in `cell`, so every form is valid at `kk = 2`, whether `cell` is dead after it (range,
+    // written, released) or read after it (rangeBad, writtenBad), through a user function of Raw.slice's shape (userBad), after
+    // Raw.initialize stores a pointer from an integer (initializedBad, SPEC 5.5) or past a reslice (nestedReadAfter). `released` releases a
+    // stack element's address and `initializedBad` initializes an Initialized Place: both break 5.6's run-time preconditions and only probe
+    // the analysis. A reslice's range selection stores nothing through its backing either, its Slice tied to that backing (DECISIONS
+    // R4-M63's amendment): subRange `sl[0..1]`, nested `values[..][1..]`, whole `sl[..]` and ending `sl[..1]` are valid.
     [Fact]
-    public void ASliceOrReleaseStoresNothingThroughItsStorage()
-        => Assert.Equal(
-            ["rangeBad: kk = 2", "writtenBad: kk = 2", "userBad: kk = 2", "initializedBad: kk = 2", "nestedReadAfter: kk = 2"],
+    public void ARawArgumentBesideASliceOrReleaseRetainsNothing()
+        => Assert.Empty(
             Problems("""
                 func keep(slot: raw/(raw/u8), value: raw/u8) => ()
                 func mine(storage: raw/(raw/(raw/u8)), length: isize) => ()
@@ -2334,44 +2349,137 @@ public sealed partial class MirBorrowsTest
         Assert.All(new[] { calls, depth, cycle, vacuous, escaped, fan, sparse }, static x => Assert.True(Grows(x, 2.1), string.Join(", ", x)));
     }
 
-    // G415-N3 P1 (SPEC 15.6.4 item 1 and its composition, 5.7 Calls; DECISIONS R4-M249): a store writes storage the body does not own (E)
+    // G415-N3 P1 (SPEC 15.6.4 item 1, 5.7 Calls; DECISIONS R4-M249): a store writes storage the body does not own (E)
     // past a holder only where what it reads was reached through no shared layer (Φ_W), and the declared step keeps dev's E at a target
-    // it cannot place. A sibling part's raw layer is no storage a call through another part writes (r3SibAddrArrOk, r2SibArrOk); a call
-    // through the whole may write its own pointer there (r3SibAddrWholeBad, r2SibArrWholeBad); a stated layer's pointee is a declared-step
-    // target (r3Stated*); a raw layer at a reading key composes (p1rKeyedAddrBad, p1rOwnStepAddrBad, r2ArrRawBad), never past a shared
-    // one (r2ArrRawSharedOk, r2SibPastSharedOk). Labels from SPEC before any run (artifacts/units/g415n3/p1-labels.md, Revision 2 and the
+    // it cannot place. A sibling part's raw layer is no storage a call through another part writes (r3SibAddrArrOk, r2SibArrOk); since
+    // S2-h3 no call stores through a pointer of its own at a raw layer without an Origin, through the whole (r3SibAddrWholeBad,
+    // r2SibArrWholeBad) or at a reading key (p1rKeyedAddrBad, p1rOwnStepAddrBad, r2ArrRawBad; V, FIRST A2), as never past a shared one
+    // (r2ArrRawSharedOk, r2SibPastSharedOk); a stated layer's pointee is a declared-step target (r3Stated*). Labels from SPEC before
+    // any run (artifacts/units/g415n3/p1-labels.md, Revision 2 and the
     // reviewers' twins; the p1rOwnStep and p1dProbe records as Revision 1 corrected them after its run); "var v" is the conflict that ends
     // v's Loan.
     [Theory]
     [InlineData("r3SibAddrArrOk", P1Sibling + "|p1PutArr(t.1@uniq, z@ref)|z = 3", "")]
     [InlineData("r3SibAddrArrUseBad", P1Sibling + "|p1PutArr(t.1@uniq, z@ref)|z = 3|inspect(t@ref)", "z = 3")]
-    [InlineData("r3SibAddrWholeBad", P1Sibling + "|p1PutArrT2(t@uniq, z@ref)|z = 3", "var y: i32 = 1|var y2: i32 = 5|z = 3")]
-    // SPEC labels {var y, z = 3}; var y2 is dev's, kept: a holder's state carries no positions, so the store through t.0 reads t's state
-    // whole (R4-M249's kept clause; its removal condition, U5).
-    [InlineData("r3SibAddrDerefBad", P1Sibling + "|p1PutRR(t.0@uniq, z@ref)|z = 3", "var y: i32 = 1|var y2: i32 = 5|z = 3")]
-    [InlineData("r3StatedCellBad", P1Cell + "|var c = P1Cell<raw/(ref/i32)>.init(a@ref, h@raw)|c.put(z@ref)|z = 3", "var a: i32 = 1|var y: i32 = 1|z = 3")]
+    [InlineData("r3SibAddrWholeBad", P1Sibling + "|p1PutArrT2(t@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("r3SibAddrDerefBad", P1Sibling + "|p1PutRR(t.0@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("r3StatedCellBad", P1Cell + "|var c = P1Cell<raw/(ref/i32)>.init(a@ref, h@raw)|c.put(z@ref)|z = 3", "")] // V: `var y` from B1a (S2-h2: c holds h, its owning layer's pointee, but nothing through h's raw layer); `var a` and `z = 3` from B1b (S2-h4: no untie of init's unstated raw layer gives c storage the body does not own, and c is unused after z = 3).
     [InlineData("r3StatedCellOk", P1Cell + "|var c = P1Cell<ref/i32>.init(a@ref, x@raw)|c.put(z@ref)|z = 3", "")]
     [InlineData("r3StatedSubOk", P1Sub + "|c.put(z@ref)|z = 3", "")]
-    [InlineData("r3StatedSubUseBad", P1Sub + "|c.put(z@ref)|z = 3|inspect(t@ref)", "z = 3")]
+    [InlineData("r3StatedSubUseBad", P1Sub + "|c.put(z@ref)|z = 3|inspect(t@ref)", "")] // V by S1-h18 (the stated layer's pointee is reached through a raw pointer that carries no Loan; its lent position went), FIRST raw C A3a (stops-c2 group B); I by C1b's formation record if it states a raw Origin (S1-h33)
     [InlineData("r2SibArrOk", P1SiblingRaw + "|var a: Array<ref/i32> = [y2@ref]|var t = (h, a@move)|p1PutArr(t.1@uniq, z@ref)|z = 3", "")]
     [InlineData("r2SibArrUseBad", P1SiblingRaw + "|var a: Array<ref/i32> = [y2@ref]|var t = (h, a@move)|p1PutArr(t.1@uniq, z@ref)|z = 3|inspect(t@ref)", "z = 3")]
-    [InlineData("r2SibArrWholeBad", P1SiblingRaw + "|var a: Array<ref/i32> = [y2@ref]|var t = (h, a@move)|p1PutArrT(t@uniq, z@ref)|z = 3", "var y: i32 = 1|var y2: i32 = 5|z = 3")]
-    [InlineData("r2ArrRawBad", P1Addr + "|var arr: Array<raw/(ref/i32)> = [h]|p1PutA(arr@uniq, z@ref)|z = 3", "var y: i32 = 1|z = 3")]
+    [InlineData("r2SibArrWholeBad", P1SiblingRaw + "|var a: Array<ref/i32> = [y2@ref]|var t = (h, a@move)|p1PutArrT(t@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("r2ArrRawBad", P1Addr + "|var arr: Array<raw/(ref/i32)> = [h]|p1PutA(arr@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("r2ArrRawSharedOk", P1Addr + "|var arr: Array<raw/(ref/i32)> = [h]|p1PutAr(arr@ref, z@ref)|z = 3", "")]
     [InlineData("r2SibStatedOk", P1SiblingRaw + "|var t = (h, y2@ref)|p1PutR2(t.1@uniq, z@ref)|z = 3", "")]
     [InlineData("r2SibPastSharedOk", P1SiblingRaw + "|var t = (h@ref, y2@ref)|p1PutR2(t.1@uniq, z@ref)|z = 3", "")]
-    [InlineData("p1rKeyedAddrBad", P1Addr + "|p1Put(h@uniq, z@ref)|z = 3", "var y: i32 = 1|z = 3")]
-    [InlineData("p1rOwnStepAddrBad", P1Addr + "|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "var h: raw/(ref/i32) = x@raw|var y: i32 = 1|z = 3")]
+    [InlineData("p1rKeyedAddrBad", P1Addr + "|p1Put(h@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("p1rOwnStepAddrBad", P1Addr + "|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     // h read from a parameter past a shared layer: its pointee keeps the parameter's Origin o, so the store of z's borrow is refuted at the
     // read (UnsatisfiedOriginRelation_Kd), and h is still a node through the Array element's Borrow layer.
-    [InlineData("p1rOwnStepShLoanBad", "var z: i32 = 2|let r = s@ref|var h: raw/(ref/i32) = r@follow@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "var h: raw/(ref/i32) = r@follow@follow|r@follow@follow UnsatisfiedOriginRelation_Kd|z = 3", "s: uniq/(raw/(ref/i32 during o))")]
-    [InlineData("p1rOwnStepParamBad", "var z: i32 = 2|var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "var h: raw/(ref/i32) = s@follow|s@follow UnsatisfiedOriginRelation_Kd|z = 3", "s: ref/(raw/(ref/i32 during o))")]
+    [InlineData("p1rOwnStepShLoanBad", "var z: i32 = 2|let r = s@ref|var h: raw/(ref/i32) = r@follow@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "r@follow@follow UnsatisfiedOriginRelation_Kd", "s: uniq/(raw/(ref/i32 during o))")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("p1rOwnStepParamBad", "var z: i32 = 2|var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "s@follow UnsatisfiedOriginRelation_Kd", "s: ref/(raw/(ref/i32 during o))")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     // P1-d's row: a Deep holder d with Φ_W beside h. s's slot is {Φ_E} (a `ref/` parameter), so E is reached only by h's own pointer with
     // its layer's record, and d's left-out step would write E with all it carries: p1St2(t@uniq)'s limit, a record added on a program dev
     // rejects (dev wrote E past h through s's Φ_W).
-    [InlineData("p1dProbe", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var t = (arr@uniq, d@uniq)|p1St2(t@uniq)", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var d = (w, " + P1Nest + ") OwnershipDepthLimit_Kd|p1St2(t@uniq) OwnershipDepthLimit_Kd", "s: ref/(raw/(ref/i32 during o)), w: uniq/i32 during k")]
+    [InlineData("p1dProbe", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var t = (arr@uniq, d@uniq)|p1St2(t@uniq)", "var d = (w, " + P1Nest + ") OwnershipDepthLimit_Kd|p1St2(t@uniq) OwnershipDepthLimit_Kd", "s: ref/(raw/(ref/i32 during o)), w: uniq/i32 during k")] // The two limits stay; `var h`, `var arr` and `var d` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     public void AStoreWritesUnownedStorageOnlyPastWhatNoSharedLayerReaches(string id, string lines, string expected, string parameters = "")
         => Assert.Equal(OwnStepExpected(id, expected), P1Problems(id, parameters, lines));
+
+    // SPEC 15.6.4 as S2-h2 and h3 revise it (raw C plan B1a; design B1d §3 and §5): a raw layer is no borrow, in an argument or in what
+    // may retain it, so a result or storage holds a value through a raw layer only at an owning raw layer's pointee, and a raw argument
+    // retains nothing, however many raw layers it has. The argument's own value is still retained by storage that can hold a value of its
+    // Type, but from raw C A3a a raw pointer's value carries no Loan (S1-h18; adv2 and rc-lent-i, FIRST A3a), an owning layer's pointee is
+    // stored content (I12, adv3) and a Loan Field keeps its Loan (I2); a whole read of storage a call wrote through a `uniq` Tuple holding
+    // a raw layer reads no raw Loan (readWhole, from G338's StatedForms with its `q` stating no Origin, raw C C1b-2b). The stated rows
+    // (ST-3: mk, rc-stated-u, rc-stated-s) went with C1b-2b: a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44). The
+    // whole programs of B1d's twins, each with every record its complete check publishes at its line and column, labelled from S2's text
+    // before any run.
+    [Theory]
+    [InlineData("v1", "")] // V (G1648; S2-h2): zs's elements are raw layers stating no Origin, so the loop's writes keep nothing in zs, and the Subject Loan lives only while the Iterator does (14.6.2). A2: 2:5.
+    [InlineData("v2", "")] // V (V1 in a Closure; S2-h2): 3:9 goes. A2: 3:9, 5:13 Unsupported_Kd (the Closure's named limit on its by-reference `for` slot, gone with SPEC 7.7.3's raw rule).
+    [InlineData("v3", "")] // V (G1136 p06; S2-h2): b.arr's raw/u8 elements keep nothing, so b's later read conflicts with no Loan. A2: 6:5, 9:17.
+    [InlineData("v4", "")] // V (S2-h2): a read and a write of zs after the loop. A2: 4:5, 7:5, 7:10, 8:5, 8:5.
+    [InlineData("v5", "")] // V (S2-h2): one next over null elements; it and o are dead at the read, and no raw layer retains. A2: 7:5, 7:10.
+    [InlineData("v7", "")] // V (S2-h2): an Array<raw/(ref/i32)> element layer states no Origin, so nothing past it is retained. A2: 2:5.
+    [InlineData("v8", "")] // V (S2-h2): a parameter's referent iterated, then read. A2: 6:5, 6:10.
+    [InlineData("v9", "")] // V (S2-h2): b.arr iterated through r = b@uniq, then b read. A2: 6:5, 10:17.
+    [InlineData("v10", "")] // V (S2-h2): step<E> over v7's element Type. A2: 4:5.
+    [InlineData("v11", "")] // V (S2-h2, h4): zs's raw/u64 elements state no Origin, so z reaches no storage the body does not own; 2:5 and 3:5 (Held's Address untie, ST-1) went at B1b.
+    [InlineData("adv4", "")] // V (S2-h2; B1d review B5 (i)): no sentence retains a raw value past a borrow, and raw/u8 states no Origin. A2: 9:5, 10:5.
+    [InlineData("adv4D2", "")] // V (S2-h2; B5 (i)): adv4 at depth 2. A2: 10:5, 11:5.
+    [InlineData("rcRawRef", "")] // V (S2-h2): p is a raw argument whose layer states no Origin, so out's referent keeps nothing through it, the Origin inside its pointee included. A2: 10:5.
+    [InlineData("rcRawFit", "")] // V (S2-h2): s, a (raw/u8, i32), cannot hold a ref/i32, and its raw element holds a value only at an owning raw layer's pointee. A2: 8:5.
+    [InlineData("rcAll1", "")] // V (S2-h2, h4): stS retains nothing through t.0's raw layer stating no Origin, and c2 cannot hold v; r, which may hold v through t.1, is unused after y = 5. Before B1b's A5 reader fix 12:5 (PastEntry's All fallback past the Address layer, M's raw-c ruling 57 item 4).
+    [InlineData("i5V", "")] // V (14.6.2; 15.6.4, S2-h2; 15.3.5): next writes only its iterator, through a raw layer stating no Origin that adds no reach and a Loan Field that has no address, and zs, which carries y's Loan, is unused after y = 3. FIRST C1d: 9:5 and 9:13 went (PLAN G1742's route).
+    [InlineData("i5Late", "9:5")] // I at 9:5 (15.6): z reaches zs, so zs carries y's Loan and is read after y = 3; the read conflicts with nothing (14.6.2, as i5V).
+    [InlineData("i5InLoop", "9:9; 9:17")] // I at the read (14.6.2: a Loan that conflicts with the next `next` makes the back edge an error).
+    [InlineData("e3ForRefItemBad", "8:5")] // I at 8:5 (15.6): x = 5 while zs carries x's Loan, written through a non-raw element; 9:10 went at C1d (14.6.2).
+    [InlineData("elemLoan", "")] // V (15.3.5: the Loan Field has no address and grants no access; 15.6.4, S2-h2: p adds no reach): it is unused after next. FIRST C1d (14:10 before).
+    [InlineData("caseRemV", "")] // V, as elemLoan, the raw layer in Slot<E>.At(raw/E), a Case payload. FIRST C1d (17:10 before).
+    [InlineData("baseRemV", "")] // V, as elemLoan, the raw layer in the base clause Holder<raw/E>. FIRST C1d (15:10 before).
+    [InlineData("elemLoanBad", "14:5")] // I at 14:5 (15.3.5: Loan.init keeps the borrow's dependency while it is used at 15).
+    [InlineData("i2Raw", "4:5")] // I at 4:5 (I2; 15.6.4): ArrayUniqIterator's UniqRemainder keeps zs's Loan by its Loan Field, never by a raw layer, and it is used after the append.
+    [InlineData("i12", "33:5")] // I at 33:5 (S1-h11, h14; 15.3.5): Buffer's owning layer's pointee is stored content holding x's Loan, used after x = 2.
+    [InlineData("adv1", "9:5")] // I at 9:5 (15.6.4): target's `ref/i32 during anchor` keeps anchor's Loan by its Origin, beside the raw element.
+    [InlineData("adv2", "")] // I at 8:5 until A3a (S2-h2's own-value sentence: slot's referent keeps value's own value, the address of w); V from A3a (S1-h18, S2-h5: that value carries no Loan and no address), FIRST A3a.
+    [InlineData("rcLent", "")] // V (S2-h2, h3): res holds a raw/u8 only as a shared referent's content, and get writes nothing through r.
+    [InlineData("rcLentI", "")] // I at 10:5 until A3a (the address of w, S2-h2's own-value sentence: get stores h.0 through r into cell); V from A3a (S1-h18, S2-h5: `w@raw@raw/u8` carries nothing), FIRST A3a.
+    [InlineData("adv3", "12:5")] // I at 12:5 (S1-h11 Calls; 15.3.5): Own<ref/i32>'s owning layer's pointee is stored content, so put may keep v in o.
+    [InlineData("x10", "4:5; 4:5")] // V (S2's X10; 15.6.4): kept by the Origin retention of LentItem(step), not by a raw layer (B1d S3; PLAN open row).
+    [InlineData("b1b1", "")] // V from S2-h4 (B1b): m, a Raw.allocate result, is no longer untied; O-60's reach (R4-M183) sent `*m = w` to E until A3a, which removes the exposed holders (S1-h18, S2-h31: a write through m retains nothing). FIRST A3a.
+    [InlineData("b1b2", "")] // As b1b1, through mk's raw result. FIRST A3a.
+    [InlineData("i15View", "59:5 CallActivationConflict_Kd")] // I at 59:5 (15.6.7): v's Loan Field keeps b's Loan while r lives; 55:5 went at A2 (S2-h3) and must not return.
+    [InlineData("i15ViewV", "")] // V (15.6.1): the view and its result are last used before the push; 55:5 and 60:5 went at A2 (S2-h3) and must not return.
+    [InlineData("readWhole", "")] // V (S2-h2): a whole, non-raw read of spare, which (V) and (L) do not touch; moved from StatedForms (RC-F76 5), `q` as `raw/u8` (O2 (i)).
+    public void ARawLayerStatingNoOriginRetainsNothing(string form, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawLayerForms[form])}]");
+
+    // SPEC 5 "Raw pointers and ownership analysis" and 5.2.2 as S1-h18 to h26 revise them (raw C plan A3a; design §3): a raw pointer's
+    // value carries no Loan and reaches no holder, and a read, write, Take or borrow through it makes no storage retain anything. Until
+    // A3a's commit 2 the raw value carried its parents and the address of its Place (15.6 Addresses), and a write through it reached
+    // them, so the FIRST A3a rows kept their base cells (e2 5:5, f2i01 9:5, f7Closure 7:5, e7 11:5, x5 5:5, bodyWriteUsed 9:5). bodywrite
+    // and f9twinref are (b′)'s guards (a body-formed pointer names nothing, so nothing is reached through it); rawparamread reads through
+    // a raw parameter, which kept E until A3b (Q1 (a)). A3b's rows (design §3.1) moved at A3b's commit 2: rawParamRead, ringPeek,
+    // q1Keep, rawFieldDeref and rawPartUse (V or F), and the I guards refPartUse and slotGet must not move. The whole programs (raw
+    // C corpus e2, f2-i01, f7-closure, e7 and x5; A3a's and A3b's design probes), their LABEL comment lines left out.
+    [Theory]
+    [InlineData("e2", "")] // F (S1-h18, the plan's hole): valid, undefined at the write through p. FIRST A3a.
+    [InlineData("f2i01", "")] // V (S1-h18): `w@follow@raw` keeps no Loan live. FIRST A3a (base 9:5; 6:5, 10:5 and 10:10 went before A3a's base).
+    [InlineData("f7Closure", "")] // F (S1-h18): the capture keeps no Loan. FIRST A3a.
+    [InlineData("e7", "")] // F (S1-h23, 5.2.2 anchored): e carries its anchor alone, and put's write reaches nothing. FIRST A3a.
+    [InlineData("x5", "")] // V (S2-h13, h15): a value holding only raw pointers carries no Loan. FIRST A3a.
+    [InlineData("bodyWrite", "")] // V: x is unused after y = 5. Must stay accepted.
+    [InlineData("bodyWriteUsed", "")] // UB by S1-h20 (the write through p retains nothing). FIRST A3a.
+    [InlineData("f9TwinRef", "")] // V ((b′)): pp names nothing, so q reads nothing and the write through q reaches nothing. Must stay accepted.
+    [InlineData("rawParamRead", "")] // F (S1-h27, Q1 (a)): a value read through a raw parameter carries nothing. FIRST A3b.
+    [InlineData("ringPeek", "")] // V (S2-h13: a raw pointer carries no Loan, alone; J1): p carries nothing past `x = 2`. FIRST A3b.
+    [InlineData("q1Keep", "")] // F (S1-h27, Q1 (a)): s, read through the raw parameter, carries nothing, so keep stores nothing of E. FIRST A3b.
+    [InlineData("rawFieldDeref", "")] // F (S1-h27): e, read through h.p, carries nothing. FIRST A3b (its 10:5, V as rawFieldHeld, went before A3b's base).
+    [InlineData("rawFieldHeld", "")] // V (S2-h13, h14): h's raw Field keeps no Loan; its 9:5 and 11:5 went before A3b's base.
+    [InlineData("rawPartUse", "")] // V (S2-h13: no Loan as a part of a value): reading t.0 is no use of t. FIRST A3b.
+    [InlineData("refPartUse", "4:5")] // I (15.6 Holders): t.1 is a safe reference, so reading it uses t. Must not move.
+    [InlineData("slotGet", "13:5")] // I (S1-h27): the dependency the `Loan<T>` Field and get's signature state keeps x's Loan in r. Must not move.
+    public void ARawPointerKeepsNoLoan(string form, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawPointerForms[form])}]");
+
+    // SPEC 15.6 Holders (raw C plan A3a, design §1.4; M raw-c rulings 23 O1, 60 item 2 and 77): what a call's W writes into a holder (an
+    // exclusive Loan of it the call takes: MirBorrows.Calls' Deliver, route 1) carries Φ_N, which a value read from the holder carries
+    // on, so a write through a reference read from it reaches E where it names no direct Loan. guard2 and guard3 are I: a callee or a
+    // stored handle may write `.Some(s@uniq)` into o where A5 reads no store, and s is used after y = 2; they keep 14:5. A body's own
+    // store into an exposed holder carries no Φ_N from A3a (Flow's union went, ruling 77), so noneWrite2 (o is `.None`: a dead arm) and
+    // scalarCarry2 (t.1 is `.None`) are valid and accepted (V, FIRST A3a; their records were false errors); noneWriteSome and noneCall
+    // stay accepted.
+    [Theory]
+    [InlineData("noneWrite2", "")]
+    [InlineData("noneWriteSome", "")]
+    [InlineData("noneCall", "")]
+    [InlineData("scalarCarry2", "")]
+    [InlineData("guard2", "14:5")]
+    [InlineData("guard3", "14:5")]
+    public void AHolderACallMayWriteCarriesPhiN(string form, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawPointerForms[form])}]");
 
     // The Work a shape's body adds beside its twin's, both over the raw and chain shapes.
     private long Added(string shape, string twin)
@@ -2648,6 +2756,20 @@ public sealed partial class MirBorrowsTest
             .Append(System.Globalization.CultureInfo.InvariantCulture, $"    let v = d{path}.x\n    return v{first}\n").ToString();
     }
 
+    // TypeDag's family and read, with `tdr`: p0 borrows D_n's part, and each p_k one of the two parts of p_(k-1)'s referent (design scaling
+    // row 8, the TypeDag Reborrow program).
+    private static string TypeDagReborrow(string leaf, int size)
+    {
+        var text = new StringBuilder(TypeDag(leaf, size)).Append(System.Globalization.CultureInfo.InvariantCulture, $"func tdr(c: bool, d: ref/D1<{leaf}>) -> {leaf}\n")
+            .Append(System.Globalization.CultureInfo.InvariantCulture, $"    var p0 = d@follow{string.Concat(Enumerable.Repeat(".x", size))}@ref\n");
+        for (var k = 1; k <= size - 2; k++)
+        {
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"    var p{k} = p{k - 1}@follow.0@ref\n    if c\n        p{k} = p{k - 1}@follow.1@ref\n");
+        }
+
+        return text.Append(System.Globalization.CultureInfo.InvariantCulture, $"    let v = p{size - 2}@follow\n    return v.0\n").ToString();
+    }
+
     // The addresses of N parts of one fixed array h (constant indices: N Places), stored into one holder t, then a store through each of
     // a pointer carrying kk's Loan (which makes the view a Loan-stratum producer, D5).
     private static string PartAddresses(int n)
@@ -2661,11 +2783,11 @@ public sealed partial class MirBorrowsTest
     private static string OwnStepExpected(string id, string expected)
         => expected.Length == 0 ? string.Empty : string.Join(" | ", expected.Split('|').Select(x => $"{id}: {x}").Order(StringComparer.Ordinal));
 
-    // A5's Loan conflicts, located Unsupported_Kd and own-step Warnings of a function `id` over LentShapes and EnclosingShapes, in order.
+    // A5's Loan conflicts and located Unsupported_Kd of a function `id` over LentShapes and EnclosingShapes, in order.
     private static string OwnStepProblems(string id, string lines)
     {
         var c = MirBuildTest.Compile(LentShapes + EnclosingShapes + $"func {id}(fresh: raw/u8)\n" + string.Concat(lines.Split('|').Select(static x => "    " + x + "\n")));
-        return string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnStepDeparture_Kd]).Order(StringComparer.Ordinal));
+        return string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]).Order(StringComparer.Ordinal));
     }
 
     // A5's Loan conflicts, Origin refutations, located Unsupported_Kd and depth limits of a function `id` of `parameters` over P1Callees,
@@ -2707,9 +2829,1138 @@ public sealed partial class MirBorrowsTest
             internal let keep: Loan<ref/i32 during o>
             public init(k: ref/i32 during o, s: raw/T)
                 self.keep = Loan.init(k)
-                unsafe => self.slot = s@(raw/T during self)
+                unsafe => self.slot = s
             public func put(self: uniq/Self, v: ref/i32 during o) => ()
 
         """ + "func p1St2(t: uniq/((uniq/(Array<uniq/(raw/(ref/i32 during o)) during q>) during b, uniq/((uniq/i32 during k, " + P1NestType +
         ")) during c)) during e) => ()\n";
+
+    // The raw C corpus's i15-view twins' Buffer, BufferView and makeBuffer (lines 1-51).
+    private const string I15Buffer = """
+        public struct Buffer<T>
+            internal var data: raw/T during self
+            internal var length: isize
+            let capacity: isize
+
+            public init(capacity: isize)
+                self.data = null
+                self.length = 0
+                self.capacity = capacity
+
+            public func push(self: uniq/Self, value: T)
+                require self.length < self.capacity else => $abort("Buffer is full")
+                unsafe => Raw.initialize(self.data + self.length, value@move)
+                self.length += 1
+
+            public func get(self: ref/Self, index: isize) -> ref/T
+                require 0 <= index and index < self.length else => $abort("Index out of range")
+                unsafe => return self.data[index]@ref
+
+            public func items(self: ref/Self) -> Slice<T>
+                unsafe => return Raw.slice(self.data, self.length)
+
+            public func view(self: ref/Self) -> BufferView<T>
+                return BufferView<T>.init(self)
+
+            drop
+                let data = self.data
+                while self.length > 0
+                    self.length -= 1
+                    unsafe => _ = data[self.length]@move
+                unsafe => Raw.release(data)
+
+        public struct BufferView<T> {source}
+            let loan: Loan<ref/Buffer<T> during source>
+            let data: raw/T
+            let length: isize
+
+            internal init(buffer: ref/Buffer<T> during source)
+                self.data = buffer.data
+                self.length = buffer.length
+                self.loan = Loan.init(buffer)
+
+            public func get(self: ref/Self, index: isize) -> ref/T during self.source
+                require 0 <= index and index < self.length else => $abort("Index out of range")
+                unsafe => return self.data[index]@ref
+
+        func makeBuffer<T>(capacity: isize) -> Buffer<T>
+            var b = Buffer<T>.init(capacity: capacity)
+            let handle = b@raw
+            unsafe => (*handle).data = Raw.allocate<T>(capacity)
+            return b@move
+
+        """;
+
+    // G1301 C's whole programs (ALayerReadThroughACallsResultCarriesNoRawLoan), each after LentShapes and pickR: a read with no
+    // closed lent position whose step runs name no owner, in a view with a borrow of a layer's or enclosing Place.
+    private static readonly Dictionary<string, string> UnplacedReads = new()
+    {
+        ["cy1"] = """
+            func cy1(c: bool)
+                let b = Packet.init()
+                let d = Packet.init()
+                var r = b.pair@ref
+                var s = d.pair@ref
+                while c
+                    let t = r
+                    r = s
+                    s = t
+                let x = r@follow.0
+                usep(x)
+            """,
+        ["cy1b"] = """
+            func cy1b(c: bool)
+                let b = Packet.init()
+                let d = Packet.init()
+                var r = b.pair@ref
+                var s = d.pair@ref
+                while c
+                    let t = r
+                    r = s
+                    s = t
+                let x = r@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["cy1bv"] = """
+            struct Hold
+                internal var p: Packet
+                internal var plain: (raw/u8, i32)
+                public init()
+                    self.p = Packet.init()
+                    self.plain = (null, 1)
+            func cy1bv(c: bool, fresh: raw/u8)
+                var b = Hold.init()
+                let d = Hold.init()
+                var r = b.p.pair@ref
+                var s = d.p.pair@ref
+                while c
+                    let t = r
+                    r = s
+                    s = t
+                let x = r@follow.0
+                b.plain = (fresh, 2)
+                usep(x)
+            """,
+        ["cyp"] = """
+            struct NodeP
+                internal var pair: (raw/u8 during self, i32)
+                internal var next: obj/NodeP
+            func cyp(c: bool, h: obj/NodeP, k: obj/NodeP)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let w = p@follow.pair@ref
+                let x = w@follow.0
+                let m = h@move
+                usep(x)
+            """,
+        ["cypv"] = """
+            struct NodeP
+                internal var pair: (raw/u8 during self, i32)
+                internal var next: obj/NodeP
+            func cypv(c: bool, h: obj/NodeP, k: obj/NodeP)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let w = p@follow.pair@ref
+                let x = w@follow.0
+                usep(x)
+                let m = h@move
+            """,
+        ["lim1"] = """
+            func lim1(c: bool)
+                let b = Packet.init()
+                let x0 = (b.pair@ref, 1)
+                var x1 = x0
+                if c
+                    x1 = x0
+                var x2 = x1
+                if c
+                    x2 = x1
+                let y = x2.0@follow.0
+                usep(y)
+            """,
+        ["epr"] = """
+            func epr(c: bool, r: ref/(raw/u8, i32))
+                let b = Packet.init()
+                var q = r@follow@ref
+                if c
+                    q = b.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["tw3j"] = """
+            func tw3j(fresh: raw/u8, c: bool)
+                let b = Packet.init()
+                let d = Packet.init()
+                var r = b.pair@ref
+                if c
+                    r = d.pair@ref
+                let x = r@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["prsj"] = """
+            func prsj(fresh: raw/u8, c: bool)
+                let o = Outer.init()
+                let o2 = Outer.init()
+                let r = o@ref
+                let s = o2@ref
+                var p = s@follow.inner.pair@raw
+                if c
+                    p = r@follow.inner.pair@raw
+                unsafe
+                    let x = (*p).0
+                    let m = o2@move
+                    usep(x)
+            """,
+        ["e1c"] = """
+            func e1c(r: ref/Packet)
+                let b = Packet.init()
+                var q = r@follow.pair@ref
+                q = b.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["e1d"] = """
+            func e1d(r: ref/Packet, c: bool)
+                let b = Packet.init()
+                var q = b.pair@ref
+                if c
+                    q = r@follow.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["e1p"] = """
+            func e1p(c: bool, r: ref/(raw/u8, i32))
+                let b = Packet.init()
+                var q = r
+                if c
+                    q = b.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["e1pv"] = """
+            struct Hold
+                internal var p: Packet
+                internal var plain: (raw/u8, i32)
+                public init()
+                    self.p = Packet.init()
+                    self.plain = (null, 1)
+            func e1pv(c: bool, r: ref/(raw/u8, i32))
+                let hh = Hold.init()
+                var q = r
+                if c
+                    q = hh.plain@ref
+                let x = q@follow.0
+                let m = hh@move
+                usep(x)
+            """,
+        ["pxp"] = """
+            func pickP(r: ref/Packet) -> ref/(raw/u8, i32) during r => r@follow.pair@ref
+            func pxp(r: uniq/Packet)
+                let b = Packet.init()
+                let z = b.pair@ref
+                let q = pickP(r@follow@ref)
+                let x = q@follow.0
+                r@follow = Packet.init()
+                usep(x)
+            """,
+        ["nbkt"] = """
+            struct PK<T>
+                internal var pair: (raw/u8 during self, i32)
+                internal var k: T
+                public init(k: T)
+                    self.pair = (null, 0)
+                    self.k = k@move
+            func pickPK<T>(r: ref/PK<T>) -> ref/(raw/u8, i32) during r => r@follow.pair@ref
+            func nbkt()
+                var k: i32 = 1
+                let s = PK.init(k@ref)
+                let z = s.pair@ref
+                let q = pickPK(s@ref)
+                let x = q@follow.0
+                k = 2
+                usep(x)
+            """,
+        ["lpx"] = """
+            func lpx(c: bool)
+                var d = Packet.init()
+                var x: raw/u8 = null
+                while c
+                    usep(x)
+                    let q = pickR(d.pair@ref)
+                    x = q@follow.0
+                    d = Packet.init()
+            """,
+        ["nl"] = """
+            func nl(r: ref/Packet)
+                let z = r@follow.pair@ref
+                let q = pickR(r@follow.pair@ref)
+                let x = q@follow.0
+                usep(x)
+            """,
+        ["rcall"] = """
+            func takeU(p: uniq/Packet) => ()
+            func rcall(fresh: raw/u8)
+                var b = Packet.init()
+                let q = pickR(b.pair@ref)
+                let x = q@follow.0
+                takeU(b@uniq)
+                usep(x)
+            """,
+        ["lpr"] = """
+            func lpr(c: bool)
+                var d = Packet.init()
+                var q = pickR(d.pair@ref)
+                while c
+                    let x = q@follow.0
+                    d = Packet.init()
+                    usep(x)
+                    q = pickR(d.pair@ref)
+            """,
+        ["ist"] = """
+            func ist(fresh: raw/u8)
+                let b = Packet.init()
+                let q = pickR(b.pair@ref)
+                let x = q@follow.0
+                let h = (x, 1)
+                let m = b@move
+                usep(h.0)
+            """,
+        ["vst"] = """
+            func vst(fresh: raw/u8)
+                let b = Packet.init()
+                let q = pickR(b.pair@ref)
+                let x = q@follow.0
+                let h = (x, 1)
+                usep(h.0)
+                let m = b@move
+            """,
+        ["rbc3v"] = """
+            func rbc3v(fresh: raw/u8)
+                let b = Packet.init()
+                let r: ref/(raw/u8, i32) = b.pair@ref
+                let r2: ref/(raw/u8, i32) = r@follow@ref
+                let q = pickR(r2@follow@ref)
+                let x = q@follow.0
+                usep(x)
+                let m = b@move
+            """,
+        ["vws"] = """
+            func vws(fresh: raw/u8)
+                var b = Packet.init()
+                let q = pickR(b.pair@ref)
+                let x = q@follow.0
+                b.data = fresh
+                usep(x)
+            """,
+    };
+
+    // B1d's twins (design-b1d §3; raw C corpus v2, x10, i5-v, b1b1, b1b2, i15-view and i15-view-v), their LABEL comment lines left out.
+    private static readonly Dictionary<string, string> RawLayerForms = new()
+    {
+        ["v1"] = """
+            func g()
+                var zs: Array<raw/u64> = [Raw.allocate<u64>(1)]
+                for z in zs@uniq
+                    z@follow = Raw.allocate<u64>(1)
+
+            public func main() => g()
+            """,
+        ["v2"] = """
+            func g()
+                let c = func [] () -> ()
+                    var zs: Array<raw/u64> = [Raw.allocate<u64>(1)]
+                    for z in zs@uniq
+                        z@follow = Raw.allocate<u64>(1)
+                c()
+
+            g()
+            """,
+        ["v3"] = """
+            struct Bare
+                public var arr: [2 of raw/u8]
+                public init() => self.arr = [null, null]
+
+            func g()
+                var b = Bare.init()
+                for z in b.arr@uniq
+                    z@follow = null
+                let first = b.arr[0]
+
+            public func main() => g()
+            """,
+        ["v4"] = """
+            func usep(p: raw/u64) => ()
+
+            func g()
+                var zs: Array<raw/u64> = [Raw.allocate<u64>(1)]
+                for z in zs@uniq
+                    z@follow = Raw.allocate<u64>(1)
+                usep(zs[0])
+                zs[0] = null
+
+            public func main() => g()
+            """,
+        ["v5"] = """
+            func usep(p: raw/u64) => ()
+
+            func g()
+                var zs: Array<raw/u64> = [null]
+                var it = zs.iterateUniq()
+                let o = it.next()
+                usep(zs[0])
+
+            public func main() => g()
+            """,
+        ["v7"] = """
+            func g()
+                var zs: Array<raw/(ref/i32)> = [null]
+                for z in zs@uniq
+                    z@follow = null
+
+            public func main() => g()
+            """,
+        ["v8"] = """
+            func usep(p: raw/u64) => ()
+
+            func f(p: uniq/Array<raw/u64>)
+                for z in p@follow@uniq
+                    z@follow = null
+                usep(p@follow[0])
+
+            public func main() => ()
+            """,
+        ["v9"] = """
+            struct Bare
+                public var arr: [2 of raw/u8]
+                public init() => self.arr = [null, null]
+
+            func g()
+                var b = Bare.init()
+                let r = b@uniq
+                for z in r@follow.arr@uniq
+                    z@follow = null
+                let first = b.arr[0]
+
+            public func main() => g()
+            """,
+        ["v10"] = """
+            func step<E>(it: uniq/ArrayUniqIterator<E>) => ()
+
+            func g()
+                var zs: Array<raw/(ref/i32)> = [null]
+                var it = zs.iterateUniq()
+                step(it@uniq)
+
+            public func main() => g()
+            """,
+        ["v11"] = """
+            func g()
+                var zs: Array<raw/u64> = [null]
+                var it = zs.iterateUniq()
+                for z in Kimi.Iteration.borrowing(it@uniq)
+                    z@follow = null
+
+            public func main() => g()
+            """,
+        ["adv4"] = """
+            func take(src: uniq/(raw/u8), dst: uniq/(raw/u8)) => ()
+            func usep(p: raw/u8) => ()
+
+            func f(y: uniq/i32)
+                let w = y@follow@ref
+                var a: raw/u8 = w@raw@raw/u8
+                var b: raw/u8 = null
+                take(a@uniq, b@uniq)
+                y@follow = 5
+                usep(b)
+
+            public func main() => ()
+            """,
+        ["adv4D2"] = """
+            func take2(src: uniq/(uniq/(raw/u8) during s), dst: uniq/(raw/u8)) => ()
+            func usep(p: raw/u8) => ()
+
+            func f(y: uniq/i32)
+                let w = y@follow@ref
+                var a: raw/u8 = w@raw@raw/u8
+                var s = a@uniq
+                var b: raw/u8 = null
+                take2(s@uniq, b@uniq)
+                y@follow = 5
+                usep(b)
+
+            public func main() => ()
+            """,
+        ["rcRawRef"] = """
+            func get(p: raw/(ref/i32 during a), out: uniq/(ref/i32 during a)) => ()
+            func inspect<T>(value: T) => ()
+
+            func rawRef()
+                var z: i32 = 1
+                var w: i32 = 0
+                var q: ref/i32 = z@ref
+                var r2: ref/i32 = w@ref
+                get(q@raw, r2@uniq)
+                z = 5
+                inspect(r2)
+
+            public func main() => rawRef()
+            """,
+        ["rcRawFit"] = """
+            func store(slot: uniq/((raw/u8, i32)), value: ref/i32) => ()
+            func inspect<T>(value: T) => ()
+
+            func f()
+                var y: i32 = 1
+                var s: (raw/u8, i32) = (null, 0)
+                store(s@uniq, y@ref)
+                y = 2
+                inspect(s)
+
+            public func main() => f()
+            """,
+        ["rcAll1"] = """
+            func stS(t: uniq/((raw/(ref/i64 during c), uniq/(ref/i32 during a) during o)), v: ref/i32 during a) => ()
+            func inspect<T>(value: T) => ()
+
+            func allFallback()
+                var y: i32 = 2
+                var z: i32 = 1
+                var q: i64 = 3
+                var r: ref/i32 = z@ref
+                var c2: ref/i64 = q@ref
+                var t: (raw/(ref/i64), uniq/(ref/i32)) = (c2@raw, r@uniq)
+                stS(t@uniq, y@ref)
+                y = 5
+                inspect(c2)
+
+            public func main() => allFallback()
+            """,
+        ["i5V"] = """
+            func inspect<T>(value: T) => ()
+
+            func i05()
+                var x: i32 = 0
+                var y: i32 = 1
+                var zs: Array<ref/i32> = [x@ref]
+                for z in zs@uniq
+                    z@follow = y@ref
+                inspect(zs[0])
+                y = 3
+
+            i05()
+            """,
+        ["i5Late"] = """
+            func inspect<T>(value: T) => ()
+
+            func i05()
+                var x: i32 = 0
+                var y: i32 = 1
+                var zs: Array<ref/i32> = [x@ref]
+                for z in zs@uniq
+                    z@follow = y@ref
+                y = 3
+                inspect(zs[0])
+
+            i05()
+            """,
+        ["i5InLoop"] = """
+            func inspect<T>(value: T) => ()
+
+            func i05()
+                var x: i32 = 0
+                var y: i32 = 1
+                var zs: Array<ref/i32> = [x@ref]
+                for z in zs@uniq
+                    z@follow = y@ref
+                    inspect(zs[0])
+                y = 3
+
+            i05()
+            """,
+        ["e3ForRefItemBad"] = """
+            func useT<T>(value: ref/T) => ()
+            func e3ForRefItemBad()
+                var x: i32 = 1
+                var w: i32 = 2
+                var zs: Array<(raw/i32, ref/i32)> = [(null, w@ref)]
+                for z in zs@uniq
+                    z@follow = (null, x@ref)
+                x = 5
+                useT(zs@ref)
+            public func main() => ()
+            """,
+        ["elemLoan"] = """
+            func useT<T>(value: ref/T) => ()
+            struct It<E> {source}
+                let loan: Loan<uniq/E during source>
+                var p: raw/E
+                public init(value: uniq/E during source)
+                    self.loan = Loan<uniq/E during source>.init(value)
+                    self.p = null
+                public func next(self: uniq/Self) -> Option<uniq/E during source> => .None
+            func probe()
+                var w: i32 = 2
+                var zs: [1 of ref/i32] = [w@ref]
+                var it = It<ref/i32>.init(zs[0]@uniq)
+                _ = it.next()
+                useT(zs@ref)
+            public func main() => ()
+            """,
+        ["caseRemV"] = """
+            func useT<T>(value: ref/T) => ()
+            enum Slot<E>
+                Empty
+                At(raw/E)
+            struct It<E> {source}
+                let loan: Loan<uniq/E during source>
+                var p: Slot<E>
+                public init(value: uniq/E during source)
+                    self.loan = Loan<uniq/E during source>.init(value)
+                    self.p = .Empty
+                public func next(self: uniq/Self) -> Option<uniq/E during source> => .None
+            func caseRem()
+                var w: i32 = 2
+                var zs: [1 of ref/i32] = [w@ref]
+                var it = It<ref/i32>.init(zs[0]@uniq)
+                _ = it.next()
+                useT(zs@ref)
+            public func main() => ()
+            """,
+        ["baseRemV"] = """
+            func useT<T>(value: ref/T) => ()
+            public open struct Holder<T>
+                public var p: T
+                public init(p: T) => self.p = p@move
+            struct It<E> {source} : Holder<raw/E>
+                let loan: Loan<uniq/E during source>
+                public init(value: uniq/E during source) : base(null)
+                    self.loan = Loan<uniq/E during source>.init(value)
+                public func next(self: uniq/Self) -> Option<uniq/E during source> => .None
+            func baseRem()
+                var w: i32 = 2
+                var zs: [1 of ref/i32] = [w@ref]
+                var it = It<ref/i32>.init(zs[0]@uniq)
+                _ = it.next()
+                useT(zs@ref)
+            public func main() => ()
+            """,
+        ["elemLoanBad"] = """
+            func useT<T>(value: ref/T) => ()
+            struct It<E> {source}
+                let loan: Loan<uniq/E during source>
+                var p: raw/E
+                public init(value: uniq/E during source)
+                    self.loan = Loan<uniq/E during source>.init(value)
+                    self.p = null
+                public func next(self: uniq/Self) -> Option<uniq/E during source> => .None
+            func probe()
+                var w: i32 = 2
+                var v: i32 = 3
+                var zs: [1 of ref/i32] = [w@ref]
+                var it = It<ref/i32>.init(zs[0]@uniq)
+                zs[0] = v@ref
+                _ = it.next()
+            public func main() => ()
+            """,
+        ["i2Raw"] = """
+            func g()
+                var zs: Array<raw/u64> = [null]
+                var it = zs.iterateUniq()
+                zs.append(null)
+                let o = it.next()
+
+            public func main() => g()
+            """,
+        ["i12"] = """
+            public struct Buffer<T>
+                internal let data: raw/T during self
+                internal var length: isize
+                let capacity: isize
+
+                public init(capacity: isize)
+                    unsafe => self.data = Raw.allocate<T>(capacity)
+                    self.length = 0
+                    self.capacity = capacity
+
+                public func push(self: uniq/Self, value: T)
+                    require self.length < self.capacity else => $abort("Buffer is full")
+                    unsafe => Raw.initialize(self.data + self.length, value@move)
+                    self.length += 1
+
+                public func get(self: ref/Self, index: isize) -> ref/T
+                    require 0 <= index and index < self.length else => $abort("Index out of range")
+                    unsafe => return self.data[index]@ref
+
+                drop
+                    let data = self.data
+                    while self.length > 0
+                        self.length -= 1
+                        unsafe => _ = data[self.length]@move
+                    unsafe => Raw.release(data)
+
+            func inspect<T>(r: ref/T) => ()
+
+            func example()
+                var x: i32 = 1
+                var b = Buffer<ref/i32>.init(capacity: 1)
+                b.push(x@ref)
+                x = 2
+                let item = b.get(index: 0)
+                inspect(item)
+
+            public func main() => example()
+            """,
+        ["adv1"] = """
+            func stash(anchor: ref/i32, target: uniq/(raw/u8, ref/i32 during anchor)) => ()
+            func usep<T>(t: ref/T) => ()
+
+            func g()
+                var y: i32 = 1
+                var z: i32 = 0
+                var t: (raw/u8, ref/i32) = (null, z@ref)
+                stash(y@ref, t@uniq)
+                y = 2
+                usep(t@ref)
+
+            public func main() => g()
+            """,
+        ["adv2"] = """
+            func store(slot: uniq/(raw/u8), value: raw/u8) => ()
+            func usep(p: raw/u8) => ()
+
+            func f(y: uniq/i32)
+                let w = y@follow@ref
+                var s: raw/u8 = null
+                store(s@uniq, w@raw@raw/u8)
+                y@follow = 5
+                usep(s)
+
+            public func main() => ()
+            """,
+        ["rcLent"] = """
+            func get(h: (raw/u8, i32), r: ref/(raw/u8) during a) -> ref/(raw/u8) during a => r
+            func inspect<T>(value: T) => ()
+
+            func f(y: uniq/i32)
+                let w = y@follow@ref
+                var cell: raw/u8 = null
+                let res = get((w@raw@raw/u8, 0), cell@ref)
+                y@follow = 5
+                inspect(res)
+
+            public func main() => ()
+            """,
+        ["rcLentI"] = """
+            func get(h: (raw/u8, i32), r: uniq/(raw/u8) during a) -> uniq/(raw/u8) during a
+                r@follow = h.0
+                return r
+            func inspect<T>(value: T) => ()
+
+            func f(y: uniq/i32)
+                let w = y@follow@ref
+                var cell: raw/u8 = null
+                let res = get((w@raw@raw/u8, 0), cell@uniq)
+                y@follow = 5
+                inspect(res)
+
+            public func main() => ()
+            """,
+        ["adv3"] = """
+            struct Own<T>
+                var data: raw/T during self
+                public init() => self.data = null
+
+            func put<T>(o: uniq/Own<T>, v: T) => ()
+            func usep<T>(o: ref/T) => ()
+
+            func g()
+                var y: i32 = 1
+                var o = Own<ref/i32>.init()
+                put(o@uniq, y@ref)
+                y = 2
+                usep(o@ref)
+
+            public func main() => g()
+            """,
+        ["x10"] = """
+            func count<S>(items: S) -> i32
+                S is Iterable
+                var n: i32 = 0
+                for _ in items
+                    n += 1
+                return n
+            public func main() => ()
+            """,
+        ["b1b1"] = """
+            func f(y: uniq/i32)
+                let w = y@follow@ref
+                let m = Raw.allocate<ref/i32>(1)
+                unsafe => *m = w
+                y@follow = 5
+                unsafe => Raw.release(m)
+
+            public func main() => ()
+            """,
+        ["b1b2"] = """
+            func mk<T>() -> raw/T => Raw.allocate<T>(1)
+
+            func f(y: uniq/i32)
+                let w = y@follow@ref
+                let m = mk<ref/i32>()
+                unsafe => *m = w
+                y@follow = 5
+                unsafe => Raw.release(m)
+
+            public func main() => ()
+            """,
+        ["i15View"] = I15Buffer + """
+            func inspect<T>(value: T) => ()
+
+            func g()
+                var b = makeBuffer<i32>(capacity: 2)
+                b.push(1)
+                let v = b.view()
+                let r = v.get(index: 0)
+                b.push(2)
+                inspect(r)
+            public func main() => ()
+            """,
+        ["i15ViewV"] = I15Buffer + """
+            func inspect<T>(value: T) => ()
+
+            func g()
+                var b = makeBuffer<i32>(capacity: 2)
+                b.push(1)
+                let v = b.view()
+                let r = v.get(index: 0)
+                inspect(r)
+                b.push(2)
+            public func main() => ()
+            """,
+        ["readWhole"] = """
+            func usew(v: (raw/u8, u64)) => ()
+            func writeTup(target: uniq/((raw/u8, u64)) during a, q: raw/u8) => ()
+
+            func readWhole()
+                var spare: (raw/u8, u64) = (null, 0@u64)
+                writeTup(spare@uniq, null)
+                usew(spare)
+
+            public func main() => readWhole()
+            """,
+    };
+
+    // A3a's rows (design §3; raw C corpus e2, f2-i01, f7-closure, e7, x5; probes bodywrite, bodywriteused, f9twinref, rawparamread,
+    // nonewrite2, nonewritesome, nonecall, scalarcarry2, guard2 and guard3), their LABEL comment lines left out.
+    private static readonly Dictionary<string, string> RawPointerForms = new()
+    {
+        ["e2"] = """
+            func g()
+                var y: i32 = 1
+                let r = y@uniq
+                let p = r@follow@raw
+                y = 5
+                unsafe => *p = 7
+
+            g()
+            """,
+        ["f2i01"] = """
+            func usep<T>(p: raw/T) => ()
+
+            func i01()
+                var y: i32 = 1
+                let w = y@ref
+                var zs: Array<raw/i32> = [null]
+                for z in zs@uniq
+                    z@follow = w@follow@raw
+                y = 5
+                usep(zs[0])
+            public func main() => ()
+            """,
+        ["f7Closure"] = """
+            func f7()
+                var y: i32 = 1
+                let r = y@uniq
+                let p = r@follow@raw
+                let peek = func [p] () -> i32
+                    unsafe => return *p
+                y = 5
+                _ = peek()
+
+            f7()
+            """,
+        ["e7"] = """
+            func put(slot: uniq/(ref/i32 during q), value: ref/i32 during q) => slot@follow = value
+
+            func anchored()
+                var z: i32 = 0
+                var y: i32 = 1
+                var x: [2 of ref/i32] = [z@ref, z@ref]
+                let p = x@raw@raw/(ref/i32)
+                unsafe
+                    let e = (*p)@uniq
+                    put(e, y@ref)
+                y = 5
+                inspect(x)
+            func inspect<T>(value: T) => ()
+            public func main() => ()
+            """,
+        ["x5"] = """
+            func untracked()
+                var y: i32 = 1
+                let r = y@ref
+                let t: (raw/i32, i32) = (r@follow@raw, 2)
+                y = 5
+                inspect(t)
+            func inspect<T>(value: T) => ()
+            public func main() => ()
+            """,
+        ["bodyWrite"] = """
+            func inspect<T>(value: T) => ()
+
+            func bodyWrite()
+                var z: i32 = 0
+                var y: i32 = 1
+                var x: ref/i32 = z@ref
+                let p = x@raw
+                unsafe => *p = y@ref
+                y = 5
+            public func main() => ()
+            """,
+        ["bodyWriteUsed"] = """
+            func inspect<T>(value: T) => ()
+
+            func bodyWriteUsed()
+                var z: i32 = 0
+                var y: i32 = 1
+                var x: ref/i32 = z@ref
+                let p = x@raw
+                unsafe => *p = y@ref
+                y = 5
+                inspect(x)
+            public func main() => ()
+            """,
+        ["f9TwinRef"] = """
+            func bodyF9Ref()
+                var z: i32 = 0
+                var y: i32 = 1
+                var s: ref/i32 = z@ref
+                var x: uniq/(ref/i32) = s@uniq
+                let pp = x@raw
+                unsafe
+                    let q = *pp
+                    q@follow = y@ref
+                y = 2
+            public func main() => ()
+            """,
+        ["rawParamRead"] = """
+            func rawParamRead(p: raw/(uniq/i32 during a))
+                var y: i32 = 1
+                let m: raw/(uniq/(ref/i32)) = p@raw/(uniq/(ref/i32))
+                var z: i32 = 0
+                var s: ref/i32 = z@ref
+                unsafe
+                    let q = *m
+                    q@follow = y@ref
+                y = 5
+            public func main() => ()
+            """,
+        ["ringPeek"] = """
+            struct Ring {o}
+                let loan: Loan<ref/i32 during o>
+                public let data: raw/i32
+                public init(target: ref/i32 during o)
+                    self.loan = Loan.init(target)
+                    self.data = target@follow@raw
+            func peek()
+                var x: i32 = 1
+                let ring = Ring.init(target: x@ref)
+                let p = ring.data
+                x = 2
+                inspect(p)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["q1Keep"] = """
+            func keep(slot: uniq/(ref/i32 during a), v: ref/i32 during a)
+                slot@follow = v
+            func q1(p: raw/(uniq/i32 during a))
+                var y: i32 = 1
+                let m: raw/(uniq/(ref/i32)) = p@raw/(uniq/(ref/i32))
+                unsafe
+                    let s = *m
+                    keep(s, y@ref)
+                y = 2
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["rawFieldDeref"] = """
+            struct HL {a}
+                public var r: ref/(ref/i32 during a) during a
+                public var p: raw/(ref/i32 during a)
+                public init(r: ref/(ref/i32 during a) during a)
+                    self.r = r
+                    self.p = null
+            func rawFieldDeref()
+                var y: i32 = 1
+                var z: i32 = 2
+                let s: ref/i32 = y@ref
+                let h = HL.init(s@ref)
+                var e: ref/i32 = z@ref
+                unsafe => e = *h.p
+                y = 5
+                inspect(e)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["rawFieldHeld"] = """
+            struct HL {a}
+                public var r: ref/(ref/i32 during a) during a
+                public var p: raw/(ref/i32 during a)
+                public init(r: ref/(ref/i32 during a) during a)
+                    self.r = r
+                    self.p = null
+            func rawFieldDeref()
+                var y: i32 = 1
+                let s: ref/i32 = y@ref
+                let h = HL.init(s@ref)
+                y = 5
+            public func main() => ()
+            """,
+        ["rawPartUse"] = """
+            func f()
+                var y: i32 = 1
+                let t: (raw/i32, ref/i32) = (null, y@ref)
+                y = 2
+                inspect(t.0)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["refPartUse"] = """
+            func f()
+                var y: i32 = 1
+                let t: (raw/i32, ref/i32) = (null, y@ref)
+                y = 2
+                inspect(t.1)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["slotGet"] = """
+            struct Slot {a}
+                let loan: Loan<ref/i32 during a>
+                let p: raw/i32
+                public init(target: ref/i32 during a)
+                    self.loan = Loan.init(target)
+                    self.p = target@follow@raw
+                public func get(self: ref/Self) -> ref/i32 during a
+                    unsafe => return (*self.p)@ref
+            func slotGet()
+                var x: i32 = 1
+                let s = Slot.init(target: x@ref)
+                let r = s.get()
+                x = 2
+                inspect(r)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["noneWrite2"] = """
+            func noneWrite()
+                var y: i32 = 1
+                var o: Option<uniq/(ref/i32)> = .None
+                match o@uniq
+                    .Some(let r) => r@follow@follow = y@ref
+                    .None => ()
+                y = 2
+            public func main() => ()
+            """,
+        ["noneWriteSome"] = """
+            func noneWriteSome(c: bool)
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = z@ref
+                var o: Option<uniq/(ref/i32)> = .None
+                if c
+                    o = .Some(s@uniq)
+                match o@uniq
+                    .Some(let r) => r@follow@follow = y@ref
+                    .None => ()
+                y = 2
+            public func main() => ()
+            """,
+        ["noneCall"] = """
+            func put(t: uniq/(ref/i32 during a), v: ref/i32 during a) => ()
+
+            func noneCall()
+                var y: i32 = 1
+                var o: Option<uniq/(ref/i32)> = .None
+                match o@uniq
+                    .Some(let r) => put(r@follow, y@ref)
+                    .None => ()
+                y = 2
+            public func main() => ()
+            """,
+        ["scalarCarry2"] = """
+            func touch(x: uniq/i32) => ()
+
+            func scalarCarry()
+                var y: i32 = 1
+                var x: i32 = 0
+                touch(x@uniq)
+                var t: (i32, Option<uniq/(ref/i32)>) = (x, .None)
+                match t.1@move
+                    .Some(let r) => r@follow = y@ref
+                    .None => ()
+                y = 2
+            public func main() => ()
+            """,
+        ["guard2"] = """
+            func keepO(slot: uniq/(Option<uniq/(ref/i32 during a) during a>)) => ()
+            func fill(v: uniq/(ref/i32 during a)) => ()
+
+            func guard2()
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = z@ref
+                var o: Option<uniq/(ref/i32)> = .None
+                keepO(o@uniq)
+                fill(s@uniq)
+                match o@uniq
+                    .Some(let r) => r@follow@follow = y@ref
+                    .None => ()
+                y = 2
+                let t = s
+            public func main() => ()
+            """,
+        ["guard3"] = """
+            func setSome(h: uniq/(Option<uniq/(ref/i32 during a) during a>) during b, v: uniq/(ref/i32 during a) during a)
+                h@follow = .Some(v)
+
+            func guard()
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = z@ref
+                var o: Option<uniq/(ref/i32)> = .None
+                var h = o@uniq
+                setSome(h, s@uniq)
+                match o@uniq
+                    .Some(let r) => r@follow@follow = y@ref
+                    .None => ()
+                y = 2
+                let t = s
+            public func main() => ()
+            """,
+    };
 }

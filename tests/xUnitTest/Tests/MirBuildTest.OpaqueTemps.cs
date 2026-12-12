@@ -110,6 +110,48 @@ public sealed partial class MirBuildTest
         }
     }
 
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190; PLAN G323): an update whose route rests over a typed target (its undecided
+    // placement, HirTables.UndecidedPlacement) keeps steps 1, 2 and 4: the target is located and reserved once and written, and only the
+    // computed value (step 3) is the gate's derived value, an Opaque whose site names the old value and the secured operand, of the
+    // write's input Type, with no operation or route call: a built-in operator's, a stored destination's (a Writeback reservation and an
+    // assignment through it), a setter's (`h3`: the receiver reserved, `get`, then `set` taking an i64 temp), a user route's over a
+    // stored `Num` (`h5`: the old value replaced with its drop, the operand taken by the site alone, so no drop or second take of it) and a
+    // Property with a custom `get` and a standard `set` (the Field's Type). The valid twin computes its Binary into the reservation; a
+    // rejected update stays one Opaque without its write (R5-M195's Unchanged). Each row: the update's assignments, calls and drops in
+    // order (Written; fail-before: the validator's finding on h3 and h5, and `x += missing` and `h.x += missing` a Binary over the
+    // operand's derived value).
+    [Theory]
+    [InlineData(
+        "func f()\n    var x: i32 = 0\n    x += missing\n",
+        "x += missing",
+        "opaque/0 none -> temp | TwoPhaseUniq x | opaque/2 i32 -> temp | Move temp -> *temp | Const -> temp")]
+    [InlineData(
+        "struct Holder\n    var raw: i64 = 0\n    public init() => ()\n    public computed level: i32\n        get() -> i32 => 0\n" +
+        "        set(value: i64) -> () => self.raw = value\nfunc f()\n    var h = Holder.init()\n    h.level += missing\n",
+        "h.level += missing",
+        "opaque/0 none -> temp | TwoPhaseUniq h | Shared h | call level.Get(Move temp) -> temp | opaque/2 i64 -> temp | call level.Set(Move temp, Move temp) -> temp")]
+    [InlineData(
+        "struct Num\n    Self is Addable<Num>\n    associate Addable<Num>.Output is Num\n    public init() => ()\n" +
+        "    public func added(self: ref/Self, right: ref/Num) -> Num => Num.init()\nfunc f()\n    var m = Num.init()\n    m += nope\n",
+        "m += nope",
+        "opaque/0 none -> temp | TwoPhaseUniq m | opaque/2 Num -> temp | Move temp -> *temp | Const -> temp")]
+    [InlineData(
+        "struct HW\n    public var x: i32\n        get() -> i32\n            return storage\n    public init(x: i32) => self.x = x\nfunc f()\n" +
+        "    var h = HW.init(x: 3)\n    h.x += missing\n",
+        "h.x += missing",
+        "opaque/0 none -> temp | TwoPhaseUniq *h | Shared h | call x.Get(Move temp) -> temp | opaque/2 i32 -> temp | Move temp -> *temp | Const -> temp")]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += 1\n", "x += 1", "TwoPhaseUniq x | BinaryOp -> *temp | Const -> temp")]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += \"a\"\n", "x += \"a\"", "Const -> temp | opaque/2 none -> temp | drop temp")]
+    public void ARestingUpdateWritesADerivedResult(string source, string text, string expected)
+    {
+        var c = Compile(source + "public func main() => ()\n");
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Empty(program.Records(MirRecordClass.Construction));
+        var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");
+        Assert.Equal(expected, Written(c, body, source.IndexOf(text, StringComparison.Ordinal), text.Length));
+    }
+
     // A function `f<s/T>(value: s/T)` whose locals `w` (a struct), `h` (a Dictionary) and `b` (a struct of a pair-typed item) take a key
     // Type: `Missing`, which names nothing, so that each local's written Type is unresolved and each use of it rests (a local of no Type,
     // MirLocal's own Opaque source; PLAN G1278: a written Type with a failed clause is judged only where it is written, so its locals'
@@ -178,5 +220,52 @@ public sealed partial class MirBuildTest
                 Root(body.OpaqueUses[site.Start].Root) == "opaque" => "derived",
             _ => null,
         }).OfType<string>()];
+    }
+
+    // A body's assignments, calls and drops built at a source range, in block order (ARestingUpdateWritesADerivedResult): a borrow's
+    // kind and Place; an Opaque's site use count and Type (`none`), an operand or another rvalue's kind, into its Place; a call's callee and
+    // operands into its Place; a drop's Place. A root by name, else `temp`, `*` before a Place through a projection.
+    private static string Written(Compilation c, MirBody body, int start, int length)
+    {
+        bool At(in SourceInfo source) => c.SyntaxOf(source.Syntax).Span.Start - start is var offset && offset >= 0 && offset < length;
+        string Place(MirPlace place)
+            => (place.Projection == 0 ? string.Empty : "*") + (place.Root < 0 ? "static" : body.Locals[place.Root].Name ?? "temp");
+        string Operand(int at)
+            => body.Operands[at] is { Kind: MirOperandKind.Const } ? "Const" : $"{body.Operands[at].Kind} {Place(body.Operands[at].Place)}";
+        var statements = body.Statements;
+        var rows = new List<string>();
+        foreach (var block in body.Blocks)
+        {
+            for (var i = block.Start; i < block.Start + block.Count; i++)
+            {
+                if (statements[i] is { Kind: MirStatementKind.Assign } assign && At(assign.Source))
+                {
+                    rows.Add(assign.Rvalue switch
+                    {
+                        { Kind: MirRvalueKind.Ref } borrow => $"{(MirRefKind)borrow.Op} {Place(borrow.Place)}",
+                        { Kind: MirRvalueKind.Opaque } derived =>
+                            $"opaque/{body.OpaqueSites[derived.Arg].Count} {derived.Type?.ToString() ?? "none"} -> {Place(assign.Place)}",
+                        { Kind: MirRvalueKind.Use } use => $"{Operand(use.Start)} -> {Place(assign.Place)}",
+                        var other => $"{other.Kind} -> {Place(assign.Place)}",
+                    });
+                }
+            }
+
+            if (At(block.Terminator.Source))
+            {
+                switch (block.Terminator)
+                {
+                    case { Kind: MirTerminatorKind.Call } call:
+                        var operands = Enumerable.Range(call.Start, call.Count).Select(Operand);
+                        rows.Add($"call {call.Callee.Symbol?.Name}({string.Join(", ", operands)}) -> {Place(call.Place)}");
+                        break;
+                    case { Kind: MirTerminatorKind.Drop } drop:
+                        rows.Add($"drop {Place(drop.Place)}");
+                        break;
+                }
+            }
+        }
+
+        return string.Join(" | ", rows);
     }
 }

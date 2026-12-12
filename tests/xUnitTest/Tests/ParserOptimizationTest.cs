@@ -171,7 +171,6 @@ public class ParserOptimizationTest
     [InlineData("#Test(1) func f() => ()", AttributeKind.Test)]
     [InlineData("#LibraryImport(\"a\", \"b\") func f()", AttributeKind.LibraryImport)]
     [InlineData("#Other func f() => ()", AttributeKind.Unknown)]
-    [InlineData("#Layout(\"C\")(1) struct S", AttributeKind.Unknown)]
     // SPEC 6.7: the implementation Attributes are recognized only in the Kimi library's own sources (rows A1-A4).
     [InlineData("#Lang(\"Option\") func f() => ()", AttributeKind.Unknown)]
     [InlineData("#Intrinsic(\"Abort\") func f() => ()", AttributeKind.Unknown)]
@@ -292,7 +291,7 @@ public class ParserOptimizationTest
             var attribute = ParseAttribute(kotonoha, "#Test(1) struct S");
             Assert.Equal(AttributeKind.Test, attribute.Kind);
             var call = Assert.IsType<InvocationKoto>(attribute.Operand);
-            Assert.True(KotoHelper.Replace(call, call.Method, new IdentifierNameKoto(call, "Unsupported")));
+            Assert.True(KotoHelper.Replace(call, call.Method!, new IdentifierNameKoto(call, "Unsupported")));
             Assert.Equal(expected, attribute.Kind);
         }
     }
@@ -305,7 +304,7 @@ public class ParserOptimizationTest
         var attribute = Assert.Single(KotoTree.Walk(kotonoha.RootKoto).OfType<AttributeKoto>());
         Assert.Equal("C", attribute.LayoutMode);
         var call = Assert.IsType<InvocationKoto>(attribute.Operand);
-        Assert.True(KotoHelper.Replace(call, call.Method, new IdentifierNameKoto(call, "Test")));
+        Assert.True(KotoHelper.Replace(call, call.Method!, new IdentifierNameKoto(call, "Test")));
         Assert.Equal(AttributeKind.Test, attribute.Kind);
         Assert.Null(attribute.LayoutMode);
 

@@ -14,7 +14,8 @@ namespace Kimi.Compiler;
 //   verified path and operation, the implementing Type's instance); LibraryWitness (a group's function and its row); Refused (a
 //   base-path witness whose requirement receiver is not `ref`, OCC-X); None.
 // - Invariants: a caller forwards an abstract Self before it calls the core (SPEC 8.15) and keeps its own premise scope: the
-//   materializer its call's ConstraintScope, Witnesses its definition's EffectPremises, TyCtxt.Witness the library root's.
+//   Binding's selection its call's ConstraintScope (ProjectReceiver), TyCtxt.Witness the library root's, or the reading
+//   definition's EffectPremises for a Self with an abstract part.
 // - Prohibitions: no member lookup, CallPlan, Origin translation, receiver projection, bridge or diagnostic; no written state beyond
 //   interning, proof caches and instance storage preparation.
 public sealed partial class Binding
@@ -47,14 +48,14 @@ public sealed partial class Binding
     // recorded none) and the caller's premise scope.
     internal RequirementWitness ResolveRequirementWitness(BindingSymbol requirement, BoundType self, BindingSymbol? contract, BindingScope scope, QuerySite site)
     {
-        if (requirement.Declaration is FunctionKoto { Accessor: { } accessor })
+        if (requirement.Declaration is FunctionKoto view && HirTables.Accessor(view) is { } accessor)
         {
             return this.PropertyRequirementWitness(accessor, self, contract, scope, site);
         }
 
         // The built-in row of the requirement's own Contract (ImplTable.Builtin), keyed on it: a built-in Type's conformance has no
         // declaration for a selected reference to name.
-        var row = ImplTable.Builtin(self, requirement.Scope.Owner.BoundSymbol);
+        var row = ImplTable.Builtin(self, HirTables.Symbol(requirement.Scope.Owner));
         if (this.BuiltinTarget(row) is { } builtin)
         {
             return new(RequirementWitnessKind.Builtin, builtin);

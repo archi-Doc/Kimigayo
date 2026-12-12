@@ -90,6 +90,27 @@ public class UnknownAttributeCertificateBindingTest
         }));
     }
 
+    // R7-N6 (SPEC 6.7, 9, 23.1.2): a parameter's Attribute chain binds as a declaration's does, so its unknown Name reports at itself
+    // (dev: the function's PrerequisiteUnavailable_Kd over the unbound chain); the controls attribute the declaration, or nothing.
+    [Theory]
+    [InlineData("func add(#Unknown x: i32) -> i32 => x", "1*UnresolvedBinding_Kd")]
+    [InlineData("#Unknown\nfunc add(x: i32) -> i32 => x", "1*UnresolvedBinding_Kd")]
+    [InlineData("func add(x: i32) -> i32 => x", "clean")]
+    public void AParametersUnknownAttributeReportsAtItsName(string declaration, string records)
+        => Assert.Equal(declaration + ": " + records, declaration + ": " + DiagnosticCorpus.RecordProfile(declaration + "\npublic func main() => ()", "Application"));
+
+    // G892 (SPEC 6.7, F.3): an attribute no kind's row takes (an unknown one; a LibraryImport off a function) is an error at its Name, which is never
+    // looked up, so a declaration of the same Name is not consulted (dev: InternalInvariant_Kd beside `func Foo`, NoApplicableOverload_Kd beside
+    // `func Lang`, InternalInvariant_Kd beside `func LibraryImport` for an import off a function); each argument binds on its own.
+    [Theory]
+    [InlineData("func Foo() => ()\n#Foo\nfunc g() => ()\n", "UnresolvedBinding_Kd 2:2 Foo")] // a1
+    [InlineData("func Lang() => ()\n#Lang(\"Option\")\nfunc h() => ()\n", "UnresolvedBinding_Kd 2:2 Lang")] // a2
+    [InlineData("struct Foo\n#Foo\nfunc g() => ()\n", "UnresolvedBinding_Kd 2:2 Foo")] // a5
+    [InlineData("#Foo(missing)\nfunc g() => ()\n", "UnresolvedBinding_Kd 1:2 Foo|UnresolvedBinding_Kd 1:6 missing")] // a4
+    [InlineData("group Native\n    func LibraryImport(a: string, b: string) => ()\n    #LibraryImport(\"a\", \"b\")\n    struct S\n", "UnresolvedBinding_Kd 3:6 LibraryImport")] // b5
+    public void AnAttributeNoRowTakesIsAMissAtItsNameWithoutLookup(string source, string records)
+        => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
+
     private static BoundConformance Definition(Compilation c)
     {
         var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");

@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 // slot (WholeEvidence, Binding.ArgumentKinds.Wholes.cs) recurse into.
 // - Responsibility: the expected Type of every part's child positions (ExpectedChild) and of a value part (ExpectedTypeOf); a position
 //   is the argument parts at one parameter position, a range of positionParts: a call argument or a Case
-//   payload; each element of a Tuple or array literal part, which SPEC 10.5.1 classifies one by one at its component or element Type;
+//   payload; each part of a Tuple, array or Dictionary literal part (LiteralPart), which SPEC 10.5.1 classifies one by one at its
+//   component, element, key or value Type;
 //   and a control-flow part its call classifies by element (ClassifiedByCall; the owner, 2026-10-26): its one child position is its
 //   results at its own parameter Type, the parts of a join that supplies no candidate (Binding.ResultPropagation.Parts.cs), whose
 //   child positions are its aggregate parts' by index (SPEC 10.5.1: an array result's too, at every number of sources, each index
@@ -18,8 +19,10 @@ namespace Kimi.Compiler;
 //   position (14.9.2 step 2, AddPartsAt). AddResultPart forms every part of a child position (Never dropped, the forms that deliver it
 //   passed, a waiting join flattened). A position of several parts has one kind (PositionKind), typed first
 //   (SPEC 14.9.2 step 2): Typed at its typed parts' common Type (one evidence) whatever else it holds, its literals and the parts
-//   awaiting their call beside them taking it (step 3); a position whose typed parts have no common Type waits (Call; U1.6g (a)), and
-//   one with no typed part, and so no candidate, waits (Call) when a part awaits its call; then Aggregate when its parts are
+//   awaiting their call beside them taking it (step 3), and its aggregate parts meeting it at their places without adaptation (SPEC
+//   4.3.1: PlaceType in a join's formation, the evidence walk at a call, PLAN G1841); a position whose typed parts have no common Type
+//   waits (Call; U1.6g (a); its typed parts still met below a slot the candidate does not fix: SlotSolution.InferParts, SPEC 10.5.1
+//   ¶2), and one with no typed part, and so no candidate, waits (Call) when a part awaits its call; then Aggregate when its parts are
 //   aggregates, Literal when only literals remain; with no part (Never in every source, or only failed parts) it is Typed with no
 //   Type: no evidence, and no Type at a slot that takes the whole (SPEC 10.8, BU-2 U3's D6). A failed part (PartFailed) makes its
 //   position Call, Waiting under 10.5.1 (U1.6h site 3; DECISIONS BU-78): it is no evidence and fits every candidate (SPEC 23.1.2), and
@@ -28,17 +31,18 @@ namespace Kimi.Compiler;
 // - Inputs: a part (its syntax and recorded kind), a child index and the position's Type pattern or Type; for the expected Type
 //   (SPEC 10.2's fixed expected Type, 12.3.1; PLAN G924 rule A) the part's form and the position's Type alone.
 // - Outputs: OpenPosition and ClosePosition, a walk's position of one part; ChildPositions and AddChildPosition, a position's (or a
-//   part's) child positions and the parameter Type at each; PositionKind. The expected Type (SPEC 10.2's fixed expected Type, PLAN
-//   G924): ExpectedChild, the one table of a part's child positions' Types (rows: a Tuple element, an array element, a Dictionary key
-//   and value, a join's results), read by every walk, the rows, the fit and the waiting callables; ExpectedTypeOf, a value part's at
-//   a position (`ref/U` gives U), read by the fit, the completion, the evidence walk and Materialization.
+//   part's) child positions and the parameter Type at each; EvidencePlaces and AddEvidencePlace, the places (SPEC 4.3.1) at which the
+//   evidence walk meets them (an array's one element place; PLAN G1841); PositionKind. The expected Type (SPEC 10.2's fixed expected
+//   Type, PLAN G924): ExpectedChild, the one table of a part's child positions' Types (rows: a Tuple element, an array element, a
+//   Dictionary key and value, a join's results), read by every walk, the rows, the fit and the waiting callables; ExpectedTypeOf, a
+//   value part's at a position (`ref/U` gives U), read by the fit, the completion, the evidence walk and Materialization.
 // - Invariants: a walk removes the parts it appended before it returns, so nested walks share the list; a position's parts end where
 //   the list ends when its walk begins.
 // - Prohibitions: no fit, evidence or record here; the walks decide what a position's parts are to their candidate. No second table of
 //   a child position's Type.
 public sealed partial class Binding
 {
-    private readonly List<Koto> positionParts = new();
+    private readonly List<ArgumentPart> positionParts = new();
 
     // SPEC 3.8, 10.5.1: whether a Tuple literal has the Type's shape, a Tuple of its length: the one Tuple shape rule of the walks, the
     // fit, the late Type, BindTuple and the shape evidence (arrays: ArrayShapeAt).
@@ -106,7 +110,7 @@ public sealed partial class Binding
     }
 
     // A walk's position of one argument part; ClosePosition removes it with every part appended after it.
-    private int OpenPosition(Koto part)
+    private int OpenPosition(in ArgumentPart part)
     {
         var start = this.positionParts.Count;
         this.positionParts.Add(part);
@@ -115,8 +119,8 @@ public sealed partial class Binding
 
     private void ClosePosition(int start) => this.positionParts.RemoveRange(start, this.positionParts.Count - start);
 
-    // The child positions of [start, end), by index (SPEC 10.5.1; the owner, 2026-10-31): of one part, its Tuple or array literal's
-    // elements (bound or not: the late evidence walks a bound one's), or the one position of a join's results its call classifies; of
+    // The child positions of [start, end), by index (SPEC 10.5.1; the owner, 2026-10-31): of one part, its literal's (IndexedChildren;
+    // bound or not: the late evidence walks a bound one's), or the one position of a join's results its call classifies; of
     // several parts, a join's, those of its aggregate parts (IndexedChildren), so that arrays of unequal length have the longest one's.
     private int ChildPositions(int start, int end)
     {
@@ -127,7 +131,7 @@ public sealed partial class Binding
             {
                 if (this.IsAggregatePart(this.positionParts[i]))
                 {
-                    count = Math.Max(count, IndexedChildren(this.positionParts[i]));
+                    count = Math.Max(count, IndexedChildren(this.positionParts[i].Node!));
                 }
             }
 
@@ -137,11 +141,12 @@ public sealed partial class Binding
         return this.ChildPositions(this.positionParts[start]);
     }
 
-    // The child positions of one part: its Tuple or array literal's elements, or the one position of a join's results.
+    // The child positions of one part: its literal's (LiteralPartCount's forms, IndexedChildren), or the one position of a join's
+    // results.
     private int ChildPositions(Koto part)
     {
         part = KotoHelper.UnwrapParentheses(part);
-        return part is TupleLiteralKoto or ArrayLiteralKoto ? IndexedChildren(part) : this.ComposedJoin(part) is null ? 0 : 1;
+        return LiteralPartCount(part) >= 0 ? IndexedChildren(part) : this.ComposedJoin(part) is null ? 0 : 1;
     }
 
     // Appends the parts of child position `index` of [start, end), each part's there (AddIndexedChild), and gives the parameter Type at
@@ -155,15 +160,15 @@ public sealed partial class Binding
             {
                 if (this.IsAggregatePart(this.positionParts[i]))
                 {
-                    this.AddIndexedChild(this.positionParts[i], index);
+                    this.AddIndexedChild(this.positionParts[i].Node!, index);
                 }
             }
 
             return ExpectedChild(this.PartsShape(start, end)!, index, pattern);
         }
 
-        var part = KotoHelper.UnwrapParentheses(this.positionParts[start]);
-        if (part is TupleLiteralKoto or ArrayLiteralKoto)
+        var part = Core(this.positionParts[start]).Node!;
+        if (LiteralPartCount(part) >= 0)
         {
             this.AddIndexedChild(part, index);
         }
@@ -173,6 +178,27 @@ public sealed partial class Binding
         }
 
         return ExpectedChild(part, index, pattern);
+    }
+
+    // SPEC 4.3.1 Places, 10.5.1 ¶2 (PLAN G1841, G978): the evidence's child places of [start, end), read by the evidence walk
+    // (SlotSolution.InferComposite): where it holds an aggregate part, that shape's places (ShapeChildren: a Tuple's components, an
+    // array's or fill's one element place, a Dictionary's key and value places), each holding the parts its Type is formed from
+    // (Places' AddPartsAt, the one walk of a whole's places), whose meet, not each part's own Type, is the evidence there; else its
+    // child positions: a join's results at the join's own place, and a literal already bound, whose elements are typed parts. The
+    // fit, the defaults, the rows and the shape evidence classify by index (ChildPositions).
+    private int EvidencePlaces(int start, int end)
+        => this.PartsShape(start, end) is { } shape ? ShapeChildren(shape) : this.ChildPositions(start, end);
+
+    // Appends the parts of evidence place `index` of [start, end) (EvidencePlaces) and gives the parameter Type there.
+    private BoundType? AddEvidencePlace(int start, int end, int index, BoundType? pattern)
+    {
+        if (this.PartsShape(start, end) is not { } shape)
+        {
+            return this.AddChildPosition(start, end, index, pattern);
+        }
+
+        this.AddPartsAt(start, end, index);
+        return ExpectedChild(shape, index, pattern);
     }
 
     // Appends a part's child `index` (IndexedChildren), formed by AddResultPart: its element there, none for a Tuple or array without
@@ -204,18 +230,21 @@ public sealed partial class Binding
 
     // The kind of a position of several parts, a join's, typed first (SPEC 14.9.2 step 2): Typed at the common Type of its typed parts,
     // whatever else it holds, or with no Type when it has no part; Call when its typed parts have no common Type (U1.6g (a)) or, with
-    // no typed part, when a part awaits its call
-    // (AwaitsCall), then Aggregate when its parts are aggregates, then Literal when only literals remain. A failed part (PartFailed)
-    // makes the position Call (U1.6h site 3; SPEC 10.5.1, 23.1.2): it fixes no complete Type, so the position waits for its call.
-    private PartKind PositionKind(int start, int end, out BoundType? type)
+    // no typed part, when a part awaits its call (AwaitsCall), then Aggregate when its parts are aggregates, then Literal when only
+    // literals remain. A failed part (PartFailed) makes the position Call (U1.6h site 3; SPEC 10.5.1, 23.1.2): it fixes no complete
+    // Type, so the position waits for its call. `typed` is PositionType's: whether the position holds a typed part, so a Call position
+    // with it is one whose typed parts have no common Type, which the evidence walk still meets below a slot the candidate does not fix
+    // (SlotSolution.InferParts; SPEC 10.5.1 ¶2; PLAN G1841); false at a failed part's position (rule W: no evidence).
+    private PartKind PositionKind(int start, int end, out BoundType? type, ref bool typed)
     {
         type = null;
+        typed = false;
         var literal = false;
         var waits = false;
         var failed = false;
         for (var i = start; i < end; i++)
         {
-            var part = this.positionParts[i];
+            var part = this.positionParts[i].Node!;
             if (IsUnfittedLiteral(part))
             {
                 literal = true;
@@ -235,7 +264,7 @@ public sealed partial class Binding
             return PartKind.Call; // U1.6h site 3: Waiting under 10.5.1.
         }
 
-        if (end == start || (type = this.PositionType(start, end, this.ConstraintScope(this.positionParts[start]), this.positionParts[start], out var typed)) is not null)
+        if (end == start || (type = this.PositionType(start, end, this.ConstraintScope(this.positionParts[start].Location), this.positionParts[start].Location, out typed, out _, out _)) is not null)
         {
             return PartKind.Typed;
         }
@@ -256,9 +285,9 @@ public sealed partial class Binding
     {
         for (var i = start; i < end; i++)
         {
-            if (IsUnfittedLiteral(this.positionParts[i]))
+            if (IsUnfittedLiteral(this.positionParts[i].Node!))
             {
-                return this.positionParts[i];
+                return this.positionParts[i].Node!;
             }
         }
 

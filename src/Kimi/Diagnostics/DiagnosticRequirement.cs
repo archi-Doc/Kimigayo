@@ -11,7 +11,7 @@ namespace Kimi.Diagnostics;
 /// <summary>The requirement kinds of the Ownership partition: the Kind of a requirement named <c>Ownership.&lt;Kind&gt;</c>, each with
 /// its row in the requirement table. Invariant: the one kind enumeration of its partition, which the ownership analysis records
 /// as its failure kind. Prohibitions: no copy or mapping in an analysis; a member is removed with its last producer, and none
-/// is added without the owner's approval (PD21; OwnStepDeparture: DECISIONS R4-M116; DepthLimit: R4-M153; UnretainedRawStore: the owner's O-110 (a), PLAN G581;
+/// is added without the owner's approval (PD21; DepthLimit: DECISIONS R4-M153;
 /// PlatformStatic: the owner's O-495 (a), the Tatara plan's decision 46).</summary>
 public enum OwnershipRequirement : byte
 {
@@ -40,14 +40,6 @@ public enum OwnershipRequirement : byte
     StaticMovePathRequired,
 
     StorageLimit,
-
-    // SPEC 5.2.1 condition 3: the own-step Warning, a pointer formed through an own step that may be used after its owning value
-    // may leave its holder (A5 on MIR).
-    OwnStepDeparture,
-
-    // SPEC 5.2.1 Retained dependencies: a store in raw storage reached from an input of a value the function's contract does not let the
-    // call retain there (A5 on MIR; O-58 (a), O-110 (a); PLAN G581).
-    UnretainedRawStore,
 
     // SPEC 23.1.1, IMPL 21.3.2: a check whose verdict rests on a Type nested past an analysis bound, the Resource record
     // OwnershipDepthLimit_Kd (A4 and A5 on MIR).
@@ -109,6 +101,9 @@ public static class DiagnosticRequirements
 
     private static readonly Dictionary<string, DiagnosticRequirementEntry> Entries;
 
+    // The Binding rows' Inputs by failure, read at each derived test without a name lookup.
+    private static readonly RequirementInputs[] BindingInputs = new RequirementInputs[byte.MaxValue + 1];
+
     static DiagnosticRequirements()
     {
         var assembly = typeof(DiagnosticRequirements).Assembly;
@@ -121,6 +116,13 @@ public static class DiagnosticRequirements
         }
 
         (Entries, Anomalies) = Load(bytes);
+        foreach (var failure in Enum.GetValues<BindingFailure>())
+        {
+            if (Entries.TryGetValue(DiagnosticRequirement.Binding(failure).Name, out var entry))
+            {
+                BindingInputs[(int)failure] = entry.Inputs;
+            }
+        }
     }
 
     /// <summary>Gets every requirement a phase can judge.</summary>
@@ -193,8 +195,14 @@ public static class DiagnosticRequirements
         return phrase is not null;
     }
 
+    /// <summary>Gets what the derived test of a Binding requirement's problem reads: its row's <c>Inputs</c>.</summary>
+    /// <param name="failure">The Binding requirement's kind.</param>
+    /// <returns>The value.</returns>
+    internal static RequirementInputs Inputs(BindingFailure failure) => BindingInputs[(int)failure];
+
     /// <summary>Loads a requirement table and lists its anomalies: unknown, duplicate and missing names, empty descriptions,
-    /// a syntax form without a phrase, and a phrase on a requirement that is not a syntax form.</summary>
+    /// a syntax form without a phrase, a phrase on a requirement that is not a syntax form, and a Binding requirement without
+    /// Inputs or another requirement with them.</summary>
     /// <param name="utf8">The table text, or <see langword="null"/> when the resource is missing.</param>
     /// <returns>The entries by stable name and the anomalies.</returns>
     internal static (Dictionary<string, DiagnosticRequirementEntry> Entries, string[] Anomalies) Load(byte[]? utf8)
@@ -222,6 +230,7 @@ public static class DiagnosticRequirements
         foreach (var entry in entries ?? [])
         {
             var isForm = entry.Name.StartsWith("Syntax.", StringComparison.Ordinal);
+            var isBinding = entry.Name.StartsWith("Binding.", StringComparison.Ordinal);
             if (!names.Contains(entry.Name))
             {
                 anomalies.Add($"{entry.Name}: no requirement has this name.");
@@ -237,6 +246,10 @@ public static class DiagnosticRequirements
             else if (!isForm && entry.Phrase is not null)
             {
                 anomalies.Add($"{entry.Name}: only a syntax form has a phrase.");
+            }
+            else if (isBinding != Enum.IsDefined(entry.Inputs))
+            {
+                anomalies.Add(isBinding ? $"{entry.Name}: the Binding requirement has no Inputs." : $"{entry.Name}: only a Binding requirement has Inputs.");
             }
             else if (!descriptions.TryAdd(entry.Name, entry))
             {
@@ -260,7 +273,7 @@ public static class DiagnosticRequirements
 }
 
 /// <summary>One entry of the requirement table.</summary>
-[TinyhandObject(ImplicitMemberNameAsKey = true)]
+[TinyhandObject(ImplicitMemberNameAsKey = true, EnumAsString = true)]
 internal sealed partial class DiagnosticRequirementEntry
 {
     public string Name { get; init; } = string.Empty;
@@ -270,4 +283,22 @@ internal sealed partial class DiagnosticRequirementEntry
     /// <summary>Gets the phrase a syntax form displays in a message or label; it has no article and starts in lower case
     /// unless it is a quoted token or a capitalized term such as Type.</summary>
     public string? Phrase { get; init; }
+
+    /// <summary>Gets what a Binding requirement's derived test reads; a Binding row must state it, and no other row may.</summary>
+    public RequirementInputs Inputs { get; init; } = (RequirementInputs)byte.MaxValue;
+}
+
+/// <summary>What the derived test of a Binding requirement's problem reads (SPEC 23.1.2; PLAN G1141): the requirement table's
+/// <c>Inputs</c> column. Invariant: every <c>Binding.&lt;Kind&gt;</c> row states one value and no other row states one (a load
+/// anomaly). Prohibitions: a new row is Stated or Declared; Node is removed with the last Node row (R7-E5 c2-rw).</summary>
+internal enum RequirementInputs : byte
+{
+    /// <summary>The node's recorded inputs (Binding's RestsOnNodeInputs); temporary.</summary>
+    Node,
+
+    /// <summary>The inputs the problem's check names as Cause facts (Binding's InputsOf).</summary>
+    Stated,
+
+    /// <summary>None: the check compares only what declarations declare, so its problem is never derived.</summary>
+    Declared,
 }

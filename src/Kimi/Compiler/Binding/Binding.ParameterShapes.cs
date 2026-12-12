@@ -21,7 +21,7 @@ public enum AcquisitionMode : byte
 public sealed partial class Binding
 {
     // SPEC 7.4: the check's scratch, one conflicting parameter's parties while they are gathered and its facts while they are recorded
-    // (RecordParameterShapes empties both): reused across passes, so a warm rebind of the failure allocates nothing.
+    // (ParameterShapeFacts empties both): reused across passes, so a warm rebind of the failure allocates nothing.
     private readonly List<(FunctionKoto Function, int Index, int Role)> parameterShapeParties = [];
     private readonly List<ProblemFact> parameterShapeFacts = [];
     private readonly List<BindingSymbol> parameterShapeScratch = [];
@@ -103,16 +103,15 @@ public sealed partial class Binding
             a.Kind == b.Kind && (ReferenceEquals(a, b) || (sameGenerics && PermittedSlotSharing(fa, fb) && SignatureEquals(a, b, CallSlotOwner(fa), CallSlotOwner(fb))));
 
     // SPEC 7.3, 7.4: a shape violation is an error of the group, not of the declaration's own signature or conditions, so the
-    // declaration stays a candidate and the calls that select it are checked normally. SPEC 9.4: a misplaced protected form is
-    // an error of the modifier alone, so the declaration and its uses are checked as written too. SPEC 8.15, 23.1.1: a definition
+    // declaration stays a candidate and the calls that select it are checked normally. SPEC 8.15, 23.1.1: a definition
     // beyond the case bound keeps its signature, and its parts are bound but not verified per case (Binding.CaseLimits). SPEC 15.8.2,
     // 23.1.2 (DECISIONS R5-M63 (1), R4-M152): a Closure literal whose creation failed after its definition was bound, such as a
     // returned value P8 fails, keeps its definition and so its signature.
     private static bool KeepsSignature(Koto declaration)
-        => declaration is DeclarationKoto { BindingState: BindingState.Invalid } &&
-            (declaration.BindingFailure is BindingFailure.ProtectedPlacement or BindingFailure.CaseLimit ||
+        => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
+            (declaration.BindingFailure is BindingFailure.CaseLimit ||
             declaration is FunctionKoto { BindingFailure: BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch } ||
-            declaration is FunctionKoto { IsAnonymous: true, ClosureDefinition: not null });
+            (declaration is FunctionKoto { IsAnonymous: true } literal && BoundClosure.Of(literal) is not null));
 
     // SPEC 7.4, 10.1, 10.8: explicit Type arguments reach only the declarations whose generic parameter lists have the same
     // length and the same kinds position by position; a length slot takes no explicit Type argument.
@@ -135,7 +134,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 7.4: a party's ground of correspondence, its Related role (RecordParameterShapes), read from its parameter's syntax.
+    // SPEC 7.4: a party's ground of correspondence, its Related role (ParameterShapeFacts), read from its parameter's syntax.
     private static string Ground(FunctionKoto function, int index, long role)
         => role == 1 ? $"the external name {function.Parameters[index].ExternalName}"
             : $"position {PositionOf(function, index, role == 2 ? new FnSig(function).ReceiverIndex : -1)} of {(role == 2 ? "a bound" : "an unbound")} call";
@@ -216,7 +215,7 @@ public sealed partial class Binding
                 return new(own && !sameGenerics ? AcquisitionModes.ByValue : AcquisitionModes.All, ParameterKey.Any, type);
             case BoundTypeKind.TargetProjection:
                 return new(AcquisitionModes.ByValue, ParameterKey.Any, type);
-            case BoundTypeKind.AssociatedProjection:
+            case BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection: // a rested form stands for its projection (O-690 (a))
                 return new(AcquisitionModes.All, ParameterKey.Any, type);
             case BoundTypeKind.SemanticsApplication:
                 return new(ModesOf(type.Symbol?.WholeType is { } whole ? this.PairSlotAdmitted(whole, function) : SemanticsMask.All), ParameterKey.Either, type.Components[0]);
@@ -374,12 +373,14 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 7.4: one conflicting parameter's problem (or a gathered use's): a Reason fact packing its two modes and its matching key, the
+    // SPEC 7.4: one conflicting parameter's facts (or a gathered use's): a Reason fact packing its two modes and its matching key, the
     // conflicting parameter or use (Related, role 0), its parties (AddParameterShapeParty) and the Type the keys overlap at (Key) when the
-    // key has one. Its condition is the report's (a further problem at the subject, such as a refining Contract's next inherited conflict).
-    private void RecordParameterShapes(Koto subject, Koto at, in ParameterShapeConflict conflict, bool unresolved)
+    // key has one. Its record's condition is the report's (a further problem at the subject, such as a refining Contract's next inherited
+    // conflict). The scratch is cleared first and the parties after, so no scratch outlives its record's facts.
+    private ReadOnlySpan<ProblemFact> ParameterShapeFacts(Koto subject, Koto at, in ParameterShapeConflict conflict)
     {
         var facts = this.parameterShapeFacts;
+        facts.Clear();
         facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(subject), (long)conflict.Mode | ((long)conflict.Other << 8) | ((long)conflict.Key << 16)));
         facts.Add(new(ProblemFactKind.Related, this.FactSite(at), 0));
         foreach (var (function, index, role) in this.parameterShapeParties)
@@ -387,14 +388,13 @@ public sealed partial class Binding
             facts.Add(new(ProblemFactKind.Related, this.FactSite(function.Parameters[index].Type), role));
         }
 
+        this.parameterShapeParties.Clear();
         if (conflict.Target is { } target)
         {
             facts.Add(new(ProblemFactKind.Key, facts[1].Site, this.report.Keep(target)));
         }
 
-        this.RecordNumbered(subject, BindingFailure.ParameterShapeMismatch, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(facts), unresolved);
-        facts.Clear();
-        this.parameterShapeParties.Clear();
+        return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(facts);
     }
 
     // SPEC 7.4: the declarations of one group in source order; one problem per corresponding parameter of each later declaration, with
@@ -425,7 +425,7 @@ public sealed partial class Binding
 
                 if (found)
                 {
-                    this.RecordParameterShapes(subject, later.Parameters[j].Type, facts, false);
+                    this.RecordNumbered(subject, BindingFailure.ParameterShapeMismatch, this.ParameterShapeFacts(subject, later.Parameters[j].Type, facts));
                 }
             }
         }
@@ -517,12 +517,12 @@ public sealed partial class Binding
             return false;
         }
 
-        this.RecordParameterShapes(use, use is MemberAccessKoto access ? access.Right : use, facts, true);
+        this.RecordNumberedPending(use, BindingFailure.ParameterShapeMismatch, this.ParameterShapeFacts(use, use is MemberAccessKoto access ? access.Right : use, facts));
         return true;
     }
 
     // SPEC 7.4: a conflicting parameter's record, located at it, with both modes, the ground of correspondence and the matching key as
-    // facts and the overlapping earlier parameters as related locations (RecordParameterShapes' facts).
+    // facts and the overlapping earlier parameters as related locations (ParameterShapeFacts).
     private void ReportParameterShapes(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
@@ -537,7 +537,7 @@ public sealed partial class Binding
             var (function, i) = PartyParameter(type);
             var shown = Ground(function, i, parties[p].Value);
             ground ??= shown;
-            related[p] = ("declaration", type, $"{function.Name} takes {shown} as {DiagnosticTypeName(type.BoundType!)}");
+            related[p] = ("declaration", type, $"{function.Name} takes {shown} as {DiagnosticTypeName(HirTables.TypeOf(type)!)}");
         }
 
         var target = keyed ? DiagnosticTypeName(this.report.Value(facts[^1])) : null;

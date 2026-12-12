@@ -65,6 +65,10 @@ public partial class OriginRelationDiagnosticTest
 
     private const string Lens = "struct Lens<T> {source}\n    internal let at: ref/T during source\n";
 
+    private const string Constant = "func constant() -> ref/i32 during s => $abort(\"never\")\n";
+
+    private const string Apply = "func apply(f: () -> i32) -> i32 => f()\n";
+
     private const string View = "struct P\n    public var x: i32 = 0\n    public init() => ()\nstruct H2 {a}\n    public var o: objuniq/P during a\n";
 
     // BU's 2c-9 review, B1: a body keeping, past a block, what a call through a Function Type annotation that writes every input returns.
@@ -164,6 +168,25 @@ public partial class OriginRelationDiagnosticTest
         Assert.Equal(("origin", "Lens<i32>"), (related.Role, Text(source, related.Span)));
     }
 
+    // SPEC 23.1 (PLAN G239): an Open stand-in is an unnamed Origin that occurs at its node, so it is shown as omitted by that node's text,
+    // never by its kind (Inference): the call constant()'s region, the value call outer(p)'s result region, and the per-call stand-ins of
+    // the function reference bounded and of an anonymous function argument. A result expectation or an argument written `during static`
+    // gives constant()'s `s` the contravariant candidate static (SPEC 15.3.6), so those calls are valid. Each record: its code, primary,
+    // Origin values and the text that names them (its label, else its Note).
+    [Theory]
+    [InlineData(Apply + Constant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n" + Main, "UnprovenConstraint_Kd k: omitted constant(); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture v depends on the omitted Origin of constant(), which is not static")]
+    [InlineData(Apply + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n            return func [r] () -> i32 => r@follow\n    let r = apply(outer(p))\n" + Main, "UnprovenConstraint_Kd outer(p): omitted outer(p); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture r depends on the omitted Origin of outer(p), which is not static")]
+    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven")]
+    [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n" + Main, "UnprovenOriginContract_Kd func (k: ref/i32) -> ref/i32 => k: omitted ref/i32, omitted func (k: ref/i32) -> ref/i32 => k; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of func (k: ref/i32) -> ref/i32 => k, which is not proven")]
+    [InlineData(Constant + "func keep(x: ref/i32 during static) -> i32 => 0\nfunc f() -> i32\n    return keep(constant())\n" + Main, "")]
+    [InlineData(Constant + "func f() -> i32\n    let g = func () -> ref/i32 during static => constant()\n    return 0\n" + Main, "")]
+    public void AnOpenStandInIsShownByItsNode(string source, string records)
+    {
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal(records, string.Join(" | ", errors.Select(x => $"{x.Code} {Text(source, x.Span)}: " +
+            string.Join(", ", x.Reason!.Where(static r => r.Origin is not null).Select(static r => $"{r.Origin} {r.Value}")) + $"; {x.Label ?? x.Note}")));
+    }
+
     // SPEC 15.3.4, 15.6.1 (PLAN G216): an omitted Origin of a borrow layer nested in an anonymous function's or a local Function Type's
     // parameter is a body variable, and that input's well-formedness is a premise of the signature and an obligation of each call, never
     // of the evaluating body: G216's h1 and h2, a Closure body that needs the premise, a Function Type annotation and a named function's
@@ -222,6 +245,15 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 3.5.1, 10.1 step 1 (PLAN G757): so is one passed bare at a parameter that is no reference; the call's result carries it.
     [InlineData(Id + "func leak(p: uniq/(uniq/i32 during a) during b) -> uniq/i32 during a => id(p@follow)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(p@follow)", "requires b outlives a, which is not proven")]
     [InlineData(Id + View + "func leak(h: uniq/(H2 during a) during s) -> objuniq/P during a => id(h.o)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(h.o)", "requires s outlives a, which is not proven")]
+    // SPEC 7.3.3, 9.6.1, 15.6.3: so is a Receiver Expression's result through layers over an object handle or view, met up to and
+    // including the first shared layer: an objuniq view through ref, stored in a Field, a projected base, an exclusive result, two
+    // exclusive layers over obj, and a meet that stops at ref b.
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: ref/(objuniq/Node during a) during b) -> ref/i32 during a => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + ReferenceLayerAdaptationTest.KeptView + "func f(r: ref/(objuniq/Node during a) during b, dst: uniq/(Keep during a) during c) => dst.v = r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectBase + "func f(r: ref/(objuniq/Leaf during a) during b) -> ref/i32 during a => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq/(objuniq/Node during a) during b) -> uniq/i32 during a => r.slot()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.slot()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq/(uniq/(obj/Node) during a) during b) -> ref/i32 during a => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq/(ref/(objuniq/Node during a) during b) during c) -> ref/i32 during a => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
     public void ABorrowThroughLayersIsContainedInEach(string body, string code, string text, string label)
     {
         var source = body + Main;
@@ -286,9 +318,9 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g13u", G1379Ps + "    let arr = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:16 UnprovenOriginRelation@2:24")]
     [InlineData("k1", G1379Pq + "    origin p outlives q\n    origin q outlives p\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("k1u", G1379Pq + "    origin p outlives q\n    origin q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("c1", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "Unsupported@5:24")]
+    [InlineData("c1", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "Unsupported@5:15")] // R7-I2 e1 (I2D2-50 item 5, class 2): the collecting literal forms its place, so BU-156's limit is located at the literal.
     [InlineData("c1c", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    let arr: Array<Sink<ref/i32>> = [a@move, b@move]\n    return 0\n", "Unsupported@5:46")]
-    [InlineData("c1v", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    origin q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "Unsupported@6:24")]
+    [InlineData("c1v", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    origin q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "Unsupported@6:15")] // R7-I2 e1 (I2D2-50 item 5, class 2): as c1, at the literal.
     [InlineData("c1s", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during p>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("p1", "func g<s/T>(w: s/T, a: Option<s/i32>, b: Option<s/i32 during r>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "MissingOriginBinding@1:31")]
     [InlineData("p1s", "func g<s/T>(w: s/T, a: Option<s/i32 during r>, b: Option<s/i32 during r>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
@@ -513,10 +545,11 @@ public partial class OriginRelationDiagnosticTest
     }
 
     // SPEC 15.3.3, 15.3.4, 15.6.1, 23.1.2 (DECISIONS R4-M162, BU-26; hold-b's twins): a written Type formed in a declaration frame (a
-    // Field's, a payload's, a base's, a conformance argument's, an associated specification's, a nested result's) is the declaration
-    // judge's after Completion (its FormedTypes row's frame), so a Type's own clause the declaration's premises do not entail is one
-    // record at the root occurrence with the clause related; a local's Type, a Closure's nested result and a body use stay their
-    // bodies' (the local's entry, A5, G491 D1).
+    // Field's, a payload's, a base's, a conformance argument's, an associated specification's, a nested result's, and a Constraint
+    // clause's Type, which is no signature Type (15.4.2), of a function, a function requirement, a named nested function or a member:
+    // G1485) is the declaration judge's after Completion (its FormedTypes row's frame), so a Type's own clause the declaration's
+    // premises do not entail is one record at the root occurrence with the clause related; a local's Type, a Closure's nested result
+    // and a body use stay their bodies' (the local's entry, A5, G491 D1).
     [Theory]
     // H01: a Field.
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    public var item: Hold during a\n        get\n        set\n    public init(item: Hold during a) => self.item = item@move\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
@@ -524,8 +557,9 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nenum Carry {a}\n    One(Hold during a)\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
     // X2: a second payload.
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nenum Carry {a}\n    One(Hold during static, Hold during a)\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
-    // H12: a base: the formation step's later record at the node is dropped, struct's stays (R3.6).
-    [InlineData("open struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a} : Hold during a\n    public init(r: ref/i32 during a) : base(r) => ()\n", "InvalidTypeFormation_Kd struct | UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static | UnprovenConstraint_Kd base(r)")]
+    // H12: a base: the formation step's later record at the node is dropped (R3.6); the struct's record names its clause and is derived (G1141-in
+    // B1, Q13 class 4: its InvalidTypeFormation_Kd -1).
+    [InlineData("open struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a} : Hold during a\n    public init(r: ref/i32 during a) : base(r) => ()\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static | UnprovenConstraint_Kd base(r)")]
     // H13: a conformance argument, at its root.
     [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<Hold during a>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "UnprovenOriginRelation_Kd Keep<Hold during a> / relation origin s outlives static")]
     // H10: an associated specification.
@@ -552,18 +586,36 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenConstraint_Kd E.One(r)")]
     // H24b: a body use in a local's initializer; the row pins G491 D1's code, not SPEC 15.6.1's.
     [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenConstraint_Kd E.One(r)")]
+    // O-639 (e) A4-2 (design-a4-2 §2.4; DECISIONS R7-M271, Q13): Host's path is excluded at `Host during b` (its `origin` relation is a final
+    // "no"), so the record is the receiver's own relation at `(Host during b)`; A4's Property row also records its init's parameter Type.
     // A1: an enum Case's projection: the root's record beside the formation step's at the Case and at `enum` (Access.cs:471-472; a Q13 code-counted move).
-    [InlineData("contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\nenum E {b}\n    One((Host during b).Item)\n", "UnprovenConstraint_Kd enum | UnprovenConstraint_Kd One((Host during b).Item) | UnprovenOriginRelation_Kd (Host during b).Item / relation origin s outlives static")]
+    [InlineData("contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\nenum E {b}\n    One((Host during b).Item)\n", "UnprovenConstraint_Kd enum | UnprovenConstraint_Kd One((Host during b).Item) | UnprovenOriginRelation_Kd (Host during b) / relation origin a outlives static")]
     // A1b: the same Case with no premise: accepted on dev.
     [InlineData("contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\nenum E {b}\n    One((Host during b).Item)\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static | UnprovenOriginRelation_Kd (Host during b).Item / relation origin s outlives static")]
+    // O-639 (e) A4-2 (design-a4-2 §2.4; DECISIONS R7-M271, Q13): Host's path is excluded at `Host during b` (its `origin` relation is a final
+    // "no"), so the record is the receiver's own relation at `(Host during b)`; A4's Property row also records its init's parameter Type.
     // A4: a Property Type's projection: the root's record beside the formation step's at the Property (Properties.cs:310).
-    [InlineData("contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\nstruct Other {b}\n    public let x: (Host during b).Item\n    public init(x: (Host during b).Item) => self.x = x@move\n", "UnprovenConstraint_Kd let x: (Host during b).Item | UnprovenOriginRelation_Kd (Host during b).Item / relation origin s outlives static")]
+    [InlineData("contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\nstruct Other {b}\n    public let x: (Host during b).Item\n    public init(x: (Host during b).Item) => self.x = x@move\n", "UnprovenConstraint_Kd let x: (Host during b).Item | UnprovenOriginRelation_Kd (Host during b) / relation origin a outlives static | UnprovenConstraint_Kd init(x: (Host during b).Item) => self.x = x@move")]
     // A2e: a Property initializer outside a Closure: its Body rows are the initializer's, one record per occurrence.
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nfunc count<T>(o: Option<T>) -> i32 => 0\nstruct Host {a}\n    public let n: Option<Hold during a> = Option<Hold during a>.None\n    public init() => ()\n", "UnprovenConstraint_Kd let n: Option<Hold during a> = Option<Hold during a>.None | UnprovenOriginRelation_Kd Option<Hold during a> / relation origin s outlives static")]
     // A3: a Closure's nested result one level deeper, its body's (A5).
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc k(q: ref/i32) -> i32\n    let c = func [] (g: (() -> T during q) -> ()) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T during q / relation origin a outlives static")]
     // A3b: a named nested function's header: Declaration rows, a root of the second kind.
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc k(q: ref/i32) -> i32\n    func inner(g: () -> T during q) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T during q / relation origin a outlives static")]
+    // G1485 clfd: a function's Constraint clause Type, accepted before G1485.
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S during p\n    return 0\n", "UnprovenOriginRelation_Kd S during p / relation origin a outlives static")]
+    // G1485 clfo: a generic argument of it, at its root.
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is Option<S during p>\n    return 0\n", "UnprovenOriginRelation_Kd Option<S during p> / relation origin a outlives static")]
+    // G1485 clfk: a Contract reference's argument, at its root.
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\ncontract K<U>\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is K<S during p>\n    return 0\n", "UnprovenOriginRelation_Kd K<S during p> / relation origin a outlives static")]
+    // G1485 clfi: the clause's record beside a body local's over T (the local's own, no dependent record).
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S during p\n    let x: Option<T> = .None\n    return 0\n", "UnprovenOriginRelation_Kd S during p / relation origin a outlives static | UnprovenOriginRelation_Kd Option<T> / relation origin a outlives static")]
+    // G1485 rvreq: a function requirement's Constraint region (SPEC 8.2.1).
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\ncontract C\n    func f<T>(self: ref/Self, p: ref/i32, t: T) -> i32\n        T is S during p\n", "UnprovenOriginRelation_Kd S during p / relation origin a outlives static")]
+    // G1485 rvnf: a named nested function's clause over the enclosing parameter's Origin.
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc outer(p: ref/i32) -> i32\n    func inner<T>(t: T) -> i32\n        T is S during p\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd S during p / relation origin a outlives static")]
+    // G1485 rvmsi: a member's clause over its Type's slot, which the Type's premises leave unbounded.
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nstruct H {h}\n    public let r: ref/i32 during h\n    public init(r: ref/i32 during h) => self.r = r\n    public func m<T>(self: ref/Self, t: T) -> i32\n        T is S during h\n        return 0\n", "UnprovenOriginRelation_Kd S during h / relation origin a outlives static")]
     public void ADeclarationsWrittenTypeRecordsItsTypesClauseAtItsRoot(string body, string records)
     {
         var source = body + Main;
@@ -573,7 +625,8 @@ public partial class OriginRelationDiagnosticTest
 
     // SPEC 15.3.3, 15.2.2, 15.3.4, 15.6.1 (hold-b's valid counterparts): a written Type whose clause the enclosing declaration's premises
     // entail, through a chain included, forms no row; a Function Type's input is its callee's premise, and a computed header its
-    // getter's result.
+    // getter's result. A function's Constraint clause Type (G1485) is entailed by the function's own relation, a parameter's or the
+    // result's Type (R1, R2, R3), and forms no row for a Type declaring no relation.
     [Theory]
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    origin a outlives static\n    public var item: Hold during a\n        get\n        set\n    public init(item: Hold during a) => self.item = item@move\n")] // H02
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a, b}\n    origin a outlives b\n    origin b outlives static\n    public var item: Hold during a\n        get\n        set\n    public init(item: Hold during a) => self.item = item@move\n")] // V2
@@ -586,6 +639,10 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc k(q: ref/i32) -> i32\n    origin q outlives static\n    let c = func [] (g: () -> T during q) -> i32 => 0\n    return 0\n")] // V4
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc k(q: ref/i32) -> i32\n    origin q outlives static\n    func inner(g: () -> T during q) -> i32 => 0\n    return 0\n")] // V5
     [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    origin r outlives static\n    take(E.One(r))\n")] // H24p
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S during p\n    origin p outlives static\n    return 0\n")] // G1485 clfdv
+    [InlineData("struct R {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is R during p\n    return 0\n")] // G1485 clfdr
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc g<T>(p: ref/i32, s: S during p, t: T) -> i32\n    T is S during p\n    return 0\n")] // G1485 rvpv
+    [InlineData("struct S {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> S during p\n    T is S during p\n    return S.init(x: p)\n")] // G1485 rvrv
     public void ADeclarationsWrittenTypeItsPremisesEntailIsValid(string body) => Assert.Empty(DiagnosticCorpus.Check(body + Main).Diagnostics);
 
     // SPEC 23.1.2 (DECISIONS BU-26): a declaration's failed relation is an independent record beside a body's failed fit, and a declared

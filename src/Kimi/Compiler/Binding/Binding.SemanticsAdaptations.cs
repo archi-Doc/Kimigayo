@@ -87,11 +87,11 @@ public sealed partial class Binding
     /// <summary>Forms the finite family of complete result Types of a short adaptation.</summary>
     /// <param name="pair">The selector's pair target Symbol.</param>
     /// <param name="source">The independently fixed input Type.</param>
-    /// <param name="origin">The Origin of a newly produced borrow.</param>
+    /// <param name="value">The operand, whose Borrow's Origin each borrow case takes (BorrowOrigin).</param>
     /// <param name="scope">The adaptation's scope, whose premises give each binder's admitted cases (SPEC 8.3.4).</param>
     /// <returns>An interned family, collapsed when every case is identical.</returns>
-    internal BoundType SemanticsAdaptation(BindingSymbol pair, BoundType source, BoundOrigin? origin, BindingScope scope)
-        => this.AdaptationFamily(pair, source, origin, scope);
+    internal BoundType SemanticsAdaptation(BindingSymbol pair, BoundType source, Koto value, BindingScope scope)
+        => this.AdaptationFamily(pair, source, value, scope);
 
     /// <summary>Gets the possible outer Semantics of a complete Type or finite result-Type family.</summary>
     /// <param name="type">The complete Type.</param>
@@ -134,41 +134,39 @@ public sealed partial class Binding
     /// <summary>Forms a short adaptation's result after its selected Semantics is known.</summary>
     /// <param name="semantics">The selected Semantics.</param>
     /// <param name="source">The complete input Type.</param>
-    /// <param name="origin">The Origin of a newly produced borrow.</param>
+    /// <param name="value">The operand, whose Borrow's Origin a borrow takes (BorrowOrigin).</param>
     /// <param name="scope">The adaptation's scope, whose premises give each binder's admitted cases (SPEC 8.3.4).</param>
+    /// <param name="exclusive">Whether another case of the adaptation is an exclusive borrow, whose Origin every case takes (LentOrigin).</param>
     /// <returns>The normalized ordinary Type or a finite family over an independent source selector.</returns>
-    internal BoundType AdaptedType(SemanticsKind semantics, BoundType source, BoundOrigin? origin, BindingScope scope)
+    internal BoundType AdaptedType(SemanticsKind semantics, BoundType source, Koto value, BindingScope scope, bool exclusive = false)
     {
         if (ReferenceEquals(source, BoundType.Never) || semantics == SemanticsKind.Owner)
         {
             return source;
         }
 
+        var target = source;
         if (IsObjectSemantics(semantics))
         {
             if (TryAdaptationSelector(source, out var whole))
             {
-                return this.AdaptationFamily(whole.Symbol!, source, origin, scope, semantics);
+                return this.AdaptationFamily(whole.Symbol!, source, value, scope, semantics, exclusive);
             }
 
+            // SPEC 13.5.6: a Copy of an `objref` is its operand, with the Origin BorrowOrigin gives it.
             if (semantics == SemanticsKind.ObjRef && source.Semantics == SemanticsKind.ObjRef)
             {
                 return source;
             }
 
-            if (IsBorrow(semantics) && source.IsObjectBorrow)
-            {
-                origin = source.Origin ?? origin;
-            }
-
             if (IsObjectSemantics(source.Semantics) && source.Components.Count == 1)
             {
-                source = source.Components[0];
+                target = source.Components[0];
             }
         }
 
-        // Value borrows and addresses wrap the written slot; object targets select its View Target.
-        return this.Form(semantics, source, origin);
+        // Value borrows and addresses wrap the written slot; object targets select its View Target; a Borrow takes BorrowOrigin's Origin.
+        return this.Form(semantics, target, IsBorrow(semantics) ? this.LentOrigin(this.BorrowOrigin(value, source, semantics), exclusive || IsExclusive(semantics)) : null);
     }
 
     private static BoundType? FamilyCase(BoundType family, SemanticsKind mode)
@@ -262,7 +260,7 @@ public sealed partial class Binding
     // its outer Semantics. ResultSemantics, CanSelectIdentity and TransformFamily's owner case read it.
     private SemanticsMask TargetCases(BoundType type, BindingScope scope, ReadOnlySpan<PairCase> cases)
         => type is { Kind: BoundTypeKind.TargetProjection, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, WholeType: { } whole } pair }
-            ? CaseOf(cases, pair)?.ToMask() ?? this.AdmittedSemantics(whole, scope) : SemanticsMask.All;
+            ? PairCase.Of(cases, pair)?.ToMask() ?? this.AdmittedSemantics(whole, scope) : SemanticsMask.All;
 
     // SPEC 8.1.2: whether a Type is formed under this binding, its split represented: a value Type, an owner-proven abstract Type, one
     // with a selector of its own, a family case by case. A selector-less abstract binding (a pair target alone or an unresolved
@@ -620,10 +618,11 @@ public sealed partial class Binding
     // admitted set at the adaptation (SPEC 8.3.4, 8.15.2: a conditional member's or block's premises included), not at its declaration,
     // within a family source's own cases. A family never reaches a scope wider than where it was formed (result and parameter Types are
     // declared, SPEC 7.1, and a nested scope only adds premises), so the cases any reader selects lie within its mask.
-    private BoundType AdaptationFamily(BindingSymbol pair, BoundType source, BoundOrigin? origin, BindingScope scope, SemanticsKind? fixedMode = null)
+    private BoundType AdaptationFamily(BindingSymbol pair, BoundType source, Koto value, BindingScope scope, SemanticsKind? fixedMode = null, bool exclusive = false)
     {
         var admitted = this.AdmittedSemantics(pair.WholeType!, scope) &
             (source.Kind == BoundTypeKind.SemanticsAdaptation && ReferenceEquals(source.Symbol, pair) ? (SemanticsMask)source.Length : SemanticsMask.All);
+        exclusive |= fixedMode is null && (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0;
         var children = this.RentTypes(BitOperations.PopCount((uint)admitted));
         var cases = this.adaptationCaseScratch.Rent(1);
         try
@@ -634,7 +633,7 @@ public sealed partial class Binding
                 if (admitted.Contains(mode))
                 {
                     cases[0] = new(pair, mode);
-                    children[count++] = this.AdaptedType(fixedMode ?? mode, this.CaseType(source, cases.AsSpan(0, 1)), origin, scope);
+                    children[count++] = this.AdaptedType(fixedMode ?? mode, this.CaseType(source, cases.AsSpan(0, 1)), value, scope, exclusive);
                 }
             }
 
@@ -754,9 +753,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.1.2: `s/U`, a pair binder's binding `whole` applied to `target`: a family case by case, an abstract binding's application, and
-    // a layer the binding's Semantics forms over the target, read through TyCtxt.PairBinding (DECISIONS BU-46): never its Origin, but a
-    // borrow states `origin`, the annotation's, and a raw layer what the binding states (none, or a declaration's Unstated); an owner
-    // binding gives the target. An abstract binding without a selector of its own (HasOwnSelector) forms none (Unformed), or the layer
+    // a layer the binding's Semantics forms over the target, read through TyCtxt.PairBinding: never its Origin, but a borrow states
+    // `origin`, the annotation's, and a raw layer none; an owner binding gives the target. An abstract binding without a selector of its own (HasOwnSelector) forms none (Unformed), or the layer
     // of its case in the combination a check is judged in (InSplitCase).
     private BoundType? ApplySemantics(BoundType whole, BoundType target, BoundOrigin? origin) => whole switch
     {
@@ -782,8 +780,9 @@ public sealed partial class Binding
 
     private BoundType? SubstituteFamilyArgument(BoundType family, in CallSubstitution substitution, int slot, BoundType whole)
     {
-        // A slot the slot owner's column does not bind is the declaring Type's (CallSubstitution.Slot), whose occurrence then takes each case in turn.
-        var declaring = substitution.OwnsSlot(ContainerSlot(substitution.SlotOwner, family.Symbol!)) ? null : substitution.Declaring;
+        // A slot the slot owner's own or chain column does not bind is the declaring Type's (CallSubstitution.Slot), whose occurrence then
+        // takes each case in turn.
+        var declaring = substitution.OwnsSlot(substitution.ColumnSlot(family.Symbol!, out _)) ? null : substitution.Declaring;
         var slots = declaring is null ? substitution.Types : (BoundType[])declaring.Components;
         var children = this.RentTypes(whole.Components.Count);
         var caseArguments = this.typeScratch.Rent(slots.Length);

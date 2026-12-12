@@ -116,6 +116,15 @@ public class ConditionalConformanceBindingTest
     [InlineData(RefutedConditionAtAWrittenType, "1*UnsatisfiedConstraint_Kd")]
     public void AConditionalImplementationsSignatureUsesItsPremises(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
+    // SPEC 8.9.2, 23.1.2 (G1141-B2): three conditional refinements of K map K.Item to three Types, so each pair disagrees, and each path's
+    // clause reports its own disagreement: D3's, which the agreement loop judges after the failing pair, is reported too (lost before, Q13
+    // class 4: an independent record regained).
+    [Fact]
+    public void EveryDisagreeingConditionalMappingReportsAtItsClause()
+        => Assert.Equal(
+            "IncompatibleContractImplementation_Kd 10:5 Self is D1 | IncompatibleContractImplementation_Kd 12:5 Self is D2 | IncompatibleContractImplementation_Kd 14:5 Self is D3",
+            string.Join(" | ", DiagnosticCorpus.LocatedRecords("contract K\n    associate Item\ncontract P1\ncontract P2\ncontract P3\ncontract D1: K\ncontract D2: K\ncontract D3: K\nstruct W<T>\n    Self is D1 when T is P1\n        associate K.Item is i32\n    Self is D2 when T is P2\n        associate K.Item is i64\n    Self is D3 when T is P3\n        associate K.Item is u8\npublic func main() => ()\n")));
+
     // SPEC 15.3.7, 15.6.1, 15.6.5 (PLAN G831): an implementation input's pair layer is a borrow layer in its binder's borrow cases, so the
     // comparison proves its well-formedness as the definition assumes it: the solve makes `p` at most `j` and `k` and `q` the required
     // `q2`, and `p outlives q` needs `k outlives q2` in the `ref` case (accepted before G831), also below a borrow layer, when every
@@ -489,7 +498,7 @@ public class ConditionalConformanceBindingTest
     // the base clause fails, and the Base's own valid conformance keeps no record (it had one before C2).
     [Theory]
     [InlineData("    origin y outlives x\n", "clean")]
-    [InlineData("", "1*InvalidTypeFormation_Kd 1*UnprovenOriginRelation_Kd")] // the base clause's record is the judge's at the base node (the Hold, H12; DECISIONS Q13, counted by code)
+    [InlineData("", "1*UnprovenOriginRelation_Kd")] // the base clause's record is the judge's at the base node (the Hold, H12; DECISIONS Q13, counted by code); D's record names its clause and is derived (G1141-in B1, Q13 class 4: InvalidTypeFormation_Kd -1)
     public void AnInheritedConformancesBridgeIsComparedUnderTheDerivedTypesPremises(string premise, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +

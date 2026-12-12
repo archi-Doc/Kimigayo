@@ -42,8 +42,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.EnsureEffectBounds(shape);
-            for (var w = 0; shape.HasEffectBounds && w < path.WitnessStorage.Count; w++)
+            var table = this.EffectTable(shape);
+            for (var w = 0; table.HasEffectBounds && w < path.WitnessStorage.Count; w++)
             {
                 var witness = path.WitnessStorage[w];
                 if (witness.Requirement.Declaration is not FunctionKoto || this.DeclaredEffectBound(shape, witness.Identity) is null)
@@ -54,7 +54,7 @@ public sealed partial class Binding
                 // A virtual witness dispatches: its slot's bound decides, never its own body (virtual-dispatch 6).
                 var slot = witness.Implementation.Declaration as FunctionKoto;
                 var dispatched = slot is { IsVirtual: true };
-                if (!dispatched || !this.AvailableEffectBounds(slot!, null, path.Scope, QuerySite.AfterPass))
+                if (!dispatched || !this.AvailableEffectBounds(slot!, null, path.Scope))
                 {
                     var target = dispatched ? null : witness.Implementation;
                     var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.EffectBound);
@@ -69,7 +69,7 @@ public sealed partial class Binding
             var original = function.IsVirtual ? function : this.virtualOverrides.GetValueOrDefault(function).Slot.Original;
             var bounded = original is not null && this.virtualEffectBounds.GetValueOrDefault(original) is not null;
 
-            if (bounded && function.BoundSymbol is { } symbol && function.BindingFailure == BindingFailure.None)
+            if (bounded && HirTables.Symbol(function) is { } symbol && function.BindingFailure == BindingFailure.None)
             {
                 var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.VirtualEffectBound);
                 var code = DiagnosticCode.UnsatisfiedEffectBound_Kd;
@@ -79,14 +79,7 @@ public sealed partial class Binding
 
         foreach (var use in this.callableEffectUsesView)
         {
-            for (var e = 0; e < use.Clause.EffectBounds.Count; e++)
-            {
-                var bound = use.Clause.EffectBounds[e];
-                if (this.AppliesBound(bound))
-                {
-                    this.AddCallableObligation(rows, use);
-                }
-            }
+            this.AddCallableObligation(rows, use);
         }
 
         // The rule reads no startup record: a hosted candidate and each of several owe it; a failed conformance owes nothing (its record).
@@ -112,14 +105,15 @@ public sealed partial class Binding
         }
 
         return TyCtxt.ClosedRequirement(callee) ||
-            this.AvailableEffectBounds(function, self, this.EffectPremises(definition), QuerySite.AfterPass, reference: contract);
+            this.AvailableEffectBounds(function, self, this.EffectPremises(definition), reference: contract);
     }
 
     // SPEC 8.11.4: the bounds a call through an abstract Callable input may use under the calling definition's premises, those of the
     // premises with the call's signature and an equal or stronger receiver: the signature its selection chose (CallPlan.DeclaredSignature,
-    // a published row's OneCallable), never chosen again here.
+    // a published row's OneCallable), never chosen again here. Proven is available; an Unknown after the pass is as without the
+    // analysis (PLAN G651 U2).
     internal bool CallableBounds(BindingSymbol? definition, BoundType input, BoundType signature, SemanticsKind receiver)
-        => this.AvailableCallableEffects(input, signature, receiver, this.EffectPremises(definition));
+        => this.AvailableCallableEffects(input, signature, receiver, this.EffectPremises(definition)) == ConstraintProof.Proven;
 
     // SPEC 8.10: a Callable input's one signature and its receiver access under a definition's premises (TryCallable), which a published
     // row's Callable input must declare (TyCtxt.Published); null where it has several signatures or none.
@@ -138,22 +132,55 @@ public sealed partial class Binding
     // which holds none.
     internal Koto DefinitionUse(BindingSymbol? definition) => definition?.Declaration ?? this.Library.Kotonoha.RootKoto;
 
-    // SPEC 8.11.4: the obligation of a confined bound at a selected use, under the premises of the use's definition: an abstract subject
-    // by its Callable premises over the selected signature (a holding premise adds no row); any other A4 judges as a call through it.
+    // SPEC 8.11.4: the obligation of a confined bound at a selected use (CallableUseAnswer false): an abstract subject's row is decided,
+    // and A4 judges any other as a call through it.
     private void AddCallableObligation(List<EffectObligation> rows, in CallableEffectUse use)
     {
+        if (this.CallableUseAnswer(use) != false)
+        {
+            return;
+        }
+
         var type = CallableCore(use.Subject)!;
-        var definition = this.ConstraintScope(use.Use).Function?.BoundSymbol;
         var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.CallableEffectBound);
         var code = DiagnosticCode.UnsatisfiedEffectBound_Kd;
-        if (!type.IsAbstract)
-        {
-            var owner = use.Receiver == SemanticsKind.Owner && BoundClosure.Of(type) is { Receiver: not SemanticsKind.Owner };
-            rows.Add(new(SourceRef.Of(use.At), code, requirement, definition, type, use.Receiver, owner, EffectRule.Confined));
-        }
-        else if (!this.AvailableCallableEffects(type, use.Signature, use.Receiver, this.EffectPremises(definition)))
+        if (type.IsAbstract)
         {
             rows.Add(new(SourceRef.Of(use.At), code, requirement, null, null, default, Owner: false, EffectRule.Confined));
+            return;
         }
+
+        var definition = this.ConstraintScope(use.Use).Function is { } function ? HirTables.Symbol(function) : null;
+        var owner = use.Receiver == SemanticsKind.Owner && BoundClosure.Of(type) is { Receiver: not SemanticsKind.Owner };
+        rows.Add(new(SourceRef.Of(use.At), code, requirement, definition, type, use.Receiver, owner, EffectRule.Confined));
+    }
+
+    // SPEC 8.11.4, 8.3.3: a selected use's answer under the premises of its definition, the one gate and read of its obligation, read
+    // in the pass at the use (CheckCallableEffectUses) and by the obligation after it (AddCallableObligation): true where no bound of its
+    // clause applies or an abstract subject's Callable premises give it over the selected signature (AvailableCallableEffects Proven),
+    // false where they do not (Refuted) or the subject is concrete (A4 judges a call through it), null where the answer is Unknown over
+    // cut rows: the pass refused it at the use, and the obligation rests on that record, which the run must hold (else a broken contract).
+    private bool? CallableUseAnswer(in CallableEffectUse use)
+    {
+        var applies = false;
+        for (var e = 0; !applies && e < use.Clause.EffectBounds.Count; e++)
+        {
+            applies = this.AppliesBound(use.Clause.EffectBounds[e]);
+        }
+
+        var type = CallableCore(use.Subject)!;
+        if (!applies || !type.IsAbstract)
+        {
+            return !applies;
+        }
+
+        var premises = this.EffectPremises(this.ConstraintScope(use.Use).Function is { } function ? HirTables.Symbol(function) : null);
+        var answer = this.AvailableCallableEffects(type, use.Signature, use.Receiver, premises);
+        if (answer == ConstraintProof.Unknown && this.RecordedRefusal(premises, BindingFailure.AnalysisLimit) is null)
+        {
+            throw new InvalidOperationException($"The bound of `{type}` at a selected use was refused over cut rows with no refusal recorded in the run (InternalInvariant; SPEC 8.3.3).");
+        }
+
+        return answer == ConstraintProof.Unknown ? null : answer == ConstraintProof.Proven;
     }
 }

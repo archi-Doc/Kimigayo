@@ -56,14 +56,15 @@ public sealed partial class Binding
             this.CloseQuerySite(site);
 
             // SPEC 23.1.2 (PLAN G651 a2, B5): a clause that gives the selection no base rests the selection on the struct's records.
-            return parent is null ? new(OmittedBaseOutcome.Dependent, Cause: constructor.BoundSymbol!.Scope.Owner) : new(OmittedBaseOutcome.NoBaseConstructor);
+            return parent is null ? new(OmittedBaseOutcome.Dependent, Cause: HirTables.Symbol(constructor)!.Scope.Owner) : new(OmittedBaseOutcome.NoBaseConstructor);
         }
 
         var candidates = FunctionGroup.Of(group);
-        var evaluated = this.RentCandidates(candidates, call.Method, this.scopes[constructor]);
-        var shape = MeasureCandidates(candidates, true);
+        var target = this.CallTargetOf(call.Method!, group);
+        var evaluated = this.RentCandidates(candidates, target, this.scopes[constructor], out var count);
+        var shape = this.MeasureCandidates(candidates, evaluated.AsSpan(0, count), true);
         var query = this.BeginSelectionQuery();
-        var evaluation = this.RentEvaluation(call, call.Method, null, this.scopes[constructor], null, shape); // The call has no argument.
+        var evaluation = this.RentEvaluation(call, call.Method, target, null, this.scopes[constructor], null, shape); // The call has no argument.
         evaluation.Evaluated = evaluated;
         try
         {
@@ -78,8 +79,8 @@ public sealed partial class Binding
                 CallSelection.Selected => new(OmittedBaseOutcome.Selected, (FunctionKoto)evaluated[winner].Symbol!.Declaration),
                 CallSelection.NoneApplicable => new(OmittedBaseOutcome.NoneApplicable),
                 CallSelection.Ambiguous => new(OmittedBaseOutcome.Ambiguous),
-                CallSelection.Unproven or CallSelection.UnformedSplit => new(OmittedBaseOutcome.Unproven, Cause: evaluation.PendingCount != 1 ? null : evaluation.CallableFailure?.Clause ?? evaluation.ConstraintFailure?.Clause),
-                CallSelection.InvalidDeclaration => new(OmittedBaseOutcome.Dependent, Cause: evaluation.InvalidDeclaration ?? this.TakeFailedCause().Use),
+                CallSelection.Unproven or CallSelection.UnformedSplit or CallSelection.OriginsAlone => new(OmittedBaseOutcome.Unproven, Cause: evaluation.PendingCount != 1 ? null : evaluation.CallableFailure?.Clause ?? evaluation.ConstraintFailure?.Clause),
+                CallSelection.InvalidDeclaration => new(OmittedBaseOutcome.Dependent, Cause: this.SelectionCause(evaluation)),
                 CallSelection.FailedSignature => new(OmittedBaseOutcome.Dependent, Cause: evaluation.FailedPendingSignature),
                 _ => new(OmittedBaseOutcome.Dependent, Cause: evaluation.IncompleteSignature),
             };
@@ -125,7 +126,7 @@ public sealed partial class Binding
         var constructor = structure.SynthesizedConstructor!;
         var selection = new OmittedBaseSelection(OmittedBaseOutcome.Dependent, Cause: clause);
         this.implicitConstructorDecisions.Add(structure, selection);
-        if (this.inheritanceStates.TryGetValue(structure.BoundSymbol!, out var state) && state == 2 && clause.BoundType is { } baseType &&
+        if (this.inheritanceStates.TryGetValue(HirTables.Symbol(structure)!, out var state) && state == 2 && HirTables.TypeOf(clause) is { } baseType &&
             this.CheckTypeConstraints(baseType, this.scopes[structure], structure) == ConstraintProof.Proven)
         {
             // A base synthesized constructor that does not exist for a reason other than absence leaves this one resting on that reason.
@@ -147,7 +148,7 @@ public sealed partial class Binding
         if (exists)
         {
             var scope = this.scopes[structure];
-            var symbol = constructor.BoundSymbol!;
+            var symbol = HirTables.Symbol(constructor)!;
             symbol.Next = scope.Values.GetValueOrDefault("init");
             scope.Values["init"] = symbol;
         }
@@ -250,7 +251,7 @@ public sealed partial class Binding
 
         internal bool TryGetValue(StructKoto structure, out OmittedBaseSelection decision)
         {
-            var row = structure.SyntaxOwner is { } table ? table.Hir.Families.ImplicitConstructorDecisions.Get(structure.SyntaxId, binding) : null;
+            var row = structure.SyntaxOwner is { } table ? HirTables.In(table).Families.ImplicitConstructorDecisions.Get(structure.SyntaxId, binding) : null;
             decision = row ?? default;
             return row.HasValue;
         }

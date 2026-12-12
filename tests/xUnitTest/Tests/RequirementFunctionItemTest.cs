@@ -12,6 +12,8 @@ namespace XunitTest;
 
 public class RequirementFunctionItemTest
 {
+    private const string RefiningPA = "contract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\n";
+
     private const string Source = """
         struct Counter
             Self is Addable<i32>
@@ -190,9 +192,30 @@ public class RequirementFunctionItemTest
         Assert.Equal((id, records), (id, string.Join(" | ", located.Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
     }
 
+    // SPEC 8.4.3, 8.9, 8.9.2, 8.6.4, 10.5 (PLAN G1804; DECISIONS R7-M30): conformance to a refining Contract entails each ancestor with Self
+    // the conforming Type, and paths to one ancestor declaration with equal bindings give one requirement, so `T.added` under `T is PA`
+    // (`contract PA: Addable<Self>`) is `Addable<T>`'s one `added`, at any depth (b1-deep), with or without an Output clause (b1-noout).
+    // A descendant's table, which keys the inherited `added` as `Addable<Self>`, gives no second candidate (each was AmbiguousBinding_Kd
+    // with two). One declaration under two bindings (b1-args-i) and two declarations of one name (b1-other-i) stay two candidates, so a
+    // reference without an expected call signature is ambiguous among two, as its primary label counts (each had a third, the descendant's key).
+    // PrimitiveInteger refines `Addable<Self>` (SPEC 8.7.4), so under `T is PrimitiveInteger` alone `T.added` is that row's one `added` (s1-fn).
+    [Theory]
+    [InlineData("s1-fn", "func sumPair<T>(left: ref/T, right: ref/T) -> T\n    T is PrimitiveInteger\n    let add = T.added\n    return add(left, right)\n", "", "")]
+    [InlineData("s1-fn-pi", "contract PI: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>\n    Self.(Addable<Self>).Output is Self\n    Self.(Subtractable<Self>).Output is Self\n    Self.(Multipliable<Self>).Output is Self\n    Self.(Dividable<Self>).Output is Self\n    Self.(RemainderProvider<Self>).Output is Self\nfunc sumPair<T>(left: ref/T, right: ref/T) -> T\n    T is PI\n    let add = T.added\n    return add(left, right)\n", "", "")]
+    [InlineData("b1-deep", RefiningPA + "contract PB: PA\nfunc sumPair<T>(left: ref/T, right: ref/T) -> T\n    T is PB\n    let add = T.added\n    return add(left, right)\n", "", "")]
+    [InlineData("b1-noout", "contract PA: Addable<Self>\nfunc pick<T>(left: ref/T, right: ref/T)\n    T is PA\n    let add = T.added\n    ()\n", "", "")]
+    [InlineData("b1-args-i", RefiningPA + "func sumPair<T>(left: ref/T, right: ref/T) -> T\n    T is PA\n    T is Addable<i32>\n    T.(Addable<i32>).Output is T\n    let add = T.added\n    return add(left, right)\n", "AmbiguousBinding_Kd 7:15 T.added, added: callable signature (ref/T, ref/T) -> T.Output, added: callable signature (ref/T, ref/i32) -> T.Output", "no unique best candidate among 2 candidates")]
+    [InlineData("b1-other-i", RefiningPA + "contract Other\n    func added(self: ref/Self, right: ref/Self) -> Self\nfunc sumPair<T>(left: ref/T, right: ref/T) -> T\n    T is PA\n    T is Other\n    let add = T.added\n    return add(left, right)\n", "AmbiguousBinding_Kd 8:15 T.added, added: callable signature (ref/T, ref/T) -> T, added: callable signature (ref/T, ref/T) -> T.Output", "no unique best candidate among 2 candidates")]
+    public void ARequirementReachedThroughRefiningPathsIsOneCandidate(string id, string program, string records, string labels)
+    {
+        var source = program + "public func main() => ()\n";
+        var located = string.Join(" | ", DiagnosticCorpus.LocatedRecords(source));
+        Assert.Equal((id, records, labels), (id, located, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Label))));
+    }
+
     // SPEC 7.3, 10.5 (PLAN G244; DECISIONS BU-34): Binding.ItemComponent's layout. A requirement Item holds no own Type argument and its
     // Components are its Self and Contract reference only; a generic requirement's Item, explicit or not, is a located Unsupported_Kd, so no
-    // requirement Item holds a pair slot's argument for TyCtxt's PairBindings.
+    // requirement Item holds a pair slot's argument.
     [Fact]
     public void ARequirementItemHoldsItsSelfAndContractReferenceOnly()
     {

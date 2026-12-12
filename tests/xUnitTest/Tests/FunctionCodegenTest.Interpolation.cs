@@ -3,6 +3,7 @@
 using System.Text.RegularExpressions;
 using Kimi.Compiler;
 using Kimi.Compiler.Backend;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -178,6 +179,30 @@ public sealed partial class FunctionCodegenTest
         {
             Assert.DoesNotContain(routine, text, StringComparison.Ordinal);
         }
+    }
+
+    // SPEC 22.10.4 (DECISIONS R7-M210): a write of a Never value is the formatting call `write<()>`, whose Unit Type argument is its
+    // pin's, never a generic name's; the interpolation's other formatting calls pin none.
+    [Fact]
+    public void ANeverWritesUnitIsPinned()
+    {
+        var c = CompilationTestHelper.BindSuccess("func stop() -> Never\n    $abort(\"stop\")\n\nfunc f() -> string\n    return \"a\\(stop())\"\n");
+        var writes = c.Binding.Semantics.BoundNodes.OfType<InvocationKoto>().Where(static x => HirTables.CallStorage(x)?.Pin is not null).ToArray();
+        Assert.All(writes, static x => Assert.Null(x.Method));
+        Assert.Equal(["()"], writes.Select(CompilationTestHelper.PinnedTypes).Where(static x => x.Length > 0));
+    }
+
+    // SPEC 22.10.3, 22.10.4: the invalid counterpart, a write whose value is not Utf8Format, is recorded at the value it writes, in an owning
+    // interpolation and in a $tryWrite, whose writer is the write's prepared input (DECISIONS R9-M37).
+    [Theory]
+    [InlineData("", "string", "\"p = \\(p)\"")]
+    [InlineData("w: uniq/Utf8Writer", "Result<(), BufferFull>", "$tryWrite(w, \"p = \\(p)\")")]
+    public void AnUnformattableWriteIsRecordedAtItsValue(string parameters, string result, string written)
+    {
+        var c = CompilationTestHelper.Parse("struct P\n    public init() => ()\n\nfunc show(" + parameters + ") -> " + result + "\n    let p = P.init()\n    return " + written + "\n");
+        c.Bind();
+        var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
+        Assert.Equal(("NoApplicableOverload_Kd", "p"), (error.Code, error.Text));
     }
 
     // The shape of a direct line's region, a fixed array of bytes, up to its length.

@@ -27,13 +27,47 @@ public enum ConstraintKind : byte
     Callable,
 }
 
+// SPEC 6.1.4: the inputs a condition names (BoundConstraint.Dependence): Inputs, a generic input other than a Contract's Self, Contract
+// arguments included; ContractSelf, a Contract's Self.
+[Flags]
+internal enum ConstraintDependence : byte
+{
+    None = 0,
+    Inputs = 1,
+    ContractSelf = 2,
+}
+
+// SPEC 6.1.4's rows of a Contract's or Type declaration's clause condition (Binding.Role), each row's readers one RoleColumn value
+// (Binding.RoleColumns): a new role is a row, a new reader a column.
+internal enum ConstraintRole : byte
+{
+    InputCondition,
+    ImplementationRequirement,
+    ClosedCondition,
+    Conformance,
+    OptOut,
+    Specification,
+}
+
+// What a reader asks of a clause condition's role (Binding.RolePart): formed at a reference or occurrence (CheckConstraints), supplied as a
+// premise (ContractSupply, ClauseHeads, a Type declaration's own premises), judged as a closed declaration obligation (closedness).
+[Flags]
+internal enum RoleColumn : byte
+{
+    None = 0,
+    Formed = 1,
+    Supplied = 2,
+    Closed = 4,
+}
+
 /// <summary>An immutable, compilation-interned proposition. Types and symbols retain their binding identities.</summary>
 public sealed class BoundConstraint
 {
     // `projection`: whether a part of the subject, the required Type or the Contract reference's Type (its arguments) is an associated
     // projection, which Binding's walk decides (Binding.ContainsAssociatedProjection, DECISIONS BU-19): what the proof's intake
-    // interprets (NormalizeProofConstraint, SPEC 8.2.3).
-    internal BoundConstraint(ConstraintKey key, bool projection)
+    // interprets (NormalizeProofConstraint, SPEC 8.2.3). `dependence`: the inputs those Types name (Binding.TypeInputs), joined with the
+    // operands' here.
+    internal BoundConstraint(ConstraintKey key, bool projection, ConstraintDependence dependence)
     {
         this.Kind = key.Kind;
         this.Subject = key.Subject;
@@ -44,6 +78,7 @@ public sealed class BoundConstraint
         this.Right = key.Right;
         this.HasAssociatedProjection = projection || key.Left?.HasAssociatedProjection == true || key.Right?.HasAssociatedProjection == true;
         this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key.Left?.HasUnresolved == true || key.Right?.HasUnresolved == true;
+        this.Dependence = dependence | (key.Left?.Dependence ?? ConstraintDependence.None) | (key.Right?.Dependence ?? ConstraintDependence.None);
     }
 
     public ConstraintKind Kind { get; }
@@ -66,6 +101,13 @@ public sealed class BoundConstraint
     internal bool HasAssociatedProjection { get; }
 
     internal bool HasUnresolved { get; }
+
+    // SPEC 6.1.4: the inputs it names, published once at insertion (Binding.InternConstraint), which the role reads (Binding.Role).
+    internal ConstraintDependence Dependence { get; }
+
+    // SPEC 6.1.4: whether it reads an input other than a Contract's Self, Contract arguments included: a Type declaration's premise
+    // (BindConstraint's `input`) and an override header's kept fact (VirtualOverrides) read it, and the role's input condition.
+    internal bool ReadsInput => (this.Dependence & ConstraintDependence.Inputs) != 0;
 }
 
 // Do not recursively hash a proposition DAG; operands are compared by interned identity.
@@ -99,9 +141,11 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
     private static int Identity(object? value) => value is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
 }
 
-// A scope's premises. Its state (the three fact sets, the two flags they set and Failed) is written only by its own members (Add, Fail,
-// Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); the mark of
-// the declaration's own supply (Declared) only by MarkDeclared and Reset; the recorded Statements only by AddStatement and Reset, with
+// A scope's premises. Its state (the three fact sets, the two flags they set, Failed and the head Types) is written only by its own
+// members (Add, AddHeadType, Fail, Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); a head
+// scope's premise error (HeadError) only by FailHead and Reset, with no Version change; the mark of
+// the declaration's own supply (Declared) only by MarkDeclared and Reset, and the declared identity facts (DeclaredIdentityFacts) only by Add,
+// MarkDeclared and Reset; the recorded Statements only by AddStatement and Reset, with
 // no Version change, AddStatement's callers being the two writers that hold another declaration's premise under a substitution
 // (ArchitectureRulesTest): InheritVirtualConstraints (an override's inherited premises) and CompatibleRequirement (a requirement's
 // premises at Self). The other copying writers need none: a Contract's supply and inherited conformance premises copy no bounded clause
@@ -113,19 +157,16 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
 // the one proof read), so a use derives from a Resource record or a recovery (RestsOnRecoveryOrLimit) and keeps an independent record
 // otherwise.
 // R7-C3 (B1'): what a proof that reads a failed premise rests on: the declaration whose record the premise's failure is; also a failed
-// Copy opt-in's clause, read by the engine's NominalCopy (R7-C6 a, F's C8 ruling 25: CopyDeclaration.Failed).
+// Copy opt-in's clause, read by the engine's NominalCopy (R7-C6 a, F's C8 ruling 25: CopyDeclaration.Failed); and the failed definition
+// an Owned judgment with no analyzed case rests on (Binding.NoCaseCause; PLAN G1667 (2)).
 // R7-E5 c1 (design-inputs-read Rev 2 R2.2 (2), F's ruling 343): and the failed fact's origin, the clause whose own check failed it
 // (ConstraintEnvironment.CauseOf), none for a premise FailPremise failed.
 internal sealed class PremiseFailure(Koto owner, IsKoto? origin) : ICheckCause
 {
     public Koto Use { get; } = owner;
 
-    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348).")]
+    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4.")]
     public IsKoto? Origin { get; } = origin;
-
-    public ICheckCause? Next => null;
-
-    public ICheckCause? ReentrySite => null;
 
     public void Rest()
     {
@@ -136,7 +177,7 @@ internal sealed class ConstraintEnvironment
 {
     private PremiseFailure? premiseFailure; // R7-C3 B1': FailedPremise's cause, made once
 
-    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348).")]
+    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4.")]
     private List<PremiseFailure>? originCauses; // R7-E5 c1: one cause per origin (CauseOf), made once and kept across passes
 
     // R7-E5 c1 (Rev 2 R2.2 (1), F's ruling 343; review C6): a failed direct fact's origin, the clause whose own check failed it, written
@@ -144,7 +185,7 @@ internal sealed class ConstraintEnvironment
     // failure whose clause stays Resolved, so it names no record; F's ruling 351 C1). Keyed by the fact in this environment (Facts is
     // a reference set, so an interned Error shared by two failed clauses is one entry: the first origin is kept, and every failed clause
     // has its own record). Allocated at the first entry (rejected programs only); Reset clears it and keeps its capacity.
-    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348).")]
+    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4. ClauseOf's bound arm reads it too (G1418 r7).")]
     private List<(BoundConstraint Fact, IsKoto Origin)>? origins;
 
     // SPEC 6.4.2 step 3, 8.11.4: the Statements recorded for direct facts, a set: the declaration stating a premise this environment
@@ -161,6 +202,17 @@ internal sealed class ConstraintEnvironment
     // A derived fact's Origin is the source declaration's clause it instantiates (R7-C3, F's C2 ruling 282: it is that premise, Failed
     // where the origin is; Binding.DerivedFailure reads it); none for a supply that instantiates no clause.
     internal List<(BoundConstraint Fact, BindingSymbol Source, IsKoto? Origin)> DerivedFacts { get; } = new();
+
+    // e2-7 (G1406-11 C-e): the environment's Type-identity facts with both sides, in Facts' order: the identity tables' one walk of
+    // an environment's facts (Binding.AddViewRows, PremiseErrorSupplier), which reads no other fact. Written only by Add and Reset,
+    // as Facts is, so it holds exactly Facts' identity facts.
+    internal List<BoundConstraint> IdentityFacts { get; } = new();
+
+    // e2-7 (R3.4, C-e; SPEC 8.2.3's grounds): the identity facts the declaration Declares, in IdentityFacts' order: the grounds G every
+    // identity table's build walks (Binding.ClassesOver, OwnClasses), so no build scans Declares. Invariant: it is exactly IdentityFacts
+    // filtered by Declares, kept so by the writers of Declares' inputs (Add: a new direct fact is appended, an existing fact made direct
+    // republishes; MarkDeclared republishes; Reset clears). Cost: a republish is O(|IdentityFacts| * Declared), once per mark.
+    internal List<BoundConstraint> DeclaredIdentityFacts { get; } = new();
 
     // R7-C2c2 c2-4b (DECISIONS R4.13): the first Declared of DerivedFacts are the declaration's own supply (Declares).
     internal int Declared { get; private set; }
@@ -186,6 +238,19 @@ internal sealed class ConstraintEnvironment
 
     internal bool HasAssociatedProjection { get; private set; }
 
+    // SPEC 8.2.3 as revised (4) ("its bindings are Types of it"), 8.9.2 (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M272): a head scope's
+    // Types that its premises need not name, seeded as nodes of every reading of its view (Binding.AddViewSeeds; R7-M248's seeds), so a
+    // projection among them grounds through SelectedBindings. Written only by the head builders (AddHeadType: JointHeadScope, TypeHeadScope); null in
+    // every other environment; Reset clears it, and each write or clear counts in Version, so the view's serial (ContractSolver) names
+    // them. Kept across passes (warm 0 B).
+    internal List<BoundType>? HeadTypes { get; private set; }
+
+    // SPEC 8.8.2, 8.3.2 (O-639 (e) A2; DECISIONS R7-M271): a head scope's premise error, its state Error: the first clause of the head's
+    // chain whose binding failed (an Error fact's origin, ClauseOf), which no atom carries. Written only by the head builders (FailHead,
+    // Binding.AddHeadPremises: HeadScope's chain, JointHeadScope's overlap); null in every other environment; Reset clears it. No Version
+    // change: no view-keyed table reads it (HeadMatch reads it on the head scope, refilled at its first read in a pass).
+    internal IsKoto? HeadError { get; private set; }
+
     // The number of changes of this environment's state.
     internal int Version { get; private set; }
 
@@ -207,7 +272,20 @@ internal sealed class ConstraintEnvironment
         if (added)
         {
             this.HasAssociatedProjection |= fact.HasAssociatedProjection;
-            this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null };
+            this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } ||
+                (fact is { Kind: ConstraintKind.Contract, Contract.Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract.HoldsIdentity: true });
+            if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
+            {
+                this.IdentityFacts.Add(fact);
+                if (source is null)
+                {
+                    this.DeclaredIdentityFacts.Add(fact); // direct, so declared, and last in IdentityFacts
+                }
+            }
+        }
+        else if (source is null && availability && fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
+        {
+            this.PublishDeclared(); // a supplied fact made direct is now declared, at its place in IdentityFacts
         }
 
         if (added || availability)
@@ -216,8 +294,26 @@ internal sealed class ConstraintEnvironment
         }
     }
 
-    // The declaration's own supply ends here (ExpandScopeContractPremises' end). No Version change: no view-keyed table reads the mark.
-    internal void MarkDeclared() => this.Declared = this.DerivedFacts.Count;
+    // A Type of this head scope (HeadTypes); one with no abstract part grounds nothing and is not kept.
+    internal void AddHeadType(BoundType type)
+    {
+        if (type.HasAbstractPart)
+        {
+            (this.HeadTypes ??= new()).Add(type);
+            this.Version++;
+        }
+    }
+
+    // A failed premise of this head scope's chain (HeadError): the first is kept.
+    internal void FailHead(IsKoto clause) => this.HeadError ??= clause;
+
+    // The declaration's own supply ends here (ExpandScopeContractPremises' end), and its declared identity facts are published
+    // (DeclaredIdentityFacts). No Version change: no view-keyed table reads the mark.
+    internal void MarkDeclared()
+    {
+        this.Declared = this.DerivedFacts.Count;
+        this.PublishDeclared();
+    }
 
     /// <summary>Records a Statement of a direct fact (SPEC 6.4.2 step 3): `owner` writes the premise this environment holds as `fact`.
     /// Once: an equal Statement is already in the set. No Version change: no view-keyed table reads one, as with MarkDeclared.</summary>
@@ -241,33 +337,6 @@ internal sealed class ConstraintEnvironment
     /// <returns>Whether the clause states the fact.</returns>
     internal bool States(BoundConstraint fact, Koto scopeOwner, Koto owner, BoundConstraint written)
         => (ReferenceEquals(owner, scopeOwner) && ReferenceEquals(written, fact)) || this.Recorded(fact, owner, written);
-
-    // R7-C2c2 c2-4b (DECISIONS R4.13; SPEC 8.3.3 Limits, "the closure of a declaration's premises"): whether `fact` is a ground of
-    // the declaration's closure, the one fact an extending request's table reads (ExtendedClassesOf): written, or derived by the
-    // declaration's own supply of its written Contract premises; never a use's supply alone. Invariant: the declaration's expansion
-    // (ExpandContractPremises) runs before any use supply (Binding.AssociatedTypes holds its supply while bindingConstraintTypes,
-    // until after the expansion; Binding.ContractCalls' is body time), so every derived fact written after the mark is a use's
-    // (the syntax-triggered supply, staged until C3). Known exception (read, not measured): an override's implementation premises are
-    // expanded again after its signature is bound (PrepareVirtualOverridePremises), so there the mark also covers that signature's
-    // use supply. Temporary: C3 removes the syntax-triggered supply, after which every derived fact is the declaration's and this
-    // split goes. Cost: a linear scan of the declared derived facts, asked only for an identity fact (RP8's spm rows measure it).
-    internal bool Declares(BoundConstraint fact)
-    {
-        if (this.DirectFacts.Contains(fact))
-        {
-            return true;
-        }
-
-        for (var i = 0; i < this.Declared; i++)
-        {
-            if (ReferenceEquals(this.DerivedFacts[i].Fact, fact))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     /// <summary>Gets a value indicating whether a premise of this environment failed (R7-C3, F's C2 rulings 272-273): its one state, read
     /// by the one consult (Binding.AvailableConstraintFact).</summary>
@@ -346,14 +415,37 @@ internal sealed class ConstraintEnvironment
         return made;
     }
 
-    /// <summary>Gets or sets a value indicating whether a fact is a Type-identity premise `X is U` of any subject (SPEC 8.2.3), a ground
-    /// of the identity relation and the identity classes' input (Binding.TypeIdentity); G721's interim reads it until G170's identity
-    /// query answers which Types it makes identical.</summary>
+    /// <summary>The clause `fact` is the condition of (SPEC 23.1.2, G1418 r7): the clause whose binding failed it (origins), else the
+    /// clause its first derived entry instantiates (DerivedFacts' Origin: a Contract's supply of its clause); null for neither.</summary>
+    /// <param name="fact">A fact of this environment.</param>
+    /// <returns>The clause, or null.</returns>
+    internal IsKoto? ClauseOf(BoundConstraint fact)
+    {
+        if (this.OriginOf(fact) is { } origin)
+        {
+            return origin;
+        }
+
+        foreach (var (derived, _, clause) in this.DerivedFacts)
+        {
+            if (ReferenceEquals(derived, fact))
+            {
+                return clause;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Gets or sets a value indicating whether the grounds can hold an identity (SPEC 8.2.3; G1406-17, e2-7 R3.5 form (ii)): a
+    /// fact is a Type-identity premise `X is U` of any subject, a ground of the identity relation and the identity classes' input
+    /// (Binding.TypeIdentity), or a Contract premise whose Contract holds an identity clause (BoundContract.HoldsIdentity), which a
+    /// closure supplies; G721's interim reads it until G170's identity query answers which Types it makes identical.</summary>
     internal bool HasTypeIdentity { get; set; }
 
     internal void Reset()
     {
-        if (this.Facts.Count != 0)
+        if (this.Facts.Count != 0 || this.HeadTypes is { Count: > 0 })
         {
             this.Version++;
         }
@@ -361,6 +453,10 @@ internal sealed class ConstraintEnvironment
         this.Facts.Clear();
         this.DirectFacts.Clear();
         this.DerivedFacts.Clear();
+        this.IdentityFacts.Clear();
+        this.DeclaredIdentityFacts.Clear();
+        this.HeadTypes?.Clear();
+        this.HeadError = null;
         this.statements?.Clear();
         this.Declared = 0;
         this.FailedPremises?.Clear();
@@ -368,6 +464,46 @@ internal sealed class ConstraintEnvironment
         this.origins?.Clear();
         this.HasAssociatedProjection = false;
         this.HasTypeIdentity = false;
+    }
+
+    // R7-C2c2 c2-4b (DECISIONS R4.13; SPEC 8.3.3 Limits, "the closure of a declaration's premises"): whether `fact` is a ground of
+    // the declaration's closure, the one fact a closure's round table reads (ExtendedClassesOf): written, or derived by the
+    // declaration's own supply of its written Contract premises; never a use's supply alone. Invariant: the declaration's expansion
+    // (ExpandContractPremises) runs before any use supply (Binding.AssociatedTypes holds its supply while bindingConstraintTypes,
+    // until after the expansion; Binding.ContractCalls' is body time), so every derived fact written after the mark is a use's
+    // (the syntax-triggered supply, staged until C3). Known exception (read, not measured): an override's implementation premises are
+    // expanded again after its signature is bound (PrepareVirtualOverridePremises), so there the mark also covers that signature's
+    // use supply. Temporary: C3 removes the syntax-triggered supply, after which every derived fact is the declaration's and this
+    // split goes. Cost: a linear scan of the declared derived facts, asked only by PublishDeclared (RP8's spm rows measure it).
+    private bool Declares(BoundConstraint fact)
+    {
+        if (this.DirectFacts.Contains(fact))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < this.Declared; i++)
+        {
+            if (ReferenceEquals(this.DerivedFacts[i].Fact, fact))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Rebuilds DeclaredIdentityFacts from IdentityFacts and Declares, in IdentityFacts' order (the writers' one rebuild).
+    private void PublishDeclared()
+    {
+        this.DeclaredIdentityFacts.Clear();
+        foreach (var fact in this.IdentityFacts)
+        {
+            if (this.Declares(fact))
+            {
+                this.DeclaredIdentityFacts.Add(fact);
+            }
+        }
     }
 
     private void NoteOrigin(BoundConstraint fact, IsKoto origin)

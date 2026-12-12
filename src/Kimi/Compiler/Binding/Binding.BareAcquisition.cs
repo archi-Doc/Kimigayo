@@ -92,8 +92,8 @@ public sealed partial class Binding
     // acquisition position (StoredReborrow) and at a fixed expected Type it fits alike: one storing `uniq/T` or `objuniq/T`, or a pair layer
     // of any form (TryAdaptationSelector), whose per-case plan the adaptation reads once (ReborrowedType). The Type is tested before the
     // Place: every bound node asks, and few store either.
-    private bool StoresExclusiveReference(Koto node, BoundType actual)
-        => (StoresConcreteExclusive(actual) || TryAdaptationSelector(actual, out _)) && node.ErasedFunctionType is null && this.IsBarePlace(node);
+    private bool StoresExclusiveReference(in ArgumentPart node, BoundType actual)
+        => (StoresConcreteExclusive(actual) || TryAdaptationSelector(actual, out _)) && ErasedFunctionType(node) is null && this.IsBarePlace(node);
 
     // SPEC 15.6.3, 15.8.2, 8.15.2: the meet of the safe borrow layers that reach a Place under a case assignment (the cases its walk's pair
     // steps read; empty for every case), `static` when none (the one containment walk, ρ for a root reached in a Closure body included).
@@ -129,8 +129,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var assigned = CaseOf(cases, whole.Symbol!);
-        var mask = assigned?.ToMask() ?? SemanticsMask.All;
+        var mask = PairCase.Cases(cases, whole.Symbol!, SemanticsMask.All);
         if ((this.BareAcquisition(stored, node, cases, out var reborrow) & mask) != SemanticsMask.None || (reborrow & mask) == SemanticsMask.None)
         {
             return null;
@@ -161,7 +160,7 @@ public sealed partial class Binding
         }
 
         var outer = result ?? stored;
-        var invariant = inner is not null && assigned is null && this.InvariantAdmitted(stored, node, default);
+        var invariant = inner is not null && PairCase.Of(cases, whole.Symbol!) is null && this.InvariantAdmitted(stored, node, default);
         if (inner is null || ReferenceEquals(inner, target))
         {
             limit = invariant && limit == ReborrowLimit.None ? ReborrowLimit.Possible : limit;
@@ -192,7 +191,7 @@ public sealed partial class Binding
     // borrow cases (PairSlotCondition), and a case that Copies keeps the met slot, which no verdict of it needs longer (SPEC 8.15.2). The
     // stored Type itself when `reach` shortens nothing (the original `s/T` states its `o` implicitly, OuterOrigin).
     private BoundType Shortened(BoundType stored, BoundOrigin layer, BoundOrigin reach)
-        => this.Meet(layer, reach) is var met && ReferenceEquals(met, layer) ? stored : this.WithOrigins(stored, met, (BoundOrigin[])stored.OriginArguments);
+        => this.Meet(layer, reach) is var met && ReferenceEquals(met, layer) ? stored : this.WithOrigins(stored, this.LentOrigin(met, exclusive: true), (BoundOrigin[])stored.OriginArguments);
 
     // SPEC 3.5.1: the bare acquisition of a Place storing an exclusive reference Reborrows it in its own Semantics, exactly as an
     // annotation of the same complete Type would; the Reborrow's Type is Binding's name for it (DECISIONS BU-27), which a join's common
@@ -200,5 +199,5 @@ public sealed partial class Binding
     // the Place), or its own where it is acquired otherwise.
     private BoundType? StoredReborrow(Koto node, BoundType? actual)
         => actual is not null && this.StoresExclusiveReference(node, actual) && IsBareAcquisitionPosition(node) ? this.ExpectedAdaptation(node, actual, actual)
-            : node.ErasedFunctionType ?? actual;
+            : HirTables.ErasedType(node) ?? actual;
 }

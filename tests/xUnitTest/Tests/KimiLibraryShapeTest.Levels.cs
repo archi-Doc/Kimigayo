@@ -7,13 +7,13 @@ using Xunit;
 namespace XunitTest;
 
 // PLAN G949 Stage 2 U4 (design §4, 5.7, 7b.3; u4-design): the interners' two levels inside one compilation, the library layer's
-// frozen level (filled until the seal, the library table's freeze) and the compilation's own; from U3 (rows s8x, r3a) across the
-// compilations that read one frozen library.
+// frozen level (filled until the seal, the library table's freeze) and the compilation's own; from U3 (row s8x) across the
+// compilations that read one frozen library. U3's r3a row went with the hop chains it tested (R7-C6 c c-4, DECISIONS R8-M55).
 public partial class KimiLibraryShapeTest
 {
     /// <summary>A program whose `step` resolves `I.(LendingIterator).LentItem(s)` for OwningIterator&lt;Counter&gt; and
-    /// BorrowingIterator&lt;Counter&gt; (U3's census finding 4; valid, SPEC 8.9.2): a reading compilation forms hop chains through the library's
-    /// frozen conformance paths (r3a; s11, KimiLibraryConcurrencyTest).</summary>
+    /// BorrowingIterator&lt;Counter&gt; (U3's census finding 4; valid, SPEC 8.9.2): a reading compilation resolves projections through the
+    /// library's frozen conformance paths, where it formed hop chains until R7-C6 c c-4 (s11, KimiLibraryConcurrencyTest).</summary>
     internal const string HopChainProgram = "struct Counter\n    Self is Iterator\n    associate Iterator.Item is i32\n    public init() => ()\n" +
         "    public func next(self: uniq/Self) -> Option<i32> => .None\n" +
         "func step<I>(it: uniq/I during s) -> Option<I.(LendingIterator).LentItem(s)>\n    I is LendingIterator\n    return it.next()\n" +
@@ -35,7 +35,7 @@ public partial class KimiLibraryShapeTest
         c.Bind();
         _ = c.Analyze();
         Assert.Equal(frozen.Count, FrozenLevel(layer).Count);
-        var hir = c.Library.Kotonoha.Syntax.Hir;
+        var hir = HirTables.In(c.Library.Kotonoha.Syntax);
         var objects = LibraryObjects(c, hir.ErasedTypes, hir.Meanings);
         Assert.Empty(objects.Where(x => Interned(x) && !frozen.Contains(x)).Select(static x => $"{x.GetType().Name} {x}").Distinct());
 
@@ -124,7 +124,7 @@ public partial class KimiLibraryShapeTest
         var (hello, milestone) = (Bound("example/Hello"), Bound("milestone/Milestone26"));
         _ = hello.Analyze();
         _ = milestone.Analyze();
-        var hir = hello.Library.Kotonoha.Syntax.Hir;
+        var hir = HirTables.In(hello.Library.Kotonoha.Syntax);
         var objects = new HashSet<object>(LibraryObjects(hello, hir.ErasedTypes, hir.Meanings).Where(static x => !x.GetType().IsValueType), ReferenceEqualityComparer.Instance);
         Assert.NotEmpty(objects);
         Assert.True(objects.SetEquals(LibraryObjects(milestone, hir.ErasedTypes, hir.Meanings).Where(static x => !x.GetType().IsValueType)));
@@ -135,28 +135,6 @@ public partial class KimiLibraryShapeTest
             Assert.Same(type, hello.Types.Rebuild(type, [.. type.Components], type.Origin, [.. type.OriginArguments]));
             Assert.Same(type, milestone.Types.Rebuild(type, [.. type.Components], type.Origin, [.. type.OriginArguments]));
         }
-    }
-
-    // r3a (PLAN G949 Stage 2 U3, Revision 3; B's ruling 36): no compilation writes a frozen library object. Two reading compilations of
-    // HopChainProgram (the census's finding 4; TyCtxtTest.ProvenPathsBindTheirCommonType's shape) form hop chains through the library's
-    // frozen paths, each its own (Binding.frozenPathHops), and no frozen path's chains hold a step above L (a program's Type). Before
-    // Revision 3 the chains were appended to the frozen paths. Hello and Milestone26 form none after the seal.
-    [Fact]
-    public void NoCompilationExtendsAFrozenPathsHopChains()
-    {
-        var (first, second) = (MinimalEmissionTest.Analyze(HopChainProgram), MinimalEmissionTest.Analyze(HopChainProgram));
-        Assert.True(first.Binding.Result.IsComplete && second.Binding.Result.IsComplete, MinimalEmissionTest.Describe(first));
-        var layer = first.Library.Layer;
-        var frozen = StoredPaths(layer.Impls).SelectMany(static x => x.HopChains ?? []).ToHashSet<Binding.ResolutionHops>(ReferenceEqualityComparer.Instance);
-        Assert.Empty(frozen.Where(x => x.Step.Id > layer.TypeCount).Select(static x => $"{x.Path.Type.Name} is {x.Path.Contract.Name}: {x.Step}"));
-        var own = HopsOf(first).Concat(HopsOf(second)).ToArray();
-        Assert.NotEmpty(HopsOf(first));
-        Assert.NotEmpty(HopsOf(second));
-        Assert.DoesNotContain(own, frozen.Contains);
-        Assert.Empty(HopsOf(first).Intersect(HopsOf(second), ReferenceEqualityComparer.Instance));
-
-        static IEnumerable<Binding.ResolutionHops> HopsOf(Compilation c)
-            => ((System.Collections.IDictionary)typeof(Binding).GetField("frozenPathHops", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!).Values.Cast<Binding.ResolutionHops>();
     }
 
     private static HashSet<object> FrozenLevel(Kimi.Compiler.LibraryLayer layer)

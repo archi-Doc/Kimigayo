@@ -47,7 +47,6 @@ public class GuardEmissionTest
     [InlineData("match 1\n    _ if true => ()")]
     [InlineData("match 1\n    _ => ()\n    _ if 1.0 + 2.0 > 0.0 => ()", true)]
     [InlineData("let result = label work: match 1\n    _ if (yield to work true) => true\n    _ => false")]
-    [InlineData("match 1\n    var n if ++n == 2 => ()\n    _ => ()")]
     [InlineData("let text = \"a\"\nmatch 1\n    _ if (label check: do\n        _ = text@move\n        exit to check false\n    ) => ()\n    _ => Console.writeLine(text)")]
     [InlineData("let text = \"a\"\nmatch 1\n    _ if (label check: do\n        _ = text@move\n        exit to check false\n    ) => ()\n    _ => ()\n    _ => Console.writeLine(text)")]
     [InlineData("let text = \"a\"\nmatch 1\n    _ if (label check: do\n        Console.writeLine(text)\n        exit to check false\n    ) => ()\n    _ => Console.writeLine(text)", true)]

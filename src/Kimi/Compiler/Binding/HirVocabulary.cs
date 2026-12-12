@@ -24,16 +24,19 @@ namespace Kimi.Compiler;
 /// attribute, or the inside of an Error).
 /// <see cref="Body"/>: a function, accessor or Property whose body or initializer Binding bound, to be built. <see cref="Error"/>: the
 /// lexer, the parser or Binding rejected the expression, or it lacks its Op's facts (an operation Binding left unresolved lacks its Type,
-/// a name of a binding its Type, a match or a try its settled plan; a form no member describes that Binding left unresolved has none); its value is
+/// a name of a binding its Type, a match its settled plan, a try its plan; a form no member describes that Binding left unresolved has none); its value is
 /// derived, after the parts the HIR keeps, those its form evaluates on every path through it (Binding's Keeps; DECISIONS Z16, which
 /// R4-M88 and R5-M63 are cases of). The contract of derived values (DECISIONS Z16): an Error, a failed acquisition
-/// (<see cref="HirAcquire.Failed"/>, at the acquired node) and the declaration of a stored Property whose value the builder reads, not
-/// published <see cref="Body"/>, are the failure facts the builder derives from (<see cref="Binding.FailureFact"/>); each has its causes
+/// (<see cref="HirAcquire.Failed"/>, at the acquired node), a write holding its undecided placement (<c>HirTables.UndecidedPlacement</c>)
+/// and the declaration of a stored Property whose value the builder reads, not published <see cref="Body"/>, are the failure facts the
+/// builder derives from (<see cref="Binding.FailureFact"/>); each has its causes
 /// (<see cref="Binding.RestingCauses"/>), and one without, such as an Error Binding resolved without rejecting it, is a broken contract
 /// the publisher lists (<see cref="HirTables.Broken"/>). A construct, a statement, a call or a name Binding left unresolved keeps its Op
 /// where it has its facts, and so does a plain write Binding rejected for its value's fit after admitting its destination
-/// (<c>Binding.AdmittedMisfit</c>): its <see cref="Assign"/> places its value, which is the Error, a value Binding resolved included
-/// (DECISIONS R5-M195). <see cref="Name"/>: its Res says what it reads.
+/// (<c>HirTables.UndecidedPlacement</c>): its <see cref="Assign"/> places its value, which is the Error, a value Binding resolved included
+/// (DECISIONS R5-M195); an update over a typed target whose route rests holds the same verdict and keeps its
+/// <see cref="CompoundAssign"/>, which writes a computed value derived from that rest (DECISIONS R7-M190). <see cref="Name"/>: its Res
+/// says what it reads.
 /// <see cref="Group"/>: evaluates its one operand (parentheses, a label, and <c>@move</c>, <c>@copy</c> or a same-Type
 /// conversion, which acquire it). <see cref="Call"/>: the calls <see cref="CallPlan.Of"/> lists. <see cref="Jump"/> and
 /// <see cref="Continue"/>: the transfer to the target the node's plan row records. <see cref="For"/>, <see cref="Try"/>,
@@ -57,7 +60,7 @@ internal enum HirOp : byte
     Borrow, // @ref, @uniq, @objref, @objuniq, @raw.
     Convert, // A numeric, pointer, wrap, bits, object upcast or case-adaptation conversion, or one of a Never operand.
     Assign,
-    CompoundAssign, // op=, ++ and --.
+    CompoundAssign, // op=.
     Aggregate, // A tuple, an array or an enum Case value.
     Closure,
     RuntimeTypeTest,
@@ -164,7 +167,7 @@ internal readonly record struct HirAdjust(HirAcquire Acquire, HirAdaptation Adap
     // ErasePart trigger), and its Source, the argument as written, may be a group around that node.
     internal static HirAdaptation Of(in BoundArgumentOperation operation) => operation.Kind switch
     {
-        ArgumentOperationKind.Borrow when operation.Source is { } source && KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow } => HirAdaptation.None,
+        ArgumentOperationKind.Borrow when operation.Source is { } source && KotoHelper.UnwrapParentheses(source) is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow => HirAdaptation.None,
         ArgumentOperationKind.Value => HirAdaptation.None,
         ArgumentOperationKind.Borrow => operation.ParameterType?.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq ? HirAdaptation.ExclusiveBorrow : HirAdaptation.SharedBorrow,
         ArgumentOperationKind.Reborrow => operation.Adaptation == ArgumentAdaptation.SameSemanticsReborrow ? HirAdaptation.None : HirAdaptation.ReferenceRead,
@@ -210,7 +213,13 @@ internal enum HirAcquire : byte
 /// count is exact: a Type has at most H = 8,192 layers (IMPL A.4's Type height), so it fits.</param>
 internal readonly record struct HirPlace(HirPlaceKind Kind, ushort Layers);
 
-/// <summary>The form of a node's Place (SPEC 3.4, 3.5); the closed projection kinds the MIR builder starts from.</summary>
+/// <summary>The form of a node's Place (SPEC 3.4, 3.5); the closed projection kinds the MIR builder starts from. The HIR publisher alone
+/// publishes it (Binding.Hir): on an evaluated node, from its Op (KindOf); on a Pattern binding its match or for plan borrows
+/// (Binding.Hir.Patterns). A kind other than <see cref="Unset"/> or <see cref="Value"/> sits only on a <see cref="HirOp.Name"/>,
+/// <see cref="HirOp.Field"/>, <see cref="HirOp.Index"/> or <see cref="HirOp.Deref"/>, on a <see cref="HirOp.Call"/> (its
+/// <see cref="CallResult"/>), on a <see cref="HirOp.Group"/> of one (a parenthesized Place, its operand's), or on that Pattern binding,
+/// published <see cref="HirOp.Syntax"/> (a <see cref="Downcast"/> or <see cref="Field"/>). The publisher lists any other node as broken
+/// (<see cref="HirTables.Broken"/>; DECISIONS BU-310).</summary>
 internal enum HirPlaceKind : byte
 {
     Unset,

@@ -10,7 +10,7 @@ namespace XunitTest;
 /// a pass that follows a parse or an edit, and a node outside the tree takes the next id at its first semantic write.</summary>
 public partial class SyntaxIdTest
 {
-    // A struct with a synthesized constructor, a try over an Option (selected while binding) and formatting, so Binding synthesizes nodes.
+    // A struct with a synthesized constructor and formatting, so Binding synthesizes nodes, and a try over an Option, which synthesizes none.
     private const string Source =
         "struct Point\n    public var x: i32 = 1\n    public let y: i32 = 2\n" +
         "func source() -> i32? => .Some(1)\nfunc run() -> bool?\n    let n = try source()\n    return .Some(n == 1)\n" +
@@ -52,12 +52,8 @@ public partial class SyntaxIdTest
         var version = c.Kotonoha.Syntax.Version;
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
 
-        // The try is selected for an Option while binding, which edits its arms; the none Pattern joined the tree after numbering.
         var table = c.Kotonoha.Syntax;
         Assert.Equal(version, table.Version);
-        var attempt = PreOrder(c.Kotonoha.RootKoto).OfType<TryKoto>().Single();
-        Assert.Same(table, attempt.Arms[1].Pattern.SyntaxOwner);
-        Assert.True(attempt.Arms[1].Pattern.SyntaxId > table.ParsedCount);
 
         var ids = table.Nodes.ToArray();
         var library = c.Library.Kotonoha.Syntax.Nodes.ToArray();
@@ -139,9 +135,10 @@ public partial class SyntaxIdTest
         Assert.NotEqual(default, Facts(donor));
         Assert.Contains(removed, x => !HirTables.PlanOf(x).Equals(default(PlanRow)));
         Assert.Contains(Enumerable.Range(0, nodes.Length), i => !facts[i].Plan.Equals(default(PlanRow)) && !removed.Contains(nodes[i]));
-        var rows = nodes.Select(static x => x.SyntaxOwner!.Hir.PlanIndexes[x.SyntaxId] != 0).ToArray();
+        var rows = nodes.Select(static x => HirTables.In(x.SyntaxOwner!).PlanIndexes[x.SyntaxId] != 0).ToArray();
 
-        table.Number(c.Kotonoha.RootKoto, table.Module);
+        Assert.True(table.Number(c.Kotonoha.RootKoto, table.Module)); // Syntax publishes the renumbering; HirTables moves the rows.
+        HirTables.Renumber(table);
         AssertConsistent(table);
         var reachable = new HashSet<Koto>(PreOrder(c.Kotonoha.RootKoto), ReferenceEqualityComparer.Instance);
         for (var i = 0; i < nodes.Length; i++)
@@ -162,7 +159,43 @@ public partial class SyntaxIdTest
         var transplanted = PreOrder(donor);
         Assert.All(transplanted, x => Assert.Same(table, x.SyntaxOwner));
         Assert.Contains(Enumerable.Range(0, nodes.Length), i => reachable.Contains(nodes[i]) && !transplanted.Contains(nodes[i]) && nodes[i].SyntaxId != ids[i]);
-        Assert.Equal(Enumerable.Range(0, nodes.Length).Count(i => rows[i] && !removed.Contains(nodes[i])), table.Hir.PlanCount);
+        Assert.Equal(Enumerable.Range(0, nodes.Length).Count(i => rows[i] && !removed.Contains(nodes[i])), HirTables.In(table).PlanCount);
+    }
+
+    // Review B4 (R7-Y4 s2; F's Y4-3): an id a table gives outside a numbering comes with its row, SourceRef.Of's too, so nodes synthesized
+    // after numbering and given only a SourceRef read the default row, past the table's capacity at the numbering as well.
+    [Fact]
+    public void ANodeGivenOnlyASourceRefReadsTheDefaultRow()
+    {
+        var c = MinimalEmissionTest.Analyze(Source);
+        var table = c.Kotonoha.Syntax;
+        var capacity = table.Capacity;
+        var nodes = Enumerable.Range(0, capacity - table.Count + 1).Select(_ => new CodeBlockKoto(c.Kotonoha.RootKoto.CodeContext)).ToArray();
+        Assert.All(nodes, x => Assert.Equal(table.Module, SourceRef.Of(x).Module));
+        Assert.True(table.Capacity > capacity);
+        Assert.All(nodes, x => Assert.Equal((default(BindingState), true), (HirTables.State(x), HirTables.PlanOf(x).Equals(default(PlanRow)))));
+    }
+
+    // Review B1 (R7-Y4 s2; F's Y4-3): a module's HIR store lives exactly as long as its SyntaxTable, and so do the table's ids: a
+    // deserialized module starts an empty table and store, a node kept across it (as a configured alias is) loses its old id and
+    // takes one in the new table with the default row, and the module binds as a fresh compilation of the same source.
+    [Fact]
+    public void ADeserializedModuleEndsItsTablesIdsAndRows()
+    {
+        var c = MinimalEmissionTest.Analyze(Source);
+        var kept = new CodeBlockKoto(c.Kotonoha.RootKoto.CodeContext);
+        _ = SourceRef.Of(kept);
+        var (old, oldCount) = (c.Kotonoha.Syntax, c.Kotonoha.Syntax.Count);
+        c.Kotonoha.OnDeserialized(c);
+        Assert.True(kept.SyntaxOwner is null && kept.SyntaxId == 0);
+        Assert.Equal(oldCount, old.Count);
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        _ = SourceRef.Of(kept);
+        Assert.Same(c.Kotonoha.Syntax, kept.SyntaxOwner);
+        Assert.Equal(default, HirTables.State(kept));
+        var fresh = MinimalEmissionTest.Analyze(Source);
+        Assert.Equal(fresh.Kotonoha.Syntax.ParsedCount, c.Kotonoha.Syntax.ParsedCount);
+        Assert.Equal(PreOrder(fresh.Kotonoha.RootKoto).Select(HirTables.State), PreOrder(c.Kotonoha.RootKoto).Select(HirTables.State));
     }
 
     [Fact]

@@ -46,55 +46,26 @@ public sealed partial class MirBorrowsTest
             => $"    match packet\n        .Data(let d) if (label g: do\n            {Write(depth)}\n            exit to g true\n        ) => ()\n        _ => ()\n";
     }
 
-    // SPEC 5.2.1 condition 3, 23.1.1 (R4-M153's revision 1, implementation review 1's B1): an own-step departure that only a drop-live
-    // holder's Drop past the bound keeps open keeps its Warning beside the depth limit at the holder: d keeps the
-    // pointer p formed through b's own step, and `b@follow = …` replaces b's owning value. Whether d's destruction uses p (owndtor: a
-    // Reader whose drop releases it) or not (ownpast: a Tuple of the pointer) the walk cannot see past the bound. At depth 10 the walk
-    // decides: owndtor's destruction uses p (the Warning alone) and ownpast's does not (nothing), as on dev. p enters the Reader by a body
-    // write: Reader states its raw Field without an Origin, so `Reader.init(p: p)` may store p's own value through its own pointer there,
-    // where it may be used after every point, which decides the departure without drop-liveness (SPEC 5.7 Calls, 15.6.4; G841c; the
-    // owner's O-528 (a); R4-M153's revision 2).
+    // SPEC 5.2.1, 23.1.1 (raw-c A1, M3; raw C A3a, S1-h18): a pointer formed through an own step holds no Loan, so a holder past the
+    // bound keeping it is no drop-live holder of a Loan, and a write replacing the owner records nothing: d, 40 deep, keeps the pointer p
+    // formed through b's own step, and `b@follow = …` replaces b's owning value, whether d's destruction uses p (owndtor: a Reader whose
+    // drop releases it, p entering it by a body write) or not (ownpast: a Tuple of the pointer).
     [Theory]
-    [InlineData("owndtor", 40, "b@follow = Buf<i32>.init(1) OwnStepDeparture_Kd|{d} OwnershipDepthLimit_Kd")]
-    [InlineData("ownpast", 40, "b@follow = Buf<i32>.init(1) OwnStepDeparture_Kd|{d} OwnershipDepthLimit_Kd")]
-    [InlineData("owndtor", 10, "b@follow = Buf<i32>.init(1) OwnStepDeparture_Kd")]
-    [InlineData("ownpast", 10, "")]
-    public void AnOwnStepDepartureOnlyDropLivenessKeepsOpenKeepsItsWarning(string form, int depth, string expected)
+    [InlineData("owndtor", "")]
+    [InlineData("ownpast", "")]
+    public void AnOwnStepOnlyViewsDropPastTheBoundGivesNoRecord(string form, string expected)
     {
         const string Reader = "struct Reader\n    internal var p: raw/i32\n    public init(p: raw/i32) => self.p = p\n    drop\n" +
             "        unsafe => Raw.release(self.p)\n";
         var (declarations, setup, declaration) = form switch
         {
-            "owndtor" => (Reader, "    var rd = Reader.init(p: null)\n    rd.p = p\n", $"let d = {Nested("rd@move", depth)}"),
-            "ownpast" => (string.Empty, string.Empty, $"let d = {Nested("p", depth)}"),
+            "owndtor" => (Reader, "    var rd = Reader.init(p: null)\n    rd.p = p\n", $"let d = {Nested("rd@move", 40)}"),
+            "ownpast" => (string.Empty, string.Empty, $"let d = {Nested("p", 40)}"),
             _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
         };
         var c = CompileDepthForm(Prelude + RawShapes + OwnStepShapes + declarations +
             $"func f(b: uniq/Buf<i32>)\n    let p = b.data\n{setup}    {declaration}\n    b@follow = Buf<i32>.init(1)\n    return\n");
-        Assert.Equal(
-            Rows(expected.Replace("{d}", declaration, StringComparison.Ordinal)),
-            DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
-    }
-
-    // SPEC 5.2.1 condition 3, 23.1.2 (R4-M153's revision 2, implementation review 2's N-b): a location records the departure a counted pass
-    // gives before one only the drop tier gives, whatever the order its entries were found in: `t@follow = …` departs t.y's pointer, which
-    // the live s keeps (its Warning, which carries no fact, G673), and t.x's, which only the deep d keeps, so only the first is recorded,
-    // with no depth limit, which the drop tier's would add, in both orders of the declarations; at depth 10 d's Drop is no use.
-    [Theory]
-    [InlineData("y first", 40)]
-    [InlineData("x first", 40)]
-    [InlineData("y first", 10)]
-    public void ALocationsDepartureIsTheCountedOneBeforeTheDropTiers(string order, int depth)
-    {
-        const string Owners = "struct BB\n    public var x: Buf<i32>\n    public var y: Buf<i32>\n    public init()\n" +
-            "        self.x = Buf<i32>.init(1)\n        self.y = Buf<i32>.init(1)\n";
-        const string Y = "    let q = t.y.data\n    let s = (q, 1)\n";
-        var x = $"    let p = t.x.data\n    let d = {Nested("p", depth)}\n";
-        var c = CompileDepthForm(Prelude + RawShapes + OwnStepShapes + Owners + "func h(t: uniq/BB)\n" + (order == "y first" ? Y + x : x + Y) +
-            "    t@follow = BB.init()\n    let e = s\n    return\n");
-        var program = Analyze(c);
-        Assert.Equal(["t@follow = BB.init() OwnStepDeparture_Kd"], DepthRecords(c, program, "h").Select(static x => $"{x.Line} {x.Code}"));
-        Assert.Empty(FactsOf(c, program, "h"));
+        Assert.Equal(Rows(expected), DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
     }
 
     // SPEC 23.1.1, 23.1.2 (R4-M153's revision 2, implementation review 2's B2): where an unsupported part and a part past the bound meet at
@@ -106,11 +77,11 @@ public sealed partial class MirBorrowsTest
     // verdict's: z's write conflicts with the Loan the store put in dd only through dd's Drop past the bound. A shared Loan names no holder
     // the step writes (SPEC 15.6.4 item 1, DECISIONS R4-M177): dd holding k@ref (deepRef) leaves putAny decided.
     [Theory]
-    [InlineData("limit", 40, "h.put(z@ref) Unsupported_Kd")]
+    [InlineData("limit", 40, "")] // V by S2-h13, FIRST A3b: h's raw layer carries nothing W must judge (R4-M147's row).
     [InlineData("deep", 40, "putAny(dd@uniq, z@ref) OwnershipDepthLimit_Kd|{dd} OwnershipDepthLimit_Kd")]
     [InlineData("deepRef", 40, "{dd} OwnershipDepthLimit_Kd")]
-    [InlineData("limit+deep", 40, "putTwo(h@uniq, dd@uniq, z@ref) Unsupported_Kd|{dd} OwnershipDepthLimit_Kd")]
-    [InlineData("limit+deep", 10, "putTwo(h@uniq, dd@uniq, z@ref) Unsupported_Kd")]
+    [InlineData("limit+deep", 40, "putTwo(h@uniq, dd@uniq, z@ref) OwnershipDepthLimit_Kd|{dd} OwnershipDepthLimit_Kd")] // A named move at A3b (raw-c ruling 83 item 2): h's Limit half went (S2-h13), so dd's Deep step (deep's own record) is no longer outranked by MirOutcome.Join.
+    [InlineData("limit+deep", 10, "")] // V by S2-h13, FIRST A3b (R4-M147's row).
     public void OneVerdictAnUnsupportedPartAndAPartPastTheBoundMeetAtGetsOneRecord(string form, int depth, string expected)
     {
         const string Wrap = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n    public func put<U>(self: uniq/Self, v: U) => ()\n" +
@@ -164,8 +135,9 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 23.1.1, 23.1.2, 16.3.3, 15.6.4 (R4-M153's revision 3, implementation review 3's B3 (ii); R4-M150, R4-M170): at a referent
     // store whose referent's destruction holds an abstract part not proven Copy and a part past the bound, `a.clear()` composes the
-    // abstract part's erased destruction (BU-47's `0 Content store 0`), which stores what the part carries within its reach: slot's address
-    // and w's Loan of y (SPEC 15.6.4's reach rule), so `y = 5` errs, as clearGenOk (AReferentsDestructionIsComposedAtItsCall). R4-M147's
+    // abstract part's erased destruction (BU-47's `0 Content store 0`), which stores what the part carries within its reach (SPEC 15.6.4's
+    // reach rule): q, `w@raw@raw/u8`, a raw pointer whose value carries no Loan and no address from raw C A3a (SPEC 5, S1-h18; S2-h5), so
+    // `y = 5` is valid at depths 10 and 0 (FIRST A3a; it erred until then, as clearGenOk, AReferentsDestructionIsComposedAtItsCall). R4-M147's
     // located Unsupported_Kd is gone with the composition (the owner's G264 (S) instruction of 2026-11-04). At depth 40 a's own guard is
     // Deep (R4-M170: the part past the bound decides it), so W does not pass a. The element `(T, ...)` beside its part past the bound
     // holds the abstract T, which can carry, so append's and consume's contracts are Deep, recorded at those calls (G408B-17; the Middle's
@@ -173,8 +145,8 @@ public sealed partial class MirBorrowsTest
     // 2): limit records in place of `y = 5`'s (a Q13 class 4 move from dev's `a.clear()` alone).
     [Theory]
     [InlineData("deep", 40, "a.append({value}) OwnershipDepthLimit_Kd|a.clear() OwnershipDepthLimit_Kd|consume(a@move) OwnershipDepthLimit_Kd")]
-    [InlineData("deep", 10, "y = 5 ComparisonLoanConflict_Kd")]
-    [InlineData("alone", 0, "y = 5 ComparisonLoanConflict_Kd")]
+    [InlineData("deep", 10, "")] // V by S1-h18 (q carries no Loan), FIRST raw C A3a
+    [InlineData("alone", 0, "")] // V by S1-h18 (q carries no Loan), FIRST raw C A3a
     public void AnAbstractPartBesideAPartPastTheBoundIsComposedAtAReferentStore(string form, int depth, string expected)
     {
         var (element, value) = form == "deep"
@@ -184,7 +156,7 @@ public sealed partial class MirBorrowsTest
             $"    var w: ref/i32 = y@ref\n    var slot: raw/u8 = null\n    var a: Array<{element}> = []\n    a.append({value})\n    a.clear()\n" +
             "    consume(a@move)\n    usep(slot)\n    y = 5\n");
         Assert.Equal(
-            expected.Replace("{value}", value, StringComparison.Ordinal).Split('|'),
+            expected.Length == 0 ? [] : expected.Replace("{value}", value, StringComparison.Ordinal).Split('|'),
             DepthRecords(c, Analyze(c), "clearGen").Select(static x => $"{x.Line} {x.Code}"));
     }
 
@@ -196,8 +168,8 @@ public sealed partial class MirBorrowsTest
     // depth 40 replace's contract is Deep (z's `ref` lies 41 entries down), its decided Writes row (s, with) beside that part, so W
     // reaches the store and the call's verdict joins W's Limit over Deep (the Middle's A5 ruling C4, C5): dev's three records.
     [Theory]
-    [InlineData(40, "{call} Unsupported_Kd|{call} OwnershipDepthLimit_Kd|{s} OwnershipDepthLimit_Kd")]
-    [InlineData(10, "{call} Unsupported_Kd")]
+    [InlineData(40, "{call} OwnershipDepthLimit_Kd|{s} OwnershipDepthLimit_Kd")] // The call's Unsupported_Kd went at A3b (V by S2-h13: s's raw layer carries nothing W must judge; R4-M147's row).
+    [InlineData(10, "")] // V by S2-h13, FIRST A3b (R4-M147's row).
     public void IndependentChecksAtOneSubjectKeepTheirOwnRecords(int depth, string expected)
     {
         const string Wrap = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n";

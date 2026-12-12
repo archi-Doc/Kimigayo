@@ -2,18 +2,17 @@
 
 // Owns interned immutable Loan sets: Add (an element or an ascending run), Union (of two or of any number), Remove, Range; the only Loan-set
 // form in Mir (design A3 §6.1; DECISIONS R4-M53).
-// Input: the elements, the Loan and marker ids A5 numbers, and in a second namespace the storing rule's must-set elements (Own, Past;
-// MirBorrows.Storing), whose sets are never joined with the first's. Output: each set as a node id, 0 the empty set; Add, Union and Remove (a \ b) of
-// sets, a set with an ascending run added (interned in one pass, R4-M132, G263) and the set of a Range of consecutive elements as node
-// ids, Contains, Count and a set's elements in ascending order; Bytes, the element bytes of the nodes made (A3 §6.2's ν), and Scanned, the
-// elements its operations read and wrote, which A5's work counts.
-// Invariants: a node's elements are a strictly ascending run in one pooled array, and nodes are interned by their elements, so two sets are
-// equal exactly when their ids are; a node never changes once made. Each operation but a run's Add, the n-ary Union and a Remove of two
-// sets that lie apart is memoized by its operands, so repeating it costs one lookup; a Remove of sets that lie apart (one's greatest element
-// below the other's least) is the set, read from the two runs' ends with no memo entry (PLAN G768); a run's Add makes no node of the run
-// itself, and the n-ary Union reads each element once and sorts the marker words it sets, never the range between its least and greatest
-// element (their callers memoize them). Storage is pooled: Clear empties it per body view in proportion to the view's entries (MirTable,
-// DECISIONS R4-M146) and keeps its capacity, so a warm run of a sized workload allocates nothing.
+// Input: the elements, the Loan and marker ids A5 numbers, each nonnegative. Output: each set as a node id, 0 the empty set; Add, Union and
+// Remove (a \ b) of sets, a set with an ascending run added (interned in one pass, R4-M132, G263) and the set of a Range of consecutive
+// elements as node ids, Contains, Count and a set's elements in ascending order; Bytes, the element bytes of the nodes made (A3 §6.2's ν),
+// and Scanned, the elements its operations read and wrote, which A5's work counts.
+// Invariants: a node's elements are a strictly ascending run in one pooled array, so each element is in a set at most once. Nodes are
+// interned by their elements, so two sets are equal exactly when their ids are; a node never changes once made. Each operation but a run's Add, the n-ary Union and a Remove of two sets that lie apart is
+// memoized by its operands, so repeating it costs one lookup; a Remove of sets that lie apart (one's greatest element below the other's least)
+// is the set, read from the two runs' ends with no memo entry (PLAN G768); a run's Add makes no node of the run itself, and the n-ary Union
+// reads each element once and sorts the marker words it sets, never the range between its least and greatest element (their callers memoize
+// them). Storage is pooled: Clear empties it per body view in proportion to the view's entries (MirTable, DECISIONS R4-M146) and keeps its
+// capacity, so a warm run of a sized workload allocates nothing.
 // Must not number or interpret elements, read MIR, or keep a set in another form.
 
 using System.Numerics;
@@ -22,8 +21,8 @@ using System.Runtime.InteropServices;
 namespace Kimi.Compiler.Mir;
 
 /// <summary>Interned immutable Loan sets (design A3 §6.1, DECISIONS R4-M53): a set is a node id, 0 the empty set, and equal sets have one
-/// id, so a set is stored and compared as an int; <see cref="Add(int, int)"/>, <see cref="Union(int, int)"/>, <see cref="Remove"/> and
-/// <see cref="Range"/> are memoized.</summary>
+/// id, so a set is stored and compared as an int; <see cref="Add(int, int)"/>, <see cref="Union(int, int)"/>, <see cref="Remove"/>
+/// and <see cref="Range"/> are memoized.</summary>
 internal sealed class MirLoanSets
 {
     private readonly MirTable<int> nodes; // Each node by its elements: an interned run maps to its own id.
@@ -31,7 +30,7 @@ internal sealed class MirLoanSets
     private readonly MirTable<(int A, int B)> unions = new(); // Keyed with A < B.
     private readonly MirTable<(int Set, int Removed)> removes = new();
     private readonly MirTable<(int First, int Count)> ranges = new();
-    private int[] elements = []; // The runs of the nodes, in node order.
+    private int[] elements = []; // The runs of the nodes' elements, in node order.
     private int[] starts = [0, 0]; // Each node's first element, then the end of the last node's run and of a candidate's.
     private ulong[] marker = []; // The n-ary Union's bit per element, clear between its calls.
     private int[] touched = []; // The marker words an n-ary Union set, in the order it set them.
@@ -134,8 +133,8 @@ internal sealed class MirLoanSets
 
     /// <summary>Gets the union of any number of sets in one pass (R4-M138): each element is set once in a reused bit marker, whose words
     /// set are listed as they are first set, then sorted and read back in ascending order, each cleared; one or no distinct set is
-    /// returned as it is. Its work is the elements read, the words touched times their logarithm and the set made, never the range between
-    /// the least element and the greatest.</summary>
+    /// returned as it is. Its work is the elements read, the words touched times their
+    /// logarithm and the set made, never the range between the least element and the greatest.</summary>
     /// <param name="parts">The sets.</param>
     /// <returns>The elements of any.</returns>
     internal int Union(ReadOnlySpan<int> parts)
@@ -192,9 +191,10 @@ internal sealed class MirLoanSets
         return this.Intern(length);
     }
 
-    /// <summary>Gets a set without the elements of another, a \ b: the Loans a point ends, removed from each holder's set. Two sets that
-    /// lie apart (one's greatest element below the other's least) give the set from their runs' ends, with no scan or memo entry;
-    /// otherwise it scans the smaller operand and searches the larger, and copies the set's elements only when it removes one.</summary>
+    /// <summary>Gets a set without the elements of another, a \ b: the Loans a point ends, removed from each
+    /// holder's set. Two sets that lie apart (one's greatest element below the other's least) give the set from their runs' ends, with no
+    /// scan or memo entry; otherwise it scans the smaller operand and searches the larger, and copies the set's elements only when it removes
+    /// one.</summary>
     /// <param name="set">The set.</param>
     /// <param name="removed">The elements to remove.</param>
     /// <returns>The elements of the set not in the removed set.</returns>
@@ -224,8 +224,8 @@ internal sealed class MirLoanSets
         return rest;
     }
 
-    /// <summary>Gets the set of a run of consecutive elements, from <paramref name="first"/> on: ids numbered so that the members of a set
-    /// are adjacent, as the Loans a Move Path's destruction ends.</summary>
+    /// <summary>Gets the set of a run of consecutive elements, from <paramref name="first"/> on: ids numbered so that the members
+    /// of a set are adjacent, as the Loans a Move Path's destruction ends.</summary>
     /// <param name="first">The first element.</param>
     /// <param name="count">The number of elements.</param>
     /// <returns>The set of the run.</returns>
@@ -254,7 +254,8 @@ internal sealed class MirLoanSets
 
     // Whether two nonempty sets lie apart: the greatest element of one is below the least of the other, so they share none.
     private bool Apart(int a, int b)
-        => this.elements[this.starts[a + 1] - 1] < this.elements[this.starts[b]] || this.elements[this.starts[b + 1] - 1] < this.elements[this.starts[a]];
+        => this.elements[this.starts[a + 1] - 1] < this.elements[this.starts[b]]
+            || this.elements[this.starts[b + 1] - 1] < this.elements[this.starts[a]];
 
     // set \ removed: each element of the smaller operand searched in the larger.
     private int Without(int set, int removed)
@@ -296,7 +297,7 @@ internal sealed class MirLoanSets
         return this.Intern(length + from.Length - copied);
     }
 
-    // Interns the union of a set and an ascending run.
+    // Interns the union of a set and an ascending run of elements.
     private int Merge(int set, ReadOnlySpan<int> other)
     {
         var from = this.Elements(set);
@@ -305,7 +306,8 @@ internal sealed class MirLoanSets
         var (i, j, length) = (0, 0, 0);
         while (i < from.Length && j < other.Length)
         {
-            var (x, y) = (from[i], other[j]);
+            var x = from[i];
+            var y = other[j];
             run[length++] = Math.Min(x, y);
             i += x <= y ? 1 : 0;
             j += y <= x ? 1 : 0;

@@ -112,20 +112,35 @@ public sealed class FailedDeclarationUseTest
     // and `v.n` (cycf-I, dev's located `Unsupported_Kd` for a valid form) rest; bnopen-gn-I's refutation replaces dev's InvalidConstraint_Kd.
     // A Field whose own slot failed, read through the heir (bnopen-ff-I; F's C8 ruling 33): the walk names no stored slot (FieldOwner's
     // Index none), so the use is no Field Place of no Type and rests, as on dev; open-ff-I, its base stored, is the Field Place (PLAN G1184).
+    // G1141-in B1 (DECISIONS Q13 class 4; SPEC 6.2.2, 23.1.2): a struct's record over its failed base clause names it (derived; y3's form,
+    // InvalidTypeFormation_Kd -1 each), a clause over a failed parent names it as its input (derived), and an inheritance cycle keeps one
+    // record, at the clause that closes the walk (rule C; the cycles -3, G's -1). A cycle with a sealed member keeps the sealed base's record
+    // and the cycle's (m2x, a must-stay row).
     [Theory]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public var n: Missing\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd UnresolvedBinding_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: Missing\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "InvalidTypeFormation_Kd UnresolvedBinding_Kd")]
     [InlineData("open struct L0<X>\n    public var n: Missing\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "UnresolvedBinding_Kd")]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: uniq/A<i32>)\n    v.n = 1\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(a: A<i32>) -> i32 => a.n\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base() => ()\nfunc t() -> i32 => A<i32>.init().n\n", "InvalidConstraint_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base(1) => ()\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd NoApplicableOverload_Kd")]
-    [InlineData("contract Flag\nstruct L0<X>\n    public func need<T>(self: ref/Self, x: T) -> i32\n        T is Flag\n        return 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.need(1)\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd UnsatisfiedConstraint_Kd")]
-    [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("open struct A : B\nopen struct B : A\n    public var n: i32 = 0\nfunc t(v: ref/A) -> i32 => v.n\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("open struct G<T> : G<Option<T>>\n    public init() : base() => ()\n", "InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: uniq/A<i32>)\n    v.n = 1\n", "InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(a: A<i32>) -> i32 => a.n\n", "InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base() => ()\nfunc t() -> i32 => A<i32>.init().n\n", "InvalidConstraint_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base(1) => ()\n", "InvalidTypeFormation_Kd NoApplicableOverload_Kd")]
+    [InlineData("contract Flag\nstruct L0<X>\n    public func need<T>(self: ref/Self, x: T) -> i32\n        T is Flag\n        return 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.need(1)\n", "InvalidTypeFormation_Kd UnsatisfiedConstraint_Kd")]
+    [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
+    [InlineData("open struct A : B\nopen struct B : A\n    public var n: i32 = 0\nfunc t(v: ref/A) -> i32 => v.n\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
+    [InlineData("open struct G<T> : G<Option<T>>\n    public init() : base() => ()\n", "InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
     public void AReaderOfAnHeirsFailedBaseRestsAndKeepsItsIndependentRecords(string declarations, string codes)
         => Assert.Equal(codes, string.Join(' ', Codes(declarations)));
+
+    // SPEC 6.2.2, 23.1.2 (G1141-in B1, rule C): a base cycle's one record is at the clause that closes the node-order walk (B's clause; an
+    // earlier outside heir moves it to A's, m2o), and a sealed base's record shows the base it judged as its related declaration, beside
+    // the cycle's record at the same clause (m2x).
+    [Theory]
+    [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd@1:6 | InvalidInlineLayout_Kd@3:6 | InvalidTypeFormation_Kd@3:17")]
+    [InlineData("open struct X : B\nopen struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd@2:6 | InvalidTypeFormation_Kd@2:17 | InvalidInlineLayout_Kd@3:6")]
+    [InlineData("struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd@1:1 | InvalidInlineLayout_Kd@2:6 | InvalidTypeFormation_Kd@2:17 <- 1:1 | InvalidTypeFormation_Kd@2:17")]
+    public void ABaseCyclesRecordIsAtTheClauseThatClosesTheWalk(string declarations, string sites)
+        => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));
 
     // SPEC 15.3.3, 23.1.2 (H11b-0 B1): a failed Origin clause fails itself, not its owner or the declaration's other clauses, so a
     // program's records are its twin's (the clause repaired or removed) beside the clause's own: each check of the owner, its members and
@@ -228,10 +243,11 @@ public sealed class FailedDeclarationUseTest
         // static's initializer delivers no misfitting value (each failed before with InternalInvariant_Kd beside TypeMismatch_Kd), and
         // the Property keeps its Type: a use reads it (its own record where it misfits, 23.1.2), a misplaced protected and a conformance
         // read through the Field are judged (11.9.2), and a mutable static is verified, so it is the static-storage Unsupported_Kd at its
-        // declaration (DECISIONS R5-M82), as with an initializer that names nothing.
+        // declaration (DECISIONS R5-M82), as with an initializer that names nothing. A misplaced protected is a parse record that fails
+        // nothing in Binding (SRCCHK SC-4), so that Unsupported_Kd stands beside it as an independent record (SPEC 23.1.2).
         { "b.staticMis", "group G\n    var v: i32 = \"s\"\n", "TypeMismatch_Kd: var v: i32 = \"s\" | Unsupported_Kd: var v: i32 = \"s\"" },
         { "m.fieldMis", "struct S\n    var p: i32 = \"s\"\n    public init() => ()\n", "TypeMismatch_Kd: var p: i32 = \"s\"" },
-        { "m.prot+staticMis", "group G\n    protected var v: i32 = \"s\"\n", "ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\"" },
+        { "m.prot+staticMis", "group G\n    protected var v: i32 = \"s\"\n", "ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\" | Unsupported_Kd: protected var v: i32 = \"s\"" },
         { "b.structStaticMis", "struct S\n    public static let p: i32 = \"s\"\n", "MisplacedSyntax_Kd: public static let p: i32 = \"s\" | TypeMismatch_Kd: public static let p: i32 = \"s\"" },
         { "b.fieldMis+use", "struct S\n    public var p: i32 = \"s\"\n    public init() => ()\nfunc h() -> i32\n    let s = S.init()\n    return s.p\n", "TypeMismatch_Kd: public var p: i32 = \"s\"" },
         { "b.fieldMis2", "struct S\n    var p: (i32, i32) = (\"s\", 1)\n    public init() => ()\n", "TypeMismatch_Kd: var p: (i32, i32) = (\"s\", 1)" },
@@ -239,7 +255,7 @@ public sealed class FailedDeclarationUseTest
         { "u2.useMis", "group G\n    public let v: i32 = \"s\"\nfunc h()\n    let s: string = G.v\n", "TypeMismatch_Kd: let s: string = G.v | TypeMismatch_Kd: public let v: i32 = \"s\"" },
         { "u.fieldUseMis", "struct S\n    public var p: i32 = \"s\"\n    public init() => ()\nfunc h()\n    let s = S.init()\n    let t: string = s.p\n", "TypeMismatch_Kd: let t: string = s.p | TypeMismatch_Kd: public var p: i32 = \"s\"" },
         { "u2.staticInStatic", "group G\n    public let v: i32 = \"s\"\n    public let w: i32 = G.v + 1\n", "TypeMismatch_Kd: public let v: i32 = \"s\"" },
-        { "t.prot+staticMis+W", "group G\n    protected var v: i32 = \"s\"\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\"" },
+        { "t.prot+staticMis+W", "group G\n    protected var v: i32 = \"s\"\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\" | Unsupported_Kd: protected var v: i32 = \"s\"" },
         { "t.conf+fieldMis+W", "struct Box<T, U>\n    T is Option<U>\n    T is Array<U>\n    var p: i32 = \"s\"\n    public init() => ()\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | InvalidConstraint_Kd: T is Array<U> | TypeMismatch_Kd: var p: i32 = \"s\"" },
         { "t2.cfm+fieldMis+W", "contract HasCount\n    property count: i32 has get\nstruct S\n    Self is HasCount\n    public var count: i32 = \"s\"\n    public init() => ()\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: public var count: i32 = \"s\"" },
         { "t2.cfm+fieldMis+use", "contract HasCount\n    property count: i32 has get\nstruct S\n    Self is HasCount\n    public var count: i32 = \"s\"\n    public init() => ()\nfunc size<T>(t: ref/T) -> i32\n    T is HasCount\n    return t.count\nfunc h() -> i32\n    let s = S.init()\n    return size<S>(s@ref)\n", "TypeMismatch_Kd: public var count: i32 = \"s\"" },
@@ -325,8 +341,8 @@ public sealed class FailedDeclarationUseTest
         // published with the failed slot, so the body's W, a captured value's TransferRequired_Kd, an inferred result's refuted source
         // and a nested receiver's InvalidAssignment_Kd are kept beside the slot's record (each failed before).
         { "d.pW", "func f() -> i32\n    let c = func [] (v: Missing) -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n    return 0\n", "ComparisonLoanConflict_Kd: let k = x | UnresolvedBinding_Kd: let c = func [] (v: Missing) -> i32" },
-        { "d.rW", "func f(b: bool) -> i32\n    let c = func [b] ()\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        if b\n            return k\n        return \"a\"\n    return 0\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: let c = func [b] () | TypeMismatch_Kd: return k" },
-        { "d.prW", "func f(b: bool) -> i32\n    let c = func [b] (v: Missing)\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        if b\n            return k\n        return \"a\"\n    return 0\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: let c = func [b] (v: Missing) | TypeMismatch_Kd: return k | UnresolvedBinding_Kd: let c = func [b] (v: Missing)" },
+        { "d.rW", "func f(b: bool) -> i32\n    let c = func [b] ()\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        if b\n            return k\n        return \"a\"\n    return 0\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: let c = func [b] ()" },
+        { "d.prW", "func f(b: bool) -> i32\n    let c = func [b] (v: Missing)\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        if b\n            return k\n        return \"a\"\n    return 0\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: let c = func [b] (v: Missing) | UnresolvedBinding_Kd: let c = func [b] (v: Missing)" },
         { "d.callW", "func f() -> i32\n    let c = func [] (v: Missing) -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n    let n = c(1)\n    var y = 1\n    let q = y@uniq\n    let j = y\n    q@follow = 2\n    return j\n", "ComparisonLoanConflict_Kd: let j = y | ComparisonLoanConflict_Kd: let k = x | UnresolvedBinding_Kd: let c = func [] (v: Missing) -> i32" },
         { "d.nestIn", "func f() -> i32\n    let o = func [] () -> i32\n        let i = func [] (v: Missing) -> i32\n            var x = 1\n            let r = x@uniq\n            let k = x\n            r@follow = 2\n            return k\n        return 0\n    return o()\n", "ComparisonLoanConflict_Kd: let k = x | UnresolvedBinding_Kd: let i = func [] (v: Missing) -> i32" },
         { "loc", "func f() -> i32\n    let c = func [] (v: Missing)\n        let local: i32 = 1\n        return local@ref\n    return 0\n", "UnresolvedBinding_Kd: let c = func [] (v: Missing) | UnsatisfiedOriginRelation_Kd: return local@ref" },
@@ -334,6 +350,19 @@ public sealed class FailedDeclarationUseTest
         { "recv", "func f() -> i32\n    var x = 1\n    let o = func [var x] () -> i32\n        let i = func [x@uniq] (v: Missing) -> i32 => 0\n        return 1\n    return o()\n", "InvalidAssignment_Kd: return o() | UnresolvedBinding_Kd: let i = func [x@uniq] (v: Missing) -> i32 => 0" },
         { "gen", "func g<T>(value: T) -> i32\n    T is Copy\n    let c = func [value] (v: Missing) -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n    return 0\nfunc f() -> i32 => g(1)\n", "ComparisonLoanConflict_Kd: let k = x | UnresolvedBinding_Kd: let c = func [value] (v: Missing) -> i32" },
         { "resInfW", "func f(b: bool) -> i32\n    let c = func [b] ()\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        if b\n            return 1\n        return \"a\"\n    return 0\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: return 1" },
+        // A stored exclusive reference delivered into a failed slot is Reborrowed at its own Type, its fit unjudged (DECISIONS R7-M64; PLAN
+        // G2012): a declared result, and a Closure's inferred result over a failed source or a nested join's conflict, beside the slot's
+        // record alone. Each has an InternalInvariant_Kd at `u` before.
+        { "reb.res", "func f(u: uniq/i64) -> Missing => u\n", "UnresolvedBinding_Kd: func f(u: uniq/i64) -> Missing => u" },
+        { "reb.cl", "func f(u: uniq/i64)\n    let c = func [u@move] (b: bool) => (if b => u else => missing)\n", "UnresolvedBinding_Kd: let c = func [u@move] (b: bool) => (if b => u else => missing)" },
+        { "reb.clJoin", "func f(x: i64, u: uniq/i64)\n    let c = func [x, u@move] (b: bool) => (if b => (if b => x else => b) else => u)\n", "TypeMismatch_Kd: let c = func [x, u@move] (b: bool) => (if b => (if b => x else => b) else => u)" },
+        // A transfer's result of no Type in transit (SPEC 16.2.2; PLAN G2012): a join that rests on its function's failed result, returned or
+        // exited from an inner scope, is moved into the result temp of no Type beside the function's record alone. Each has an
+        // InternalInvariant_Kd at its transfer before.
+        { "tr.join", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => x else => idt(1))\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
+        { "tr.both", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => x else => idt(1))\n        return (if b => w else => idt(2))\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
+        { "tr.whole", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => (x, 1) else => (2, 2))\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
+        { "tr.loop", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (loop\n                if b => exit x\n                exit idt(1)\n        )\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
         // PLAN G1073 with A5's write slots (MirBorrows.Holders' Whole): a failed result delivered after a Scope Exit (a match arm's
         // return) beside a write through `uniq`; with gate 1's exclusion deleted its delivery reads a whole Place of no Type, no
         // reference (MirCases.KnownTypeOf): a guard (CheckFaulted_Kd there before the dev merge's conversion).
@@ -343,8 +372,9 @@ public sealed class FailedDeclarationUseTest
         // left (TypedByHeader, LeftBodies) is bound once by BindLeftBodies, so its own Loan conflict is reported beside the cycle through the
         // header (the rests drain, f3Li) and on the Done path alone (f2Li); f2v is their valid twin. In f3Li the match under `a`, Dependent
         // with x's candidate, is typed i32 (G103 C), and `a`'s failed header still publishes that Type (PLAN G1181), so `let b = a` adds
-        // its UnprovenConstraint_Kd: a dependent record over `a`'s reported cycle (DECISIONS Q13, counted).
-        { "f3Li", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                c = 2\n                return r@follow\n            yield g() + V.b\n    let b = a\n", "ComparisonLoanConflict_Kd: c = 2 | CyclicBinding_Kd: let a = match Option.Some(1) | UnprovenConstraint_Kd: let b = a" },
+        // its UnprovenConstraint_Kd: a dependent record over `a`'s reported cycle (DECISIONS Q13, counted). O-639 (e) A4-2's accessor rule
+        // (DECISIONS R7-M275; PLAN G1181 narrowed) removes it: the cycle and the Loan conflict stay.
+        { "f3Li", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                c = 2\n                return r@follow\n            yield g() + V.b\n    let b = a\n", "ComparisonLoanConflict_Kd: c = 2 | CyclicBinding_Kd: let a = match Option.Some(1)" },
         { "f2Li", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                c = 2\n                return r@follow\n            yield g()\n", "ComparisonLoanConflict_Kd: c = 2" },
         { "f2v", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                let n = r@follow\n                c = 2\n                return n\n            yield g()\n", string.Empty },
     };

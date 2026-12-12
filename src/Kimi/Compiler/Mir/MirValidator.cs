@@ -24,13 +24,12 @@ internal enum MirViolation : byte
     Entry, // An edge into a region, the body or an Inlined scope's locations, elsewhere than its first location, or from it into that block.
     Diverged, // A read, move or borrow, where runtime edges reach, of a Temp whose only writes are diverging Calls' destinations (G131).
     NeverWrite, // A Temp of Type Never written by other than an unadapted Copy or Move of a Never Place, an Opaque value or a diverging Call.
-    Local, // Local 0 is not the Return local, an Arg local does not directly follow it, a local has a Type stating Unstated (a kept part's
-    // mark only, DECISIONS BU-46), or a Result local is no Temp of local 0's Type or is read other than by the whole Move into _0 that
-    // delivers it (R4-M132); _0 or an Arg of no Type other than exactly where Binding failed its signature slot, a receiver of no Type,
-    // a slot of no Type accessed other than whole as no reader judges its Type (PLAN G1073), or a Field step of no Type other than
-    // written (PLAN G1184).
+    Local, // Local 0 is not the Return local, an Arg local does not directly follow it, or a Result local is no Temp of local 0's Type
+    // or is read other than by the whole Move into _0 that delivers it (R4-M132); _0 or an Arg of no Type other than exactly where
+    // Binding failed its signature slot, a receiver of no Type, a slot of no Type accessed other than whole as no reader judges its Type
+    // (PLAN G1073), or a Field step of no Type other than written (PLAN G1184).
     Scope, // A scope that its outer scope does not precede, or a source outside the scopes.
-    StorageLocal, // StorageLive or StorageDead of a Place other than a Var or Temp local.
+    StorageLocal, // StorageLive of a Place other than a Var or Temp local, or StorageDead of one other than a Var, Temp or Arg local.
     EndBorrowLocal, // EndBorrow of a Place other than a reference local.
     Place, // A root or a projection chain out of range.
     Projection, // A projection its base Type does not admit, or a chain out of order.
@@ -47,6 +46,7 @@ internal enum MirViolation : byte
     Type, // An rvalue, an aggregate's operand, a call's argument or result, or _0 at a Return that disagrees with the Type it goes to; a
     // testRecordValue's value other than a Scalar.
     Operation, // An operator's, a Cast's, a SwitchInt's or an Adapt's operand, a Ref's Type or an Adapt's case operation, that its kind does not admit;
+    // an exclusive borrow of a raw Place whose Type names its raw anchor in the shared mode (SPEC 5.2.2);
     // a PairAcquire other than the operand of a Use assigned to a local's whole Place with the Uniq or TwoPhaseUniq it marks (A3 E13 (4)), a
     // marked Use of another operand, a function item constant other than the operand of an Assign's Use, the collector's site (G154), a
     // constant record other than an input of a Fn call that keeps nothing of it (ConstantRecords), or a Copy, other than a case site's
@@ -88,7 +88,6 @@ internal sealed partial class MirValidator(TyCtxt types)
     private readonly MirCases cases = new(types);
     private readonly List<(MirRvalue Site, SourceInfo Source, int Block)> caseSites = []; // The body's case sites, its Adapts and PairAcquire Uses (Views).
     private readonly MirReach reach = new();
-    private readonly HashSet<BoundType> parts = new(ReferenceEqualityComparer.Instance); // StatesUnstated's scratch (the Local row).
     private byte[] writes = []; // Per local, its writes' kinds.
     private ulong[] blockViews = []; // In a body with a case branch, per block the views whose walk reaches it (Views).
 
@@ -113,7 +112,7 @@ internal sealed partial class MirValidator(TyCtxt types)
         Array.Clear(this.writes, 0, body.Locals.Length);
         this.caseSites.Clear();
         this.accesses.Clear();
-        var checker = new Checker(body, findings, this.Unknown(body), this.Ensured(body), this.accesses, this.caseSites, this.writes, this.parts, types);
+        var checker = new Checker(body, findings, this.Unknown(body), this.Ensured(body), this.accesses, this.caseSites, this.writes, types);
         if (!checker.Tables())
         {
             body.HasFinding = findings.Count > count;
@@ -185,7 +184,6 @@ internal sealed partial class MirValidator(TyCtxt types)
         List<(int Block, int Slot, SourceInfo Source)> accesses,
         List<(MirRvalue Site, SourceInfo Source, int Block)> caseSites,
         byte[] writes,
-        HashSet<BoundType> parts,
         TyCtxt types) : IMirUses
     {
         private readonly TyCtxt.CopyFacts copies = types.Copies(body.Key.Decl); // The body definition's, resolved once per body (BU-88).
@@ -197,6 +195,7 @@ internal sealed partial class MirValidator(TyCtxt types)
         private bool calling; // Whether they are a Call's, whose constant records it checks itself (ConstantRecords).
         private bool delivering; // Whether they are a Move's into _0's whole Place, a Result local's one read (MirValidator.Tables).
         private bool placing; // Whether they are a Use's into a destination of no Type, a write's value in transit placed (MirValidator.Tables' Bounded).
+        private bool handing; // Whether they are such a Use's into a whole temp, a transfer's result in transit (MirValidator.Tables' Bounded).
         private bool returning; // Whether they are a Return's, _0's one Move (MirValidator.Tables' Bounded).
         private bool propagating; // Whether they are an rvalue's that takes its Type from them (Propagates; MirValidator.Tables' Bounded).
         private bool byCase; // Whether they are a case site's, which its views acquire (Views), the Copy rule's one exemption (BU-88).

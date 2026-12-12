@@ -103,6 +103,15 @@ public partial class ApplicabilityChainRegressionTest
         Assert.True(DiagnosticCorpus.Check(repaired).Accepted);
     }
 
+    // SPEC 14.9.2 step 2 (PLAN G1723; g586h6): a join whose Tuple places are formed part by part runs at the formed Type, the checked
+    // call bound at place 0's i32 and the reference value-read at place 1's.
+    [Fact]
+    public void AJoinFormedPlaceByPlaceRuns()
+        => ScalarEmissionTest.EmitFixture(
+            "ApplicabilityChainJoinPlaces",
+            "func identity<T>(v: T) -> T => v@move\nfunc pick(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let j = if c => (identity(1), u@ref) else => (2, y)\n    return j.0 + j.1\nrequire pick(true, 7) == 2 and pick(false, 7) == 9 else => $abort(\"places\")",
+            string.Empty);
+
     [Fact]
     public void APerCallResultDoesNotMakeTheGenericCandidateBetter()
         => ScalarEmissionTest.EmitFixture("ApplicabilityChainRank", "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make(action: (ref/i32) -> ref/i32) -> i32 => 2\nfunc pick(n: ref/i32) -> ref/i32 during n => n\nrequire make(pick) == 2 else => $abort(\"rank\")", string.Empty);
@@ -127,12 +136,15 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("func make<T>() -> Option<T>\n    T is PrimitiveInteger\n    return .None\nfunc keep(o: Option<string>, tag: i32) => ()\nfunc keep(o: Option<i32>, tag: i64) => ()\nkeep(make(), 1@i32)", nameof(DiagnosticCode.NoApplicableOverload_Kd), "keep(make(), 1@i32)")]
     [InlineData("func make<T>(value: i32) -> Option<T> => .None\nfunc keep(o: Option<i32>) => ()\nkeep(make(missing))", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
 
-    // SPEC 10.5.1, 4.3.1, 10.8 (PLAN G924, the owner's O-408 (a); K's G924 SPEC revision 11): the invalid twins of
+    // SPEC 10.5.1, 4.3.1, 10.8 (PLAN G924, the owner's O-408 (a) and O-679 (B); K's G924 SPEC revision 11): the invalid twins of
     // LiteralDefaultsBindBeforeANestedCallTakesItsOwnType. A whole a slot takes holds its parts' own Types (`mkZero()` alone fails; the
-    // slot rests on it, SPEC 23.1.2), so does a literal with no selection waiting; conflicting evidence; a Never part and an anonymous
-    // function's body are no evidence (10.5.2's own example).
+    // slot rests on it, SPEC 23.1.2; PLAN G1874: V under O-679 (B), the slot's late pass still needing every part's own Type); a nested
+    // call at a place no literal reaches takes its own Type (`[1: mkZero()]`), and one a literal's default reaches is checked against it
+    // (`[1, id(2.0)]`, as at a join); conflicting evidence; a Never part and an anonymous function's body are no evidence (10.5.2's own
+    // example).
     [InlineData(OwnTypeDeclarations + "let a = identity([1, mkZero()])", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
-    [InlineData(OwnTypeDeclarations + "let a = [1, mkZero()]", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
+    [InlineData(OwnTypeDeclarations + "let a = [1: mkZero()]", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
+    [InlineData(OwnTypeDeclarations + "func id<T>(v: T) -> T => v@move\nlet a = [1, id(2.0)]", nameof(DiagnosticCode.NoApplicableOverload_Kd), "id(2.0)")]
     [InlineData(OwnTypeDeclarations + "let r = mkT(1@i32, mkNone<i64>())", nameof(DiagnosticCode.NoApplicableOverload_Kd), "mkT(1@i32, mkNone<i64>())")]
     [InlineData(OwnTypeDeclarations + "let s = identity(stop())", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "identity(stop())")]
     [InlineData(OwnTypeDeclarations + "let o = make(func () => 2)", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "make(func () => 2)")]
@@ -180,7 +192,10 @@ public partial class ApplicabilityChainRegressionTest
     // leading-dot Case, an empty literal) is checked at the Type now fixed. `mkT(1, .None)` and `mkT(n, mkNone())` are controls; the
     // five rows `h(1, func (p) => 0)`, `h(identity(1), func (p) => 0)`, `h(identity(1), show)`, `mkT(identity(1), .None)` and
     // `f(identity(1), [])` held before O-408 (a) too: coverage of "every other part is checked at the Type now fixed", not failing rows.
-    // The invalid twins are NestedInferenceHasOneBoundary's O-408 rows.
+    // With no slot, the same order holds at every place, a whole's included (SPEC 4.3.1 bullet 3, 14.9.2 step 3; the owner's O-679 (B)):
+    // the place's literals' defaults apply first and reach its nested calls, so `[1, mkZero()]` takes i32 at its element place as at the
+    // join, and so do a join's Tuple place, a join inside a literal and a Dictionary's value and key places.
+    // The invalid twins are NestedInferenceHasOneBoundary's O-408 and O-679 rows.
     [Theory]
     [InlineData(OwnTypeDeclarations + "let r = mkT(1, mkNone())")]
     [InlineData(OwnTypeDeclarations + "let r = mkT(1, Option.None)")]
@@ -195,6 +210,12 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(OwnTypeDeclarations + "let r = h(identity(1), show)")]
     [InlineData(OwnTypeDeclarations + "let r = mkT(identity(1), .None)")]
     [InlineData(OwnTypeDeclarations + "let r = f(identity(1), [])")]
+    [InlineData(OwnTypeDeclarations + "let a = [1, mkZero()]")]
+    [InlineData(OwnTypeDeclarations + "let c = true\nlet j = if c => (1, 0) else => (mkZero(), 0)")]
+    [InlineData(OwnTypeDeclarations + "let a = [(1, 0), (mkZero(), 0)]")]
+    [InlineData(OwnTypeDeclarations + "let c = true\nlet a = [if c => 1 else => mkZero()]")]
+    [InlineData(OwnTypeDeclarations + "let a = [2: 1, 3: mkZero()]")]
+    [InlineData(OwnTypeDeclarations + "let a = [mkZero(): 1, 2: 3]")]
     public void LiteralDefaultsBindBeforeANestedCallTakesItsOwnType(string source)
         => Assert.True(DiagnosticCorpus.Check(source).Accepted);
 
@@ -281,8 +302,9 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.5.1, 10.5.4 (DECISIONS BU-43): an anonymous function among a control-flow argument's results waits for the call, which
     // completes it as it completes a waiting argument at its position: at F it binds F, else it is checked against the selected
     // candidate's Type. A source holding it beside typed parts, also through a nested selection, waits with it and then takes the Type
-    // its join forms part by part (SPEC 14.9.2 steps 2-3), a value read included. In a Dictionary literal, which is typed as a whole,
-    // it does not wait, as in a Dictionary literal argument (DR3 C1).
+    // its join forms part by part (SPEC 14.9.2 steps 2-3), a value read included. A Dictionary literal's keys and values are its parts
+    // at their positions, as a Tuple's elements are (SPEC 10.5.1, 12.4.3; PLAN G980, BU-43 C1 deleted), so the same rule decides a join
+    // of Dictionary literals with no function among its results (takeDictI; its misfit twin r6 is AControlFlowArgumentRanksAsItsKind's).
     [Theory]
     [InlineData("applyArg(if c => (func [] (v) => v, stop()) else => (stop(), x))")]
     [InlineData("applyOne(if c => func [] (v) => v else => stop())")]
@@ -304,8 +326,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("applyArg(if c => (func [] (v: i64) -> i64 => v, x) else => (stop(), x))")]
     [InlineData("takeD(if c => [\"k\": func [] (v: i64) -> i64 => v] else => stop())")]
     [InlineData("takeD([\"k\": func [] (v: i64) -> i64 => v])")]
-    [InlineData("first(if c => ([\"k\": func [] (v: i64) -> i64 => v], x) else => (stop(), x))")]
     [InlineData("takeA(if c => [func [] (v: i64) -> i64 => v] else => stop())")]
+    [InlineData("takeDictI(if c => [\"k\": 5] else => [\"k\": stop()])")] // G980 (SPEC 10.5.1, 14.9.2): the join's value position, part by part: `5` fits i64; stop() is Never.
     [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (stop(), 5)) else => (stop(), 5))")]
     public void AnAnonymousFunctionAmongAControlFlowArgumentsResultsWaitsForTheCall(string use)
     {
@@ -327,7 +349,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("tuples(if c => (stop(), 5) else => (6, stop()))", nameof(DiagnosticCode.AmbiguousBinding_Kd), "tuples(if c => (stop(), 5) else => (6, stop()))")]
     [InlineData("keep(if c => (x, stop()) else => (x, stop()))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "keep(if c => (x, stop()) else => (x, stop()))")]
     [InlineData("keep(if c => (5, stop()) else => (6, stop()))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "keep(if c => (5, stop()) else => (6, stop()))")]
-    [InlineData("takeDictI(if c => [\"k\": 5] else => [\"k\": stop()])", nameof(DiagnosticCode.NoApplicableOverload_Kd), "takeDictI(if c => [\"k\": 5] else => [\"k\": stop()])")]
+    [InlineData("takeDictI(if c => [\"k\": 5] else => [\"k\": 2.5])", nameof(DiagnosticCode.NoApplicableOverload_Kd), "takeDictI(if c => [\"k\": 5] else => [\"k\": 2.5])")] // G980 r6: 2.5 misfits i64 at the value's position.
     [InlineData("applyArg(if c => (func [] (v: bool) => v, stop()) else => (stop(), x))", nameof(DiagnosticCode.NoApplicableOverload_Kd), "applyArg(if c => (func [] (v: bool) => v, stop()) else => (stop(), x))")]
     [InlineData("takeF(if c => func [] (v: bool) => v else => stop())", nameof(DiagnosticCode.NoApplicableOverload_Kd), "takeF(if c => func [] (v: bool) => v else => stop())")]
     [InlineData("applyArg(if c => func [] (v) => v else => stop())", nameof(DiagnosticCode.NoApplicableOverload_Kd), "applyArg(if c => func [] (v) => v else => stop())")]
@@ -344,20 +366,33 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("first(if c => (if c => (5, x) else => (stop(), true)) else => (stop(), x))", nameof(DiagnosticCode.NoApplicableOverload_Kd), "first(if c => (if c => (5, x) else => (stop(), true)) else => (stop(), x))")]
     [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (stop(), true)) else => (stop(), x))", nameof(DiagnosticCode.NoApplicableOverload_Kd), "first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (stop(), true)) else => (stop(), x))")]
     [InlineData("first(if c => (func [] (v: i64) -> i64 => v, 5) else => (func [] (w: i64) -> i64 => w, 2.5))", nameof(DiagnosticCode.NoApplicableOverload_Kd), "first(if c => (func [] (v: i64) -> i64 => v, 5) else => (func [] (w: i64) -> i64 => w, 2.5))")]
-    [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, 5) else => (func [] (w: i64) -> i64 => w, 6)) else => (stop(), x))", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => (func [] (v: i64) -> i64 => v, 5) else => (func [] (w: i64) -> i64 => w, 6)")]
-    [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)) else => (stop(), x))", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)")]
-    [InlineData("applyArg(if c => (if c => (func [] (v) => v, x) else => (func [] (w) => w, x)) else => (stop(), x))", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => (func [] (v) => v, x) else => (func [] (w) => w, x)")]
-    [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, stop())) else => (stop(), x))", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, stop())")]
-    [InlineData("first(if c => (if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)) else => (stop(), x)) else => (stop(), x))", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)")]
-    [InlineData("first(if c => ((if c => func [] (v: i64) -> i64 => v else => func [] (w: i64) -> i64 => w), x) else => (stop(), x))", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => func [] (v: i64) -> i64 => v else => func [] (w: i64) -> i64 => w")]
     [InlineData("takeD(if c => (if c => [\"k\": missing] else => [\"k\": stop()]) else => [\"k\": x])", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
-    [InlineData("applyArg(([\"k\": func [] (v) => v], x))", nameof(DiagnosticCode.UnresolvedBinding_Kd), "v")]
-    [InlineData("applyArg(if c => ([\"k\": func [] (v: i64) -> i64 => v], x) else => (stop(), x))", nameof(DiagnosticCode.NoApplicableOverload_Kd), "applyArg(if c => ([\"k\": func [] (v: i64) -> i64 => v], x) else => (stop(), x))")]
+    [InlineData("applyArg(([\"k\": func [] (v) => v], x))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "applyArg(([\"k\": func [] (v) => v], x))")] // G980-3 u3 (from `v`): the closure waits for the call and rests on its record, as applyArg(func [] (v) => v) above.
+    [InlineData("applyArg(if c => ([\"k\": func [] (v: i64) -> i64 => v], x) else => (stop(), x))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "applyArg(if c => ([\"k\": func [] (v: i64) -> i64 => v], x) else => (stop(), x))")] // G980 A3 (SPEC 10.8; F's ruling 19 P1 (a)): the closure fills no slot.
+    [InlineData("first(if c => ([\"k\": func [] (v: i64) -> i64 => v], x) else => (stop(), x))", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "first(if c => ([\"k\": func [] (v: i64) -> i64 => v], x) else => (stop(), x))")] // G980 A4 (SPEC 10.8; F's ruling 19 P1 (a)), as its Tuple twin keep(...).
     public void AControlFlowArgumentRanksAsItsKind(string use, string code, string at)
     {
         var source = ControlFlowDeclarations + use + "\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((code, at), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
+    }
+
+    // SPEC 23.1.2 (DECISIONS BU-43, BU-79): a held join's own conflict among its typed parts is its record (`at`), as above, and the
+    // enclosing control-flow argument rests on it. Since R7-I2 d2 U34 the call's prerequisite record (PrerequisiteUnavailable_Kd at the
+    // call) stands beside it: a record SPEC does not give on a program the base rejects, counted under Q13 (PLAN G1839, which removes
+    // it).
+    [Theory]
+    [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, 5) else => (func [] (w: i64) -> i64 => w, 6)) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, 5) else => (func [] (w: i64) -> i64 => w, 6)")]
+    [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)")]
+    [InlineData("applyArg(if c => (if c => (func [] (v) => v, x) else => (func [] (w) => w, x)) else => (stop(), x))", "if c => (func [] (v) => v, x) else => (func [] (w) => w, x)")]
+    [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, stop())) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, stop())")]
+    [InlineData("first(if c => (if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)) else => (stop(), x)) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)")]
+    [InlineData("first(if c => ((if c => func [] (v: i64) -> i64 => v else => func [] (w: i64) -> i64 => w), x) else => (stop(), x))", "if c => func [] (v: i64) -> i64 => v else => func [] (w: i64) -> i64 => w")]
+    public void AHeldJoinsOwnConflictRanksBesideItsCallsPrerequisiteRecord(string use, string at)
+    {
+        var source = ControlFlowDeclarations + use + "\n";
+        var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length)));
+        Assert.Equal([(nameof(DiagnosticCode.PrerequisiteUnavailable_Kd), use), (nameof(DiagnosticCode.TypeMismatch_Kd), at)], shown.Order());
     }
 
     // The same ranking for a closure position whose result mismatches (`true`), and, as an independent failure (SPEC 23.1.2; M's Q13
@@ -373,33 +408,39 @@ public partial class ApplicabilityChainRegressionTest
             DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
     }
 
-    // SPEC 23.1.2 (DECISIONS BU-79, rule W; the owner, 2026-11-02): a failed part is a wildcard and no evidence, so beside the
-    // closure's own record (`v`) the call reports F unbound, a dependent record SPEC 23.1.2 allows. The Dictionary held in the join's
-    // Tuple no longer rests F on its failed part (U1.6h-3' fix (b), superseded).
-    // Its twin (PLAN G814-5): the Dictionary holding the failed part is held at the open F (the place rule), and 2.5 misfits the
-    // closed i64 independently, so the call's NoApplicableOverload_Kd is reported beside `v`'s record.
+    // SPEC 23.1.2 (DECISIONS BU-79, rule W, and its G455 amendment): a failed part is a wildcard and no evidence, and beside an
+    // unbound failed part the call's outcomes that read its Type, F unbound here, rest on it, so the part's own record (`missing`)
+    // is the one record, as `identity(undefinedName)`'s below. A Tuple's, an array's and a Dictionary's part rest F alike (SPEC 10.5.1;
+    // PLAN G980, F's ruling G980-3, which replaced the Dictionary closure rows, now waiting for the call, with these).
     [Theory]
-    [InlineData("applyArg(if c => ([\"k\": func [] (v) => v], x) else => (stop(), x))", nameof(DiagnosticCode.UnboundTypeArgument_Kd))]
-    [InlineData("applyArg(if c => ([\"k\": func [] (v) => v], 2.5) else => (stop(), 2.5))", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
-    public void AFailedPartIsAWildcardAndTheCallsOwnRecordIsReported(string use, string call)
+    [InlineData("applyArg((missing, x))")]
+    [InlineData("applyArg(([missing], x))")]
+    [InlineData("applyArg(([\"k\": missing], x))")]
+    public void AFailedPartIsAWildcardAndTheCallsInferenceRestsOnIt(string use)
     {
         var source = ControlFlowDeclarations + use + "\n";
-        var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + source.Substring(x.Span!.Value.Start, x.Span.Value.Length)).Order();
-        Assert.Equal([call + " " + use, "UnresolvedBinding_Kd v"], shown);
+        var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + source.Substring(x.Span!.Value.Start, x.Span.Value.Length));
+        Assert.Equal(["UnresolvedBinding_Kd missing"], shown);
     }
 
-    // SPEC 10.1, 10.5.4, 23.1.2 (F's ruling 90, which revises ruling 49 (a)): an unselected call's anonymous function stays unbound, so a
-    // later attempt of the call reads what the first read; its omitted parameter Type, which the call's slot would supply, rests on
-    // the call's record (rule W), so `v` gives none. An independent failure in its body (`missing`) is not reported while the call is
-    // unselected (an open issue; it was reported while ruling 49 (a) bound the anonymous function on its own).
+    // SPEC 10.1, 10.5.4, 23.1.2 (F's ruling 90, which revises ruling 49 (a); PLAN R1e): an unselected call's anonymous function stays
+    // unbound, so a later attempt of the call reads what the first read; its omitted parameter Type, which the call's slot would supply,
+    // rests on the call's record (rule W), so `v` gives none. An independent failure in its body (`missing`) is reported beside the
+    // call's record: the body is checked once in the pass, unpublished (Binding.Closures' CheckUnselectedClosure; F's ruling R1E-6). A
+    // failure that reads `v`, whose Type no selection gave, rests on that input (`v.missing`: none, SPEC 23.1.2). A Dictionary value's
+    // anonymous function is such a part, as a Tuple element's is (SPEC 10.5.1, 10.8; PLAN G980, F's ruling G980-3).
     [Theory]
-    [InlineData("keep((func [] (v) => missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => missing, x))")]
+    [InlineData("keep((func [] (v) => missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => missing, x))", "UnresolvedBinding_Kd missing")]
     [InlineData("keep((func [] (v) => v, x))", "UnboundTypeArgument_Kd keep((func [] (v) => v, x))")]
-    public void AnUnselectedCallsClosureStaysUnbound(string use, string call)
+    [InlineData("keep((func [] (v) => v.missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => v.missing, x))")]
+    [InlineData("applyArg(([\"k\": func [] (v) => missing], x))", "UnboundTypeArgument_Kd applyArg(([\"k\": func [] (v) => missing], x))", "UnresolvedBinding_Kd missing")] // b-u3m, the owner's O-566 (a): G980's Dictionary form, restored by R1e.
+    [InlineData("applyArg(if c => ([\"k\": func [] (v) => v], x) else => (stop(), x))", "UnboundTypeArgument_Kd applyArg(if c => ([\"k\": func [] (v) => v], x) else => (stop(), x))")] // G980-3 u1: a Dictionary value waits for the call (SPEC 10.8), so `v`'s former record goes.
+    [InlineData("applyArg(if c => ([\"k\": func [] (v) => v], 2.5) else => (stop(), 2.5))", "NoApplicableOverload_Kd applyArg(if c => ([\"k\": func [] (v) => v], 2.5) else => (stop(), 2.5))")] // G980-3 u2: as u1; 2.5 misfits i64 (PLAN G814-5).
+    public void AnUnselectedCallsClosureStaysUnbound(string use, params string[] records)
     {
         var source = ControlFlowDeclarations + use + "\n";
         var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + source.Substring(x.Span!.Value.Start, x.Span.Value.Length)).Order();
-        Assert.Equal([call], shown);
+        Assert.Equal(records.Order(), shown);
     }
 
     // SPEC 23.1.2, 10.4 (U1.6h-3'): a join of Tuple results fits `take(i64)` whatever its failed part is, so the call's
@@ -439,7 +480,9 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 23.1.2 (DECISIONS BU-43, BU-79): at a call that selects none, a held join's own Conflict is its one record, and the enclosing
     // join rests on it (its own verdict over a failed child). Under rule W (the owner, 2026-11-02) a waited source of the failed join is
     // linked to nothing: U1.6h-3' fix (a)'s links are superseded. A source bound before the join decides, `["k": stop()]`, rests on
-    // nothing.
+    // nothing. Since R7-I2 d2 U34 the enclosing join also rests on the never-resolving mark (DiagnosticKey.Unresolved), and the call's
+    // PrerequisiteUnavailable_Kd stands beside the record, as in AHeldJoinsOwnConflictRanksBesideItsCallsPrerequisiteRecord: SPEC
+    // gives no such record (Q13, counted; PLAN G1839).
     [Fact]
     public void AHeldJoinsOwnConflictIsItsCallsOneRecord()
     {
@@ -449,8 +492,8 @@ public partial class ApplicabilityChainRegressionTest
         var joins = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().ToArray();
         Assert.Same(joins[1], Assert.Single(c.Binding.Issues).Node);
         var source = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<TupleLiteralKoto>().First(x => x.Elements[0] is FunctionKoto).Parent!; // The expression body.
-        Assert.DoesNotContain(c.Binding.FailureCauses(source) ?? [], x => ReferenceEquals(x.Subject, joins[1]));
-        Assert.Same(joins[1], Assert.Single(c.Binding.FailureCauses(joins[0])!).Subject);
+        Assert.DoesNotContain(c.Binding.FailureCauses(source) ?? [], x => x.Subject == SourceRef.Written(joins[1]));
+        Assert.Collection(c.Binding.FailureCauses(joins[0])!, x => Assert.Same(joins[1], c.SyntaxOf(x.Subject)), x => Assert.Equal(DiagnosticKey.Unresolved, x));
         var dictionaries = MinimalEmissionTest.Analyze(ControlFlowDeclarations +
             "takeD(if c => (if c => [\"k\": missing] else => [\"k\": stop()]) else => [\"k\": x])\n");
         var dictionary = KotoTree.Walk(dictionaries.Kotonoha.RootKoto).OfType<DictionaryLiteralKoto>().Single(x => x.ToString() == "[\"k\": stop()]");

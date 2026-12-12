@@ -32,16 +32,16 @@ internal sealed partial class MirBuilder
     // the nodes located before the branch, and joins. A take into the place its consumer gave acquires into it on both sides; a take into
     // its own temp is moved, on each side, into one result temp both sides begin, so each reserving temp has its one write (MirValidator's
     // Lent row) and the join reads one value. The frame and its located nodes end.
-    private MirOperand Take(Koto node, HirAdjust adjust, BoundType? expected, bool input, bool reserves, MirPlace? into)
+    private MirOperand Take(Koto node, HirAdjust adjust, BoundType? expected, InputTake take, MirPlace? into)
     {
         if (adjust is not { Acquire: HirAcquire.ByCase, Adaptation: HirAdaptation.None })
         {
-            return this.Formed(node, adjust, expected, input, reserves, into);
+            return this.Formed(node, adjust, expected, take, into);
         }
 
         var owner = this.owners.Count;
         this.owners.Add(-1);
-        var operand = this.Formed(node, adjust, expected, input, reserves, into);
+        var operand = this.Formed(node, adjust, expected, take, into);
         if (this.owners[owner] is not (>= 0 and var frame))
         {
             this.owners.RemoveAt(owner);
@@ -73,7 +73,7 @@ internal sealed partial class MirBuilder
             this.body.Push(this.current, MirStatement.Of(MirStatementKind.StorageLive, result, this.body.Locals[result.Root].Source));
         }
 
-        var again = this.Formed(node, adjust, expected, input, reserves, given ? first : null);
+        var again = this.Formed(node, adjust, expected, take, given ? first : null);
         if (given ? again.Place != first : again.Kind != MirOperandKind.Move)
         {
             this.Record(node, DiagnosticCode.InternalInvariant_Kd); // The shared side's acquisition has the exclusive side's form.
@@ -130,7 +130,7 @@ internal sealed partial class MirBuilder
         var receiver = ((IndexKoto)node).Left;
         var value = this.Taken(call, receiver);
         var result = this.Hold(call.ReturnType, node);
-        this.Call(result, call, node, null, (receiver, value));
+        this.Call(result, call, node, null, null, (receiver, value));
         return this.body.Project(compilation.Types, this.Made(result), MirProjectionKind.Deref, 0);
     }
 
@@ -150,7 +150,9 @@ internal sealed partial class MirBuilder
     private int Open(Koto node, BoundType decider, ulong decision, int mark)
     {
         var region = this.Views;
-        var (exclusive, shared, join) = (this.body.AddBlock(), this.body.AddBlock(), this.body.AddBlock());
+        var exclusive = this.body.AddBlock();
+        var shared = this.body.AddBlock();
+        var join = this.body.AddBlock();
         var operand = MirOperand.Const(this.body.Const(new(MirConstKind.TypeToken, decider)));
         this.body.Terminate(this.current, MirTerminator.CaseSwitch(operand, this.body.AddCase(1, exclusive), shared, this.Info(node)));
         this.frames.Add(new(decision, region, region & decision, shared, join, mark, this.located.Count));

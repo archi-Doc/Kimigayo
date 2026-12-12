@@ -5,9 +5,9 @@
 // declaration judge (Binding.OriginClauses.Chains.cs) for a declaration's. It reads no TyCtxt, Binding or MIR state; its one vocabulary is
 // the C1-F4 view's OriginAtomKind (TyCtxt.Origins.cs).
 // - Responsibility: MeetNode's rule for one relation (Relate: a meet at the longer end gives an edge from each operand and, unless it is
-//   Fixed, its own; a non-Fixed meet at the shorter end is reached from each operand once per Begin, which A5 calls per class and the
-//   declaration judge per row, so each operand edge carries its row's Condition); an edge between two Fixed nodes handed back to be
-//   judged at once (Joins); Tarjan's components over the inner nodes (Finite, Inferred and Dependent); finite and then fixed sources
+//   Fixed, its own; a non-Fixed meet at the shorter end is reached from each operand once per Begin, in turn (Reach), which A5 calls per
+//   class and the declaration judge per row, so each operand edge carries its row's Condition); an edge between two Fixed nodes handed
+//   back to be judged at once (Joins); Tarjan's components over the inner nodes (Finite, Inferred and Dependent); finite and then fixed sources
 //   propagated in topological order, 64 per word, through one pooled arena; and every edge into a Fixed node handed to the judge with the
 //   sources its tail carries (Refuted for the finite sources, Unknown per Fixed target for the fixed ones).
 // - Inputs: a relation's ends, node kinds and meet operands (IOriginChainRelation); the graph's edges with the judge's labels (Joins); the
@@ -119,8 +119,8 @@ internal sealed partial class TyCtxt
         internal static long ArenaWords(int components, int finiteSources, int fixedSources)
             => ((long)components * Math.Max((finiteSources + 63) >> 6, (fixedSources + 63) >> 6)) + ((fixedSources + 63) >> 6);
 
-        /// <summary>Indexes a graph's edges by a key (their tails or their heads; a negative key indexes none), a counting sort: node v's
-        /// edges are index[start[v]..start[v + 1]), in edge order.</summary>
+        /// <summary>Indexes a graph's edges by a key (their tails or their heads), a counting sort: node v's edges are
+        /// index[start[v]..start[v + 1]), in edge order.</summary>
         /// <param name="keys">The edges' keys.</param>
         /// <param name="nodes">The node count.</param>
         /// <param name="start">Each node's start.</param>
@@ -134,7 +134,7 @@ internal sealed partial class TyCtxt
             start.AsSpan(0, nodes + 1).Clear();
             foreach (var key in keys)
             {
-                start[key + 1] += key >= 0 ? 1 : 0;
+                start[key + 1]++;
             }
 
             for (var v = 0; v < nodes; v++)
@@ -145,10 +145,7 @@ internal sealed partial class TyCtxt
             start.AsSpan(0, nodes).CopyTo(cursors);
             for (var e = 0; e < keys.Length; e++)
             {
-                if (keys[e] >= 0)
-                {
-                    index[cursors[keys[e]]++] = e;
-                }
+                index[cursors[keys[e]]++] = e;
             }
         }
 
@@ -176,7 +173,9 @@ internal sealed partial class TyCtxt
             var operands = relation.Operands(longer);
             for (var i = 0; i < operands; i++)
             {
-                relation.Related(relation.Operand(longer, i), shorter);
+                var operand = relation.Operand(longer, i);
+                relation.Related(operand, shorter);
+                this.Reach(ref relation, operand);
             }
 
             if (operands == 0 || relation.Kind(longer) != OriginAtomKind.Fixed)
@@ -184,23 +183,7 @@ internal sealed partial class TyCtxt
                 relation.Related(longer, shorter);
             }
 
-            operands = relation.Operands(shorter);
-            if (operands == 0 || relation.Kind(shorter) == OriginAtomKind.Fixed)
-            {
-                return;
-            }
-
-            Grow(ref this.relateStamps, shorter + 1);
-            if (this.relateStamps[shorter] == this.relateStamp)
-            {
-                return;
-            }
-
-            this.relateStamps[shorter] = this.relateStamp;
-            for (var i = 0; i < operands; i++)
-            {
-                relation.Related(relation.Operand(shorter, i), shorter);
-            }
+            this.Reach(ref relation, shorter);
         }
 
         /// <summary>Joins an edge to the graph (SPEC 15.6.5; 2a0-D §6.3).</summary>
@@ -353,6 +336,33 @@ internal sealed partial class TyCtxt
             for (var w = 0; w < target.Length; w++)
             {
                 target[w] |= source[w];
+            }
+        }
+
+        // MeetNode's rule at a non-Fixed node's shorter end (Relate), in turn: each operand's edge into `node`, then the operand reached,
+        // once per Begin (relateStamps). A canonical meet's operands hold none, so it reaches past one level only through an enclosing
+        // body's region whose carried value is Dependent (A5's MeetOperands; R7-M66: an operand not resting is a conjunct of its own).
+        private void Reach<T>(ref T relation, int node)
+            where T : struct, IOriginChainRelation
+        {
+            var operands = relation.Operands(node);
+            if (operands == 0 || relation.Kind(node) == OriginAtomKind.Fixed)
+            {
+                return;
+            }
+
+            Grow(ref this.relateStamps, node + 1);
+            if (this.relateStamps[node] == this.relateStamp)
+            {
+                return;
+            }
+
+            this.relateStamps[node] = this.relateStamp;
+            for (var i = 0; i < operands; i++)
+            {
+                var operand = relation.Operand(node, i);
+                relation.Related(operand, node);
+                this.Reach(ref relation, operand);
             }
         }
 

@@ -115,10 +115,6 @@ public class NeverContinuationTest
     [InlineData("func f() -> i32\n    -(return 1)", DiagnosticCode.OperatorNotDefined_Kd)]
     [InlineData("func f() -> i32\n    (return 1) << 1", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("func f() -> i32\n    (return 1) >> 1", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("func f(x: Never)\n    var y = x\n    y++", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("func f(x: Never)\n    var y = x\n    ++y", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("func f(x: Never)\n    var y = x\n    y--", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("func f(x: Never)\n    var y = x\n    --y", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("func f(x: Never)\n    var y = x\n    y <<= 1", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("func f(x: Never)\n    var y = x\n    y &= 1", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("func f() -> i32\n    (return 42)[0] = 1\n    return 0", DiagnosticCode.InvalidAssignment_Kd)] // A Never receiver has no element.
@@ -271,6 +267,7 @@ public class NeverContinuationTest
     [InlineData("let t = if c => ((a, (return 1)), a) else => (((return 2), a), a)", "((return 2), a)")]
     [InlineData("let t = if c => [(a, (return 1))] else => [((return 2), a)]", "[((return 2), a)]", "Array<(i64, i64)>")]
     [InlineData("let t = if c => [2 of (a, (return 1))] else => [2 of ((return 2), a)]", "[2 of ((return 2), a)]", "[2 of (i64, i64)]")]
+    [InlineData("let t = if c => [2 of (a, (return 1))] else => [((return 2), a), ((return 3), a)]", "[((return 2), a), ((return 3), a)]", "[2 of (i64, i64)]")] // SPEC 4.3.1 bullet 2: the fill fixes the list literal to its length (R7-I2 e1 E8b, I2D2-50 item 5, class 3).
     [InlineData("let t = if c => [\"k\": (a, (return 1))] else => [\"k\": ((return 2), a)]", "[\"k\": ((return 2), a)]", "Dictionary<string, (i64, i64)>")]
     [InlineData("let t = if c => (a, (return 1)) else => (a, (return 2))", "(a, (return 2))", "(i64, Never)")]
     [InlineData("let r = a@ref\n    let t = if c => (r, (return 1)) else => (a, (return 2))", "(r, (return 1))", "(i64, Never)")]
@@ -292,6 +289,7 @@ public class NeverContinuationTest
     [InlineData("let t = if c => [\"k\": a] else => [\"k\": (return 1)]", "[\"k\": (return 1)]", "Dictionary<string, i64>")]
     [InlineData("let t = if c => (a, [\"k\": a]) else => (a, [\"k\": (return 1)])", "[\"k\": (return 1)]", "Dictionary<string, i64>")]
     [InlineData("let t = if c => [1, 2] else => [(return 1)]", "[(return 1)]", "Array<i32>")]
+    [InlineData("let t = if c => [] else => [(return 1)]", "[(return 1)]", "Array<Never>")] // SPEC 4.3.1: a place only Never reaches is Never (PLAN G1123 (a)).
     public void ANeverElementLiteralTakesItsJoinsType(string statement, string literal, string type = "(i64, i64)")
     {
         var c = MirBuildTest.Compile(Joins + statement + "\n    return 0\n");
@@ -322,7 +320,6 @@ public class NeverContinuationTest
     [InlineData("let t = if c => (if d => (a, (return 1)) else => ((return 2), c)) else => (a, a)")]
     [InlineData("let t = if c => [2 of (a, (return 1))] else => [3 of ((return 2), a)]")]
     [InlineData("let t = if c => [2 of 5] else => [3 of a]")]
-    [InlineData("let t = if c => [2 of (a, (return 1))] else => [((return 2), a), ((return 3), a)]")]
     [InlineData("let t = if c => [\"k\": (a, (return 1))] else => [\"k\": (c, (return 2))]")]
     [InlineData("let t = if c => (1, (return 1)) else => (2.5, a)")]
     public void ANeverElementLiteralThatDoesNotFitItsJoinIsAMismatch(string statement)
@@ -399,15 +396,16 @@ public class NeverContinuationTest
     }
 
     // DECISIONS BU-9 r1, BU-43: a failed part is no waiting part, so no Type is formed over it and no literal is bound twice; its join
-    // rests on it, and so does each source of that join that holds no literal: the program keeps the failed part's one record.
+    // rests on it, and so does each source of that join that holds no literal: the program keeps the failed part's one record. An empty
+    // literal at a place no other part reaches has no Type (SPEC 4.3.1, 14.9.2 step 4): its own record (PLAN G1123 (a)).
     [Theory]
+    [InlineData("let t = if c => (missing, (return 1)) else => ((return 2), [a])")]
     [InlineData("let t = if c => ([], (return 1)) else => ((return 2), [a])")]
-    [InlineData("let t = if c => [] else => [(return 1)]")]
     public void AFailedPartIsNoWaitingPart(string statement)
     {
         var source = "func f(c: bool, a: i64) -> i64\n    " + statement + "\n    return 0\npublic func main() => ()\n";
         var diagnostic = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(nameof(DiagnosticCode.Unsupported_Kd), diagnostic.Code);
+        Assert.Equal(nameof(DiagnosticCode.UnresolvedBinding_Kd), diagnostic.Code);
     }
 
     // SPEC 3.8: Never is a subtype of no other Type, at any depth: a Type holding Never relates only by identity, a Function Type's result
@@ -622,6 +620,8 @@ public class NeverContinuationTest
     [InlineData("return 9\n    let t = ((if c => (a, (return 1)) else => (a, a)), a)\n    return t.0.1", "UninitializedPlace_Kd t.0.1")]
     [InlineData("return 9\n    let t = [2 of (if c => (a, (return 1)) else => (a, a))]\n    return t[1].0", "")]
     [InlineData("return 9\n    let t = [2 of (if c => (a, (return 1)) else => (a, a))]\n    return t[1].1", "UninitializedPlace_Kd t[1].1")]
+    [InlineData("return 9\n    let t = [" + Joined + "]\n    return t[0].0", "UninitializedPlace_Kd t[0]")]
+    [InlineData("return 9\n    let t = [" + Joined + "]\n    return t[0].1", "UninitializedPlace_Kd t[0]")]
     [InlineData("return 9\n    let t = ((label w: do\n        if c => exit to w (a, (return 1))\n        exit to w (a, a)\n    ), a)\n    return t.0.1", "UninitializedPlace_Kd t.0.1")]
     [InlineData("return 9\n    let t = (a, (if c => (a, (return 1)) else => (a, a)))\n    return t.1.1", "UninitializedPlace_Kd t.1.1")]
     [InlineData("return 9\n    let t = (if c => (a, (return 1)) else => (a, a)).1\n    return t", "UninitializedPlace_Kd ( | UninitializedPlace_Kd t")]
@@ -666,6 +666,13 @@ public class NeverContinuationTest
     [InlineData("return 9\n    let x = [\"j\": " + Joined + ".1]", "UninitializedPlace_Kd (")]
     [InlineData("return 9\n    take([\"j\": (a, (return 4))])", "UninitializedPlace_Kd take([\"j\": (a, (return 4))])")]
     [InlineData("return 9\n    let x = [" + Joined + "]", "")]
+    [InlineData("let x = [" + Joined + "]", "")] // R7-I2 e1 (SPEC 4.3.1 Places, 14.9.2 steps 2-3): under a collecting literal a join waits for the literal's root, which forms its places (the root `(i64, i64)`) and binds it there; its twins follow.
+    [InlineData("return 9\n    let x = [\"j\": " + Joined + "]", "")]
+    [InlineData("return 9\n    let x = [(if c => (a, (return 1)) else => ((return 2), a))]", "")]
+    [InlineData("let x = [(if c => (a, []) else => (a, [a]))]", "")]
+    [InlineData("let x = [[" + Joined + "]]", "")]
+    [InlineData("let x = [(" + Joined + ", a)]", "")]
+    [InlineData("let w = [(if c => [] else => []), (if c => (return 1) else => [a])]", "")]
     [InlineData("return 9\n    let t = (" + Joined + ", a)", "")]
     public void ATempsUnplacedPartIsReportedWhereItIsConsumed(string body, string records)
     {

@@ -11,9 +11,9 @@ namespace Kimi.Build;
 public static class EmissionArtifacts
 {
     /// <summary>Publishes both files, with the manifest last, or records why not in the Emission partition without claiming old files
-    /// (DECISIONS R5-M165): the generation entry's records and, beside them, <c>ArtifactPublicationFailed_Kd</c> at the project, its cause
-    /// as a note, for an output failure or a publication-time native-configuration or supply failure; <c>InternalInvariant_Kd</c> at the
-    /// project when the compiler's embedded backend record is missing. Any other exception, such as a broken contract code generation
+    /// (DECISIONS R5-M165): the generation entry's records and, beside them, <c>ArtifactPublicationFailed_Kd</c> at the unit's input, its
+    /// cause as a note, for an output failure or a publication-time native-configuration or supply failure; <c>InternalInvariant_Kd</c> at
+    /// the unit's input when the compiler's embedded backend record is missing. Any other exception, such as a broken contract code generation
     /// throws, is not classified here: it leaves for the command's fault path (DECISIONS R5-M169). The publication inputs are checked
     /// first, since the generation entry writes into the temporary IR file (R5 C0a); code generation never reads them, so it runs once
     /// whatever they found, into no output when they failed (DECISIONS R5-M181); preparation has validated the native configuration
@@ -129,7 +129,7 @@ public static class EmissionArtifacts
         {
             return compilation.Generate(output);
         }
-        catch (Exception ex) when (IsOutputFailure(ex))
+        catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
         {
             Fail(compilation, DiagnosticCode.ArtifactPublicationFailed_Kd, ex.Message);
             return false;
@@ -138,11 +138,11 @@ public static class EmissionArtifacts
 
     // An output, configuration or supply failure a publication step throws (DECISIONS R5-M165); any other exception is a fault (R5-M169).
     internal static bool IsPublicationFailure(Exception ex)
-        => IsOutputFailure(ex) || ex is InvalidDataException or ArgumentException or NotSupportedException;
+        => FileFailures.IsOutputFailure(ex) || ex is InvalidDataException or ArgumentException or NotSupportedException;
 
-    // A publication failure, at the project, beside the generation's records (R5-M181).
+    // A publication failure, at the unit's input (PLAN G1748), beside the generation's records (R5-M181).
     private static void Fail(Compilation compilation, DiagnosticCode code, string? cause)
-        => compilation.Diagnostics.Report(DiagnosticPartition.Emission, code, compilation.Project.FilePath, note: cause);
+        => compilation.Diagnostics.Report(DiagnosticPartition.Emission, code, compilation.Project.Input, note: cause);
 
     // A publication failure before generation (DECISIONS R5-M181): code generation never reads publication's inputs, so it still runs, into
     // no output, for its own records, and the failure is recorded after it, since it clears the partition first, also when it throws.
@@ -321,10 +321,7 @@ public static class EmissionArtifacts
             {
                 File.Delete(path);
             }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
             {
             }
         }

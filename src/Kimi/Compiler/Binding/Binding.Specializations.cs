@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 
 // Explicit full specializations (SPEC 8.13): each is verified against its original (PrepareSpecializations); a call's closed key selects
 // one (Implementation); a verified specialization names its original (SpecializationOriginal; GetSpecializationOriginal by syntax), whose
-// call contract and ABI it keeps (SPEC 8.13.2).
+// call contract and ABI it keeps (SPEC 8.13.2). PrepareSpecializations judges every declared specialization of the pass: verified (the
+// table), failed (its slot), or resting on a failed part (rule W); a consumer asks the table whether a specialization is verified, never its slot.
 public sealed partial class Binding
 {
     private readonly SpecializationRows specializations;
@@ -24,18 +25,13 @@ public sealed partial class Binding
         => function?.Declaration is FunctionKoto declaration && this.specializations.TryGetValue(declaration, out var specialization)
             ? specialization.Original : null;
 
-    /// <summary>Gets an Origin of a generic body in the instance a call's substitution makes (TyCtxt.Compose too): the call's Origins and
-    /// inputs, the pair Origins its Type arguments bind and the stored Origins of the Type declaring the callee, in one pass
-    /// (Binding.CallSubstitution).</summary>
+    /// <summary>Gets an Origin of a generic body in the instance a substitution makes (TyCtxt.Compose): its Origins and inputs, the pair
+    /// Origins its Type arguments bind and the stored Origins of the Type declaring its target, in one pass over the binder pair the
+    /// instance's Types are read under (SubstitutionOf(Subst), as StorageInstance; R7-M153).</summary>
     /// <param name="origin">The body's Origin.</param>
-    /// <param name="target">The callee.</param>
-    /// <param name="declaring">The instantiated Type declaring the callee.</param>
-    /// <param name="origins">The substitution of the callee's declared Origins.</param>
-    /// <param name="inputs">The input Origins in parameter-slot order.</param>
-    /// <param name="types">The Type arguments by slot.</param>
+    /// <param name="subst">The instance's substitution.</param>
     /// <returns>The Origin in the instance.</returns>
-    internal BoundOrigin ForwardOrigin(BoundOrigin origin, BindingSymbol target, BoundType? declaring, ReadOnlySpan<BoundOrigin> origins, ReadOnlySpan<BoundOrigin> inputs, ReadOnlySpan<BoundType?> types)
-        => this.Substitute(origin, SubstitutionOf(target.Declaration, declaring, types, default, origins, inputs));
+    internal BoundOrigin ForwardOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
 
     /// <summary>Lists the verified specializations of a generic original (SPEC 8.13).</summary>
     /// <param name="original">The original generic function.</param>
@@ -50,7 +46,7 @@ public sealed partial class Binding
         var lengths = subst is null ? default : subst.Lengths;
         if (this.SelectSpecialization(function, types, lengths) is { } selected)
         {
-            return index == 0 ? selected.BoundSymbol : null;
+            return index == 0 ? HirTables.Symbol(selected) : null;
         }
 
         var candidates = this.Specializations(function);
@@ -58,7 +54,7 @@ public sealed partial class Binding
         {
             if (MaySelect(this.specializations[candidates[i]], types, lengths) && --index == 0)
             {
-                return candidates[i].BoundSymbol;
+                return HirTables.Symbol(candidates[i]);
             }
         }
 
@@ -191,7 +187,7 @@ public sealed partial class Binding
     {
         foreach (var node in this.nodes)
         {
-            if (node is not FunctionKoto { IsSpecialization: true, BoundSymbol: { } symbol } function)
+            if (node is not FunctionKoto { IsSpecialization: true } function || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }
@@ -215,8 +211,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            // A misplaced specialization (SPEC 8.13.1, F.6) has no declaration scope: it is matched to no target, and its failure
-            // rests on its placement Error (a part prerequisite, IsDerived). The checks above read the written header only, so they
+            // A misplaced specialization (SPEC 8.13.1, F.6) has no declaration scope: it is matched to no target, and its verdict
+            // rests on its placement Error (rule W, RestsOn). The checks above read the written header only, so they
             // stay direct. Everything below needs the declaration scope or a target: the selection key's arguments and their
             // closedness (8.13.1 "outer generic parameter"), the target search and the target's checks. The arguments' Names are
             // still resolved with the declaration's other Types, so their own records stay.
@@ -236,8 +232,9 @@ public sealed partial class Binding
             var lengths = entry.Lengths;
             Array.Clear(arguments);
             Array.Clear(lengths);
-            var closed = true;
+            var closed = true; // Every argument but a failed length closed.
             Koto? failed = null;
+            Koto? failedLength = null;
             var scope = this.scopes[function];
             for (var i = 0; i < arguments.Length; i++)
             {
@@ -245,7 +242,8 @@ public sealed partial class Binding
                 if (this.IsLengthArgument(function.GenericArguments[i], scope))
                 {
                     lengths[i] = this.BindLength(function.GenericArguments[i], scope);
-                    closed &= lengths[i] is { IsConstant: true };
+                    closed &= lengths[i] is null or { IsConstant: true };
+                    failedLength ??= lengths[i] is null ? function.GenericArguments[i] : null;
                 }
                 else
                 {
@@ -260,9 +258,10 @@ public sealed partial class Binding
                 continue; // SPEC 23.1.2: the closedness verdict over an argument that failed to bind.
             }
 
-            if (!closed)
+            // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed.
+            if (!closed || failedLength is not null)
             {
-                this.Fail(function, BindingFailure.InvalidTypeFormation);
+                this.Record(function, BindingFailure.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
                 continue;
             }
 
@@ -354,7 +353,7 @@ public sealed partial class Binding
 
             if (constraints != ConstraintProof.Proven)
             {
-                _ = constraints == ConstraintProof.Unknown ? this.FailUnprovenConstraint(function, this.TakeUnknownFact(), unresolved: true) : this.RecordConstraint(function, constraints, []);
+                _ = constraints == ConstraintProof.Unknown ? this.FailUnprovenConstraint(function, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(function, constraints, [], BindingState.Invalid);
                 continue;
             }
 
@@ -413,9 +412,10 @@ public sealed partial class Binding
         }
 
         // SPEC 23.1.2: the first failed part of a header syntax that formed no Type; a header verdict reading it rests on its record.
-        Koto? FailedPart(Koto syntax) => syntax.BoundType is null ? (this.failedSignaturePartVisitor ??= new()).Find(syntax, invalidState: true) : null;
+        Koto? FailedPart(Koto syntax) => HirTables.TypeOf(syntax) is null ? (this.failedSignaturePartVisitor ??= new()).Find(syntax, invalidState: true) : null;
 
-        // The header's failure rests on a part's record (IsDerived): its placement Error, or an argument or input that formed no Type.
+        // SPEC 23.1.2 rule W: the header's verdict over a failed part (its placement Error, or an argument or input that formed no Type)
+        // rests on that part and records nothing (RestOnPart: Invalid, no failure).
         bool RestsOn(FunctionKoto function, Koto? part)
         {
             if (part is null)
@@ -423,8 +423,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.partPrerequisites[function] = part;
-            this.Fail(function, BindingFailure.Unsupported, true);
+            this.RestOnPart(function, part);
             return true;
         }
 
@@ -558,7 +557,7 @@ public sealed partial class Binding
         internal bool ContainsKey(FunctionKoto function) => this.TryGetValue(function, out _);
 
         internal bool TryGetValue(FunctionKoto function, [NotNullWhen(true)] out Specialization? specialization)
-            => (specialization = function.SyntaxOwner is { } table ? table.Hir.Families.Specializations.Get(function.SyntaxId, binding) : null) is not null;
+            => (specialization = function.SyntaxOwner is { } table ? HirTables.In(table).Families.Specializations.Get(function.SyntaxId, binding) : null) is not null;
     }
 
     /// <summary>The `specializationsByOriginal` family's one accessor (DECISIONS BU-220): an original's verified specializations (SPEC
@@ -566,12 +565,12 @@ public sealed partial class Binding
     /// (ResetSpecializations), so a warm rebind reuses it. Its members keep the names its readers use.</summary>
     private readonly struct SpecializationListRows(Binding binding)
     {
-        internal FamilyRows<List<FunctionKoto>?> Values => new(binding, static (table, _) => table.Hir.Families.SpecializationsByOriginal.Enumerate());
+        internal FamilyRows<List<FunctionKoto>?> Values => new(binding, static (table, _) => HirTables.In(table).Families.SpecializationsByOriginal.Enumerate());
 
         internal static ref List<FunctionKoto>? Slot(BindingSymbol original) => ref HirTables.Of(original.Declaration).Families.SpecializationsByOriginal.Ref(original.Declaration.SyntaxId);
 
         internal static List<FunctionKoto>? GetValueOrDefault(BindingSymbol original)
-            => original.Declaration.SyntaxOwner is { } table ? table.Hir.Families.SpecializationsByOriginal.Get(original.Declaration.SyntaxId) : null;
+            => original.Declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.SpecializationsByOriginal.Get(original.Declaration.SyntaxId) : null;
 
         internal static bool TryGetValue(BindingSymbol original, [NotNullWhen(true)] out List<FunctionKoto>? siblings) => (siblings = GetValueOrDefault(original)) is not null;
     }

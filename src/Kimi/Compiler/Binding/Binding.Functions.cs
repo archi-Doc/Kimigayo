@@ -88,14 +88,14 @@ public sealed partial class Binding
 
     private static Koto? IncompleteSignature(FunctionKoto function)
     {
-        if (function.ReturnType is { BindingState: not BindingState.Resolved } result)
+        if (function.ReturnType is { } result && HirTables.State(result) != BindingState.Resolved)
         {
             return result;
         }
 
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if (function.Parameters[i].Type is { BindingState: not BindingState.Resolved } type)
+            if (function.Parameters[i].Type is { } type && HirTables.State(type) != BindingState.Resolved)
             {
                 return type;
             }
@@ -119,7 +119,7 @@ public sealed partial class Binding
 
             // The indexing pass only had the nominal shell. A constructor/destructor body sees the complete Self,
             // including its Type parameters and Origins, just as an explicit receiver does.
-            if (this.SpecialReceiver(function) is { } receiver && symbol?.Scope.Owner.BoundSymbol is { Schema: not null } owner)
+            if (this.SpecialReceiver(function) is { } receiver && symbol is not null && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
             {
                 receiver.Type = this.DeclarationSelf(owner);
             }
@@ -163,9 +163,11 @@ public sealed partial class Binding
             this.formingBody = saved;
         }
 
-        if (function.IsAnonymous || (function.IsSpecialization && !this.specializations.ContainsKey(function)))
+        // SPEC 8.13: PrepareSpecializations judged every specialization; one it did not verify keeps the verdict it recorded there (a failure,
+        // or rule W's rest on a failed part), so it is neither completed nor recorded here; its body is bound above.
+        if (function.IsSpecialization && !this.specializations.ContainsKey(function))
         {
-            return this.Fail(function, BindingFailure.Unsupported, true);
+            return null;
         }
 
         return Complete(function, function.IsGenerated ? BoundType.Unit : symbol?.Type);
@@ -180,7 +182,7 @@ public sealed partial class Binding
             if (parameter.DefaultValue is { } value)
             {
                 this.formingBody = new(symbol, i);
-                this.RequireType(value, scope, parameter.Type.BoundType);
+                this.RequireType(value, scope, this.ParameterOf(new FnSig(function), i));
             }
         }
 
@@ -217,20 +219,24 @@ public sealed partial class Binding
     }
 
     // A function's header (BindHeader's function part): its parameter and result Types under its Origin declaration, then its receiver's
-    // shape. False while a pending associated Type keeps the header open, so that a later BindHeader binds it again.
+    // shape. False while a withheld node (Withheld) keeps the header open, so that a later BindHeader binds it again.
     private bool BindFunctionHeader(BindingSymbol symbol, FunctionKoto function)
     {
         var scope = this.scopes[function];
         // PLAN G651 a2 (F1, BU-161; IMPL 21.3.2): the header is its declaration's, never the demander's (SPEC 23.1.2): the premises it forms
         // outside its parameters' walks are in a site frame at the function whatever frame the demander holds, so a Type past the limit
         // formed there is refused at the function.
-        var frame = this.BeginConsultation(function);
+        var frame = this.BeginSite(function);
         var header = this.PrepareVirtualHeaderPremises(function, scope); // An override's inputs and result bind under its header layer.
-        this.DropConsultation(frame);
+        this.ResumeConsultation(frame);
         var originDeclaration = this.BeginOriginDeclaration(function, scope);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = this.BindType(function.Parameters[i].Type, header);
+            if (function.Parameters[i].AttributeChain is { } attribute)
+            {
+                this.BindNode(attribute, scope); // SPEC 6.7, 23.1.2 (R7-N6): a parameter's attribute chain is its part, bound as a node's is.
+            }
         }
 
         // Named signatures never infer a result from their body or callers (SPEC 10.5).
@@ -238,33 +244,37 @@ public sealed partial class Binding
         var pendingInputs = false;
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            // BindType retains a partial value on the parameter symbol without publishing it on
-            // syntax. A failed Type (null) is already an error, not an inference dependency.
-            pendingInputs |= this.ParameterSymbol(function, i).Type is { } parameterType && this.HoldsPendingProjection(parameterType);
+            // BindType retains a withheld node's formed value on the parameter symbol without publishing it on syntax (Withheld). A failed
+            // Type (null) is already an error, not an inference dependency.
+            pendingInputs |= Withheld(function.Parameters[i].Type, this.ParameterSymbol(function, i).Type);
         }
 
-        if (pendingInputs || (symbol.Type is { } resultType && this.HoldsPendingProjection(resultType)))
+        // A pending input leaves the Origin declaration open; a pending result alone completes it once its clauses are ready, and the
+        // parameter symbols then take the completed Types, as on the header's completion (DECISIONS R7-M132).
+        var pendingResult = !pendingInputs && Withheld(function.ReturnType, symbol.Type);
+        if (pendingInputs || (pendingResult && !this.PartialOriginContractReady(function)))
         {
-            // Result portions that do not depend on missing Type values use the ordinary Origin
-            // completion. Unrelated result holes do not hide a determined input/elision contract.
-            if (!pendingInputs && this.PartialOriginContractReady(function))
-            {
-                this.CompleteOriginDeclaration(originDeclaration ?? this.originDeclarations.GetValueOrDefault(function));
-            }
-
             return false;
         }
 
         this.CompleteOriginDeclaration(originDeclaration ?? this.originDeclarations.GetValueOrDefault(function));
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            this.ParameterSymbol(function, i).Type = function.Parameters[i].Type.BoundType;
+            this.ParameterSymbol(function, i).Type = HirTables.TypeOf(function.Parameters[i].Type);
         }
 
-        if (symbol.ReceiverIndex >= 0)
+        if (pendingResult)
+        {
+            return false;
+        }
+
+        // SPEC 9.3, 6.3.1: a constructor's or destructor's written `self` is no receiver but the repeat of its implicit one, whose Duplicate
+        // IndexSpecialReceiver records at the function; this check's input is that record, so it records nothing (SPEC 23.1.2). Another
+        // receiver's check judges its written form and names no input.
+        if (symbol.ReceiverIndex >= 0 && !function.IsConstructor && !function.IsDestructor)
         {
             var receiver = function.Parameters[symbol.ReceiverIndex];
-            if (!this.IsReceiverType(receiver.Type.BoundType, symbol.Scope.Owner.BoundSymbol!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
+            if (!this.IsReceiverType(new FnSig(function).Input(symbol.ReceiverIndex), HirTables.Symbol(symbol.Scope.Owner)!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
             {
                 this.Record(function, BindingFailure.InvalidTypeFormation, []);
             }

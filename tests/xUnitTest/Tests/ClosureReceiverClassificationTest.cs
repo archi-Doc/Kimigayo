@@ -96,12 +96,12 @@ public class ClosureReceiverClassificationTest
         "    let p = y@raw\n    var more: Array<i32> = [1, 2]\n    var span = more.indices\n    let rv = span@uniq\n    let meter = Counter.init()\n" +
         "    let f = func [var n, var t, var fa, r, var a@move, var u@move, var o@move, var ol@move, q, view, ov, owned@move, oo, p, rv, var meter@move] () -> i32\n";
 
-    // SPEC 7.7.3, 7.7.2 (PLAN G147 (3)): a Place reached from a capture, the capture itself, a part of it, a captured referent or a raw
-    // pointer's referent, that the body writes, borrows exclusively (an exclusive Borrow or an upcast to an `objuniq` view, SPEC 13.5.6),
-    // lends to an exclusive parameter as an argument or receiver (a setter's and `sliceUniq`'s included), or takes as an Exclusive-mode
-    // `for` or `match` Subject (SPEC 14.6.2, 15.1.6, whatever the body then does, a resolved range's included) makes the call
-    // Exclusive, so a call of a `let` Closure is invalid and of a `var` one valid; the Shared twins read or borrow shared (a getter, an
-    // index range slice).
+    // SPEC 7.7.3, 7.7.2 (PLAN G147 (3)): a Place reached from a capture, the capture itself, a part of it or a captured referent, that
+    // the body writes, borrows exclusively (an exclusive Borrow or an upcast to an `objuniq` view, SPEC 13.5.6), lends to an exclusive
+    // parameter as an argument or receiver (a setter's and `sliceUniq`'s included), or takes as an Exclusive-mode `for` or `match`
+    // Subject (SPEC 14.6.2, 15.1.6, whatever the body then does, a resolved range's included) makes the call Exclusive, so a call of a
+    // `let` Closure is invalid and of a `var` one valid; the Shared twins read or borrow shared (a getter, an index range slice). What
+    // the environment reaches ends at a raw layer: a write through the captured pointer `p` (`*p`, `p[0]`) leaves the call Shared.
     [Theory]
     [InlineData("        let s = n@uniq\n        s@follow = 3\n", true)]
     [InlineData("        let s = (n)@uniq\n        s@follow = 3\n", true)]
@@ -130,8 +130,8 @@ public class ClosureReceiverClassificationTest
     [InlineData("        match ov\n            .Some(let w) => w@follow = 3\n            .None => ()\n", true)]
     [InlineData("        var k = 0\n        match ov\n            .Some(let w) => k = w@follow\n            .None => ()\n", true)]
     [InlineData("        var k = 0\n        match oo\n            .Some(let w) => k = w\n            .None => ()\n", false)]
-    [InlineData("        unsafe => *p = 3\n", true)]
-    [InlineData("        unsafe => p[0] = 3\n", true)]
+    [InlineData("        unsafe => *p = 3\n", false)]
+    [InlineData("        unsafe => p[0] = 3\n", false)]
     [InlineData("        var k = 0\n        unsafe => k = *p\n", false)]
     [InlineData("        let k = ol.look()\n", false)]
     [InlineData("        o.set(2)\n", true)]
@@ -140,7 +140,7 @@ public class ClosureReceiverClassificationTest
 
     private const string CustomGet = "struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n    public var v: i32 = 0\n    public init() => ()\n";
 
-    // SPEC 13.7.1, 13.7.2, 11.5, 7.7.3 (D-818): the final target of `=`, a compound assignment or `++` whose `set` is standard is the
+    // SPEC 13.7.1, 13.7.2, 11.5, 7.7.3 (D-818): the final target of `=` or a compound assignment whose `set` is standard is the
     // Field's Place even where the Property's `get` is custom (the target's own getter is not called; an update reads the old value by
     // the getter and writes the Field), so a body writing it through a captured exclusive reference is Exclusive, a `var` Closure runs
     // and the call of a `let` one is invalid; a read through the custom get stays Shared. Before D-818 the target was taken as a getter
@@ -150,7 +150,6 @@ public class ClosureReceiverClassificationTest
     [InlineData("        w.q -= 1\n", true)]
     [InlineData("        w.q = 1\n", true)]
     [InlineData("        w.q = w.q + 1\n", true)]
-    [InlineData("        w.q++\n", true)]
     [InlineData("        (w.q) += 1\n", true)]
     [InlineData("        var g = func [w] () -> ()\n            w.q += 1\n        g()\n", true)]
     [InlineData("        w.v += w.q\n", true)]
@@ -159,6 +158,36 @@ public class ClosureReceiverClassificationTest
         => AssertCallReceiver(CustomGetCapture + body + "        return 0\n    let v = f()\n", exclusive);
 
     private const string CustomGetCapture = CustomGet + "public func main() -> ()\n    var c = W.init()\n    let w = c@uniq\n    let f = func [w] () -> i32\n";
+
+    private const string RefusedWrite = "struct In\n    public var v: i32 = 0\n    public init() => ()\nstruct S\n    public var v: i32 = 0\n" +
+        "    public var inner: In = In.init()\n    public init() => ()\nstruct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n";
+
+    // SPEC 7.7.3, 13.7.1, 23.1.2 (R7-M151): a write or update whose destination resolves is a resolved operation of the Closure's body,
+    // whatever its permission or route, so it makes the call Exclusive whatever check refuses it (a shared path through `ref` or `objref`,
+    // a nested Field, its route, or a shared lend of a capture, `(n@ref)@follow = 3`: the climb's lend step): the `let f` call's
+    // InvalidAssignment_Kd stands beside the write's own record, which the `var f` twin keeps alone. A refusal recorded on the write node
+    // made the Closure Shared before R7-M151 (the nested Field and the route on dev).
+    [Theory]
+    [InlineData("func h(s: ref/S) -> i32\n    let f = func [s] () -> i32\n        s.v = 1\n", "SharedPathAccess_Kd s.v")]
+    [InlineData("func h(s: ref/S) -> i32\n    let f = func [s] () -> i32\n        s.inner.v = 1\n", "SharedPathAccess_Kd s.inner.v")]
+    [InlineData("func h(y: objref/Node) -> i32\n    let f = func [y] () -> i32\n        y.n = 1\n", "SharedPathAccess_Kd y.n")]
+    [InlineData("func h(s: uniq/S) -> i32\n    let f = func [s] () -> i32\n        s.v += true\n", "NonNumericOperand_Kd s.v += true")]
+    [InlineData("func h() -> i32\n    var n: i32 = 0\n    let f = func [var n] () -> i32\n        (n@ref)@follow = 3\n", "SharedPathAccess_Kd (n@ref)@follow")]
+    [InlineData("func h() -> i32\n    var n: i32 = 0\n    let f = func [var n] () -> i32\n        n@ref@follow = 3\n", "SharedPathAccess_Kd n@ref@follow")]
+    [InlineData("func h(y: raw/u64) -> i32\n    let f = func [y] () -> i32\n        y@ref@follow = Raw.allocate<u64>(1)\n", "SharedPathAccess_Kd y@ref@follow")]
+    public void AWriteItsChecksRefuseIsStillAnExclusiveCall(string head, string records)
+        => AssertCallReceiver(RefusedWrite + head + "        return 0\n    let v = f()\n    return 0\npublic func main() => ()\n", true, records, records + "; ");
+
+    // SPEC 7.7.3, 13.5.5, 15.6.2, 23.1.2: the climb from a capture stops at a body local's definition, so a write or exclusive borrow
+    // through a body-local shared reference, or a Copy of a captured one, whose referent holds a pointer the environment reaches is no
+    // operation on the environment: the call is Shared and the program's one record is the write's own, which fails past the shared layer
+    // (a legal write into the environment needs an exclusive borrow the climb meets at the definition).
+    [Theory]
+    [InlineData(PlainPointer + PartPoke + "        let r = y@ref\n        r@follow = Raw.allocate<u64>(1)\n    f()\n", "SharedPathAccess_Kd r@follow")]
+    [InlineData("public func main() => ()\nfunc gen(y: ref/(raw/u64))\n" + PartPoke + "        let s = y\n        s@follow = Raw.allocate<u64>(1)\n    f()\n", "SharedPathAccess_Kd s@follow")]
+    [InlineData(PlainPointer + PartPoke + "        let r = y@ref\n        let u = r@follow@uniq\n        u@follow = Raw.allocate<u64>(1)\n    f()\n", "SharedPathAccess_Kd r@follow")]
+    public void AWriteThroughABodyLocalSharedReferenceIsItsOwnRecordOnly(string source, string records)
+        => AssertCallReceiver(source, false, records);
 
     // R8-W3's coverage rows c1 and cx1 (SPEC 7.7.3, 14.6.2; DECISIONS R4-M130) and their Range twins c1r and cx1r: a captured
     // `uniq/ResolvedRange` taken as a bare `for` Subject is Exclusive (its entry iterateUniq), so a `var` Closure runs, called twice, and
@@ -173,82 +202,104 @@ public class ClosureReceiverClassificationTest
         Assert.Equal("InvalidAssignment_Kd f", Records(head + "let " + Closure));
     }
 
-    // SPEC 7.7.3, 5.2.1 condition 3, 5.3, 5.4, 5.6 (DECISIONS R4-M134; PLAN G251 (1); the owner's O-76 (c) (i)): an access that needs
-    // write capability through a raw pointer read from the environment, through a raw Place it reaches included, or a pointer derived
-    // from one (a displacement, a raw pointer conversion), a write (a volatile one included, 5.6), a Take or an in-place destruction,
-    // makes the call Exclusive; a read, a volatile one included, leaves it Shared. Labels from SPEC: each `true` row's `let` call is
-    // invalid, its `var` twin valid.
+    // SPEC 7.7.3, 5.2, 5.2.1 condition 3: what the environment reaches ends at a raw layer, so an access through a raw pointer, the body's
+    // or a call's operation contract's, leaves the call receiver requirement unchanged, whichever pointer it uses: one read from the
+    // environment, through a raw Place it reaches or through the address of a Place it reaches, one derived from such a pointer (a
+    // displacement, a raw pointer conversion), or one a body local, a mixed local, a by-reference `for` slot or a Pattern binding holds;
+    // a write, a Take, an in-place destruction, an exclusive borrow, `Raw.initialize`, a volatile write (5.6) or a foreign import's call;
+    // a pair layer raw in its one admitted case or in one of two (8.15.2). Each `false` row's `let` call is valid, and in that Shared call
+    // the access is undefined behavior (5.2.1 condition 3), which no row runs. The environment binding that holds the pointer is not past
+    // the raw layer: assigning it or borrowing it exclusively uses the environment, so each `true` row's `let` call is invalid.
     [Theory]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => consume((*p)@move)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => _ = (*p)@move\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => (p + 0)[0] = Probe.init(2)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => (p - 0)[0] = Probe.init(2)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => ((p + 1) - 1)[0] = Probe.init(2)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => (p@raw/i32)[0] = 5\n    f()\n", true)]
-    [InlineData(RawPointerProbe + "    let f = func [pp] () => unsafe => (*pp + 0)[0] = Probe.init(2)\n    f()\n", true)]
-    [InlineData(RawPointerProbe + "    let f = func [pp] () => unsafe => ((*pp)@raw/i32)[0] = 5\n    f()\n", true)]
-    [InlineData(RawPointerProbe + "    let f = func [pp] () => unsafe => consume((*(*pp))@move)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => Raw.initialize(p, Probe.init(2))\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => Raw.initialize(p + 0, Probe.init(2))\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => Raw.initialize(p@raw/i32, 5)\n    f()\n", true)]
-    [InlineData(RawPointerProbe + "    let f = func [pp] () => unsafe => Raw.initialize(*pp, Probe.init(2))\n    f()\n", true)]
-    [InlineData(RawPointerProbe + "    let f = func [pp] () => unsafe => Raw.initialize(*pp + 0, Probe.init(2))\n    f()\n", true)]
-    [InlineData(RawPointerProbe + "    let f = func [pp] () => unsafe => Raw.initialize(*(pp + 0), Probe.init(2))\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => Raw.writeVolatile(p@raw/i32, 5)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () -> i32\n        unsafe => return Raw.readVolatile(p@raw/i32)\n    let v = f()\n", false)]
-    [InlineData(RawProbe + "    let f = func [p] () -> i32\n        unsafe => return (*p).v\n    let v = f()\n", false)]
-    [InlineData(RawProbe + "    let f = func [p] () -> i32\n        unsafe => return (p + 0)[0].v\n    let v = f()\n", false)]
-    [InlineData(RawPointerProbe + "    let f = func [pp] () -> i32\n        unsafe => return (*pp)[0].v\n    let v = f()\n", false)]
-    [InlineData(RawProbe + "    let f = func [p] () => unsafe => Raw.release(p)\n    f()\n", false)]
-    public void AWriteCapabilityAccessThroughAnEnvironmentPointerIsAnExclusiveCall(string source, bool exclusive)
+    [InlineData(RawProbe + "    let f = func [p] () => unsafe => consume((*p)@move)\n    f()\n", false)]
+    [InlineData(RawProbe + "    let f = func [p] () => unsafe => _ = (*p)@move\n    f()\n", false)]
+    [InlineData(RawProbe + "    let f = func [p] () => unsafe => (p + 0)[0] = Probe.init(2)\n    f()\n", false)]
+    [InlineData(RawProbe + "    let f = func [p] () => unsafe => (p@raw/i32)[0] = 5\n    f()\n", false)]
+    [InlineData(RawPointerProbe + "    let f = func [pp] () => unsafe => consume((*(*pp))@move)\n    f()\n", false)]
+    [InlineData(RawProbe + "    let f = func [p] () => unsafe => Raw.initialize(p, Probe.init(2))\n    f()\n", false)]
+    [InlineData(RawProbe + "    let f = func [p] () => unsafe => Raw.writeVolatile(p@raw/i32, 5)\n    f()\n", false)]
+    [InlineData(PairPointer + Poke, false)]
+    [InlineData(UsizePointer + Poke, false)]
+    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = p + 0\n            q[0] = Probe.init(2)\n    f()\n", false)]
+    [InlineData(SomeDefinitions + "            if c => q = p\n            q[0] = Probe.init(2)\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        let r = y@ref\n        unsafe => *(r@follow@raw) = Raw.allocate<u64>(1)\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        let zs: [2 of raw/u64] = [y, y]\n        for z in zs\n            unsafe => *(z@follow) = 1\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        let pair = (y, 1)\n        match pair\n            (let p, _)\n                unsafe => *(p@follow) = 1\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        var t = (y, 0)\n        var reset = func [t@uniq] () => t@follow.0 = Raw.allocate<u64>(1)\n        reset()\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n", false)]
+    [InlineData(NativeQuery + "public func main() -> ()\n    let p = Raw.allocate<i64>(1)\n    let f = func [p] () -> i32\n        unsafe => return Native.query(p + 0)\n    let v = f()\n", false)]
+    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let u = (*p)@uniq\n            u.v = 2\n    f()\n", false)]
+    [InlineData(RawProbe + "    let f = func [var p] () => p = Raw.allocate<Probe>(1)\n    f()\n", true)]
+    [InlineData(RawProbe + "    let f = func [var p] ()\n        let u = p@uniq\n        u@follow = Raw.allocate<Probe>(1)\n    f()\n", true)]
+    public void AnAccessThroughARawPointerLeavesTheCallShared(string source, bool exclusive)
         => AssertCallReceiver(source, exclusive);
 
-    // SPEC 5.2.1 condition 3 ("every pointer derived from it (copies, displacements, ...)"), 5.3, 5.4, 7.7.3 (R7-Y2c; the owner's O-76): a
-    // body local that every definition derives from an environment pointer, a copy, a displacement or a conversion of one, or a pointer read
-    // through a raw Place the environment reaches, is that pointer; a call's result (O-76 (b) (i)) and an allocation are their own. Labels
-    // from SPEC: each `true` row's `let` call is invalid, its `var` twin valid; each `false` row is valid.
+    // SPEC 7.7.3, 7.7.4, 8.10, 10.2.2, 10.4, 15.6: a Closure whose only access is a write through a raw pointer read from its environment
+    // is Shared, and every reader of its receiver reads Shared: a call through `ref/F` and a `var` callee's shared borrow beside a live
+    // shared one are valid, it erases to a common Function Type and fits `Callable<ref, S>`, and an overload its receiver no longer refutes
+    // applies (step 4 selects the candidate without a default). Where that candidate applies beside the others the call can become
+    // ambiguous (an erasure beside an Exact row, step 1; different substituted Types, step 2; one default each, step 5) or select another
+    // candidate whose result a later line rejects.
     [Theory]
-    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = p + 0\n            q[0] = Probe.init(2)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q1 = p\n            let q2 = q1 + 1\n            let q3 = q2 - 1\n            q3[0] = Probe.init(2)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            var q = p\n            q += 1\n            q[0] = Probe.init(2)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = p@raw/i32\n            q[0] = 5\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = p\n            consume((*q)@move)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = p + 0\n            Raw.initialize(q, Probe.init(2))\n    f()\n", true)]
-    [InlineData(RawPointerProbe + "    let f = func [pp] ()\n        unsafe\n            let q = *pp\n            q[0] = Probe.init(2)\n    f()\n", true)]
-    [InlineData(RawProbe + "    let f = func [p] () -> i32\n        unsafe\n            let q = p + 0\n            return q[0].v\n    let v = f()\n", false)]
-    [InlineData(RawProbe + "    let f = func [p] () -> i32\n        unsafe\n            var q = p + 0\n            q = q + 1\n            return q[0].v\n    let v = f()\n", false)]
-    [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = Raw.allocate<Probe>(1)\n            q[0] = Probe.init(2)\n    f()\n", false)]
-    [InlineData(NextProbe + "    let f = func [p] ()\n        unsafe\n            let q = next(p)\n            q[0] = Probe.init(2)\n    f()\n", false)]
-    public void AWriteThroughALocalDerivedFromAnEnvironmentPointerIsAnExclusiveCall(string source, bool exclusive)
-        => AssertCallReceiver(source, exclusive);
+    [InlineData(ReaderRef, "")]
+    [InlineData(ReaderErase, "")]
+    [InlineData(ReaderCallable, "")]
+    [InlineData(ReaderSelectDefault, "")]
+    [InlineData(ReaderA5, "")]
+    [InlineData(ReaderSelectAmbiguous, "AmbiguousBinding_Kd run(f@move)")]
+    [InlineData(ReaderSelectTypes, "AmbiguousBinding_Kd run(f@move, 1)")]
+    [InlineData(ReaderSelectDefaults, "AmbiguousBinding_Kd run(f@move)")]
+    [InlineData(ReaderSelectMismatch, "TypeMismatch_Kd v")]
+    public void AClosureSharedByARawAccessMeetsEveryReceiverReader(string source, string records)
+        => Assert.Equal(records, Records(source));
 
-    // SPEC 5.2.1 condition 3, 7.7.3 (R7-Y2c; AGENTS: a valid form no common rule covers stays Unsupported_Kd): a write through a body local
-    // that only some of its definitions derive from an environment pointer needs the definition reaching it, which no flow fact states: a
-    // located Unsupported_Kd at the use, whether the program is valid (the write precedes the derived assignment) or invalid (one branch).
-    [Theory]
-    [InlineData("            q[0] = Probe.init(2)\n            q = p\n")]
-    [InlineData("            if c => q = p\n            q[0] = Probe.init(2)\n")]
-    public void AWriteThroughALocalSomeDefinitionsDeriveIsUnsupported(string tail)
-    {
-        var source = RawProbe + "    let c = true\n    let f = func [p, c] ()\n        unsafe\n            var q = Raw.allocate<Probe>(1)\n" + tail + "    f()\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(nameof(DiagnosticCode.Unsupported_Kd), error.Code);
-    }
-
-    private const string NextProbe = RawDeclarations + "func next(q: raw/Probe) -> raw/Probe\n    unsafe => return q + 1\n" +
-        "public func main() -> ()\n    let p = Raw.allocate<Probe>(1)\n";
-
-    // SPEC 5.2, 7.7.3, 22.6 (DECISIONS R7-Y2; AGENTS: a valid form no common rule covers stays Unsupported_Kd): a foreign import's operation
-    // contract is prose, so a call passing it a pointer the environment reaches leaves the receiver undecided: the located Unsupported_Kd
-    // at the call, in a `var` Closure too.
+    // SPEC 7.7.3, 8.10, 10.4 step 4: a Closure whose only access is a write through a raw pointer read from its environment is Shared, so
+    // the `ref` Callable candidate applies beside the `uniq` one and step 4 selects it (it uses no default): the program runs it. The
+    // Closure is never called, so no run reaches its write, which is undefined behavior in a Shared call (5.2.1 condition 3).
     [Fact]
-    public void AForeignImportPassedAnEnvironmentPointerIsUnsupported()
-    {
-        const string Source = "group Native\n    #LibraryImport(\"kernel32\", \"QueryPerformanceCounter\")\n    public unsafe func query(value: raw/i64) -> i32\n" +
-            "public func main() -> ()\n    let p = Raw.allocate<i64>(1)\n    var f = func [p] () -> i32\n        unsafe => return Native.query(p + 0)\n    let v = f()\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.Unsupported_Kd), "Native.query(p + 0)"), (error.Code, error.Span is { } span ? Source.Substring(span.Start, span.Length) : string.Empty));
-    }
+    public void ARawWriteLeavesAClosureArgumentSharedForSelection()
+        => ScalarEmissionTest.EmitFixture("ClosureReceiverRawSelection", RawSelection, "shared\n");
+
+    // The receiver readers' programs: a Closure of `gen`'s pointer `p` whose only access is a write through it (RawPoke), called through
+    // `ref/F`, erased, passed for a Callable or to an overload set of `run` (RunResults: one candidate without a default beside a `uniq`
+    // one), or borrowed shared beside its call.
+    private const string RawPoke = "func gen(p: raw/i32)\n    let f = func [p] ()\n        unsafe => *p = 1\n";
+    private const string ReaderRef = "public func main() => ()\nfunc gen(p: raw/i32)\n    var f = func [p] ()\n        unsafe => *p = 1\n    let g = f@ref\n    g()\n";
+    private const string ReaderErase = "public func main() => ()\nfunc gen(p: raw/i32)\n    let g: () -> () = func [p] ()\n        unsafe => *p = 1\n    g()\n";
+    private const string ReaderCallable = "public func main() => ()\nfunc run<F>(action: F)\n    F is Callable<() -> ()>\n    action()\n" + RawPoke + "    run(f@move)\n";
+    private const string ReaderSelectDefault = "public func main() => ()\n" + RunResults + RawPoke + "    let v = run(f@move)\n    let w: i32 = v\n";
+    private const string ReaderA5 = "public func main() => ()\nfunc gen(p: raw/i32)\n    var f = func [p] ()\n        unsafe => *p = 1\n    let h = f@ref\n    f()\n    let k = h\n";
+    private const string ReaderSelectMismatch = "public func main() => ()\n" + RunResults + RawPoke + "    let v = run(f@move)\n    let w: bool = v\n";
+
+    private const string RunResults = "func run<F>(action: F) -> i32\n    F is Callable<() -> ()>\n    action()\n    return 1\n" +
+        "func run<F>(action: F, n: i32 = 0) -> bool\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n    return true\n";
+
+    private const string ReaderSelectAmbiguous = "public func main() => ()\nfunc run(action: () -> ()) => action()\n" +
+        "func run<F>(action: F)\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move)\n";
+
+    private const string ReaderSelectTypes = "public func main() => ()\nfunc run<F>(action: F, x: i32) -> ()\n    F is Callable<() -> ()>\n    action()\n" +
+        "func run<F>(action: F, x: i64) -> ()\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move, 1)\n";
+
+    private const string ReaderSelectDefaults = "public func main() => ()\nfunc run<F>(action: F, n: i32 = 0)\n    F is Callable<() -> ()>\n    action()\n" +
+        "func run<F>(action: F, s: bool = false)\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move)\n";
+
+    // M6's different-callee form (ARawWriteLeavesAClosureArgumentSharedForSelection): the `ref` Callable candidate prints "shared", the
+    // `uniq` one with a default "exclusive".
+    private const string RawSelection = "func run<F>(action: F)\n    F is Callable<() -> ()>\n    Console.writeLine(\"shared\")\n" +
+        "func run<F>(action: F, n: i32 = 0)\n    F is Callable<uniq, () -> ()>\n    Console.writeLine(\"exclusive\")\n" +
+        "var cell: i32 = 0\nlet p = cell@raw\nlet f = func [p] ()\n    unsafe => *p = 1\nrun(f@move)\n";
+
+    private const string SomeDefinitions = RawProbe + "    let c = true\n    let f = func [p, c] ()\n        unsafe\n            var q = Raw.allocate<Probe>(1)\n";
+
+    // A Closure of `gen`'s pointer `y`, raw in its one admitted case, plain, or raw in one of two (UsizePointer), that writes through `y`'s
+    // conversion (Poke), or whose body holds `y` in a body local (PartPoke).
+    private const string PairPointer = "public func main() => ()\nfunc gen<s/T>(y: s/(u64))\n    s is raw\n";
+    private const string PlainPointer = "public func main() => ()\nfunc gen(y: raw/u64)\n";
+    private const string UsizePointer = "public func main() => ()\nfunc gen<s/T>(y: s/(usize))\n    s is owner or raw\n";
+    private const string Poke = "    let f = func [y] ()\n        unsafe => *(y@raw/u32) = 1\n    f()\n";
+    private const string PartPoke = "    let f = func [y] ()\n";
+
+    // A foreign import taking a raw pointer, whose operation contract is prose (SPEC 22.6).
+    private const string NativeQuery = "group Native\n    #LibraryImport(\"kernel32\", \"QueryPerformanceCounter\")\n    public unsafe func query(value: raw/i64) -> i32\n";
 
     private const string RawDeclarations = "struct Probe\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc consume(x: Probe) => ()\n";
     private const string RawProbe = RawDeclarations + "public func main() -> ()\n    let p = Raw.allocate<Probe>(1)\n";
@@ -556,11 +607,11 @@ public class ClosureReceiverClassificationTest
 
     // SPEC 7.3.3, 3.5 (DECISIONS R4-M145, C1): a method call's receiver is its call's input, taken by the call's receiver operation: a
     // `ref/Self` receiver borrows the captured pair layer, so its Closure stays Shared under `let` and `var`, also in parentheses; a
-    // `uniq/Self` receiver that the pair layer cannot supply is only the call's NoApplicableOverload_Kd, with no net record.
+    // `uniq/Self` receiver that the pair layer cannot supply is only its receiver's InvalidAssignment_Kd (R7-M171), with no net record.
     [Theory]
     [InlineData("        let k = value.load()\n        _ = k\n", "")]
     [InlineData("        let k = (value).load()\n        _ = k\n", "")]
-    [InlineData("        value.bump()\n", "NoApplicableOverload_Kd value.bump()")]
+    [InlineData("        value.bump()\n", "InvalidAssignment_Kd value")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd value.bump()
     public void AReceiverIsTakenByItsCallsReceiverOperation(string use, string records)
     {
         var source = Node + "func f<s/T>(value: s/T) -> ()\n    s is owner or uniq\n    T is Copy and Loaded and Bump\n    var h = func [value] () -> ()\n" + use +
@@ -622,7 +673,7 @@ public class ClosureReceiverClassificationTest
     [InlineData("        let d = [missing: value]\n        _ = d@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
     [InlineData("        let d = [1: value, 2: missing]\n        _ = d@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
     [InlineData("        let d = [1: missing, 2: value]\n        _ = d@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
-    [InlineData("        let d = [1: value, 2: true]\n        _ = d@move\n", "TypeMismatch_Kd true; InvalidAssignment_Kd h", "TypeMismatch_Kd true")]
+    [InlineData("        let d = [1: value, 2: true]\n        _ = d@move\n", "TypeMismatch_Kd [1: value, 2: true]; InvalidAssignment_Kd h", "TypeMismatch_Kd [1: value, 2: true]")] // R7-I2 e1 (I2D2-51 item 2, class 2 under E1-site (i)): a collecting root's conflict is the literal's own record.
     [InlineData("        let a = [[missing: value]]\n        _ = a@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
     [InlineData("        let a = [missing, value]\n        _ = a@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
     public void AFailedPartOfAnAggregateLiteralExplainsNoSiblingOnEitherTwin(string use, string letRecords, string varRecords)
@@ -658,14 +709,14 @@ public class ClosureReceiverClassificationTest
         Assert.Equal((SemanticsKind.Ref, SemanticsKind.Uniq, "value"), (closure.CaseFreeReceiver, closure.Receiver, string.Join(",", closure.Captures.Where(x => x.BareReborrows).Select(x => x.Environment.Name))));
     }
 
-    // SPEC 13.7.1, 23.1.2 (DECISIONS R7-M53; PLAN G396 (3), X3): an admitted misfit's value is the write's Error (O-241 (a)), whose
+    // SPEC 13.7.1, 23.1.2 (DECISIONS R7-M53; PLAN G396 (3), X3): an undecided placement's value is the write's Error (O-241 (a)), whose
     // children the HIR publisher takes no acquisition of, so a captured pair layer it holds is explained by the write's TypeMismatch_Kd
     // and marks nothing. It was R4-M145's net, an Unsupported_Kd at `value` beside the Language record.
     [Theory]
     [InlineData("value@follow")]
     [InlineData("(value, 1)")]
     [InlineData("value@ref")]
-    public void AnAdmittedMisfitsValueExplainsTheCaptureItHolds(string value)
+    public void AnUndecidedPlacementsValueExplainsTheCaptureItHolds(string value)
         => Assert.Equal(
             "TypeMismatch_Kd " + value,
             Records(PairHead + "    var h = func [value] () -> ()\n        var local: i32 = 0\n        local = " + value + "\n        _ = local\n    h()\n" + PairMain));
@@ -728,32 +779,6 @@ public class ClosureReceiverClassificationTest
         Assert.All(closures, x => Assert.True(x.Classified));
     }
 
-    // R7-Y2c: Derive's passes read every definition, and the passes are bounded by the locals. A chain of N body locals in source order,
-    // each derived from the one before (a valid `var` Closure, SPEC 5.2.1 condition 3, 7.7.3), converges in two passes: work linear in N.
-    // A chain assigned in reverse order (N locals from their own allocations, then `q{N} = q{N-1}` ... `q1 = p`, only read: valid, Shared)
-    // takes one pass per local, Derive's worst case: work within the bound, quadratic in N (design review 1's N1; a worklist over the
-    // definitions by root would make it linear).
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ClassificationWorkOfAChainOfDerivedLocalsStaysWithinItsBound(bool reverse)
-    {
-        var work = new[] { 200, 400, 800 }.Select(n => Work(reverse, n)).ToArray();
-        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, reverse ? 4 : 2), $"work {string.Join(", ", work)}");
-
-        static long Work(bool reverse, int count)
-        {
-            var chain = reverse
-                ? string.Concat(Enumerable.Range(1, count).Select(static i => $"            var q{i} = Raw.allocate<Probe>(1)\n")) +
-                    string.Concat(Enumerable.Range(2, count - 1).Reverse().Select(static i => $"            q{i} = q{i - 1}\n")) + "            q1 = p\n"
-                : "            let q0 = p\n" + string.Concat(Enumerable.Range(1, count).Select(static i => $"            let q{i} = q{i - 1} + 0\n"));
-            var tail = reverse ? $"            return q{count}[0].v\n    let v = f()\n" : $"            q{count}[0] = Probe.init(2)\n    f()\n";
-            var c = MinimalEmissionTest.Analyze(RawProbe + $"    var f = func [p] (){(reverse ? " -> i32" : string.Empty)}\n        unsafe\n" + chain + tail);
-            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-            return c.Binding.ClosureWork;
-        }
-    }
-
     // R7-Y2a (review 1's N1): ClosureEffects records a consumer's takes once per Classify and selection, so its work grows linearly in one
     // consumer's capture uses, a literal's elements or a call's arguments (valid programs: reads of a Copy capture, SPEC 7.7.3 Shared), not
     // as every use times every child.
@@ -808,23 +833,22 @@ public class ClosureReceiverClassificationTest
     }
 
     // The one Closure's call receiver, and its `let f` call: an `InvalidAssignment_Kd` with the general Note when Exclusive, after the
-    // body's own records `letBefore` (G254a's class 1 rows), valid otherwise; the same program with `var f` has `varRecords` (none but an
-    // (e) row's and those records).
+    // body's own records `letBefore` (G254a's class 1 rows), and the body's own records `varRecords` alone when Shared; the same program
+    // with `var f` has `varRecords` (none but an (e) row's and those records).
     private static void AssertCallReceiver(string source, bool exclusive, string varRecords = "", string letBefore = "")
     {
         var c = MinimalEmissionTest.Analyze(source);
         var closure = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), static x => x.IsAnonymous && x.Parent is VariableKoto { NameKoto: var name } && name.ToString() == "f");
         Assert.Equal(exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, closure.ClosureOf()!.Receiver);
         Assert.Equal(varRecords, Records(source.Replace("    let f = func", "    var f = func", StringComparison.Ordinal)));
-        var errors = DiagnosticCorpus.Check(source).Diagnostics;
         if (!exclusive)
         {
-            Assert.Empty(errors);
+            Assert.Equal(varRecords, Records(source));
             return;
         }
 
         Assert.Equal(letBefore + "InvalidAssignment_Kd f", Records(source));
-        var error = Assert.Single(errors, static x => x.Code == nameof(DiagnosticCode.InvalidAssignment_Kd));
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Code == nameof(DiagnosticCode.InvalidAssignment_Kd));
         Assert.Equal((nameof(DiagnosticCode.InvalidAssignment_Kd), "f"), (error.Code, error.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty));
         Assert.Equal(ExclusiveCallNote, error.Note);
     }

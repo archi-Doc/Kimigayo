@@ -2,16 +2,17 @@
 
 // Owns constructed Type interning and pure Type operations, among them a built-in Core's stored content (CoreContent), an Integer
 // constant's one encoding (Normalize, DECISIONS BU-133), a safe reference's stored representation (IsStoredReference) and two Types'
-// storage agreement with their Origins erased (StorageMatches), and the lifetime of TyCtxt's views (ResetViews); substitutions are
-// TyCtxt.Substitutions.cs's (a call's in a Semantics case, CaseSubst, beside CaseType), the raw-layer views TyCtxt.Raw.cs's, the values of the interpolation terms (SPEC 22.10.5's bounds and rule L's stack limit: FormatBound, StackBound, HintBound) TyCtxt.Formatting.cs's,
+// storage agreement with their Origins erased (StorageMatches), a function's parameter Types under a call (Signature, whose requirement
+// receiver slot reads the dispatch view TyCtxt.Dispatch.cs's RequirementImplementation through ProjectedReceiver), and the lifetime of
+// TyCtxt's views (ResetViews); substitutions are
+// TyCtxt.Substitutions.cs's (a Type in a Semantics case, CaseType, beside the key of its reading, CasesOf), the raw-layer views TyCtxt.Raw.cs's, the values of the interpolation terms (SPEC 22.10.5's bounds and rule L's stack limit: FormatBound, StackBound, HintBound) TyCtxt.Formatting.cs's,
 // and R4-M118's chain judgment of one Origin graph, a pure function family A5 and the declaration judge read (OriginChains),
 // TyCtxt.OriginChains.cs's.
 // Input: immutable Type shapes and the compilation's Binding, whose facts its members read. Output: canonical Types and derived views.
 // Interned identity is equality, over two levels (PLAN G949 Stage 2 U4; Binding.PassPart.Levels): the library layer's frozen level, filled
 // until the library's seal, and the compilation's, filled after it; values live with the compilation and survive warm rebinds. A
 // compilation-level Type's id is above L (LibraryLayer.TypeCount), from which the numbering goes on. No instance or Item states a raw Origin on
-// a pair slot's argument: Intern binds each by PairBinding (SPEC 8.1.1; DECISIONS BU-34), but Unstated in kept parts, so there one SPEC
-// Type is two interned Types, a declaration's (`PS<raw/u8 during Unstated>`) and a parameter's (`PS<raw/u8>`) (DECISIONS BU-46).
+// a pair slot's argument (SPEC 8.1.1): no value Type holds one (raw-c C1b) and no kept part marks one (raw-c C1d), so Intern binds none.
 // Must not resolve source expressions or let consumers duplicate Type construction: every Type but BoundType's statics is made and
 // numbered here (Intern, Parameter; the dense id, DECISIONS BU-220).
 
@@ -30,6 +31,12 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // are LibraryLayer.Types, found first (Intern).
     private readonly Dictionary<int, List<BoundType>> types = new();
 
+    // CasesOf's interned lists by content: one array per distinct restricted list for this TyCtxt's lifetime.
+    private readonly Dictionary<PairCase[], PairCase[]> caseLists = new(CaseListComparer.Instance);
+
+    // Unrested's answers by a Type holding a rested part: a function of interned Types, kept as long as the interning.
+    private readonly Dictionary<BoundType, BoundType> unrested = new(ReferenceEqualityComparer.Instance);
+
     // DECISIONS BU-220: the last id this compilation gave a Type (Intern, Parameter), numbering on from the library's L once its layer is
     // sealed (U4), so every Type of the compilation's level has an id above L.
     private int typeCount = Math.Max(BoundType.StaticCount, library.Layer.TypeCount);
@@ -37,8 +44,11 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     /// <summary>Gets the last id this compilation gave a Type (Binding's freeze reads it as the library's L).</summary>
     internal int TypeCount => this.typeCount;
 
-    // The Components PairBindings binds, reused by every Intern (nothing interned while it is filled reaches PairBindings).
-    private BoundType[] pairScratch = [];
+    /// <summary>Gets the Types Unrested rebuilt past its memo (TypeDagScalingTest).</summary>
+    internal int UnrestedWork { get; private set; }
+
+    // CasesOf's scratch, before interning (caseLists).
+    private PairCase[] caseScratch = [];
 
     // SPEC 3.1.2 (DECISIONS R4-M154, r2.2): the stored content of a built-in Core Type, whose layout is hidden, the one fact such a Type
     // publishes to retention's walks (Binding.Holdings, read for the positions and the sources alike): a `string`'s value holds its text's
@@ -102,7 +112,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // PairBinder.Target): the original `s/T`, an application `s/U` and an adaptation family `p@s` (Binding.TryAdaptationSelector); null for
     // any other Type. MIR's one binder fact: the Semantics-case views (MirCases.Binder, so a family's call input reserves, A3 E13 (4)),
     // the validator's PairAcquire and PairLayer checks (MirBody.ProjectedType), MirTypes.IsReference (an EndBorrow ends a family's
-    // borrow; A5's Borrows and Storing rows count it). Layer's PairLayer is the original's and an application's, whose one direct
+    // borrow; A5's Borrows rows count it). Layer's PairLayer is the original's and an application's, whose one direct
     // target a follow selects.
     internal static BindingSymbol? PairBinder(BoundType? type) => type is not null && Binding.TryAdaptationSelector(type, out _) ? type.Symbol : null;
 
@@ -136,8 +146,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // SPEC 8.14, 13.5.3: the operation an explicit adaptation from a complete Type to a complete Type is, Binding's one selection, by which
     // the MIR's case views resolve a case adaptation.
-    internal static ConversionBinding Adaptation(BoundType source, BoundType target, bool shorthand)
-        => ExplicitAdaptationPlan.Select(source, target, shorthand);
+    internal ConversionBinding Adaptation(BoundType source, BoundType target, bool shorthand)
+        => ExplicitAdaptationPlan.Select(binding, source, target, out _, shorthand);
 
     // SPEC 8.2, 8.4: a Type in a definition's body as its premises make it (S for E under `E is S`, T.Element under `T.Element is i32`), as
     // Binding compares Types there: the one premising (Binding.CallableContractType), which Binding.OperandTerminal applies too.
@@ -146,19 +156,40 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // SPEC 7.3, 6.3.2: a function's parameter Type at a slot as it declares it (an accessor's self and value included), or at -1 the Type
     // its call gives (a constructor's: its object), under a call's substitution, by the substitution alone (Apply: its storage unread);
-    // null past its parameters or where the substitution does not form it. The MIR validator checks calls and bodies by it; the MIR
-    // builder, code generation and the instance collector's property-witness agreement read it.
+    // null past its parameters or where the substitution does not form it; a requirement's receiver whose witness is inherited, its
+    // witness's (ProjectedReceiver). The MIR validator checks calls and bodies by it; the MIR builder, code generation and the instance
+    // collector's property-witness agreement read it.
     internal BoundType? Signature(BindingSymbol function, Subst? subst, int slot, out int count)
     {
         var declaration = (FunctionKoto)function.Declaration;
         count = declaration.Parameters.Count;
         var type = slot >= count ? null : slot >= 0 ? CallPlan.Parameter(binding, function, slot)!.Type : declaration.IsConstructor ? AdtDef.ReceiverType(binding, declaration) : function.Type;
-        return type is null || subst is null ? type : this.Apply(type, subst).Type;
+        if (type is null || subst is null)
+        {
+            return type;
+        }
+
+        return slot >= 0 && slot == function.ReceiverIndex && this.ProjectedReceiver(function, subst) is { } projected ? projected : this.Apply(type, subst).Type;
     }
 
-    // SPEC 15.6.4, 5.7 Calls, 8.2.3 (PLAN G823): a called function's parameter key: the root key of `input` (the slot's instantiated Type
+    // SPEC 8.6.2, 9.6.1: a requirement call on a Self with no abstract part makes its witness's call (RequirementImplementation), so where
+    // the witness is inherited (its BasePath) its receiver is a shared borrow of the base that declares it, of the requirement receiver's
+    // Origin (the core's Refused leaves only a `ref` receiver there): Signature's receiver slot, and the Type a default copy's receiver is
+    // projected to (MirBuilder.Inline), as Binding's ProjectReceiver projects a selected call's; null for any other call.
+    internal BoundType? ProjectedReceiver(BindingSymbol function, Subst subst)
+    {
+        if (function.ReceiverIndex < 0 || this.RequirementImplementation(function, subst) is not { BasePath: not null, Subst.Declaring: { } declaring })
+        {
+            return null;
+        }
+
+        return CallPlan.Parameter(binding, function, function.ReceiverIndex)?.Type is { } declared && this.Apply(declared, subst).Type is { } receiver
+            ? this.Reference(SemanticsKind.Ref, declaring, receiver.Origin) : null;
+    }
+
+    // SPEC 15.6.4, 5.2.1 Calls, 8.2.3 (PLAN G823): a called function's parameter key: the root key of `input` (the slot's instantiated Type
     // as the caller reads it) on the path of the Type the function's declaration writes at `slot` (Signature without the substitution), so
-    // that OwnLayers there, and at every key Select, Base, Leading and OwnLayers give past it, marks as Hidden each part whose declared
+    // that OwnLayers there, and at every key it gives past it, marks as Hidden each part whose declared
     // counterpart, in the function's view (its identity classes at every part, Binding.TypeIdentity), is an abstract Type of the function's
     // own declaration (a Type parameter, or a pair target or projection rooted at one). Shown: a part an identity premise gives a form
     // (`S.Item is raw/u8` inside `HA<S>`), an enclosing Type's parameter, which the receiver's instance completes (DECISIONS BU-50); a Type
@@ -169,46 +200,63 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148; PLAN G941): a Closure call's receiver key: the root key of its contract's call receiver input
     // (input 0, HasReceiverInput) as Retains forms it, `R/Env during ρ` (Binding.ClosureReceiver over ClosureReceiverIn; Env by value under
-    // `owner/Self`), so that OwnLayers at the key past its borrow lists the environment bindings with their `let` mark (OwnLayer.Let).
+    // `owner/Self`), so that OwnLayers at the key past its borrow lists the environment bindings.
     // `callee` has that input (MirBorrows' Receiver); a callee without it is a broken contract (InternalInvariant_Kd).
     internal PlaceKey ReceiverKey(BoundType callee)
         => Closure(callee) is { } closure
             ? PlaceKey.Root(binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure))
             : throw new InvalidOperationException($"{Binding.DiagnosticTypeName(callee)} has no call receiver input (InternalInvariant).");
 
-    // SPEC 8.15: the complete Type a Type takes in one Semantics case, each pair layer of a binder the cases name the Type of its Semantics
-    // over its direct target, which the MIR's case views give every Type by.
+    // SPEC 16.3.1, 15.6.4 (DECISIONS BU-47): a destruction's receiver key, the root key of its destruction receiver (DestructionReceiver:
+    // `uniq/P` without an Origin, its retention's input 0); nothing there is Hidden. A function of the part.
+    internal PlaceKey DestructionReceiverKey(BoundType part) => PlaceKey.Root(this.DestructionReceiver(part));
+
+    // SPEC 16.3.3 (DECISIONS R4-M52, BU-47, BU-297): an erased destruction's receiver key, DestructionReceiverKey marked with its part
+    // (PlaceKey.ErasedPart): OwnLayers past its borrow lists P first, one Abstract part, Kept Erase(P). Allocates nothing warm.
+    internal PlaceKey ErasedReceiverKey(BoundType part) => this.DestructionReceiverKey(part) with { ErasedPart = part };
+
+    // SPEC 8.15: the complete Type a Type takes in one Semantics case (Binding.CaseType): each pair layer of a binder the cases name the
+    // Type of its Semantics over its direct target, other Types' components mapped by the case, a Struct's or Enum's pair-slot component
+    // kept as formed; the MIR's case views give every Type by it.
     internal BoundType CaseType(BoundType type, ReadOnlySpan<PairCase> cases) => binding.CaseType(type, cases);
 
-    // SPEC 8.15 (DECISIONS R4-M246, Z4-M): the case key of a call's substitution in one Semantics case, its Self, declaring Type and Types
-    // each read by CaseType (a null slot kept), its lengths, Origins and inputs the call's: the call itself without a case or a pair layer,
-    // and Intern's own where no Type changes, so nothing is allocated then. Retains keys a direct call's contract by it, one entry per
-    // distinct case reading, which is complete since an instance reads every view binder through its Self, declaring Type and Types: two
-    // readings with the same cased Subst read the same instance Types. Must not be substituted through: a pair slot holds its binder's
-    // whole Type, and a case form placed there is judged by Binding's substitution under the caller's premises, not the case (DECISIONS
-    // BU-240); a contract instantiates with the call's own substitution and reads its Types in the case after it (Retains).
-    internal Subst CaseSubst(Subst call, ReadOnlySpan<PairCase> cases)
+    // SPEC 8.15.2 (DECISIONS R4-M246, R4-M140, R7-M208): the key of a reading in a view, the view's cases of the pair binders the
+    // reading depends on, in that order, binders the view does not resolve left out: those `type` mentions (BoundType.PairLayerBinders),
+    // or, for a Type containing a nested definition (BoundType.ContainsNested, BU-222), every binder of the view, since its parts are
+    // read as the nested body sees them (ClosureEnvironment, R4-M148), which may name any binder of its frame. Interned for this
+    // TyCtxt's lifetime, so two results are equal exactly when they are the same array; [] (the shared empty array) for a Type without
+    // a pair layer or nested definition, or an empty view. A memo over a case Type keys `(Type, CasesOf(Type, view))` by reference; the
+    // array is never a Type, so nothing prepares, substitutes or reads it as one. No allocation on a hit or a miss after a list's first
+    // occurrence. Permanent: the canonical key.
+    internal PairCase[] CasesOf(BoundType type, ReadOnlySpan<PairCase> cases)
+        => cases.IsEmpty || !(type.ContainsPairLayer || type.ContainsNested) ? [] : this.InternCases(this.Restrict(type, cases, 0));
+
+    // The same key over a Value call (Retains' `held`): the binders the callee and its signature read, each once, the callee's first
+    // (a callee containing a nested definition, BU-222: the whole view), so one case's answer never serves another.
+    internal PairCase[] CasesOf(BoundType callee, BoundType signature, ReadOnlySpan<PairCase> cases)
+        => cases.IsEmpty ? [] : this.InternCases(this.Restrict(signature, cases, this.Restrict(callee, cases, 0)));
+
+    // The same key over a call's substitution (Retains): the binders its Self, declaring Type and Types read, each once; a call's
+    // instance reads every view binder through them, so two calls with the same Subst and key read the same instance Types.
+    internal PairCase[] CasesOf(Subst call, ReadOnlySpan<PairCase> cases)
     {
-        var paired = call.Self?.ContainsPairLayer == true || call.Declaring?.ContainsPairLayer == true;
+        if (cases.IsEmpty)
+        {
+            return [];
+        }
+
+        var count = this.Restrict(call.Declaring, cases, this.Restrict(call.Self, cases, 0));
         foreach (var type in call.Types)
         {
-            paired |= type?.ContainsPairLayer == true;
+            count = this.Restrict(type, cases, count);
         }
 
-        if (cases.IsEmpty || !paired)
-        {
-            return call;
-        }
-
-        var types = Fit(ref this.caseTypes, call.Types.Length);
-        for (var i = 0; i < types.Length; i++)
-        {
-            types[i] = call.Types[i] is { } type ? this.CaseType(type, cases) : null;
-        }
-
-        var self = call.Self is { } conforming ? this.CaseType(conforming, cases) : null;
-        return this.Intern(call.Target, self, call.Declaring is { } owner ? this.CaseType(owner, cases) : null, types, call.Lengths, call.Origins, call.Inputs);
+        return this.InternCases(count);
     }
+
+    // The same key over a Place key (A5's key path, MirBorrows.Key): the binders its Type, Written and Holder read.
+    internal PairCase[] CasesOf(in PlaceKey key, ReadOnlySpan<PairCase> cases)
+        => cases.IsEmpty ? [] : this.InternCases(this.Restrict(key.Holder, cases, this.Restrict(key.Written, cases, this.Restrict(key.Type, cases, 0))));
 
     // A Type parameter's own Type, which no interning shares: a generic parameter's whole Type and a pair parameter's target
     // projection (Binding.Indexing), a Contract's Self (Binding.ContractSelfType); each is made once and kept on its symbol.
@@ -216,7 +264,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // A Type by its parts, one instance per parts. `origin` is the layer's stated Origin, whose role the Semantics decides: a raw layer's raw
     // Origin (BoundType.RawOrigin; Pointer and Rebuild write it), any other layer's Origin (DECISIONS BU-24).
-    internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null)
+    internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null, Koto? rest = null)
     {
         // SPEC 8.10: a Function Type keeps its per-call binder only while it quantifies one of its direct inputs, so equal Types
         // intern to one instance whichever path formed them.
@@ -258,7 +306,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         if (kind == BoundTypeKind.Array || (symbol is not null && ReferenceEquals(symbol.Declaration, library.DynamicArray.Declaration)))
         {
             kind = BoundTypeKind.Array;
-            symbol = library.DynamicArray.Declaration.BoundSymbol ?? library.DynamicArray;
+            symbol = HirTables.Symbol(library.DynamicArray.Declaration) ?? library.DynamicArray;
         }
 
         if (symbol?.LibraryDeclaration == KimiDeclarationId.Dictionary)
@@ -269,7 +317,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         if (kind == BoundTypeKind.Slice || (symbol is not null && ReferenceEquals(symbol.Declaration, library.Slice.Declaration)))
         {
             kind = BoundTypeKind.Slice;
-            symbol = library.Slice.Declaration.BoundSymbol ?? library.Slice;
+            symbol = HirTables.Symbol(library.Slice.Declaration) ?? library.Slice;
             if (originArguments.Length == 1)
             {
                 origin ??= originArguments[0];
@@ -277,15 +325,11 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             }
         }
 
-        if (kind is BoundTypeKind.Constructed or BoundTypeKind.FunctionItem && AnyCarriesRawOrigin(components))
-        {
-            components = this.PairBindings(kind, symbol, components);
-        }
-
         var hash = default(HashCode);
         hash.Add(kind);
         hash.Add(instanceContext is null ? 0 : RuntimeHelpers.GetHashCode(instanceContext));
         hash.Add(binder is null ? 0 : RuntimeHelpers.GetHashCode(binder));
+        hash.Add(rest is null ? 0 : RuntimeHelpers.GetHashCode(rest));
         hash.Add(symbol is null ? 0 : RuntimeHelpers.GetHashCode(symbol));
         hash.Add(semantics);
         hash.Add(length);
@@ -320,7 +364,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             for (var i = 0; i < bucket.Count; i++)
             {
                 var type = bucket[i];
-                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin ?? type.RawOrigin, origin) || type.OriginArguments.Count != originArguments.Length)
+                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || !ReferenceEquals(type.Rest, rest) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin ?? type.RawOrigin, origin) || type.OriginArguments.Count != originArguments.Length)
                 {
                     continue;
                 }
@@ -343,13 +387,15 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             }
         }
 
+        // R7-P7b-3: a Closure's or Item's own frame (OwnFrame) before the open level is read, since SelfType may intern D's own Type.
+        var frame = this.OwnFrame(kind, symbol, instanceContext);
         var open = levels.Open;
         if (!open.TryGetValue(key, out var into))
         {
             open.Add(key, into = new(1));
         }
 
-        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder);
+        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame, rest);
         into.Add(created);
         return created;
 
@@ -375,12 +421,10 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         => this.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Raw, [referent], origin: rawOrigin);
 
     // SPEC 8.1.1, 8.1.2: the binding a pair slot holds for a Type argument, which the slot's original `s/T` denotes and from which `s/U`
-    // is formed: a raw layer states no Origin in a pair (`raw/T during o` fits by dropping it) but Unstated, a kept part's mark of a layer
-    // its declaration writes (DECISIONS BU-46; the one exception, so the mark follows the binding); any other argument is itself, its
+    // is formed: a raw layer states no Origin in a pair (`raw/T during o` fits by dropping it); any other argument is itself, its
     // components' Origins kept.
     internal BoundType PairBinding(BoundType whole)
-        => whole is { IsPointer: true, RawOrigin: not (null or { Kind: OriginKind.Unstated }) }
-            ? this.Pointer(whole.Components[0]) : whole;
+        => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;
 
     // The same Type with these components, Origin and Origin arguments, every other part kept, a raw layer's Origin included: the one form
     // of a rebuild that keeps a Type's shape (DECISIONS BU-24). A raw layer takes no `origin` (its role's getter gives none).
@@ -396,7 +440,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             type.LengthExpression,
             type.InstanceContext,
             type.LengthArguments,
-            type.Binder);
+            type.Binder,
+            type.Rest);
 
     internal BoundType Tuple(ReadOnlySpan<BoundType> elements) => this.Intern(BoundTypeKind.Tuple, null, SemanticsKind.Owner, elements);
 
@@ -406,6 +451,46 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the open atom of Type slot `slot` of the candidate at owner level `level`, one per pair.
     internal BoundType OpenSlot(BindingSymbol slot, int level) => this.Intern(BoundTypeKind.OpenSlot, slot, SemanticsKind.Owner, [], level);
+
+    // SPEC 8.2.3, 8.3.3 Limits (the owner's O-690 (a); DECISIONS R7-M275): the rested form of `projection`, unresolved on the record
+    // `rest` (BoundTypeKind.RestedProjection), one per pair. Its one caller is Binding.ContractTypeCore, at the point its query leaves the
+    // projection resting; never formed from source.
+    internal BoundType Rested(BoundType projection, Koto rest) => this.Intern(BoundTypeKind.RestedProjection, projection.Symbol, SemanticsKind.Owner, [projection], rest: rest);
+
+    // SPEC 8.2.3, 23.1.2 (the owner's O-690 (a); DECISIONS R7-M275): `type` as it is published, each rested projection in it replaced by
+    // the projection it stands for (its one component, which is never a form), `type` itself where it holds none (ContainsRested, O(1)).
+    // A rested projection lives only between ContractType's answer and that query's consumer: its four publishers read it through here
+    // (Binding's NormalizedProjection, the node publisher BindNode, ResolveAssociated's kept evidence and InstantiatedContract), and the HIR
+    // publisher's Broken check is the one validator that no published Type holds one.
+    // Each Type holding a rested part is rebuilt once (unrested, counted by UnrestedWork), so a DAG is walked once per distinct part.
+    internal BoundType Unrested(BoundType type)
+    {
+        if (!type.ContainsRested)
+        {
+            return type;
+        }
+
+        if (type.Kind == BoundTypeKind.RestedProjection)
+        {
+            return type.Components[0];
+        }
+
+        if (this.unrested.TryGetValue(type, out var bare))
+        {
+            return bare;
+        }
+
+        this.UnrestedWork++;
+        var components = new BoundType[type.Components.Count];
+        for (var i = 0; i < components.Length; i++)
+        {
+            components[i] = this.Unrested(type.Components[i]);
+        }
+
+        bare = this.Rebuild(type, components, type.Origin, (BoundOrigin[])type.OriginArguments);
+        this.unrested[type] = bare;
+        return bare;
+    }
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the length atom of length slot `slot` of the candidate at owner level `level`.
     internal BoundLength OpenSlotLength(BindingSymbol slot, int level) => binding.InternLength(LengthOperation.OpenSlot, level, openSlot: slot);
@@ -445,56 +530,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         this.topLevelCopies = null;
     }
 
-    // Intern's guard of PairBindings: whether a Component's subtree states a raw Origin (BoundType.CarriesRawOrigin), so any other instance
-    // or Item pays one summary bit per Component, inlined in Binding's hottest path.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool AnyCarriesRawOrigin(ReadOnlySpan<BoundType> components)
-    {
-        var carries = false;
-        for (var i = 0; i < components.Length; i++)
-        {
-            carries |= components[i].CarriesRawOrigin;
-        }
-
-        return carries;
-    }
-
-    // SPEC 8.1.1 (this file's invariant): an instance's (Constructed) or Item's (FunctionItem) Components, some carrying a raw Origin, with
-    // each pair slot's argument its PairBinding, in the reused scratch when one changes, else `components`. A Constructed's Component i
-    // holds its schema's slot i (an enclosing declaration's slots included), an Item's the Component Binding.ItemComponent gives.
-    // PairBinding interns a Semantics layer, which never comes here.
-    private ReadOnlySpan<BoundType> PairBindings(BoundTypeKind kind, BindingSymbol? symbol, ReadOnlySpan<BoundType> components)
-    {
-        if (symbol?.Schema is not { } schema)
-        {
-            return components;
-        }
-
-        var bound = Span<BoundType>.Empty;
-        for (var slot = 0; slot < schema.GenericSlots.Count; slot++)
-        {
-            if (schema.GenericSlots[slot].Kind != GenericSlotKind.Pair)
-            {
-                continue;
-            }
-
-            var at = kind == BoundTypeKind.Constructed ? slot : Binding.ItemComponent((FunctionKoto)symbol.Declaration, slot);
-            if (at < components.Length && this.PairBinding(components[at]) is var binding && !ReferenceEquals(binding, components[at]))
-            {
-                if (bound.IsEmpty)
-                {
-                    this.pairScratch = this.pairScratch.Length < components.Length ? new BoundType[components.Length] : this.pairScratch;
-                    bound = this.pairScratch.AsSpan(0, components.Length);
-                    components.CopyTo(bound);
-                }
-
-                bound[at] = binding;
-            }
-        }
-
-        return bound.IsEmpty ? components : bound;
-    }
-
     // The one fold and interning of an interpolation term: the constant its operation's formatting rule (TyCtxt.Formatting.cs) gives,
     // else the term over the erased value Types (so Erase keeps it, keyed by them). Only the two term rows carry value Types.
     private BoundLength Term(LengthOperation operation, BoundType values, long literal)
@@ -506,5 +541,96 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
         return folded >= 0 ? binding.InternLength(LengthOperation.Constant, folded) : binding.InternLength(operation, literal, values: this.Erase(values));
+    }
+
+    // Appends to caseScratch's first `count` entries the view's case of each binder `type` reads that the view resolves and the list
+    // does not hold yet; the new count. A Type containing a nested definition (BoundType.ContainsNested, DECISIONS BU-222) reads every
+    // binder of the view: its Closure parts' environments and nested Items' inherited arguments are read as the body sees them
+    // (ClosureEnvironment, R4-M148), which may name any binder of its frame (DECISIONS R7-M208). Any other Type reads the binders it
+    // mentions (PairLayerBinders).
+    private int Restrict(BoundType? type, ReadOnlySpan<PairCase> cases, int count)
+    {
+        var nested = type is { ContainsNested: true };
+        var mentioned = type is null || nested ? [] : type.PairLayerBinders;
+        for (var i = 0; i < (nested ? cases.Length : mentioned.Length); i++)
+        {
+            var binder = nested ? cases[i].Target : mentioned[i];
+            if (PairCase.Of(cases, binder) is { } semantics && PairCase.Of(this.caseScratch.AsSpan(0, count), binder) is null)
+            {
+                if (count == this.caseScratch.Length)
+                {
+                    Array.Resize(ref this.caseScratch, Math.Max(4, count * 2));
+                }
+
+                this.caseScratch[count++] = new(binder, semantics);
+            }
+        }
+
+        return count;
+    }
+
+    // caseScratch's first `count` entries as the interned list (caseLists).
+    private PairCase[] InternCases(int count)
+    {
+        if (count == 0)
+        {
+            return [];
+        }
+
+        var lookup = this.caseLists.GetAlternateLookup<ReadOnlySpan<PairCase>>();
+        if (lookup.TryGetValue(this.caseScratch.AsSpan(0, count), out var known))
+        {
+            return known;
+        }
+
+        var list = this.caseScratch.AsSpan(0, count).ToArray();
+        this.caseLists.Add(list, list);
+        return list;
+    }
+
+    // CasesOf's content comparer: the same binders, by reference, with the same Semantics, in order; a span looks up without a copy.
+    private sealed class CaseListComparer : IEqualityComparer<PairCase[]>, IAlternateEqualityComparer<ReadOnlySpan<PairCase>, PairCase[]>
+    {
+        internal static readonly CaseListComparer Instance = new();
+
+        public bool Equals(PairCase[]? x, PairCase[]? y) => x is not null && y is not null && Same(x, y);
+
+        public int GetHashCode(PairCase[] obj) => Hash(obj);
+
+        public bool Equals(ReadOnlySpan<PairCase> alternate, PairCase[] other) => Same(alternate, other);
+
+        public int GetHashCode(ReadOnlySpan<PairCase> alternate) => Hash(alternate);
+
+        public PairCase[] Create(ReadOnlySpan<PairCase> alternate) => alternate.ToArray();
+
+        private static bool Same(ReadOnlySpan<PairCase> x, ReadOnlySpan<PairCase> y)
+        {
+            if (x.Length != y.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (!ReferenceEquals(x[i].Target, y[i].Target) || x[i].Semantics != y[i].Semantics)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int Hash(ReadOnlySpan<PairCase> list)
+        {
+            var hash = default(HashCode);
+            foreach (var entry in list)
+            {
+                hash.Add(RuntimeHelpers.GetHashCode(entry.Target));
+                hash.Add(entry.Semantics);
+            }
+
+            return hash.ToHashCode();
+        }
     }
 }

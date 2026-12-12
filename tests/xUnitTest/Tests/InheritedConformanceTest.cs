@@ -333,19 +333,35 @@ public class InheritedConformanceTest
         Assert.Equal([nameof(DiagnosticCode.TypeMismatch_Kd), nameof(DiagnosticCode.Unsupported_Kd)], independent.Select(static x => x.Code).Order());
     }
 
-    // SPEC 23.1.2: a clause or candidate whose proof rests on a conformance limited by OCC-X is not decided whatever its other operands
-    // and clauses (a refuted limit would refute it), so it is derived from that conformance's one record.
+    // SPEC 8.3.2, 8.3.3 Limits, 12.7, 23.1.1, 23.1.2 (G1585's guards): a judgment that depends on an OCC-X limit alone is that limit's one
+    // record (g-occ-v, a reader inside a check; g-occ-or-r, a disjunction whose other operand is Refuted), and an exact refutation beside it
+    // decides (g-occ-a-i, a refinement over the limited ancestor, one record at the limit's node; g-occ-i-rev, the reader declared first).
     [Theory]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Owned and Bumps\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps\n    T is Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    _ = up<GLeaf<U>>\n")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    U is Owned\n    up(x)\n")]
-    public void AClauseRestingOnTheLimitIsDerived(string use)
+    [InlineData("g-occ-a-i", Bumps + "struct Plain\n    let x: i32\nopen struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\ncontract C2x: Bumps\n    associate K is Copy\nstruct Leaf: Base\n    Self is C2x\n    associate C2x.K is Plain\n    public init() => ()\n()\n", "UnsatisfiedConstraint_Kd: Self is C2x")]
+    [InlineData("g-occ-v", Bumps + "open struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\ncontract C2\n    associate X is Bumps\nstruct Y\n    Self is C2\n    associate C2.X is Leaf\n()\n", "Unsupported_Kd: Self is Bumps")]
+    [InlineData("g-occ-or-r", Bumps + "contract Marker\n    associate M is Copy\nopen struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc pick<T>(x: uniq/T) -> ()\n    T is Bumps or Marker\n    ()\nvar x = Leaf.init()\npick(x@uniq)\n", "Unsupported_Kd: struct Leaf: Base")]
+    [InlineData("g-occ-i-rev", Bumps + "struct Plain\n    let x: i32\ncontract C2\n    associate X is Bumps\n    associate K is Copy\nstruct Y\n    Self is C2\n    associate C2.X is Leaf\n    associate C2.K is Plain\nopen struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\n()\n", "UnsatisfiedConstraint_Kd: Self is C2 | Unsupported_Kd: Self is Bumps")]
+    public void AnOccXLimitDecidesOnlyTheJudgmentsRestingOnIt(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 8.3.2 (the owner's O-711 (A); PLAN G1928), 8.3.3 Limits, 23.1.2: a clause or candidate whose proof rests on a conformance
+    // limited by OCC-X is derived from that conformance's one record only where no other operand or clause fails on its own (`U is Owned`).
+    // Owned of GLeaf<U> with U unconstrained is Unknown on its own, so the conjunction fails whatever the limit gives: the use's
+    // UnprovenConstraint_Kd is its own record, and no failing check needs the limit, whose record is not published (as for an unused
+    // inherited conformance). Before, the limit's Error decided every row (Q13, counted).
+    [Theory]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Owned and Bumps\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps\n    T is Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    _ = up<GLeaf<U>>\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "_ = |up<GLeaf<U>>")]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    U is Owned\n    up(x)\n", nameof(DiagnosticCode.Unsupported_Kd), "struct GLeaf<U>: |Base")]
+    public void AClauseRestsOnTheLimitOnlyWhereNoOperandFailsOnItsOwn(string use, string code, string at)
     {
         var source = Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct GLeaf<U>: Base\n    var item: U\n    public init(item: U) => self.item = item@move\n" + use + "()\n";
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.Unsupported_Kd), source.IndexOf("struct GLeaf<U>: Base", StringComparison.Ordinal) + 17, 4), (record.Code, record.Span!.Value.Start, record.Span.Value.Length));
+        var marker = at.IndexOf('|', StringComparison.Ordinal);
+        var start = source.IndexOf(at.Remove(marker, 1), StringComparison.Ordinal) + marker;
+        Assert.Equal((code, start, at.Length - marker - 1), (record.Code, record.Span!.Value.Start, record.Span.Value.Length));
     }
 
     [Fact]
@@ -523,14 +539,15 @@ public class InheritedConformanceTest
     // SPEC 8.5.2, 8.6.2 (PLAN G602): the invalid twins keep their records at the clause that has no evidence: the far end lacks HasBase,
     // through one or two projected levels, or the projection names a Type without it. SPEC 23.1.2 (PLAN G651 a2-2b, F's C8 rulings 21
     // and 26; DECISIONS Q13): the clause names no Type, so the base call `: base()` has no base to select through and rests on the
-    // clause's record (it no longer records `InvalidTypeFormation_Kd` at `base`).
+    // clause's record (it no longer records `InvalidTypeFormation_Kd` at `base`). G1141-in B1 (DECISIONS Q13 class 4, SPEC 23.1.2): the
+    // struct's record over its failed clause is derived (InvalidTypeFormation_Kd -1); the clause keeps its own (its projection formed a Type).
     [Theory]
     [InlineData(MissingHeir + ProjectedSource + "struct D: Source.(HasBase).Parent\n    public init(): base() => ()\n", "Source")]
     [InlineData(MissingHeir + ProjectedSource + ProjectedSource2 + "struct D: Source2.(HasBase).Parent\n    public init(): base() => ()\n", "Source2")]
     [InlineData(ProjectedHeir + "open struct Other\n    public init() => ()\nstruct S2\n    Self is HasBase\n    associate HasBase.Parent is Other\nopen struct Source: S2.(HasBase).Parent\n    public init(): base() => ()\nstruct D: Source.(HasBase).Parent\n    public init(): base() => ()\n", "Source")]
     public void AClauseWithoutTheInheritedConformanceKeepsItsRecords(string source, string heir)
         => Assert.Equal(
-            $"InvalidTypeFormation_Kd struct|InvalidTypeFormation_Kd {heir}.(HasBase).Parent|UnsatisfiedConstraint_Kd {heir}.(HasBase).Parent",
+            $"InvalidTypeFormation_Kd {heir}.(HasBase).Parent|UnsatisfiedConstraint_Kd {heir}.(HasBase).Parent",
             Records(source));
 
     // SPEC 8.6.2 (PLAN G602): a conformance whose requirement returns Self is not inherited, through a projected base as through a nominal
@@ -542,7 +559,7 @@ public class InheritedConformanceTest
         const string Use = "struct D: Source.(HasBase).Parent\n    public init(): base() => ()\n";
         var projected = Records(Make + "struct S0\n    Self is HasBase\n    associate HasBase.Parent is Middle\n    public func make() -> Self => Self.init()\n" + ProjectedSource + Use);
         Assert.Equal(
-            "InvalidTypeFormation_Kd struct|UnsatisfiedConstraint_Kd Source.(HasBase).Parent|UnsatisfiedConstraint_Kd Source.(HasBase).Parent",
+            "UnsatisfiedConstraint_Kd Source.(HasBase).Parent|UnsatisfiedConstraint_Kd Source.(HasBase).Parent",
             projected);
         Assert.Equal(Records(Make + "open struct Source: Middle\n    public init(): base() => ()\n" + Use), projected);
     }

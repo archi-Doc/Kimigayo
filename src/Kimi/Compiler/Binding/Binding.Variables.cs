@@ -12,13 +12,12 @@ public sealed partial class Binding
     {
         // A variable is checked in its own frame, also when a use binds it first (BindReference), and a local in its declaring body
         // (FormingBodyOf; PLAN G1369), also when a use, a capture or a nested header binds it first. A Closure body's local reads its
-        // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)) and rests on the literal
-        // where that failed, as the literal's binding then binds no body (SPEC 23.1.2). Where it is not ready, the demand cannot form
-        // the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no record and no read, the
-        // local stays unbound, and its statement binds it.
+        // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)). Where it is not ready,
+        // the demand cannot form the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no
+        // record and no read, the local stays unbound, and its statement binds it.
         var frame = this.BeginConsultation(variable);
         var body = this.FormingBodyOf(variable);
-        var environment = this.BodyEnvironment(body, out var literal);
+        var environment = this.BodyEnvironment(body, out _);
         if (environment == DeclState.NotStarted)
         {
             this.DropConsultation(frame);
@@ -26,21 +25,14 @@ public sealed partial class Binding
         }
 
         BoundType? type;
-        if (environment == DeclState.Error)
+        var saved = this.EnterBody(body);
+        try
         {
-            type = this.CompleteDependent(variable, literal!);
+            type = this.BindVariableCore(variable, scope);
         }
-        else
+        finally
         {
-            var saved = this.EnterBody(body);
-            try
-            {
-                type = this.BindVariableCore(variable, scope);
-            }
-            finally
-            {
-                this.formingBody = saved;
-            }
+            this.formingBody = saved;
         }
 
         this.EndConsultation(variable, frame);
@@ -50,6 +42,11 @@ public sealed partial class Binding
 
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
+        if (variable is PropertyKoto)
+        {
+            HirTables.WriteHolderWrite(variable, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderWrite).
+        }
+
         var symbol = this.symbols[variable];
         if (variable.InitializerKoto is NoInitKoto directive && !this.CheckNoInitDeclaration(directive, variable))
         {
@@ -59,18 +56,21 @@ public sealed partial class Binding
         // Interim until R7-D2 d4 (Binding.DeclQuery): the variable binding and the header read each other's Running state.
         if (symbol.Resolving || this.QueryState(symbol, DeclQueryKind.Signature) == DeclState.Running)
         {
-            return this.Record(variable, BindingFailure.Cycle, [], unresolved: true);
+            return this.RecordPending(variable, BindingFailure.Cycle, []);
         }
 
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
         // the pass, even where the computation the re-entry interrupted formed its Type: the declaration rests at that record and records
-        // nothing more (its Type stays the header's and it is not completed), while its parts are still bound (the initializer, the
-        // literal bodies its header left and the accessor bodies), so their independent records stay visible.
+        // nothing more but its case bound (CheckCaseBound: the count reads the binders, not the header; SPEC 8.15.2, 23.1.2); its Type
+        // stays the header's and it is not completed, while its parts are still bound (the initializer, the literal bodies its header left
+        // and the accessor bodies), so their independent records stay visible.
         var rests = false;
+        var signaturesWait = false;
         if (symbol.Property is not null)
         {
             this.BindHeader(symbol);
             rests = this.QueryRecord(symbol, DeclQueryKind.Signature) is not null;
+            signaturesWait = SignaturesWaitForType(symbol.Property); // The header left them to the publication below.
             this.CheckCaseBound(variable);
         }
 
@@ -91,7 +91,12 @@ public sealed partial class Binding
         {
             this.BindOriginSetTypes(originDeclaration, scope);
             this.CompleteOriginDeclaration(originDeclaration);
-            declared = variable.TypeKoto?.BoundType ?? declared;
+            declared = (variable.TypeKoto is { } written ? HirTables.TypeOf(written) : null) ?? declared;
+        }
+
+        if (declared is not null)
+        {
+            this.LocalInputRows(declared, OriginVariance.Covariant); // Before the initializer's fit records a bound on one (SPEC 15.3.4).
         }
 
         // A Property's initializer and its fit are its initializer's body (SPEC 11.8, 6.3.3; DECISIONS R4-M101 E1, E4); a local's are
@@ -99,11 +104,15 @@ public sealed partial class Binding
         // equalities fix first (FixedRegions, whoever completed the declaration), then its initializer's Origins with no candidate
         // (ResolveInitializerOrigins), then its Type's (InferLocalOrigins, LocalBorrowType; SPEC 15.3.6).
         var slot = -1 - FixedRegions(this.originDeclarations.GetValueOrDefault(variable));
+        // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a Field's initializer writes its owning raw layers, so it binds and fits at
+        // their `raw/T` (ReadHolder) and its write is judged on the declaration (JudgeHolderWrite); the Field's Type stays.
+        var holder = symbol.Property is not null && declared is not null && this.HoldsHolder(declared) ? declared : null;
+        var fitted = holder is null ? null : this.ReadHolder(holder);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
         try
         {
-            inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, declared, variable.TypeKoto) : null;
+            inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
             symbol.Resolving = false;
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
@@ -113,26 +122,21 @@ public sealed partial class Binding
 
             if (symbol.Kind == BindingSymbolKind.Local && declared is not null && inferred is not null)
             {
-                // Select the Copy-read shape before inferring omitted Origins. Comparing the
-                // unresolved Origin with the stored reference's Origin would reject ref/ref/T
-                // initializers before the ordinary lifetime constraints can be inferred.
-                if (variable.InitializerKoto is { } value && !TyCtxt.StorageMatches(inferred, declared) &&
-                    this.ReadTypeReferent(inferred, scope, variable) is { } referent && TyCtxt.StorageMatches(referent, declared))
-                {
-                    this.adaptations[value] = new(ExpectedAdaptationKind.ReferentRead, referent);
-                    inferred = referent;
-                }
-
                 declared = this.InferLocalOrigins(declared, inferred, variable, scope, slot);
             }
 
             // The misfit fails the node that delivers the value: a Property's initializer, as a body's delivering node does (a return
             // jump, an expression body, an accessor body: BindAccessorBody), so the Property keeps its Type (SPEC 11.6, 23.1.2); a local's
             // declaration, the statement of the body that binds it.
-            if (declared is not null && inferred is not null && !this.CheckTypeUse(inferred, declared, variable, out var failure))
+            if ((fitted ?? declared) is { } target && inferred is not null && !this.CheckTypeUse(inferred, target, variable, OriginVariance.Covariant, out var failure))
             {
                 var value = variable.InitializerKoto ?? variable;
-                this.FailMismatch(symbol.Property is null ? variable : value, value, inferred, declared, failure);
+                this.FailMismatch(symbol.Property is null ? variable : value, value, inferred, target, failure);
+            }
+
+            if (holder is not null && variable.InitializerKoto is { } written)
+            {
+                this.JudgeHolderWrite(holder, written, variable);
             }
         }
         finally
@@ -140,9 +144,15 @@ public sealed partial class Binding
             this.formingBody = saved;
         }
 
-        if (symbol.Kind == BindingSymbolKind.Local && declared is not null && variable.TypeKoto is { } occurrence)
+        // SPEC 15.4.4: the annotation's rows are formed at its declaration, over the Type it resolved, before it fixes its regions.
+        if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } occurrence)
         {
-            this.AddTypeClauseObligations(declared, occurrence); // SPEC 15.3.3: the Type's clauses at this use.
+            this.RetainLocalWellFormedness(variable); // SPEC 15.6.1: its layers' well-formedness, at each site its annotation's layers published.
+            if (declared is not null)
+            {
+                this.AddTypeClauseObligations(declared, occurrence); // SPEC 15.3.3: the Type's clauses at this use.
+                this.FixDeclaredRegions(variable); // SPEC 15.3.6: the declaration fixes its regions.
+            }
         }
 
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is null && declared is null && inferred is not null)
@@ -152,7 +162,7 @@ public sealed partial class Binding
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
         symbol.Type = variable.TypeKoto is null && !rests ? declared ?? inferred : declared;
-        variable.NameKoto.BoundSymbol = symbol;
+        HirTables.WriteSymbol(variable.NameKoto, symbol);
         Complete(variable.NameKoto, symbol.Type);
         if (variable is PropertyKoto property)
         {
@@ -162,6 +172,11 @@ public sealed partial class Binding
             var consultation = this.SuspendConsultation();
             try
             {
+                if (signaturesWait)
+                {
+                    this.BindAccessorSignatures(symbol.Property!);
+                }
+
                 this.BindLeftBodies(symbol.Property!);
                 for (var i = 0; i < property.Accessors.Count; i++)
                 {
@@ -182,7 +197,7 @@ public sealed partial class Binding
                 this.Consulted(written);
             }
 
-            this.Record(variable, BindingFailure.MissingType, [], unresolved: true);
+            this.RecordPending(variable, BindingFailure.MissingType, []);
         }
 
         return rests ? null : Complete(variable, symbol.Type);

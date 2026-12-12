@@ -96,7 +96,7 @@ public sealed partial class MirBorrowsTest
             "    target@follow = r\n",
         ["pair-application-part"] = "func pa<s/T>(x: s/i32 during b, m: s/T, target: uniq/(ref/(s/i32 during b) during a))\n" +
             "    s is owner or ref\n    var local = x@copy\n    target@follow = local@ref\n",
-        ["pair-application-null"] = "func write<T>(target: uniq/T during a, q: raw/T during a, v: T) => ()\n" +
+        ["pair-application-null"] = "func write<T>(target: uniq/T during a, q: raw/T, v: T) => ()\n" +
             "func pn<s/U>(x: s/i32 during b, m: s/U, t: uniq/(ref/(s/i32 during b) during c) during a)\n" +
             "    s is owner or ref\n    var local = x@copy\n    write(t, null, local@ref)\n",
         ["inv-var-bad"] = "func g(p: uniq/(ref/i32 during a) during u) -> i32\n    let b = 1\n    var r = p@move\n    r@follow = b@ref\n    return 0\n",
@@ -106,13 +106,17 @@ public sealed partial class MirBorrowsTest
             "func g(p: uniq/Holder<ref/i32 during a> during u) -> i32\n    let b = 1\n    var r = p@move\n    r@follow.value = b@ref\n    return 0\n",
         ["call-store-var"] = "func put(t: uniq/(ref/i32 during c) during w, v: ref/i32 during c)\n    t@follow = v\n" +
             "func g(p: uniq/(ref/i32 during a) during u) -> i32\n    let b = 1\n    var r = p@move\n    put(r@move, b@ref)\n    return 0\n",
-        ["pair-views-slot"] = "func pw<s/T>(p: uniq/(ref/i32 during a) during u, m: s/T) -> i32\n    s is owner or ref\n" +
-            "    let w: Option<s/(ref/i32 during a) during u> = .None\n    let b = 1\n    var r = p@move\n    r@follow = b@ref\n    return 0\n",
+        ["pair-views-slot"] = "func pw<s/T>(p: uniq/(ref/i32 during a) during u, m: ref/(s/T), o: ref/(Option<s/(ref/i32 during a) during u>)) -> i32\n" +
+            "    s is owner or ref\n    let w: ref/(Option<s/(ref/i32 during a) during u>) = o\n    let b = 1\n    var r = p@move\n    r@follow = b@ref\n" +
+            "    return 0\n",
         ["g786-four-causes"] = "func put(p: raw/(ref/i32 during a), v: ref/i32 during a)\n    unsafe => *p = v\n" +
             "func shape(c: i32, target: uniq/(ref/i32 during a), q: ref/i32 during a)\n    var local: i32 = 1\n    var x0: ref/i32 during a = q\n" +
             "    var x1: ref/i32 during a = q\n    var x2: ref/i32 during a = q\n    var x3: ref/i32 during a = q\n    var p = x0@raw\n" +
             "    if c == 1 => p = x1@raw\n    if c == 2 => p = x2@raw\n    if c == 3 => p = x3@raw\n    var r = local@ref\n    put(p, r)\n" +
             "    target@follow = x0\n    local = 2\n",
+        ["g786-four-causes-safe"] = "func four(c: i32, t: uniq/(ref/i32 during a))\n    let local: i32 = 1\n    var r = local@ref\n" +
+            "    var r0 = r\n    var r1 = r\n    var r2 = r\n    var r3 = r\n    if c == 0 => t@follow = r0\n    if c == 1 => t@follow = r1\n" +
+            "    if c == 2 => t@follow = r2\n    if c == 3 => t@follow = r3\n",
         // pins
         ["m-write"] = "func w(p: ref/i32) -> ref/i32 during p\n    var x = 1\n    let r = x@ref\n    x = 1\n    return r\n",
         ["m-write-var"] = "func w(p: ref/i32) -> ref/i32 during p\n    var x = 1\n    var r = x@ref\n    x = 1\n    return r\n",
@@ -240,7 +244,7 @@ public sealed partial class MirBorrowsTest
     // environment's append (A's receiving check over every Origin of the receiving Type), a candidate the access does not conflict with
     // (R4-M96's exact scan, B), a pair binder's view, a pair application in the receiving Type (judged in its cases, SPEC 8.15.2: Fixed
     // meets `i32` and `ref/i32 during b`, never the dependent term, which it fails closed on as BoundType.IsAbstract; a pin), the same
-    // through a call's store into what a `null` argument's stated raw layer covers (its constant's Type taken in the case too,
+    // through a call's store beside a `null` argument (its constant's Type taken in the case too,
     // MirCases.TypeOf; PLAN G723; fail-before: independent), a conflict-free branch's write beside a derived end (keepA), and a conflict
     // with more causes than the record's first fact buffer holds (four raw addresses joined into p, each a Refuted relation; PLAN G786,
     // fail-before: an exception), and a store through a reassignable local whose region slot the body's relations make equal to a fixed
@@ -259,7 +263,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("loop-store-v", "ls: x@uniq <- r | ls: var x = 1 <- r")]
     [InlineData("id-return-v", "ir: let local = 1 <- r")]
     [InlineData("rv-g-param", "gp: let d <- d")]
-    [InlineData("rv-g-param-i", "gp: let v <- v@ref")]
+    [InlineData("rv-g-param-i", "gp: let v <- v@ref | gp: Option<i32> <- v@ref")] // x's storage end too (PLAN G1549).
     [InlineData("r3-b1b", "keepA: q@follow = 2 | keepA: let local: i32 = 1 <- v")]
     [InlineData("rf-block-v2", "rb: let local = 1 <- r")]
     [InlineData("rf-if-v2", "ri: let local = 1 <- r")]
@@ -278,17 +282,24 @@ public sealed partial class MirBorrowsTest
     // `var h`'s record is A5's reading of a Chain row as chain(S) with no Type test (R4-M138, its rejected Type skip): _0 also carries
     // h@ref's Loan, whose Origin b mkC leaves free, so it is independent; SPEC does not require that record.
     [InlineData("chain-generic", "chainGen: var h = local@ref | chainGen: let local = 1 <- mkC(h2@ref)")]
+    // I (the record at `var h` stays: mkE's result carries what a read through h2@ref carries, h's Loan). From B1a the Chain row's
+    // retention goes (rule A; S2-h2: a raw layer is no borrow in what may retain it, so Holder.p keeps nothing), and with it h2's own
+    // record and local's derived one at mkE(h2@ref).
+    [InlineData("chain-retention", "chainKept: var h = local@ref")]
     [InlineData("f02fb5c218bc", "store: let local: i32 = 1 <- local@ref")]
     [InlineData("container-deep", "deep: let local: i32 = 1 <- local@ref")]
     [InlineData("3c4ffb8ea44b", ": let local: i32 = 1 <- local@ref")]
     [InlineData("noncfl-candidate-v", "h: s.1 = 5 <- r")]
     [InlineData("store-every-origin", "se: var r = local@ref <- r@ref")]
-    [InlineData("merge-two-paths-v", "f: let local = 1 <- q; r")]
+    [InlineData("merge-two-paths-v", "f: let local = 1 <- r; q")]
     [InlineData("g526-borrow-arg-v", "g: let v: i32 = 1 <- mkr(v@ref)")] // The cause's fit at the initializer (R7-O1 H's D5).
     [InlineData("two-views", "pp: let local = 1 <- r")]
     [InlineData("pair-application-part", "pa: var local = x@copy <- local@ref")]
     [InlineData("pair-application-null", "pn: var local = x@copy <- local@ref")]
-    [InlineData("g786-four-causes", "shape: local = 2 <- x0@raw; x1@raw; x2@raw; x3@raw")]
+    [InlineData("g786-four-causes", "")] // V from B1a (S2-h3: put's raw argument p retains nothing, so `local = 2` is valid).
+    // I (G786's four causes on a safe form): each store into t is Refuted (local's Loan outlives no `a`), so the conflict at local's end
+    // is derived from four relations, one per copy of r.
+    [InlineData("g786-four-causes-safe", "four: let local: i32 = 1 <- r3; r2; r1; r0")]
     [InlineData("inv-var-bad", "g: let b = 1 <- p@move")]
     [InlineData("tup-var-bad", "g: let b = 1 <- p@move")]
     [InlineData("fld-var-bad", "g: let b = 1 <- p@move")]
@@ -299,6 +310,9 @@ public sealed partial class MirBorrowsTest
     // (F-H-9's class; R4-M108's Opaque limit ended).
     [InlineData("j-bad", "bad: let local: i32 = 1 <- local@ref")]
     [InlineData("m-write4", "w4: x = 2 <- x@ref")]
+    // `var r` V from B1a (S2-h2: Holder.p, a raw layer without an owning mark, retains nothing, and Holder.r carries only r's Loans), so
+    // local's Loan is kept only by h through the Refuted store into slot: `let local = 1` is derived from that relation (I).
+    [InlineData("chain-through-e", "chainViaE: let local = 1 <- h")]
     public void AConflictCausedOnlyByRefutedRelationsIsDerived(string name, string expected)
         => Assert.Equal(expected, string.Join(" | ", Caused(CausedSources[name])));
 
@@ -306,12 +320,10 @@ public sealed partial class MirBorrowsTest
     // `keep`), a part read (m-twice, a Field's Loan, a pair), an aggregate stored, a write through a part, a guard's candidate stored where
     // its Origin is not Fixed, a local a call writes that is read later, an aggregate argument a call retains (fK and g526-agg-arg's
     // `.Some(v@ref)`, R4-M104), a call result read by part, a conflict with no Refuted relation, a report of one key both derived and
-    // direct (one direct problem, R4-M96 per report), a Content or a Chain row's read through E, the storage the body does not own (B's
-    // read-through clause; one rule for both, R4-M138: Chain's read of E's state unmarked fails chain-through-e), and a Chain row's reads
-    // of whole holders into a result whose raw Field its Type states without an Origin, where the call may store the chain through its own
-    // pointer, so E keeps it (chain-retention; SPEC 5.7 Calls, 15.6.4; G841c, the owner's O-528 (a); a derived conflict before); a repair loses the
-    // conflict; a store through an equated slot into a Type parameter's
-    // part (`ref/T during a`: Fixed fails closed on an abstract part, R4-M132; PLAN G824 leaves it). Pins: each passes before.
+    // direct (one direct problem, R4-M96 per report), a Content row's read through E, the storage the body does not own (B's
+    // read-through clause, R4-M138; chain-through-e is derived from B1a, AConflictCausedOnlyByRefutedRelationsIsDerived); a repair loses the
+    // conflict; a store through an equated slot into a Type parameter's part (`ref/T during a`: Fixed fails closed on an abstract part,
+    // R4-M132; PLAN G824 leaves it). Pins: each passes before.
     [Theory]
     [InlineData("m-write", "w: x = 1")]
     [InlineData("m-write-var", "w: x = 1")]
@@ -339,8 +351,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("6d75d7b343f0", "g: let local: i32 = 5")]
     [InlineData("merge-derived-direct-v", "g: let local = 1")]
     [InlineData("content-through-e", "contentViaE: let local = 1")]
-    [InlineData("chain-through-e", "chainViaE: var r = slot@follow@ref | chainViaE: let local = 1")]
-    [InlineData("chain-retention", "chainKept: var h2 = h@ref | chainKept: var h = local@ref | chainKept: let local = 1")]
     [InlineData("rv-guard-annot", "")]
     [InlineData("j-bad-v.r1", "")]
     [InlineData("m-store-v.r1", "")]
@@ -349,8 +359,8 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(expected, string.Join(" | ", Caused(CausedSources[name])));
 
     // PD31 (DECISIONS R4-M132): each Cause fact names, by its index, an UnsatisfiedOriginRelation_Kd of the derived problem's body at the
-    // fact's site whose finite source is its Borrow's Origin: anchored at the conflict's Borrow, or where two Refs of one root share the
-    // atom (noncfl-candidate-v's s.0 and s.1) at the first of them.
+    // fact's site whose finite source is its Borrow's Origin: anchored at the conflict's Borrow, or at another Borrow of its root, each
+    // Borrow having its own Origin (SPEC 15.6.5; merge-two-paths-v's q beside r).
     [Fact]
     public void EachCauseNamesARefutedProblemOfTheBorrowsOrigin()
     {
@@ -377,14 +387,17 @@ public sealed partial class MirBorrowsTest
             }
         }
 
-        Assert.Equal(["noncfl-candidate-v"], shared);
+        Assert.Equal(["merge-two-paths-v"], shared);
         // R7-O1 H: j-bad's, m-write4's and 27e4888a2ae9's derived conflicts (F-H-9's class; 27e4888a2ae9's cause is the Refuted relation
-        // at the returned value since PLAN G1115, AConflictCausedOnlyByRefutedRelationsIsDerived).
-        Assert.Equal(48, causes);
+        // at the returned value since PLAN G1115, AConflictCausedOnlyByRefutedRelationsIsDerived), and rv-g-param-i's at x's storage end
+        // (PLAN G1549), chain-through-e's since B1a, and g786-four-causes-safe's four (g786-four-causes and chain-retention lost theirs with
+        // B1a's S2-h2/h3).
+        Assert.Equal(50, causes);
     }
 
-    // PLAN G824: pair-views-slot's one run covers both views (no view decides a check), which its masked row (the pair layer's
-    // well-formedness, the ref case only) puts in two classes, so Fixed reads the slot's equality in each.
+    // PLAN G824: pair-views-slot's one run covers both views (no view decides a check: m and w lie behind references, so no Drop has a
+    // Type a case substitutes, PLAN G1507), which its masked row (the pair layer's well-formedness, the ref case only) puts in two
+    // classes, so Fixed reads the slot's equality in each.
     [Fact]
     public void AnEquatedSlotsRunCoversTwoClasses()
     {
@@ -407,8 +420,10 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 7.2.3, 15.6.5, 23.1.2 (Z19, the owner's O-496 (a)): a default keeping a new Borrow of a preceding slot whose relation is Refuted
     // fails once, so DefaultArgumentBorrow_Kd is derived from the relation by rule W where every carrier holds the Loan as its direct
-    // arrival: kept by the result, through a local, by two defaults, by a raw store, from inside a loop, by a call's result or store, and
-    // one of two Loans of a default (r1's and r2's Reborrow stays direct). Fail-before: R26 carried no cause.
+    // arrival: kept by the result, through a local, by two defaults, by a raw store, from inside a loop, by a call's result, and one of
+    // two Loans of a default (r1's and r2's Reborrow stays direct). Fail-before: R26 carried no cause. V from B1a (S2-h3: a raw argument
+    // retains nothing): r12's call putr stores n@ref through p's raw layer, which keeps nothing, so only the refuted relation's record
+    // stands.
     [Theory]
     [InlineData("f9a", "n@ref UnsatisfiedOriginRelation_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
     [InlineData("f9c", "n@ref UnsatisfiedOriginRelation_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
@@ -419,12 +434,12 @@ public sealed partial class MirBorrowsTest
         "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref",
         "n@ref UnsatisfiedOriginRelation_Kd views 1",
         "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
-    [InlineData("f9j", "n@ref UnsatisfiedOriginRelation_Kd views 1", "p[0] = n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
+    [InlineData("f9j", "n@ref UnsatisfiedOriginRelation_Kd views 1")] // `p[0] = n@ref`'s DefaultArgumentBorrow_Kd goes: V from raw C A3a (S1-h18: a write through p makes no storage retain anything, so the default keeps no Borrow of n past entry, 7.2.3)
     [InlineData("r1", "n@ref UnsatisfiedOriginRelation_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref", "x DefaultArgumentBorrow_Kd views 1")]
     [InlineData("r2", "n@ref UnsatisfiedOriginRelation_Kd views 1", "x DefaultArgumentBorrow_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
     [InlineData("r5", "n@ref UnsatisfiedOriginRelation_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
     [InlineData("r11", "same(n@ref) UnsatisfiedOriginRelation_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- same(n@ref)")]
-    [InlineData("r12", "n@ref UnsatisfiedOriginRelation_Kd views 1", "putr(p, n@ref) DefaultArgumentBorrow_Kd views 1 <- n@ref")]
+    [InlineData("r12", "n@ref UnsatisfiedOriginRelation_Kd views 1")] // `putr(p, n@ref)`'s DefaultArgumentBorrow_Kd goes: V from B1a (S2-h3).
     public void ADefaultsBorrowWithARefutedRelationIsDerived(string name, params string[] expected)
         => Assert.Equal(expected, Judged(JudgedSources[name]));
 
@@ -442,8 +457,8 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.5, 15.6.3 (Z19's rule (A)): where the Semantics case decides whether a Ref passes a borrow layer, the Ref's own Origin is an
     // inferred region in the classes passing one, so its relation is judged per case (views: owner 1, then each further case's bit): a
     // Refuted relation names the owner case only and a record it does not cause stays direct in the other cases (B1: r6, r6g, r6o; the
-    // default with a third case, whose ref case forms no Loan, or two pair binders, q6, q7; with a raw store and an Unproven relation in the
-    // uniq case, q10, tc; a conflict, rw3, rw3g, rw3o); a requirement above the containment is still judged in the promoted class (q1's P),
+    // default with a third case, whose ref case forms no Loan, or two pair binders, q6, q7; with an Unproven relation in the uniq case,
+    // q10, whose raw store keeps nothing from raw C A3a, S1-h18, and tc; a conflict, rw3, rw3g, rw3o); a requirement above the containment is still judged in the promoted class (q1's P),
     // a Ref through a slice keeps its relation in both cases (q5), and a call retention's pair reads the class's kinds (q13, CR3); the
     // owner case's end of the parameter, caused only by the relation, is derived (q1, q13). Fail-before: the relation named every case
     // (r6g, rw3g and rw3o pass before).
@@ -456,8 +471,7 @@ public sealed partial class MirBorrowsTest
     [InlineData(
         "q10",
         "x@follow@ref UnsatisfiedOriginRelation_Kd views 1",
-        "x@follow@ref UnprovenOriginRelation_Kd views 2",
-        "p[0] = x@follow@ref DefaultArgumentBorrow_Kd views 3")]
+        "x@follow@ref UnprovenOriginRelation_Kd views 2")] // `p[0] = x@follow@ref`'s DefaultArgumentBorrow_Kd goes: V from raw C A3a (S1-h18: a write through p retains nothing)
     [InlineData(
         "tc",
         "x@follow@ref UnsatisfiedOriginRelation_Kd views 1",
@@ -618,7 +632,7 @@ public sealed partial class MirBorrowsTest
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.Equal(10, DerivedProblems(program).Length);
+        Assert.Equal(12, DerivedProblems(program).Length); // rv-g-param-i's two (PLAN G1549); chain-through-e's `let local` is derived from B1a (S2-h2).
     }
 
     // Rule W on a program's body `shape` after the Prelude: MirOrigins.Work (Judge's and its queries' since), its classes, whether one

@@ -45,8 +45,8 @@ public sealed partial class Binding
             }
 
             // SPEC 13.5.5, 14.8.1: a Binding selects nothing, except the qualifying pair layer of a Place it would take by value,
-            // since the layer offers no Take; a try's binding extracts a value (SPEC 17.3).
-            if (!structural && (reach.Access != PatternAccessMode.Owned || plan.ExtractsValue))
+            // since the layer offers no Take.
+            if (!structural && reach.Access != PatternAccessMode.Owned)
             {
                 return type;
             }
@@ -73,18 +73,6 @@ public sealed partial class Binding
             type = target;
             layers++;
         }
-    }
-
-    // SPEC 5.7: a Case payload's `during self` layer read at a position: through the layer the position is reached by, in its mode,
-    // else through the Subject's path (ReadHolder); null after a located Unsupported_Kd at `node`.
-    private BoundType? PayloadRead(BoundType stored, BoundMatch plan, in PatternReach reach, Koto node)
-    {
-        if (reach.Access == PatternAccessMode.Owned || !this.HoldsHolder(stored))
-        {
-            return this.ReadHolder(stored, plan.Syntax.Expression, node);
-        }
-
-        return this.ReplaceHolder(stored, reach.Origin);
     }
 
     // SPEC 15.1.6 (Bindings): a part of an owned Subject or item reached with owned access is bound as its stored Type; a Place reached

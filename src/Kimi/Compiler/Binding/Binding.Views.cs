@@ -10,18 +10,13 @@ public sealed partial class Binding
     private readonly ViewRangeCallRows viewRangeCalls;
 
     internal InvocationKoto? ViewRangeCall(Koto node)
-        => KotoHelper.UnwrapParentheses(node) is IndexKoto { BindingState: BindingState.Resolved } index &&
-            this.viewRangeCalls.TryGetValue(index, out var call) && call.BindingState == BindingState.Resolved ? call : null;
+        => KotoHelper.UnwrapParentheses(node) is IndexKoto index && HirTables.State(index) == BindingState.Resolved &&
+            this.viewRangeCalls.TryGetValue(index, out var call) && HirTables.State(call) == BindingState.Resolved ? call : null;
 
-    private bool TryBindViewSelection(IndexKoto source, BindingScope scope, BoundType? receiver, out BoundType? result)
+    // `core` is the receiver's terminal (BindElement's; SPEC 3.4.3, 4.8.4).
+    private bool TryBindViewSelection(IndexKoto source, BindingScope scope, BoundType? core, out BoundType? result)
     {
         result = null;
-        var core = receiver;
-        while (core?.SafeReferent is { } inner)
-        {
-            core = inner;
-        }
-
         if (core?.Symbol?.LibraryDeclaration != KimiDeclarationId.UniqSlice || core.Components is not [var element])
         {
             return false;
@@ -53,17 +48,16 @@ public sealed partial class Binding
             }
         }
 
-        result = Complete(source, range ? shared?.BoundType : this.LentElement(shared));
+        result = Complete(source, range ? (shared is null ? null : HirTables.TypeOf(shared)) : this.LentElement(shared));
         return true;
     }
 
     private InvocationKoto? BindViewCall(IndexKoto source, BindingScope scope, BoundType receiver, BoundType key, bool range, bool exclusive)
     {
         var found = range ? this.viewRangeCalls.TryGetValue(source, out var call) : this.indexerCalls.TryGetValue((source, exclusive), out call);
-        if (!found || call is null || !ReferenceEquals(((SyntheticKoto)((GenericsKoto)call.Method).Identifier!).Receiver, source.Left) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
+        if (!found || call is null || !ReferenceEquals(HirTables.CallStorage(call)?.Pin?.Receiver, source.Left) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
         {
-            var callee = new SyntheticKoto(source) { Parent = source, Receiver = source.Left };
-            call = new InvocationKoto(source, new GenericsKoto(source, callee, [new SyntheticKoto(source)]), [source.Right]);
+            call = new InvocationKoto(source, [source.Right]);
             if (range)
             {
                 this.viewRangeCalls[source] = call;
@@ -74,13 +68,16 @@ public sealed partial class Binding
             }
         }
 
-        var generic = (GenericsKoto)call.Method;
         var name = range ? "slice" : exclusive ? "indexPositionUniq" : "indexPosition";
         var member = receiver.Symbol?.Declaration is DeclarationContainerKoto group && this.scopes.TryGetValue(group, out var members) && members.Values.TryGetValue(name, out var selected) ? selected : null;
-        ((SyntheticKoto)generic.Identifier!).Resolve(member, null, receiver);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, key, null);
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new());
+        }
+
+        plan.Pin = new(member, receiver, source.Left, Unrestricted: true, plan.PinnedTypes([key]), null);
         this.ResetSynthetic(call);
-        this.ResetSynthetic(generic);
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;
     }
 
@@ -89,7 +86,7 @@ public sealed partial class Binding
     /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct ViewRangeCallRows(Binding binding)
     {
-        internal FamilyRows<InvocationKoto?> Values => new(binding, static (table, _) => table.Hir.Families.ViewRangeCalls.Enumerate());
+        internal FamilyRows<InvocationKoto?> Values => new(binding, static (table, _) => HirTables.In(table).Families.ViewRangeCalls.Enumerate());
 
         internal InvocationKoto this[IndexKoto node]
         {
@@ -97,6 +94,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(IndexKoto node, [NotNullWhen(true)] out InvocationKoto? value)
-            => (value = node.SyntaxOwner is { } table ? table.Hir.Families.ViewRangeCalls.Get(node.SyntaxId) : null) is not null;
+            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.ViewRangeCalls.Get(node.SyntaxId) : null) is not null;
     }
 }

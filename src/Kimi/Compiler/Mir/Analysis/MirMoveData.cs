@@ -26,7 +26,10 @@
 // (closed upward and backward through the carries), so a source's parts whose counterparts lie under different Move Paths have
 // different owners. A fact on a component no Place names goes to its owner, the nearest Move Path above it, as "its value lacks a part"
 // (A1's Unplaced lane); a fact on a Move Path is its initialization (MaybeUninit), and a Places Call's is its construction's lacking
-// entry. A published fact is a path's number, or its complement for the Unplaced lane.
+// entry. A published fact is a path's number, or its complement for the Unplaced lane. Each case test, a block whose SwitchInt reads a
+// temp its last statement defines as the Discriminant of a Place with a Move Path (MirBuilder.CaseTest), lists that Place's Downcast
+// paths whose payload may need a drop (MirTypes.MayNeedDrop of the body Type, which a view only narrows), created there beside those its
+// Places name, which A1 makes vacuous on the edges excluding their Case (SPEC 15.1.6, 16.3.2; PLAN G220).
 // Invariants: a carry's source lies in a run recorded before the carry's (a temp is defined at a location the walk visits before the
 // one that takes it, and runs are appended) and differs from its destination (MirValidator: no placing location takes its own
 // destination temp, no insertion's value holds its construction), so one reverse pass over the carries closes them.
@@ -66,6 +69,8 @@ internal sealed class MirMoveData(TyCtxt types)
     private readonly MirTable<MirPlace> places = new(); // Each projected Place's path by creation index << 2 | access.
     private readonly MirTable<int> nevers = new(); // An Assign's Never parts' run, by statement index; a temp's newest tracked run, by ~local.
     private readonly MirTable<int> carried = new(); // An Assign's carries' run (pairs of a temp's path and the component's), by statement.
+    private readonly MirTable<int> tested = new(); // A case test's run of Case paths, by block.
+    private readonly Dictionary<BoundType, byte> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private int[] runs = []; // Runs of paths: a count, the next run of the same temp (-1: none), then the paths.
     private int[] trail = []; // Mirror's steps from a path up to its temp.
     private int runCount;
@@ -97,8 +102,10 @@ internal sealed class MirMoveData(TyCtxt types)
     internal int FlowCount { get; private set; }
 
     /// <summary>Gets a value indicating whether a view decides an access of the body: a case-dependent access (a PairLayer step, a
-    /// PairAcquire, an Adapt; <see cref="MirAccess.CaseDependent"/>) or a case branch, whose side the view selects (<see
-    /// cref="MirBody.CaseSwitches"/>; a side may hold only case-free accesses, a by-case call's borrows of its callee).</summary>
+    /// PairAcquire, an Adapt; <see cref="MirAccess.CaseDependent"/>); a Drop whose Type a case substitutes (<see cref="ViewDecided"/>: A2
+    /// judges per view what it destroys, and A5's <c>Dropping</c> reads that verdict); or a case branch, whose side
+    /// the view selects (<see cref="MirBody.CaseSwitches"/>; a side may hold only case-free accesses, a by-case call's borrows of its
+    /// callee).</summary>
     internal bool ViewDependent { get; private set; }
 
     /// <summary>Gets a value indicating whether the body constructs its object in _0 from fresh storage (SPEC 6.3).</summary>
@@ -123,6 +130,7 @@ internal sealed class MirMoveData(TyCtxt types)
         this.places.Clear();
         this.nevers.Clear();
         this.carried.Clear();
+        this.tested.Clear();
         MirDataflow.Grow(ref this.chains, locals);
         MirDataflow.Grow(ref this.live, locals);
         MirDataflow.Grow(ref this.constructions, locals);
@@ -178,6 +186,10 @@ internal sealed class MirMoveData(TyCtxt types)
                 {
                     this.Inserted(block, body.Blocks[block].Terminator);
                 }
+                else if (!statement && body.Blocks[block].Terminator.Kind == MirTerminatorKind.SwitchInt)
+                {
+                    this.Tested(block);
+                }
 
                 types.CloseSite(site);
             }
@@ -190,7 +202,8 @@ internal sealed class MirMoveData(TyCtxt types)
             for (var i = run + 2; i < run + 2 + this.runs[run]; i++)
             {
                 var entry = this.runs[i];
-                this.runs[i] = entry >= 0 && this.named[entry] ? this.numbers[entry] : ~this.numbers[this.owners[entry < 0 ? ~entry : entry]];
+                var path = entry < 0 ? ~entry : entry;
+                this.runs[i] = entry >= 0 && this.named[entry] ? this.numbers[entry] : ~this.numbers[this.owners[path]];
             }
         }
     }
@@ -223,6 +236,13 @@ internal sealed class MirMoveData(TyCtxt types)
     /// <returns>The pairs, source then destination; empty for most.</returns>
     internal ReadOnlySpan<int> Carries(int statement)
         => this.carried.TryGetValue(statement, out var run) ? this.runs.AsSpan(run + 2, this.runs[run]) : default;
+
+    /// <summary>Gets the Case paths a case test of the built body lists (SPEC 15.1.6, 16.3.2; PLAN G220): the Downcast paths of the tested
+    /// Place whose payload may need a drop, each its Case ordinal as its step's argument, which A1 makes vacuous on the edges excluding it.</summary>
+    /// <param name="block">The block, whose SwitchInt is the test.</param>
+    /// <returns>The paths; empty for a block without a case test or such a Case.</returns>
+    internal ReadOnlySpan<int> CaseTest(int block)
+        => this.tested.TryGetValue(block, out var run) ? this.runs.AsSpan(run + 2, this.runs[run]) : default;
 
     /// <summary>Gets the path of a Place of the built body and how the Place is below it.</summary>
     /// <param name="place">A local's Place.</param>
@@ -294,6 +314,10 @@ internal sealed class MirMoveData(TyCtxt types)
         return found;
     }
 
+    // Whether a view decides what a Drop of the Place destroys: its Type (A2's root, formed by the body's scope, SPEC 8.2.3) contains a
+    // pair layer, the only Types a case substitutes (SPEC 8.15).
+    private bool ViewDecided(MirPlace place) => this.body.TypeOf(place) is { ContainsPairLayer: true };
+
     // The base subobject at a depth, one Base step per depth.
     private int Bases(int path, int depth)
     {
@@ -339,7 +363,7 @@ internal sealed class MirMoveData(TyCtxt types)
             copies = never && copies < 0 ? this.Elements(found >> 2, rvalue) : copies;
             for (var k = 0; never && k < copies; k++)
             {
-                this.Push(fill ? this.elements[k] : rvalue.Kind == MirRvalueKind.Aggregate ? this.Component(found >> 2, rvalue, i) : found >> 2);
+                this.Push(Target(rvalue, i, k));
             }
         }
 
@@ -354,7 +378,7 @@ internal sealed class MirMoveData(TyCtxt types)
             copies = carried && copies < 0 ? this.Elements(found >> 2, rvalue) : copies;
             for (var k = 0; carried && k < copies; k++)
             {
-                var component = fill ? this.elements[k] : rvalue.Kind == MirRvalueKind.Aggregate ? this.Component(found >> 2, rvalue, i) : found >> 2;
+                var component = Target(rvalue, i, k);
                 if (this.Mirrored(temp, taken, component) && absent)
                 {
                     this.Push(taken);
@@ -398,6 +422,14 @@ internal sealed class MirMoveData(TyCtxt types)
                 this.Track(destination.Root, tracked);
             }
         }
+
+        // The path copy k of operand i lands at: a Fill's element, an aggregate's component, a Use's destination.
+        int Target(in MirRvalue rvalue, int i, int k) => rvalue.Kind switch
+        {
+            _ when fill => this.elements[k],
+            MirRvalueKind.Aggregate => this.Component(found >> 2, rvalue, i),
+            _ => found >> 2,
+        };
     }
 
     // Whether the temp Place an operand takes is a whole temp that may hold nothing where its location, in a chain, takes it (SPEC
@@ -521,10 +553,12 @@ internal sealed class MirMoveData(TyCtxt types)
     {
         for (var c = this.carryCount - 2; c >= 0; c -= 2)
         {
-            var (run, defined) = (this.carryRuns[c], this.carryRuns[c + 1]);
+            var run = this.carryRuns[c];
+            var defined = this.carryRuns[c + 1];
             for (var at = run + 2; at < run + 2 + this.runs[run]; at += 2)
             {
-                var (source, destination) = (this.runs[at] < 0 ? ~this.runs[at] : this.runs[at], this.runs[at + 1] < 0 ? ~this.runs[at + 1] : this.runs[at + 1]);
+                var source = this.runs[at] < 0 ? ~this.runs[at] : this.runs[at];
+                var destination = this.runs[at + 1] < 0 ? ~this.runs[at + 1] : this.runs[at + 1];
                 if (destination == defined)
                 {
                     continue;
@@ -540,6 +574,49 @@ internal sealed class MirMoveData(TyCtxt types)
                     this.named[source] = true;
                 }
             }
+        }
+    }
+
+    // A case test (MirBuilder.CaseTest): the block's SwitchInt reads a whole temp its last statement defines as the Discriminant of a Place
+    // with a Move Path (a borrowed Subject's Deref Place has none); its run lists the Place's Downcast paths whose payload may need a drop.
+    private void Tested(int block)
+    {
+        var data = this.body.Blocks[block];
+        var read = this.body.Blocks[block].Terminator.Operand;
+        if (data.Count == 0 || read.Kind != MirOperandKind.Copy || read.Place.IsStatic || read.Place.Projection != 0)
+        {
+            return;
+        }
+
+        ref readonly var last = ref this.body.Statements[data.Start + data.Count - 1];
+        if (last.Kind != MirStatementKind.Assign || last.Rvalue.Kind != MirRvalueKind.Discriminant || last.Place != read.Place ||
+            last.Rvalue.Place.IsStatic)
+        {
+            return;
+        }
+
+        // MirValidator: a Discriminant's Place is an enum, but one of no Type (a dependent of Binding's rejection), which has no Case path.
+        var found = this.Resolve(last.Rvalue.Place);
+        if ((found & 3) != Direct || this.body.TypeOf(last.Rvalue.Place) is not { } type || AdtDef.CaseTypes(types, type) is not { } payloads)
+        {
+            return;
+        }
+
+        var run = this.Open();
+        for (var c = 0; c < payloads.Length; c++)
+        {
+            if (MirTypes.MayNeedDrop(types, payloads[c], [], this.walked))
+            {
+                var path = this.Child(found >> 2, MirProjectionKind.Downcast, c);
+                this.named[path] = true;
+                this.Push(path);
+            }
+        }
+
+        run = this.Close(run);
+        if (run >= 0)
+        {
+            this.tested.Add(block, run);
         }
     }
 
@@ -748,7 +825,7 @@ internal sealed class MirMoveData(TyCtxt types)
             }
 
             _ = data.Resolve(place);
-            data.ViewDependent |= (access & MirAccess.CaseDependent) != 0;
+            data.ViewDependent = data.ViewDependent || (access & MirAccess.CaseDependent) != 0 || ((access & MirAccess.DropUse) != 0 && data.ViewDecided(place));
             if (this.kind is MirStatementKind.StorageLive or MirStatementKind.StorageDead)
             {
                 data.placed[place.Root] = -1;

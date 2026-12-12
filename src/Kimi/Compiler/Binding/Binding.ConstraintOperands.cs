@@ -25,8 +25,8 @@ public sealed partial class Binding
     {
         for (Koto? node = declaration; node is not null; node = node.Parent)
         {
-            if ((node is StructKoto or EnumKoto or ContractKoto && node.BindingState == BindingState.Unresolved) ||
-                node is ContractKoto { BoundSymbol.Contract.HasUnresolvedParents: true })
+            if ((node is StructKoto or EnumKoto or ContractKoto && HirTables.State(node) == BindingState.Unresolved) ||
+                (node is ContractKoto contract && HirTables.Symbol(contract) is { Contract.HasUnresolvedParents: true }))
             {
                 return true;
             }
@@ -63,11 +63,11 @@ public sealed partial class Binding
         => this.FailedDeclarationContext(declaration) is { } context ? this.ReadFailedDeclaration(context) : null;
 
     // SPEC 23.1.2, 8.3.3: the read by which a check consults a failed declaration (or conditional conformance) that its outcome rests
-    // on: the check rests on the node its failure is recorded at, whose record explains the check's outcome (IsDerived), a refused
-    // premise closure's limit included (Refusal: reported once, at the declaration's first refused site), so a check reading it
-    // keeps no record of its own. A check that names the failed node as its cause directly (CompleteDependent with the struct,
-    // FailDerived through InvalidOperandContext, VerifyConformance's failedCause, InvalidEnvironment) records it in that channel, and
-    // the raw-state readers of PLAN G1026 record no cause yet.
+    // on: the check rests on the node its failure is recorded at, whose record explains the check's outcome (IsDerived), so a check
+    // reading it keeps no record of its own. A limit's record at the declaration is no failed context (RefusedAt, KeepsPremiseErrorContext:
+    // a judgment reading the cut analysis refuses itself; O-639 (e) OE-200). A check that names the failed node as its cause directly
+    // (CompleteDependent with the struct, FailDerived through InvalidOperandContext, VerifyConformance's failedCause, InvalidEnvironment)
+    // records it in that channel, and the raw-state readers of PLAN G1026 record no cause yet.
     private Koto? ReadFailedDeclaration(Koto declaration)
     {
         var cause = this.InvalidDeclarationCause(declaration);
@@ -99,7 +99,7 @@ public sealed partial class Binding
     {
         for (var i = 0; CallPlan.Called(this, node, i) is { } called; i++)
         {
-            if ((this.InvalidDeclarationContextCause(called) ?? (called.BindingState == BindingState.Unresolved && this.HasFailureCauses(called) ? called : null)) is { } cause)
+            if ((this.InvalidDeclarationContextCause(called) ?? (HirTables.State(called) == BindingState.Unresolved && this.HasFailureCauses(called) ? called : null)) is { } cause)
             {
                 return cause;
             }
@@ -116,7 +116,7 @@ public sealed partial class Binding
     // a conformance's Contract (ResolveConformance's three arms; uses of a failed Contract rest on its record, RecursiveContractTest's
     // `Missing is Copy` rows) and a called implementation or accessor (ProjectedReceiverProof; uses of a failed declaration rest).
     private bool DeclarationFailed(Koto declaration)
-        => declaration.BindingState == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep);
+        => HirTables.State(declaration) == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep);
 
     private Koto? InvalidDeclarationCause(Koto declaration)
     {
@@ -125,15 +125,23 @@ public sealed partial class Binding
             return null;
         }
 
-        return this.UnresolvedPart(declaration) ?? (KeepsSignature(declaration) || this.KeepsPremiseErrorContext(declaration) ? null : declaration);
+        return this.UnresolvedPart(declaration) ?? (KeepsSignature(declaration) || this.KeepsPremiseErrorContext(declaration) || this.RefusedAt(declaration) ? null : declaration);
     }
 
     // The declaration contexts a Type's parts name: whether one is in a failed context and whether one is not yet resolved, each distinct
     // part decided once per query (DECISIONS BU-19), and once per capability request for a part found clear (ClearQuery).
     private (bool Invalid, bool Unresolved) OperandContexts(BoundType type)
     {
-        var found = this.OperandContexts(type, this.visitedParts.Begin(this.storageVersion), this.ClearQuery());
-        return ((found & InvalidContext) != 0, (found & UnresolvedContext) != 0);
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            var found = this.OperandContexts(type, query, this.ClearQuery());
+            return ((found & InvalidContext) != 0, (found & UnresolvedContext) != 0);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
     }
 
     // R7-C6 a (DECISIONS BU-19 as amended): one query of clearParts spans a capability request, from the outermost request's first
@@ -153,9 +161,22 @@ public sealed partial class Binding
         return this.clearRequest.Query;
     }
 
-    private void BeginClearParts() => this.clearRequest = (this.clearParts.Begin(this.storageVersion), this.invalidations);
+    // The request's query, its live one ended first: a moved signal's, or an enclosing request's (both end, as above).
+    private void BeginClearParts()
+    {
+        this.EndClearParts();
+        this.clearRequest = (this.clearParts.Begin(this.storageVersion), this.invalidations);
+    }
 
-    private void EndClearParts() => this.clearRequest = default;
+    private void EndClearParts()
+    {
+        if (this.clearRequest.Query != 0)
+        {
+            this.clearParts.End(this.clearRequest.Query);
+        }
+
+        this.clearRequest = default;
+    }
 
     // An atom's operand contexts: its subject's and required Type's, and its Contract's own declaration.
     private (bool Invalid, bool Unresolved) OperandContexts(BoundConstraint proposition)
@@ -177,7 +198,22 @@ public sealed partial class Binding
     // Whether a part of a Type is an associated projection (BoundConstraint.HasAssociatedProjection), each distinct part visited once; a
     // projection is abstract, so a part without an abstract part has none.
     private bool ContainsAssociatedProjection(BoundType? type)
-        => type is { HasAbstractPart: true } && this.ProjectionPart(type, this.visitedParts.Begin(this.storageVersion));
+    {
+        if (type is not { HasAbstractPart: true })
+        {
+            return false;
+        }
+
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.ProjectionPart(type, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     // The contexts in a part's subtree (InvalidContext, UnresolvedContext): a leaf decided at each meet, a constructed part once per query
     // (its answer kept beside the visit bit in visitedParts) and, inside a capability request, a clear one once per request (clearParts).
@@ -226,13 +262,24 @@ public sealed partial class Binding
 
     // The Invalid node a check that could not judge a Type rests on (DECISIONS BU-75): the failed context of the first part that names one,
     // its cause when that is Invalid, else the failed declaration; each distinct part visited once (DECISIONS BU-19).
-    private Koto? InvalidOperandContext(BoundType type) => this.InvalidOperandContext(type, this.visitedParts.Begin(this.storageVersion));
+    private Koto? InvalidOperandContext(BoundType type)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.InvalidOperandContext(type, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     private Koto? InvalidOperandContext(BoundType type, uint query)
     {
         if (type.Symbol is { } symbol && this.FailedDeclarationContext(symbol.Declaration) is { } context)
         {
-            return this.InvalidDeclarationCause(context) is { BindingState: BindingState.Invalid } cause ? cause : context;
+            return this.InvalidDeclarationCause(context) is { } cause && HirTables.State(cause) == BindingState.Invalid ? cause : context;
         }
 
         for (var i = 0; i < type.Components.Count; i++)

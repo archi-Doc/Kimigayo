@@ -23,12 +23,12 @@ public sealed partial class MirEffectsTest
         var c = MirBuildTest.Compile("public func main() => ()\n");
         var (effects, _, program) = Analyzed(c);
         var clear = program.Callee(new(MirCalleeKind.Fn, c.Library.GetSymbol(KimiDeclarationId.ArrayClear)!))!;
-        Assert.Contains(effects.Items(clear, 0, out _).ToArray(), static x => x.Kind == MirEffects.Drop && x.Type.Name == "T");
+        Assert.Contains(effects.Items(clear, 0, out _).ToArray(), static x => x.Kind == MirEffects.Drop && x.Type!.Name == "T");
     }
 
     // SPEC 4.9.6: each Kimi body with a row stays within it in A4's items, with abstract Type parameters: an atom is the row's requirement
-    // on the Type below its parameter, a shared call through its Callable input, or a destruction the row's target or Callable input
-    // reaches or the premises prove Copy (as A4 resolves an atom at the top); an Unknown only a call of the row's requirement on that Type
+    // on the Type below its parameter, a shared call through its Callable input, or a destruction a slot the row destroys (its target,
+    // its consumed Callable input) reaches or the premises prove Copy (as A4 resolves an atom at the top); an Unknown only a call of the row's requirement on that Type
     // (A4 judges a direct requirement call by the premises, SPEC 8.11.3), in the body or a body without a row it enters; no other class.
     // A linked constructor's row is its implementation's.
     [Fact]
@@ -57,23 +57,27 @@ public sealed partial class MirEffectsTest
         }
 
         Assert.Equal([AppendAllDropsItsEmptiedSource], outside);
-        Assert.Equal(36, bodies); // Utf8Writer.write's FormatsValue row joined at R8-W1b-4, Text.toString's and tryFormat's Formats rows at W1c-2.
+        Assert.Equal(37, bodies); // Utf8Writer.write's FormatsValue row joined at R8-W1b-4, Text.toString's and tryFormat's Formats rows at W1c-2, Array.sort(by:)'s at P3.
 
         void Check(string name, BindingSymbol operation, MirBody body)
         {
             var row = c.Types.Published(operation)!.Value;
             var (on, calls, reached) = (Below(c.Types, operation, row.On), Below(c.Types, operation, row.Calls), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
             var walk = new Reached(reached);
-            MirTypes.Destruction(c.Types, Below(c.Types, operation, row.Destroys), ref walk);
+            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
+            {
+                MirTypes.Destruction(c.Types, Below(c.Types, operation, System.Numerics.BitOperations.TrailingZeroCount(destroys)), [], ref walk);
+            }
+
             for (var view = 0L; view < MirCases.Count(body); view++)
             {
                 foreach (var atom in effects.Items(body, view, out _))
                 {
                     if (!(atom.Kind == MirEffects.Requires ? ReferenceEquals(atom.Requirement, row.Runs) && ReferenceEquals(atom.Type, on)
-                        : atom.Kind == MirEffects.Drop ? c.Types.Copies(operation).Copy(atom.Type) || ReferenceEquals(atom.Type, calls) || reached.Contains(atom.Type)
+                        : atom.Kind == MirEffects.Drop ? c.Types.Copies(operation).Copy(atom.Type!) || reached.Contains(atom.Type!)
                         : atom.Kind == MirEffects.Shared && ReferenceEquals(atom.Type, calls)))
                     {
-                        outside.Add($"{name}: {(atom.Kind == MirEffects.Drop ? "Drop" : atom.Kind)} {atom.Type.Name}");
+                        outside.Add($"{name}: {(atom.Kind == MirEffects.Drop ? "Drop" : atom.Kind)} {atom.Type!.Name}");
                     }
                 }
 

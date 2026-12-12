@@ -207,10 +207,10 @@ internal sealed partial class MirBuilder
     // nothing; a folded direct literal is its constant and evaluates nothing, a fitted literal is its operand, and a Never operand only
     // diverges. A case adaptation (SPEC 8.14) is an Adapt, whose operation each Semantics case selects, as a call's input where it produces
     // one (input).
-    private void Convert(MirPlace destination, BinaryKoto conversion, BoundType type, bool input)
+    private void Convert(MirPlace destination, ConversionKoto conversion, BoundType type, bool input)
     {
         ref readonly var row = ref HirTables.PlanOf(conversion);
-        var binding = row.Conversion;
+        var binding = HirTables.Conversion(conversion);
         if (row.Folded is { } wrapped && binding == ConversionBinding.Wrap && type.Width == 0)
         {
             // DECISIONS R7-M14 (G658): a folded wrap to a Type whose instance decides its width holds the exact value modulo 2^128
@@ -296,7 +296,8 @@ internal sealed partial class MirBuilder
 
         var start = this.body.AddOperand(temporary ? MirOperand.Move(operand) : MirOperand.Copy(operand));
         this.body.AddOperand(MirOperand.Const(this.body.Const(new(MirConstKind.TypeToken, plan.Source))));
-        this.Set(destination, MirRvalue.Adapt(start, payload, plan.Target, plan.IsShorthand, input), conversion);
+        var flags = (byte)((plan.IsShorthand ? MirRvalue.AdaptShorthand : 0) | (input ? MirRvalue.AdaptInput : 0));
+        this.Set(destination, MirRvalue.Adapt(start, payload, plan.Target, flags), conversion);
     }
 
     // IMPL 21.3.3: whether an operation cannot Abort: it checks nothing (a comparison, a bit operation, or an operation of a floating-point,

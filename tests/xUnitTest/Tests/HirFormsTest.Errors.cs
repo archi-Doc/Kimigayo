@@ -23,6 +23,12 @@ public sealed partial class HirFormsTest
     internal const string CustomGet = "struct N\n    public var w: Weak<rc/N>\n        get() -> Weak<rc/N>\n            return Kimi.Intrinsics.clone(storage)\n" +
         "    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n        self.w = w@move\n        self.s = s@move\n";
 
+    // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq's path equation makes the class of `T.(Pq).Up` infinite under `T is Pq`, so f's bounded
+    // premise closure reaches its limit at its first judgment of that Type against `u8`, `let z: u8 = y@move` (AnalysisLimit_Kd), and each
+    // later judgment rests on that one refusal (ReadIdentityLimit).
+    internal const string Pq = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+        "func f<T>(x: T.(Pq).Up, y: T.(Pq).Up, c: bool) -> ";
+
     // The callees of the Keeps rows (ARejectedNodeKeepsWhatItsFormEvaluatesOnEveryPath).
     private const string K = "func k(a: i32) -> i32 => a\nfunc k2(a: i32, b: i32) -> i32 => a\n";
 
@@ -45,6 +51,11 @@ public sealed partial class HirFormsTest
 
     // The Z17c design review's cr-opt-excess rows (B6; SPEC 6.5.1, 15.6.7): an Option construction, its statement appended.
     private const string OptionExcess = "func g(x: i32) -> i32 => x\nfunc f()\n    var y = 1\n";
+
+    // A user arithmetic route (SPEC 13.3.4): `Num`'s `+`, over a stored Field of a struct.
+    private const string UserRoute = "struct Num\n    Self is Addable<Num>\n    associate Addable<Num>.Output is Num\n    public init() => ()\n" +
+        "    public func added(self: ref/Self, right: ref/Num) -> Num => Num.init()\nstruct Box\n    public var m: Num = Num.init()\n" +
+        "    public init() => ()\n";
 
     // Declarations whose callers' inputs need an Origin relation between fixed Origins the premises do not prove, whatever the input's
     // acquisition or adaptation: since R7-O1 b1 a row A5 judges (UnprovenOriginRelation_Kd at the input), the input itself resolved. State's
@@ -80,8 +91,9 @@ public sealed partial class HirFormsTest
     // SPEC 23.1.2 (DECISIONS R4-M88, Z16): an operation Binding left unresolved (a built-in operator, `and`, a runtime Type test, a built-in
     // selection) is an Error node that keeps every operand its form evaluates on every path, one Binding did not resolve or an Error too,
     // but `and`'s right operand, which it evaluates only when the left holds (SPEC 13.4), and a construct without a Type (a selection's
-    // `if` index), which stay replaced; a construct, an assignment and a labeled do Binding left unresolved keep their Ops (fail-before:
-    // the first five kept their forms' Ops). A join with a failed source rests without a Type only where no source supplies a candidate
+    // `if` index), which stay replaced; a construct, an assignment, an update (its write kept, its computed value derived where its route
+    // rests, R5-M195; derived whole over an Error target, Z27) and a labeled do Binding left unresolved keep their Ops (fail-before: the
+    // first five kept their forms' Ops). A join with a failed source rests without a Type only where no source supplies a candidate
     // (G103 C: one that does is typed by it, so `v[if c => i else => missing]` and `if c => 1 else => missing` resolve).
     [Theory]
     [InlineData("func f(x: i32) -> i32\n    return x + missing\n", "x + missing", "Error", "x missing")]
@@ -91,6 +103,9 @@ public sealed partial class HirFormsTest
     [InlineData("func f(c: bool, v: [3 of i32]) -> i32\n    return v[if c => missing else => missing2]\n", "v[if", "Error", "v")]
     [InlineData("func f(c: bool) -> i32\n    return if c => missing else => missing2\n", "if c => missing", "If", null)]
     [InlineData("func f()\n    var y: i32 = 0\n    y = missing\n", "y = missing", "Assign", null)]
+    [InlineData("func f()\n    var y: i32 = 0\n    y += missing\n", "y += missing", "CompoundAssign", null)]
+    [InlineData(UserRoute + "func f()\n    var b = Box.init()\n    b.m += nope\n", "b.m += nope", "CompoundAssign", null)]
+    [InlineData("func f()\n    var y: i32 = 0\n    missing += 1\n", "missing += 1", "CompoundAssign", null)]
     [InlineData("func f() -> i32\n    return label l: do\n        exit to l missing\n", "label l: do", "Group", null)]
     public void AnOperationBindingDidNotResolveIsAnError(string source, string text, string op, string? kept)
     {
@@ -102,6 +117,57 @@ public sealed partial class HirFormsTest
         Assert.Equal(op, HirTables.Op(node).ToString());
         var keeps = node.Children().Where(static x => HirTables.AdjustOf(x) == new HirAdjust(HirAcquire.None, HirAdaptation.None) && HirTables.Op(x) != HirOp.Syntax);
         Assert.True(kept is null || kept == string.Join(" ", keeps.Select(static x => x.ToString())), string.Join(" ", keeps.Select(static x => x.ToString())));
+    }
+
+    // SPEC 23.1.1, 23.1.2 (PLAN G1895; DECISIONS R4-M88 as amended by O-639 (e) A2-L): a node Binding rejected by rule W, Invalid with no
+    // failure of its own and resting on a failed input, is an Error as one with a failure of its own is, keeping what Keeps keeps, and its
+    // causes stand (nothing Broken). A judgment that reads Pq's limit rests the node its decided mismatch would fail (ReadIdentityLimit):
+    // the let, the return of a moved, copied or Tuple operand, the if or match itself, each an Error as its decided twin is, a let keeping
+    // its value, a return its operand, an if or match its condition or scrutinee only (the owner's O-684 (A); fail-before: Let, Jump, If
+    // and Match, which MIR built as valid: MirValidator's InternalInvariant_Kd); the `=` to a local or a Field, the undecided placement
+    // its decided twin is, its Assign kept and its Right the Error, the node its rows name (DECISIONS R5-M195; fail-before: a Group under
+    // an Error `=`, and on the trunk under an Assign MIR built as valid). The bare Place a failed call's absent `@move` names rests on that
+    // call and is an Error under it (the owner's O-683 (a); fail-before: Name). The verdict test reads Invalid only (R4-M88 rule 1): a call
+    // Binding left Unresolved without a complete plan is an Error by its facts (HasFacts), on the trunk too. Each row: the node's state,
+    // failure and Op, its parent's Op.
+    [Theory]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    let w: u8 = x@move\n    return 0\n", "let w: u8 = x@move", "Invalid None Error in Block", "x@move")]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    return w\n", "x@move", "Resolved None Error in Assign", "x")]
+    [InlineData(
+        Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = S.init()\n    s.a = x@move\n    return s.a\nstruct S\n    public var a: u8 = 0\n    public init() => ()\n",
+        "x@move",
+        "Resolved None Error in Assign",
+        "x")]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return x@move\n", "return x@move", "Invalid None Error in Block", "x@move")]
+    [InlineData(Pq + "u8\n    T is Pq\n    T.(Pq).Up is Copy\n    let z: u8 = y\n    return x\n", "return x", "Invalid None Error in Block", "x")]
+    [InlineData(Pq + "(u8, u8)\n    T is Pq\n    let z: u8 = y@move\n    return (x@move, 0)\n", "return (x@move, 0)", "Invalid None Error in Block", "(x@move, 0)")]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return if c => x@move else => 0\n", "if c => x@move else => 0", "Invalid None Error in Jump", "c")]
+    [InlineData(
+        Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return match c\n        true => x@move\n        false => 0\n",
+        "match c\n        true => x@move\n        false => 0",
+        "Invalid None Error in Jump",
+        "c")]
+    [InlineData(
+        "struct S\n    public var a: i32 = 0\n    public init() => ()\nfunc take(v: S) -> i32 => v.a\nfunc f() -> i32\n    var s = S.init()\n" +
+        "    let t = s@move\n    return take(s)\n",
+        "s",
+        "Invalid None Error in Error",
+        "")]
+    [InlineData(
+        "struct S\n    public var a: i32 = 0\n    public init() => ()\nfunc pair(v: S, w: u8) -> u8 => w\nfunc f() -> u8\n    var s = S.init()\n" +
+        "    let r = pair(s@move, missing)\n    let t = s@move\n    return r\n",
+        "pair(s@move, missing)",
+        "Unresolved None Error in Error",
+        "s@move missing")]
+    public void ANodeBindingRejectedByRuleWIsAnError(string source, string text, string row, string kept)
+    {
+        var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
+        HirTables.Publish(c);
+        var node = Reachable(c.Kotonoha).Last(x => source.Substring(x.Span.Start, x.Span.Length) == text);
+        Assert.Equal(row, $"{node.StateOf()} {node.FailureOf()} {HirTables.Op(node)} in {HirTables.Op(node.Parent!)}");
+        var keeps = node.Children().Where(static x => HirTables.AdjustOf(x) == new HirAdjust(HirAcquire.None, HirAdaptation.None) && HirTables.Op(x) != HirOp.Syntax);
+        Assert.Equal(kept, string.Join(" ", keeps.Select(static x => x.ToString())));
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     // SPEC 23.1.2 (DECISIONS BU-106, Z16): a rejected do keeps its body Evaluated, written in place (None, None), with its parts' own Ops; a
@@ -268,6 +334,32 @@ public sealed partial class HirFormsTest
         Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.Op(write.Left)} {HirTables.Op(write.Right)} {value.Acquire}/{value.Adaptation}");
     }
 
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190; PLAN G323): an update Binding completes with no Type and no failure over a typed
+    // target, its route resting on a failed operand (a built-in operator, a computed Property's `set` of another input Type, a user
+    // route), holds the write's undecided placement and keeps CompoundAssign: its write is kept, its computed value derived. The verdict is
+    // a failure fact with recorded causes, its operand's (Binding.FailureCauses, not the bare unresolved mark). A rejected update stays an
+    // Error (R5-M195's Unchanged), an update whose target designates an Error keeps CompoundAssign without the verdict (Z27), and the valid
+    // twin has none (fail-before: the three resting updates held no verdict).
+    [Theory]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += missing\n", "x += missing", "CompoundAssign True False")]
+    [InlineData(
+        "struct HG\n    public computed level: i32\n        get() -> i32 => 1\n        set(value: i64) -> () => ()\nfunc f()\n    var h = HG.init()\n" +
+        "    h.level += missing\n",
+        "h.level += missing",
+        "CompoundAssign True False")]
+    [InlineData(UserRoute + "func f()\n    var b = Box.init()\n    b.m += nope\n", "b.m += nope", "CompoundAssign True False")]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += \"a\"\n", "x += \"a\"", "Error False True")]
+    [InlineData("func f()\n    var y: i32 = 0\n    missing += 1\n", "missing += 1", "CompoundAssign False False")]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += 1\n", "x += 1", "CompoundAssign False False")]
+    public void ARestingUpdateKeepsItsWriteWithADerivedResult(string source, string text, string rows)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        HirTables.Publish(c);
+        var write = Reachable(c.Kotonoha).OfType<BinaryKoto>().First(x => x.ToString() == text);
+        Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.UndecidedPlacement(write)} {write.FailureOf() != BindingFailure.None}");
+        Assert.True(!HirTables.UndecidedPlacement(write) || c.Binding.FailureCauses(write) is not null, text);
+    }
+
     // SPEC 23.1.2 (PLAN G122; DECISIONS Z16's gap row): a char literal the lexer could not read has no value (the lexer's published
     // absence, CharLiteralKoto.Value): the HIR publishes it Error, which rests on the lexer's own record (Binding.RestingCauses, the record's
     // key CharLiteralKoto.Cause), not Broken, while Binding binds and checks it as a `char`, so its consumer's record stays (TypeMismatch_Kd
@@ -286,7 +378,7 @@ public sealed partial class HirFormsTest
         var literals = Reachable(c.Kotonoha).OfType<CharLiteralKoto>().ToArray();
         Assert.Equal([$"{literal} Error", $"{literal} Error", "'a' Literal"], literals.Select(static x => $"{x} {HirTables.Op(x)}"));
         Assert.All(literals[..2], x => Assert.Equal([x.Cause!.Value], c.Binding.RestingCauses(x)!));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
         Assert.Equal(
             new[] { code, code, "TypeMismatch_Kd" }.Order(StringComparer.Ordinal),
             CompilationTestHelper.BindingErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
@@ -444,7 +536,7 @@ public sealed partial class HirFormsTest
         var node = Reachable(c.Kotonoha).First(x => x.ToString()!.StartsWith(text, StringComparison.Ordinal) && HirTables.Op(x) == HirOp.Error);
         var keeps = node.Children().Where(static x => HirTables.AdjustOf(x) == new HirAdjust(HirAcquire.None, HirAdaptation.None) && HirTables.Op(x) != HirOp.Syntax);
         Assert.Equal(kept, string.Join(" ", keeps.Select(static x => x.ToString())));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     // DECISIONS D-986 (for stream Z's Z17c): a kept operand carries the take by which the Adjust rule, run for its Error's form, reads its
@@ -524,7 +616,6 @@ public sealed partial class HirFormsTest
     [InlineData("func mk() -> [3 of i32] => [1, 2, 3]\nfunc f() -> i32\n    return mk()[missing]\n", "mk()[missing]", "missing Temporary/None -")]
     [InlineData("struct P\n    public var a: i32 = 1\n    public init() => ()\nfunc f(p: P) -> i32\n    return p.missing\n", "p.missing", "")]
     [InlineData(SetLevel + "struct Lamp : Device\n    public init(name: string, level: i32) : base(name@move, level) => ()\nfunc g()\n    var owner = Lamp.init(\"desk\", 40)\n    let n = owner.name@move\n    owner.level = 30\n", "owner.level", "owner Unset/None input")]
-    [InlineData("struct Device\n    public var name: string\n    public var level: i32\n        get() -> i32 => storage\n    public init(name: string, level: i32)\n        self.name = name@move\n        self.level = level\nfunc g()\n    let owner = Device.init(\"desk\", 40)\n    let n = owner.name@move\n    owner.level += 1\n", "owner.level", "owner Unset/None input")]
     [InlineData("struct R\n    public let a: i32\n    public var b: i32\n    public init(a: i32, b: i32)\n        self.a = a\n        self.b = b\nfunc f() -> i32\n    var x = R.init(1, 2)\n    x.a = 3\n    return x.b\n", "x.a", "")]
     [InlineData("struct P\n    public var s: string\n    public var n: i32\n    public computed p: i32\n        get() -> i32 => self.n\n    public init(s: string, n: i32)\n        self.s = s@move\n        self.n = n\nfunc g()\n    var x = P.init(\"s\", 1)\n    let a = x.s@move\n    x.p += 1\n", "x.p", "x Unset/None input")]
     [InlineData("struct R\n    public let a: i32\n    public var b: i32\n    public init(a: i32, b: i32)\n        self.a = a\n        self.b = b\nfunc f() -> i32\n    var x = R.init(1, 2)\n    x.a += 1\n    return x.b\n", "x.a", "")]
@@ -539,7 +630,7 @@ public sealed partial class HirFormsTest
         var carrying = node.Children().Where(x => HirTables.AdjustOf(x) == kept && Carries(x));
         Assert.Equal(facts, string.Join("; ", carrying.Select(static x => $"{x} {Adjust(HirTables.KeptAdjust(x))} {(HirTables.KeptInput(x) ? "input" : "-")}")));
         Assert.DoesNotContain(Reachable(c.Kotonoha), x => Carries(x) && !(x.Parent is { } parent && HirTables.Op(parent) == HirOp.Error && HirTables.AdjustOf(x) == kept));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
 
         static bool Carries(Koto x) => HirTables.KeptAdjust(x) != default || HirTables.KeptInput(x);
         static string Adjust(HirAdjust adjust) => $"{adjust.Acquire}/{adjust.Adaptation}{(adjust.ExclusiveMode ? "/Exclusive" : string.Empty)}";
@@ -585,17 +676,19 @@ public sealed partial class HirFormsTest
 
     // DECISIONS Z16 (Z15 2g-D D2; B1, B4, B6): every failure fact the HIR publishes (Binding.FailureFact: an Error, a failed acquisition at
     // the acquired node, a stored Property's declaration not published Body: a static with no initializer, or one whose parts are
-    // unverified or whose slots are unstated) rests on its causes (Binding.RestingCauses), so the publisher's one list of broken contracts
-    // (HirTables.Broken) is empty: an unreadable char literal on its own lexical record and an admitted misfit's value on its write's fit
-    // failure (the gap rows), a Place whose Move rests on an Error Copy proof on the unresolved mark, a name of a Type-less binding (an
-    // Error by HasFacts' Name row) and a match whose plan failed on Binding's causes, a static without an initializer on its record (PLAN
-    // G1113), and a valid computed static has none. A static's or a Field's declaration whose own Type failed is Body with its failed slot,
-    // the failure's one published fact (PLAN G1073, DECISIONS D-834; G147 ruling 27): the static's use is the fact (`G.s`, an Error by the
-    // Name row), the Field gives none; a static's initializer Binding failed is its own fact. Fail-before: the first three facts rested on
-    // no cause.
+    // unverified or whose slots are unstated; a write holding its undecided placement, not published Error) rests on its causes
+    // (Binding.RestingCauses), so the publisher's one list of broken contracts (HirTables.Broken) is empty: an unreadable char literal on
+    // its own lexical record and a misfit write's value on its write's fit failure (the gap rows), a resting update on its operand's record
+    // (DECISIONS R7-M190; fail-before: no failure fact), a Place whose Move rests on an Error Copy proof on the unresolved mark, a name of
+    // a Type-less binding (an Error by HasFacts' Name row) and a match whose plan failed on Binding's causes, a static without an
+    // initializer on its record (PLAN G1113), and a valid computed static has none. A static's or a Field's declaration whose own Type
+    // failed is Body with its failed slot, the failure's one published fact (PLAN G1073, DECISIONS D-834; G147 ruling 27): the static's use
+    // is the fact (`G.s`, an Error by the Name row), the Field gives none; a static's initializer Binding failed is its own fact.
+    // Fail-before: the first three facts rested on no cause.
     [Theory]
     [InlineData("func f() -> char\n    return 'ab'\n", "'ab'")]
     [InlineData("func f() -> i32\n    var x: i32\n    x = \"a\"\n    return x\n", "\"a\"")]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += missing\n", "x += missing")]
     [InlineData("struct Bad\n    Self is Copy\n    public var s: string = \"\"\n    public init() => ()\nfunc a(b: Bad) -> Bad => b\n", "b")]
     [InlineData("func use(x: string) => ()\nfunc f()\n    let q = missing\n    use(q@move)\n    use(q@move)\n", "q")]
     [InlineData("func f(v: Option<i32>) -> i32\n    return match v\n        .Some(let n) if missing(n) => 1\n        _ => 0\n", "missing(n)")]
@@ -608,9 +701,9 @@ public sealed partial class HirFormsTest
     {
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
         HirTables.Publish(c);
-        var facts = Reachable(c.Kotonoha).Where(static x => x.SyntaxOwner is { Hir.Ops: { } ops } && x.SyntaxId < ops.Length && Binding.FailureFact(x, HirTables.Op(x))).ToArray();
+        var facts = Reachable(c.Kotonoha).Where(static x => x.SyntaxOwner is { } table && HirTables.In(table).Ops is { } ops && x.SyntaxId < ops.Length && Binding.FailureFact(x, HirTables.Op(x))).ToArray();
         Assert.All(facts, x => Assert.NotNull(c.Binding.RestingCauses(x)));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
         Assert.True(fact.Length == 0 ? facts.Length == 0 : facts.Any(x => x.ToString()!.StartsWith(fact, StringComparison.Ordinal)), string.Join(", ", facts.Select(static x => x.ToString())));
     }
 
@@ -664,7 +757,7 @@ public sealed partial class HirFormsTest
         var selection = ExpansionPlan.Of(c.Binding, node)?.Second?.Target.Name is { } name ? " " + name : string.Empty;
         var type = HirTables.TypeOf(node)?.ToString() ?? "-";
         Assert.Equal(facts, $"{HirTables.Op(node)} {type} {HirTables.PlaceOf(node).Kind} {HirTables.AdjustOf(node).Acquire} {HirTables.PlanOf(node).Adjust.Acquire}{selection}");
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     // The 1-based line:column of an offset in a source.

@@ -28,6 +28,12 @@ public partial class Compilation
     /// (SPEC 23.2.2), and no fact of a parsed source exists.</summary>
     internal bool AnalyzesNoModule => this.SourceModules.Length == 0;
 
+    /// <summary>Gets a value indicating whether a source module holds a directive outside excluded syntax that could not complete its
+    /// selection because a Condition is an Error only through parts the syntax depth limit cut (<see cref="Kotonoha.RestingSelection"/>;
+    /// IMPL 21.3.2): no semantic check is analyzed (<see cref="Check"/>), its source checks run, and the result is Completed, rejected by
+    /// the cut's NestingLimit_Kd (SPEC 23.2.2).</summary>
+    internal bool RestsOnSelection => Array.Exists(this.SourceModules, static m => m.RestingSelection is not null);
+
     // A module's effective default-alias paths (SPEC 18.2.3): the required paths and the configured additions, each without a leading
     // `::`, in ordinal order. A module adding no other path gets the RequiredAliases instance itself (never a copy), the key by which
     // DefaultAliases returns the library's rows; a caller never writes the result.
@@ -96,7 +102,7 @@ public partial class Compilation
         // (SPEC 23.1.2), and the graph's, which read it, are left out.
         if (graph.IsResolved && (graph.Nodes.Length == 0 || !ReferenceEquals(graph.Nodes[0].Input.Configuration, this.Project.ProjectFile)))
         {
-            throw new ArgumentException("Compilation requires the resolved root configuration snapshot.", nameof(graph));
+            throw new ArgumentException("Compilation requires the graph's root configuration to be its project's.", nameof(graph));
         }
 
         this.dependencyGraph = graph;
@@ -238,12 +244,12 @@ public partial class Compilation
         }
 
         // IMPL A.4, 21.3.2: a module's ordinal is below SyntaxTable.LibraryModule, so a graph of more modules is refused here, before
-        // any ordinal is narrowed: one Resource record at the root project file, and no source module is established (AnalyzesNoModule).
+        // any ordinal is narrowed: one Resource record at the unit's input, and no source module is established (AnalyzesNoModule).
         // The module Kotonohas and per-module dictionaries built above stay, unused, until the Compilation is released.
         if (modules.Length > SyntaxTable.LibraryModule)
         {
             this.Diagnostics.Report(
-                DiagnosticPartition.Input, DiagnosticCode.ModuleCountLimit_Kd, this.Project.FilePath, (long)modules.Length, (long)SyntaxTable.LibraryModule);
+                DiagnosticPartition.Input, DiagnosticCode.ModuleCountLimit_Kd, this.Project.Input, (long)modules.Length, (long)SyntaxTable.LibraryModule);
             modules = [];
         }
 

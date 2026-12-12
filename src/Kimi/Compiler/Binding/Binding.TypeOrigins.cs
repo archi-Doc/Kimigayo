@@ -6,7 +6,18 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly HashSet<BindingSymbol> borrowVisiting = new(ReferenceEqualityComparer.Instance);
+    // RetainsBorrow's path: each container entered, its entry step and the last step that read it (a cut or a hit; 0: none).
+    private readonly List<(BindingSymbol Symbol, uint Entry, uint Read)> borrowPath = new();
+
+    // The layer sites of local annotations whose declarations have not formed their rows yet (SPEC 15.6.1, 15.4.4; R7-O2 A4-L).
+    // - Contract: CompleteOrigins, the one owner of a layer's site rule, appends each site it decides inside a local's annotation, with
+    //   the local, in place of forming the row; that local's declaration (RetainLocalWellFormedness) forms the rows at its own sites, its
+    //   only input, and removes them. A declaration nested in an initializer forms and removes its own first.
+    // - Invariants: a site appears once per completion of its node; no reader but the declaration's step; ResetPass clears it, so an
+    //   entry a demand completed for a declaration that did not bind outlives no pass.
+    private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
+
+    private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
 
     internal BoundType SelfType(BindingSymbol symbol)
     {
@@ -68,15 +79,15 @@ public sealed partial class Binding
 
     private static Koto OriginFormationSite(Koto node, BoundType type)
     {
-        var declaration = node is VariableKoto ? node : node.BoundSymbol?.Declaration;
+        var declaration = node is VariableKoto ? node : HirTables.Symbol(node)?.Declaration;
         Koto? annotation = declaration switch
         {
             VariableKoto variable => variable.TypeKoto,
             FunctionKoto function => function.ReturnType,
             _ => null,
         };
-        var site = annotation is not null && ReferenceEquals(annotation.BoundType, type) ? annotation : node;
-        while (site.Parent is TypeKoto parent && ReferenceEquals(parent.BoundType, type))
+        var site = annotation is not null && ReferenceEquals(HirTables.TypeOf(annotation), type) ? annotation : node;
+        while (site.Parent is TypeKoto parent && ReferenceEquals(HirTables.TypeOf(parent), type))
         {
             site = parent;
         }
@@ -84,19 +95,14 @@ public sealed partial class Binding
         return site;
     }
 
-    // The node whose Type a transparent wrapper returns: a parenthesized Type's, or a Semantics layer's that adds no Semantics; null for
-    // any other node.
-    private static Koto? TransparentInner(Koto node) => node switch
-    {
-        ParenthesizedTypeKoto p => p.Type,
-        TypeSemanticsKoto s when s.Type is not null && (s.IsTransparentWrapper || (s.SemanticsParameter is null && s.SemanticsKind == SemanticsKind.Owner)) => s.Type,
-        _ => null,
-    };
-
     // SPEC 3.3.2, 15.3.1, 8.5.1: whether a slot binding has a target in the denoted Type: an unbound Slice, or an owner Type whose schema has
     // one Origin, not yet bound. No other Type (a borrow, raw, pair or object layer, a Type parameter, a Tuple, a Function) has one.
     private static bool HasOpenSlot(BoundType type) => type.Kind == BoundTypeKind.Slice ? type.Origin is null
         : type is { Semantics: SemanticsKind.Owner, Symbol.Schema.Origins.Count: 1 } && (type.OriginArguments.Count == 0 || type.OriginArguments[0] is null);
+
+    // SPEC 15.3.1, 15.6.1: whether `type` is a layer whose outer Origin is its own: a borrow, a Slice or a SemanticsApplication. The one
+    // kind test of the Origin branch (CompleteOrigins) and of a layer's rows (RetainLayerOutlives).
+    private static bool IsOriginLayer(BoundType type) => IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication;
 
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
@@ -113,7 +119,7 @@ public sealed partial class Binding
                 return this.Record(use, BindingFailure.InvalidOrigin, []);
             }
 
-            annotation!.OriginExpression!.BindingState = BindingState.Resolved;
+            HirTables.WriteState(annotation!.OriginExpression!, BindingState.Resolved);
             context = context with { SuppressOuter = false };
         }
 
@@ -126,7 +132,7 @@ public sealed partial class Binding
         }
 
         // A written Type parameter here is a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
-        if (IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication || (type.Kind == BoundTypeKind.Parameter && written))
+        if (IsOriginLayer(type) || (type.Kind == BoundTypeKind.Parameter && written))
         {
             if (annotation?.OriginArguments is not null)
             {
@@ -141,9 +147,11 @@ public sealed partial class Binding
 
             if (origin is null && !written && !context.SuppressOuter)
             {
-                if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result))
+                if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result) &&
+                    !(context is { Position: TypePosition.AdaptationTarget, Owner: ConversionKoto conversion } && SuppliesOrigin(use, -1, conversion)))
                 {
-                    // Definition proof must show this position needs no borrow Origin.
+                    // Definition proof must show this position needs no borrow Origin. A Local, a Result and a conversion that supplies the
+                    // Origin complete it by their rows (SPEC 15.4.2; 8.1.2: `s/U` follows the position rules symbolically).
                     return type;
                 }
 
@@ -178,8 +186,11 @@ public sealed partial class Binding
             // anonymous function's or a Function Type's parameter) forms none: its well-formedness is a premise of that signature (R2) and
             // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1).
             // A transparent wrapper returns its inner node's Type, whose well-formedness that node formed: it forms the relation only
-            // when it supplies the outer Origin itself (SPEC 23.1.2: one requirement, one record).
-            if (origin is not null && type.Components.Count != 0 && (supplied || TransparentInner(use) is null) && !this.InactiveOuterOrigin(type, this, use, use, default) &&
+            // when it supplies the outer Origin itself (SPEC 23.1.2: one requirement, one record), and a layer whose wrapper supplies its
+            // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412). A
+            // site inside a local's annotation is published to its declaration, which forms the row over the Type it resolves
+            // (localLayerSites, RetainLocalWellFormedness; R7-O2 A4-L): the declaration moves the time of formation, never its site.
+            if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) &&
                 context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto })
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
@@ -190,9 +201,14 @@ public sealed partial class Binding
                     origin is { Kind: OriginKind.Input } && ReferenceEquals(origin.Binder, function) && origin.Slot == context.Slot &&
                     (AdtDef.IsStruct(type.SafeReferent) || TryPairLayer(type, out _, out _)) ? OriginDischarge.CallBorrows
                     : context.Position == TypePosition.Result && AssumesResult(context.Owner) ? OriginDischarge.AssumedResult : OriginDischarge.Judgment;
-                // A written Type's own layer at its use, in no comparison (default), as its retention below.
-                var formation = new UseScope(use);
-                this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, RequiredCondition(this.PairSlotCondition(type, ref formation, default)));
+                if (context is { Position: TypePosition.Local, Owner: VariableKoto { TypeKoto: { } local } variable } && IsWithin(use, local))
+                {
+                    this.localLayerSites.Add((variable, use)); // A Local layer's rows are Judgment rows (RetainLocalWellFormedness).
+                }
+                else
+                {
+                    this.RetainLayerOutlives(type, use, discharge);
+                }
             }
         }
         else if (type is { IsPointer: true })
@@ -200,7 +216,7 @@ public sealed partial class Binding
             // SPEC 5.7: a raw layer states the Origin its `during` writes (WrittenRawOrigin) or none, and forms no borrow Origin.
             if (written)
             {
-                if (this.WrittenRawOrigin(annotation!, use, scope) is not { } raw)
+                if (this.WrittenRawOrigin(annotation!, use) is not { } raw)
                 {
                     return null;
                 }
@@ -256,7 +272,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var requirement = this.RequirementAt(schema!.Origins[i], target).Strongest;
+                        var requirement = this.RequirementAt(schema!.Origins[i], target, scope, use).Strongest;
                         var bound = this.OmittedOrigin(use, scope, context with { Direct = false }, requirement, i);
                         if (bound is null)
                         {
@@ -277,12 +293,52 @@ public sealed partial class Binding
         }
 
         // Transparent syntax must expose the same completed type as its normalized owner.
-        for (var node = use; TransparentInner(node) is { } inner; node = inner)
+        for (var node = use; TypeKoto.TransparentInner(node) is { } inner; node = inner)
         {
             Complete(inner, type);
         }
 
         return type;
+    }
+
+    // SPEC 15.6.1: the well-formedness of the completed layer `type` at `use`, a borrow, Slice or SemanticsApplication layer with an outer
+    // Origin and a component, its outer slot active (InactiveOuterOrigin): each Origin its component stores outlives that Origin
+    // (RetainInnerOutlives), in the cases its pair slot exists (PairSlotCondition), discharged as the caller's position takes it. The one
+    // formation of a layer's rows: at the layer's binding (CompleteOrigins), or for a local's annotation at its declaration
+    // (RetainLocalWellFormedness).
+    private void RetainLayerOutlives(BoundType type, Koto use, OriginDischarge discharge)
+    {
+        if (IsOriginLayer(type) && type.Origin is { } origin &&
+            type.Components.Count != 0 && !this.InactiveOuterOrigin(type, this, use, use, default))
+        {
+            // A written Type's own layer at its use, in no comparison (default), as its retention below.
+            var formation = new UseScope(use);
+            this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, RequiredCondition(this.PairSlotCondition(type, ref formation, default)));
+        }
+    }
+
+    // SPEC 15.6.1, 15.4.4 (R7-O2 A4-L): `local`'s annotation's layer rows, formed by its declaration (BindVariableCore, after
+    // InferLocalOrigins and before FixDeclaredRegions, which reads them as bounds of its region slots) at each site CompleteOrigins
+    // published for it (localLayerSites, its only input, which it removes), over that node's Type as the declaration left it
+    // (`node.BoundType`, an omitted slot the local's region slot), Judgment rows as every Local layer's. A layer that formed keeps its
+    // rows when the annotation as a whole fails (SPEC 23.1.2); a Function Type's layers are its signature's, at their own positions.
+    private void RetainLocalWellFormedness(VariableKoto local)
+    {
+        var kept = 0;
+        for (var i = 0; i < this.localLayerSites.Count; i++)
+        {
+            var (owner, site) = this.localLayerSites[i];
+            if (!ReferenceEquals(owner, local))
+            {
+                this.localLayerSites[kept++] = (owner, site);
+            }
+            else if (HirTables.TypeOf(site) is { } type)
+            {
+                this.RetainLayerOutlives(type, site, OriginDischarge.Judgment);
+            }
+        }
+
+        this.localLayerSites.RemoveRange(kept, this.localLayerSites.Count - kept);
     }
 
     // The one binding of a written Origin atom: its expression, or the name it was written as. Null when the atom failed (its own record).
@@ -332,13 +388,32 @@ public sealed partial class Binding
     }
 
     // One query of the requirement fixed point's visit of a declared Type: each distinct part once per polarity and position (visitedParts'
-    // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins and keepers, duplicates only; a join
+    // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
-    private void AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity, ref bool changed)
-        => this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, this.visitedParts.Begin(this.storageVersion));
+    // The walk's one entry, a Type at Stored into any schema whose slots it joins (a declaration's, or a kept scratch schema whose one Origin
+    // parameter a reader reads, G1466 part 2): whether a join changed the schema.
+    private bool AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity)
+    {
+        var changed = false;
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.RequirementLayer(type, schema, polarity, StoragePosition.Stored, StoragePosition.Stored, ref changed);
+            this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
 
-    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+        return changed;
+    }
+
+    // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
+    // included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent. `outer` is where the edge stores
+    // the layer's outer Origin (SPEC 8.1.1), never above `position`.
+    private void RequirementLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, StoragePosition outer, ref bool changed)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
@@ -346,7 +421,9 @@ public sealed partial class Binding
             return;
         }
 
-        if (type.Kind == BoundTypeKind.Parameter)
+        // SPEC 8.1.1, 15.3.5 (DECISIONS BU-272): an occurrence of a Type parameter, the whole Parameter (`s/T`) or a pair's bare target
+        // (`T`), joins the slot's variance and Position; an `s/U` carries the symbol too but is no occurrence of the argument (8.1.2).
+        if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
@@ -363,33 +440,51 @@ public sealed partial class Binding
                     slot.OriginVariance = combined;
                     changed = true;
                 }
+
+                if (position > slot.Position)
+                {
+                    slot.Position = position;
+                    changed = true;
+                }
+
+                // SPEC 8.1.1, 8.1.2 (G1466b): an occurrence without its own Origin, a Type slot's `T` or the unannotated original `s/T`,
+                // stores the argument's outer Origin too; an annotated original or a bare target keeps only the target.
+                if (type.Kind == BoundTypeKind.Parameter && type.Origin is null && outer > slot.OuterPosition)
+                {
+                    slot.OuterPosition = outer;
+                    changed = true;
+                }
             }
         }
 
         if (type.Origin is { } origin)
         {
-            // SPEC 15.3.5 (DECISIONS BU-44): a pair layer's slot is a conditional use (ConditionalUse), kept by its target in those cases;
-            // a use of none still counts toward variance.
-            var conditional = TryPairLayer(type, out var whole, out var target);
+            // SPEC 15.3.5 (DECISIONS BU-44): a pair layer's slot is a conditional use (ConditionalUse); a use of none still counts
+            // toward variance. Only stored content is a use; an outer Origin is stored where the edge stores it (G1466b), another
+            // layer's Origin (a Slice's) where its part is.
+            var at = HasOuterOrigin(type) ? outer : position;
+            var conditional = TryPairLayer(type, out var whole, out _);
             var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
-            var use = position == StoragePosition.Signature ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
-            this.AccumulateOrigin(origin, schema, polarity, use, position, ref changed);
-            if (use != default)
-            {
-                this.Keep(schema, origin, conditional ? target : this.BorrowReferent(type, out _, out _), null, use.Binders);
-            }
+            var occurrence = conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default, default);
+            this.AccumulateOrigin(origin, schema, polarity, at != StoragePosition.Stored ? default : occurrence, occurrence, at, ref changed);
         }
+    }
 
-        if (type.RawOrigin is { Kind: not OriginKind.Holder } raw)
+    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+    {
+        // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
+        if (!type.CarriesOriginOrSlot)
         {
-            // SPEC 5.7: a raw layer's Origin is a covariant position, no use of a slot for Loan requirements or Phantom status. So is
-            // every layer of a stored Function Type's signature, which stores nothing (SPEC 15.2.4, 15.3.5; StoragePosition.Signature).
-            this.AccumulateOrigin(raw, schema, polarity, default, position, ref changed);
+            return;
         }
 
         // A Type may carry fewer or more arguments than its declaration while a pass is
         // still completing; only the slots the declaration actually owns carry requirements.
         var declared = type.Symbol?.Schema;
+
+        // A part reached through a signature (a nested slot's stored signature, a held part no signature names, a Closure's signature)
+        // is met at the weaker of Signature and the walk's own position (SPEC 15.3.5, DECISIONS BU-272).
+        var inSignature = position < StoragePosition.Signature ? position : StoragePosition.Signature;
         for (var i = 0; i < type.OriginArguments.Count && i < (declared?.Origins.Count ?? 0); i++)
         {
             var source = declared!.Origins[i];
@@ -398,46 +493,110 @@ public sealed partial class Binding
                 continue;
             }
 
-            // SPEC 15.3.5: the chain through a nested Type's slot bound to the argument reaches a stored signature where the slot's does.
+            // SPEC 15.3.5: the chain through a nested Type's slot bound to the argument reaches a stored signature where the slot's does,
+            // and passes only where the walk's own chain does (the weaker).
             var sign = source.Variance == OriginVariance.Invariant ? 0 : source.Variance == OriginVariance.Contravariant ? -polarity : polarity;
-            var use = position == StoragePosition.Signature ? default : this.NestedUse(source.Requirement, type, schema);
-            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, source.InStoredSignature ? StoragePosition.Signature : position, ref changed);
-            if (use != default)
+            // NestedUse's binders live in binderScratch until the next NestedUse, so the use and the occurrence are joined one by one.
+            var at = source.InStoredSignature ? inSignature : position;
+            var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Requirement, type, schema);
+            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, default, at, ref changed);
+            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, default, this.NestedUse(source.Occurrence, type, schema), at, ref changed);
+        }
+
+        // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
+        // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M265; no
+        // pair layer's slot); one it names is read through that signature (below).
+        var parts = this.PartsOf(type);
+        var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
+        for (var i = type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        {
+            if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
-                this.Keep(schema, type.OriginArguments[i], type, source, default);
+                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotRequirement(LoanRequirement.Ref, default, default), inSignature, ref changed);
             }
         }
 
-        // A Function Type's parameters and result are its signature (StoragePosition.Signature).
-        var below = type.Kind == BoundTypeKind.Function ? StoragePosition.Signature : position;
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            var sign = IsInvariantLayer(type, this, null, default) ? 0 : type.Kind == BoundTypeKind.Function && i == 0 ? -polarity : polarity;
-            if (type.Kind == BoundTypeKind.Constructed && declared is { } target && i < target.GenericSlots.Count)
+            StoragePosition component;
+            int sign;
+            GenericSlot? argument = null;
+            if (i >= type.Components.Count)
             {
-                var variance = target.GenericSlots[i].OriginVariance;
+                if (this.HeldSlotOccurrence(type, heldOrigins + i - type.Components.Count) != OriginVariance.Unused)
+                {
+                    continue;
+                }
+
+                (component, sign) = (StoragePosition.Signature, 0);
+            }
+            else
+            {
+                // SPEC 15.3.5: an own component's variance is PartVariance's at the declaring scope, the declaration's own context (B's
+                // ruling (z15) 2); a slot no position uses (Unused) contributes nothing.
+                var variance = this.PartVariance(type, i, this, null, default);
                 if (variance == OriginVariance.Unused)
                 {
                     continue;
                 }
 
-                sign = variance == OriginVariance.Invariant ? 0 : variance == OriginVariance.Contravariant ? -polarity : polarity;
+                // SPEC 15.3.5 (DECISIONS BU-272): a component is reached where its holder stores it, a Function Type's parameters and
+                // result in a signature and a Type argument where its declaration stores the parameter, and the walk passes at the weaker
+                // position.
+                sign = ComposePolarity(polarity, variance);
+
+                // An argument beyond its declaration's slots, while a pass still completes (:459-460), is walked as written, as its
+                // variance is.
+                argument = type.Kind == BoundTypeKind.Constructed && declared is { } stored && i < stored.GenericSlots.Count ? stored.GenericSlots[i] : null;
+                component = type.Kind switch
+                {
+                    BoundTypeKind.Function => StoragePosition.Signature,
+                    BoundTypeKind.Constructed => argument?.Position ?? StoragePosition.Stored,
+                    BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.AssociatedProjection
+                        or BoundTypeKind.RestedProjection or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
+                    _ => throw new InvalidOperationException($"`{type}` ({type.Kind}) holds components no storage row covers (InternalInvariant)."),
+                };
             }
 
-            if (this.FirstVisit(type.Components[i], query, (byte)(2 << (sign + 1 + (below == StoragePosition.Signature ? 3 : 0)))))
+            var at = component < position ? component : position;
+
+            // SPEC 8.1.1, 8.1.2 (G1466b): a Constructed argument's outer Origin is reached where its declaration stores the pair
+            // (OuterPosition, never above Position); every other part's layer at `at`.
+            var outer = argument is { } slot && slot.OuterPosition < at ? slot.OuterPosition : at;
+            this.RequirementLayer(parts.Types[i], schema, sign, at, outer, ref changed);
+            if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
-                this.RequirementPart(type.Components[i], schema, sign, below, ref changed, query);
+                this.RequirementPart(parts.Types[i], schema, sign, at, ref changed, query);
             }
         }
+
+        // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
+        // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
+        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature)
+        {
+            this.RequirementLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
+            if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
+            {
+                this.RequirementPart(signature, schema, polarity, inSignature, ref changed, query);
+            }
+        }
+
+        // visitedParts' state of a part met at `sign` and `at`: one bit per polarity and position; an Unstored part is met at sign 0
+        // only (StoragePosition.Unstored), so its one state is bit 0.
+        static byte VisitState(int sign, StoragePosition at)
+            => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }
 
-    private void AccumulateOrigin(BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, StoragePosition position, ref bool changed)
+    // Joins an Origin's occurrence into each slot it names: its variance, a stored signature's reach, its stored use (Requirement) and the
+    // occurrence itself (Occurrence, every position; DECISIONS R7-M265).
+    private void AccumulateOrigin(
+        BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, SlotRequirement occurrence, StoragePosition position, ref bool changed)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
             for (var i = 0; i < origin.Operands.Count; i++)
             {
-                this.AccumulateOrigin(origin.Operands[i], schema, polarity, use, position, ref changed);
+                this.AccumulateOrigin(origin.Operands[i], schema, polarity, use, occurrence, position, ref changed);
             }
 
             return;
@@ -466,6 +625,7 @@ public sealed partial class Binding
             }
 
             changed |= parameter.Absorb(use);
+            changed |= parameter.AbsorbOccurrence(occurrence);
         }
     }
 
@@ -474,19 +634,14 @@ public sealed partial class Binding
         for (var n = 0; n < this.nodes.Count; n++)
         {
             var node = this.nodes[n];
-            if (node.BoundType is not { } type)
+            if (HirTables.TypeOf(node) is not { } type)
             {
                 continue;
             }
 
-            if (node is TypeSemanticsKoto { BoundType.RawOrigin: { } raw } written)
-            {
-                this.JudgeRawOrigin(written, raw); // SPEC 5.7: every written raw Origin, after the last fixed point.
-            }
-
             // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
             // unrelated slot is a hidden Origin, judged once every declaration completed.
-            if (node is TypeSemanticsKoto { OriginExpression: { } expression, BoundType.Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
+            if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
             {
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
             }
@@ -496,14 +651,15 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
                 {
+                    // The judging scope: the scope that names the Type (G1466 part 2's readers).
                     if (type.OriginArguments[i].Kind == OriginKind.Static &&
-                        this.RequirementAt(schema.Origins[i], type).Strongest == LoanRequirement.Uniq)
+                        this.RequirementAt(schema.Origins[i], type, this.ConstraintScope(node), node) is { Strongest: LoanRequirement.Uniq } range)
                     {
                         // A late storage summary may establish uniq after this Type was completed. The written
                         // annotation owns formation; its declaration and names only repeat the already invalid Type.
                         // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
                         var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type, LoanRequirement.Uniq);
+                        this.RecordFailingCase(site, schema.Origins[i], type, range);
                         if (!ReferenceEquals(site, node))
                         {
                             this.CompleteDependent(node, site);
@@ -525,7 +681,7 @@ public sealed partial class Binding
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
             {
-                if (property.TypeKoto is { BindingState: BindingState.Invalid } annotation)
+                if (property.TypeKoto is { } annotation && HirTables.State(annotation) == BindingState.Invalid)
                 {
                     this.CompleteDependent(property, annotation);
                     continue;
@@ -536,8 +692,7 @@ public sealed partial class Binding
                 var owned = this.ProveOwned(type, property);
                 this.RequireConstraint(property, owned, this.capabilityMode);
 
-                this.borrowVisiting.Clear();
-                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type, this.borrowVisiting))
+                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type, property))
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                 }
@@ -545,57 +700,111 @@ public sealed partial class Binding
         }
     }
 
-    private bool RetainsBorrow(BoundType type, HashSet<BindingSymbol> visiting)
+    // Whether a group stored Property's Type retains a borrow through its stored Fields and components, a container met again on its own
+    // path cutting to false (SPEC 11.8, 15.2.3; one query of borrowParts). A part's false answer is kept with the deepest path entry it
+    // read, so each distinct part is walked at most once per container entry on its path: linear in the distinct parts where the DAG
+    // holds no container part (a Tuple DAG under the declarations its `rc` handles re-enter). The residual (PLAN G140 U3): a container
+    // ladder, an associated-Type ladder under a container entry, re-walks a part once per entry its stored read names, Θ(n²) as before.
+    // PLAN G651 a3 (F2, BU-161; IMPL 21.3.2): the walk forms the stored parts outside the Owned proof, in a site frame at the Property
+    // (`site`), so a Type past the limit is refused there; a refused part is null, read as no borrow.
+    private bool RetainsBorrow(BoundType type, Koto site)
+    {
+        this.borrowPath.Clear();
+        this.borrowStep = 0;
+        var frame = this.OpenQuerySite(site);
+        var query = this.borrowParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RetainsBorrow(type, query);
+        }
+        finally
+        {
+            this.borrowParts.End(query);
+            this.CloseQuerySite(frame);
+        }
+    }
+
+    private bool RetainsBorrow(BoundType type, uint query)
     {
         if (IsBorrow(type.Semantics))
         {
             return true;
         }
 
-        if (type.IsPointer || type.Kind == BoundTypeKind.Function)
+        var container = type.Symbol?.Declaration as DeclarationContainerKoto;
+        if (type.IsPointer || type.Kind == BoundTypeKind.Function || (container is null && type.Components.Count == 0))
         {
             return false;
         }
 
-        if (type.Symbol?.Declaration is DeclarationContainerKoto container)
+        // A cut (the container is on the path) or a hit (the deepest entry its answer read is still there) reads that entry.
+        var read = container is null ? -1 : this.borrowPath.Count - 1;
+        while (read >= 0 && !ReferenceEquals(this.borrowPath[read].Symbol, type.Symbol))
         {
-            if (!visiting.Add(type.Symbol))
+            read--;
+        }
+
+        if (read < 0 && this.borrowParts.TryGet(type, query, out var known) && (known.Entry == 0 || (known.Index < this.borrowPath.Count && this.borrowPath[known.Index].Entry == known.Entry)))
+        {
+            if (known.Entry == 0)
             {
                 return false;
             }
 
-            try
-            {
-                if (container.BoundSymbol?.Adt is not { } shape)
-                {
-                    return false;
-                }
+            read = known.Index;
+        }
 
-                for (var i = 0; i < shape.Types.Count; i++)
+        if (read >= 0)
+        {
+            this.borrowPath[read] = this.borrowPath[read] with { Read = this.borrowStep };
+            return false;
+        }
+
+        var start = ++this.borrowStep;
+        if (container is not null)
+        {
+            this.borrowPath.Add((type.Symbol!, start, 0));
+        }
+
+        try
+        {
+            if (container is null)
+            {
+                for (var i = 0; i < type.Components.Count; i++)
                 {
-                    var actual = this.StoredType(shape.Types[i], type);
-                    if (actual is not null && this.RetainsBorrow(actual, visiting))
+                    if (this.RetainsBorrow(type.Components[i], query))
                     {
                         return true;
                     }
                 }
             }
-            finally
+            else if (HirTables.Symbol(container)?.Adt is { } shape)
             {
-                visiting.Remove(type.Symbol);
+                for (var i = 0; i < shape.Types.Count; i++)
+                {
+                    var actual = this.StoredType(shape.Types[i], type);
+                    if (actual is not null && this.RetainsBorrow(actual, query))
+                    {
+                        return true;
+                    }
+                }
             }
-
-            return false;
         }
-
-        for (var i = 0; i < type.Components.Count; i++)
+        finally
         {
-            if (this.RetainsBorrow(type.Components[i], visiting))
+            if (container is not null)
             {
-                return true;
+                this.borrowPath.RemoveAt(this.borrowPath.Count - 1);
             }
         }
 
+        var deepest = this.borrowPath.Count - 1;
+        while (deepest >= 0 && this.borrowPath[deepest].Read < start)
+        {
+            deepest--;
+        }
+
+        this.borrowParts.Set(type, query, deepest < 0 ? (0, 0u) : (deepest, this.borrowPath[deepest].Entry));
         return false;
     }
 }

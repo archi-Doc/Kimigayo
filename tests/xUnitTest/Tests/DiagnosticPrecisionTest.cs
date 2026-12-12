@@ -288,15 +288,15 @@ public class DiagnosticPrecisionTest
     }
 
     // SPEC 4.7.1, 5.3, 23.1.2: an index key that fits no conformance, Dictionary key or pointer offset is reported once, with
-    // both Types at the key or at the index expression, and a receiver without indexing is a Language error; a user index through
-    // a pair layer is the located limit (PLAN G179).
+    // both Types at the key or at the index expression, including a Dictionary key through two ref layers (3.4.3), and a receiver
+    // without indexing is a Language error.
     [Theory]
-    [InlineData("func g<s/T>(value: s/T, x: s/View)\n    s is owner or uniq\n    let a = x[0]", "Unsupported_Kd", "x[0]", null)]
     [InlineData("let a = v[^1]", "NoApplicableOverload_Kd", "v[^1]", null)]
     [InlineData("let n: i32 = 0\nlet a = v[n]", "NoApplicableOverload_Kd", "v[n]", null)]
     [InlineData("let a = v[0..1]", "NotIndexable_Kd", "v[0..1]", null)]
     [InlineData("let x: i32 = 5\nlet a = x[0]", "NotIndexable_Kd", "x[0]", null)]
     [InlineData("var d: Dictionary<isize, string> = [1: \"x\"]\nlet a = d[^1]", "TypeMismatch_Kd", "^1", "expected isize, found Kimi.FromEnd<i32>")]
+    [InlineData("func f(d: ref/(ref/Dictionary<isize, i32> during c))\n    let a = d[true]", "TypeMismatch_Kd", "true", "expected isize, found bool")]
     [InlineData("func f(p: raw/i32) -> i32\n    unsafe\n        return p[0..4]", "TypeMismatch_Kd", "0..4", "expected isize, found Kimi.Range<i32, i32>")]
     [InlineData("func f(p: ref/raw/i32) -> i32\n    unsafe\n        return p[0]", "NotIndexable_Kd", "p[0]", null)]
     public void IndexKeysReportOneExplainedError(string statement, string code, string text, string? label)
@@ -417,7 +417,7 @@ public class DiagnosticPrecisionTest
             var target = c.Kotonoha.RootKoto.NestedContainers.Single();
             Assert.Equal(BindingState.Invalid, target.StateOf());
             Assert.Equal(BindingFailure.None, target.FailureOf());
-            Assert.DoesNotContain(c.Binding.FailureCauses(target)!, key => ReferenceEquals(key.Subject, target));
+            Assert.DoesNotContain(c.Binding.FailureCauses(target)!, key => key.Subject == SourceRef.Written(target));
             var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
             Assert.Equal(code, error.Code);
             Assert.Equal(token, error.Text);
@@ -530,8 +530,10 @@ public class DiagnosticPrecisionTest
     [InlineData("h03x", "alias Kimi.Weak<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:7")]
     [InlineData("h04x", "let w = Weak<rc/i32>.init()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
     [InlineData("h11x", "alias Kimi.Intrinsics\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
-    [InlineData("i09x", "alias Kimi.Intrinsics\nalias Mine\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12")]
-    [InlineData("i11x", "alias Mine\nalias Kimi.Intrinsics\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12")]
+    // i09x, i11x: the call selects no candidate, so its literal's body is checked, unpublished (PLAN R1e, CheckUnselectedClosure):
+    // `Node.init(v: 1)` names no constructor (SPEC 6: no memberwise constructor), the body's own record (F's ruling R1E-6).
+    [InlineData("i09x", "alias Kimi.Intrinsics\nalias Mine\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12", "UnresolvedBinding_Kd 7:51")]
+    [InlineData("i11x", "alias Mine\nalias Kimi.Intrinsics\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12", "UnresolvedBinding_Kd 7:51")]
     [InlineData("j02x", "alias Kimi.Intrinsics\nfunc apply<T>(f: T) -> i32 => 1\nlet n = apply(downgrade)\n", "Unsupported_Kd 3:15")]
     [InlineData("k01x", "alias Kimi.Intrinsics\nlet n = upgrade(1)\n", "Unsupported_Kd 2:9")]
     [InlineData("q02x", "func f(x: Kimi.Weak<rc/i32>.Foo) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11")]

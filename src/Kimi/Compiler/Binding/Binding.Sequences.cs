@@ -36,6 +36,23 @@ public sealed partial class Binding
     private static bool IsRangeShape(BoundType subject)
         => subject is { Symbol.LibraryDeclaration: KimiDeclarationId.Range or KimiDeclarationId.ClosedRange, Components.Count: 2 };
 
+    // SPEC 14.6.2, 15.1.6, 3.4.3: the Subject Place, the entry's receiver with no written position, takes the node that holds it as the
+    // entry's receiver as its Parent (the member entry's callee; the requirement entry's call, pinned with no callee, DECISIONS
+    // R7-M210), so its Parent chain reaches the loop as a written receiver's does: Binding's position rules never read it as a Discard
+    // Context position, and the loop's ConstraintScope and premises judge it. A written Iterable keeps the loop. BindIteration's Subject
+    // test is repeated here because each entry is built through here (BindEntryMember, BindEntryRequirement). A requirement entry's
+    // Subject is its pin's receiver, bound once (BindIterationSubject) and never as an argument, so there the link gives only that chain.
+    private static T EntryCallee<T>(ForKoto source, Koto operand, T callee)
+        where T : Koto
+    {
+        if (ReferenceEquals(operand, HirTables.Iteration(source)!.Subject))
+        {
+            operand.Parent = callee;
+        }
+
+        return callee;
+    }
+
     private bool BindSequenceMember(MemberAccessKoto source, BindingScope scope, out BoundType? result)
     {
         result = null;
@@ -45,14 +62,10 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 3.4.3, 4.7, 12.5.1: metadata shares access through every safe value-reference layer to the sequence (ReadTerminal, as an
+        // element's CollectionBelowLayers); a raw pointer or an object handle is not followed.
         var receiver = this.BindNode(source.Left, scope);
-        // SPEC 3.4.3, 4.7, 12.5.1: metadata shares access through safe value references to the sequence; a raw pointer or
-        // an object handle is not followed.
-        var layers = 0;
-        for (; receiver?.SafeReferent is { } referent; layers++)
-        {
-            receiver = referent;
-        }
+        receiver = this.ReadTerminal(receiver, scope) ?? receiver;
 
         var utf8 = receiver?.Symbol?.LibraryDeclaration == KimiDeclarationId.Utf8Slice;
         if (!utf8 && receiver?.Kind is not (BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary))
@@ -69,10 +82,9 @@ public sealed partial class Binding
             BuiltinForm.Capacity => receiver!.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary,
             _ => true,
         };
-        if (!valid || layers > 1)
+        if (!valid)
         {
-            // Metadata through more than one reference layer is not implemented.
-            result = this.Fail(source, valid ? BindingFailure.Unsupported : BindingFailure.MissingName, valid);
+            result = this.Fail(source, BindingFailure.MissingName, false);
             return true;
         }
 
@@ -84,8 +96,13 @@ public sealed partial class Binding
 
     private BoundType? BindIteration(ForKoto source, BindingScope scope)
     {
-        var iterable = this.BindNode(source.Iterable, scope);
-        var iteration = source.Iteration ??= new(source);
+        var bound = this.BindNode(source.Iterable, scope);
+        var iteration = HirTables.Iteration(source);
+        if (iteration is null)
+        {
+            HirTables.WriteIteration(source, iteration = new(source));
+        }
+
         iteration.Decomposition.Reset(null);
         iteration.Scope.Parent = scope;
         iteration.Scope.Function = scope.Function;
@@ -93,9 +110,9 @@ public sealed partial class Binding
 
         // SPEC 15.1.6, 14.6.2: the Subject acquired by the match's rule; one borrowed in place is the Subject Place `$for.subject`, the
         // entry call's input at the Place's Type, and any other the iterable itself.
-        var operand = this.BorrowsInPlace(source.Iterable, iterable) ? iteration.Subject : source.Iterable;
-        iterable = this.AcquireSubject(source, source.Iterable, iterable, out var borrow, out var mode);
-        source.Mode = mode;
+        var operand = this.BorrowsInPlace(source.Iterable, bound) ? iteration.Subject : source.Iterable;
+        var iterable = this.AcquireSubject(source, source.Iterable, bound, out var borrow, out var mode);
+        HirTables.WriteMode(source, mode);
         if (ReferenceEquals(operand, iteration.Subject))
         {
             this.BindIterationSubject(iteration, iterable!);
@@ -109,13 +126,13 @@ public sealed partial class Binding
         // SPEC 14.6.2, 15.1.6: Some delivers one owned item, independently of the entry mode, which the ordinary match plan
         // decomposes: a parenthesized binding by the item's Tuple position and one Binding position per slot, each selected by the
         // Pattern layer step; a single slot binds the item unchanged.
-        var decomposition = userEntry ? this.BeginIterationStep(source, element!, borrow) : null;
+        var decomposition = userEntry ? this.BeginIterationStep(source, element!, borrow, bound) : null;
         var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: true);
         var tuple = element;
         if (decomposition is not null && source.IsTupleBinding)
         {
             tuple = this.SelectLayers(decomposition, element!, structural: true, scope, ref reach, out var layers);
-            var item = new BoundPattern(source.Iteration!.Item, element!, BoundPatternKind.Tuple, 0, 0, decomposition.PositionStorage[0].End);
+            var item = new BoundPattern(HirTables.Iteration(source)!.Item, element!, BoundPatternKind.Tuple, 0, 0, decomposition.PositionStorage[0].End);
             decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart });
         }
 
@@ -124,13 +141,13 @@ public sealed partial class Binding
         for (var i = 0; i < source.Bindings.Count; i++)
         {
             var name = source.Bindings[i];
-            duplicate ??= name.BoundSymbol!.Next is not null ? name : null;
+            duplicate ??= HirTables.Symbol(name)!.Next is not null ? name : null;
             var slot = source.IsTupleBinding && tuple?.Kind == BoundTypeKind.Tuple && i < tuple.Components.Count ? tuple.Components[i] : element;
             var slotReach = reach;
             var slotLayers = 0;
             var selected = decomposition is not null && source.IsTupleBinding && slot is not null && name.IdentifierName != "_"
                 ? this.SelectLayers(decomposition, slot, structural: false, scope, ref slotReach, out slotLayers) : slot;
-            var symbol = name.BoundSymbol!;
+            var symbol = HirTables.Symbol(name)!;
             symbol.Type = selected is null ? null : this.BindingTypeOf(selected, slotReach, name);
             symbol.BindsReference = slotReach.Access != PatternAccessMode.Owned;
             if (iterable is null)
@@ -195,7 +212,7 @@ public sealed partial class Binding
     // parameter. A proven conformance whose entry or step did not bind remains an implementation boundary of the loop.
     private BoundType? FailIterationSubject(ForKoto source, BindingScope scope, BoundType subject)
     {
-        var entry = this.IterationEntry(source, scope, ref subject, out _);
+        var entry = this.IterationEntry(source, scope, ref subject);
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: entry));
         var proof = this.ProveConstraint(proposition, scope, source);
         if (proof == ConstraintProof.Proven)
@@ -209,42 +226,31 @@ public sealed partial class Binding
         this.RecordConstraint(
             source.Iterable,
             proof,
-            proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : []);
+            proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : [],
+            BindingState.Invalid);
         return Complete(source, null);
     }
 
     // SPEC 14.6.2, 3.4.3: the Subject mode selects the entry, which a borrowing mode searches at the referent of every
     // reference layer.
-    private BindingSymbol IterationEntry(ForKoto source, BindingScope scope, ref BoundType subject, out bool crossed)
+    private BindingSymbol IterationEntry(ForKoto source, BindingScope scope, ref BoundType subject)
     {
-        crossed = false;
-        if (source.Mode == SubjectMode.ByValue)
+        if (HirTables.Mode(source) == SubjectMode.ByValue)
         {
             return this.Library.IntoIterable;
         }
 
         // SPEC 14.6.2, 3.4.3: the borrowing entry is selected through the safe value-reference layers (LayerBelow; a pair layer as
         // member lookup follows it, FollowablePair: no Constraint names a pair's whole Type, so none stops it here).
-        var stored = ComparisonReferent(subject);
         subject = this.LayersTerminal(subject, scope);
-        crossed = !ReferenceEquals(subject, stored);
-        return source.Mode == SubjectMode.Exclusive ? this.Library.UniqIterable : this.Library.Iterable;
+        return HirTables.Mode(source) == SubjectMode.Exclusive ? this.Library.UniqIterable : this.Library.Iterable;
     }
 
     private bool BindUserIteration(ForKoto source, BindingScope scope, BoundType subject, Koto operand, out BoundType? item)
     {
         item = null;
-        var entry = this.IterationEntry(source, scope, ref subject, out var crossed);
-        if (crossed && source.Mode == SubjectMode.Exclusive)
-        {
-            // SPEC 7.3, 13.5.5: an exclusive receiver selected through a pair layer below a stored layer has no adaptation yet (PLAN
-            // G162's remainder): the loop's located Unsupported_Kd (FailIterationSubject's proven entry), never a candidate failure.
-            // A temporary structure (PLAN G794): removed once that receiver (G162) and the Exclusive `for`'s entry call through stored
-            // layers (G179) adapt.
-            return false;
-        }
-
-        var method = source.Mode == SubjectMode.ByValue ? "intoIterator" : source.Mode == SubjectMode.Exclusive ? "iterateUniq" : "iterate";
+        var entry = this.IterationEntry(source, scope, ref subject);
+        var method = HirTables.Mode(source) == SubjectMode.ByValue ? "intoIterator" : HirTables.Mode(source) == SubjectMode.Exclusive ? "iterateUniq" : "iterate";
         // SPEC 8.3.3: a conditional conformance whose condition is refuted supplies no entry; the Subject is then diagnosed.
         // A range's condition is decided at the Subject as well when it is only unproven, so the loop reports it once there
         // (SPEC 4.6.4).
@@ -260,7 +266,7 @@ public sealed partial class Binding
 
         // The entry call is bound in the loop's scope, as its next call is (BindIterationNext): its input may be the Subject Place.
         this.projectionUses.Add((source, subject, entry));
-        var loop = source.Iteration!.Scope;
+        var loop = HirTables.Iteration(source)!.Scope;
         if ((library ? this.BindEntryRequirement(source, loop, subject, operand, entry) : this.BindEntryMember(source, loop, operand, method)) is not { } iterator)
         {
             return false;
@@ -279,9 +285,21 @@ public sealed partial class Binding
 
     // SPEC 14.6.2, 22.1: a built-in Type's entry conformance (a witness-table row) adds no member, so its entry is the requirement call at
     // the Subject, selected and instantiated as an operator's: the row's witness at a closed Self, the requirement at an abstract one.
+    // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (its pin's receiver),
+    // which AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands stay arguments.
+    // The call is built through EntryCallee and rebuilt unless its pin's receiver is this operand: BindSelectedRequirement reuses its own
+    // call by its plan, span and argument count and rewrites the pin's receiver, so it would keep a call built for another operand, whose
+    // Subject Place EntryCallee parented.
     private BoundType? BindEntryRequirement(ForKoto source, BindingScope scope, BoundType subject, Koto operand, BindingSymbol entry)
     {
-        var call = source.EntryCall = this.BindSelectedRequirement(source, source.EntryCall, [operand], subject, entry, entry.Contract!.OwnRequirement()!, scope);
+        var entryCall = HirTables.EntryCall(source);
+        if (entryCall is null || HirTables.CallStorage(entryCall)?.Pin?.Receiver is not { } receiver || !ReferenceEquals(receiver, operand))
+        {
+            HirTables.WriteEntryCall(source, entryCall = EntryCallee(source, operand, new InvocationKoto(source, [])));
+        }
+
+        var call = this.BindSelectedRequirement(source, entryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, operand, scope);
+        HirTables.WriteEntryCall(source, call);
         return call.BindingFailure == BindingFailure.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
     }
 
@@ -289,15 +307,15 @@ public sealed partial class Binding
     // which keeps receiver acquisition, substitutions and Origins; no method-name fallback grants conformance (ValidateIterationWitnesses).
     private BoundType? BindEntryMember(ForKoto source, BindingScope scope, Koto operand, string method)
     {
-        if (source.EntryCall is not { Method: MemberAccessKoto { Right: IdentifierNameKoto name } written } call || name.IdentifierName != method || !ReferenceEquals(written.Left, operand))
+        if (HirTables.EntryCall(source) is not { Method: MemberAccessKoto { Right: IdentifierNameKoto name } written } call || name.IdentifierName != method || !ReferenceEquals(written.Left, operand))
         {
-            var member = new MemberAccessKoto(source, operand, new IdentifierNameKoto(source, method));
-            source.EntryCall = call = new InvocationKoto(source, member, []);
+            var member = EntryCallee(source, operand, new MemberAccessKoto(source, operand, new IdentifierNameKoto(source, method)));
+            HirTables.WriteEntryCall(source, call = new InvocationKoto(source, member, []));
         }
         else
         {
             this.ResetSynthetic(call);
-            this.ResetSynthetic(call.Method);
+            this.ResetSynthetic(written);
             this.ResetSynthetic(name);
         }
 
@@ -312,7 +330,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.userIterations.Count; i++)
         {
             var (loop, subject, iterator, entry) = this.userIterations[i];
-            if (loop.EntryCall is { } entryCall && this.CallOf(entryCall) is { } call && loop.Iteration is { } iteration &&
+            if (HirTables.EntryCall(loop) is { } entryCall && this.CallOf(entryCall) is { } call && HirTables.Iteration(loop) is { } iteration &&
                 this.CallOf(iteration.Next) is { } next &&
                 !(this.SelectsWitness(call.Target, subject, entry) && this.SelectsWitness(next.Target, iterator, this.Library.LendingIterator)))
             {
@@ -342,7 +360,7 @@ public sealed partial class Binding
     {
         if (target.Declaration is FunctionKoto { IsRequirement: true })
         {
-            return target.Scope.Owner is ContractKoto { BoundSymbol: { } owner } && IsRefinement(contract, owner);
+            return target.Scope.Owner is ContractKoto declared && HirTables.Symbol(declared) is { } owner && IsRefinement(contract, owner);
         }
 
         if (WitnessGroup(self, contract.LibraryDeclaration) is { } group)
@@ -370,7 +388,7 @@ public sealed partial class Binding
                 for (var w = 0; w < path.WitnessStorage.Count; w++)
                 {
                     var witness = path.WitnessStorage[w];
-                    if (ReferenceEquals(witness.Implementation, target) && witness.Requirement.Scope.Owner is ContractKoto { BoundSymbol: { } declaration } && IsRefinement(contract, declaration))
+                    if (ReferenceEquals(witness.Implementation, target) && witness.Requirement.Scope.Owner is ContractKoto required && HirTables.Symbol(required) is { } declaration && IsRefinement(contract, declaration))
                     {
                         return true;
                     }
@@ -385,35 +403,46 @@ public sealed partial class Binding
     // the iterator is (BindIterationNext).
     private void BindIterationSubject(BoundIteration plan, BoundType subject)
     {
-        var symbol = plan.SubjectDeclaration.BoundSymbol ??= new BindingSymbol("$for.subject", BindingSymbolKind.Local, plan.SubjectDeclaration, plan.Scope);
+        var symbol = HirTables.Symbol(plan.SubjectDeclaration);
+        if (symbol is null)
+        {
+            HirTables.WriteSymbol(plan.SubjectDeclaration, symbol = new BindingSymbol("$for.subject", BindingSymbolKind.Local, plan.SubjectDeclaration, plan.Scope));
+        }
+
         symbol.Type = subject;
         plan.Scope.Values[symbol.Name] = symbol;
-        plan.Subject.BoundSymbol = symbol;
+        HirTables.WriteSymbol(plan.Subject, symbol);
         Complete(plan.SubjectDeclaration, subject);
         Complete(plan.Subject, subject);
     }
 
     private BoundType? BindIterationNext(ForKoto source, BoundType iterator)
     {
-        var plan = source.Iteration!;
-        var symbol = plan.Iterator.BoundSymbol ??= new BindingSymbol("$for.iterator", BindingSymbolKind.Local, plan.Iterator, plan.Scope);
+        var plan = HirTables.Iteration(source)!;
+        var symbol = HirTables.Symbol(plan.Iterator);
+        if (symbol is null)
+        {
+            HirTables.WriteSymbol(plan.Iterator, symbol = new BindingSymbol("$for.iterator", BindingSymbolKind.Local, plan.Iterator, plan.Scope));
+        }
+
         symbol.Type = iterator;
         plan.Scope.Values[symbol.Name] = symbol;
-        plan.Receiver.BoundSymbol = symbol;
+        HirTables.WriteSymbol(plan.Receiver, symbol);
         Complete(plan.Iterator, iterator);
         Complete(plan.Receiver, iterator);
         this.ResetSynthetic(plan.Next);
-        this.ResetSynthetic(plan.Next.Method);
-        this.ResetSynthetic(((MemberAccessKoto)plan.Next.Method).Right);
+        var step = (MemberAccessKoto)plan.Next.Method!; // BoundIteration's member callee.
+        this.ResetSynthetic(step);
+        this.ResetSynthetic(step.Right);
         return this.BindSynthesizedCall(source, plan.Next, plan.Scope);
     }
 
     // SPEC 14.6.2: Some delivers one owned item, independently of the entry mode. Reuse the ordinary match decomposition and its
     // acquisition validation; the synthetic nodes never replace source parents. The plan starts with its Some position, owned.
-    private BoundMatch? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow)
+    private BoundMatch? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow, BoundType? subject)
     {
-        var plan = source.Iteration!;
-        if (plan.Next.BoundType is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
+        var plan = HirTables.Iteration(source)!;
+        if (HirTables.TypeOf(plan.Next) is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
             option.Components.Count != 1 || !ReferenceEquals(option.Components[0], item))
         {
             this.Fail(source, BindingFailure.TypeMismatch);
@@ -424,6 +453,7 @@ public sealed partial class Binding
         match.Reset(plan.Match);
         match.Mode = SubjectMode.ByValue;
         match.SubjectBorrow = borrow; // The loop's Subject Borrow (AcquireSubject), read by HIR's and RawOrigins' ForKoto rows and MIR's For.
+        match.SubjectType = subject; // The iterable's Type as bound, read by MIR's For (HoldSubject).
         match.Coverage = new(MatchCoverageState.Exhaustive);
         Complete(plan.Match, BoundType.Unit);
         Complete(plan.Match.Arms[1].Body, BoundType.Unit);
@@ -446,7 +476,7 @@ public sealed partial class Binding
             return;
         }
 
-        var plan = source.Iteration!;
+        var plan = HirTables.Iteration(source)!;
         var some = match.PositionStorage[0];
         var option = some.MatchedType!; // The synthesized Some position's, the item's Option.
         var none = AdtDef.Case(option, this.Library.OptionNone);

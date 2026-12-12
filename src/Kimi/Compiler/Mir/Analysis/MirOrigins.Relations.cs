@@ -3,7 +3,7 @@
 namespace Kimi.Compiler.Mir;
 
 /// <summary>Whether one Origin can outlive another at a site (<see cref="MirOrigins.Outlives"/>), ordered so that a conjunction's answer is
-/// its pairs' greatest: Fails over Undecided over Rests over Holds.</summary>
+/// its pairs' greatest: Fails over Rests over Holds.</summary>
 internal enum MirRelation : byte
 {
     /// <summary>The relation adds none the body could not satisfy.</summary>
@@ -12,9 +12,6 @@ internal enum MirRelation : byte
     /// <summary>The answer reads a recorded failure directly (a Dependent end, the class's meet law over the storage limit): no record of
     /// its own (SPEC 23.1.2).</summary>
     Rests,
-
-    /// <summary>Not decided: an Unclassed end, the call's located limit.</summary>
-    Undecided,
 
     /// <summary>The relation adds one the body could not satisfy.</summary>
     Fails,
@@ -32,15 +29,16 @@ internal enum MirRelation : byte
 //   fixed-fixed oracle (TyCtxt.UniversalRelations, the layer's for the layer's part) under the class's borrow binders.
 // - Outputs: a MirRelation: Holds where the relation, added as an edge, adds no relation the body could not satisfy for every value of
 //   its Fixed Origins: each Fixed node at or above the longer end (stopping at Fixed nodes) outlives, by the oracle, each Fixed node at or
-//   below the shorter end, and no Finite node above the longer end meets a Fixed one below the shorter end (SPEC 15.6.5); Fails otherwise;
+//   below the shorter end, and no Finite node above the longer end meets a Fixed one below the shorter end (SPEC 15.6.5), an exclusive
+//   raw borrow's one at `static` in every view of the class (BelowAtStatic); Fails otherwise;
 //   Rests where it reads a recorded failure directly (SPEC 23.1.2): an end that is a Dependent atom (Binding's record), or the class's
 //   meet law over the storage limit (D20), whose one OwnershipStorageLimit_Kd Judge recorded at the body first (JudgeClass forms the same
-//   edges and stops the classes there); Undecided where an end is Unclassed (R7-O3). Within one pair a Dependent end is read first (the
-//   pair reads a recorded failure directly, so an Unclassed other end adds nothing); across a conjunction's pairs an Undecided pair
-//   outranks a resting one (another pair's Unclassed end is independent of it). A view Judge did not classify, or another body,
-//   is a broken contract (a throw): Judge classifies each view it is given, the views the Loan stratum then runs.
-// - Invariants: a query reads one class's edges, indexed once until the next class or body; it records no problem and changes no state
-//   Judge's problems read; an oracle it opens is disposed before it returns; Fixed's equality (Pin, MirOrigins.Causes.cs) reads the same
+//   edges and stops the classes there). A pair the oracle derives only by a limited case holds, as Derives reads it, its located limit
+//   at each region's binder recorded into Judge's report (UniversalRelations.Limits; Limits, Report; RS-F1b). A view Judge did not
+//   classify, or another body, is a broken contract (a throw): Judge classifies each view it is given, the views the Loan stratum then
+//   runs.
+// - Invariants: a query reads one class's edges, indexed once until the next class or body; it records no problem but RS-F1b's limit
+//   and changes no state Judge's problems read; an oracle it opens is disposed before it returns; Fixed's equality (Pin, MirOrigins.Causes.cs) reads the same
 //   index and walk (IndexClass, Walk).
 // - Prohibitions: no Loan set, liveness or CFG order read; no fact of a body other than the one judged.
 internal sealed partial class MirOrigins
@@ -50,7 +48,7 @@ internal sealed partial class MirOrigins
     private int[] reachStamps = []; // Outlives' and the meet law's stamps by node, and the walks' queue (the law's stack).
     private int[] reachQueue = [];
     private int reachStamp;
-    private int[] queryTails = []; // Outlives' class edges (every one with two ends, Fixed ones included), by tail and by head.
+    private int[] queryTails = []; // Outlives' class edges (every one but a self edge, Fixed ones included), by tail and by head.
     private int[] queryHeads = [];
     private int[] queryOutStart = [];
     private int[] queryOut = [];
@@ -87,16 +85,12 @@ internal sealed partial class MirOrigins
             throw new InvalidOperationException($"MirOrigins.Outlives reads view {view}, which Judge did not classify (InternalInvariant).");
         }
 
-        var (from, to) = (types.OriginAtom(this.key, longer, site), types.OriginAtom(this.key, shorter, site));
+        var from = types.OriginAtom(this.key, longer, site);
+        var to = types.OriginAtom(this.key, shorter, site);
         var atoms = this.slice.Atoms;
         if (atoms[from].Kind == OriginAtomKind.Dependent || atoms[to].Kind == OriginAtomKind.Dependent)
         {
             return MirRelation.Rests; // Binding's record (SPEC 23.1.2).
-        }
-
-        if (atoms[from].Kind == OriginAtomKind.Unclassed || atoms[to].Kind == OriginAtomKind.Unclassed)
-        {
-            return MirRelation.Undecided;
         }
 
         if (from == to || longer.Kind == OriginKind.Static)
@@ -113,19 +107,67 @@ internal sealed partial class MirOrigins
         this.Bounds(to, this.queryOutStart, this.queryOut, this.queryHeads, this.below);
         var part = this.slice.InLayer(from) || this.slice.InLayer(to) ? this.slice.Layer : this.key;
         using var oracle = this.below.Count == 0 ? null : types.UniversalRelations(part);
+        if (this.BelowAtStatic(oracle, this.classes[c].Borrows))
+        {
+            return MirRelation.Fails;
+        }
+
         foreach (var lower in this.below)
         {
             oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows);
             foreach (var upper in this.above)
             {
-                if (upper != lower && (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom)))
+                if (upper == lower || this.ExclusiveRaw(upper))
+                {
+                    continue; // An exclusive raw borrow's atom outlives any other end (BelowAtStatic), by no case of the oracle's.
+                }
+
+                if (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom))
                 {
                     return MirRelation.Fails;
+                }
+
+                // RS-F1b (M's ruling 12 §2, F's C3): a pair derived only by a limited case holds, as Derives reads it, with the located
+                // limit at each region's binder recorded here into Judge's report (a pair is no row Judge judged; MirReport merges it
+                // with Derives' record there); a region whose binder holds Binding's failure has none (UniversalRelations.Limits).
+                if (oracle.Limits.Length != 0)
+                {
+                    var (start, views) = (this.pending.Count, this.classViews);
+                    this.classViews = this.classes[c].Views;
+                    this.Limits(oracle);
+                    this.classViews = views;
+                    this.Report(start);
                 }
             }
         }
 
         return MirRelation.Holds;
+    }
+
+    // An exclusive raw borrow's atom of the body; one of an enclosing body's is Fixed here.
+    private bool ExclusiveRaw(int node) => this.slice.Atoms[node] is { Kind: OriginAtomKind.Finite, Atom.Exclusive: true };
+
+    // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises every view
+    // of the class has (its `borrows`): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
+    // end at `static` in each view by another premise keeps the pair, and so its Loan.
+    private bool BelowAtStatic(Binding.UniversalRelations? oracle, ulong borrows)
+    {
+        var (raw, fails) = (false, false);
+        foreach (var upper in this.above)
+        {
+            raw |= oracle is not null && this.ExclusiveRaw(upper);
+        }
+
+        if (raw)
+        {
+            oracle!.Close(BoundOrigin.Static, borrows);
+            foreach (var lower in this.below)
+            {
+                fails |= oracle.Outlives(this.slice.Atoms[lower].Atom) && oracle.Limits.Length == 0;
+            }
+        }
+
+        return fails;
     }
 
     // The nodes a walk from a node over one direction's edges meets (Walk): into `found`, the Fixed ones and, above the longer end, the
@@ -188,8 +230,8 @@ internal sealed partial class MirOrigins
         return tail;
     }
 
-    // A class's edges (ClassEdges, an Unclassed end's none) indexed by tail and by head, once until another class's or the next body's,
-    // their rows, edges and nodes counted in Work; false when its meet law is over the storage limit (D20). It fails exactly when
+    // A class's edges (ClassEdges) indexed by tail and by head, once until another class's or the next body's, their rows, edges and
+    // nodes counted in Work; false when its meet law is over the storage limit (D20). It fails exactly when
     // ClassEdges fails for the class (the law's words restart per law), and Judge has then recorded the body's one OwnershipStorageLimit_Kd
     // from the same class edges (JudgeClass, MirDataflow.StorageLimit, table Origins) and stopped there, at this class or an earlier one: a
     // Rests answer here always rests on that record. No source body reaches the limit within the test budget (MirOriginsTest.Unknown's
@@ -211,7 +253,7 @@ internal sealed partial class MirOrigins
 
         foreach (var edge in this.classEdges.AsSpan(0, this.classEdgeCount))
         {
-            if (edge.Tail >= 0 && edge.Tail != edge.Head)
+            if (edge.Tail != edge.Head)
             {
                 MirDataflow.Grow(ref this.queryTails, this.queryCount + 1);
                 MirDataflow.Grow(ref this.queryHeads, this.queryCount + 1);

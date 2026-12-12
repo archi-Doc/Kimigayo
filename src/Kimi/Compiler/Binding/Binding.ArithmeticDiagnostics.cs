@@ -62,7 +62,7 @@ public sealed partial class Binding
             ArithmeticConformanceCause.RhsNotOwner => "Every binding must give Rhs outer owner Semantics, excluding string",
             _ => throw new UnreachableException(),
         };
-        use.ReportIn(store, problem.Requirement, problem.Code, type, contract.BoundSymbol!.Name, note: note, evidence: [cause], related: [("contract", contract, "arithmetic Contract declaration")], condition: problem.Condition);
+        use.ReportIn(store, problem.Requirement, problem.Code, type, HirTables.Symbol(contract)!.Name, note: note, evidence: [cause], related: [("contract", contract, "arithmetic Contract declaration")], condition: problem.Condition);
     }
 
     // SPEC 13.3.4 under 8.2.3 and 8.3.2 (PLAN G882, x41n): the premises of a pair are rows. A scope with premises of its own takes as
@@ -81,39 +81,46 @@ public sealed partial class Binding
         }
 
         // The check's site is its owner (a site frame, Binding.TypeHeight's inputs: an environment's owner), so a Type its requests form
-        // past the height limit is refused there; what it reads explains no outcome of the owner (DropConsultation).
-        var frame = this.BeginConsultation(scope.Owner);
-        var classes = this.RequestClasses(scope); // before the query: a build of the view's classes may begin queries of its own
+        // past the height limit is refused there; what it reads explains no outcome of the owner (BeginSite).
+        var frame = this.BeginSite(scope.Owner);
+        var classes = this.RequestClasses(scope, null); // before the query: a build of the view's classes may begin queries of its own
         var start = this.directionSeeds.Count;
         var query = this.visitedParts.Begin(this.storageVersion);
-        for (var stating = scope; stating is not null; stating = stating.Parent)
+        var unique = start;
+        try
         {
-            if (stating.Constraints is not { } environment)
+            for (var stating = scope; stating is not null; stating = stating.Parent)
             {
-                continue;
+                if (stating.Constraints is not { } environment)
+                {
+                    continue;
+                }
+
+                foreach (var fact in environment.Facts)
+                {
+                    if (this.AvailableConstraintFact(environment, fact, out _))
+                    {
+                        this.AbstractParts(fact, query, this.directionSeeds);
+                    }
+                }
             }
 
-            foreach (var fact in environment.Facts)
+            // One request per class key, the requests' own (RequestKey): mates of one identity class have that class's rows (PLAN G881's
+            // row (5)), so the seeds are kept once per key (a second state bit of the same query).
+            for (var i = start; i < this.directionSeeds.Count; i++)
             {
-                if (this.AvailableConstraintFact(environment, fact, out _))
+                var key = this.RequestKey(this.directionSeeds[i], classes);
+                this.visitedParts.TryGet(key, query, out var met);
+                if ((met & 2) == 0)
                 {
-                    this.AbstractParts(fact, query, this.directionSeeds);
+                    this.visitedParts.Set(key, query, (byte)(met | 2));
+                    this.directionSeeds[unique++] = this.directionSeeds[i];
                 }
             }
         }
-
-        // One request per class key, the requests' own (RequestKey): mates of one identity class have that class's rows (PLAN G881's
-        // row (5)), so the seeds are kept once per key (a second state bit of the same query).
-        var unique = start;
-        for (var i = start; i < this.directionSeeds.Count; i++)
+        finally
         {
-            var key = this.RequestKey(this.directionSeeds[i], classes);
-            this.visitedParts.TryGet(key, query, out var met);
-            if ((met & 2) == 0)
-            {
-                this.visitedParts.Set(key, query, (byte)(met | 2));
-                this.directionSeeds[unique++] = this.directionSeeds[i];
-            }
+            this.visitedParts.End(query);
         }
 
         (PremiseRow Row, PremiseRow Other)? pair = null;
@@ -123,7 +130,7 @@ public sealed partial class Binding
         }
 
         this.directionSeeds.RemoveRange(start, this.directionSeeds.Count - start);
-        this.DropConsultation(frame);
+        this.ResumeConsultation(frame);
         return pair;
     }
 
@@ -154,8 +161,11 @@ public sealed partial class Binding
                 continue;
             }
 
-            // Transitional, R7-E5 (O6 (a), B's E3c-1 ruling): the owner keeps its first failure, its own record of an earlier round or another
-            // check's failure of the owner (probe d5), until R7-E5's per-problem inputs; the record itself is the premises' facts.
+            // Transitional, R7-E5 (O6 (a), B's E3c-1 ruling; c2-decl-a's S15 stop): the owner keeps one record, read from its slot, until the
+            // direction check judges each pair of the view once per pass (R7-E5 c2-ard; SPEC 13.3.4, 8.2.3, 23.1.2): a later walk meets a
+            // recorded pair again through another derivation of its rows once FailPairPremise fails the written ones (k2n: the Contract's own
+            // Self row), so a record keyed by the premises' uses would count one contradiction twice. Lost meanwhile: the record beside another
+            // failure of the owner (e1) and a second pair's own (d5p).
             if (this.RecordedFailure(scope.Owner) == BindingFailure.None)
             {
                 var (ordinary, reverse) = reversed ? (other, row) : (row, other);
@@ -203,7 +213,7 @@ public sealed partial class Binding
             for (var r = start; !met && r < end; r++)
             {
                 met = this.premiseRows[r] is { Available: true, Symbol: { Type.Components: [var argument] } contract } &&
-                    ArithmeticContractSyntax.Identity(contract) == id && this.IdentityProven(argument, counterpart, scope) &&
+                    ArithmeticContractSyntax.Identity(contract) == id && this.IdentityProven(argument, counterpart, scope, out _) &&
                     this.OppositeRow(argument, this.directionSeeds[m], oppositeId, parent) is not null;
             }
 
@@ -243,7 +253,7 @@ public sealed partial class Binding
         for (var i = start; found is null && i < this.premiseRows.Count; i++)
         {
             if (this.premiseRows[i] is { Available: true, Symbol: { Type.Components: [var argument] } opposite } row &&
-                ArithmeticContractSyntax.Identity(opposite) == oppositeId && this.IdentityProven(argument, subject, view))
+                ArithmeticContractSyntax.Identity(opposite) == oppositeId && this.IdentityProven(argument, subject, view, out _))
             {
                 found = row;
             }

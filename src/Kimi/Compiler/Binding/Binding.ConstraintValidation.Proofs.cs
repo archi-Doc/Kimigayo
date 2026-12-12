@@ -9,15 +9,18 @@ namespace Kimi.Compiler;
 //   kept by the scope whose answer rests on them (ProofCause, ReadVerdict), a refused analysis among the limits (RefuseProof), held
 //   while a selection evaluates its candidates and settled by the selected candidate's obligation (trialRefusal, SettleSelected); the
 //   one failed cause a settled proof leaves for the check
-//   that failed on it (failedCause, TakeFailedCause) or for a later record (HoldCause); the reset of each pass (ClearProofScopes);
+//   that failed on it (failedCause, TakeFailedCause) or for a later record (HoldCause); a judgment's failure on a limit outside that
+//   one slot, an ancestor conformance's own inside its refinement's scope where that scope is a judgment's own verdict scope
+//   (FailOnLimit, OwnVerdictScope, R7-M258); the reset of each pass (ClearProofScopes);
 //   the judgment that left a candidate trial Pending before its proof, carried by the trial frame to its selection (trialPending, BU-86);
 //   the clause fact a scope holds at its answer (ProofClause), which a clause list and a Type's per-use formation hand on (LeaveClause,
 //   G354 (2)) and a candidate trial keeps for its evaluation (trialClause, TakeTrialClause).
 // - Inputs: a proof's answers and the causes its producers met (ICheckCause: a conformance on its specification or limited by OCC-X, a
 //   component summary's site or stored Type); the capability engine's consumer, under which a scope stays combined.
-// - Outputs: each scope's answer combined as P < U < L < R < E; where an answer is no longer combined, an L as Error resting on its site
-//   and an Error resting on its cause, left in the channel; the Use a failing check takes; a Pending trial's pre-proof judgment, which its
-//   selection takes (TakeTrialPending).
+// - Outputs: each scope's answer combined as P < E < U < L < R in a conjunction (CombineProof, DECISIONS R7-M286); where an answer
+//   is no longer combined, an L as Error resting on its site and an Error resting on its cause, left in the channel; the Use a failing
+//   check takes; an ancestor conformance's own limit, its refusal settled and its site rested at once (FailOnLimit); a Pending trial's
+//   pre-proof judgment, which its selection takes (TakeTrialPending).
 // - Invariants: scopes nest (proofNesting), each reading into its own slot of the channel's stack (ProofReads), so a closing scope
 //   leaves its enclosing scope's reads as they were and joins only what its answer rests on; a check clears the channel before
 //   its proof and takes the cause after it; each pass starts with the channel clear. A fact the frame carries is stamped with the
@@ -78,16 +81,27 @@ public sealed partial class Binding
 
     // The site frame the outermost proof scope opened at its judgment's node (BeginProof, OpenQuerySite), closed with that scope (EndProof);
     // null: none opened.
-    private (int Start, Koto? Node, bool Held)? proofSite;
+    private (int Start, QuerySite Site, bool Held, Koto? Judged)? proofSite;
 
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
 
+    // Whether an answer is still combined: read inside another proof scope or the capability engine. Otherwise it is a judgment's own
+    // answer: BeginProof drops the facts the last judgment left untaken, JoinOrSettle settles what the answer rests on and RefuseProof
+    // settles its refusal at once.
+    private bool Combined => this.proofNesting != 0 || this.capabilityConsumer is not null;
+
+    // Whether the proof scope in progress is a judgment's outermost scope whose answer is its verdict once it closes: no enclosing scope or
+    // capability work combines it (Combined after its EndProof) and no candidate selection holds it (candidateTrials, Refusal.Settle).
+    // A part read inside it records only here (FailAncestorLimit, R7-M258), never inside a source-state publication's rounds (one scope).
+    private bool OwnVerdictScope => this.proofNesting == 1 && this.capabilityConsumer is null && this.candidateTrials == 0;
+
     // The first clause at the highest rank of a clause list, or of the lists a scope holds (G351a).
     private static ClauseFact? FirstAtVerdict(ClauseFact? best, ClauseFact clause) => clause.Rank > (best?.Rank ?? 0) ? clause : best;
 
-    // Opens a proof scope: a connective's operand, a clause list, a disjunction of conformance paths, a capability request. It pushes a
-    // clear slot; the enclosing scopes' reads stay in theirs. A judgment (a scope whose answer EndProof no longer combines) opens a frame
+    // Opens a proof scope: a connective's operand, a clause list, a disjunction of conformance paths, a conformance's own parts, a
+    // capability request; a judgment combining parts is one scope, and each part's scope nests in it. It pushes a clear slot; the
+    // enclosing scopes' reads stay in theirs. A judgment (a scope whose answer EndProof no longer combines) opens a frame
     // and first drops the facts the last one left untaken (r2-6). `site` is the judgment's (QuerySite; PLAN G651 a1): its opener names
     // it, a nested scope Nested. The outermost scope of a judgment's query asked during the pass with no consultation frame open runs in
     // a site frame at its node (OpenQuerySite, BU-161's third form; R7-C6 a), the one opener of that frame: what its proof forms past the
@@ -96,7 +110,7 @@ public sealed partial class Binding
     {
         if (this.proofNesting == 0)
         {
-            if (this.capabilityConsumer is null)
+            if (!this.Combined)
             {
                 this.failedUnknown = null;
                 this.failedClause = null;
@@ -112,10 +126,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.3.3, 23.1.1, 23.1.2 (DECISIONS BU-22): closes a proof scope with its answer and pops its slot. Inside another scope or the
-    // capability engine, the cause the answer rests on joins the enclosing proof, so L combines as P < U < L < R < E; where the answer is
-    // no longer combined, an L is Error resting on its site and an Error rests on its cause, in the channel; a check that fails on it takes
-    // it (TakeFailedCause), which publishes a site.
+    // Closes a proof scope with its answer and pops its slot; while the answer is combined its Origin and R facts join the enclosing
+    // scope, and the answer is read through JoinOrSettle.
     private ConstraintProof EndProof(ConstraintProof proof)
     {
         var cause = this.ProofCause(proof);
@@ -130,10 +142,23 @@ public sealed partial class Binding
             this.proofSite = null;
         }
 
-        if (this.proofNesting != 0 || this.capabilityConsumer is not null)
+        if (this.Combined)
         {
             this.ScopeReads.Origin ??= origin;
             this.ScopeReads.Conformance ??= conformance;
+        }
+
+        return this.JoinOrSettle(proof, cause, fact);
+    }
+
+    // SPEC 8.3.3, 23.1.1, 23.1.2 (DECISIONS BU-22): the channel's one join-or-settle of an answer and what it rests on (EndProof's, an Error
+    // resting on a failed node's record, a clause's kept limit at CheckConformance's gate). While combined, the cause joins the enclosing
+    // proof, so L combines as P < E < U < L < R in a conjunction; where the answer is no longer combined, an L is Error resting on its
+    // site and an Error rests on its cause, in the channel; a check that fails on it takes it (TakeFailedCause), which publishes a site.
+    private ConstraintProof JoinOrSettle(ConstraintProof proof, ICheckCause? cause, CallableUnknown? fact)
+    {
+        if (this.Combined)
+        {
             return this.ReadVerdict(proof, cause, fact);
         }
 
@@ -178,7 +203,8 @@ public sealed partial class Binding
     }
 
     // The Error cause a settled proof left, held without resting on it (an erasure's Owned proof, r2-1a): an erasure publishes no limit
-    // (it may be judged where nothing records); its record rests on it (FailOwnedConversion).
+    // (it may be judged where nothing records); its record rests on it (FailOwnedConversion). A wrap holds its source operand's while it
+    // judges its target, and its record takes it only where the source alone failed (BindWrapConversion).
     private ICheckCause? HoldCause()
     {
         var cause = this.failedCause;
@@ -195,7 +221,7 @@ public sealed partial class Binding
         }
     }
 
-    // A clause list's clause fact (G351a): the first clause at the list's combined verdict, E > R > L > U (`Rank`), handed after the
+    // A clause list's clause fact (G351a): the first clause at the list's combined verdict, R > L > U > E (`Rank`), handed after the
     // list's end to its enclosing scope, or where no scope encloses it to the channel under the innermost open frame, and only when
     // the list's combined verdict is that clause's outcome (as LeaveUnknown requires Unknown). The enclosing scope keeps the first at
     // the highest rank of the lists it holds; it hands it on no further (EndProof restores the outer scope's) unless it is a Type's
@@ -396,10 +422,11 @@ public sealed partial class Binding
         return proof;
     }
 
-    // A kept formation's own first proof limit (W6; ContractSolver's Not replayed): the kept rows' walk (EnumerateClosed) and an
-    // identity table's build (ClassesOf). The proof's earlier limit is set aside for the formation (SetAsideLimit, which returns it)
-    // and joined after it (TakeOwnLimit, which returns the formation's own), so the proof ends with the limit the formation's own
-    // writes would leave; the table keeps the formation's, and each read of it joins it (ScopeReads.Limit ??= it).
+    // A part's own first proof limit inside the proof in progress: a kept formation's (W6; ContractSolver's Not replayed: the kept
+    // rows' walk, EnumerateClosed, and an identity table's build, ClassesOf) and an ancestor's verification inside its refinement's
+    // (CheckConformance, R7-M258). The proof's earlier limit is set aside for the part (SetAsideLimit, which returns it) and joined after
+    // it (TakeOwnLimit, which returns the part's own), so the proof ends with the limit the part's own writes would leave; the table
+    // keeps the formation's, and each read of it joins it (ScopeReads.Limit ??= it); an ancestor's judgment fails on its own.
     private ICheckCause? SetAsideLimit()
     {
         var outer = this.ScopeReads.Limit;
@@ -414,16 +441,20 @@ public sealed partial class Binding
         return own;
     }
 
-    // The one channel of an Error resting on a failed node's record (a failed premise's, a named input's: R7-C3).
-    private ConstraintProof RestOnFailure(ICheckCause cause)
+    // SPEC 8.3.3 Limits, 23.1.2: a judgment fails on a limit outside the channel's one slot (an ancestor conformance's own, read by
+    // SetAsideLimit/TakeOwnLimit inside its refinement's scope, where that scope is a judgment's own verdict scope: FailAncestorLimit,
+    // OwnVerdictScope): its refusal is settled, as JoinOrSettle settles one where an answer is no longer combined (nothing combines the
+    // refinement's answer and no selection holds it, and the ancestor's judgment is combined into no answer but its readers'), and its
+    // site is needed, as TakeFailedCause rests the cause it hands a check; no node rests on it, so the enclosing judgment's own records
+    // stay independent.
+    private void FailOnLimit(ICheckCause limit)
     {
-        if (this.proofNesting != 0 || this.capabilityConsumer is not null)
+        if (limit is Refusal refusal)
         {
-            return this.ReadVerdict(ConstraintProof.Error, cause, null);
+            refusal.Settle();
         }
 
-        this.failedCause ??= cause;
-        return ConstraintProof.Error;
+        limit.Rest();
     }
 
     // R7-C3 (F's C2 ruling 255; AGENTS Diagnostics, SPEC 23.1.2): the declaration's record a judgment of `subject is contract` rests on
@@ -445,7 +476,7 @@ public sealed partial class Binding
 
             foreach (var (named, namedContract) in inputs)
             {
-                if (ReferenceEquals(namedContract, contract) && (ReferenceEquals(named, subject) || this.IdentityProven(subject, named, scope)))
+                if (ReferenceEquals(namedContract, contract) && (ReferenceEquals(named, subject) || this.IdentityProven(subject, named, scope, out _)))
                 {
                     return failure;
                 }
@@ -455,37 +486,34 @@ public sealed partial class Binding
         return null;
     }
 
-    // R7-C3 (B1'; SPEC 10.1, 23.1.2): an obligation of a clause list whose Error rests on a failed, reported node (the Error cause its
-    // proof scope newly read) is derived: it decides the list only when every independent obligation is Proven (DerivedVerdict), so an
-    // independent Unknown or Refuted keeps its own record. One rule for every clause list (CheckConstraints, the conditions).
-    private bool DerivedObligation(ConstraintProof outcome, ICheckCause? before)
-        => outcome == ConstraintProof.Error && this.ScopeReads.Error is { Use.BindingState: BindingState.Invalid } read && !ReferenceEquals(read, before);
-
-    private ConstraintProof DerivedVerdict(ConstraintProof independent, bool derived)
-        => derived && independent == ConstraintProof.Proven ? ConstraintProof.Error : independent;
-
     // SPEC 8.3.3 (Limits), 23.1.1 (DECISIONS BU-22's L): an analysis a judgment needs reached an implementation limit (`limit`, a
     // failure whose record's category is Resource), so its negative answer is a resource failure, never Unknown or Refuted. The
     // limit is the declaration's that reaches it, the declaration whose premise closure the request extends (`scope`'s published
     // Declaration: a block, a loop body, a match arm or a Closure inside a definition is the definition's, a conformance path's is its
     // conditional conformance's or else its Type's; for a Type's height inside a capability work, the refused formation's site's scope,
     // RefuseHeight), and is reported once (SPEC 8.3.3): its record
-    // is at the first refused request's site in the run, the open consultation frame's node (the use; the owner's O-321 (b)), else
-    // the declaration, and a later request of the run, in any of the declaration's bodies, rests on that record (Refusal.Reach),
-    // so no refusal is without a node. Inside a proof the answer joins it
+    // is at the first refused request's site in the run, the running site (runningSite: the use; the owner's O-321 (b)), else
+    // the declaration; a record at the declaration itself (no frame open, or the declaration's own) keeps its context (RefusedAt, either
+    // limit), and a later request of the run, in any of the declaration's bodies, rests on that record (Refusal.Reach), so no refusal is
+    // without a node. Inside a proof the answer joins it
     // as a limit whose Use is that node: an Unknown resting on it is Error wherever it is read again (a capability result, a
-    // memo, a source state), and the node is failed where such an answer is no longer combined (EndProof), so the record exists
+    // memo, a source state), and the node is failed where such an answer is no longer combined (EndProof) or where an ancestor
+    // conformance's own judgment fails on it inside its refinement's verdict scope (FailOnLimit, OwnVerdictScope), so the record exists
     // whoever reads the Error and a check failing on it derives from the record; a judgment other evidence proves stands and
     // nothing is recorded, and neither is anything inside a source-state publication, whose rounds are one proof scope. Outside
     // every proof the node's own check reads the answer as a decision, so the node is failed at once. A candidate trial's settle is
     // held for its selection (Refusal.Settle): only the selected candidate's Unknown judgments are obligations (SPEC 10.1). All of it
     // while the pass produces its failures (producing): a query after the pass (a lint, MIR, emission, the editor) fails no node, so
-    // its request answers Unknown, as without the analysis (PLAN G651 U2 gives the after-run queries their outcome).
-    private void RefuseProof(BindingScope scope, BindingFailure limit)
+    // its request answers Unknown, as without the analysis (PLAN G651 U2 gives the after-run queries their outcome). Returns the
+    // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
+    // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
+    // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, TypeHeightLimit
+    // and ContractTypeCore's closed read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
+    private Koto? RefuseProof(BindingScope scope, BindingFailure limit)
     {
         if (!this.producing)
         {
-            return;
+            return null;
         }
 
         var owner = scope.Declaration;
@@ -498,15 +526,33 @@ public sealed partial class Binding
         // is a site or an owner).
         ref var row = ref HirTables.Of(owner).Families.Refusals.Ref(owner.SyntaxId);
         var refusal = (row ??= new(this, limit)).Of(limit);
-        refusal.Reach(this.consultationNode ?? owner);
-        if (this.proofNesting != 0 || this.capabilityConsumer is not null)
+        refusal.Reach(this.runningSite.Node ?? owner);
+        if (this.Combined)
         {
             this.ReadVerdict(ConstraintProof.Unknown, refusal, null);
-            return;
+        }
+        else
+        {
+            refusal.Settle();
         }
 
-        refusal.Settle();
+        return refusal.Recorded ? refusal.Use : null;
     }
+
+    // The node of the run's recorded refusal of `limit` that RefuseProof reaches for `scope` (its row, read here too), else null: the record
+    // an after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer), and the record a held agreement's limited
+    // answer rests on (HeldAgreementAnswer; O-639 (e) A4-2, DECISIONS R7-M275). The library holds no row.
+    private Koto? RecordedRefusal(BindingScope scope, BindingFailure limit)
+        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit) is { Recorded: true } refusal ? refusal.Use : null;
+
+    // SPEC 8.3.3 Limits, 23.1.1, 23.1.2 (O-639 (e) OE-200, OE-203): whether a declaration's failure is its own limit refusal's record
+    // (its row, read here too; AnalysisLimit or TypeHeightLimit), recorded at the declaration itself (RefuseProof with no frame open, or
+    // the declaration's own: a requirement's own judge, KeyRefused, a check outside every use, the declaration's own judgment). That
+    // record is the limit's one report, never the declaration's failure: the declaration keeps its context (InvalidDeclarationCause), a
+    // judgment reading the cut analysis refuses on its own reading and rests on the record (ReadIdentityLimit, Reach), and the
+    // declaration's other judgments stand (as its premise closure's limit, KeepsPremiseErrorContext). The library holds no row.
+    private bool RefusedAt(Koto declaration)
+        => HirTables.Of(declaration).Families.Refusals.Get(declaration.SyntaxId)?.RecordedAt(declaration, this.RecordedFailure(declaration)) == true;
 
     private void ClearProofScopes()
     {
@@ -546,8 +592,8 @@ public sealed partial class Binding
     // channel's failedCause) is a node a Resource record failed. Then the judgment adds no record of its own: the refused site keeps its
     // record, and another site is its dependent (CompleteDependent). Any other verdict is the judgment's own failure, which its reader
     // records. The one place for every reader that fails on such a verdict where the answer is no longer combined (EndProof leaves its
-    // cause in the channel): an acquisition's, `@copy`'s or a fill's Copy, and a validation pass's proof at a use (RequireConstraint:
-    // a conformance's verification, a Constraint use's clause).
+    // cause in the channel): an acquisition's, `@copy`'s or a fill's Copy, a wrap's integer proofs, and a validation pass's proof at a use
+    // (RequireConstraint: a conformance's verification, a Constraint use's clause).
     private bool ProofRestsOnLimit(Koto site, ConstraintProof proof)
     {
         if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.ResourceFailed(cause))
@@ -589,18 +635,29 @@ public sealed partial class Binding
         // A Refuted clause's R fact (ProofReads.Conformance), none for any other clause (PLAN G1386).
         internal BoundConformance? Conformance { get; init; }
 
-        // E > R > L > U, the conjunction's order (DECISIONS BU-22); a Proven clause has none.
+        // G944 (SPEC 8.15.2, 23.1.2): a step five judged per Semantics case (CheckCaseConstraints), the cases of Cases(call), bit i for case
+        // i, in which this clause has this rank (the cases whose own clause fact it is); 0 for a judgment made once for every case.
+        internal ulong Cases { get; init; }
+
+        // The clause's index in its clause list (CheckConstraints): the visit order by which a judgment per Semantics case names the first
+        // clause at the highest rank among its cases' facts (CheckCaseConstraints; G944).
+        internal int Order { get; init; }
+
+        // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M286): an Error clause decides a list only beside
+        // Proven ones; a Proven clause has none.
         internal int Rank => this.Outcome switch
         {
-            ConstraintProof.Error => 4,
-            ConstraintProof.Refuted => 3,
-            ConstraintProof.Unknown => this.Limit ? 2 : 1,
+            ConstraintProof.Refuted => 4,
+            ConstraintProof.Unknown => this.Limit ? 3 : 2,
+            ConstraintProof.Error => 1,
             _ => 0,
         };
     }
 
     // What a proof scope read, of which it keeps what its own answer rests on (EndProof): the first limit (L, an Unknown resting on a
-    // located Unsupported_Kd, on a refusal's Resource record or on a consulted failed premise's record: R7-C3, F's C2 ruling 276's
+    // located Unsupported_Kd, on a refusal's Resource record, on a consulted failed premise's record or on a part's failed input
+    // (a rested projection or a Language rest's entry: ProveProposition, IdentityPremiseErrorRead, HeldSide, the capability judge's
+    // abstract arm): R7-C3, F's C2 ruling 276's
     // exit order, so valid facts that prove or refute decide first) and the first Error cause (DECISIONS BU-22, N3-1); the U fact, the first Callable comparison failure an
     // Unknown rests on (design-r2 Amendment 4); the clause fact, the clause a clause list's combined verdict rests on, handed one step
     // outward (G351a); the first Origin not proven `static` an Owned answer rests on, kept only when the answer is not Proven
@@ -629,9 +686,8 @@ public sealed partial class Binding
         // on which every later request of the declaration in the run rests (SPEC 8.3.3: reported once). Set by Reach before any read.
         public Koto Use { get; private set; } = null!;
 
-        public ICheckCause? Next => null;
-
-        public ICheckCause? ReentrySite => null;
+        // Whether the run recorded the limit at Use (Settle), so a node may rest on it (RefuseProof's answer).
+        internal bool Recorded => this.recorded == binding.storageVersion;
 
         public void Rest()
         {
@@ -641,6 +697,10 @@ public sealed partial class Binding
         // `other` slot covers exactly the two limits RefuseProof serves (AnalysisLimit, TypeHeightLimit); a third limit needs a
         // slot of its own (F's C8 ruling 29, note).
         internal Refusal Of(BindingFailure reached) => reached == limit ? this : (this.other ??= new(binding, reached));
+
+        // Whether the run recorded the refusal of `reached` at `node` itself (RefusedAt's read; Of's slot is not made).
+        internal bool RecordedAt(Koto node, BindingFailure reached)
+            => reached == limit ? this.Recorded && ReferenceEquals(this.Use, node) : this.other?.RecordedAt(node, reached) == true;
 
         // A request of the declaration refused at `site` (RefuseProof).
         internal void Reach(Koto site)

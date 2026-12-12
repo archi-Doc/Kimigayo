@@ -77,7 +77,7 @@ public sealed partial class Binding
     // A length in the instance a substitution makes, as StorageInstance makes a Type (TyCtxt.Compose's lengths): an interpolation term over
     // its value Types' instance (declaring Type, slots, Self and normalization), folded again (TyCtxt.Refold); any other length by its slots.
     internal BoundLength? InstanceLength(BoundLength length, Subst subst)
-        => length.Values is not { } values ? this.SubstituteLength(length, subst.Binder, subst.Types, subst.Lengths)
+        => length.Values is not { } values ? this.SubstituteLength(length, this.SubstitutionOf(subst))
             : this.StorageInstance(values, subst) is { } image ? this.types.Refold(length, image) : null;
 
     // The one interning of a length: a commutative operation's operands in CompareLength's order, then one instance per key.
@@ -284,13 +284,14 @@ public sealed partial class Binding
         return result;
     }
 
-    // A length under a substitution (Binding.CallSubstitution): its slot owner's length arguments, and its value Types under the
-    // substitution's Type and length columns and its declaring occurrence.
+    // A length under a substitution (Binding.CallSubstitution): its slot owner's length arguments, else its chain's (R7-M153), and its
+    // value Types under the substitution's Type and length columns, chain and declaring occurrence.
     private BoundLength? SubstituteLength(BoundLength expression, in CallSubstitution substitution)
     {
         if (expression.Parameter is { } parameter)
         {
-            return ReferenceEquals(parameter.Scope.Owner, substitution.SlotOwner) ? substitution.Lengths[parameter.Slot] : expression;
+            return ReferenceEquals(parameter.Scope.Owner, substitution.SlotOwner) ? substitution.Lengths[parameter.Slot]
+                : substitution.ChainSlot(parameter, substitution.Lengths.Length) is >= 0 and var at ? substitution.Lengths[at] : expression;
         }
 
         if (expression.IsConstant)
@@ -303,7 +304,7 @@ public sealed partial class Binding
             // A term's rebuilt slots carry no open substitution: Refold substitutes declared parameter patterns only,
             // and a term forms only in MIR build. If an open substitution ever reaches this arm (G814's rule, folded
             // into R7-I2), an unbound slot must keep itself here.
-            var slots = new CallSubstitution(substitution.SlotOwner, substitution.Types, substitution.Lengths) { SlotOwner = substitution.SlotOwner, Declaring = substitution.Declaring };
+            var slots = new CallSubstitution(substitution.SlotOwner, substitution.Types, substitution.Lengths) { SlotOwner = substitution.SlotOwner, Declaring = substitution.Declaring, Chain = substitution.Chain };
             return this.Substitute(values, slots) is { } image ? this.types.Refold(expression, image) : null;
         }
 
@@ -349,7 +350,7 @@ public sealed partial class Binding
             return this.LengthArgumentSymbol(member, scope) is { } length && (length.Member ?? length.Hidden)?.Kind == BindingSymbolKind.Property;
         }
 
-        return name is not null && this.Lookup(name, scope, syntax) is { Kind: BindingSymbolKind.LengthParameter or BindingSymbolKind.Local or BindingSymbolKind.Property or BindingSymbolKind.Parameter };
+        return name is not null && this.Lookup(name, scope, syntax).Symbol is { Kind: BindingSymbolKind.LengthParameter or BindingSymbolKind.Local or BindingSymbolKind.Property or BindingSymbolKind.Parameter };
     }
 
     // A fixed array's length as one expression: its expression, or its constant interned.
@@ -395,14 +396,14 @@ public sealed partial class Binding
 
         if (function is not null)
         {
-            if (Contains(function.BoundSymbol?.Type))
+            if (Contains(HirTables.Symbol(function)?.Type))
             {
                 return true;
             }
 
             for (var i = 0; i < function.Parameters.Count; i++)
             {
-                if (Contains(function.Parameters[i].Type.BoundType))
+                if (Contains(HirTables.TypeOf(function.Parameters[i].Type)))
                 {
                     return true;
                 }
@@ -438,7 +439,17 @@ public sealed partial class Binding
     // Whether every length of a Type's parts is proven in `function` (ProveLength); an existence walk for an unproven one, each distinct
     // part visited once (DECISIONS BU-19, BU-55).
     private bool ProveTypeLengths(BoundType type, FunctionKoto? function)
-        => this.ProveTypeLengths(type, function, this.visitedParts.Begin(this.storageVersion));
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.ProveTypeLengths(type, function, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     private bool ProveTypeLengths(BoundType type, FunctionKoto? function, uint query)
     {
@@ -476,7 +487,7 @@ public sealed partial class Binding
         var parameter = length.Parameter;
         if (parameter is not null && ReferenceEquals(parameter.Scope.Owner, from))
         {
-            parameter = to.BoundSymbol!.Schema!.GenericSlots[parameter.Slot].Symbol;
+            parameter = HirTables.Symbol(to)!.Schema!.GenericSlots[parameter.Slot].Symbol;
         }
 
         return this.InternLength(length.Operation, length.Value, parameter, this.CorrespondingLength(length.Left, from, to), this.CorrespondingLength(length.Right, from, to), length.Values);
@@ -619,7 +630,7 @@ public sealed partial class Binding
         }
         else if (syntax is IdentifierNameKoto or MemberAccessKoto or TypeSemanticsKoto { Type: null })
         {
-            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || syntax.BoundSymbol is not { } symbol || syntax.BindingFailure != BindingFailure.None)
+            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || HirTables.Symbol(syntax) is not { } symbol || syntax.BindingFailure != BindingFailure.None)
             {
                 return false;
             }
@@ -643,7 +654,7 @@ public sealed partial class Binding
                 {
                     // Bind a forward static initializer with its declared Type first.
                     // Its ordinary arithmetic Types must remain fixed during evaluation.
-                    if (variable.BindingState != BindingState.Resolved)
+                    if (HirTables.State(variable) != BindingState.Resolved)
                     {
                         this.BindNode(variable, symbol.Scope);
                     }
@@ -721,7 +732,7 @@ public sealed partial class Binding
     {
         if (syntax is TypeSemanticsKoto { Type: null } name)
         {
-            return this.Lookup(name.Identifier, scope, syntax) is { } symbol ? this.BindReference(syntax, symbol, scope) : null;
+            return this.Lookup(name.Identifier, scope, syntax).Symbol is { } symbol ? this.BindReference(syntax, symbol, scope) : null;
         }
 
         if (syntax is MemberAccessKoto member && member.Right is not IdentifierNameKoto)

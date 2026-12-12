@@ -83,6 +83,15 @@ public enum BoundTypeKind : byte
     // evidence binds at an open position (Binding.OpenSlots: OpenType forms it, TyCtxt.OpenSlot interns it). No components, no Origin;
     // never a Parameter: identical only to itself, and nothing binds it. Never a node's published Type (the HIR publisher's Broken check).
     OpenSlot,
+
+    // SPEC 8.2.3 Projections, 8.3.3 Limits, 23.1.2 (the owner's O-690 (a) and O-691 (a); DECISIONS R7-M275): a projection unresolved
+    // on a reached limit's record, SPEC 8.2.3's abstract Type "an unresolved projection". Its one component is the projection as its query
+    // met it, BoundType.Rest the record's node. Formed only by ContractTypeCore where its query leaves the projection resting on a Resource
+    // record (TyCtxt.Rested; a Language rest stays the projection, with its column entry), and read as that projection on re-formation, so
+    // it never nests. Read per Type (Binding.RestOf) and per part (its kind); never a published Type (TyCtxt.Unrested's four publishers,
+    // the HIR publisher's Broken check) and never lowered: its record rejects the program at Bind. Last, so the order of the other kinds
+    // (ClassKey's Order) does not move.
+    RestedProjection,
 }
 
 /// <summary>How an explicit capture entry initializes its environment binding, as <c>let x = x</c> or <c>let x = x@op</c> would (SPEC 7.7.2).</summary>
@@ -126,6 +135,14 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     /// <summary>Gets a value indicating whether the binder is analyzed once per admitted Semantics.</summary>
     internal bool Resolved => this.Admitted != SemanticsMask.None && (this.Admitted & ~Resolvable) == 0;
 
+    /// <summary>Whether an admitted set mixes a borrow with another Semantics (SPEC 8.1.2, 15.6.5): its pair layer's outer-Origin slot
+    /// exists only in its borrow cases, under the binder's bit (<c>Binding.PairSlotCondition</c>), so the binder varies the borrow patterns
+    /// a judgment analyzes (<c>Binding.VaryingBinders</c>).</summary>
+    /// <param name="admitted">A binder's admitted set.</param>
+    /// <returns>True when it admits a borrow and another Semantics.</returns>
+    internal static bool MixesBorrow(SemanticsMask admitted)
+        => (admitted & SemanticsMask.Borrow) != 0 && (admitted & ~SemanticsMask.Borrow) != 0;
+
     /// <summary>Collects the pair binders in scope of a body (SPEC 8.15): those of its own declaration, of its containers and, for a
     /// Closure, an accessor or a static initializer, of the enclosing declarations, outer to inner in slot order, each with its admitted
     /// set; the MIR body's binders, which give its Semantics cases.</summary>
@@ -156,12 +173,66 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
 
         return product;
     }
+
+    /// <summary>Decodes one Semantics case of a binder set (SPEC 8.15), the one numbering of cases that Binding's case masks and case
+    /// enumeration, MIR's views (<c>MirCases.Select</c>) and every <c>case</c> fact read: case <paramref name="index"/> gives each resolved
+    /// binder, outer to inner, one admitted Semantics, the last advancing fastest, each through its admitted set in SemanticsMask order.</summary>
+    /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
+    /// <param name="index">The case, below the product of the resolved binders' admitted sets.</param>
+    /// <param name="assignment">Filled with the case of each resolved binder, in order; its length is their number.</param>
+    internal static void Case(List<PairBinder> binders, long index, Span<PairCase> assignment)
+    {
+        for (int j = assignment.Length - 1, b = binders.Count - 1; b >= 0; b--)
+        {
+            if (!binders[b].Resolved)
+            {
+                continue;
+            }
+
+            var admitted = (uint)binders[b].Admitted;
+            var size = BitOperations.PopCount(admitted);
+            for (var digit = index % size; digit > 0; digit--)
+            {
+                admitted &= admitted - 1;
+            }
+
+            index /= size;
+            assignment[j--] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
+        }
+    }
 }
 
 /// <summary>One Semantics case of a pair binder (SPEC 8.15): the Semantics its whole Type takes.</summary>
 /// <param name="Target">The pair's SemanticsTarget symbol.</param>
 /// <param name="Semantics">The admitted Semantics of this case.</param>
-internal readonly record struct PairCase(BindingSymbol Target, SemanticsKind Semantics);
+internal readonly record struct PairCase(BindingSymbol Target, SemanticsKind Semantics)
+{
+    /// <summary>Gets the Semantics a case assignment gives a binder (SPEC 8.15), or null where it assigns none.</summary>
+    /// <param name="assignment">The case assignment, at most one case per binder.</param>
+    /// <param name="target">The binder's SemanticsTarget symbol.</param>
+    /// <returns>The binder's assigned Semantics, or null.</returns>
+    internal static SemanticsKind? Of(ReadOnlySpan<PairCase> assignment, BindingSymbol target)
+    {
+        for (var i = 0; i < assignment.Length; i++)
+        {
+            if (ReferenceEquals(assignment[i].Target, target))
+            {
+                return assignment[i].Semantics;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Gets the Semantics cases a binder's pair layers are read in under a case assignment (SPEC 8.15.2): its assigned case,
+    /// else its admitted set; the one reading of an assignment, which Binding and MirValidator read.</summary>
+    /// <param name="assignment">The case assignment, at most one case per binder.</param>
+    /// <param name="target">The binder's SemanticsTarget symbol.</param>
+    /// <param name="admitted">The binder's admitted set, read where the assignment assigns it none.</param>
+    /// <returns>The assigned case's mask, else <paramref name="admitted"/>.</returns>
+    internal static SemanticsMask Cases(ReadOnlySpan<PairCase> assignment, BindingSymbol target, SemanticsMask admitted)
+        => Of(assignment, target) is { } assigned ? assigned.ToMask() : admitted;
+}
 
 internal enum BindingFailure : byte
 {
@@ -224,6 +295,9 @@ internal enum BindingFailure : byte
     SharedPathAccess,
     ExclusivePathTake,
 
+    // SPEC 5.7 (J4): an exclusive borrow of an owning raw layer's Place, on every path and in an unsafe context too.
+    OwningLayerBorrow,
+
     // SPEC 7.3: one receiver shape per function group fixed by member lookup.
     ReceiverShapeMismatch,
 
@@ -264,8 +338,8 @@ internal enum BindingFailure : byte
     BareOwningShorthand,
     NonCopyOperand,
 
-    // SPEC 13.2, 13.3.1: an arithmetic, bitwise, shift, sign, increment or decrement operand is numeric; bool, Unit, char and
-    // string have no such operators. %, the bitwise and shift operators, increment and decrement also need an integer or
+    // SPEC 13.2, 13.3.1: an arithmetic, bitwise, shift or sign operand is numeric; bool, Unit, char and
+    // string have no such operators. %, the bitwise and shift operators also need an integer or
     // wrapping integer operand, and a shift count an integer Type.
     NonNumericOperand,
     NonIntegerOperand,
@@ -278,8 +352,6 @@ internal enum BindingFailure : byte
     InvalidBitConversion,
     GenericBitConversion,
 
-    // SPEC 9.4: the protected access forms apply only to members of a struct and their accessors.
-    ProtectedPlacement,
     MissingSpecializationTarget,
     SpecializationInputMismatch,
     DuplicateDictionaryKey,
@@ -310,6 +382,7 @@ internal enum AnalysisBound : byte
 {
     PremiseClosure,
     InferenceStates,
+    PassPairs,
 }
 
 /// <summary>A stable in-memory declaration identity, shared by all resolved references.</summary>
@@ -322,6 +395,8 @@ public sealed class BindingSymbol
     private ushort queries;
 
     private uint queryPass;
+
+    private BoundType? type;
 
     internal BindingSymbol(string name, BindingSymbolKind kind, Koto declaration, BindingScope scope)
     {
@@ -339,7 +414,14 @@ public sealed class BindingSymbol
 
     public Koto Declaration { get; }
 
-    public BoundType? Type { get; internal set; }
+    // SPEC 11.3, 11.6 (O-639 (e) A4-2): a stored custom accessor's `storage` denotes the Field itself, so its Type is its Property's, read
+    // where that Type is published (its header's or its initializer's, Binding.BindPropertyHeader and the variable binding), never copied;
+    // every other symbol's is its own.
+    public BoundType? Type
+    {
+        get => this.Kind == BindingSymbolKind.Storage ? HirTables.Symbol(this.Declaration)?.Type : this.type;
+        internal set => this.type = value;
+    }
 
     public DeclarationSchema? Schema { get; internal set; }
 
@@ -518,26 +600,29 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool storesOrigin;
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
-    private readonly bool containsPairLayer;
+    private readonly BindingSymbol[] pairLayerBinders = [];
     private readonly bool containsNested;
     private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
+    private readonly bool containsRested;
     private readonly bool hasAbstractPart;
+    private readonly ConstraintDependence namedInputs;
+    private readonly bool namesAssociatedProjection;
     private readonly int height;
 
-    internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null)
+    internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null, BoundType? frame = null, Koto? rest = null)
     {
         this.Id = id;
         this.Name = name;
         this.Kind = kind;
         this.Binder = binder;
+        this.Rest = rest;
         this.Symbol = symbol;
         this.Semantics = semantics;
         this.Components = components ?? [];
         this.Length = length;
-        // DECISIONS BU-24, BU-46: the slot's role is the layer's. Holder and Unstated only in the raw role (Unstated, a kept part's mark
-        // of a layer its declaration writes without `during`, Binding.WithUnstatedOrigins).
-        if (!this.IsPointer && origin?.Kind is OriginKind.Unstated or OriginKind.Holder)
+        // DECISIONS BU-24: the slot's role is the layer's. Holder only in the raw role.
+        if (!this.IsPointer && origin?.Kind is OriginKind.Holder)
         {
             throw new InvalidOperationException($"An Origin of kind {origin.Kind} is no Origin of a {semantics} layer.");
         }
@@ -553,15 +638,16 @@ public sealed class BoundType : IEquatable<BoundType?>
         // Components are complete before interning, so these summaries are exact and never revisited.
         var raw = this.IsPointer && origin is not null;
         var found = (origin is not null && !raw) || originArguments is { Length: > 0 };
-        var slot = found || raw || kind == BoundTypeKind.Parameter;
+        var slot = found || raw || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
         var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsAdaptation;
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
-        var pair = this.IsPairLayer;
+        BindingSymbol[] pair = [];
         var stores = found || original;
         var abstractPart = this.IsAbstract;
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
         var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
+        var rested = kind == BoundTypeKind.RestedProjection;
         var height = instanceContext is null ? 0 : instanceContext.Height + 1;
         for (var i = 0; components is not null && i < components.Length; i++)
         {
@@ -570,12 +656,49 @@ public sealed class BoundType : IEquatable<BoundType?>
             stores |= components[i].storesOrigin;
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
-            pair |= components[i].containsPairLayer;
+            pair = MergeBinders(pair, components[i].pairLayerBinders);
             nested |= components[i].containsNested;
             open |= components[i].containsOpen;
             openSlot |= components[i].containsOpenSlot;
+            rested |= components[i].containsRested;
             abstractPart |= components[i].hasAbstractPart;
             height = Math.Max(height, components[i].height + 1);
+        }
+
+        // DECISIONS BU-60: a closure's context its own Type's instance holds (a Field initializer's, target the closure itself) is a part
+        // of the Type, open when that instance is; it carries that instance's Origins (the held row, TyCtxt.HeldContext; O-560 (a)), which
+        // no stored Type of the Closure holds (SPEC 3.2.1: a Closure stores only its captures, so `stores` reads none). `slot` summarizes
+        // the parts as PartsOf reads them (R7-P7b-3), so it reads the held row, and also a context-less Closure's or Item's own frame
+        // (`frame`, TyCtxt.OwnFrame), as NamedInputs does (below). No other summary reads the frame: it is the Type's own identity, not an
+        // instance it is open in.
+        if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
+        {
+            found |= held.carriesOrigin;
+            raw |= held.carriesRawOrigin;
+            slot |= held.carriesOriginOrSlot;
+            parameter |= held.containsParameter;
+            pair = MergeBinders(pair, held.pairLayerBinders);
+            abstractPart |= held.hasAbstractPart;
+        }
+
+        slot |= frame is { carriesOriginOrSlot: true };
+
+        // SPEC 6.1.4 (DECISIONS BU-302): the inputs the Type names (NamedInputs), from the one per-part test over the Type and every part
+        // PartsOf reads: its own Origin arguments and components, then its held row's (TyCtxt.HeldInstance's rule: the held instance, else
+        // the own frame), whose own test is no part of this Type's.
+        var inputs = Binding.IsContractSelf(this) ? ConstraintDependence.ContractSelf : ConstraintDependence.None;
+        if ((kind == BoundTypeKind.Parameter && inputs == ConstraintDependence.None) ||
+            kind is BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation ||
+            lengthExpression is not null || this.Origin is { Kind: not OriginKind.Static })
+        {
+            inputs |= ConstraintDependence.Inputs;
+        }
+
+        var projection = kind == BoundTypeKind.AssociatedProjection;
+        inputs |= PartInputs(this.OriginArguments, this.Components, ref projection);
+        if ((TyCtxt.HeldType(this) ?? frame) is { } row)
+        {
+            inputs |= PartInputs(row.OriginArguments, row.Components, ref projection);
         }
 
         this.carriesOrigin = found;
@@ -585,6 +708,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         foreach (var argument in this.LengthArguments)
         {
             parameter |= argument is { IsConstant: false };
+            inputs |= argument is { IsConstant: false } ? ConstraintDependence.Inputs : ConstraintDependence.None;
             openSlot |= argument is { ContainsOpenSlot: true };
         }
 
@@ -595,21 +719,15 @@ public sealed class BoundType : IEquatable<BoundType?>
             abstractPart = true;
         }
 
-        // DECISIONS BU-60: a closure's context its own Type's instance holds (a Field initializer's, target the closure itself) is a part
-        // of the Type, open when that instance is; it carries no Origin (TyCtxt.HeldContext erases it).
-        if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
-        {
-            parameter |= held.containsParameter;
-            pair |= held.containsPairLayer;
-            abstractPart |= held.hasAbstractPart;
-        }
-
         this.containsParameter = parameter;
-        this.containsPairLayer = pair;
+        this.pairLayerBinders = this.IsPairLayer && !Mentions(pair, symbol!) ? [symbol!, .. pair] : pair;
         this.containsNested = nested;
         this.containsOpen = open;
         this.containsOpenSlot = openSlot;
+        this.containsRested = rested;
         this.hasAbstractPart = abstractPart;
+        this.namedInputs = inputs;
+        this.namesAssociatedProjection = projection;
         this.height = height;
     }
 
@@ -714,11 +832,14 @@ public sealed class BoundType : IEquatable<BoundType?>
     // binder inside it is fixed, even at its own slot index. Part of the Type's identity (TyCtxt.Intern), kept by every rebuild.
     internal Koto? Binder { get; }
 
+    // SPEC 8.2.3, 8.3.3 Limits, 23.1.2 (the owner's O-690 (a)): a rested projection's record node (BoundTypeKind.RestedProjection), the
+    // record its readers rest on; null on every other kind. Part of the Type's identity (TyCtxt.Intern), kept by every rebuild.
+    internal Koto? Rest { get; }
+
     // Function Item length bindings use declaration slots; Type slots are null. Components contain only actual Types.
     internal BoundLength?[] LengthArguments { get; } = [];
 
-    /// <summary>Gets the Origin a raw layer states (SPEC 5.7; null: unstated; Unstated only on a kept part's layer its declaration writes
-    /// without `during`, DECISIONS BU-46); null on any other layer (DECISIONS BU-24).</summary>
+    /// <summary>Gets the Origin a raw layer states (SPEC 5.7; null: unstated); null on any other layer (DECISIONS BU-24).</summary>
     internal BoundOrigin? RawOrigin => this.IsPointer ? this.origin : null;
 
     /// <summary>Gets a value indicating whether this Type or any nested component carries an Origin (<see cref="Origin"/>).</summary>
@@ -738,7 +859,15 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>Gates the well-formedness walks, premises and obligations; inference, fits and Loans read only written Origins.</remarks>
     internal bool StoresOrigin => this.storesOrigin;
 
-    /// <summary>Gets a value indicating whether this subtree carries an Origin, a raw layer's included, or a Type Parameter.</summary>
+    /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores one (SPEC 8.1.1,
+    /// <see cref="StoresOrigin"/>) or carries a written one (<see cref="CarriesOrigin"/>). The one gate of a local's regions (SPEC
+    /// 15.4.2) and of a call fit's relation (15.6.4; R7-P7b-2 A1).</summary>
+    /// <remarks>An own row's carried Origin is a stored one, so on own rows it reads as <see cref="StoresOrigin"/>.</remarks>
+    internal bool RelatesOrigin => this.storesOrigin || this.carriesOrigin;
+
+    /// <summary>Gets a value indicating whether this Type's parts as PartsOf reads them (its own, and its held row: a held context's
+    /// instance or its own frame, TyCtxt.OwnFrame) carry an Origin, a raw layer's included, a Type Parameter or a pair's target (SPEC
+    /// 8.1.1).</summary>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;
 
@@ -755,7 +884,15 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets a value indicating whether this subtree contains a pair layer (SPEC 13.5.5): the original <c>s/T</c>, an
     /// annotated occurrence of it, an application <c>s/U</c> or an adaptation family (<see cref="IsPairLayer"/>); a Semantics case
     /// substitutes only such Types (SPEC 8.15).</summary>
-    internal bool ContainsPairLayer => this.containsPairLayer;
+    internal bool ContainsPairLayer => this.pairLayerBinders.Length != 0;
+
+    /// <summary>Gets the pair binders this Type mentions (SPEC 8.15.2), each once by the symbol <see cref="PairCase.Target"/> names (a
+    /// pair layer's binder: a SemanticsTarget Parameter's symbol, a SemanticsAdaptation's or SemanticsApplication's target, as
+    /// <see cref="IsPairLayer"/> reads), over its components and a Closure's held context (DECISIONS BU-60), in first-occurrence order.
+    /// Computed at construction, a component's array reused where it adds no binder; <c>[]</c> when none. A view's case Type of this Type
+    /// depends only on the view's cases of these binders; a reading of a Type containing a nested definition, through its body-seen parts,
+    /// may depend on any (TyCtxt.CasesOf).</summary>
+    internal BindingSymbol[] PairLayerBinders => this.pairLayerBinders;
 
     /// <summary>Gets a value indicating whether this Type is itself a pair layer (SPEC 13.5.5: its outer Semantics is a pair binder),
     /// in each of its representations: the original <c>s/T</c> (a Parameter whose symbol is the pair's SemanticsTarget), an
@@ -774,9 +911,12 @@ public sealed class BoundType : IEquatable<BoundType?>
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): whether this subtree holds an open atom, of a Type or of a length (BoundLength.OpenSlot).
     internal bool ContainsOpenSlot => this.containsOpenSlot;
 
+    // The owner's O-690 (a) (Binding.RestOf): whether this subtree holds a rested projection (BoundTypeKind.RestedProjection).
+    internal bool ContainsRested => this.containsRested;
+
     /// <summary>Gets a value indicating whether this Type is a Scalar (SPEC 3.1): an integer or floating-point Core, bool, char or a
     /// wrapping integer Core (SPEC 3.1.1); no layer is followed. The one definition every phase reads: Binding, the MIR builder's
-    /// recorded values, MirValidator's testRecordValue row, A5's pun Types and the Backend's static-storage row.</summary>
+    /// recorded values, MirValidator's testRecordValue row and the Backend's static-storage row.</summary>
     internal bool IsScalar => ReferenceEquals(this, Boolean) || ReferenceEquals(this, Char) || this.IsNumeric;
 
     /// <summary>Gets a value indicating whether this is an integer or wrapping integer Type with a signed representation (SPEC 3.1;
@@ -798,13 +938,13 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal bool IsFloatingPoint => this.numeric == NumericCategory.Float;
 
     /// <summary>Gets a value indicating whether this Type stands for any complete Type of an instance: a Type parameter, a
-    /// projection or a dependent Semantics term.</summary>
-    internal bool IsAbstract => this.Kind is BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
+    /// projection (a rested one included) or a dependent Semantics term.</summary>
+    internal bool IsAbstract => this.Kind is BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
 
     /// <summary>Gets a value indicating whether a proof alone decides this Type's built-in conformances and roles (SPEC 8.7.3): an
     /// abstract Type, by a premise, or a pair's own <c>s/T</c>, by its admitted set (one admitted Semantics gives its head, SPEC
     /// 8.2.3). The proof judges the admitted set; no reader of this property does.</summary>
-    internal bool IsProofDecided => this.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection;
+    internal bool IsProofDecided => this.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
 
     /// <summary>Gets a value indicating whether this is SPEC 8.2.3's abstract Type, whose only evidence is a premise: a Type
     /// parameter, a pair target, a Contract's Self or an unresolved projection. A pair's own <c>s/T</c> is a pair application, not an
@@ -813,6 +953,17 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     /// <summary>Gets a value indicating whether this Type is abstract or has an abstract part, whose Loans its Origins do not show.</summary>
     internal bool HasAbstractPart => this.hasAbstractPart;
+
+    /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-&lt;n&gt;) over its parts as Binding.PartsOf reads them, its held
+    /// row's included: <see cref="ConstraintDependence.ContractSelf"/> for a Contract's Self; <see cref="ConstraintDependence.Inputs"/> for
+    /// another Type parameter, a target projection, a Semantics application or adaptation, a length expression or non-constant length
+    /// argument, and a non-static Origin. Computed once at construction; an associated projection is
+    /// <see cref="NamesAssociatedProjection"/>'s.</summary>
+    internal ConstraintDependence NamedInputs => this.namedInputs;
+
+    /// <summary>Gets a value indicating whether this Type or a part Binding.PartsOf reads, its held row's included, is an associated
+    /// projection: the input Binding.DependentType counts while that projection is unresolved.</summary>
+    internal bool NamesAssociatedProjection => this.namesAssociatedProjection;
 
     /// <summary>Gets the static mode of an obj, rc or arc handle; null for any other Type.</summary>
     internal ObjectHandleMode? HandleMode => this is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc, Components.Count: 1 } ? new(this.Semantics) : null;
@@ -840,16 +991,6 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// name a Type through the diagnostics adapter.</summary>
     /// <returns>The spelling.</returns>
     public override string ToString() => Binding.DiagnosticTypeName(this);
-
-    // Whether two Types agree in every part of their own layer but their Origin and Origin arguments, which each identity compares in
-    // its own way (exactly, modulo open Origins, except omitted ones). The Name is a primitive's whole layer (SPEC 3.1, 3.8: `i32` and
-    // `i64`, `Wrapping<T>` and `T` differ), and a part of any other layer its Symbol or Kind already decides. A raw layer's Origin is
-    // compared here: no identity treats it as open, omitted or inferred (DECISIONS BU-24).
-    internal bool SameExceptOrigins(BoundType other)
-        => this.Kind == other.Kind && ReferenceEquals(this.Symbol, other.Symbol) && this.Name == other.Name && this.Semantics == other.Semantics && this.Length == other.Length &&
-            ReferenceEquals(this.LengthExpression, other.LengthExpression) && ReferenceEquals(this.InstanceContext, other.InstanceContext) &&
-            this.LengthArguments.AsSpan().SequenceEqual(other.LengthArguments) && this.Components.Count == other.Components.Count &&
-            this.OriginArguments.Count == other.OriginArguments.Count && ReferenceEquals(this.RawOrigin, other.RawOrigin);
 
     // SPEC 3.1's row of a numeric Core, the one table of its category and an integer Core's width in bits; isize and usize have the
     // profile's (SPEC 22; DECISIONS BU-130). A wrapping integer Type copies its argument's row (SPEC 3.1.1).
@@ -900,6 +1041,71 @@ public sealed class BoundType : IEquatable<BoundType?>
         }
 
         return result;
+    }
+
+    // The pair binders of two subtrees, `into`'s first: either array where the other adds none, else one new array (PairLayerBinders).
+    private static BindingSymbol[] MergeBinders(BindingSymbol[] into, BindingSymbol[] from)
+    {
+        if (into.Length == 0 || ReferenceEquals(into, from))
+        {
+            return from;
+        }
+
+        var added = 0;
+        foreach (var binder in from)
+        {
+            added += Mentions(into, binder) ? 0 : 1;
+        }
+
+        if (added == 0)
+        {
+            return into;
+        }
+
+        var merged = new BindingSymbol[into.Length + added];
+        into.CopyTo(merged, 0);
+        var count = into.Length;
+        foreach (var binder in from)
+        {
+            if (!Mentions(into, binder))
+            {
+                merged[count++] = binder;
+            }
+        }
+
+        return merged;
+    }
+
+    private static bool Mentions(BindingSymbol[] binders, BindingSymbol binder)
+    {
+        foreach (var mentioned in binders)
+        {
+            if (ReferenceEquals(mentioned, binder))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The inputs one row of a Type's parts names (NamedInputs): a non-static Origin (an empty slot, a container reference's own Origin
+    // slot Binding.FormReference leaves empty, names none), and each Type part's own NamedInputs.
+    private static ConstraintDependence PartInputs(IReadOnlyList<BoundOrigin> origins, IReadOnlyList<BoundType> types, ref bool projection)
+    {
+        var found = ConstraintDependence.None;
+        for (var i = 0; i < origins.Count; i++)
+        {
+            found |= origins[i] is { Kind: not OriginKind.Static } ? ConstraintDependence.Inputs : ConstraintDependence.None;
+        }
+
+        for (var i = 0; i < types.Count; i++)
+        {
+            found |= types[i].namedInputs;
+            projection |= types[i].namesAssociatedProjection;
+        }
+
+        return found;
     }
 }
 
@@ -989,6 +1195,27 @@ internal sealed class BindingScope(Koto owner)
     // the reading is decided; kept with this scope and reset with it each pass, so a warm pass forms none.
     internal BindingScope EvaluatedPremises => this.evaluatedPremises ??= new(this.Owner) { Parent = this, Function = this.Function };
 
+    // The head scope of the chain that starts at this scope (Binding.AssociatedTypes.Specification's HeadScope; O-639 (e) A1a), created
+    // at its first read and kept with this scope, refilled at its first read after this scope's Reset, which clears HeadFilled (every
+    // pass resets a node scope, and a path's scope in its ResetPass): the one freshness rule. A library path's is filled by the library
+    // pass (Binding's CompleteHeads), since its scope is never reset after the freeze. Not a link (no LinkVersion): the head is a
+    // parentless scope of its own.
+    internal BindingScope? Head { get; set; }
+
+    internal bool HeadFilled { get; set; }
+
+    // On a Type's declaration scope (O-639 (e) A1b; DECISIONS R7-M272): the head scopes of the Type's Constraints read by the relation of
+    // two of its bound references, one per pair (Binding.AssociatedTypes.Specification's TypeHeadScope), refilled at each read and kept
+    // across passes: a warm pass allocates none.
+    internal List<(BoundType A, BoundType B, BindingScope Scope)>? TypeHeads { get; set; }
+
+    // On a Type's declaration scope (O-639 (e) A1b; DECISIONS R7-M271): the Type's specification clauses QualifiedSet could not decide where
+    // they stand (Binding.AssociatedTypes' HeldClause), a pool whose first HeldClauseCount are this pass's; the count is reset with the
+    // scope (Reset), the clauses and their lists kept: a warm pass allocates none.
+    internal List<Binding.HeldClause>? HeldClauses { get; set; }
+
+    internal int HeldClauseCount { get; set; }
+
     internal BoundConformancePath? ConformancePath
     {
         get => this.conformancePath;
@@ -1007,6 +1234,8 @@ internal sealed class BindingScope(Koto owner)
         this.OriginSets?.Clear();
         this.Constraints?.Reset();
         this.evaluatedPremises?.Reset();
+        this.HeadFilled = false;
+        this.HeldClauseCount = 0;
     }
 
     private void Link<T>(ref T? field, T? value)

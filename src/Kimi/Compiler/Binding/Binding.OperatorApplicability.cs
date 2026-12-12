@@ -96,7 +96,9 @@ public sealed partial class Binding
                 ? this.RightOperatorApplicability(binary, right, scope) : default;
         }
 
-        if (Parser.IsComparison(kind) && operation is BinaryKoto)
+        // SPEC 13.4, 13.3.4: a comparison and unary `-` are judged at their operand's terminal Type, as the arithmetic pair above is and as
+        // their routes read it (TryArithmetic): an identity premise's Type, not the parameter, takes the row.
+        if ((Parser.IsComparison(kind) && operation is BinaryKoto) || kind == KotoKind.PrefixMinus)
         {
             left = this.OperandTerminal(source, left);
         }
@@ -203,8 +205,6 @@ public sealed partial class Binding
                     => this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand),
                 KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan
                     => this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand),
-                KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement
-                    => this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand),
                 KotoKind.PrefixMinus => this.NegationApplicability(type, scope, site),
                 KotoKind.Plus or KotoKind.Minus when type.IsPointer => default,
                 KotoKind.PrefixPlus or KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash
@@ -266,6 +266,14 @@ public sealed partial class Binding
         if (type.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping)
         {
             return this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand);
+        }
+
+        // SPEC 13.2, 13.3.1, 8.7.4: built-in negation takes a signed integer, wrapping integer or floating-point Type. A Type parameter with
+        // proven PrimitiveInteger is built-in numeric (SPEC 13.3.3 Terms) but has no unary `-` (8.7.4), whatever arithmetic premise is stated
+        // (13.3.4 row 1; TryArithmetic leaves it here), as an unsigned integer Type has none.
+        if (this.IsGenericInteger(type, scope, site))
+        {
+            return new(null, null, BindingFailure.OperatorNotDefined, null, null, type, type);
         }
 
         if (type.IsProofDecided)

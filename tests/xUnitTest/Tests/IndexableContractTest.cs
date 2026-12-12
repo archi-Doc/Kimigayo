@@ -60,8 +60,8 @@ public class IndexableContractTest
     private const string FirstUniq =
         "func firstUniq<S>(items: uniq/S) -> uniq/S.Element during items\n    S is UniqIndexable<isize>\n    return items[0]@uniq\n";
 
-    // SPEC 3.4.3, 4.7.1 (PLAN G179): an Array through two reference layers is a concrete sequence, indexed by position, which Binding does
-    // not reach yet: the located limit for every key, never Array's Indexable conformance (G715's review B1).
+    // SPEC 3.4.3, 4.7.1 (PLAN G179 (1)): an Array through two reference layers is a concrete sequence, indexed by position through both
+    // layers for every key, never through Array's Indexable conformance (G715's review B1); below shared layers its element is read only.
     private const string ThroughTwoLayers = "var values: Array<i32> = [1, 2]\nlet r = values@ref\nlet rr = r@ref\n";
 
     // A Point whose part an element storing a reference to it reaches (SPEC 3.4.3, 10.2; PLAN G147 (2b)).
@@ -106,9 +106,9 @@ public class IndexableContractTest
     [InlineData("struct Bare\n    Self is UniqIndexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self => self.value", DiagnosticCode.ExclusiveBorrowRequired_Kd)]
     [InlineData("struct Two\n    Self is UniqIndexable<isize>\n    var value: i32 = 0\n    public init() => ()\n    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i64 during self => $abort(\"two\")", DiagnosticCode.AssociatedTypeInferenceFailed_Kd)]
     [InlineData(Pair + "var pair = Pair<i32>.init(1, 2)\nlet n: i32 = 7\npair.indexUniq(0) = n", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData(ThroughTwoLayers + "let x: i32 = rr[0]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData(ThroughTwoLayers + "let k: i32 = 1\nlet x: i32 = rr[k]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData(ThroughTwoLayers + "let x: i32 = rr[^1]", DiagnosticCode.Unsupported_Kd)]
+    [InlineData(ThroughTwoLayers + "rr[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(ThroughTwoLayers + "let k: i32 = 1\nrr[k] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(ThroughTwoLayers + "rr[^1] = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(Stored + "func f(entries: ref/Dictionary<i32, uniq/Point during a>) -> ref/Inner during a\n    return entries[1].inner@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
     [InlineData(Stored + "func f(entries: ref/Dictionary<i32, uniq/Point during a>) -> ref/Inner during a\n    return entries[1]@follow.inner@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
     [InlineData(Stored + "func f(entries: uniq/Dictionary<i32, uniq/Point during a>) -> uniq/Inner during a\n    return entries[1].inner@uniq", DiagnosticCode.UnprovenOriginRelation_Kd)]
@@ -118,6 +118,17 @@ public class IndexableContractTest
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c)); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
         Assert.Contains(CompilationTestHelper.PublishedErrors(c), x => x.Code == code.ToString());
+    }
+
+    // The valid twins of ThroughTwoLayers' writes: every key reads the element (Unsupported_Kd before R7-P9 U6: class 3).
+    [Theory]
+    [InlineData("let x: i32 = rr[0]")]
+    [InlineData("let k: i32 = 1\nlet x: i32 = rr[k]")]
+    [InlineData("let x: i32 = rr[^1]")]
+    public void ASequenceThroughTwoLayersIsReadByEveryKey(string use)
+    {
+        var c = MinimalEmissionTest.Analyze(ThroughTwoLayers + use);
+        Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
     // SPEC 4.7.1, 8.5.2 (PLAN G715): Array conforms to UniqIndexable<isize>, so a projection through it or its parent names the element
@@ -140,10 +151,34 @@ public class IndexableContractTest
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref/U.Element during items\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref/S.Element during items\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
     [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref/S.Element during items\n    S is Seq\n    return items[0]@ref", "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd NotIndexable_Kd UnresolvedBinding_Kd")]
+    // SPEC 4.7.1, 8.2.3 (PLAN G401): any abstract Type indexes through its premise: a pair target, under any restriction of `s`, through a
+    // `ref` layer or the pair's original, and a projection; without the premise the index is rejected (and an unrestricted `s` keeps `ref/T`'s
+    // role record, 8.1.1).
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is ref or uniq\n    T is Indexable<isize>\n    let y = r[0]@ref\n    ()", "")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is owner\n    T is Indexable<isize>\n    let y = r[0]@ref\n    ()", "")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is ref or uniq\n    T is Indexable<isize>\n    let y = r.index(0)\n    ()", "")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is ref or uniq\n    T is Indexable<isize>\n    let y = value[0]@ref\n    ()", "")]
+    [InlineData("contract Src\n    associate Item\nfunc h<U>(r: ref/U.(Src).Item) -> ()\n    U is Src\n    U.(Src).Item is Indexable<isize>\n    let y = r[0]@ref\n    ()", "")]
+    [InlineData("func k<T>(r: ref/T) -> ()\n    T is Indexable<isize>\n    let y = r[0]@ref\n    ()", "")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is ref or uniq\n    let y = r[0]@ref\n    ()", "NotIndexable_Kd")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    let y = r[0]@ref\n    ()", "NotIndexable_Kd UnprovenConstraint_Kd")]
     public void ATypeParameterIndexesThroughEveryRowItsPremisesSupply(string source, string codes)
     {
         var c = MinimalEmissionTest.Check(source + "\n()");
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code).Order()));
+    }
+
+    // SPEC 8.4.3, 4.7.1 (G1554): S is Spans entails Spans's Indexable ancestor at S, so a range literal selects it as a Range key: the
+    // ancestor names no Self (rk-plain), or names a projection through the refined Contract's Self that S binds to a Range (rk-self,
+    // read at S by ConformanceInstance; the ancestor's Self-carrying key was the refined Contract's own).
+    [Theory]
+    [InlineData("rk-plain", "contract Spans: Indexable<Range<isize, isize>>\n", "")]
+    [InlineData("rk-self", "contract HasItem\n    associate Item\ncontract Spans: HasItem, Indexable<Self.(HasItem).Item>\n", "    associate HasItem.Item is Range<isize, isize>\n")]
+    public void ARefinementImpliedRangeKeyIsReadAtTheConformingType(string form, string spans, string item)
+    {
+        var c = MinimalEmissionTest.Check(spans + "struct S\n    Self is Spans\n" + item + "    associate Element is i32\n    var small: i32 = 3\n    public init() => ()\n" +
+            "    public func index(self, key: ref/Range<isize, isize>) -> ref/i32 during self => self.small@ref\nfunc f(m: ref/S) -> i32\n    return m[0..2]\n()");
+        Assert.Equal($"{form}: ", $"{form}: {string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code).Order())}");
     }
 
     // SPEC 13.7.1, 4.7.1, 23.1.2 (PLAN G782): every assignment, plain or compound and whatever its route, has its destination checked
@@ -301,16 +336,19 @@ public class IndexableContractTest
     }
 
     // SPEC 4.7.1: an unfitted literal key could fit both keys, and a string key fits neither: one AmbiguousBinding_Kd at the index
-    // (Binding.Indexers TryBindIndexer).
+    // (Binding.Indexers TryBindIndexer). SPEC 23.1.2 (PLAN G1141): a failed key is the index's input, so the key's own record is the one
+    // record (the index's AmbiguousBinding_Kd derives from it), whether the key fails itself or through its part.
     [Theory]
-    [InlineData("let table = Table.init(3, 4)\nlet a: i32 = table[0]", "table[0]")]
-    [InlineData("let table = Table.init(3, 4)\nlet s: string = \"x\"\nlet a: i32 = table[s]", "table[s]")]
-    public void AKeyThatSelectsNoSingleConformanceIsRejected(string use, string at)
+    [InlineData("let table = Table.init(3, 4)\nlet a: i32 = table[0]", nameof(DiagnosticCode.AmbiguousBinding_Kd), "table[0]")]
+    [InlineData("let table = Table.init(3, 4)\nlet s: string = \"x\"\nlet a: i32 = table[s]", nameof(DiagnosticCode.AmbiguousBinding_Kd), "table[s]")]
+    [InlineData("let table = Table.init(3, 4)\nlet a: i32 = table[missing]", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
+    [InlineData("let table = Table.init(3, 4)\nlet a: i32 = table[nope.id]", nameof(DiagnosticCode.UnresolvedBinding_Kd), "nope.id")]
+    public void AKeyThatSelectsNoSingleConformanceIsRejected(string use, string code, string at)
     {
         var c = MinimalEmissionTest.Analyze(TwoKeys + use);
         Assert.False(c.Binding.Result.IsComplete);
         var record = Assert.Single(DiagnosticCorpus.Check(TwoKeys + use).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.AmbiguousBinding_Kd), at), (record.Code, (TwoKeys + use).Substring(record.Span!.Value.Start, record.Span.Value.Length)));
+        Assert.Equal((code, at), (record.Code, (TwoKeys + use).Substring(record.Span!.Value.Start, record.Span.Value.Length)));
     }
 
     [Fact]

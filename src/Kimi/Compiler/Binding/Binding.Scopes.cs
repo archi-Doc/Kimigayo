@@ -26,7 +26,7 @@ namespace Kimi.Compiler;
 //   (DECISIONS BU-220's key rules).
 public sealed partial class Binding
 {
-    internal BindingSymbol ParameterSymbol(FunctionKoto function, int index) => function.Accessor is { } accessor
+    internal BindingSymbol ParameterSymbol(FunctionKoto function, int index) => HirTables.Accessor(function) is { } accessor
         ? index == 0 && accessor.Receiver is not null ? accessor.SelfSymbol! : accessor.ValueSymbol!
         : DeclaredSymbols.Parameter(function, index);
 
@@ -60,9 +60,10 @@ public sealed partial class Binding
     private BindingScope NodeScope(Koto node, BindingScope fallback) => this.ScopeOf(node) ?? fallback;
 
     // The scope `current`, reached from its child `child`, gives the nodes below it (ConstraintScope): a match arm's body has its
-    // pattern's (SPEC 14.8.2), a scope's owner its own; null when it gives none.
+    // pattern's (SPEC 14.8.2), any other node the scope it binds in (ScopeOf: its own, a top-level statement its document's, SPEC
+    // 6.1.1); null when it gives none.
     private BindingScope? ScopeStop(Koto current, Koto? child)
-        => (current is MatchKoto match && child is not null ? this.ArmScope(match, child) : null) ?? this.scopes.GetValueOrDefault(current);
+        => (current is MatchKoto match && child is not null ? this.ArmScope(match, child) : null) ?? this.ScopeOf(current);
 
     private BindingSymbol Declare(Koto key, string name, BindingSymbolKind kind, Koto node, BindingScope scope)
         => this.DeclareKept(ref DeclaredSymbols.Slot(key), name, kind, node, scope);
@@ -91,7 +92,7 @@ public sealed partial class Binding
         if ((name == "_" && node.Parent is ForKoto) || (kind == BindingSymbolKind.Function && node is FunctionKoto { IsOverride: true }) ||
             node is FunctionKoto { IsImplicitConstructor: true, Parent: StructKoto { ImplicitConstructorPending: true } })
         {
-            node.BoundSymbol = symbol;
+            HirTables.WriteSymbol(node, symbol);
             return symbol;
         }
 
@@ -118,7 +119,7 @@ public sealed partial class Binding
         }
 
         table[name] = symbol;
-        node.BoundSymbol = symbol;
+        HirTables.WriteSymbol(node, symbol);
         return symbol;
     }
 
@@ -228,7 +229,7 @@ public sealed partial class Binding
     {
         /// <summary>Gets every kept symbol in <see cref="KeptValues{T, TPart}"/>' order: a declaration's symbol, then its parameters'.</summary>
         internal KeptValues<BindingSymbol, BindingSymbol?> Values
-            => new(new(binding, static (table, _) => table.Hir.Families.Symbols.Enumerate()), new(binding, static (table, _) => table.Hir.Families.Parameters.Enumerate()), static x => x);
+            => new(new(binding, static (table, _) => HirTables.In(table).Families.Symbols.Enumerate()), new(binding, static (table, _) => HirTables.In(table).Families.Parameters.Enumerate()), static x => x);
 
         internal BindingSymbol this[Koto node] => this.GetValueOrDefault(node) ?? throw new KeyNotFoundException($"No symbol is declared at `{node}`.");
 
@@ -252,10 +253,10 @@ public sealed partial class Binding
         }
 
         internal static BindingSymbol Parameter(FunctionKoto function, int index)
-            => (function.SyntaxOwner is { } table && table.Hir.Families.Parameters.Get(function.SyntaxId) is { } parameters && index < parameters.Length ? parameters[index] : null)
+            => (function.SyntaxOwner is { } table && HirTables.In(table).Families.Parameters.Get(function.SyntaxId) is { } parameters && index < parameters.Length ? parameters[index] : null)
                 ?? throw new KeyNotFoundException($"No symbol is declared for parameter {index} of `{function}`.");
 
-        internal BindingSymbol? GetValueOrDefault(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Families.Symbols.Get(node.SyntaxId) : null;
+        internal BindingSymbol? GetValueOrDefault(Koto node) => node.SyntaxOwner is { } table ? HirTables.In(table).Families.Symbols.Get(node.SyntaxId) : null;
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out BindingSymbol? symbol) => (symbol = this.GetValueOrDefault(node)) is not null;
 
@@ -275,7 +276,7 @@ public sealed partial class Binding
     {
         /// <summary>Gets every kept scope in <see cref="KeptValues{T, TPart}"/>' order: a node's scope, then a module root's document scopes.</summary>
         internal KeptValues<BindingScope, (SourceDocument Document, BindingScope? Scope)> Values
-            => new(new(binding, static (table, _) => table.Hir.Families.Scopes.Enumerate()), new(binding, static (table, _) => table.Hir.Families.Documents.Enumerate()), static x => x.Scope);
+            => new(new(binding, static (table, _) => HirTables.In(table).Families.Scopes.Enumerate()), new(binding, static (table, _) => HirTables.In(table).Families.Documents.Enumerate()), static x => x.Scope);
 
         internal BindingScope this[Koto node]
         {
@@ -300,10 +301,10 @@ public sealed partial class Binding
         }
 
         internal static BindingScope? Document(Koto root, SourceDocument document)
-            => root.SyntaxOwner is { } table && table.Hir.Families.Documents.Get(root.SyntaxId) is { } documents && IndexOf(documents, document) is var i and >= 0
+            => root.SyntaxOwner is { } table && HirTables.In(table).Families.Documents.Get(root.SyntaxId) is { } documents && IndexOf(documents, document) is var i and >= 0
                 ? documents[i].Scope : null;
 
-        internal BindingScope? GetValueOrDefault(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Families.Scopes.Get(node.SyntaxId) : null;
+        internal BindingScope? GetValueOrDefault(Koto node) => node.SyntaxOwner is { } table ? HirTables.In(table).Families.Scopes.Get(node.SyntaxId) : null;
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out BindingScope? scope) => (scope = this.GetValueOrDefault(node)) is not null;
 

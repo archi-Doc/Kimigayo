@@ -69,8 +69,11 @@ internal sealed partial class MirBuilder
             case HirOp.If:
                 this.If(destination, (IfKoto)node, input);
                 break;
-            case HirOp.Match or HirOp.Try:
+            case HirOp.Match:
                 this.Match(destination, (MatchKoto)node, input);
+                break;
+            case HirOp.Try:
+                this.Try(destination, (TryKoto)node);
                 break;
             case HirOp.RuntimeTypeTest:
                 this.TypeTest(destination, (IsKoto)node);
@@ -121,25 +124,26 @@ internal sealed partial class MirBuilder
                 this.Set(destination, this.Ref(this.Place(Child(node), input), TypeOf(node), input), node);
                 break;
             case HirOp.Convert:
-                this.Convert(destination, (BinaryKoto)node, TypeOf(node), input);
+                this.Convert(destination, (ConversionKoto)node, TypeOf(node), input);
                 break;
             case HirOp.Aggregate:
                 this.Aggregate(destination, node, TypeOf(node));
                 break;
             case HirOp.Assign or HirOp.CompoundAssign when HirTables.Op(Designated(Child(node))) == HirOp.Error: // Its target Place's error.
-                this.DerivedWrite(node, destination);
+                this.DerivedWrite((BinaryKoto)node, destination);
                 break;
             case HirOp.Assign:
                 this.Replace(destination, (BinaryKoto)node);
                 break;
             case HirOp.CompoundAssign:
-                this.Update(destination, node);
+                this.Update(destination, (BinaryKoto)node);
                 break;
             case HirOp.Index when HirTables.PlaceOf(node).Kind == HirPlaceKind.Value: // A built-in range selection.
                 this.Slice(destination, (IndexKoto)node);
                 break;
-            case HirOp.Name or HirOp.Field or HirOp.Index or HirOp.Deref or HirOp.Call
-                when HirTables.PlaceOf(node).Kind is not (HirPlaceKind.Unset or HirPlaceKind.Value):
+            case var _ when HirTables.PlaceOf(node).Kind is not (HirPlaceKind.Unset or HirPlaceKind.Value):
+                // A node's Place, which the HIR publishes only where HirPlaceKind admits it (DECISIONS BU-310, Binding's PlaceAdmitted): here a
+                // Name, Field, Index, Deref or a call's CallResult; a Group is built above, and a Pattern binding only by its plan (Bind).
                 // SPEC 3.5, 14.2.2: a discarded Place's value is its Place evaluated (an Index checks its bounds) and acquired by its bare
                 // acquisition, its plan row's Adjust (DECISIONS R4-M145), as any consumed child's Adjust is (Operand).
                 this.Use(destination, this.Operand(node, HirTables.PlanOf(node).Adjust, this.body.TypeOf(destination), input, destination), node);
@@ -180,17 +184,21 @@ internal sealed partial class MirBuilder
 
     // A node's value as an Adjust takes it (plan: Adjust to operand; the column's, or an update getter's plan row, DECISIONS R4-M109): a
     // literal as its constant, another value through a temp, a Place, or a value held in a temp, as Acquire takes it for the expected Type,
-    // a call's input as the call's (input, Reserved), a value the acquisition forms in the place given (into) where it has that Type. An
-    // input the call takes as a pair layer, exclusive only by case, reserves where it is acquired (reserves, MirCases.Reserves) and has no
-    // preparation path (A3 E13 (4)).
+    // a call's input as the call's (InputTake.Prepared, Reserved), a value the acquisition forms in the place given (into) where it has
+    // that Type. An input the call takes as a pair layer, exclusive only by case, reserves where it is acquired (InputTake.ByCase,
+    // MirCases.Reserves) and has no preparation path (A3 E13 (4)).
     private MirOperand OperandAt(Koto node, HirAdjust adjust, BoundType? expected, bool input, MirPlace? into)
     {
-        var reserves = input && MirCases.Reserves(this.body, expected ?? KnownType(node));
-        input = Reserved(input, node, adjust, expected);
-        reserves |= input;
+        var byCase = input && MirCases.Reserves(this.body, expected ?? KnownType(node));
+        var take = (Reserved(input, node, adjust, expected), byCase) switch
+        {
+            (true, _) => InputTake.Prepared,
+            (_, true) => InputTake.ByCase,
+            _ => InputTake.None,
+        };
         if (InPlace(adjust))
         {
-            return HirTables.Op(node) == HirOp.Literal ? this.Literal(node) : MirOperand.Move(this.Value(node, into, reserves, expected));
+            return HirTables.Op(node) == HirOp.Literal ? this.Literal(node) : MirOperand.Move(this.ValueAt(node, into, take != InputTake.None, expected));
         }
 
         if (adjust.Acquire == HirAcquire.Unset)
@@ -213,7 +221,7 @@ internal sealed partial class MirBuilder
             return MirOperand.Move(this.Invariant(node, expected));
         }
 
-        return this.Take(node, adjust, expected, input, reserves, into);
+        return this.Take(node, adjust, expected, take, into);
     }
 
     // SPEC 3.2, 4.3.1, 4.3.3, 6.6, 12.4.1: a Tuple, a fixed array, an Array or an enum Case value from its operands in order, an enum's
@@ -323,10 +331,10 @@ internal sealed partial class MirBuilder
     {
         if (HirTables.PlaceOf(assignment.Left).Kind is HirPlaceKind.Unset or HirPlaceKind.Value)
         {
-            var property = KotoHelper.UnwrapParentheses(assignment.Left);
+            var property = Designated(assignment.Left);
             if ((CallPlan.Of(compilation.Binding, property, 1) ?? CallPlan.Of(compilation.Binding, property)) is { } setter)
             {
-                this.Call(destination, setter, assignment, assignment.Right);
+                this.Call(destination, setter, assignment, assignment.Right, prepared: null);
             }
             else
             {
@@ -368,7 +376,7 @@ internal sealed partial class MirBuilder
     // Never value is neither, so the target keeps its old value (DECISIONS R4-M62).
     private void Overwrite(MirPlace target, MirPlace value, Koto node)
     {
-        if (!this.IsNever(value) && MirTypes.MayNeedDrop(compilation.Types, this.body.TypeOf(target), this.walked))
+        if (!this.IsNever(value) && this.MayNeedDrop(this.body.TypeOf(target)))
         {
             this.DropAt(target, this.Info(node));
         }

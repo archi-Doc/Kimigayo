@@ -193,7 +193,7 @@ public sealed partial class Binding
                 }
 
                 Complete(syntax, BoundType.Unit);
-                syntax.BoundOrigin = origin;
+                HirTables.WriteMeaning(syntax, origin);
             }
         }
     }
@@ -208,7 +208,7 @@ public sealed partial class Binding
         BoundType? projection;
         try
         {
-            projection = target is MemberAccessKoto member ? this.BindAssociatedProjection(member, scope, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
+            projection = target is MemberAccessKoto member ? this.BindAssociatedProjection(member, scope, out _, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
         }
         finally
         {
@@ -250,7 +250,8 @@ public sealed partial class Binding
 
             projection = this.WithOrigins(projection, null, arguments.AsSpan(0, count));
             this.associatedApplications.Add((application, projection));
-            application.BoundSymbol = target.BoundSymbol = associated;
+            HirTables.WriteSymbol(target, associated);
+            HirTables.WriteSymbol(application, associated);
             Complete(target, projection);
             return this.bindingConstraintTypes ? projection : this.ContractType(projection, scope);
         }
@@ -265,7 +266,7 @@ public sealed partial class Binding
         foreach (var node in this.nodes)
         {
             if (AssociatedHead(node) is OriginApplicationKoto && !IsAssociatedRequirement(node) &&
-                node.BoundSymbol is { Kind: BindingSymbolKind.AssociatedType } associated && AssociatedFormationType(node) is { } definition)
+                HirTables.Symbol(node) is { Kind: BindingSymbolKind.AssociatedType } associated && AssociatedFormationType(node) is { } definition)
             {
                 definition = this.SubstituteStoredOrigins(definition, associated.Declaration, this.AssociatedParameters(node));
                 if (!this.CheckAssociatedFormation(definition, node))
@@ -273,7 +274,7 @@ public sealed partial class Binding
                     this.Record(node, BindingFailure.InvalidOrigin, []);
                     if (node is IsKoto { Right: { } specified })
                     {
-                        this.partPrerequisites[node] = specified; // Derived when the specified occurrence's own formation fails (IsDerived).
+                        this.Rest(node, RestRole.Part, specified); // Derived when the specified occurrence's own formation fails (IsDerived).
                     }
                 }
             }
@@ -313,6 +314,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto declaration, [NotNullWhen(true)] out BoundOrigin[]? origins)
-            => (origins = declaration.SyntaxOwner is { } table ? table.Hir.Families.AssociatedOrigins.Get(declaration.SyntaxId, binding) : null) is not null;
+            => (origins = declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.AssociatedOrigins.Get(declaration.SyntaxId, binding) : null) is not null;
     }
 }

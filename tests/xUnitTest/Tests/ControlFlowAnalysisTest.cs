@@ -124,6 +124,159 @@ public class ControlFlowAnalysisTest
         Assert.Equal(["UnresolvedBinding_Kd value"], CompilationTestHelper.PublishedErrors(c).Select(static x => $"{x.Code} {x.Text}"));
     }
 
+    // SPEC 14.8.4, 14.9.2, 23.1.2: a match that is not exhaustive has its coverage's record and those of its exhaustive twin (its last
+    // Pattern `_`) that do not read its Type, which is withheld: its result sources are judged where its Type is decided before or after
+    // they bind, at a declaration or a call, and its join's own conflict is a second record: at the match, on which an enclosing join
+    // rests, or at the call whose candidates judge it (10.5.1), nested joins included. A limit that an arm reaches hides no
+    // coverage, which reads no body. The last three have sources that agree.
+    [Theory]
+    [InlineData("let j = match d\n        0 => 2.5\n        1 => t.0", "NonExhaustiveMatch_Kd: let j = match d | TypeMismatch_Kd: 0 => 2.5")]
+    [InlineData("let j = match x\n        5\n            yield match d\n                0 => 1\n                1 => 2.5\n        _ => t.0", "NonExhaustiveMatch_Kd: yield match d | TypeMismatch_Kd: 1 => 2.5")]
+    [InlineData("let j = match x\n        5\n            yield match d\n                0 => x\n                1 => b\n        _ => x", "NonExhaustiveMatch_Kd: yield match d | TypeMismatch_Kd: yield match d")]
+    [InlineData("pn(match d\n        0 => 1\n        1 => 2\n        2 => nv.0\n    )", "AmbiguousBinding_Kd: pn(match d | NonExhaustiveMatch_Kd: pn(match d")]
+    [InlineData("id(match d\n        0 => null\n        1 => nv.0\n    )", "UnboundTypeArgument_Kd: id(match d | NonExhaustiveMatch_Kd: id(match d")]
+    [InlineData("use(id(match d\n        0 => 2.5\n        1 => t.0\n    ))", "NonExhaustiveMatch_Kd: use(id(match d | TypeMismatch_Kd: 0 => 2.5")]
+    [InlineData("id(match d\n        0 => (if c => b else => x)\n        9 => 1\n    )", "NoApplicableOverload_Kd: id(match d | NonExhaustiveMatch_Kd: id(match d")]
+    [InlineData("id(if c => (match d\n        0 => (if c => b else => x)\n        9 => 1\n    ) else => 1)", "NoApplicableOverload_Kd: id(if c => (match d | NonExhaustiveMatch_Kd: id(if c => (match d")]
+    [InlineData("let j = match d\n        0 => g(g(g(g(g(g(g(g(g(g(g(mkb(mkb(mkb(mkb(mkb(mkb(mkb(mkb(mkb(mkb(mkb(1))))))))))))))))))))))\n        1 => t.0", "NonExhaustiveMatch_Kd: let j = match d | ResolutionWorkLimit_Kd: 0 => g(g(g(g(g(g(g(g(g(g(g(mkb(mkb(mkb(mkb(mkb(mkb(mkb(mkb(mkb(mkb(mkb(1))))))))))))))))))))))")]
+    [InlineData("let j = if c => (match d\n        0 => 1\n        1 => 2\n    ) else => x", "NonExhaustiveMatch_Kd: let j = if c => (match d")]
+    [InlineData("let j = match d\n        0 => 1\n        1 => x", "NonExhaustiveMatch_Kd: let j = match d")]
+    [InlineData("let w = id(match d\n        0 => 1\n        1 => fail()\n    )", "NonExhaustiveMatch_Kd: let w = id(match d")]
+    public void AMatchThatIsNotExhaustiveJudgesItsResultSources(string body, string records)
+    {
+        const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc fail() -> Never => $abort(\"x\")\nfunc use(v: i64) -> () => ()\n" +
+            "func pn(v: i32) -> () => ()\nfunc pn(v: i64) -> () => ()\n" +
+            "struct Box<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n" +
+            "struct Opt<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n" +
+            "func g<T>(x: Box<T>) -> T => $abort(\"g\")\nfunc g<T>(x: Opt<T>) -> T => $abort(\"g\")\nfunc mkb<T>(x: T) -> Box<T> => Box.init(x@move)\n" +
+            "func f(c: bool, b: bool, d: i32, x: i64, nv: (Never, i32), t: (i64, i32)) -> ()\n    ";
+        CompilationTestHelper.AssertRecordsAtLines(body, Prelude + body + "\npublic func main() => ()", records);
+    }
+
+    // SPEC 10.5.1, 14.9.2 steps 1-2, 23.1.2 (PLAN G1984): a conflict among the typed sources of a nested join has one record, at any depth.
+    // A call's argument has the parameter Type of each candidate, so the conflict waits for the call: a Function Type takes two Items
+    // (10.2), and no candidate takes bool beside i64. Elsewhere it is the innermost join's whose own parts conflict, and each enclosing join
+    // rests on that one (`at`, the record's source; null: the call). Locals that hold two Items are such a conflict, which the Function
+    // Type repairs by erasure at any depth (7.7.4); a second signature is none's.
+    [Theory]
+    [InlineData("ap(if c => (if c => (if b => f1 else => f2) else => fail()) else => fail())", "", null)]
+    [InlineData("let g1 = f1\n    let g2 = f2\n    ap(if c => (if c => (if b => g1 else => g2) else => fail()) else => fail())", "", null)]
+    [InlineData("let g1 = f1\n    let g2 = f2\n    pa(if c => (if b => g1 else => g2) else => fail())", "", null)]
+    [InlineData("let g1 = f1\n    let gz = fz\n    ap(if c => (if b => g1 else => gz) else => fail())", "NoApplicableOverload_Kd", "ap(if c => (if b => g1 else => gz) else => fail())")]
+    [InlineData("pn(if c => (if c => x else => b) else => fail())", "NoApplicableOverload_Kd", null)]
+    [InlineData("id(if c => (if c => x else => b) else => 1)", "NoApplicableOverload_Kd", null)]
+    [InlineData("id(if c => (if c => (if b => b else => x) else => 1) else => 1)", "NoApplicableOverload_Kd", null)]
+    [InlineData("use(if c => 1 else => (if c => 1 else => (if b => b else => x)))", "NoApplicableOverload_Kd", null)]
+    [InlineData("let j = if c => (if c => (if b => b else => x) else => 1) else => 1", "TypeMismatch_Kd", "if b => b else => x")]
+    public void ANestedJoinsConflictIsRecordedOnce(string body, string code, string? at)
+    {
+        const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc fail() -> Never => $abort(\"x\")\nfunc use(v: i64) -> () => ()\n" +
+            "func pn(v: i32) -> () => ()\nfunc pn(v: i64) -> () => ()\nfunc ap(v: (i64) -> i64) -> () => ()\n" +
+            "func pa(v: (i64) -> i64) -> () => ()\nfunc pa(v: bool) -> () => ()\n" +
+            "func f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\nfunc fz(v: bool) -> i64 => 1\nfunc f(c: bool, b: bool, x: i64) -> ()\n    ";
+        Assert.Equal(code.Length == 0 ? [] : [$"{code} {at ?? body}"], PublishedErrors(Prelude + body + "\npublic func main() => ()"));
+    }
+
+    // SPEC 14.9.2 step 2, 10.5.1, 7.7.4 (DECISIONS R7-M309; PLAN G539): nested results propagate the same way, so a join's tree is one search:
+    // its sources x, y and z nested in either arm are accepted exactly where they are as one join's, at any position. The nested join waits
+    // for a leaf that needs S or a nested call's result, or for its call with its own conflict; its typed sources still take part. The
+    // search never erases an Item beside a Function Type; a fixed Type erases each source; reference layers over one read Type unify.
+    [Theory]
+    [InlineData("let j = {0}", "func (v) => v", "g1", "mkf()", false)]
+    [InlineData("let j = {0}", "sh", "f1", "mkf()", false)]
+    [InlineData("let j = (1, {0})", "sh", "g1", "h1@move", false)]
+    [InlineData("let j = {0}(1)", "sh", "g1", "mkf()", false)]
+    [InlineData("id({0})", "g1", "g2", "mkf()", false)]
+    [InlineData("id({0})", "h1@move", "f1", "mkf()", false)]
+    [InlineData("rt({0})", "g1", "g2", "h1@move", false)]
+    [InlineData("cf({0})", "g1", "g2", "mkf()", false)]
+    [InlineData("apr({0})", "h1@move", "g1", "mkf()", false)]
+    [InlineData("let j = {0}", "func (v) => v", "h1@move", "mkf()", true)]
+    [InlineData("let j: (i64) -> i64 = {0}", "func (v) => v", "g1", "mkf()", true)]
+    [InlineData("let j = {0}", "id(1)", "x", "n", true)]
+    [InlineData("let j = (1, {0})", "id(1)", "n", "u", true)]
+    [InlineData("id({0})", "id(1)", "x", "n", true)]
+    [InlineData("ap({0})", "g1", "g2", "f1", true)]
+    [InlineData("ap({0})", "g1", "g2", "mkf()", true)]
+    [InlineData("ap({0})", "func (v) => v", "g1", "mkf()", true)]
+    [InlineData("apr({0})", "h1@move", "mkf()", "h2@move", true)]
+    public void ANestedJoinsSourcesAreItsTrees(string position, string x, string y, string z, bool valid)
+    {
+        const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc rt<T>(v: ref/T) -> () => ()\nfunc ap(v: (i64) -> i64) -> () => ()\n" +
+            "func apr(v: ref/((i64) -> i64)) -> () => ()\nfunc cf<F>(v: ref/F) -> i64\n    F is Callable<(i64) -> i64>\n    return v(1)\n" +
+            "func f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\nfunc sh(v: i64) -> i64 => v\nfunc sh(v: i32) -> i32 => v\nfunc mkf() -> (i64) -> i64 => f1\n" +
+            "func f(c: bool, b: bool, x: i64, n: ref/i64, u: uniq/i64, h1: (i64) -> i64, h2: (i64) -> i64) -> ()\n    let g1 = f1\n    let g2 = f2\n    ";
+        foreach (var join in (string[])[$"(if c => {x} else if b => {y} else => {z})", $"(if c => (if b => {x} else => {y}) else => {z})", $"(if c => {z} else => (if b => {x} else => {y}))"])
+        {
+            Assert.Equal(valid, PublishedErrors(Prelude + position.Replace("{0}", join, StringComparison.Ordinal) + "\npublic func main() => ()").Length == 0);
+        }
+    }
+
+    // SPEC 23.1.2: that conflict is the enclosing join's record, and it hides no failure inside the source that waited.
+    [Fact]
+    public void ATreesConflictHidesNoFailureOfAWaitingSource()
+    {
+        const string Join = "if c => (if c => func (v: i64) -> i64 => zz else => g1) else => h1@move";
+        Assert.Equal([$"TypeMismatch_Kd {Join}", "UnresolvedBinding_Kd zz"], PublishedErrors(
+            "func f1(v: i64) -> i64 => v\nfunc f(c: bool, h1: (i64) -> i64) -> ()\n    let g1 = f1\n    let j = " + Join + "\npublic func main() => ()"));
+    }
+
+    // SPEC 14.9.2 step 2 (DECISIONS R7-M309): a join's common Type is its bound sources', also where a source's syntax alone reads otherwise: a
+    // constructor whose Type argument is inferred, a call of a function value, an operator over a pair layer (3.5.3, 13.3.4).
+    [Theory]
+    [InlineData("if c => Box.init(x) else => Box<i64>.init(1)", "")]
+    [InlineData("if c => g(1) else => x", "")]
+    [InlineData("if c => +v else => x", "")]
+    [InlineData("if c => v << 1 else => x", "")]
+    [InlineData("if c => Box.init(d) else => Box<i64>.init(1)", "TypeMismatch_Kd")]
+    [InlineData("if c => g(1) else => c", "TypeMismatch_Kd")]
+    public void AJoinsTypeIsThatOfItsBoundSources(string join, string code)
+    {
+        const string Prelude = "struct Box<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n" +
+            "func f<s/T>(c: bool, d: i32, x: i64, g: (i64) -> i64, v: s/i64, w: s/T) -> ()\n    s is value or valueborrow\n    let j = ";
+        Assert.Equal(code.Length == 0 ? [] : [$"{code} {join}"], PublishedErrors(Prelude + join + "\npublic func main() => ()"));
+    }
+
+    // SPEC 14.9.2 step 3, 10.2, 7.7.4: at ref/U a join is one value, borrowed once, but no source is itself erased, as an erased value is not
+    // then borrowed (the owner's O-733 (A)). At any depth and whatever the other sources are, a function name, a local that holds an Item, its
+    // @move and an anonymous function are errors at `ref/((i64) -> i64)` as when passed directly; by value they need the erasure alone. A
+    // source that has the Function Type, a Tuple's element and an Item at its own Type are not erased.
+    [Theory]
+    [InlineData("apr(f1)", false)]
+    [InlineData("apr(if b => f1 else => f2)", false)]
+    [InlineData("apr(if b => f1 else => f1)", false)]
+    [InlineData("apr(if b => g1 else => g2)", false)]
+    [InlineData("apr(if b => g1@move else => g2@move)", false)]
+    [InlineData("apr(if b => (func (v: i64) -> i64 => v) else => (func (v: i64) -> i64 => 1))", false)]
+    [InlineData("apr(if b => h1@move else => f1)", false)]
+    [InlineData("apr(if b => f1 else => h1@move)", false)]
+    [InlineData("apr(do => f1)", false)]
+    [InlineData("apr(if c => (if b => f1 else => f2) else => fail())", false)]
+    [InlineData("apr(if c => (if b => g1 else => g2) else => fail())", false)]
+    [InlineData("apr(if c => (if b => (if c => g1 else => g2) else => fail()) else => fail())", false)]
+    [InlineData("apr(if b => h1@move else => h2@move)", true)]
+    [InlineData("ap(if b => f1 else => f2)", true)]
+    [InlineData("ap(if b => g1 else => g2)", true)]
+    [InlineData("ap(if c => (if b => g1 else => g2) else => fail())", true)]
+    [InlineData("rt(if b => (1, f1) else => (2, f2))", true)]
+    [InlineData("rg(if b => f1 else => f1)", true)]
+    [InlineData("rp(if b => p else => (1, x))", true)]
+    [InlineData("rp(if c => (if b => p else => p) else => (1, x))", true)]
+    [InlineData("ri(if b => x else => 1)", true)]
+    [InlineData("ri(if c => (if b => x else => x) else => 1)", true)]
+    [InlineData("ri(if b => x else => id(1))", true)]
+    [InlineData("ro(if b => o else => .None)", true)]
+    public void NoSourceOfAJoinIsErasedAtABorrow(string call, bool valid)
+    {
+        const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc fail() -> Never => $abort(\"x\")\nfunc f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\n" +
+            "func ap(v: (i64) -> i64) -> () => ()\nfunc apr(v: ref/((i64) -> i64)) -> () => ()\nfunc rp(v: ref/(i64, i64)) -> () => ()\n" +
+            "func rt(v: ref/(i64, (i64) -> i64)) -> () => ()\nfunc rg<T>(v: ref/T) -> () => ()\n" +
+            "func ri(v: ref/i64) -> () => ()\nfunc ro(v: ref/Option<i64>) -> () => ()\n" +
+            "func f(c: bool, b: bool, x: i64, p: (i64, i64), o: Option<i64>, h1: (i64) -> i64, h2: (i64) -> i64) -> ()\n" +
+            "    let g1 = f1\n    let g2 = f2\n    ";
+        Assert.Equal(valid ? [] : [$"NoApplicableOverload_Kd {call}"], PublishedErrors(Prelude + call + "\npublic func main() => ()"));
+    }
+
     [Fact]
     public void EnvironmentDirectivesAreSelectedBeforeControlFlowAnalysis()
     {
@@ -149,6 +302,18 @@ public class ControlFlowAnalysisTest
     [Fact(Explicit = true)]
     public void AJoinPastAnUnresolvedCallPublishesOnlyItsCause()
         => Assert.Equal(["UnresolvedBinding_Kd abort"], PublishedErrors("let x = if true\n    abort()\nelse => 1"));
+
+    // SPEC 13.5.1, 14.9.2, 23.1.2: a result source's target that names an operation is no Type, so the result survey binds nothing there
+    // (IndependentTargetType) and the conversion's records are its operand's and its own, never UnresolvedBinding_Kd at the operation's
+    // word, even where its arm leaves the target uncompleted.
+    [Theory]
+    [InlineData("func f() -> i32\n    let g = func () => zz@follow\n    return 1", "UnresolvedBinding_Kd zz")]
+    [InlineData("func f() -> i32\n    let g = func () => zz@move\n    return 1", "UnresolvedBinding_Kd zz")]
+    [InlineData("func f() -> i32\n    let g = func () => zz@ref\n    return 1", "UnresolvedBinding_Kd zz")]
+    [InlineData("func f(p: i32) -> i32\n    let v = if p > 0 => zz@follow else => p\n    return v", "UnresolvedBinding_Kd zz")]
+    [InlineData("func f() -> i32\n    let g = func () => 1@follow\n    return 1", "TypeMismatch_Kd 1@follow")]
+    public void AResultSourcesOperationTargetIsNoType(string source, string record)
+        => Assert.Equal([record], PublishedErrors(source));
 
     [Fact]
     public void UsesBoundNeverCallsAndContextualFunctionResultTypes()

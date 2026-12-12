@@ -26,32 +26,35 @@ public sealed partial class MirBuildTest
     // of a local whose rejected declaration has no Type (one with a Type is its local's, ARejectedDeclarationsLocalIsItsNamesOneStorage).
     // Building goes on after each. A Field Binding failed whose own Type is valid (a struct with a misplaced `length` slot) has its
     // initializer published (PLAN G1071's gate 1, F's C2 ruling 261 (3)), so each constructor builds it, with no Opaque, record or finding
-    // (it was an Opaque in each constructor while only a Resolved definition's parts were published). The unbuilt form is the selection
-    // through an identity premise (Unbuilt); its Opaque names the receiver's root.
+    // (it was an Opaque in each constructor while only a Resolved definition's parts were published). The unbuilt form is the copy of w's
+    // default the body budget refuses after an f12() copy (Refused); its Opaque names the argument before the omitted one, its temp.
+    // Before R7-C3e it was the selection through an identity premise, now built.
     [Fact]
     public void UnsupportedFormsAreOpaqueAtOneRecord()
     {
         var c = CompilationTestHelper.Parse(
             "struct Grid<length N>\n    public var cells: [N of i32] = [N of 7]\n    public init() => ()\n    public init(y: i32) => ()\n" +
-            Unbuilt.Declarations + $"func f<T>(a: i32, x: ref/T) -> i32\n    {Unbuilt.Premise}\n    let c = x.0.a\n    return a\n" +
-            $"func g() -> i32 => missing\nfunc h<T>(a: i32, c: bool, u: ref/T) -> i32\n    {Unbuilt.Premise}\n    defer\n" +
-            "        let d = u.0.a\n    if c => return 1\n    return a\nfunc k() -> i32\n    let x = missing\n    return x\n");
+            Refused + "func w(y: i32, z: i32 = f11() + f11()) -> i32 => z\n" +
+            "func f(a: i32, x: i32) -> i32\n    _ = f12()\n    let c = w(x)\n    return a\n" +
+            "func m() -> i32 => missing\nfunc h(a: i32, c: bool, u: i32) -> i32\n    _ = f12()\n    defer\n" +
+            "        let d = w(u)\n    if c => return 1\n    return a\nfunc k() -> i32\n    let x = missing\n    return x\n");
         Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), Assert.Single(TestDiagnostics.Of(c)).Code);
         c.Bind();
         _ = c.Binding.CheckStartup(OutputKind.Application);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
-        var bodies = program.Bodies.ToArray().Where(static x => x.Key.Decl?.Name is "f" or "g" or "h" or "k").ToDictionary(static x => x.Key.Decl!.Name);
+        var bodies = program.Bodies.ToArray().Where(static x => x.Key.Decl?.Name is "f" or "m" or "h" or "k").ToDictionary(static x => x.Key.Decl!.Name);
         var unbuilt = bodies["f"];
         Assert.True(unbuilt.HasOpaque);
-        Assert.Equal(new[] { 2 }, unbuilt.OpaqueUses.ToArray().Select(static x => x.Root)); // The receiver's root, f's parameter x.
+        var use = unbuilt.Locals[Assert.Single(unbuilt.OpaqueUses.ToArray()).Root]; // The argument's root, the temp holding f's x for w's y.
+        Assert.Equal((MirLocalKind.Temp, "x"), (use.Kind, c.SyntaxOf(use.Source.Syntax).ToString()));
         Assert.Contains(unbuilt.Blocks.ToArray(), static x => x.Terminator.Kind == MirTerminatorKind.Return);
         var records = program.Records(MirRecordClass.Construction).Where(static x => x.Subject.Module == 0).Select(x => c.SyntaxOf(x.Subject).ToString()).Order(StringComparer.Ordinal);
-        Assert.Equal(["u.0", "x.0"], records);
-        Assert.Equal(2, bodies["h"].OpaqueSites.ToArray().Count(x => c.SyntaxOf(x.Source).ToString() == "u.0"));
+        Assert.Equal(["f12()", "w(u)", "w(x)"], records); // Refused's g, h's defer met twice, f.
+        Assert.Equal(2, bodies["h"].OpaqueSites.ToArray().Count(x => c.SyntaxOf(x.Source).ToString() == "w(u)"));
 
         Assert.Equal(0, program.Bodies.ToArray().Count(x => x.OpaqueSites.ToArray().Any(y => c.SyntaxOf(y.Source).ToString() == "[N of 7]")));
-        Assert.Equal(HirOp.Error, HirTables.Op(c.SyntaxOf(bodies["g"].OpaqueSites[0].Source)));
+        Assert.Equal(HirOp.Error, HirTables.Op(c.SyntaxOf(bodies["m"].OpaqueSites[0].Source)));
         Assert.Equal(["missing", "let x = missing", "x"], bodies["k"].OpaqueSites.ToArray().Select(x => c.SyntaxOf(x.Source).ToString()));
     }
 
@@ -130,10 +133,11 @@ public sealed partial class MirBuildTest
 
     // SPEC 23.1.2 (DECISIONS R4-M88): an operation Binding left unresolved (a built-in operator, `and`/`or`, a runtime Type test, a
     // selection whose index Type it rejected, PLAN G95) is an Error node whose value is the derived Opaque, never a form built from a Type
-    // that does not exist, and a construct it left unresolved is held at the Type its position fixes (SPEC 14.9.2), so each body validates
-    // without a record (fail-before: Type and Projection findings); a selection keeps no `if` index without a Type, also in parentheses
-    // (built at `()`, it would be a finding): an index join no source supplies a candidate to (G103 C: one with a candidate, as
-    // `if c => i else => missing`, is typed by it, so its selection resolves, as `if c => 1 else => missing` does).
+    // that does not exist, and a join Binding left without a Type (no source supplies a candidate) is held at no Type, its value its
+    // sources' Opaques, so each body validates without a record (fail-before: Type and Projection findings); a selection keeps no `if`
+    // index without a Type, also in parentheses (built at `()`, it would be a finding): an index join no source supplies a candidate to
+    // (G103 C: one with a candidate, as `if c => i else => missing`, is typed by it, so its selection resolves, as
+    // `if c => 1 else => missing` does).
     [Theory]
     [InlineData("'A' == 65\n", "'A' == 65")]
     [InlineData("func f<T>(x: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return x + 128\n", "x + 128")]
@@ -145,6 +149,8 @@ public sealed partial class MirBuildTest
     [InlineData("func f(c: bool) -> i32\n    return if c => 1 else => missing\n", "missing")]
     [InlineData("func f(c: bool, v: [3 of i32]) -> i32\n    return v[if c => missing else => missing2]\n", "v[if c => missing\nelse => missing2]")]
     [InlineData("func f(c: bool, v: [3 of i32]) -> i32\n    return v[(if c => missing else => missing2)]\n", "v[(\n    if c => missing\n    else => missing2\n    )]")]
+    [InlineData("func f(c: bool) -> i32\n    return if c => missing else => missing2\n", "missing")]
+    [InlineData("func f(c: bool) -> i32\n    var x: i32 = 0\n    x = label l: do\n        exit to l (if c => missing else => missing2)\n    return x\n", "missing")]
     public void OperationsBindingDidNotResolveAreDerived(string source, string opaque)
     {
         var c = Compile(source);
@@ -241,6 +247,29 @@ public sealed partial class MirBuildTest
         var built = Regex.Matches(text.ToString(), @"(_\d+ = (?:Array|Tuple|FixedArray)\(.*?\): .*?) @\d+").Select(static x => x.Groups[1].Value);
         Assert.Equal(aggregates.Split('|'), built);
         Assert.DoesNotContain(body.Blocks.ToArray(), x => x.Terminator.Kind == MirTerminatorKind.Call && x.Terminator.Callee.Symbol?.Name != "g");
+    }
+
+    // SPEC 5.4 (PLAN G843): a pointer conversion to its operand's own Type after normalization is an ordinary Copy, an Identity built as a
+    // Use of the operand: a same Type, a stand-in Copy (13.5.1) and Typed Null Formation (5.1). A conversion to another
+    // pointer Type, to usize or from usize is a Pointer, a Proven Cast.
+    [Theory]
+    [InlineData("func f(p: raw/u64) -> raw/u64\n    return p@raw/u64\n", "Identity", "")] // sameType
+    [InlineData("func f(p: raw/(ref/i32 during a)) -> raw/(ref/i32 during a)\n    return p@raw/ref/i32\n", "Identity", "")] // standInCopy
+    [InlineData("func f() -> raw/i32\n    return null@raw/i32\n", "Identity", "")] // typedNull
+    [InlineData("func f(p: raw/u64) -> raw/u32\n    return p@raw/u32\n", "Pointer", "Pointer")] // reinterp
+    [InlineData("func f(a: usize) -> raw/u64\n    return a@raw/u64\n", "Pointer", "IntToPointer")] // usizeBoth
+    public void APointerCopyIsAUseAndAPointerConversionAProvenCast(string declarations, string operation, string casts)
+    {
+        var c = Compile(declarations);
+        Assert.Empty(c.Binding.Issues);
+        var conversion = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ConversionKoto>());
+        Assert.Equal(operation, conversion.ConversionOf().Kind.ToString());
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");
+        var built = body.Statements.ToArray().Where(static x => x is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.Cast }).Select(static x => x.Rvalue).ToArray();
+        Assert.All(built, static x => Assert.True(x.Proven));
+        Assert.Equal(casts, string.Join("|", built.Select(static x => ((MirCastKind)x.Op).ToString())));
     }
 
     // SPEC 3.5.1, 8.14 (PLAN G262, DECISIONS BU-45): an exclusive path and the acquiring binder's own layer keep their bare acquisition: a
@@ -408,6 +437,20 @@ public sealed partial class MirBuildTest
         Assert.DoesNotContain(init.Blocks.ToArray(), x => x.Terminator.Kind == MirTerminatorKind.Drop && init.TypeOf(x.Terminator.Place)?.Symbol?.Name == "InlineStorage");
     }
 
+    // SPEC 8.2.3, 16.3 (PLAN G355's interim, G986): the drop rule reads a Type as the body's identity premises make it, so a parameter
+    // spelled T is dropped as its premise makes it: under `T is raw/u8` a raw/u8, which destroys nothing (no Drop of it is built), under
+    // `T is string` a string (its Drop is built).
+    [Theory]
+    [InlineData("raw/u8", false)]
+    [InlineData("string", true)]
+    public void APremisedParameterIsDroppedAsItsPremiseMakesIt(string premise, bool dropped)
+    {
+        var program = Compile($"func st<T>(s: T)\n    T is {premise}\n    return\npublic func main()\n    return\n").BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "st" });
+        Assert.Equal(dropped, body.Blocks.ToArray().Any(static x => x.Terminator is { Kind: MirTerminatorKind.Drop, Place: { Root: 1, Projection: 0 } }));
+    }
+
     // DECISIONS R4-M61: the publisher gives a node an Op only with the facts its building rule reads, so a node Binding resolved without
     // them (a call's, an indexer's or a view selection's plan, a local's symbol, a closure's definition, a case adaptation's plan, a loop's
     // iterator symbol, a write of an interpolation, a tuple operator's conforming Type, R5-M75; since PLAN G396 (3) Z1 a plain call's
@@ -448,8 +491,8 @@ public sealed partial class MirBuildTest
         HirTables.Of(local).Symbols[local.SyntaxId] = null;
         HirTables.PlanFor(closure, written: false).Plan = null;
         HirTables.PlanFor(adaptation, written: false).Plan = null;
-        HirTables.Of(loop.Iteration!.Receiver).Symbols[loop.Iteration.Receiver.SyntaxId] = null;
-        HirTables.PlanFor(text.Formatting!.Writes[1], written: false).Plan = null;
+        HirTables.Of(HirTables.Iteration(loop)!.Receiver).Symbols[HirTables.Iteration(loop)!.Receiver.SyntaxId] = null;
+        HirTables.PlanFor(HirTables.Formatting(text)!.Writes[1], written: false).Plan = null;
         var order = nodes.OfType<BinaryKoto>().Single(static x => x.ToString() == "a < b");
         var tuple = CallPlan.Of(c.Binding, order)!;
         Assert.True(tuple.TupleOperator);
@@ -486,7 +529,8 @@ public sealed partial class MirBuildTest
     {
         var c = Compile(
             "func result() -> i32 => 1\nfunc param(x: i32, n: i32 = 1) -> i32 => x\nfunc kept(x: i32, n: i32 = 1) -> i32 => x\n" +
-            "group G\n    protected func guarded(x: i32) -> i32 => x\nfunc local() -> i32\n    let x = 1\n    return x\n" +
+            "open struct B\n    public virtual func other(self: objref/Self) -> i32 => 1\nstruct D : B\n    override func guarded(self: objref/Self, x: i32) -> i32 => x\n" +
+            "func local() -> i32\n    let x = 1\n    return x\n" +
             "func pick(o: Option<i32>) -> i32\n    match o\n        .Some(let v) => return v\n        _ => return 0\n" +
             "func sum(values: ref/Array<i32>) -> i32\n    var total = 0\n    for value in values\n        total += value\n    return total\n" +
             "func closures() -> i32\n    let p = func [] (v: i32) -> i32 => v\n    let r = func [] () -> i32 => 1\n    return p(1) + r()\n");
@@ -499,7 +543,7 @@ public sealed partial class MirBuildTest
         var read = nodes.OfType<IdentifierNameKoto>().Single(x => x.Parent is ReturnKoto && ReferenceEquals(HirTables.Symbol(x), HirTables.Symbol(local)));
         HirTables.Symbol(functions["result"])!.Type = null; // After Binding the Types go with no cause recorded; CheckBound publishes them.
         c.Binding.ParameterSymbol(functions["param"], 0).Type = null;
-        c.Binding.ParameterSymbol(functions["guarded"], 0).Type = null; // Rejected by Binding (a protected function in a group, SPEC 9.4).
+        c.Binding.ParameterSymbol(functions["guarded"], 1).Type = null; // Rejected by Binding (no inherited slot to override, SPEC 6.4.2).
         HirTables.Symbol(local)!.Type = null;
         BoundMatch.Of(c.Binding, match)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;
         BoundMatch.Of(c.Binding, loop)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;

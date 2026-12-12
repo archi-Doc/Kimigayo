@@ -13,6 +13,11 @@ namespace XunitTest;
 public class DependencyConfigurationTest
 {
     private const string LlvmBinRemoved = "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting.";
+    private const string KotonohaArrayRemoved = "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source.";
+    private const string OutputKindNote = "OutputKind must be Application or Library.";
+    private const string SupplyNote = "NativeLibraries requires nonempty logical names; ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.";
+    private const string RequirementNote = "NativeRequirements entry 'codec' requires Kind \"static\" or \"import\"; ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.";
+    private const string IdentityNote = "Dependency 'b' requires a valid PackageId and exact PackageVersion.";
 
     [Theory]
     [InlineData("PackageId=\"Example.math\" PackageVersion=\"1\"")]
@@ -22,7 +27,6 @@ public class DependencyConfigurationTest
     [InlineData("Dependencies={Math={PackageId=\"example.math\" PackageVersion=\"1\" Project=\"M.kimiproj\" Package=\"M.kimipkg\"}}")]
     [InlineData("Dependencies={Kimi={PackageId=\"example.core\" PackageVersion=\"1\"}}")]
     [InlineData("Dependencies={Math={PackageId=\"example.math\" PackageVersion=\"1\"} Math={PackageId=\"example.math\" PackageVersion=\"2\"}}")]
-    [InlineData("KotonohaArray={{Name=\"Math\" Version=\"1\"}}")]
     [InlineData("PackageId=\"a-\" PackageVersion=\"1\"")]
     [InlineData("PackageId=\"1a\" PackageVersion=\"1\"")]
     [InlineData("PackageId=\"a\" PackageVersion=\"v 1\"")]
@@ -71,7 +75,7 @@ public class DependencyConfigurationTest
     [InlineData("TestDependencies={Math={PackageId=\"a\" PackageVersion=\"1\"}} TestDependencies={Geometry={PackageId=\"b\" PackageVersion=\"1\"}}")]
     [InlineData("CompileTimeSettings={A={Bool=true}} CompileTimeSettings={B={Bool=true}}")]
     public void InvalidDependencyDeclarationsCannotBeSilentlyLoaded(string source)
-        => Assert.True(Record.Exception(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))) is TinyhandException or ProjectConfigurationException);
+        => Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source)));
 
     // IMPL 20.4 (Tatara B6a and G1211, decision 20; B7b5, R2): kernel32, kimi_backend and c, every target row's supplies, are the
     // compiler's, so a project's entry for any of them, a requirement or a supply, its own or for a package, under any target key, fails at
@@ -100,21 +104,34 @@ public class DependencyConfigurationTest
         Assert.Equal(expected.Order(StringComparer.Ordinal), failures.Order(StringComparer.Ordinal));
     }
 
-    // ProjectFile's removed settings (Tatara B6b5, decision 20): each, whatever its value, fails the load with its own note, one per
-    // setting (SPEC 23.1.2: they are independent).
+    // IMPL 20.2 (PLAN G1253): a name that is no setting, a removed one included (Tatara B6b5, decision 20), fails the load with its note
+    // at each occurrence, whatever its value, which is never read; it is never a repeated setting, and every other element is still
+    // walked (SPEC 23.1.2: they are independent). Names compare ordinally. A Test field the same, named by its path (PLAN G1716: tf10
+    // was "Unknown or duplicate Test setting: Foo" twice). KotonohaArray is no IMPL 20.2 setting: a removed name whose note names its
+    // replacement, with any value (n5 empty, n6 a valid element, a5 an ill-typed one). Fail-before: n1-n3 and n5 loaded; n4 was
+    // "Duplicate Foo setting." alone; n6 had the two notes in the other order; a5 also had an ill-typed element's note.
     [Theory]
     [InlineData("NativeBindings={}", new[] { NativeConfiguration.SupersededBindings })]
     [InlineData("NativeBindings={\"x86_64-pc-windows-msvc\"={codec=\"codec.lib\"}}", new[] { NativeConfiguration.SupersededBindings })]
     [InlineData("LlvmBin=\"C:/llvm/bin\"", new[] { LlvmBinRemoved })]
+    [InlineData("LlvmBin=null", new[] { LlvmBinRemoved })]
     [InlineData("Targets={\"x86_64-pc-windows-msvc\"} LlvmBin=\"C:/llvm/bin\" NativeBindings={}", new[] { LlvmBinRemoved, NativeConfiguration.SupersededBindings })]
-    public void ARemovedSettingFailsTheLoad(string source, string[] notes)
+    [InlineData("Foo=1", new[] { "Unknown setting: Foo" })]
+    [InlineData("Targets={\"t\"} Foo=1 Bar={a=1}", new[] { "Unknown setting: Foo", "Unknown setting: Bar" })]
+    [InlineData("targets={\"t\"}", new[] { "Unknown setting: targets" })]
+    [InlineData("Foo=1 Foo=2", new[] { "Unknown setting: Foo", "Unknown setting: Foo" })]
+    [InlineData("Test={Foo=1 Foo=2}", new[] { "Unknown setting: Test.Foo", "Unknown setting: Test.Foo" })]
+    [InlineData("KotonohaArray={}", new[] { KotonohaArrayRemoved })]
+    [InlineData("KotonohaArray={{Name=\"Math\" Version=\"1\"}} LlvmBin=\"x\"", new[] { KotonohaArrayRemoved, LlvmBinRemoved })]
+    [InlineData("KotonohaArray={5 {Name=\"Math\" Version=\"1\"}}", new[] { KotonohaArrayRemoved })]
+    public void ANameThatIsNotASettingFailsTheLoad(string source, string[] notes)
     {
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
     }
 
     // IMPL 20.1 (PLAN G1010, R9 part B's Revision 2): a key that is not a name, at each position the map checks read, is the
-    // configuration's failure with its own note naming its map (SPEC 23.1.2), never a reader exception; the map is then unreadable, so the
-    // deserializer's failure is kept too.
+    // configuration's failure with its own note naming its map (SPEC 23.1.2), never a reader exception; the failed element then reads
+    // as absent (a top-level setting as its default, a map's entry as left out), so no read of it fails after it (PLAN G1363, G1606).
     [Theory]
     [InlineData("2=\"a\"", "the project file")]
     [InlineData("Dependencies={1={}}", "Dependencies")]
@@ -126,8 +143,146 @@ public class DependencyConfigurationTest
     public void ASettingNameThatIsNotANameFailsTheLoad(string source, string map)
     {
         Assert.Equal(
-            new[] { $"A setting name in {map} must be a name.", "Failed to deserialize Kimi.ProjectFile value." },
+            new[] { $"A setting name in {map} must be a name." },
             Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
+    }
+
+    // IMPL 20.2 (PLAN G1363, G1365): an ill-typed value, a map position whose value is not a map, OutputKind's rule and the
+    // NativeLibraries record rules are the configuration's failures, each its own note naming its setting or position (SPEC 23.1.2),
+    // never a reader exception. A failed setting reads as its default, so the configuration's rules still report (t11, t12). A settings
+    // map's entries, an array's elements and a target's records are read alone (PLAN G1606, G1642): a failed entry, target or self record
+    // is left out at every occurrence of its name, a failed element alone, and its siblings' rules still report. Test is a node of its
+    // fields and Test.Environment of its entries, each read alone (PLAN G1716: tf1-tf9; before it a note inside Test hid every other
+    // field's, and Test's ill-typed fields gave one "Test has an ill-typed value."). A nil entry, element or Test.Environment value is
+    // an ill-typed value of its position and a nil target a target that is not a map, one note each at the load (IMPL 20.2, PLAN G1644).
+    // A repeated setting is its own note at its key, and its value is read as a first occurrence's (PLAN G1643, IMPL 20.2). The rows are the R9 probes' (c, g, t), the review's (m: one per map
+    // position; r: the moved record rules) and G1606's (from the first Dependencies row); a shorthand record's rules are ValidateSupply's.
+    [Theory]
+    [InlineData("OutputKind={", OutputKindNote)]
+    [InlineData("OutputKind=\"Foo\"", OutputKindNote)]
+    [InlineData("OutputKind=5", OutputKindNote)]
+    [InlineData("Test={DiagnosticCount=\"x\"}", "Test.DiagnosticCount has an ill-typed value.")]
+    [InlineData("Test={DiagnosticCount=99999999999}", "Test.DiagnosticCount has an ill-typed value.")]
+    [InlineData("Targets=5", "Targets has an ill-typed value.")]
+    [InlineData("Optimization={a=1}", "Optimization has an ill-typed value.")]
+    [InlineData("2=\"a\" Dependencies=5", "A setting name in the project file must be a name.", "Dependencies must be a map.")]
+    [InlineData("LlvmBin=\"x\" Dependencies=5", LlvmBinRemoved, "Dependencies must be a map.")]
+    [InlineData("PackageId=5", "PackageId has an ill-typed value.")]
+    [InlineData("Foo=1 PackageId=5", "Unknown setting: Foo", "PackageId has an ill-typed value.")]
+    [InlineData("Optimization={a=1} Test={DiagnosticCount=\"x\"}", "Optimization has an ill-typed value.", "Test.DiagnosticCount has an ill-typed value.")]
+    [InlineData("LlvmBin=\"x\" Optimization={a=1}", LlvmBinRemoved, "Optimization has an ill-typed value.")]
+    [InlineData("Test=5", "Test must be a map.")]
+    [InlineData("NativeLibraries={t={codec={Name=\"other\" Kind=\"static\" Input=\"a.lib\"}}}", SupplyNote)]
+    [InlineData("Dependencies=5 Test=5", "Dependencies must be a map.", "Test must be a map.")]
+    [InlineData("Dependencies=5", "Dependencies must be a map.")]
+    [InlineData("OutputKind=\"Foo\" Test={DiagnosticCount=\"x\"}", OutputKindNote, "Test.DiagnosticCount has an ill-typed value.")]
+    [InlineData("PackageId=5 PackageVersion=\"1.0.0\"", "PackageId has an ill-typed value.", "PackageId and PackageVersion must both be supplied with valid exact identity spellings.")]
+    [InlineData("Optimization={a=1} Alias={\" \"}", "Optimization has an ill-typed value.", "Alias requires nonempty Container paths.")]
+    [InlineData("NativeLibraries=5", "NativeLibraries must be a map.")]
+    [InlineData("NativeRequirements=5", "NativeRequirements must be a map.")]
+    [InlineData("NativeRequirements={t=5}", "NativeRequirements target 't' must be a map.")]
+    [InlineData("NativeLibraries={t=5}", "NativeLibraries target 't' must be a map.")]
+    [InlineData("NativeRequirements={t={{Kind=\"static\"}}}", "NativeRequirements target 't' must be a map.")]
+    [InlineData("Test={Environment=5}", "Test.Environment must be a map.")]
+    [InlineData("CompileTimeSettings=5", "CompileTimeSettings must be a map.")]
+    [InlineData("TestDependencies=5", "TestDependencies must be a map.")]
+    [InlineData("NativeLibraries={t={{Name=\"codec\" Kind=\"static\" Input=\"a.lib\"} {Name=\"codec\" Kind=\"static\" Input=\"b.lib\"}}}", "Duplicate native entry: t/codec")]
+    [InlineData("NativeLibraries={t={{Kind=\"static\" Input=\"a.lib\"}}}", "A self-targeted NativeLibraries record requires a Name.")]
+    [InlineData("NativeLibraries={t={\"x\"}}", "NativeLibraries target 't' record 1 has an ill-typed value.")]
+    [InlineData("NativeLibraries={t={null}}", "NativeLibraries target 't' record 1 has an ill-typed value.")]
+    [InlineData("NativeLibraries={t={codec=5}}", "NativeLibraries target 't' entry 'codec' has an ill-typed value.")]
+    [InlineData("NativeLibraries={t={codec={Package={PackageId=\"example.codec\" PackageVersion=\"1\"} Kind=\"static\" Input=\"a.lib\"}}}", SupplyNote)]
+    [InlineData("NativeLibraries={t={codec=null}}", "NativeLibraries target 't' entry 'codec' has an ill-typed value.")]
+    [InlineData("NativeRequirements={t={codec=null}}", "NativeRequirements target 't' entry 'codec' has an ill-typed value.")]
+    [InlineData("Dependencies={a=5 b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "Dependencies entry 'a' has an ill-typed value.", IdentityNote)]
+    [InlineData("Dependencies={a=5 b=5}", "Dependencies entry 'a' has an ill-typed value.", "Dependencies entry 'b' has an ill-typed value.")]
+    [InlineData("Dependencies={2=\"x\" b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "A setting name in Dependencies must be a name.", IdentityNote)]
+    [InlineData("CompileTimeSettings={x=5}", "CompileTimeSettings entry 'x' has an ill-typed value.")]
+    [InlineData("NativeRequirements={t=5 u={codec={Kind=\"bad\"}}}", "NativeRequirements target 't' must be a map.", RequirementNote)]
+    [InlineData("NativeRequirements={t=5 u=null}", "NativeRequirements target 't' must be a map.", "NativeRequirements target 'u' must be a map.")]
+    [InlineData("NativeRequirements={t={a=5 codec={Kind=\"bad\"}}}", "NativeRequirements target 't' entry 'a' has an ill-typed value.", RequirementNote)]
+    [InlineData("TestDependencies={a=5 b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "TestDependencies entry 'a' has an ill-typed value.")]
+    [InlineData("Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"} a={PackageId=\"a\" PackageVersion=\"2\"} b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "Duplicate dependency reference name: a", IdentityNote)]
+    [InlineData("Dependencies={a={PackageId=\"Bad\" PackageVersion=\"1\"} a={PackageId=\"Bad\" PackageVersion=\"2\"} b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "Duplicate dependency reference name: a", IdentityNote)]
+    [InlineData("NativeRequirements={t={codec={Kind=\"static\"}} t={x={Kind=\"static\"}} u={codec={Kind=\"bad\"}}}", "Duplicate native target: t", RequirementNote)]
+    [InlineData("NativeRequirements={t={codec={Kind=\"bad\"}} t={codec={Kind=\"bad\"}} u={codec={Kind=\"bad\"}}}", "Duplicate native target: t", RequirementNote)]
+    [InlineData("NativeRequirements={t={1=2 codec={Kind=\"bad\"}}}", "A setting name in NativeRequirements must be a name.", RequirementNote)]
+    [InlineData("NativeLibraries={t={a=5 codec={Name=\"other\" Kind=\"static\" Input=\"a.lib\"}}}", "NativeLibraries target 't' entry 'a' has an ill-typed value.", SupplyNote)]
+    [InlineData("NativeLibraries={t={{Kind=\"static\" Input=\"a.lib\"}} u={codec={Name=\"other\" Kind=\"static\" Input=\"b.lib\"}}}", "A self-targeted NativeLibraries record requires a Name.", SupplyNote)]
+    [InlineData("NativeRequirements={t=null}", "NativeRequirements target 't' must be a map.")]
+    [InlineData("NativeLibraries={t=null}", "NativeLibraries target 't' must be a map.")]
+    [InlineData("Dependencies={a=null b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "Dependencies entry 'a' has an ill-typed value.", IdentityNote)]
+    [InlineData("TestDependencies={a=null}", "TestDependencies entry 'a' has an ill-typed value.")]
+    [InlineData("CompileTimeSettings={x=null}", "CompileTimeSettings entry 'x' has an ill-typed value.")]
+    [InlineData("Alias={null \" \"}", "Alias element 1 has an ill-typed value.", "Alias requires nonempty Container paths.")]
+    [InlineData("PackageSources={null}", "PackageSources element 1 has an ill-typed value.")]
+    [InlineData("Test={Environment={X=null}}", "Test.Environment entry 'X' has an ill-typed value.")]
+    [InlineData("NativeRequirements={t={codec={Kind=\"static\"} x=5}} NativeLibraries={t={codec={Input=\"a.lib\"}}}", "NativeRequirements target 't' entry 'x' has an ill-typed value.")]
+    [InlineData("NativeRequirements={t={codec=5}} NativeLibraries={t={codec={Input=\"a.lib\"}}}", "NativeRequirements target 't' entry 'codec' has an ill-typed value.", "NativeLibraries entry 'codec' requires Kind \"static\" or \"import\" after requirement expansion.")]
+    [InlineData("Alias={5 \" \"}", "Alias element 1 has an ill-typed value.", "Alias requires nonempty Container paths.")]
+    [InlineData("Alias={5 6}", "Alias element 1 has an ill-typed value.", "Alias element 2 has an ill-typed value.")]
+    [InlineData("PackageSources={5 {PackageId=\"a\"}}", "PackageSources element 1 has an ill-typed value.", "PackageSources entries require either Store or PackageId, PackageVersion and Package.")]
+    [InlineData("TestSources={5 \"*.kimi\"}", "TestSources element 1 has an ill-typed value.", "TestSources requires explicit project-relative paths without globs.")]
+    [InlineData("Targets={5 \"t\"}", "Targets element 1 has an ill-typed value.")]
+    [InlineData("NativeLibraries={t={5 {Name=\"codec\" Input=\"a.lib\"}}}", "NativeLibraries target 't' record 1 has an ill-typed value.", "NativeLibraries entry 'codec' requires Kind \"static\" or \"import\" after requirement expansion.")]
+    [InlineData("NativeLibraries={t={{Name=\"codec\" Input=\"a.lib\"} {Name=\"codec\" Kind=\"static\" Input=\"b.lib\"}}}", "Duplicate native entry: t/codec")]
+    [InlineData("Dependencies={} Dependencies=5", "Duplicate Dependencies setting.", "Dependencies must be a map.")]
+    [InlineData("Dependencies={} Dependencies={b=5}", "Duplicate Dependencies setting.", "Dependencies entry 'b' has an ill-typed value.")]
+    [InlineData("NativeRequirements={} NativeRequirements={t=5}", "Duplicate NativeRequirements setting.", "NativeRequirements target 't' must be a map.")]
+    [InlineData("Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"}} Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"}}", "Duplicate Dependencies setting.")]
+    [InlineData("NativeRequirements={t={codec={Kind=\"static\"}}} NativeRequirements={t={codec={Kind=\"import\"}}}", "Duplicate NativeRequirements setting.")]
+    [InlineData("Test={} Test={Timeout=5}", "Duplicate Test setting.", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Optimization=\"O0\" Optimization=5", "Duplicate Optimization setting.", "Optimization has an ill-typed value.")]
+    [InlineData("Alias={\"a\"} Alias={5}", "Duplicate Alias setting.", "Alias element 1 has an ill-typed value.")]
+    [InlineData("Optimization=\"O0\" Optimization=\"O2\"", "Duplicate Optimization setting.")]
+
+    // Test's fields, each at its path (PLAN G1716; tf1-tf9; fail-before: tf1, tf2 and tf9 "Unknown or duplicate Test setting: X" alone,
+    // tf3 "Test has an ill-typed value.", tf4 the note of entry 'Y' alone, tf5-tf7 the first note alone, tf8 "Unknown or duplicate Test
+    // setting: Environment" alone; tf9 also "Duplicate test environment name: x" on Windows: an environment name's case is
+    // TestSettings.Validate's, at preparation).
+    [InlineData("Test={Foo=1 Timeout=5}", "Unknown setting: Test.Foo", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Test={Timeout=\"1s\" Timeout=5}", "Duplicate Test.Timeout setting.", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Test={Timeout=5 DiagnosticCount=\"x\"}", "Test.Timeout has an ill-typed value.", "Test.DiagnosticCount has an ill-typed value.")]
+    [InlineData("Test={Environment={X=5 Y=null}}", "Test.Environment entry 'X' has an ill-typed value.", "Test.Environment entry 'Y' has an ill-typed value.")]
+    [InlineData("Test={Environment=5 Timeout=5}", "Test.Environment must be a map.", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Test={Environment={A=\"1\" A=5}}", "Duplicate test environment name: A", "Test.Environment entry 'A' has an ill-typed value.")]
+    [InlineData("Test={1=2 Timeout=5}", "A setting name in Test must be a name.", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Test={Environment={} Environment={X=null}}", "Duplicate Test.Environment setting.", "Test.Environment entry 'X' has an ill-typed value.")]
+    [InlineData("Test={Foo=1 Environment={X=\"a\" x=\"b\"}}", "Unknown setting: Test.Foo")]
+
+    // A native target's name rule (PLAN G1731; nt1, nt2; fail-before: "... target entries must be mappings.", a kind the walk owns).
+    [InlineData("NativeRequirements={\" \"={codec={Kind=\"static\"}}}", "NativeRequirements requires nonempty, non-blank target names.")]
+    [InlineData("NativeLibraries={\" \"={codec={Kind=\"static\" Input=\"a.lib\"}}}", "NativeLibraries requires nonempty, non-blank target names.")]
+    public void AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote(string source, params string[] notes)
+    {
+        Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
+    }
+
+    // IMPL 20.2 (PLAN G1644): a nil setting or record field is not written, so it takes its Default as an omitted key does, with no
+    // note: the loaded file is the empty file. A nil entry, target or element is an ill-typed value instead (the theory above).
+    [Theory]
+    [InlineData("Dependencies=null")]
+    [InlineData("NativeLibraries=null")]
+    [InlineData("OutputKind=null")]
+    [InlineData("Optimization=null")]
+    [InlineData("Alias=null")]
+    [InlineData("Test={Timeout=null}")]
+    [InlineData("Test=null")]
+    [InlineData("Test={Environment=null}")]
+    public void ANilSettingOrFieldIsNotWritten(string source)
+        => Assert.Equal(
+            Encoding.UTF8.GetString(TinyhandSerializer.SerializeToUtf8(new ProjectFile())),
+            Encoding.UTF8.GetString(TinyhandSerializer.SerializeToUtf8(ProjectFile.Load(Encoding.UTF8.GetBytes(source))!)));
+
+    // IMPL 20.2, 20.6.2 (PLAN G1716): every Test field written once loads, each read alone over its path, so every field has its row
+    // in Test's table (TestSettings.Settings), and construction reads every kept field of the Test node; no value is its default.
+    [Fact]
+    public void TestFieldsAreReadAlone()
+    {
+        var source = "Test={Timeout=\"5s\" RecoveryGrace=\"1s\" DiagnosticCount=0 DiagnosticBytes=1 LogBytes=2 Environment={X=\"a\" Y=\"b\"}}";
+        var test = ProjectFile.Load(Encoding.UTF8.GetBytes(source))!.Test;
+        Assert.Equal(("5s", "1s", 0, 1, 2), (test.Timeout, test.RecoveryGrace, test.DiagnosticCount, test.DiagnosticBytes, test.LogBytes));
+        Assert.Equal((2, "a", "b"), (test.Environment.Count, test.Environment.GetValueOrDefault("X"), test.Environment.GetValueOrDefault("Y")));
     }
 
     [Fact]
@@ -184,8 +339,8 @@ public class DependencyConfigurationTest
             library.NativeRequirements[TargetProfile.Windows.Target] = new(StringComparer.Ordinal) { ["codec"] = new() { Kind = "static", ContractId = "c.v1", Sha256 = sha256 } };
         }
 
-        var rootNode = new DependencyNode("root", new("root.kimiproj", root, [], []), -1, string.Empty);
-        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, [], []), 0, "Lib");
+        var rootNode = new DependencyNode("root", new("root.kimiproj", root, []), -1, string.Empty);
+        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, []), 0, "Lib");
         rootNode.Edges.Add("Lib", libraryNode.Key);
         Assert.Equal(valid, c.Prepare(TargetProfile.Windows.Target, new([rootNode, libraryNode])));
         Assert.Equal(!valid, TestDiagnostics.Of(c).Any(x => x.Code == nameof(DiagnosticCode.InvalidDependencyConfiguration_Kd)));
@@ -206,9 +361,9 @@ public class DependencyConfigurationTest
         var library = new ProjectFile { OutputKind = OutputKind.Library, PackageId = "library", PackageVersion = "1" };
         var other = new ProjectFile { OutputKind = OutputKind.Library, PackageId = "other", PackageVersion = "1" };
         other.NativeLibraries[TargetProfile.Windows.Target] = new() { Packaged = [new() { Name = "extra", Package = new() { PackageId = "library", PackageVersion = "1" }, ContractId = otherContract, Input = "other.lib" }] };
-        var rootNode = new DependencyNode("root", new("root.kimiproj", root, [], []), -1, string.Empty);
-        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, [], []), 0, "Lib");
-        var otherNode = new DependencyNode("other@1", new("other.kimiproj", other, [], []), 1, "Other");
+        var rootNode = new DependencyNode("root", new("root.kimiproj", root, []), -1, string.Empty);
+        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, []), 0, "Lib");
+        var otherNode = new DependencyNode("other@1", new("other.kimiproj", other, []), 1, "Other");
         rootNode.Edges.Add("Lib", libraryNode.Key);
         libraryNode.Edges.Add("Other", otherNode.Key);
         Assert.Equal(valid, c.Prepare(TargetProfile.Windows.Target, new([rootNode, libraryNode, otherNode])));
@@ -224,9 +379,9 @@ public class DependencyConfigurationTest
     public void ModuleCountIsLimitedBelowTheLibraryOrdinal(int count, bool supported)
     {
         var c = Compilation.CreateForTest();
-        var input = new DependencyInput("library.kimiproj", new() { OutputKind = OutputKind.Library }, [], []);
+        var input = new DependencyInput("library.kimiproj", new() { OutputKind = OutputKind.Library }, []);
         var nodes = new DependencyNode[count];
-        nodes[0] = new("root", new("root.kimiproj", c.Project.ProjectFile, [], []), -1, string.Empty);
+        nodes[0] = new("root", new("root.kimiproj", c.Project.ProjectFile, []), -1, string.Empty);
         for (var i = 1; i < count; i++)
         {
             nodes[i] = new($"library@{i}", input, 0, string.Empty);
@@ -284,16 +439,6 @@ public class DependencyConfigurationTest
         Assert.All(new[] { "PackageId", "entry 'a'", "entry 'b'", "Alias" }, x => Assert.Single(notes, n => n.Contains(x, StringComparison.Ordinal)));
     }
 
-    // SPEC 23.1.2: a check that reads a null map depends on that failure and is left out; the null map is one record.
-    [Fact]
-    public void ANullMapLeavesOutTheChecksThatReadIt()
-    {
-        var c = Compilation.CreateForTest();
-        c.Project.ProjectFile.Dependencies = null!;
-        Assert.False(c.Prepare(TargetProfile.Windows.Target));
-        Assert.Equal("Dependency maps and source lists must not be null.", Assert.Single(ConfigurationNotes(c)));
-    }
-
     // SPEC 23.1.2: each failure of the graph is its own record at its module: each dependency setting and each requirement a supply
     // targeting a resolved module breaks (a missing ContractId and a different Sha256 are independent).
     [Fact]
@@ -319,8 +464,8 @@ public class DependencyConfigurationTest
         };
         library.CompileTimeSettings["os"] = new() { Bool = true };
         library.CompileTimeSettings["debug"] = new() { Bool = true };
-        var rootNode = new DependencyNode("root", new("root.kimiproj", root, [], []), -1, string.Empty);
-        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, [], []), 0, "Lib");
+        var rootNode = new DependencyNode("root", new("root.kimiproj", root, []), -1, string.Empty);
+        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, []), 0, "Lib");
         rootNode.Edges.Add("Lib", libraryNode.Key);
         Assert.False(c.Prepare(TargetProfile.Windows.Target, new([rootNode, libraryNode])));
         var records = TestDiagnostics.Of(c);
@@ -360,8 +505,8 @@ public class DependencyConfigurationTest
         }
 
         var nodes = new DependencyNode[graphFailure == DiagnosticCode.ModuleCountLimit_Kd ? 65_536 : 2];
-        nodes[0] = new("root", new("root.kimiproj", root, [], []), -1, string.Empty);
-        var input = new DependencyInput("library.kimiproj", library, [], []);
+        nodes[0] = new("root", new("root.kimiproj", root, []), -1, string.Empty);
+        var input = new DependencyInput("library.kimiproj", library, []);
         for (var i = 1; i < nodes.Length; i++)
         {
             nodes[i] = new($"library@{i}", input, 0, string.Empty);
@@ -402,15 +547,6 @@ public class DependencyConfigurationTest
     }
 
     [Fact]
-    public void LegacyProgrammaticReferencesCannotBeSilentlyIgnored()
-    {
-        var c = Compilation.CreateForTest();
-        c.Project.ProjectFile.KotonohaArray = [new() { Name = "Math", Version = "1" }];
-        Assert.False(c.Prepare(TargetProfile.Windows.Target));
-        Assert.Contains(TestDiagnostics.Of(c), x => x.Code == nameof(DiagnosticCode.InvalidDependencyConfiguration_Kd));
-    }
-
-    [Fact]
     public async Task CheckingNoLoadedProjectsFails()
     {
         var solution = new Solution(Compilation.CreateForTest().Kimigayo);
@@ -432,7 +568,10 @@ public class DependencyConfigurationTest
     [InlineData("Dependencies={Math={PackageId=\"a\" PackageVersion=\"1\"} math={PackageId=\"a\" PackageVersion=\"2\"}}")]
     [InlineData("Dependencies={Math={PackageId=\"a\" PackageVersion=\"1\"}} TestDependencies={Math={PackageId=\"a\" PackageVersion=\"1\"}}")]
     [InlineData("PackageSources={{Store=\"packages\"} {PackageId=\"a\" PackageVersion=\"1\" Package=\"a.kimipkg\"}}")]
-    [InlineData("KotonohaArray={} Dependencies={} TestSources={\"missing.kimi\"}")]
+    [InlineData("Alias={} Dependencies={} TestSources={\"missing.kimi\"}")]
+
+    // IMPL 20.2: every setting written once loads and round-trips, so every setting has its row in the walk's table.
+    [InlineData("OutputKind=\"Application\" Targets={\"x86_64-pc-windows-msvc\"} PackageId=\"example.every\" PackageVersion=\"1.0.0\" LangVersion=\"0.0.2\" Alias={\"Kimi.Console\"} CompileTimeSettings={Tracing={Bool=true}} Dependencies={} PackageSources={} TestSources={} TestDependencies={} TestProjectId=\"every\" Test={Timeout=\"1s\"} NativeRequirements={} NativeLibraries={} Optimization=\"O0\" OutputPath=\"out/every.ll\"")]
     [InlineData("Dependencies=\n  Math={PackageId=\"example.math\" PackageVersion=\"1\" Project=\"../Math/Math.kimiproj\"}\n")]
     [InlineData("NativeRequirements={\"x86_64-pc-windows-msvc\"={codec={Kind=\"static\" ContractId=\"example.codec.v1\"}}}")]
     [InlineData("NativeRequirements={\"x86_64-pc-windows-msvc\"={codec={Kind=\"import\" Sha256=\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}} NativeLibraries={\"x86_64-pc-windows-msvc\"={codec={Input=\"native/codec.lib\" Sha256=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}")]
@@ -492,7 +631,7 @@ public class DependencyConfigurationTest
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => solution.Check(cancellation.Token));
-        Assert.Empty(c.Project.BuildMetadata);
+        Assert.Null(c.Project.BuildMetadata);
     }
 
     [Trait("Purpose", "Allocation")]

@@ -53,6 +53,7 @@ public sealed partial class HirFormsTest
     private const string ByCaseBody = "        let local = value\n        _ = local\n";
     private const string ByCaseLive = "    let r = h@ref\n    h()\n    inspect(r)\n";
     private const string ByCaseResult = "    var h = func [value] () => value\n"; // A by-case Closure whose inferred result names ρ (SPEC 15.8.2).
+    private const string ParenthesizedPoint = "struct Point\n    public var x: i32\n    public init(x: i32) => self.x = x\n";
 
     // The programs AnAcceptedProgramLeavesNoDiscardRowUnsetOrFailed sweeps: every SPEC example variant without an expected record that the MIR
     // accepts too (Binding records none), the library and the milestone programs.
@@ -233,7 +234,7 @@ public sealed partial class HirFormsTest
         HirTables.Publish(c);
         var jump = Assert.Single(Reachable(c.Kotonoha).OfType<JumpKoto>());
         Assert.True(HirTables.Op(jump) is HirOp.Jump or HirOp.Continue, MinimalEmissionTest.Describe(c));
-        Assert.Null(HirTables.PlanOf(jump).Plan);
+        Assert.Null(HirTables.JumpTarget(jump));
         Assert.True(HoldsItsTarget(jump));
         Assert.Contains(CompilationTestHelper.BindingErrors(c), x => x.Code == code && x.Span == jump.Span);
         Assert.DoesNotContain(c.BuildMir().Records(MirRecordClass.Construction), x => x.Subject == SourceRef.Of(jump));
@@ -291,6 +292,38 @@ public sealed partial class HirFormsTest
             "\"adjust\" Temporary/None",
         ];
         Assert.Equal(expected, adjusted);
+    }
+
+    // SPEC 3.4.1, 14.2.2, 10.2 (PLAN G814-L): an adaptation recorded for a parenthesized operand, by an expected Type passed through the
+    // parentheses to the operand (pl, pj, ps, g2) or by its consumer at the group (g1, g3, g4), is the group's one row (AdaptationRows),
+    // which the consumer's Adjust reads: the Place is borrowed or read where it is, never acquired as a copy of the reference.
+    [Theory]
+    [InlineData("func k(c: bool, v: i32) -> i32\n    let s: ref/i32 = (v)\n    let z: i32 = s\n    return z\n", "None/SharedBorrow")]
+    [InlineData("func k(c: bool, v: i32, w: i32) -> i32\n    let s: ref/i32 = if c => (v) else => w\n    let z: i32 = s\n    return z\n", "None/SharedBorrow")]
+    [InlineData("func k(n: ref/i32) -> i32\n    let s: i32 = (n)\n    return s\n", "None/ReferentRead")]
+    [InlineData("func neg(b: ref/bool) -> bool => not (b)\n", "None/ReferentRead")]
+    [InlineData("func f(r: ref/i32) -> i32 => (r) + 1\n", "None/ReferentRead")]
+    [InlineData("func e(s: ref/(ref/string during a), t: string) -> bool => (s) == t\n", "None/ReferenceRead")]
+    [InlineData(ParenthesizedPoint + "func m(r: ref/(ref/Point during a)) -> i32 => (r).x\n", "None/ReferenceRead")]
+    public void AGroupReadsTheAdaptationRecordedForItsOperand(string source, string adjust)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        HirTables.Publish(c);
+        Assert.Empty(Problems(c, c.Kotonoha));
+        var group = HirTables.AdjustOf(Reachable(c.Kotonoha).OfType<ParenthesizedKoto>().Single());
+        Assert.Equal(adjust, $"{group.Acquire}/{group.Adaptation}");
+    }
+
+    // The generated code of AGroupReadsTheAdaptationRecordedForItsOperand's consumer forms: each reads its operand's referent.
+    [Fact]
+    public void AGroupedReadGeneratesTheRecordedRead()
+    {
+        const string Source = ParenthesizedPoint + "func f(r: ref/i32) -> i32 => (r) + 1\nfunc neg(b: ref/bool) -> bool => not (b)\n" +
+            "func e(s: ref/(ref/string during a), t: string) -> bool => (s) == t\nfunc m(r: ref/(ref/Point during a)) -> i32 => (r).x\n" +
+            "let n: i32 = 4\nlet yes = true\nlet a = \"x\"\nlet ra = a@ref\nlet p = Point.init(7)\nlet rp = p@ref\n" +
+            "require f(n@ref) == 5 and not neg(yes@ref) and e(ra@ref, \"x\") and m(rp@ref) == 7 else => $abort(\"groups\")\n";
+        ScalarEmissionTest.EmitFixture("ParenthesizedRecordedReads", Source, string.Empty);
     }
 
     // SPEC 3.5, 8.14: a bare Place whose Type's Copy is unproven needs a Move, Binding's TransferRequired_Kd (R6-check H1, DECISIONS
@@ -461,8 +494,9 @@ public sealed partial class HirFormsTest
         HirTables.Publish(c);
         Assert.Empty(Problems(c, c.Kotonoha));
         var start = Source.IndexOf("var m = ", StringComparison.Ordinal);
+        // Max(First, Second) is the prepared position only while an interpolation's ExpansionPlan has no First (C3 publishes 0 on its calls); giving it one moves this golden and SemanticSnapshotTest's.
         var plans = Reachable(c.Kotonoha).Where(x => x.Span.Start >= start && ExpansionPlan.Of(c.Binding, x) is not null).Select(x => (Node: x, Plan: ExpansionPlan.Of(c.Binding, x)!.Value))
-            .Select(x => $"{Source.Substring(x.Node.Span.Start, x.Node.Span.Length)} {x.Plan.Kind} {x.Plan.First?.Target.Name}/{x.Plan.Second?.Target.Name} {x.Plan.Evaluated} {x.Plan.Direct}");
+            .Select(x => $"{Source.Substring(x.Node.Span.Start, x.Node.Span.Length)} {x.Plan.Kind} {x.Plan.First?.Target.Name}/{x.Plan.Second?.Target.Name} {Math.Max(x.Plan.First?.Prepared ?? -1, x.Plan.Second?.Prepared ?? -1)} {x.Plan.Direct}");
         string[] expected =
         [
             "m.level += 1 CompoundAssign level.Get/level.Set 0 False", "m.doubled -= 2 CompoundAssign doubled.Get/doubled.Set 0 False", "pts[0] += 5 CompoundAssign / -1 False",
@@ -655,7 +689,8 @@ public sealed partial class HirFormsTest
         var shared = MinimalEmissionTest.Analyze(
             Source.Replace("require rcs[0].level() == 2 else => $abort(\"rc\")", "rcs[0].bump()", StringComparison.Ordinal));
         var issue = Assert.Single(shared.Binding.Issues);
-        Assert.Equal("rcs[0].bump() NoApplicableOverload_Kd", $"{issue.Node} {issue.Code}");
+        // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
+        Assert.Equal("rcs[0].bump() SharedPathAccess_Kd", $"{issue.Node} {issue.Code}");
 
         static string Line(int offset) => Source[(Source.LastIndexOf('\n', offset) + 1)..Source.IndexOf('\n', offset)].Trim();
     }
@@ -852,9 +887,8 @@ public sealed partial class HirFormsTest
     // SPEC 23.1.2 (DECISIONS R5-M63, Z16): a closure whose definition Binding completed keeps its parts as a Closure wherever its creation
     // stands: inside a parent Binding rejects for its own reason (a let whose Type annotation fails, which keeps its initializer, the
     // creation, in place since Z16), or the kept operand of a failed Index, whose creation is evaluated there (a Closure, in place); a
-    // closure whose capture list failed was
-    // never bound, so its body stays replaced. An inferred result over the call's own storage keeps the Closure's
-    // Type, and its returned value is built, the `return` statement as a Jump or the expression body as a Borrow: A5's row judges it
+    // closure whose capture entry failed is bound (DECISIONS R7-M150): its creation, without a Type, is an Error, and its body is
+    // published. An inferred result over the call's own storage keeps the Closure's Type, and its returned value is built, the `return` statement as a Jump or the expression body as a Borrow: A5's row judges it
     // (R7-O1 H; Binding failed them, DECISIONS R4-M152, until then).
     [Fact]
     public void AClosureDefinitionIsPublishedWhereverItsCreationStands()
@@ -869,7 +903,7 @@ public sealed partial class HirFormsTest
         var closures = Reachable(c.Kotonoha).OfType<FunctionKoto>().Where(static x => x.IsAnonymous).ToArray();
         var rows = closures.Select(static x => (Koto?)x.Body ?? x.ExpressionBody!)
             .Select(static x => $"{HirTables.Op(x.Parent!)} {HirTables.Op(x)} {HirTables.AdjustOf(x).Acquire}");
-        Assert.Equal(["Closure Block Unset", "Closure Block Unset", "Closure Block Unset", "Closure Borrow Temporary", "Error Syntax Unset", "Closure Name Copy"], rows);
+        Assert.Equal(["Closure Block Unset", "Closure Block Unset", "Closure Block Unset", "Closure Borrow Temporary", "Error Literal Temporary", "Closure Name Copy"], rows);
         Assert.Equal(new HirAdjust(HirAcquire.None, HirAdaptation.None), HirTables.AdjustOf(closures[^1]));
         var statements = Reachable(c.Kotonoha).Where(x => x.Parent is CodeBlockKoto && IsWithin(x, closures[0])).Select(static x => HirTables.Op(x));
         Assert.Equal([HirOp.Let, HirOp.Discard, HirOp.Jump], statements);
@@ -1186,7 +1220,7 @@ public sealed partial class HirFormsTest
             Assert.Equal((SemanticsKind.Uniq, SemanticsKind.Ref, SemanticsKind.Uniq), (plan.ReceiverKind, closure.CaseFreeReceiver, closure.Receiver));
             Assert.Same(plan.ReceiverOperation.Source, plan.SharedReceiver.Source);
             Assert.Same(plan.ReceiverOperation.AdaptedType?.Origin, plan.SharedReceiver.AdaptedType?.Origin);
-            var taken = plan.SharedReceiver.Source ?? call.Method;
+            var taken = plan.SharedReceiver.Source ?? call.Method!;
             var (last, earlier) = (HirTables.AdjustOf(taken), HirTables.PlanOf(taken).Adjust);
             var shared = plan.SharedReceiver.Source is null ? "owned" : $"{plan.SharedReceiver.Kind} {plan.SharedReceiver.AdaptedType!.Semantics}";
             return $"{call.Method} {shared} {earlier.Adaptation},{earlier.ExclusiveMode}/{last.Adaptation},{last.ExclusiveMode}";
@@ -1210,7 +1244,7 @@ public sealed partial class HirFormsTest
         var g = functions.Single(static x => x.Name == "g");
         var donor = functions.Single(static x => x.Name == "donor");
         var call = (InvocationKoto)g.Body!.Items[1];
-        Assert.Equal((true, true), (HirTables.CaseDecider(c.Binding, call) is not null, HirTables.PlanOf(call.Method).Adjust != default));
+        Assert.Equal((true, true), (HirTables.CaseDecider(c.Binding, call) is not null, HirTables.PlanOf(call.Method!).Adjust != default));
         for (var i = 0; i < 2; i++)
         {
             var replaced = g.Body.Items[0];
@@ -1219,7 +1253,7 @@ public sealed partial class HirFormsTest
             HirTables.Publish(c);
             var plan = CallPlan.Of(c.Binding, call)!;
             var expected = (i == 0 ? CalleeKind.Function : CalleeKind.Value, (BoundType?)null, default(BoundArgumentOperation), default(HirAdjust));
-            Assert.Equal(expected, (plan.Kind, HirTables.CaseDecider(c.Binding, call), plan.SharedReceiver, HirTables.PlanOf(call.Method).Adjust));
+            Assert.Equal(expected, (plan.Kind, HirTables.CaseDecider(c.Binding, call), plan.SharedReceiver, HirTables.PlanOf(call.Method!).Adjust));
         }
     }
 
@@ -1286,7 +1320,7 @@ public sealed partial class HirFormsTest
         var projections = Reachable(c.Kotonoha).Where(static x => HirTables.LookupOf(x) == PathEnd.Projection).ToArray();
         Assert.Contains(projections, x => x.ToString() == head);
         Assert.All(projections, static x => Assert.Equal((x.ToString(), HirOp.Syntax), (x.ToString(), HirTables.Op(x))));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     // The same over the accepted SPEC examples and the corpus (R5's sweep): no Place the builder reads by its row has it unset or failed.

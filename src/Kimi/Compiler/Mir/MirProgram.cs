@@ -143,8 +143,7 @@ internal sealed class MirProgram
     internal MirDropTable Drops { get; } = new();
 
     /// <summary>Gets or sets the work of the builder's layer walks in this version (PLAN G647): one per iteration of a walk (a layer's
-    /// step and a targeted walk's agreement test together), and a premising as the premised Type's height plus one, the parts premising
-    /// visits on a layer spine and fewer than it visits on a wide Type; the walks' scaling rows read it, and <see cref="Clear"/> and
+    /// step and a targeted walk's agreement test together); the walks' scaling rows read it, and <see cref="Clear"/> and
     /// <see cref="ClearProgram"/> reset it.</summary>
     internal long LayerWalkWork { get; set; }
 
@@ -215,9 +214,12 @@ internal sealed class MirProgram
     /// (MirAnalysis.Run), Sealed at the end of Compilation's <c>BuildMir</c>. A Sealed version stays Sealed; only <see cref="Open"/> opens a
     /// version; any other step is a broken contract.</summary>
     /// <param name="phase">The row.</param>
-    internal void Enter(Phase phase) => this.Demands = this.Demands == Phase.Sealed ? Phase.Sealed
-        : phase == Phase.Sealed || (phase == Phase.Judging) == (this.Demands == Phase.Open) ? phase
-        : throw new InvalidOperationException($"The demand table has no step from {this.Demands} to {phase} (InternalInvariant).");
+    internal void Enter(Phase phase) => this.Demands = this.Demands switch
+    {
+        Phase.Sealed => Phase.Sealed,
+        _ when phase == Phase.Sealed || (phase == Phase.Judging) == (this.Demands == Phase.Open) => phase,
+        _ => throw new InvalidOperationException($"The demand table has no step from {this.Demands} to {phase} (InternalInvariant)."),
+    };
 
     /// <summary>Reserves the library's ordinal range for a library segment, after its templates and its walk (MirBuilder.Library), which
     /// numbers the walk's definitions: <c>[0, ordinals)</c> is the library's, and the bodies this class numbers next follow it. A range
@@ -294,7 +296,7 @@ internal sealed class MirProgram
     /// collection a code of the checked set's records (InstanceCollector).</param>
     /// <param name="recordClass">The record's class, its body value.</param>
     /// <param name="facts">Its facts: a collection record's typed fact where it fails (the collector's height limit, R7-T1), or none.</param>
-    internal void Report(SourceRef site, DiagnosticCode code = DiagnosticCode.Unsupported_Kd, MirRecordClass recordClass = MirRecordClass.Construction, ReadOnlySpan<ProblemFact> facts = default)
+    internal void Report(SourceRef site, DiagnosticCode code, MirRecordClass recordClass = MirRecordClass.Construction, ReadOnlySpan<ProblemFact> facts = default)
         => this.Problems.Add(new(code, DiagnosticRequirement.ControlFlow, site, (int)recordClass, MirProblem.NoBodyViews), facts);
 
     /// <summary>Gets the rows of a record class in the order they were first recorded, the one path to them: the construction records, an

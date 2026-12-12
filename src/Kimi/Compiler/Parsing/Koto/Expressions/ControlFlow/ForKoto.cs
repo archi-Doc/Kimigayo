@@ -28,30 +28,6 @@ public sealed class ForKoto : ExpressionKoto
     // SPEC 14.6.1: element i is set when slot i is written "var Name"; a bare Name is a let binding. Null when no slot is.
     private readonly bool[]? mutableSlots;
 
-    /// <summary>Gets or sets the Subject mode selected by the outermost operation of the iterable (SPEC 15.1.6).</summary>
-    [Transitional("R7", Reason = "Iteration plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal SubjectMode Mode
-    {
-        get => (SubjectMode)HirTables.PlanOf(this).Mode;
-        set => HirTables.PlanFor(this, value != SubjectMode.Shared).Mode = (byte)value;
-    }
-
-    /// <summary>Gets or sets the owning user protocol entry, outside the source tree.</summary>
-    [Transitional("R7", Reason = "Iteration plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal InvocationKoto? EntryCall
-    {
-        get => HirTables.PlanOf(this).Second as InvocationKoto;
-        set => HirTables.PlanFor(this, value is not null).Second = value;
-    }
-
-    /// <summary>Gets or sets the calls and item decomposition of a user protocol loop.</summary>
-    [Transitional("R7", Reason = "Iteration plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundIteration? Iteration
-    {
-        get => HirTables.PlanOf(this).Plan as BoundIteration;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
-    }
-
     /// <summary>Initializes a new instance of the <see cref="ForKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
     /// <param name="range">The complete expression span.</param>
@@ -150,12 +126,5 @@ public sealed class ForKoto : ExpressionKoto
         slots.List(this.bindings);
         this.Iterable = slots.Slot(this.Iterable);
         this.Body = slots.Slot(this.Body);
-        if (slots.Replaced)
-        {
-            // Synthetic calls and arms retain source children; a syntax edit must not reuse the old entry or body.
-            this.Iteration?.Decomposition.Reset(null);
-            this.EntryCall = null;
-            this.Iteration = null;
-        }
     }
 }

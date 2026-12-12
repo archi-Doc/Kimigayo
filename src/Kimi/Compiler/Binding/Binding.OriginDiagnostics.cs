@@ -25,9 +25,9 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // DECISIONS R4-M133 (R7-O1 F-H1-3): the supplier of a row's record's longer end `resolved`: of the row's longer end as formed,
-    // supplied at the record's site (SuppliedAtUse), the part whose resolution there holds `resolved`, a meet's first such operand; or
+    // supplied at the record's site (SuppliedAtUse), the part whose receiver resolution holds `resolved`, a meet's first such operand; or
     // `resolved` itself when no part does (the record's end is another row's, or a reversed `==` row's shorter end).
-    internal BoundOrigin RowSupplier(BoundOrigin formed, BoundOrigin resolved, Koto at) => this.SuppliedPart(this.SuppliedAtUse(formed, at), resolved, at) ?? resolved;
+    internal BoundOrigin RowSupplier(BoundOrigin formed, BoundOrigin resolved, Koto at) => this.SuppliedPart(this.SuppliedAtUse(formed, at), resolved) ?? resolved;
 
     // The Name of a struct or enum in its first declaration line, the related location of a Type without a header.
     private static SourceSpan TypeNameSpan(DeclarationContainerKoto type)
@@ -57,7 +57,7 @@ public sealed partial class Binding
             function = function.Parent;
         }
 
-        if (function is not FunctionKoto owner || occurrence.BoundType?.Symbol?.Schema?.Origins is not { } slots || (uint)slot >= (uint)slots.Count)
+        if (function is not FunctionKoto owner || HirTables.TypeOf(occurrence)?.Symbol?.Schema?.Origins is not { } slots || (uint)slot >= (uint)slots.Count)
         {
             return null;
         }
@@ -79,9 +79,10 @@ public sealed partial class Binding
     private static Koto? SubjectOf(BoundOrigin origin) => origin is { Kind: OriginKind.Inference, Binder: MatchKoto match } ? KotoHelper.UnwrapParentheses(match.Expression)
         : origin is { Kind: OriginKind.Inference, Binder: ForKoto loop } ? KotoHelper.UnwrapParentheses(loop.Iterable) : null;
 
-    // SPEC 23.1: an Origin by its display kind and string: an Origin expression for static, a parameter or receiver, a slot (a
-    // parameter's projection, SlotProjection) or a meet; the source text of a Borrow, or of its Place, for a body-local finite Origin;
-    // the Type occurrence of an omitted slot.
+    // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names and no default (PLAN G239): an
+    // Origin expression for static, a parameter or receiver, a slot (a parameter's projection, SlotProjection) or a meet; the source
+    // text of a Borrow, or of its Place, for a body-local finite Origin; the Type occurrence of an omitted slot, the local of a region
+    // and the node of an Open stand-in. Any other Origin is a broken contract.
     private static DiagnosticOrigin OriginDisplay(BoundOrigin origin, Koto? value, bool typeLevel = false)
     {
         switch (origin.Kind)
@@ -93,7 +94,8 @@ public sealed partial class Binding
                 var parts = new string[origin.Operands.Count];
                 for (var i = 0; i < parts.Length; i++)
                 {
-                    var supplied = value is not null && KotoHelper.UnwrapParentheses(value) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow, BoundType.Origin: { } borrowed } &&
+                    var borrow = value is not null ? KotoHelper.UnwrapParentheses(value) as ConversionKoto : null;
+                    var supplied = borrow is not null && HirTables.TypeOf(borrow) is { Origin: { } borrowed } && HirTables.Conversion(borrow) == ConversionBinding.Borrow &&
                         OriginIncludes(borrowed, origin.Operands[i]) ? value : null;
                     parts[i] = OriginDisplay(origin.Operands[i], supplied, typeLevel).Text;
                 }
@@ -116,7 +118,11 @@ public sealed partial class Binding
                 // A local's region (LocalRegionSlot) by the local's name, as a Closure body names it. A VariableKoto's name is its
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
-                return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : local.BoundSymbol!.Name);
+                return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
+            case OriginKind.Inference when origin is { IsOpenStandIn: true, Binder: { } node }:
+                // PLAN G239: an Open stand-in (a call's region, an argument's per-call stand-in) is an unnamed Origin that occurs at its
+                // Binder node, shown by that node's text as a local's region is by its local.
+                return new("omitted", node.ToString());
             case OriginKind.Holder:
                 return new("expression", "self"); // SPEC 5.7: `during self`.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
@@ -132,14 +138,14 @@ public sealed partial class Binding
                     : origin.Binder!.ToString(); // OriginAtom gives every Projection and Anchor its binder.
                 return new("borrow", text);
             default:
-                return new("omitted", origin.Occurrence?.ToString() ?? origin.Name);
+                throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
         }
     }
 
     // SPEC 15.3.4: an unrelated Constraint set's atom by its set and slot names (`m.at`), or by the set occurrence's text while its Type
     // has no schema.
     private static string SetSlotName(BoundOrigin origin)
-        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set, BoundType.Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
+        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set } binder && HirTables.TypeOf(binder) is { Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
             ? set + "." + slots[origin.Slot].Name : origin.Binder!.ToString();
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.
@@ -161,13 +167,11 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 23.1.2 (DECISIONS BU-44): the Semantics cases a slot's check recorded (RecordFailingCase) where its requirement is `failing`,
-    // as ` in the Semantics case s = owner`: per binder, its Semantics joined by `or`; binders joined by `, ` where every binder must give
-    // the class (`none`, the weakest: a product) and listed by `; ` where one suffices (`uniq`, the strongest: a union); empty for none, a
-    // failure in every case.
-    private static string CaseText(LoanRequirement failing, ReadOnlySpan<PairCase> cases)
+    // SPEC 23.1.2 (DECISIONS BU-44): the Semantics cases a slot's check recorded (RecordFailingCase) where its requirement is `uniq`,
+    // as ` in the Semantics case s = owner`: per binder, its Semantics joined by `or`; binders listed by `; `, since one suffices (`uniq`,
+    // the strongest: a union); empty for none, a failure in every case.
+    private static string CaseText(ReadOnlySpan<PairCase> cases)
     {
-        var union = failing == LoanRequirement.Uniq;
         var text = new StringBuilder();
         var several = false;
         for (var i = 0; i < cases.Length; i++)
@@ -179,9 +183,8 @@ public sealed partial class Binding
             }
             else
             {
-                var separator = union ? "; " : ", ";
-                text.Append(i == 0 ? string.Empty : separator).Append(BinderName(cases[i].Target)).Append(" = ");
-                several |= union && i > 0;
+                text.Append(i == 0 ? string.Empty : "; ").Append(BinderName(cases[i].Target)).Append(" = ");
+                several |= i > 0;
             }
 
             text.Append(cases[i].Semantics.ToText());
@@ -217,7 +220,7 @@ public sealed partial class Binding
     private static void ReportAbsentSlot(Koto node, DiagnosticCollection? store, in BindingProblem problem, Koto typeDeclaration)
     {
         var (requirement, code) = (problem.Requirement, problem.Code);
-        if (node is not MemberAccessKoto { Right: IdentifierNameKoto slot } || typeDeclaration.BoundSymbol is not { Schema: { } schema } symbol)
+        if (node is not MemberAccessKoto { Right: IdentifierNameKoto slot } || HirTables.Symbol(typeDeclaration) is not { Schema: { } schema } symbol)
         {
             node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
             return;
@@ -236,18 +239,19 @@ public sealed partial class Binding
         node.ReportIn(store, requirement, code, note: note, at: slot, evidence: [$"{symbol.Name} has no Origin slot {slot.IdentifierName}"], condition: problem.Condition, relatedSpans: related);
     }
 
-    // The part of RowSupplier's `supplied` whose resolution at `at` holds `resolved`, or null.
-    private BoundOrigin? SuppliedPart(BoundOrigin supplied, BoundOrigin resolved, Koto at)
+    // The part of RowSupplier's `supplied` whose receiver resolution (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)
+    // holds `resolved`, or null.
+    private BoundOrigin? SuppliedPart(BoundOrigin supplied, BoundOrigin resolved)
     {
         for (var i = 0; i < supplied.Operands.Count; i++)
         {
-            if (this.SuppliedPart(supplied.Operands[i], resolved, at) is { } found)
+            if (this.SuppliedPart(supplied.Operands[i], resolved) is { } found)
             {
                 return found;
             }
         }
 
-        return OriginIncludes(this.ReceiverAtUse(supplied, at), resolved) ? supplied : null;
+        return OriginIncludes(this.ResolveReceiver(supplied), resolved) ? supplied : null;
     }
 
     // The Borrow that supplies a record's end, by the atom `supplier` the failing check recorded for it: the value itself, the Borrow
@@ -258,17 +262,17 @@ public sealed partial class Binding
     private Koto? BorrowSource(Koto value, BoundOrigin supplier)
     {
         var unwrapped = KotoHelper.UnwrapParentheses(value);
-        if (unwrapped.BoundType?.Origin is { } written && this.RegionValueAtUse(written, unwrapped) is var region && IsLocalRegion(region) &&
+        if (HirTables.TypeOf(unwrapped)?.Origin is { } written && this.RegionValueAtUse(written, unwrapped) is var region && IsLocalRegion(region) &&
             this.LocalRegionSourceUse(region, supplier) is { } bound && !ReferenceEquals(bound.Value, value))
         {
             return this.BorrowSource(bound.Value, bound.Parent);
         }
 
-        if (unwrapped is ConversionKoto { ConversionBinding: ConversionBinding.Borrow } borrowValue)
+        if (unwrapped is ConversionKoto borrowValue && HirTables.Conversion(borrowValue) == ConversionBinding.Borrow)
         {
             // SPEC 23.1: at an inner position of a Borrow, such as the stored `local@ref` of `y@uniq` after `var y = local@ref`, the
             // failing Origin is not the Borrow's own: it is found through the borrowed Place.
-            if (borrowValue.BoundType?.Origin is not { } own || this.Supplies(borrowValue, own, supplier))
+            if (HirTables.TypeOf(borrowValue)?.Origin is not { } own || this.Supplies(borrowValue, own, supplier))
             {
                 return unwrapped;
             }
@@ -287,10 +291,10 @@ public sealed partial class Binding
             return null;
         }
 
-        if (supplier.Kind == OriginKind.Projection &&
-            unwrapped is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } assigned } } } &&
-            KotoHelper.UnwrapParentheses(assigned) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow, BoundType.Origin: { } held } source &&
-            this.Supplies(source, held, supplier))
+        var assigned = supplier.Kind == OriginKind.Projection &&
+            unwrapped is IdentifierNameKoto identifier && HirTables.Symbol(identifier) is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } initializer } }
+            ? KotoHelper.UnwrapParentheses(initializer) : null;
+        if (assigned is ConversionKoto source && HirTables.TypeOf(source) is { Origin: { } held } && HirTables.Conversion(source) == ConversionBinding.Borrow && this.Supplies(source, held, supplier))
         {
             return source;
         }
@@ -310,13 +314,13 @@ public sealed partial class Binding
             {
                 switch (value)
                 {
-                    case ConversionKoto { ConversionBinding: ConversionBinding.Transfer or ConversionBinding.Borrow } transfer:
+                    case ConversionKoto transfer when HirTables.Conversion(transfer) is ConversionBinding.Transfer or ConversionBinding.Borrow:
                         value = KotoHelper.UnwrapParentheses(transfer.Left);
                         continue;
                     case MemberAccessKoto access:
                         value = KotoHelper.UnwrapParentheses(access.Left);
                         continue;
-                    case IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Declaration: VariableKoto local } }:
+                    case IdentifierNameKoto name when HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto local }:
                         return local;
                     default:
                         return null;
@@ -348,20 +352,20 @@ public sealed partial class Binding
     private string? OmittedResultNote(Koto node)
     {
         var returned = node as ReturnKoto ?? node.Parent as ReturnKoto;
-        var function = returned is not null ? KotoHelper.ResolveTransferTarget(returned) as FunctionKoto : node.Parent as FunctionKoto;
+        var function = (returned is not null && KotoHelper.TransfersControl(returned, out var target) ? target : node.Parent) as FunctionKoto;
         var syntax = function?.ReturnType;
         while (syntax is ParenthesizedTypeKoto group)
         {
             syntax = group.Type;
         }
 
-        if (syntax is not TypeSemanticsKoto { HasOrigin: false } || function?.BoundSymbol?.Type is not
+        if (syntax is not TypeSemanticsKoto { HasOrigin: false } || function is null || HirTables.Symbol(function)?.Type is not
             { Origin.Kind: OriginKind.Static, Components.Count: 1 } expected)
         {
             return null;
         }
 
-        var excluded = this.IsExcludedInputOrigin(returned?.Expression?.BoundType ?? node.BoundType, expected, function);
+        var excluded = this.IsExcludedInputOrigin((returned?.Expression is { } returnedValue ? HirTables.TypeOf(returnedValue) : null) ?? HirTables.TypeOf(node), expected, function);
         if (!excluded && this.resultContexts.TryGetValue(node, out var context))
         {
             foreach (var source in context.Sources)
@@ -388,8 +392,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            var parameter = function.Parameters[i];
-            if (parameter.Type.BoundType is { } input && input.Symbol == this.Library.Option && this.MentionsOrigin(input, actual.Origin))
+            if (this.ParameterOf(new FnSig(function), i) is { } input && input.Symbol == this.Library.Option && this.MentionsOrigin(input, actual.Origin))
             {
                 return true;
             }
@@ -479,17 +482,18 @@ public sealed partial class Binding
         call.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"only a per-call Origin of {argument} would satisfy {slot}"], related: [("argument", argument, null)], condition: problem.Condition);
     }
 
-    // SPEC 15.2.3: a static Origin bound to a slot that requires uniq (ValidateOriginRequirements); SPEC 5.7: a Phantom slot a raw layer
-    // states (InvalidRawOrigin); each with that slot related and, for a conditional slot, the Semantics cases its check recorded
-    // (CaseText; SPEC 23.1.2, DECISIONS BU-44). RecordFailingCase's facts by position: the declaration of the schema listing the slot
-    // (role 0), its Instance when there is one, Reason 1 the failing row with the slot's index, then row k, Reason 2 + k, for binder k of
-    // the slot's requirement, whose set modes name the cases of the binder that argument selects. Any other shape is a broken contract.
+    // SPEC 15.2.3: a static Origin bound to a slot that requires uniq (ValidateOriginRequirements), with that slot related and, for a
+    // conditional slot, the Semantics cases its check recorded (CaseText; SPEC 23.1.2, DECISIONS BU-44). RecordFailingCase's facts by
+    // position: the declaration of the schema listing the slot (role 0), its Instance when there is one, Reason 1 the failing row with
+    // the slot's index, then one Reason per binder of the slot's requirement, whose set modes name the cases of the binder that argument
+    // selects and whose bits above 16 the binder's ordinal: the facts alone, never the slot's requirement. Any other shape is a broken
+    // contract.
     private void ReportOriginSlotCase(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
         var instance = facts is [_, { Kind: ProblemFactKind.Instance } kept, ..] ? this.report.Value(kept) : null;
         var at = instance is null ? 1 : 2;
-        var schema = this.compilation.SyntaxOf(facts[0].Site).BoundSymbol?.Schema;
+        var schema = HirTables.Symbol(this.compilation.SyntaxOf(facts[0].Site))?.Schema;
         var slotIndex = at < facts.Length && facts[at].Kind == ProblemFactKind.Reason ? (int)(facts[at].Value >> 8) : -1;
         if (schema is null || (uint)slotIndex >= (uint)schema.Origins.Count)
         {
@@ -497,18 +501,17 @@ public sealed partial class Binding
             return;
         }
 
-        var (slot, failing) = (schema.Origins[slotIndex], (LoanRequirement)(byte)facts[at].Value);
+        var slot = schema.Origins[slotIndex];
         var cases = new List<PairCase>();
-        var binders = slot.Requirement.Binders;
-        for (var ordinal = binders.Next(0); ordinal >= 0; ordinal = binders.Next(ordinal + 1))
+        while (++at < facts.Length)
         {
-            if (++at >= facts.Length || facts[at].Kind != ProblemFactKind.Reason)
+            if (facts[at].Kind != ProblemFactKind.Reason)
             {
                 node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
                 return;
             }
 
-            var modes = (SemanticsMask)facts[at].Value;
+            var (modes, ordinal) = ((SemanticsMask)(ushort)facts[at].Value, (int)(facts[at].Value >> 16));
             foreach (var mode in SemanticsOrder)
             {
                 if ((modes & mode.ToMask()) != 0)
@@ -518,35 +521,15 @@ public sealed partial class Binding
             }
         }
 
-        if (at + 1 != facts.Length)
-        {
-            node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
-            return;
-        }
-
-        var found = CaseText(failing, CollectionsMarshal.AsSpan(cases));
-        if (failing == LoanRequirement.Uniq)
-        {
-            node.ReportIn(
-                store,
-                problem.Requirement,
-                problem.Code,
-                evidence: [$"static cannot supply uniq for Origin slot {slot.Name}{found}"],
-                note: $"Origin slot {slot.Name} requires uniq{found} and cannot bind to static; a static Origin admits no exclusive loan (SPEC 15.2.3)",
-                condition: problem.Condition,
-                relatedSpans: [("Origin slot", slot.Origin.Binder!, slot.Span, "requires uniq")]);
-            return;
-        }
-
-        var note = $"a raw layer states a slot that no stored safe reference or Loan<T> Field keeps{found}; add a Loan Field over {slot.Name}";
+        var found = CaseText(CollectionsMarshal.AsSpan(cases));
         node.ReportIn(
             store,
             problem.Requirement,
             problem.Code,
-            evidence: [$"Origin slot {slot.Name} is Phantom{found}"],
-            note: note + " (SPEC 5.7, 15.3.5)",
+            evidence: [$"static cannot supply uniq for Origin slot {slot.Name}{found}"],
+            note: $"Origin slot {slot.Name} requires uniq{found} and cannot bind to static; a static Origin admits no exclusive loan (SPEC 15.2.3)",
             condition: problem.Condition,
-            relatedSpans: [("Origin slot", slot.Origin.Binder!, slot.Span, "Phantom")]);
+            relatedSpans: [("Origin slot", slot.Origin.Binder!, slot.Span, "requires uniq")]);
     }
 
     // The first Borrow in a value whose Origin supplies an atom (LocalBorrow), in source order: an explicit Borrow, or a call's implicit
@@ -563,13 +546,13 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is ConversionKoto { ConversionBinding: ConversionBinding.Borrow, BoundType.Origin: { } borrowed } && binding.Supplies(node, borrowed, supplier))
+            if (node is ConversionKoto borrow && HirTables.TypeOf(borrow) is { Origin: { } borrowed } && HirTables.Conversion(borrow) == ConversionBinding.Borrow && binding.Supplies(node, borrowed, supplier))
             {
                 this.Found = node;
                 return;
             }
 
-            if (node is InvocationKoto { CallStorage: { } call })
+            if (node is InvocationKoto invocation && HirTables.CallStorage(invocation) is { } call)
             {
                 foreach (var operation in call.ArgumentOperations)
                 {

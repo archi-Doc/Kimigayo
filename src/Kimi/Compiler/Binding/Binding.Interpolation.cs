@@ -11,9 +11,7 @@ namespace Kimi.Compiler;
 // ordinary generic storage planner, including user-defined formatters.
 internal sealed class BoundFormatting(Koto root)
 {
-    private readonly List<FormattingKoto> nodes = new();
     private readonly List<InvocationKoto> calls = new();
-    private int nextNode;
     private int nextCall;
 
     internal bool Active { get; set; }
@@ -28,44 +26,28 @@ internal sealed class BoundFormatting(Koto root)
 
     internal InvocationKoto Adapter { get; set; } = null!;
 
-    internal FormattingKoto Buffer { get; set; } = null!;
-
-    internal FormattingKoto Writer { get; set; } = null!;
-
-    internal FormattingKoto Capacity { get; set; } = null!;
-
     internal List<InvocationKoto> Writes { get; } = new();
 
     internal static BoundFormatting Begin(Koto root)
     {
-        var plan = root.FormattingStorage ??= new(root);
+        var plan = HirTables.PlanOf(root).Formatting;
+        if (plan is null)
+        {
+            HirTables.PlanFor(root, written: true).Formatting = plan = new(root);
+        }
+
         plan.Active = true;
         plan.Acquisition = null;
         plan.Writes.Clear();
-        plan.nextNode = 0;
         plan.nextCall = 0;
         return plan;
     }
 
-    internal FormattingKoto Node(FormattingOperation operation, BoundType type)
-    {
-        var index = this.nextNode++;
-        if (index == this.nodes.Count)
-        {
-            this.nodes.Add(new(this.Root, operation) { Parent = this.Root });
-        }
-
-        var node = this.nodes[index];
-        if (node.Operation != operation || !node.Span.Equals(this.Root.Span))
-        {
-            this.nodes[index] = node = new(this.Root, operation) { Parent = this.Root };
-        }
-
-        node.Resolve(type);
-        return node;
-    }
-
-    internal InvocationKoto Call(Binding binding, BindingSymbol target, ReadOnlySpan<Koto> arguments, BoundType? declaringType, bool never)
+    // A call of the root's binder, one per index in the root's order (the root's kind and the call's index fix its prepared position):
+    // its written operands and its prepared input at `prepared` (CallPlan.Prepared, fixed with the call: an owning interpolation's
+    // storage, a $tryWrite's writer, 0; its acquisition's Unit, 1), whose Type its pin carries (CallTarget.PreparedType), written every
+    // pass with the pin, as its Type arguments are (a Never write's Unit, SPEC 22.10.4; DECISIONS R7-M210, R7-M213, R9-M37).
+    internal InvocationKoto Call(Binding binding, BindingSymbol target, ReadOnlySpan<Koto> arguments, int prepared, BoundType preparedType, ReadOnlySpan<BoundType> typeArguments, BoundType? declaringType)
     {
         var index = this.nextCall++;
         if (index == this.calls.Count)
@@ -74,38 +56,27 @@ internal sealed class BoundFormatting(Koto root)
         }
 
         var call = this.calls[index];
-        if (call.ArgumentNodes.Count != arguments.Length || (call.Method is GenericsKoto) != never || !call.Span.Equals(this.Root.Span))
+        if (call.ArgumentNodes.Count != arguments.Length || !call.Span.Equals(this.Root.Span))
         {
             this.calls[index] = call = Create(arguments.Length);
         }
 
-        var callee = (FormattingKoto)(call.Method is GenericsKoto generic ? generic.Identifier! : call.Method);
-        callee.BoundSymbol = target;
-        callee.BoundMeaning = null;
-        binding.ClearFailure(callee);
-        callee.DeclaringType = declaringType;
-        callee.BindingState = BindingState.Resolved;
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new() { Prepared = prepared });
+        }
+
+        plan.Pin = new(target, declaringType, null, Unrestricted: false, plan.PinnedTypes(typeArguments), null) { PreparedType = preparedType };
         arguments.CopyTo((Koto[])call.ArgumentNodes);
-        call.BindingState = BindingState.Unvisited;
+        HirTables.WriteState(call, BindingState.Unvisited);
         binding.ClearFailure(call);
-        call.BoundMeaning = null;
-        call.BoundSymbol = null;
-        call.ErasedFunctionType = null;
+        HirTables.WriteMeaning(call, null);
+        HirTables.WriteSymbol(call, null);
+        HirTables.WriteErasedType(call, null);
         return call;
 
-        InvocationKoto Create(int count)
-        {
-            var callee = new FormattingKoto(this.Root, FormattingOperation.Callee) { Parent = this.Root };
-            Koto method = callee;
-            if (never)
-            {
-                var unit = new FormattingKoto(this.Root, FormattingOperation.Callee) { Parent = this.Root };
-                unit.Resolve(BoundType.Unit);
-                method = new GenericsKoto(this.Root, callee, [unit]);
-            }
-
-            return new(this.Root, method, new Koto[count]);
-        }
+        InvocationKoto Create(int count) => new(this.Root, new Koto[count]); // A pinned call (DECISIONS R7-M210).
     }
 }
 
@@ -146,15 +117,14 @@ public sealed partial class Binding
         }
 
         var plan = BoundFormatting.Begin(syntax);
-        var dummy = plan.Node(FormattingOperation.Storage, BoundType.Unit);
-        plan.Acquisition = this.FormattingCall(syntax, KimiDeclarationId.WriterWrite, [source.ArgumentNodes[0], dummy], scope, writerType);
+        plan.Acquisition = this.FormattingCall(syntax, KimiDeclarationId.WriterWrite, [source.ArgumentNodes[0]], 1, BoundType.Unit, [], scope, writerType);
         if (this.CallOf(plan.Acquisition) is not { } acquired)
         {
             plan.Active = false;
             return Complete(syntax, null);
         }
 
-        plan.Writer = plan.Node(FormattingOperation.Storage, this.PreparedBorrowType(source.ArgumentNodes[0], acquired.ArgumentOperations[0].ParameterType!));
+        var writer = this.PreparedBorrowType(source.ArgumentNodes[0], acquired.ArgumentOperations[0].ParameterType!);
         var valid = true;
         if (source.ArgumentNodes[1] is InterpolatedStringKoto text)
         {
@@ -163,12 +133,12 @@ public sealed partial class Binding
                 this.BindNode(text.Segments[i], scope);
                 if (text.Segments[i].Literal.Length != 0)
                 {
-                    valid &= this.FormattingWrite(plan, text.Segments[i], scope, writerType);
+                    valid &= this.FormattingWrite(plan, text.Segments[i], scope, writerType, writer);
                 }
 
                 if (i < text.Expressions.Length)
                 {
-                    valid &= this.FormattingWrite(plan, text.Expressions[i], scope, writerType);
+                    valid &= this.FormattingWrite(plan, text.Expressions[i], scope, writerType, writer);
                 }
             }
 
@@ -176,67 +146,64 @@ public sealed partial class Binding
         }
         else
         {
-            valid &= this.FormattingWrite(plan, source.ArgumentNodes[1], scope, writerType);
+            valid &= this.FormattingWrite(plan, source.ArgumentNodes[1], scope, writerType, writer);
         }
 
-        plan.Outcome = this.FormattingCall(syntax, KimiDeclarationId.WriterStatus, [plan.Writer], scope, writerType);
-        Complete(source.Method, BoundType.Unit);
-        Complete(source, plan.Outcome.BoundType);
-        return Complete(syntax, valid ? plan.Outcome.BoundType : null);
+        plan.Outcome = this.FormattingCall(syntax, KimiDeclarationId.WriterStatus, [], 0, writer, [], scope, writerType);
+        Complete(source.Method!, BoundType.Unit); // The written $tryWrite.
+        Complete(source, HirTables.TypeOf(plan.Outcome));
+        return Complete(syntax, valid ? HirTables.TypeOf(plan.Outcome) : null);
     }
 
     private BoundType? BindInterpolation(InterpolatedStringKoto syntax, BindingScope scope)
     {
         var plan = BoundFormatting.Begin(syntax);
-        plan.Capacity = plan.Node(FormattingOperation.Capacity, BoundType.ISize);
-        plan.Heap = this.FormattingCall(syntax, KimiDeclarationId.TextHeap, [plan.Capacity], scope);
-        if (plan.Heap.BoundType is not { } bufferType)
+        plan.Heap = this.FormattingCall(syntax, KimiDeclarationId.TextHeap, [], 0, BoundType.ISize, [], scope);
+        if (HirTables.TypeOf(plan.Heap) is not { } bufferType)
         {
             return Complete(syntax, null);
         }
 
         var bufferBorrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [bufferType], origin: this.OriginAtom(plan.Heap, OriginKind.Projection, 0));
-        plan.Buffer = plan.Node(FormattingOperation.Storage, bufferBorrow);
-        plan.Adapter = this.FormattingCall(syntax, KimiDeclarationId.TextWriter, [plan.Buffer], scope);
-        if (plan.Adapter.BoundType is not { } writerType)
+        plan.Adapter = this.FormattingCall(syntax, KimiDeclarationId.TextWriter, [], 0, bufferBorrow, [], scope);
+        if (HirTables.TypeOf(plan.Adapter) is not { } writerType)
         {
             return Complete(syntax, null);
         }
 
         var writerBorrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [writerType], origin: this.OriginAtom(plan.Adapter, OriginKind.Projection, 0));
-        plan.Writer = plan.Node(FormattingOperation.Storage, writerBorrow);
         var valid = true;
         for (var i = 0; i < syntax.Segments.Length; i++)
         {
             this.BindNode(syntax.Segments[i], scope);
             if (syntax.Segments[i].Literal.Length != 0)
             {
-                valid &= this.FormattingWrite(plan, syntax.Segments[i], scope, writerType);
+                valid &= this.FormattingWrite(plan, syntax.Segments[i], scope, writerType, writerBorrow);
             }
 
             if (i < syntax.Expressions.Length)
             {
-                valid &= this.FormattingWrite(plan, syntax.Expressions[i], scope, writerType);
+                valid &= this.FormattingWrite(plan, syntax.Expressions[i], scope, writerType, writerBorrow);
             }
         }
 
         return Complete(syntax, valid ? BoundType.String : null);
     }
 
-    private bool FormattingWrite(BoundFormatting plan, Koto value, BindingScope scope, BoundType writerType)
+    // A write of a value through the writer, the call's prepared input (`writer`, its Type).
+    private bool FormattingWrite(BoundFormatting plan, Koto value, BindingScope scope, BoundType writerType, BoundType writer)
     {
-        var call = this.FormattingCall(plan.Root, KimiDeclarationId.WriterWrite, [plan.Writer, value], scope, writerType);
+        // A Never value needs only an acquisition check; no formatter can run for it (SPEC 22.10.4: its write takes Unit).
+        var never = !IsUnfittedLiteral(value) && ReferenceEquals(this.BindNode(value, scope), BoundType.Never);
+        var call = this.FormattingCall(plan.Root, KimiDeclarationId.WriterWrite, [value], 0, writer, never ? [BoundType.Unit] : [], scope, writerType);
         plan.Writes.Add(call);
         return this.CallOf(call) is not null;
     }
 
-    private InvocationKoto FormattingCall(Koto root, KimiDeclarationId identity, ReadOnlySpan<Koto> arguments, BindingScope scope, BoundType? declaringType = null)
+    private InvocationKoto FormattingCall(Koto root, KimiDeclarationId identity, ReadOnlySpan<Koto> arguments, int prepared, BoundType preparedType, ReadOnlySpan<BoundType> typeArguments, BindingScope scope, BoundType? declaringType = null)
     {
         var target = this.Library.GetSymbol(identity)!;
-        // Never needs only an acquisition check; no formatter can run for it.
-        var never = identity == KimiDeclarationId.WriterWrite && arguments.Length == 2 && !IsUnfittedLiteral(arguments[1]) &&
-            ReferenceEquals(this.BindNode(arguments[1], scope), BoundType.Never);
-        var call = root.Formatting!.Call(this, target, arguments, declaringType, never);
+        var call = HirTables.Formatting(root)!.Call(this, target, arguments, prepared, preparedType, typeArguments, declaringType);
         this.BindSynthesizedCall(root, call, scope);
         return call;
     }

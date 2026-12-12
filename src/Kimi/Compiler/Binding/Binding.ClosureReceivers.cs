@@ -4,12 +4,12 @@
 // captures in its bound body.
 // - Responsibility: ClosureEffects, one reusable visitor: a capture or a stored part of it that its use moves (the one place-use
 //   rule's Consuming, Binding.UseOf), or an outer environment binding a nested Closure's entry moves, makes the call Consuming; a
-//   Place reached from a capture (the capture itself or a Place its path reaches through NextPathStep's steps: a part of it, a
-//   captured referent, a raw pointer's referent) whose use needs it exclusively (NeedsExclusively, by the same rule over its
-//   consumer's takes; past a raw step also a Take or an in-place destruction, and the path continues through a pointer derived from
-//   a reached one, Below: SPEC 7.7.3's environment rule; a use of a pointer-typed body local that every definition derives from an
-//   environment pointer starts the walk past its own Place, Derive, R7-Y2c), or a nested entry that Reborrows or exclusively borrows an outer
-//   environment binding, makes it Exclusive; every other use borrows (Shared). An acquisition of the binding itself
+//   Place reached from a capture (the capture itself or a Place its path reaches through NextPathStep's steps and lends, Below: a part
+//   of it, a captured referent, the Place a lend refers to) whose use needs it exclusively (NeedsExclusively, by the same rule over
+//   its consumer's takes), or a nested entry that Reborrows or exclusively borrows an outer environment binding, makes it Exclusive;
+//   every other use borrows (Shared). What the environment reaches ends at a raw layer: the climb stops at a raw pointer's pointee
+//   (PathStep.RawFollow, the fact HIR's indexUniq stop reads), so an access through a raw pointer, the body's or a call's operation
+//   contract's, is no use of the environment (SPEC 7.7.3). An acquisition of the binding itself
 //   by value without an operator (TakenByCase: as the Adjust rule takes it from its consumer, a discarded Place included, or a
 //   nested bare entry) that Reborrows in some admitted cases makes it Exclusive in exactly those (SPEC 8.14): the capture is marked
 //   (BoundCapture.BareReborrows); every other use counts in every case (CaseFreeReceiver). Every use of such a capture is taken by
@@ -24,17 +24,15 @@
 //   receiver reads (value calls, candidate selection and Callable proofs, effects and the MIR builder);
 //   CaseFreeReceiver and the captures' BareReborrows, from which a view of one case reads that case's receiver; Classified;
 //   ExclusiveUse and ExclusiveReborrow, the Exclusive cause a write record names (Binding.Diagnostics.cs); Unlisted, which
-//   BindConcreteClosure fails as a broken contract, a located InternalInvariant_Kd (DECISIONS R7-M53; R4-M145's net); Undecided,
-//   the uses whose need no fact decides (a foreign import's call passed a pointer reached from a capture, DECISIONS R7-Y2; a write through
-//   a body local only some definitions derive from an environment pointer, R7-Y2c), which it fails alike.
+//   ClassifyReceiver fails as a broken contract, a located InternalInvariant_Kd (DECISIONS R7-M53; R4-M145's net).
 // - Invariants: Classify runs once per binding of a Closure that bound its body, right after it, from the facts BindClosure and
-//   BindConcreteClosure reset (Shared, no mark, no cause, not Classified); only this binding's captures are classified; the
+//   FormClosure reset (Shared, no mark, no cause, not Classified); only this binding's captures are classified; the
 //   case-free receiver only strengthens, Receiver is derived from the facts once at the end and the first exclusive use while the
 //   call is not Consuming is kept; a nested function's body is never visited, so one Closure is classified at a time. What a
 //   Classify knows of a node (Facts: its Op, its children's takes recorded, its own takes) is that Classify's: the store is emptied at
-//   its start, holds one row per node met (a consumer, a child it takes, a parent whose Op is read) and is never sized by the module.
-//   A row's key is its node's SourceRef.Of, which numbers no node here and moves none to another table: every node met is one the
-//   Adjust rule reads in a bound body, so its module's table already numbers it (FactsOf, TakeRecord.Row).
+//   its start, holds one row per node met (a consumer whose Op is read or a child it takes) and is never
+//   sized by the module. A row's key is its node's SourceRef.Of, which numbers no node here and moves none to another table: every node
+//   met is one the Adjust rule reads in a bound body, so its module's table already numbers it (FactsOf, TakeRecord.Row).
 // - Prohibitions: no record or failure; no other component classifies a Closure's receiver.
 
 using System.Runtime.InteropServices;
@@ -46,8 +44,7 @@ public sealed partial class Binding
 {
     private ClosureEffects? closureEffects;
 
-    /// <summary>Gets the children's takes ClosureEffects recorded (once per consumer and selection) and the definitions it read, which a
-    /// scaling check reads.</summary>
+    /// <summary>Gets the children's takes ClosureEffects recorded (once per consumer and selection), which a scaling check reads.</summary>
     internal long ClosureWork => this.closureEffects?.Work ?? 0;
 
     // One reusable visitor classifies each closure's receiver from the uses of its captures (SPEC 7.7.3); it never visits a
@@ -57,60 +54,24 @@ public sealed partial class Binding
         // What this Classify knows of each node it met (Facts), by the node's value identity; kept across Classify calls, so a warm
         // classification reuses its storage, which the nodes met size.
         private readonly Dictionary<SourceRef, Facts> met = new();
-
-        // SPEC 5.2.1 condition 3, 7.7.3 (R7-Y2c): each definition of a pointer-typed body local (its initializer or assigned value) by the
-        // root it is reached from (RootOf); the uses of such locals; and what each local's definitions hold (Derive).
-        private readonly List<(BindingSymbol Local, Koto Root)> definitions = new();
-        private readonly List<Koto> localUses = new();
-        private readonly Dictionary<BindingSymbol, Holds> holds = new();
         private FunctionKoto function = null!;
         private BoundClosure plan = null!;
 
-        // The children's takes recorded and the definitions Derive read, over every Classify: a scaling check reads it (ClosureWork).
+        // The children's takes recorded over every Classify: a scaling check reads it (ClosureWork).
         public long Work { get; private set; }
 
         // The uses of a capture that Reborrows in some admitted case that no consumer takes (TakenByCase is null): broken contracts.
         public List<Koto> Unlisted { get; } = new();
 
-        // The uses whose need no published fact decides, each a located Unsupported_Kd: a call of a foreign import that a pointer reached
-        // from a capture is passed to, whose contract's writes are prose (ContractWritesThrough; DECISIONS R7-Y2); a write-capability access
-        // through a body local that only some definitions derive from an environment pointer, where no flow fact states which one reaches
-        // the access (R7-Y2c).
-        public List<Koto> Undecided { get; } = new();
-
         public void Classify(FunctionKoto function, BoundClosure plan)
         {
             this.met.Clear();
-            this.definitions.Clear();
-            this.localUses.Clear();
-            this.holds.Clear();
             this.function = function;
             this.plan = plan;
             this.Unlisted.Clear();
-            this.Undecided.Clear();
             if ((function.Body as Koto ?? function.ExpressionBody) is { } body)
             {
                 this.Visit(body);
-            }
-
-            // SPEC 5.2.1 condition 3, 7.7.3: a use of a body local holding a pointer derived from an environment pointer starts the walk as
-            // a capture's use does; its own Place is the body's (UsesExclusively).
-            this.Derive();
-            foreach (var use in this.localUses)
-            {
-                if (this.holds.TryGetValue(use.BoundSymbol!, out var held) && held.HasFlag(Holds.Environment) &&
-                    this.UsesExclusively(use, null).Use == PlaceUse.Exclusive)
-                {
-                    if (held != Holds.Environment)
-                    {
-                        this.Undecided.Add(use); // Only some definitions hold one: no flow fact states which reaches this use.
-                    }
-                    else if (this.plan.CaseFreeReceiver != SemanticsKind.Owner)
-                    {
-                        this.plan.CaseFreeReceiver = SemanticsKind.Uniq;
-                        this.plan.ExclusiveUse ??= use;
-                    }
-                }
             }
 
             // SPEC 7.7.3: the strongest requirement over every admitted case.
@@ -128,7 +89,7 @@ public sealed partial class Binding
         {
             if (node is FunctionKoto nested)
             {
-                if (nested.ClosureDefinition is { } child)
+                if (BoundClosure.Of(nested) is { } child)
                 {
                     this.VisitEntries(nested, child);
                 }
@@ -136,13 +97,13 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node.BoundSymbol is { Kind: BindingSymbolKind.Capture } symbol && this.CaptureOf(symbol) is >= 0 and var at)
+            if (HirTables.Symbol(node) is { Kind: BindingSymbolKind.Capture } symbol && this.CaptureOf(symbol) is >= 0 and var at)
             {
                 var use = node;
                 while (use.Parent is ParenthesizedKoto ||
-                    (use.Parent is IndexKoto index && ReferenceEquals(index.Left, use) && use.BoundType?.Kind == BoundTypeKind.FixedArray) ||
+                    (use.Parent is IndexKoto index && ReferenceEquals(index.Left, use) && HirTables.TypeOf(use)?.Kind == BoundTypeKind.FixedArray) ||
                     (use.Parent is MemberAccessKoto part && ReferenceEquals(part.Left, use) &&
-                        (use.BoundType?.Kind == BoundTypeKind.Tuple || (AdtDef.IsStruct(use.BoundType) && part.BoundSymbol?.Property?.IsStored == true && !IsGetterResult(part)))))
+                        (HirTables.TypeOf(use)?.Kind == BoundTypeKind.Tuple || (AdtDef.IsStruct(HirTables.TypeOf(use)) && HirTables.Symbol(part)?.Property?.IsStored == true && !IsGetterResult(part)))))
                 {
                     // Reading or updating a captured stored part obtains that part's authority, not a whole-value Move: the
                     // Consuming need is the take of the stored part a use takes.
@@ -182,72 +143,22 @@ public sealed partial class Binding
                     this.Unlisted.Add(node); // No consumer takes this use: a broken contract (TakenByCase).
                 }
             }
-            else if (node.BoundSymbol is { Kind: BindingSymbolKind.Local } local && local.Type is { IsPointer: true })
-            {
-                this.localUses.Add(node);
-            }
-
-            // A pointer-typed local's definitions (Derive): its initializer and each assigned value. A compound displacement `q += n` keeps
-            // the local's own provenance (SPEC 5.3), no definition.
-            if (node is VariableKoto { InitializerKoto: { } value } variable && variable.NameKoto.BoundSymbol is { Kind: BindingSymbolKind.Local } declared &&
-                declared.Type is { IsPointer: true })
-            {
-                this.definitions.Add((declared, this.RootOf(value)));
-                this.holds.TryAdd(declared, Holds.None);
-            }
-            else if (node is BinaryKoto { Akind: KotoKind.Equals } assignment &&
-                KotoHelper.UnwrapParentheses(assignment.Left).BoundSymbol is { Kind: BindingSymbolKind.Local } assigned &&
-                assigned.Type is { IsPointer: true })
-            {
-                this.definitions.Add((assigned, this.RootOf(assignment.Right)));
-                this.holds.TryAdd(assigned, Holds.None);
-            }
 
             node.VisitChildren(this);
         }
 
-        // The operation by which a call takes the Place as an argument, or null.
-        private static BoundArgumentOperation? ArgumentOf(ReadOnlySpan<BoundArgumentOperation> arguments, Koto place)
+        // One step of the climb from a node toward what it is reached from (UsesExclusively climbs it): a group's operand, the path's next
+        // Place (NextPathStep) short of a raw pointer's pointee (PathStep.RawFollow: what the environment reaches ends at a raw layer, SPEC
+        // 7.7.3), or a lend's operand, the Place its reference, object view or address refers to (LendsOperand, 13.5.6, 5.4); null where none.
+        private Koto? Below(Koto node)
         {
-            foreach (ref readonly var argument in arguments)
-            {
-                if (ReferenceEquals(argument.Source, place))
-                {
-                    return argument;
-                }
-            }
-
-            return null;
-        }
-
-        // The root a value is reached from, Below's steps descended: a call's result, a literal or a binding (SPEC 5.2.1 condition 3).
-        private Koto RootOf(Koto value)
-        {
-            while (this.Below(value, out _) is { } below)
-            {
-                value = below;
-            }
-
-            return value;
-        }
-
-        // One step of the walk from a node toward what it is reached from (UsesExclusively climbs it): a group's operand, the path's next
-        // Place (NextPathStep, step), or a derived pointer's operand, SPEC 5.2.1 condition 3's closed list (5.3, 5.4): a displacement
-        // `p + n` or `p - n`, a conversion between raw pointer Types, an Origin-stating or Origin-dropping conversion or fit, or an identity
-        // conversion, each keeping the operand's provenance; null where none. No other form derives: a `usize` round trip has none (5.5), and
-        // a pointer a call with a body returns is not derived from its arguments (the owner's O-76 (b) (i)).
-        private Koto? Below(Koto node, out PathStep step)
-        {
-            step = binding.NextPathStep(node, out var next);
+            var step = binding.NextPathStep(node, out var next);
             return node switch
             {
                 ParenthesizedKoto group => group.Operand,
                 LabeledKoto label => label.Target,
-                _ when !ReferenceEquals(next, node) => next,
-                BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus } displacement when displacement.BoundType is { IsPointer: true } &&
-                    displacement.Left.BoundType is { IsPointer: true } => displacement.Left,
-                ConversionKoto { ConversionBinding: ConversionBinding.Pointer or ConversionBinding.Identity } conversion when
-                    conversion.BoundType is { IsPointer: true } && conversion.Left.BoundType is { IsPointer: true } => conversion.Left,
+                _ when !ReferenceEquals(next, node) => step == PathStep.RawFollow ? null : next,
+                ConversionKoto conversion when binding.LendsOperand(conversion) => conversion.Left,
                 _ => null,
             };
         }
@@ -295,23 +206,19 @@ public sealed partial class Binding
         }
 
         // SPEC 7.7.3, 7.7.2: whether the body uses a Place reached from a capture (the capture itself or a Place its path reaches, one
-        // NextPathStep at a time: a part of it through Fields or elements, a captured referent through a follow, a raw pointer's
-        // referent, `*p` as `p[0]`, SPEC 5.2) exclusively. Such a body uses its environment, or what it reaches, exclusively, so the call is
+        // Below step at a time: a part of it through Fields or elements, a captured referent through a follow, the Place a lend refers to,
+        // never past a raw layer) exclusively. Such a body uses its environment, or what it reaches, exclusively, so the call is
         // Exclusive, by case only where that use is an acquisition of the capture itself by value that Reborrows in some admitted cases,
         // which the capture's case Type tells. Such a Reborrow of a Place reached through the capture takes that Place's cases, which
         // the capture's do not tell, so it counts in every case: the strongest receiver (PLAN G13). A Move of the capture or of a stored
         // part of it (owned, Visit's) transfers it out of the environment (Consuming). Whether a rule decides the need by case (Listed) is
-        // the capture's own (NeedsExclusively). From a body local holding an environment pointer (owned null, R7-Y2c) the walk starts the
-        // same way, but the local's Place is the body's: before a raw step only an operation contract's write through the pointer counts.
-        private Need UsesExclusively(Koto capture, Koto? owned)
+        // the capture's own (NeedsExclusively).
+        private Need UsesExclusively(Koto capture, Koto owned)
         {
             var listed = true;
-            var raw = false;
             for (var place = capture; ; place = place.Parent!)
             {
-                var need = owned is null && !raw
-                    ? new Need(this.ContractWritesThrough(place) ? PlaceUse.Exclusive : PlaceUse.Shared, true)
-                    : this.NeedsExclusively(place, raw);
+                var need = this.NeedsExclusively(place);
                 listed = ReferenceEquals(place, capture) ? need.Listed : listed;
                 if (need.Use is PlaceUse.ByCase or PlaceUse.Exclusive)
                 {
@@ -324,80 +231,27 @@ public sealed partial class Binding
                     return new(PlaceUse.Consuming, listed);
                 }
 
-                // SPEC 7.7.3: past a raw pointer's pointee the environment's write authority is what an access needs. A pointer derived
-                // from an environment pointer (Below) is that pointer, and a pointer read through a raw Place the environment reaches is
-                // read from the environment (the owner's O-76 (c) (i)), so the walk continues past a raw step.
-                if (!ReferenceEquals(this.Below(place.Parent!, out var step), place))
+                // SPEC 7.7.3: what the environment reaches ends at a raw layer, where Below stops.
+                if (!ReferenceEquals(this.Below(place.Parent!), place))
                 {
                     return new(PlaceUse.Shared, listed);
                 }
-
-                raw |= step == PathStep.RawFollow;
             }
         }
 
-        // SPEC 5.2.1 condition 3 ("every pointer derived from it (copies, ...)"), 7.7.3 (R7-Y2c): what each pointer-typed body local's
-        // definitions hold, the union of their roots' (HoldsOf), the least fixpoint; each pass reads every definition, and the passes are
-        // bounded by the locals.
-        private void Derive()
-        {
-            for (var changed = true; changed;)
-            {
-                changed = false;
-                this.Work += this.definitions.Count;
-                foreach (var (local, root) in this.definitions)
-                {
-                    var held = this.holds[local] | this.HoldsOf(root);
-                    changed |= held != this.holds[local];
-                    this.holds[local] = held;
-                }
-            }
-        }
-
-        // What a root holds: a capture of this binding, an environment pointer; a body local with definitions, what they hold so far; any
-        // other root (a call's result, the owner's O-76 (b) (i), an allocation, a literal, a parameter), a pointer of its own.
-        private Holds HoldsOf(Koto root) =>
-            root.BoundSymbol is { Kind: BindingSymbolKind.Capture } capture && this.CaptureOf(capture) >= 0 ? Holds.Environment
-            : root.BoundSymbol is { Kind: BindingSymbolKind.Local } local && this.holds.TryGetValue(local, out var held) ? held : Holds.Own;
-
-        // What the use of a Place needs (SPEC 7.7.3, 3.5.1, UseOf): exclusively, past a raw step (raw) also by a Take or an in-place
-        // destruction (SPEC 5.2.1 condition 3, 5.2.3); by case when only a pair-case acquisition that Reborrows in some admitted cases needs
-        // it (SPEC 8.14), which TakenByCase decides for such a Place; else its value moved (Consuming) or nothing (Shared).
-        private Need NeedsExclusively(Koto place, bool raw)
+        // What the use of a Place needs (SPEC 7.7.3, 3.5.1, UseOf): exclusively; by case when only a pair-case acquisition that Reborrows in
+        // some admitted cases needs it (SPEC 8.14), which TakenByCase decides for such a Place; else its value moved (Consuming) or nothing
+        // (Shared).
+        private Need NeedsExclusively(Koto place)
         {
             var use = this.UseOf(place);
-            if (use == PlaceUse.Exclusive || (raw && use == PlaceUse.Consuming) || this.ContractWritesThrough(place))
+            if (use == PlaceUse.Exclusive)
             {
                 return new(PlaceUse.Exclusive, true);
             }
 
-            var byCase = place.BoundType is { } bare && binding.BareReborrows(bare, place) ? this.TakenByCase(place) : false;
+            var byCase = HirTables.TypeOf(place) is { } bare && binding.BareReborrows(bare, place) ? this.TakenByCase(place) : false;
             return new(byCase == true ? PlaceUse.ByCase : use == PlaceUse.Consuming ? PlaceUse.Consuming : PlaceUse.Shared, byCase is not null);
-        }
-
-        // SPEC 5.2, 7.7.3 (the owner's O-21 (ii)): whether a pointer reached from a capture is passed to a call whose operation contract
-        // performs an access that needs write capability through it (IntrinsicDisposition.WritesThrough, by its intrinsic), the body's own
-        // access. A foreign import's contract is prose the compiler cannot read (SPEC 22.6), so its call is kept as Undecided, a located
-        // Unsupported_Kd.
-        private bool ContractWritesThrough(Koto place)
-        {
-            if (place.BoundType is not { IsPointer: true } || place.Parent is not InvocationKoto invocation || binding.CallOf(invocation) is not { } call ||
-                ArgumentOf(call.ArgumentOperations, place) is not { } argument)
-            {
-                return false;
-            }
-
-            if (call.Target.Declaration is FunctionKoto declaration && declaration.FindAttribute(AttributeKind.LibraryImport) is not null)
-            {
-                if (!this.Undecided.Contains(invocation))
-                {
-                    this.Undecided.Add(invocation);
-                }
-
-                return false;
-            }
-
-            return IntrinsicDisposition.WritesThrough(call.Target.Definition.Id, argument.ParameterIndex);
         }
 
         // What the use of a Place reached from a capture needs, as the one place-use rule decides it (Binding.UseOf) over its consumer's
@@ -411,13 +265,11 @@ public sealed partial class Binding
             }
 
             var takes = this.TakesOf(place, exclusive: false) ?? default;
-            return binding.UseOf(place, takes.Last, takes.Earlier, place.Parent, this.OpOf(place.Parent!));
+            return binding.UseOf(place, takes.Last, takes.Earlier, place.Parent);
         }
 
         // A node's evaluated Op (Binding.OpOf), read once per Classify: a call's Op reads its N argument operations, so every capture use
         // of its consumer reads it once.
-        private HirOp OpOf(Koto node) => this.OpOf(node, ref this.FactsOf(node));
-
         private HirOp OpOf(Koto node, ref Facts facts)
         {
             if ((facts.Marks & Marks.Op) == 0)
@@ -433,9 +285,9 @@ public sealed partial class Binding
         private ref Facts FactsOf(Koto node) => ref CollectionsMarshal.GetValueRefOrAddDefault(this.met, SourceRef.Of(node), out _);
 
         // SPEC 3.5, 8.14, 14.2.2, 23.1.2 (DECISIONS R4-M145): whether a Place is taken by case (Take's ByCase, a pair-case acquisition that
-        // Reborrows in some admitted case) as the Adjust rule takes it (TakesOf), its groups taken through: false where its own failure
-        // explains it; null, a broken contract, where an evaluated consumer takes no such child or a user index's two selections take it
-        // differently, which SPEC 4.7.1 excludes (both take the key by `ref/Key` and the receiver by a borrow).
+        // Reborrows in some admitted case) as the Adjust rule takes it (TakesOf), its groups taken through: false where its rejection
+        // (Rejected) explains it; null, a broken contract, where an evaluated consumer takes no such child or a user index's two selections
+        // take it differently, which SPEC 4.7.1 excludes (both take the key by `ref/Key` and the receiver by a borrow).
         private bool? TakenByCase(Koto place)
         {
             if (Rejected(place))
@@ -511,20 +363,6 @@ public sealed partial class Binding
             return -1;
         }
 
-        // What a pointer-typed body local's definitions hold (R7-Y2c): a pointer derived from an environment pointer, one of its own, or both
-        // on some definitions, where no flow fact states which one reaches a use.
-        [Flags]
-        private enum Holds : byte
-        {
-            None = 0,
-
-            // A pointer of its own: a call's result, an allocation, a literal, a parameter.
-            Own = 1,
-
-            // A pointer derived from an environment pointer.
-            Environment = 2,
-        }
-
         // What a Classify knows of a node (Facts.Marks): its Op is read (OpOf); its children's takes are recorded under the shared and the
         // exclusive selection (TakesOf); its consumer's record took it under each (TakeRecord).
         [Flags]
@@ -549,7 +387,7 @@ public sealed partial class Binding
         {
             // Whether either take is a pair-case acquisition of the child that Reborrows in some admitted case (Binding.Take's ByCase).
             public bool ByCase(Binding binding, Koto child) =>
-                binding.Take(child.BoundType, child, this.Last) == PlaceUse.ByCase || binding.Take(child.BoundType, child, this.Earlier) == PlaceUse.ByCase;
+                binding.Take(HirTables.TypeOf(child), child, this.Last) == PlaceUse.ByCase || binding.Take(HirTables.TypeOf(child), child, this.Earlier) == PlaceUse.ByCase;
         }
 
         // What one Classify knows of a node it met: its evaluated Op (OpOf) and its takes by its consumer under each selection (TakeRecord),
@@ -577,10 +415,6 @@ public sealed partial class Binding
             public int Count { get; private set; }
 
             public void Call(int ordinal) => (this.call, this.preceding) = (ordinal, null);
-
-            public readonly void Unselected(CallPlan call)
-            {
-            }
 
             public void Use(Koto? child, HirAdaptation adaptation, UseKind kind)
             {

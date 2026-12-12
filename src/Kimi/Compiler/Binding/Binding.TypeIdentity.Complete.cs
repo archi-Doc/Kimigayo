@@ -22,17 +22,22 @@ public sealed partial class Binding
             return equal;
         }
 
-        equal = left.SameExceptOrigins(right) && ReferenceEquals(left.Origin, right.Origin) &&
-            ((BoundOrigin[])left.OriginArguments).AsSpan().SequenceEqual((BoundOrigin[])right.OriginArguments);
+        var (a, b) = (this.PartsOf(left), this.PartsOf(right));
+        equal = this.types.SameExceptOrigins(left, right) && ReferenceEquals(left.Origin, right.Origin);
+        for (var i = 0; equal && i < a.Origins.Count; i++)
+        {
+            equal = ReferenceEquals(a.Origins[i], b.Origins[i]);
+        }
+
         if (equal && left.Kind == BoundTypeKind.Function)
         {
             equal = this.IsSubtype(left, right) && this.IsSubtype(right, left);
         }
         else
         {
-            for (var i = 0; equal && i < left.Components.Count; i++)
+            for (var i = 0; equal && i < a.Types.Count; i++)
             {
-                equal = this.SameCompleteType(left.Components[i], right.Components[i]);
+                equal = this.SameCompleteType(a.Types[i], b.Types[i]);
             }
         }
 

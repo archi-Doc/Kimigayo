@@ -78,7 +78,7 @@ public class IdentityAcquisitionEmissionTest
     [InlineData("Empty", "let value: [0 of string] = []\nlet taken = value@move@owner/[0 of string]\nConsole.writeLine(\"ok\")")]
     [InlineData("CopyArray", "let value: [2 of i32] = [1, 2]\nlet copy = value@[2 of i32]\nif copy[0] == value[0] => Console.writeLine(\"ok\")")]
     [InlineData("CopyIdentity", "let value: [2 of i32] = [1, 2]\nlet moved = value@copy\nif moved[0] == 1 => Console.writeLine(\"ok\")")]
-    [InlineData("Snapshot", "var value: i32 = 1\nlet sum = value@i32 + value++\nif sum == 2 and value == 2 => Console.writeLine(\"ok\")")]
+    [InlineData("Snapshot", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar value: i32 = 1\nlet sum = value@i32 + take(value@uniq)\nif sum == 2 and value == 2 => Console.writeLine(\"ok\")")]
     [InlineData("Once", "func get() -> string\n    Console.writeLine(\"ok\")\n    return \"value\"\nlet value = get()@owner/string")]
     [InlineData("Selection", "let value = if true => \"ok\"@owner/string else => \"bad\"@owner/string\nConsole.writeLine(value)")]
     [InlineData("Abrupt", "func get() -> string\n    (return \"ok\")@copy\nConsole.writeLine(get())")]

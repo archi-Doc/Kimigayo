@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 // Invariants: lazy: an item is formed when MoveNext reaches it, so what a consumer adds between items (a bound, an obligation) is seen
 // by the holds after it, in the walk's order. A relation is held, and never an item, where it holds by itself, where the argument's
 // kept Origin satisfies it, or where the named function's definition proves it without its result premise (resultPremiseExcluded).
-// One query of wellFormedParts per enumeration and one of storedParts per borrow layer's stored walk: a pattern part met again beside
+// One query of wellFormedParts per enumeration and one per borrow layer's stored walk, a frame above it: a pattern part met again beside
 // the same argument part and substituted part is skipped (DECISIONS BU-132, R4-M164 U1e), as its first meet, complete in the query,
 // gave its premises, each of which the consumers keep once; so a pattern part is walked at most once per distinct argument part beside
 // it and change of its substituted part between consecutive meets of that pair, and whether that bounds a form whose argument parts
@@ -33,7 +33,6 @@ public sealed partial class Binding
     // The pattern parts one enumeration met, and those one borrow layer's stored walk met, each beside its argument part, with the
     // substituted part it last met that pair with (DECISIONS BU-55, BU-132, R4-M164 U1e).
     private readonly TypeMemo<(BoundType Pattern, BoundType? Argument), BoundType> wellFormedParts = new();
-    private readonly TypeMemo<(BoundType Pattern, BoundType? Argument), BoundType> storedParts = new();
 
     // The enumerations' frame stacks: a consumer may begin another enumeration between the items of one.
     private readonly ScratchBuffers<WellFormedFrame> wellFormedFrames = new();
@@ -134,8 +133,15 @@ public sealed partial class Binding
             return false;
         }
 
+        // Ends the enumeration's queries: its last layer's, if any, then its own.
         public readonly void Dispose()
         {
+            if (this.layer.Query != 0)
+            {
+                this.binding.wellFormedParts.End(this.layer.Query);
+            }
+
+            this.binding.wellFormedParts.End(this.query);
             this.binding.wellFormedFrames.Return(this.frames, clearArray: true);
             this.session?.Close();
         }
@@ -250,7 +256,12 @@ public sealed partial class Binding
                 var at = new UseScope(this.use);
                 if (pattern.Components.Count != 0 && pattern.Origin is { } outer && this.binding.WellFormedLayer(frame.Type, ref at, this.comparison) is { } formed)
                 {
-                    this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.storedParts.Begin(this.binding.storageVersion));
+                    if (this.layer.Query != 0)
+                    {
+                        this.binding.wellFormedParts.End(this.layer.Query); // The previous layer's stored walk has ended.
+                    }
+
+                    this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
                     this.EnterStored(pattern.Components[0], formed.Target, frame.Argument?.Components[0]); // The frame moves.
                 }
 
@@ -301,7 +312,7 @@ public sealed partial class Binding
             if (shaped && i < pattern.Components.Count)
             {
                 var child = argument?.Components[i];
-                if (FirstMet(this.binding.storedParts, pattern.Components[i], type.Components[i], child, this.layer.Query))
+                if (FirstMet(this.binding.wellFormedParts, pattern.Components[i], type.Components[i], child, this.layer.Query))
                 {
                     this.EnterStored(pattern.Components[i], type.Components[i], child); // The frame moves.
                 }
@@ -344,7 +355,7 @@ public sealed partial class Binding
             this.binding.resultPremiseExcluded = definition;
             try
             {
-                return this.binding.ProvesOriginOutlives(longer, this.layer.Outer, definition, condition);
+                return this.binding.ProvesOriginOutlives(longer, this.layer.Outer, definition, this.binding.formingBody, condition);
             }
             finally
             {

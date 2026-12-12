@@ -96,11 +96,6 @@ public partial class Compilation
     public IrTarget IrTarget { get; private set; } = IrTarget.Invalid;
 
     /// <summary>
-    /// Gets the configured external Kotonoha dependencies.
-    /// </summary>
-    public KotonohaIdentifier[] KotonohaArray { get; }
-
-    /// <summary>
     /// Gets the primary source unit for the project.
     /// </summary>
     public Kotonoha Kotonoha { get; }
@@ -203,6 +198,10 @@ public partial class Compilation
         return compilation;
     }
 
+    // IMPL 20.2.2: a LangVersion, when present, names a supported version; the one predicate of a project's effective version (Prepare)
+    // and a solution's own (Solution.ReadFile). This revision supports only the current version.
+    internal static bool SupportsLanguageVersion(string version) => version == CurrentLanguageVersion;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Compilation"/> class.
     /// </summary>
@@ -217,7 +216,6 @@ public partial class Compilation
         this.Kimigayo = kimigayo;
         this.Diagnostics = diagnostics ?? new();
         this.Project = project;
-        this.KotonohaArray = project.ProjectFile.KotonohaArray?.ToArray() ?? [];
         this.Kotonoha = new(this, this.Project.Name, string.Empty);
         this.SourceModules = [this.Kotonoha];
         this.kotonohaIdToKotonoha.AddOrUpdate(this.Kotonoha.Id, this.Kotonoha);
@@ -263,27 +261,27 @@ public partial class Compilation
         var invalid = DependencyConfiguration.Validate(this.Project.ProjectFile);
         for (var i = 0; i < invalid.Count; i++)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.InvalidDependencyConfiguration_Kd, this.Project.FilePath, note: invalid[i]);
+            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.InvalidDependencyConfiguration_Kd, this.Project.Input, note: invalid[i]);
         }
 
         var failed = invalid.Count != 0;
         if (!failed && this.Project.ProjectFile.Dependencies.Count != 0 && this.dependencyGraph is null)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnresolvedDependencyGraph_Kd, this.Project.FilePath);
+            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnresolvedDependencyGraph_Kd, this.Project.Input);
             failed = true;
         }
 
-        var languageVersion = this.Project.ProjectFile.LangVersion ?? this.Project.SolutionLanguageVersion ?? CurrentLanguageVersion;
-        if (languageVersion != CurrentLanguageVersion)
+        var languageVersion = this.Project.LanguageVersion;
+        if (!SupportsLanguageVersion(languageVersion))
         {
-            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedLanguageVersion_Kd, this.Project.FilePath, languageVersion, CurrentLanguageVersion);
+            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedLanguageVersion_Kd, this.Project.Input, languageVersion, CurrentLanguageVersion);
             failed = true;
         }
 
         List<(string Name, BasicValue Value)>? settings = null;
         foreach (var (name, setting) in this.Project.ProjectFile.CompileTimeSettings)
         {
-            if (this.TryGetSetting(this.Project.FilePath, name, setting, out var value))
+            if (this.TryGetSetting(this.Project.Input, name, setting, out var value))
             {
                 (settings ??= []).Add((name, value));
             }
@@ -297,7 +295,7 @@ public partial class Compilation
         var irTarget = IrTarget.Create(targetTriple);
         if (irTarget.PointerWidth == 0)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedTarget_Kd, this.Project.FilePath, target);
+            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedTarget_Kd, this.Project.Input, target);
             failed = true;
         }
 
@@ -362,9 +360,10 @@ public partial class Compilation
         }
     }
 
-    /// <summary>Records a syntax edit. Every edit revokes the whole source analysis, since Types, Origins, effects and
-    /// certificates published by one declaration are used everywhere, and renumbers the edited module at the next Bind; only
-    /// Binding's own normalization of the syntax it is binding, such as a try selection, is not an edit.</summary>
+    /// <summary>Records a syntax edit. Every edit revokes the edited parent's row (<see cref="HirTables.Revoke"/>) and the whole
+    /// source analysis, since Types, Origins, effects and certificates published by one declaration are used everywhere, and
+    /// renumbers the edited module at the next Bind; only Binding's own normalization of the syntax it is binding is not an
+    /// edit.</summary>
     /// <param name="parent">The node whose children changed.</param>
     internal void NoteSyntaxEdit(Koto parent)
     {
@@ -372,6 +371,8 @@ public partial class Compilation
         {
             return;
         }
+
+        HirTables.Revoke(parent);
 
         // Structural ownership, established on attachment, decides which source analysis and numbering an edit revokes.
         parent.Kotonoha.Syntax.Edit();
@@ -420,11 +421,11 @@ public partial class Compilation
 
     // IMPL 20.2.1: a module's CompileTimeSettings entry is an identifier that reuses no built-in Condition Name, with one value. The
     // Names are fixed (SPEC 19.2.1), so the rule reads no target; the root's and each dependency's entries follow it, each failure its
-    // own record at its module's project file (SPEC 23.1.2).
-    private bool TryGetSetting(string? path, string name, CompileTimeSetting? setting, out BasicValue value)
+    // own record, the root's at the unit's input and a dependency's at its project file (SPEC 23.1.2).
+    private bool TryGetSetting(string? path, string name, CompileTimeSetting setting, out BasicValue value)
     {
         if (this.TryGetIdentifier(name, out _) && TokenHelper.GetKeywordOrIdentifierKind(name).IsIdentifierOrContextualKeyword() &&
-            !IsCondition(name) && setting is not null && setting.TryGetValue(out value))
+            !IsCondition(name) && setting.TryGetValue(out value))
         {
             return true;
         }

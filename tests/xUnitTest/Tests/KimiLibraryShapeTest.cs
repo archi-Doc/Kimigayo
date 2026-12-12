@@ -4,7 +4,6 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Backend;
 using Kimi.Compiler.Parsing;
-using Kimi.Compiler.Target;
 using Xunit;
 
 namespace XunitTest;
@@ -14,10 +13,10 @@ namespace XunitTest;
 public partial class KimiLibraryShapeTest
 {
     // Read-only: no test changes the library or its Binding. The library of a compilation without a target is windows-x64's selection
-    // (the Tatara plan's F1 (a)); each row's library, staged rows included, is selected under its own Conditions (B7b6: no Kimi.Windows
+    // (the Tatara plan's F1 (a)); each row's library is selected under its own Conditions (B7b6: no Kimi.Windows
     // where `windows` does not hold, Time over the platform layer's clock), bound once on its first read (LibraryOf).
     private static readonly Lazy<Compilation> Library = new(() => BoundLibrary(null));
-    private static readonly Dictionary<string, Lazy<Compilation>> Libraries = TargetProfile.AllRows.Select(static x => x.Target).Prepend(string.Empty)
+    private static readonly Dictionary<string, Lazy<Compilation>> Libraries = TargetProfile.Rows.Select(static x => x.Target).Prepend(string.Empty)
         .ToDictionary(static x => x, static x => x.Length == 0 ? Library : new Lazy<Compilation>(() => BoundLibrary(x)));
 
     // PLAN G776-b (the owner's O-194 (a): a built-in conformance adds no member): the receiver groups no witness-table row names, the
@@ -67,10 +66,19 @@ public partial class KimiLibraryShapeTest
         (KimiDeclarationId.RawReadVolatile, "public unsafe func readVolatile<T>(storage: raw/T) -> T\nT is PrimitiveInteger"),
     ];
 
+    // The rows whose library holds a Condition (SPEC 19.2.1): `windows` does not hold (linux-x64's and none-x64's), `os == "none"`.
+    private static readonly string[] NotWindows = [TargetProfile.Linux.Target, TargetProfile.None.Target];
+    private static readonly string[] OsNone = [TargetProfile.None.Target];
+
+    // The Instruction members that take a raw parameter (IMPL 21.6), each of which only reads through it or accesses nothing there
+    // (invalidatePage's): KimiLibraryCatalog.NoStore's family clause holds while the family has no other.
+    private static readonly string[] ReadOnlyInstructions = ["lidt", "lgdt", "invlpg"];
+
     // The bodiless compiler functions without a lang item (R8-G1 G1-6: no C# reader names them), by their library path, each with the
-    // value of the Condition `windows` under which the library declares it (null: on every target; the Tatara plan's B7b6:
-    // Time.monotonicNanoseconds where `windows` does not hold, linux-x64's and none-x64's library).
-    private static readonly (string Path, string Shape, bool? Windows)[] UnnamedCompilerFunctionShapes =
+    // rows whose library declares it under its Conditions (null: every row's, read in the library without a target; the Tatara plan's
+    // B7b6: Time.monotonicNanoseconds where `windows` does not hold; OSF1a and OSF1b: Kimi.X86's pause, readTimestamp and cpuid on every
+    // x86-64 row, its other members where `os == "none"`).
+    private static readonly (string Path, string Shape, string[]? Targets)[] UnnamedCompilerFunctionShapes =
     [
         ("Console.writeStdout", "internal unsafe func writeStdout(data: raw/u8, length: isize)", null),
         ("Storage.missingDictionaryKey", "internal func missingDictionaryKey() -> Never", null),
@@ -81,14 +89,42 @@ public partial class KimiLibraryShapeTest
         ("Storage.stride", "internal func stride<T>() -> isize", null),
         ("Storage.destroyValues", "internal unsafe func destroyValues<T>(storage: raw/u8, count: isize)", null),
         ("Storage.erasedReserve", "internal func erasedReserve(writer: uniq/Utf8Writer, minimum: isize) -> Result<WriteWindow during writer.target, BufferFull>", null),
-        ("Storage.reserveDispatch", "internal func reserveDispatch<W>() -> raw/u8 during static\nW is BufferWriter", null),
+        ("Storage.reserveDispatch", "internal func reserveDispatch<W>() -> raw/u8\nW is BufferWriter", null),
         ("Storage.formatFloat", "internal func formatFloat(bits: u64 ! narrow: bool, destination: uniq/[24 of u8]) -> isize", null),
         ("Storage.formatInteger128", "internal func formatInteger128(value: u128 ! destination: uniq/[40 of u8]) -> isize", null),
         ("Raw.allocate", "public func allocate<T>(count: isize) -> raw/T", null),
         ("Raw.writeVolatile", "public unsafe func writeVolatile<T>(storage: raw/T, value: T)\nT is PrimitiveInteger", null),
         ("Storage.argumentOutOfRange", "internal func argumentOutOfRange() -> Never", null),
         ("Storage.indexBounds", "internal func indexBounds() -> Never", null),
-        ("Time.monotonicNanoseconds", "func monotonicNanoseconds() -> i64", false),
+        ("Time.monotonicNanoseconds", "func monotonicNanoseconds() -> i64", NotWindows),
+        ("X86.pause", "public func pause()", null),
+        ("X86.readTimestamp", "public func readTimestamp() -> u64", null),
+        ("X86.halt", "public func halt()", OsNone),
+        ("X86.disableInterrupts", "public func disableInterrupts()", OsNone),
+        ("X86.enableInterrupts", "public func enableInterrupts()", OsNone),
+        ("X86.readPort8", "public unsafe func readPort8(port: u16) -> u8", OsNone),
+        ("X86.writePort8", "public unsafe func writePort8(port: u16, value: u8)", OsNone),
+        ("X86.readPort16", "public unsafe func readPort16(port: u16) -> u16", OsNone),
+        ("X86.writePort16", "public unsafe func writePort16(port: u16, value: u16)", OsNone),
+        ("X86.readPort32", "public unsafe func readPort32(port: u16) -> u32", OsNone),
+        ("X86.writePort32", "public unsafe func writePort32(port: u16, value: u32)", OsNone),
+        ("X86.cpuid", "public func cpuid(leaf: u32, subleaf: u32) -> CpuidResult", null),
+        ("X86.enableInterruptsAndHalt", "public func enableInterruptsAndHalt()", OsNone),
+        ("X86.loadInterruptTable", "public unsafe func loadInterruptTable(descriptor: raw/u8)", OsNone),
+        ("X86.loadDescriptorTable", "public unsafe func loadDescriptorTable(descriptor: raw/u8)", OsNone),
+        ("X86.loadTaskRegister", "public unsafe func loadTaskRegister(selector: u16)", OsNone),
+        ("X86.invalidatePage", "public unsafe func invalidatePage(address: raw/())", OsNone),
+        ("X86.readCr0", "public func readCr0() -> u64", OsNone),
+        ("X86.readCr2", "public func readCr2() -> u64", OsNone),
+        ("X86.readCr3", "public func readCr3() -> u64", OsNone),
+        ("X86.readCr4", "public func readCr4() -> u64", OsNone),
+        ("X86.writeCr0", "public unsafe func writeCr0(value: u64)", OsNone),
+        ("X86.writeCr3", "public unsafe func writeCr3(value: u64)", OsNone),
+        ("X86.writeCr4", "public unsafe func writeCr4(value: u64)", OsNone),
+        ("X86.readMsr", "public unsafe func readMsr(index: u32) -> u64", OsNone),
+        ("X86.writeMsr", "public unsafe func writeMsr(index: u32, value: u64)", OsNone),
+        ("X86.entry", "public unsafe func entry<H>() -> usize\nH is InterruptHandler", OsNone), // OSF3b's interrupt entries (IMPL 21.6).
+        ("X86.errorCodeEntry", "public unsafe func errorCodeEntry<H>() -> usize\nH is ErrorCodeHandler", OsNone),
     ];
 
     public static TheoryData<KimiDeclarationId> CatalogEntries
@@ -124,9 +160,9 @@ public partial class KimiLibraryShapeTest
         get
         {
             var data = new TheoryData<string, string, string>();
-            foreach (var (path, shape, windows) in UnnamedCompilerFunctionShapes)
+            foreach (var (path, shape, targets) in UnnamedCompilerFunctionShapes)
             {
-                foreach (var target in windows is null ? [string.Empty] : Libraries.Keys.Where(x => WindowsHolds(x) == windows))
+                foreach (var target in targets ?? [string.Empty])
                 {
                     data.Add(path, shape, target);
                 }
@@ -137,9 +173,9 @@ public partial class KimiLibraryShapeTest
     }
 
     [Theory]
-    [InlineData("", 84)]
-    [InlineData("x86_64-unknown-linux-musl", 85)]
-    [InlineData("x86_64-unknown-none", 85)]
+    [InlineData("", 86)]
+    [InlineData("x86_64-unknown-linux-musl", 87)]
+    [InlineData("x86_64-unknown-none", 112)]
     public void LibraryBindsCompletely(string target, int unnamed)
     {
         var c = LibraryOf(target);
@@ -148,15 +184,19 @@ public partial class KimiLibraryShapeTest
         // Text.fixed and FixedBuffer.text, a direct line's (R8-W2 a2); Never (G704); bool, char, Unit format (R8-S2a); f32, f64 format,
         // formatFloat (R8-S2c); string, view and Wrapping<T> format (R8-S2d1); the integers' format (R8-S2b1); formatInteger128 (R8-S2b2);
         // Utf8Writer.deferLiteral, an owning interpolation's literal before a value (R8-W2 c1); Utf8Writer.finish, its end (R8-W2 c3a).
-        // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 84 other declarations carry
+        // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 83 other declarations carry
         // `#Intrinsic` or `#CallerLocation` and are registered unnamed (Storage.reserveDispatch, R8-W2 b2-1, among them; PLAN G71's
         // three `splitAt`, four position and range `format` bodies, Array `index` and `indexUniq`, and seven Time functions; the Time unit's
-        // `Storage.clockFailure` and `Time.readCounterFrequency`; O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation;
-        // R8-X1's Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share, PLAN G970; OSF2's Raw.writeVolatile,
+        // `Storage.clockFailure` and `Time.readCounterFrequency`; R8-X1's Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share, PLAN G970; OSF2's Raw.writeVolatile,
         // whose pair Raw.readVolatile is cataloged for its NoStore row); the library where `windows` does not hold (linux-x64's,
-        // none-x64's) adds Time.monotonicNanoseconds (B7b6).
-        // G1-3b-2: every entry is sourced, the Weak family written `#Unsupported`. Platform (SPEC 22.4.5) is cataloged on every target.
-        Assert.Equal(123, KimiLibraryCatalog.Entries.Length);
+        // none-x64's) adds Time.monotonicNanoseconds (B7b6); OSF1a's Kimi.X86 adds pause and readTimestamp on every x86-64 row and its
+        // nine other members where `os == "none"` (none-x64's); OSF1b's adds cpuid on every x86-64 row and 14 members where `os == "none"`.
+        // OSF3b's two interrupt entries are unnamed where `os == "none"` (none-x64's). G1-3b-2: every entry is sourced, the Weak family
+        // written `#Unsupported`. Platform (SPEC 22.4.5) is cataloged on every target; OSF3b's InterruptFrame and two handler Contracts are
+        // `Kimi.X86` entries (EntryFlags.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
+        // (TheLibraryPassCompletesEveryQuery). O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation, is cataloged for its
+        // row (P3).
+        Assert.Equal(127, KimiLibraryCatalog.Entries.Length);
         foreach (var entry in KimiLibraryCatalog.Entries)
         {
             Assert.NotNull(c.Library.GetSymbol(entry.Id));
@@ -169,11 +209,12 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(BindingState.Resolved, symbol.Declaration.StateOf(c));
         }
 
-        Assert.Equal((123, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+        Assert.Equal((127, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
     }
 
     // DECISIONS BU-112: the library's trees are compiler-owned source, fixed at build time, so they are checked here and not walked at
-    // run time: each lies within IMPL A.4's syntax depth L, measured as SyntaxNesting measures it (a node's distance from its root).
+    // run time: each lies within IMPL A.4's syntax depth L, measured as SyntaxNesting measures it (a node's distance from its root; a
+    // directive's marker and the generated function with its Body count no level, G144-25).
     [Fact]
     public void TheLibraryLiesWithinTheSyntaxNestingLimit()
         => WithinTheSyntaxNestingLimit(Compilation.CreateForTest().Library.Kotonoha.RootKoto);
@@ -213,7 +254,6 @@ public partial class KimiLibraryShapeTest
         if (entry.Intrinsic != IntrinsicKind.None)
         {
             Assert.Equal(entry.Intrinsic, symbol.Intrinsic);
-            Assert.Equal("public contract " + symbol.Name, Shape(declaration));
         }
 
         if (symbol.Definition.Kind is DispositionKind.Intrinsic or DispositionKind.Form || entry.Implementation is not null)
@@ -247,7 +287,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Library.Value;
         var unnamed = c.Library.RegisteredSymbols.ToArray().Where(static x => x.LibraryDeclaration is null).ToArray();
-        Assert.Equal(84, unnamed.Length);
+        Assert.Equal(86, unnamed.Length); // O-412 (1)'s Array.sort(by:) is cataloged for its row (P3).
         foreach (var symbol in unnamed)
         {
             var function = Assert.IsType<FunctionKoto>(symbol.Declaration);
@@ -262,7 +302,7 @@ public partial class KimiLibraryShapeTest
 
     // IMPL 21.3.4 (R8-G1 row L2): a function or constructor without a definition, outside a Contract, is a foreign import, or a
     // cataloged compiler function carrying `#Intrinsic` exactly when its symbol's Definition is an intrinsic, or a `#Lang`
-    // constructor the catalog links to the internal function that defines it, or a `#Lang` function whose catalog entry is a Form row
+    // constructor the catalog links to the internal function that defines it, or a `#Lang` function whose catalog entry has the Form flag
     // (PLAN G597's L2: Storage.viewStart); a function with a definition carries no `#Intrinsic`.
     // An `#Unsupported` declaration omits its Body too (rows L9-L11, R8-G1 G1-3b-2). Every library source is ordinary
     // (R8-G1 G1-5): such a declaration omits its Body by its Attribute (FunctionKoto.OmitsBody).
@@ -335,9 +375,9 @@ public partial class KimiLibraryShapeTest
     }
 
     [Theory]
-    [InlineData("", 29)]
-    [InlineData("x86_64-unknown-linux-musl", 30)]
-    [InlineData("x86_64-unknown-none", 30)]
+    [InlineData("", 32)]
+    [InlineData("x86_64-unknown-linux-musl", 33)]
+    [InlineData("x86_64-unknown-none", 58)]
     public void EveryCompilerFunctionHasAShape(string target, int count)
     {
         // Every registered intrinsic, Form function (L2) or linked constructor, named or not (R8-G1 G1-6), and no other declaration, has
@@ -355,15 +395,17 @@ public partial class KimiLibraryShapeTest
         Koto[] shaped =
         [
             .. CompilerFunctionShapes.Select(x => library.GetSymbol(x.Id)!.Declaration),
-            .. UnnamedCompilerFunctionShapes.Where(x => x.Windows is null || x.Windows == WindowsHolds(target)).Select(x => LibrarySource.Declaration(library, x.Path)),
+            .. UnnamedCompilerFunctionShapes.Where(x => x.Targets is null || x.Targets.Contains(target)).Select(x => LibrarySource.Declaration(library, x.Path)),
         ];
         Assert.Equal((count, count), (expected.Count, shaped.Length));
         Assert.True(expected.SetEquals(shaped));
     }
 
     // Plan 5.8: every library function and $abort has one disposition, its symbol's Definition: an intrinsic serves at most one of them,
-    // except Fail, which carries a fixed SPEC 22.5.2 code; a symbol of no compiler function has its Body; there are at most 30
-    // intrinsics (OSF2's volatile pair, the owner's O-489; MonotonicClock, the Tatara plan's decision 25, the owner's O-478 (i)), the temporary ones of the owner's approvals of 2026-10-11 gone (FormatBuffer
+    // except a family (IntrinsicDisposition.TakesMember), whose declarations each name their member: Fail's a fixed SPEC 22.5.2 code,
+    // Instruction's a row of InstructionRows (OSF1a, design C2; the Tatara plan's decisions 36-43); a symbol of no compiler function has
+    // its Body; there are at most 32 intrinsics (OSF2's volatile pair, OSF1a's Instruction and OSF3b's InterruptEntry, the owner's O-489; MonotonicClock, the
+    // Tatara plan's decision 25, the owner's O-478 (i)), the temporary ones of the owner's approvals of 2026-10-11 gone (FormatBuffer
     // at R8-W2 c3b, FormatFinish at c3a, FormatSegment, R5-M133's rename of FormatHint, at c2b). A built-in target's Shim is MirBuildTest's
     // census key.
     [Fact]
@@ -375,15 +417,50 @@ public partial class KimiLibraryShapeTest
         foreach (var symbol in symbols)
         {
             var row = symbol.Definition;
-            var coded = row.Code is null ? row.Id != IntrinsicId.Fail
-                : row.Id == IntrinsicId.Fail && (spec.Contains($"{row.Code} (", StringComparison.Ordinal) || spec.Contains($"`{row.Code}: ", StringComparison.Ordinal));
+            var coded = row.Member is null ? !IntrinsicDisposition.TakesMember(row.Id) : row.Id switch
+            {
+                IntrinsicId.Fail => spec.Contains($"{row.Member} (", StringComparison.Ordinal) || spec.Contains($"`{row.Member}: ", StringComparison.Ordinal),
+                IntrinsicId.Instruction => InstructionRows.Find(row.Member) >= 0,
+                IntrinsicId.InterruptEntry => InterruptEntries.Find(row.Member) >= 0,
+                _ => false,
+            };
             Assert.True((row.Kind == DispositionKind.Intrinsic) == (row.Id != IntrinsicId.None) && row.Kind != DispositionKind.Shim && coded, symbol.Name);
         }
 
-        var served = symbols.Select(static x => x.Definition.Id).Where(static x => x is not (IntrinsicId.None or IntrinsicId.Fail)).ToArray();
+        var served = symbols.Select(static x => x.Definition.Id).Where(static x => x != IntrinsicId.None && !IntrinsicDisposition.TakesMember(x)).ToArray();
         Assert.Equal(served.Distinct(), served);
         Assert.Equal(new IntrinsicDisposition(DispositionKind.Intrinsic, IntrinsicId.Abort), library.Abort.Definition);
-        Assert.True(Enum.GetValues<IntrinsicId>().Length <= 30);
+        Assert.True(Enum.GetValues<IntrinsicId>().Length <= 32);
+    }
+
+    // IMPL 21.3.4, 21.6 (the Tatara plan's decisions 36-43; design C-457 4.3, B N2): each `#Intrinsic("Instruction", m)` declaration of a
+    // row's library names a row of InstructionRows whose routine has the declaration's lowered signature (its result's and parameters'
+    // Types in order, under the internal convention and the inline attribute, `cpuid`'s result slot included), whose asm result is the
+    // routine's result or, for a routine with a result slot, Layout's storage Type of the declared result, and no member takes a pointer
+    // operand outside the read-only ones.
+    [Theory]
+    [InlineData("", 3)]
+    [InlineData("x86_64-unknown-linux-musl", 3)]
+    [InlineData("x86_64-unknown-none", 26)]
+    public void EveryInstructionMemberHasItsRow(string target, int count)
+    {
+        var c = LibraryOf(target);
+        var members = c.Library.RegisteredSymbols.ToArray().Where(static x => x.Definition.Id == IntrinsicId.Instruction).ToArray();
+        Assert.Equal(count, members.Length);
+        foreach (var symbol in members)
+        {
+            var index = InstructionRows.Find(symbol.Definition.Member);
+            Assert.True(index >= 0, symbol.Name);
+            var row = InstructionRows.Row(index);
+            var routine = row.Routine;
+            var result = c.Types.Signature(symbol, null, -1, out var arity)!;
+            BoundType[] parameters = [.. Enumerable.Range(0, arity).Select(x => c.Types.Signature(symbol, null, x, out _)!)];
+            Assert.True(Abi.Matches(routine, c.Layout, Abi.Convention.Internal, Abi.Flags.Inline, result, parameters), symbol.Name);
+            Assert.Equal(routine.ResultSlot ? c.Layout.Of(result).Value!.Layout.StorageType : routine.Result, row.Result);
+            Assert.True(
+                ReadOnlyInstructions.Contains(symbol.Definition.Member!) || routine.Parameters.All(static x => x.Kind == AbiParameterKind.ResultSlot || x.Type != "ptr"),
+                symbol.Name);
+        }
     }
 
     // R3 decision 5: the MIR builder serves a built-in form (a slicing) by a library function it names by its lang item, which the
@@ -401,7 +478,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // SPEC 4.9.6, 12.4.3: each published row, as TyCtxt.Published gives it to the MIR: the requirement it runs and the parameter below
-    // which, the parameter below which it destroys (-1: none, so a row without user code destroys nothing), whether in place,
+    // which, the parameter slots below which it destroys (bit i: slot i; 0: none, so a row without user code destroys nothing), whether in place,
     // `replace` only (SPEC 15.6.3, 15.7; design A3 4.1: a `clear` destroys its target's elements and ends no child Loan), and the
     // by-value Callable parameter it calls, `removeAll`'s `matching` only (PLAN G264 U0′: `truncate` destroys as `clear` does); the
     // Array mutation operations SPEC 4.9.6 gives None have that row (R6-check H4).
@@ -413,15 +490,16 @@ public partial class KimiLibraryShapeTest
             .Select(x => (x.Id, Row: c.Types.Published(c.Library.GetSymbol(x.Id)!)!.Value)).Select(static x => $"{x.Id} {x.Row.Runs?.Name} {x.Row.On} {x.Row.Destroys} {x.Row.InPlace} {x.Row.Calls}");
         Assert.Equal(
             [
-                "Replace  -1 0 True -1", "Exchange  -1 -1 False -1", "Swap  -1 -1 False -1", "ArrayReserve  -1 -1 False -1", "ArrayAppend  -1 -1 False -1", "ArrayInsert  -1 -1 False -1", "ArrayPop  -1 -1 False -1", "ArrayRemove  -1 -1 False -1",
-                "ArrayClear  -1 0 False -1", "ArrayShrinkToFit  -1 -1 False -1", "ArraySwap  -1 -1 False -1", "ArrayCapacityImplementation  -1 -1 False -1", "ArrayRepeatingImplementation  -1 -1 False -1",
-                "TextToString format 0 -1 False -1", "TextTryFormat format 0 -1 False -1", "WriterWrite format 1 -1 False -1", "DictionaryReserve  -1 -1 False -1",
-                "DictionaryTryInsert equals 1 -1 False -1", "DictionaryInsertOrReplace equals 1 1 False -1", "DictionaryRemove equals 1 -1 False -1",
-                "DictionaryTryGet equals 1 -1 False -1", "DictionaryClear  -1 0 False -1", "DictionaryShrinkToFit  -1 -1 False -1",
-                "DictionaryIndexUniq equals 1 -1 False -1", "StorageArrayCapacity  -1 -1 False -1", "DictionaryStorageCapacity  -1 -1 False -1",
-                "DictionaryStorageFindEntry equals 1 -1 False -1", "ArrayAppendCopies  -1 -1 False -1",
-                "ArrayTruncate  -1 0 False -1", "ArrayRemoveAll  -1 0 False 1", "ArrayInsertPosition  -1 -1 False -1", "ArrayAppendAll  -1 -1 False -1",
-                "ArrayRemovePosition  -1 -1 False -1", "ArraySwapPositions  -1 -1 False -1", "ArraySwapRemove  -1 -1 False -1", "ArrayReverse  -1 -1 False -1",
+                "Replace  -1 1 True -1", "Exchange  -1 0 False -1", "Swap  -1 0 False -1", "ArrayReserve  -1 0 False -1", "ArrayAppend  -1 0 False -1", "ArrayInsert  -1 0 False -1", "ArrayPop  -1 0 False -1", "ArrayRemove  -1 0 False -1",
+                "ArrayClear  -1 1 False -1", "ArrayShrinkToFit  -1 0 False -1", "ArraySwap  -1 0 False -1", "ArrayCapacityImplementation  -1 0 False -1", "ArrayRepeatingImplementation  -1 0 False -1",
+                "TextToString format 0 0 False -1", "TextTryFormat format 0 0 False -1", "WriterWrite format 1 0 False -1", "DictionaryReserve  -1 0 False -1",
+                "DictionaryTryInsert equals 1 0 False -1", "DictionaryInsertOrReplace equals 1 2 False -1", "DictionaryRemove equals 1 0 False -1",
+                "DictionaryTryGet equals 1 0 False -1", "DictionaryClear  -1 1 False -1", "DictionaryShrinkToFit  -1 0 False -1",
+                "DictionaryIndexUniq equals 1 0 False -1", "StorageArrayCapacity  -1 0 False -1", "DictionaryStorageCapacity  -1 0 False -1",
+                "DictionaryStorageFindEntry equals 1 0 False -1", "ArrayAppendCopies  -1 0 False -1",
+                "ArrayTruncate  -1 1 False -1", "ArrayRemoveAll  -1 3 False 1", "ArrayInsertPosition  -1 0 False -1", "ArrayAppendAll  -1 0 False -1",
+                "ArrayRemovePosition  -1 0 False -1", "ArraySwapPositions  -1 0 False -1", "ArraySwapRemove  -1 0 False -1", "ArrayReverse  -1 0 False -1",
+                "ArraySortBy  -1 2 False 1",
             ],
             rows);
     }
@@ -574,7 +652,7 @@ public partial class KimiLibraryShapeTest
     [InlineData(KimiDeclarationId.Callable, "public contract Callable")]
     [InlineData(KimiDeclarationId.Sealed, "public contract Sealed")]
     [InlineData(KimiDeclarationId.ObjectPayload, "public contract ObjectPayload")]
-    [InlineData(KimiDeclarationId.PrimitiveInteger, "public contract PrimitiveInteger")]
+    [InlineData(KimiDeclarationId.PrimitiveInteger, "public contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>\nSelf.(Addable<Self>).Output is Self\nSelf.(Subtractable<Self>).Output is Self\nSelf.(Multipliable<Self>).Output is Self\nSelf.(Dividable<Self>).Output is Self\nSelf.(RemainderProvider<Self>).Output is Self")]
     [InlineData(KimiDeclarationId.Equatable, "public contract Equatable\nfunc equals(self: ref/Self, other: ref/Self) -> bool")]
     [InlineData(KimiDeclarationId.Comparable, "public contract Comparable: Equatable\nfunc compare(self: ref/Self, other: ref/Self) -> i32")]
     [InlineData(KimiDeclarationId.Addable, "public contract Addable<Rhs>\nassociate Output\nfunc added(self: ref/Self, right: ref/Rhs) -> Self.Output")]
@@ -604,6 +682,57 @@ public partial class KimiLibraryShapeTest
     public void ContractShapesAreFixed(KimiDeclarationId id, string shape)
         => Assert.Equal(shape, Shape(Assert.IsType<ContractKoto>(Library.Value.Library.GetSymbol(id)!.Declaration)));
 
+    // SPEC 8.4.3, 8.7.4 (DECISIONS R7-M26, BU-152): Binding binds a judged intrinsic's library declaration as a Contract declaration, so
+    // its shape's ancestors are the Contracts its written header names, in order, each by its declaration (PrimitiveInteger: Copy, Owned,
+    // then the five binary arithmetic Contracts, each a bound reference with the argument Self); Callable has no shape.
+    [Fact]
+    public void JudgedIntrinsicsTakeTheirWrittenParents()
+    {
+        var c = Library.Value;
+        foreach (var symbol in c.Library.RegisteredSymbols.ToArray().Where(static x => x.Intrinsic != IntrinsicKind.None))
+        {
+            Assert.Equal(IntrinsicContract.BindsDeclaration(symbol.Intrinsic), symbol.Contract is not null);
+            if (symbol.Contract is { } shape)
+            {
+                Assert.Equal(2, shape.State);
+                Assert.Equal(Assert.IsType<ContractKoto>(symbol.Declaration).Bases.Select(x => x.SymbolOf(c)!.Declaration), shape.Ancestors.Select(static x => x.Declaration));
+            }
+        }
+
+        var primitive = c.Library.GetSymbol(KimiDeclarationId.PrimitiveInteger)!;
+        var ancestors = primitive.Contract!.Ancestors;
+        Assert.Equal([c.Library.Copy, c.Library.Owned], ancestors.Take(2));
+        KimiDeclarationId[] arithmetic = [KimiDeclarationId.Addable, KimiDeclarationId.Subtractable, KimiDeclarationId.Multipliable, KimiDeclarationId.Dividable, KimiDeclarationId.RemainderProvider];
+        Assert.Equal(arithmetic.Select(x => c.Library.GetSymbol(x)!.Declaration), ancestors.Skip(2).Select(static x => x.Declaration));
+        Assert.All(ancestors.Skip(2), x => Assert.Same(primitive.SelfSymbol, Assert.Single(x.Type!.Components).Symbol));
+    }
+
+    // IMPL 21.6 (OSF3a, OSF3b): Kimi.X86's interrupt frame and Contracts, the lang items an interrupt entry reads (InterruptEntries; the
+    // frame its thunk's parameter), lie outside its `os == "none"` block, so every row's library (each row is x86-64) declares them.
+    [Theory]
+    [InlineData(KimiDeclarationId.InterruptFrame, "public struct InterruptFrame\nSelf is Copy\npublic let ip: u64\npublic let cs: u64\npublic let flags: u64\npublic let sp: u64\npublic let ss: u64")]
+    [InlineData(KimiDeclarationId.InterruptHandler, "public contract InterruptHandler\nfunc handle(frame: ref/InterruptFrame)")]
+    [InlineData(KimiDeclarationId.ErrorCodeHandler, "public contract ErrorCodeHandler\nfunc handle(frame: ref/InterruptFrame, code: u64)")]
+    public void InterruptDeclarationShapesAreFixed(KimiDeclarationId id, string shape)
+        => Assert.All(Libraries.Keys, target => Assert.Equal(shape, Shape(LibraryOf(target).Library.GetSymbol(id)!.Declaration)));
+
+    // IMPL 21.6 (design C-457 C4): the none row's `#Intrinsic("InterruptEntry", m)` declarations name InterruptEntries' rows, each once,
+    // and each row's Contract has its one requirement, `handle`, taking the frame and, where the row's Code holds, the error code.
+    [Fact]
+    public void EveryInterruptEntryMemberHasItsRow()
+    {
+        var c = LibraryOf("x86_64-unknown-none");
+        var members = c.Library.RegisteredSymbols.ToArray().Where(static x => x.Definition.Id == IntrinsicId.InterruptEntry).ToArray();
+        Assert.Equal([0, 1], members.Select(static x => InterruptEntries.Find(x.Definition.Member)).Order());
+        foreach (var symbol in members)
+        {
+            var row = InterruptEntries.Row(InterruptEntries.Find(symbol.Definition.Member));
+            var handle = c.Types.OwnRequirement(row.Contract)!;
+            _ = c.Types.Signature(handle, null, -1, out var arity);
+            Assert.Equal(("handle", row.Code ? 2 : 1), (handle.Name, arity));
+        }
+    }
+
     // IMPL 21.6: PlatformRows' rows are Platform's requirements in declaration order, each row's receiver whether its requirement takes
     // `self`, and each adapter's record is named by its requirement.
     [Fact]
@@ -619,19 +748,19 @@ public partial class KimiLibraryShapeTest
     // Code generation addresses these records' stored Fields by name, in this order, and runs their drop; a record without Fields stays
     // zero-sized.
     [Theory]
-    [InlineData("Storage.RefRemainder", "internal struct RefRemainder<E> {source}\ninternal let storage: raw/E during source\ninternal var position: isize = 0\ninternal var count: isize\ninternal let loan: Loan<ref/E during source>")]
-    [InlineData("Storage.UniqRemainder", "internal struct UniqRemainder<E> {source}\ninternal var storage: raw/E during source\ninternal var count: isize\ninternal let loan: Loan<uniq/E during source>")]
+    [InlineData("Storage.RefRemainder", "internal struct RefRemainder<E> {source}\ninternal let storage: raw/E\ninternal var position: isize = 0\ninternal var count: isize\ninternal let loan: Loan<ref/E during source>")]
+    [InlineData("Storage.UniqRemainder", "internal struct UniqRemainder<E> {source}\ninternal var storage: raw/E\ninternal var count: isize\ninternal let loan: Loan<uniq/E during source>")]
     [InlineData("ArrayOwningIterator", "public struct ArrayOwningIterator<T>\nvar array: Storage.ArrayRepr<T>\nvar position: isize = 0\nvar count: isize\ndrop")]
-    [InlineData("Storage.DictionaryRefRemainder", "internal struct DictionaryRefRemainder<K, V> {source}\ninternal let storage: raw/u8 during source\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<ref/(K, V) during source>")]
-    [InlineData("Storage.DictionaryUniqRemainder", "internal struct DictionaryUniqRemainder<K, V> {source}\ninternal let storage: raw/u8 during source\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<uniq/(K, V) during source>")]
-    [InlineData("Storage.DictionaryOwnedRemainder", "internal struct DictionaryOwnedRemainder<K, V>\ninternal var handle: DictionaryStorage.Handle\ndrop")]
+    [InlineData("Storage.DictionaryRefRemainder", "internal struct DictionaryRefRemainder<K, V> {source}\ninternal let storage: raw/u8\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<ref/(K, V) during source>")]
+    [InlineData("Storage.DictionaryUniqRemainder", "internal struct DictionaryUniqRemainder<K, V> {source}\ninternal let storage: raw/u8\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<uniq/(K, V) during source>")]
+    [InlineData("Storage.DictionaryOwnedRemainder", "internal struct DictionaryOwnedRemainder<K, V>\ninternal var buffer: raw/(K, V) during self\ninternal var used: isize\ninternal var capacity: isize\ninternal var length: isize\ninternal var head: isize\ninternal var tail: isize\ninternal var free: isize\ndrop")]
     [InlineData("DictionaryStorage.Handle", "internal struct Handle\npublic var buffer: raw/u8 during self\npublic var used: isize\npublic var capacity: isize\npublic var length: isize\npublic var head: isize\npublic var tail: isize\npublic var free: isize")]
     [InlineData("Storage.ArrayRepr", "internal struct ArrayRepr<T>\ninternal var data: raw/T during self\ninternal var length: isize\ninternal var capacity: isize")]
     [InlineData("Storage.SliceRepr", "internal struct SliceRepr<T>\ninternal var data: raw/T\ninternal var length: isize")]
     [InlineData("Storage.StringRepr", "internal struct StringRepr\ninternal var data: raw/u8\ninternal var length: isize\ninternal var releaseKind: u8")]
     [InlineData("Storage.InlineStorage", "internal struct InlineStorage<A>\ninternal var value: A")]
     [InlineData("Storage.FixedOwnedRemainder", "internal struct FixedOwnedRemainder<E, A>\ninternal var storage: InlineStorage<A>\ninternal var position: isize = 0\ninternal var count: isize\ndrop")]
-    [InlineData("UniqSlice", "public struct UniqSlice<T> {source}\ninternal let storage: raw/T during source\ninternal let count: isize\ninternal let loan: Loan<uniq/T during source>")]
+    [InlineData("UniqSlice", "public struct UniqSlice<T> {source}\ninternal let storage: raw/T\ninternal let count: isize\ninternal let loan: Loan<uniq/T during source>")]
     [InlineData("ResolvedRange", "public struct ResolvedRange\npublic let start: isize\npublic let end: isize")]
     [InlineData("FromEnd", "public struct FromEnd<T>\npublic let offset: T")]
     [InlineData("Range", "public struct Range<S, E>\npublic let start: S\npublic let end: E")]
@@ -641,9 +770,9 @@ public partial class KimiLibraryShapeTest
     [InlineData("Loan", "public struct Loan<T>")]
     [InlineData("Wrapping", "public struct Wrapping<T>")]
     [InlineData("BufferFull", "public struct BufferFull")]
-    [InlineData("WriteWindow", "public struct WriteWindow {source}\nlet state: raw/u8 during source\nlet start: isize\npublic var written: isize\npublic var remaining: isize\nlet loan: Loan<uniq/u8 during source>")]
-    [InlineData("Utf8Writer", "public struct Utf8Writer {target}\nlet destination: raw/u8 during target\nlet dispatch: raw/u8 during static\nlet kind: WriterDestination\nvar failed: bool\ninternal var hint: isize\nvar pending: raw/u8 during static\nvar pendingLength: isize\nlet loan: Loan<uniq/u8 during target>")]
-    [InlineData("Text.FixedBuffer", "public struct FixedBuffer {source}\nlet data: raw/u8 during source\npublic let capacity: isize\npublic var length: isize\nvar validated: isize\nlet loan: Loan<uniq/u8 during source>")]
+    [InlineData("WriteWindow", "public struct WriteWindow {source}\nlet state: raw/u8\nlet start: isize\npublic var written: isize\npublic var remaining: isize\nlet loan: Loan<uniq/u8 during source>")]
+    [InlineData("Utf8Writer", "public struct Utf8Writer {target}\nlet destination: raw/u8\nlet dispatch: raw/u8\nlet kind: WriterDestination\nvar failed: bool\ninternal var hint: isize\nvar pending: raw/u8\nvar pendingLength: isize\nlet loan: Loan<uniq/u8 during target>")]
+    [InlineData("Text.FixedBuffer", "public struct FixedBuffer {source}\nlet data: raw/u8\npublic let capacity: isize\npublic var length: isize\nvar validated: isize\nlet loan: Loan<uniq/u8 during source>")]
     [InlineData("Text.HeapBuffer", "public struct HeapBuffer\nvar data: raw/u8 during self\npublic var capacity: isize\npublic var length: isize\nvar validated: isize\ndrop")]
     [InlineData("Text.Utf8Slice", "public struct Utf8Slice {source}\nlet value: Slice<u8> during source")]
     [InlineData("Text.InvalidUtf8", "public struct InvalidUtf8")]
@@ -692,7 +821,7 @@ public partial class KimiLibraryShapeTest
         var ordinal = 0;
         foreach (var member in declaration.Members)
         {
-            if (member is not SyntaxFormKoto { BoundSymbol.EnumCase: { } bound })
+            if (member is not SyntaxFormKoto form || HirTables.Symbol(form) is not { EnumCase: { } bound })
             {
                 continue;
             }
@@ -827,11 +956,6 @@ public partial class KimiLibraryShapeTest
     // The class's bound library of a target: "" the one without a target (windows-x64's selection), else the row's.
     private static Compilation LibraryOf(string target)
         => Libraries[target].Value;
-
-    // Whether the Condition `windows` holds in the class's library of a target (SPEC 19.2.1): the one without a target is windows-x64's
-    // selection.
-    private static bool WindowsHolds(string target)
-        => target.Length == 0 || TargetTriple.Parse(target).OsFamily == "windows";
 
     private static bool HasBody(Koto declaration)
         => declaration is FunctionKoto function && (function.Body is not null || function.ExpressionBody is not null);

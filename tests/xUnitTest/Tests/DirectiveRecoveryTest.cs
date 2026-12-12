@@ -146,6 +146,13 @@ public class DirectiveRecoveryTest(ITestOutputHelper output)
         Assert.Equal(expected, records.Select(static x => x.Code));
         Assert.Equal(new SourceSpan(source.IndexOf("missing =", StringComparison.Ordinal) + 9, 0), records[^2].Span);
         Assert.Equal(new SourceSpan(source.Length, 0), records[^1].Span);
+
+        // As the arm list's last item, the prefix ends at the list's end, which the arm walk consumes: no declaration is missing there.
+        source = "#switch\n    #case _\n        ()\n    " + prefix + "\nlet pending =";
+        records = Records(Parse(source));
+        output.WriteLine(string.Join("\n", records.Select(static x => x.Code + " " + x.Span + " " + x.Message)));
+        Assert.Equal(expected[..^1], records.Select(static x => x.Code));
+        Assert.Equal(new SourceSpan(source.Length, 0), records[^1].Span);
     }
 
     [Fact]

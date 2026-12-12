@@ -4,16 +4,19 @@
 // G318): its edges (each active row, Longer -> Shorter and back for an equality, a meet expanded by MeetNode's rule, a shorter meet's
 // operand edges once per class; each containment edge; the meet law's, MirOrigins.Meets.cs); an edge between two Fixed Origins judged at
 // once, one oracle test (an Equality row failing both ways is one problem); the chains through the inner nodes (OriginChains); and at each
-// edge into a Fixed node a problem per finite source (Refuted) and per fixed source the oracle does not derive (Unknown), the oracle closed
+// edge into a Fixed node a problem per finite source (Refuted; an exclusive raw borrow's where that node is at `static` alone, AtStatic) and
+// per fixed source the oracle does not derive (Unknown), the oracle closed
 // once per target and part under the class's borrow binders. An edge of the layer's part (a layer row, or an edge between a Field
-// initializer's atoms) is judged with the layer's oracle, the Type's public premises (DECISIONS R4-M101 E4, R4-M110 Q1 (a), R4-M114); a row
-// or containment edge with an Unclassed end forms nothing and is the located limit. A Dependent node, an end a Binding failure left Unbound
-// or an unclassified Closure's pending atom (DECISIONS R4-M126 §2.5 (c)), is never a source or a judged target: it passes on what reaches
-// it, so a chain through it is judged between its ends and one ending at it records nothing (SPEC 23.1.2; DECISIONS R4-M118). A failing
-// chain with an end the view marks an enclosing body's call region is the located limit instead of its record (NestedLimit). A failed fixed
-// source that is an enclosing body's local region is judged as its solved value's operands (Unproven; PLAN G492-a (ii), O-422 (a)). A Ref's
-// own Finite atom is Inferred in a class reaching each of its Refs through a borrow layer where another class does not (Promote; Z19's
-// rule (A), staged).
+// initializer's atoms) is judged with the layer's oracle, the Type's public premises (DECISIONS R4-M101 E4, R4-M110 Q1 (a), R4-M114). A
+// Dependent node, an end a Binding failure left Unbound or an unclassified Closure's pending atom (DECISIONS R4-M126 §2.5 (c)), an atom
+// no row classes in an incomplete compilation (rows 1 and 9, BU-102's placeholder), or an enclosing body's region with such a value
+// (row 6), related by its value's operands, is never a source or a judged target: it passes on
+// what reaches it, so a chain through it is judged between its ends and one ending at it records nothing (SPEC 23.1.2; DECISIONS
+// R4-M118). A failing chain with an end the view marks an enclosing body's call region is the located limit instead of its record
+// (NestedLimit). A failed fixed source that is an enclosing body's local region is judged as its value in the class's case, as the oracle
+// reads it (Split, UniversalRelations.SplitValue; PLAN G492-a (ii), O-422 (a), G1667): that value's operands, or the source itself where
+// the case has none. A Ref's own Finite atom is Inferred in a class reaching each of its Refs through a borrow layer where another
+// class does not (Promote; Z19's rule (A), staged).
 
 using System.Numerics;
 using Kimi.Diagnostics;
@@ -23,7 +26,8 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirOrigins
 {
     private readonly TyCtxt.OriginChains chains = new();
-    private readonly HashSet<int> splitNodes = []; // The operands one failed source's split has judged (Unproven), reused.
+    private readonly HashSet<(int Operand, bool InTurn)> splitNodes = []; // The operands one failed source's split has judged (Unproven), reused.
+    private readonly Dictionary<(int Node, bool Layer), bool> atStatic = []; // AtStatic's answers in the judged class.
     private ulong classViews; // The judged class's views and the borrow binders they all share, the oracle's condition (SPEC 15.6.5).
     private ulong condition;
     private long arenaWords; // The last arena the chains asked for, with the meet law's words (D20).
@@ -39,6 +43,7 @@ internal sealed partial class MirOrigins
     {
         ref readonly var known = ref this.classes[c];
         (this.classViews, this.condition, this.lastDirect) = (known.Views, known.Borrows, (-1, -1, -1, -1));
+        this.atStatic.Clear();
         if (!this.ClassEdges(c))
         {
             this.StorageLimit(report, this.meetWords);
@@ -49,12 +54,6 @@ internal sealed partial class MirOrigins
         for (var i = 0; i < this.classEdgeCount; i++)
         {
             var edge = this.classEdges[i];
-            if (edge.Tail < 0)
-            {
-                this.Limit(edge.Site); // 2a0-D §3 row 9: no edge; the located limit at the row or Ref.
-                continue;
-            }
-
             if (!this.chains.Joins(edge.Tail, atoms[edge.Tail].Kind, edge.Head, atoms[edge.Head].Kind, i))
             {
                 this.Direct(edge.Tail, edge.Head, edge.Site, edge.Row);
@@ -73,8 +72,7 @@ internal sealed partial class MirOrigins
 
     // A class's edges, in order (classEdges), after its promoted atoms (Promote), which its judge and queries read (KindOf): each active
     // row's, Longer -> Shorter and back for an equality, then each containment edge's (row -1), by MeetNode's rule (OriginChains.Relate);
-    // one with an Unclassed end forms none and is an entry with Tail -1 at its site; then the meet law's (MirOrigins.Meets.cs). False when
-    // the law's words are over the limit (D20).
+    // then the meet law's (MirOrigins.Meets.cs). False when the law's words are over the limit (D20).
     private bool ClassEdges(int c)
     {
         ref readonly var known = ref this.classes[c];
@@ -91,12 +89,6 @@ internal sealed partial class MirOrigins
             }
 
             var row = rows[r];
-            if (this.Unclassed(row.Longer) || this.Unclassed(row.Shorter))
-            {
-                this.Related(-1, -1, row.Site, r);
-                continue;
-            }
-
             var judge = new ChainJudge(this, row.Site, r);
             this.chains.Relate(ref judge, row.Longer, row.Shorter);
             if (row.Equality)
@@ -107,14 +99,7 @@ internal sealed partial class MirOrigins
 
         foreach (var edge in this.contained.AsSpan(known.Start, known.Count))
         {
-            var site = this.refs[edge.Ref].Site;
-            if (this.Unclassed(edge.Tail) || this.Unclassed(edge.Head))
-            {
-                this.Related(-1, -1, site, -1);
-                continue;
-            }
-
-            var judge = new ChainJudge(this, site, -1);
+            var judge = new ChainJudge(this, this.refs[edge.Ref].Site, -1);
             this.chains.Relate(ref judge, edge.Tail, edge.Head);
         }
 
@@ -126,8 +111,6 @@ internal sealed partial class MirOrigins
         MirDataflow.Grow(ref this.classEdges, this.classEdgeCount + 1);
         this.classEdges[this.classEdgeCount++] = new(tail, head, site, row);
     }
-
-    private bool Unclassed(int node) => this.slice.Atoms[node].Kind == OriginAtomKind.Unclassed;
 
     // Once per Judge, before its classes are judged: per Ref, the classes reaching it through a borrow layer (with a containment edge of
     // it; a class's edges are in Ref order, Classify), and per own atom, its Refs (Promote's start).
@@ -189,8 +172,11 @@ internal sealed partial class MirOrigins
     // layer's (a Field initializer's Ref); Fixed atoms are shared.
     private bool InLayer(int tail, int head, int row) => row >= 0 ? row >= this.slice.LayerStart : this.slice.InLayer(tail) || this.slice.InLayer(head);
 
-    // A meet's operand count and its operand's node, as the view holds it (TyCtxt.MeetOperand; OriginChains.Relate, MeetNode's rule).
-    private int MeetOperands(int node) => this.slice.Atoms[node].Atom is { Kind: OriginKind.Intersection } meet ? meet.Operands.Count : 0;
+    // A meet's operand count and its operand's node, as the view holds it (TyCtxt.MeetOperand; OriginChains.Relate, MeetNode's rule), and
+    // for a non-Fixed entry with a Value (an enclosing body's region whose carried value is Dependent, row 6) its value's.
+    private int MeetOperands(int node)
+        => this.slice.Atoms[node] is var entry && (entry.Atom.Kind == OriginKind.Intersection || (entry.Value is not null && entry.Kind != OriginAtomKind.Fixed))
+            ? entry.HeldOperands : 0;
 
     private int MeetOperand(int node, int index, SourceRef site) => types.MeetOperand(this.key, node, index, site);
 
@@ -203,7 +189,7 @@ internal sealed partial class MirOrigins
         var oracle = this.Oracle(this.InLayer(tail, head, row));
         oracle.Close(atoms[head].Atom, this.condition);
         this.work += 2;
-        if (oracle.Outlives(atoms[tail].Atom))
+        if (this.Derives(oracle, tail))
         {
             return;
         }
@@ -219,7 +205,8 @@ internal sealed partial class MirOrigins
         // An Equality row's edge relates the row's ends themselves, each the other direction's shorter end (BU-28): one problem (2a0-D
         // §6.3), never its value's operands; any other failed tail as Unproven(oracle, ...) splits it (the Middle's C-350 C2 (a)).
         var equality = row >= 0 && this.slice.Rows[row].Equality;
-        this.lastDirect = (equality ? this.Unproven(tail, head, site, row) : this.Unproven(oracle, tail, head, site, row))
+        var unproven = equality ? this.Unproven(tail, head, site, row) : this.Unproven(oracle, tail, head, site, row);
+        this.lastDirect = unproven
             ? (tail, head, row, this.pending.Count - 1)
             : (-1, -1, -1, -1);
     }
@@ -263,7 +250,7 @@ internal sealed partial class MirOrigins
             {
                 var bit = BitOperations.TrailingZeroCount(word);
                 this.work++;
-                if (oracle.Outlives(atoms[this.chains.FixedNode((w << 6) + bit)].Atom))
+                if (this.Derives(oracle, this.chains.FixedNode((w << 6) + bit)))
                 {
                     failing[w] &= ~(1UL << bit);
                 }
@@ -290,7 +277,31 @@ internal sealed partial class MirOrigins
         }
     }
 
-    // An edge into a Fixed node with the finite sources reaching its tail: one problem per source, at the edge's site, with its facts.
+    // Whether a Fixed node is at `static` in the case of some view of the judged class (SPEC 5.2.2, 15.2.3, 15.6.5), where an exclusive raw
+    // borrow's atom does not outlive it; once per class, part and node. Each view is one case: its closure follows the edges of its borrow
+    // binders and the owner case of every other one (OriginPremiseRule.OwnerCase), and a region carried there is its value there, unlike a
+    // proof, whose condition every view of the class has. An answer that holds only by a limited case is the located limit (Derives).
+    private bool AtStatic(int node, bool layer)
+    {
+        if (!this.atStatic.TryGetValue((node, layer), out var known))
+        {
+            var oracle = this.Oracle(layer);
+            for (var views = this.classViews; !known && views != 0; views &= views - 1)
+            {
+                var borrows = this.viewBorrows[BitOperations.TrailingZeroCount(views)];
+                oracle.Close(BoundOrigin.Static, borrows, oneCase: true);
+                this.work += 2;
+                known = this.Derives(oracle, node);
+            }
+
+            this.atStatic.Add((node, layer), known);
+        }
+
+        return known;
+    }
+
+    // An edge into a Fixed node with the finite sources reaching its tail: one problem per source, at the edge's site, with its facts; none
+    // for an exclusive raw borrow's where the node is not at `static` (AtStatic).
     private void Refuted(int e, ReadOnlySpan<ulong> reached)
     {
         var atoms = this.slice.Atoms;
@@ -302,7 +313,8 @@ internal sealed partial class MirOrigins
             for (var word = reached[w]; word != 0; word &= word - 1)
             {
                 var source = this.chains.FiniteNode((w << 6) + BitOperations.TrailingZeroCount(word));
-                if (this.NestedLimit(source, head, edge.Site))
+                if ((atoms[source].Atom.Exclusive && !this.AtStatic(head, this.InLayer(this.chains.Tail(e), head, edge.Row))) ||
+                    this.NestedLimit(source, head, edge.Site))
                 {
                     continue;
                 }
@@ -330,44 +342,38 @@ internal sealed partial class MirOrigins
     // Unknown a source is an inner chain's fixed source, never an end of the in-edge's row, so an Equality row there splits it too (the
     // Middle's C-350 C2 (a): eqw is accepted like eqwp); only Direct's Equality row relates its ends themselves (Direct). The recursion
     // ends: a value names regions of enclosing bodies and `var` regions of its own body that do not reach back to the region
-    // (RegionValue), so each step moves down its body's
-    // finite order of definitions or one body outward. One judgement visits each operand once (splitNodes; the owner's O-426 (a)), so
-    // values that share a region (a diamond of definitions) judge it once. False when no single problem stands for the source (a limit,
-    // or a split region).
+    // (RegionValue, in every case), so each step moves down its body's finite order of definitions or one body outward. One judgement visits
+    // each operand once per reading (splitNodes, Split's `inTurn`; the owner's O-426 (a)), so values that share a region (a diamond of
+    // definitions) judge it once. False when no single problem stands for the source (a limit, or a split region).
     private bool Unproven(Binding.UniversalRelations oracle, int source, int target, SourceRef site, int row)
     {
-        if (this.slice.Atoms[source].Value is null)
+        this.splitNodes.Clear();
+        return this.Split(oracle, source, inTurn: false, target, site, row);
+    }
+
+    // One failed source of a judgement (Unproven(oracle, ...)): with no Value, or with no value in the class's case as the oracle reads it
+    // (SplitValue), its own problem; else each operand of that value the oracle does not derive, judged once per judgement and reading
+    // through this step (PLAN G1667): in turn (`inTurn`: SPEC 15.6.5, carried in the cases that reach it) where `source` was read as a
+    // carried region, and as `source` was reached where it is a call's region of this body (SplitValue).
+    private bool Split(Binding.UniversalRelations oracle, int source, bool inTurn, int target, SourceRef site, int row)
+    {
+        if (this.slice.Atoms[source].Value is null || oracle.SplitValue(this.slice.Atoms[source].Atom, ref inTurn) is not { } value)
         {
             return this.Unproven(source, target, site, row);
         }
 
-        this.splitNodes.Clear();
-        this.Split(oracle, source, target, site, row);
-        return false;
-    }
-
-    // The split of a failed source with a Value into its value's operands, each judged once per judgement (Unproven(oracle, ...)).
-    private void Split(Binding.UniversalRelations oracle, int source, int target, SourceRef site, int row)
-    {
-        var operands = this.slice.Atoms[source].HeldOperands;
+        var operands = value.Kind == OriginKind.Intersection ? value.Operands.Count : 1;
         this.work += operands;
         for (var i = 0; i < operands; i++)
         {
-            var operand = this.MeetOperand(source, i, site);
-            if (!this.splitNodes.Add(operand) || oracle.Outlives(this.slice.Atoms[operand].Atom))
+            var operand = types.HeldAtom(this.key, value.Kind == OriginKind.Intersection ? value.Operands[i] : value, site);
+            if (this.splitNodes.Add((operand, inTurn)) && !this.Derives(oracle, operand, inTurn))
             {
-                continue;
-            }
-
-            if (this.slice.Atoms[operand].Value is null)
-            {
-                _ = this.Unproven(operand, target, site, row);
-            }
-            else
-            {
-                this.Split(oracle, operand, target, site, row);
+                _ = this.Split(oracle, operand, inTurn, target, site, row);
             }
         }
+
+        return false;
     }
 
     // A fixed source the target's premises do not derive, at the last edge's site with its row (SPEC 15.6.5, 23.1.2; 2a0-D D18); false
@@ -402,7 +408,31 @@ internal sealed partial class MirOrigins
         return true;
     }
 
-    // The located limit at a row or Ref with an Unclassed end (2a0-D §3 row 9, D19), whatever Binding's completeness (DECISIONS R4-M113).
+    // RS-F1b (PLAN G1904; design-c2rec §1, §2): whether the oracle derives a fixed source; one it derives only by a limited case of a
+    // carried region's value (UniversalRelations.Limits) is the located limit at each such region's binder, never a Language record.
+    private bool Derives(Binding.UniversalRelations oracle, int node, bool inTurn = false)
+    {
+        if (!oracle.Outlives(this.slice.Atoms[node].Atom, inTurn))
+        {
+            return false;
+        }
+
+        this.Limits(oracle);
+        return true;
+    }
+
+    // The located limit at the binder of each region the oracle's last answer held only by (UniversalRelations.Limits): Derives' and the
+    // retention query's one writer loop.
+    private void Limits(Binding.UniversalRelations oracle)
+    {
+        foreach (var region in oracle.Limits)
+        {
+            this.Limit(types.RegionBinder(region));
+        }
+    }
+
+    // A5's one writer of its location-only row (MirOrigins' Outputs: Unsupported_Kd, Ownership.Unsupported): the located limit at `site`,
+    // never a Language record.
     private void Limit(SourceRef site)
     {
         var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.Unsupported);
@@ -436,8 +466,8 @@ internal sealed partial class MirOrigins
 
         public void Unknown(int target)
         {
-            owner.Unknown(target, false);
-            owner.Unknown(target, true);
+            owner.Unknown(target, layer: false);
+            owner.Unknown(target, layer: true);
         }
     }
 }

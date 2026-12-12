@@ -17,34 +17,36 @@ public sealed partial class RetentionTest
     private const string RawStash = "func stash(p: raw/(raw/u8), q: raw/u8) -> bool\n    unsafe => *p = q\n    return true\n";
 
     // SPEC 4.9.6, 15.6.4 (PLAN G264 U0′): `truncate` and `removeAll` publish 4.9.6's rows as catalog facts that TyCtxt.Published reads as it
-    // reads `clear`'s (the comparison): each destroys the Type below its receiver, parameter 0, not in place. The representation of
-    // `removeAll`'s calls of `matching` is the candidates' (no column is pinned here; MirEffectsTest observes the composition). Fail-before:
-    // `truncate` and `removeAll` have no row (Published is null).
+    // reads `clear`'s (the comparison): each destroys the Type below its receiver, parameter 0, not in place, and `removeAll` the Type
+    // below the `matching` it consumes, parameter 1 (the destroyed slots exactly, bit i: slot i). The representation of `removeAll`'s calls
+    // of `matching` is the candidates' (no column is pinned here; MirEffectsTest observes the composition). Fail-before: `truncate` and
+    // `removeAll` have no row (Published is null).
     [Theory]
-    [InlineData("truncate")]
-    [InlineData("removeAll")]
-    [InlineData("clear")]
-    public void ATruncateOrRemoveAllRowDestroysBelowItsReceiver(string name)
+    [InlineData("truncate", 0b1)]
+    [InlineData("removeAll", 0b11)]
+    [InlineData("clear", 0b1)]
+    public void ATruncateOrRemoveAllRowDestroysBelowItsReceiver(string name, int destroys)
     {
         var c = Bind(string.Empty);
         var array = (DeclarationContainerKoto)c.Library.GetSymbol(KimiDeclarationId.Array)!.Declaration;
         var operation = array.Members.OfType<FunctionKoto>().Single(x => x.Name == name).SymbolOf(c)!;
         var row = c.Types.Published(operation);
         Assert.True(row.HasValue, $"{name}: no published row");
-        Assert.Equal((0, false), (row.Value.Destroys, row.Value.InPlace));
+        Assert.Equal((destroys, false), (row.Value.Destroys, row.Value.InPlace));
     }
 
     // SPEC 15.6.4, 4.9.6 (PLAN G264 U0′; DECISIONS BU-42, BU-47): a row changes no retention row, which reads the signature and the
     // premises' Callable bounds, never the body: `truncate` and `removeAll` over `Array<Writer>` write their receiver's unstated raw layers
-    // only in its referent (`store 0: own {0 Chain}, reached {0 Chain} untied, referent store 0`, as `clear` does), over an abstract
-    // `Array<T>` its content (`store 0: own {0 Content}, reached {}, referent store 0`), and `removeAll` over `Array<i32>` with a Closure
-    // that captures raw pointers writes only its referent (`referent store 0`): a transfer operation unties no input it does not write
-    // (DECISIONS BU-52's G266 fix 1, the TransferWrites gate covering the untied verdict; SPEC's rule by BU-67), so the Closure is no
-    // untied store; removeAllWriteBad (MirBorrowsTest, G266's, kept apart) is the form where that matters. Guards: each row holds today
-    // and must hold after the rows are published.
+    // only in its referent (`referent store 0`, as `clear` does), over an abstract `Array<T>` its content (`store 0: own {0 Content},
+    // reached {}, referent store 0`), and `removeAll` over `Array<i32>` with a Closure that captures raw pointers writes only its referent
+    // (`referent store 0`): a raw layer stating no Origin unties nothing (S2-h4, raw-c B1b; before, BU-52's G266 fix 1, the
+    // TransferWrites gate, kept the Closure from an untied store, and the Writer rows' store 0 was untied); removeAllWriteBad
+    // (MirBorrowsTest, G266's, kept apart) is the form where that mattered. Guards: each row holds today and must hold after the rows
+    // are published.
+    // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
-    [InlineData(Writer + "var a: Array<Writer> = []\na.truncate(0)\n", "truncate", "store 0: own {0 Chain}, reached {0 Chain} untied, referent store 0")]
-    [InlineData(Writer + "var a: Array<Writer> = []\na.removeAll(matching: func (v) => true)\n", "removeAll", "store 0: own {0 Chain}, reached {0 Chain} untied, referent store 0")]
+    [InlineData(Writer + "var a: Array<Writer> = []\na.truncate(0)\n", "truncate", "referent store 0")]
+    [InlineData(Writer + "var a: Array<Writer> = []\na.removeAll(matching: func (v) => true)\n", "removeAll", "referent store 0")]
     [InlineData("func g<T>(a: uniq/Array<T>) => a.truncate(0)\n", "truncate", "store 0: own {0 Content}, reached {}, referent store 0")]
     [InlineData("func g<T>(a: uniq/Array<T>) => a.removeAll(matching: func (v) => true)\n", "removeAll", "store 0: own {0 Content}, reached {}, referent store 0")]
     [InlineData(

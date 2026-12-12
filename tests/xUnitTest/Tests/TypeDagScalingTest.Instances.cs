@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler;
+using Kimi.Compiler.Backend;
+using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
 using Xunit;
 
@@ -49,22 +51,65 @@ public partial class TypeDagScalingTest
         Assert.Equal(form == "enum" ? "g f" : "g f, k h, copies cp", string.Join(", ", calls));
     }
 
-    // PLAN G922 U1 (the owner's O-534 (a) interim): the `ref` chain's last instance read into a `let` local, whose opening merges each
-    // Tuple level met on its two paths (MarkMerged, each distinct part walked once), and a `match` of its copy whose bindings at the
-    // leftmost and rightmost leaf a nested signature names: each name is the located limit, within the chain's bound.
+    // DECISIONS R7-M153: n generic functions, each declared in the previous one's body and called there, so level k's instance holds k
+    // columns (its own, then its chain's, TyCtxt.Chain): the collector admits one item per level, each without a record, with O(n²)
+    // columns in all (Compose's and HolderInstance's suffixes).
     [Theory]
-    [InlineData(40)]
-    public void AMergedLeafNamedInANestedSignatureIsTheLimit(int size)
+    [InlineData(8)]
+    [InlineData(64)]
+    public void NestedGenericChainsAreQuadraticInTheirColumns(int size)
     {
-        var (left, right) = ("let l", "let r");
-        for (var i = 0; i < size - 2; i++)
+        var text = new System.Text.StringBuilder();
+        for (var i = 1; i <= size; i++)
         {
-            (left, right) = ($"({left}, _)", $"(_, {right})");
+            var indent = new string(' ', 4 * (i - 1));
+            text.Append($"{indent}func level{i}<T{i}>(x{i}: T{i}) -> T{i}\n{indent}    T{i} is Copy\n");
         }
 
-        var c = MirBuildTest.Compile(InstanceChain("ref", size) + $"func merged(d: ref/D1<ref/i32 during a>) -> ()\n    let v = d{string.Concat(Enumerable.Repeat(".x", size))}\n" +
-            $"    match v@copy\n        ({left}, {right})\n            func inner(x: ref/i32 during l) -> ref/i32 during r => x\n            return\n    return\n");
-        Assert.Equal("Unsupported_Kd l|Unsupported_Kd r", string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {(x.Node as IdentifierNameKoto)?.IdentifierName}").Order(StringComparer.Ordinal)));
+        text.Append(new string(' ', 4 * size)).Append($"return x{size}\n");
+        for (var i = size - 1; i >= 1; i--)
+        {
+            text.Append(new string(' ', 4 * i)).Append($"return level{i + 1}(x{i})\n");
+        }
+
+        var c = MirBuildTest.Compile(text + "require level1(1) == 1 else => $abort(\"chain\")\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var program = c.BuildMir();
+        var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        var levels = set.Items.ToArray().Select(static x => x.Key.Body.Def.Decl?.Name).Where(static x => x?.StartsWith("level", StringComparison.Ordinal) == true).ToArray();
+        Assert.Equal(size, levels.Length);
+        Assert.Equal(size, levels.Distinct().Count());
+    }
+
+    // PLAN G922 U2 (DECISIONS R8-M56 as amended): the `ref` chain's last instance read into a `let` local, whose opening merges each
+    // Tuple level met on its two paths (MarkMerged, each distinct part walked once), and a `match` of its copy whose bindings at the
+    // leftmost and rightmost leaf a nested signature names: each name reads its own path region of v, one path of 39 steps over the
+    // Pattern's 39 positions (never the DAG's paths), two atoms with no premise in inner's body (SPEC 15.6.5; A5 judges the relation,
+    // which the catalog rows check on small programs: this row runs no MIR).
+    [Theory]
+    [InlineData(40)]
+    public void AMergedLeafNamedInANestedSignatureReadsItsPathRegion(int size)
+    {
+        var c = MirBuildTest.Compile(MergedLeaves(size, "(x: ref/i32 during l) -> ref/i32 during r => x"));
+        Assert.Empty(c.Binding.Issues);
+        var inner = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "inner");
+        var (l, r) = (HirTables.TypeOf(inner.Parameters[0].Type)?.Origin, HirTables.TypeOf(inner.ReturnType!)?.Origin);
+        Assert.True(l is { Kind: OriginKind.Inference, Binder: VariableKoto } && r is { Kind: OriginKind.Inference } && l != r && l.Binder == r.Binder, $"{l} {r}");
+    }
+
+    // PLAN G922 U2: a warm rebind of the chain whose nested signature names both leaves' path regions allocates nothing: the path trie
+    // is cleared in place per pass (ResetLocalRegions) and keeps its capacity, and a path is walked with no buffer.
+    [Theory]
+    [InlineData(40)]
+    [Trait("Purpose", "Allocation")]
+    public void AWarmPassOverMergedLeafPathsAllocatesNothing(int size)
+    {
+        var c = MirBuildTest.Compile(MergedLeaves(size, "(x: ref/i32 during l, y: ref/i32 during r) -> i32 => 0"));
+        var valid = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid, MinimalEmissionTest.Describe(c));
+        Assert.Empty(c.Binding.Issues);
     }
 
     // DECISIONS BU-113: a generic callee's declared input is the chain over its own Type parameter, `fg<T>(d: uniq/D1<T>, …)`, so the
@@ -146,21 +191,63 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.4: a Contract's requirement over a projection chain of its Type parameter, conformed by `struct X<U>` with `Self is Get<U>`,
-    // reaches the shared parts through the conformance path: ApplyContractEnvironment's StoredType query per distinct part, quadratic in
-    // distinct parts (DECISIONS BU-64's open limit, PLAN G309), milliseconds at n = 40.
+    // reaches the shared parts through the conformance path. ContractType's outer entry substitutes its scope's reference and requirement
+    // in one frame each, which every nested query of its tower continues (DECISIONS BU-64), so the substitution core rewrites each
+    // distinct part once per frame: SubstitutedPartWork grows by the same count a level (G309-R C2b).
     [Fact]
     public void AConformanceOverAProjectionDagFinishes()
     {
-        var (required, written) = ("T", "U");
-        for (var i = 0; i < 40; i++)
-        {
-            (required, written) = ($"Dup<{required}>.Item", $"Dup<{written}>.Item");
-        }
+        var work = new[] { 10, 20, 40 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]), text);
 
-        var c = MirBuildTest.Compile("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n" +
-            $"contract Get<T>\n    func get(self: ref/Self, x: ref/{required}) -> ()\nstruct X<U>\n    Self is Get<U>\n    var n: i32\n" +
-            $"    public func get(self: ref/Self, x: ref/{written}) -> () => ()\npublic func main() => ()\n");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        static int Work(int n)
+        {
+            var (required, written) = ("T", "U");
+            for (var i = 0; i < n; i++)
+            {
+                (required, written) = ($"Dup<{required}>.Item", $"Dup<{written}>.Item");
+            }
+
+            var c = MirBuildTest.Compile("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n" +
+                $"contract Get<T>\n    func get(self: ref/Self, x: ref/{required}) -> ()\nstruct X<U>\n    Self is Get<U>\n    var n: i32\n" +
+                $"    public func get(self: ref/Self, x: ref/{written}) -> () => ()\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.SubstitutedPartWork;
+        }
+    }
+
+    // PLAN G309's bu90 N1 (G309-R F-7, design r3.1-5): a nested variance query on a DAG of Closure Types whose signatures share parts.
+    // Q's Field Closure `k` is the shared Closure Type K; n Field Closures of P each return `q.k`, so each signature names K; two Field
+    // Closures of R each return every one of them (the two outer Closures), and one Field Closure of T returns each of those (nested once
+    // more). Label V, 0 records: a Field Closure is a definition nested in its structure, so its signature names the structure's Origin
+    // parameter (SPEC 6.1.3); a Closure without captures is Copy (3.2.1), so `q.k` reads a copy, and the result comes from the body once
+    // the parameters are fixed (7.7.1); a declared Type's and a Closure Type's variance come from their storage and from their occurrences
+    // in the call signature (15.3.5), so no Origin relation is required. With no local declaration and no call, and no Closure Type with
+    // Origin arguments (no Closure is nested in an anonymous function), OccurrenceVariance runs only under the held slots' asks
+    // (HeldSlotOccurrence), each a fresh query, nested where a signature names another Field Closure's Type: OccurrenceWork must grow by
+    // the same count a sharer (G309-R C2d).
+    [Fact]
+    public void AClosureTypeSharedByNestedClosureSignaturesIsWalkedLinearly()
+    {
+        var work = new[] { 10, 20, 40 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]), text);
+
+        static int Work(int n)
+        {
+            var sharers = string.Join(", ", Enumerable.Range(0, n).Select(static i => $"p.s{i}"));
+            var c = MirBuildTest.Compile("struct Q {a}\n    public var k = func [] (y: ref/i32 during a) -> isize => 4\n    public init() => ()\nstruct P {a}\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    public var s{i} = func [] (q: Q during a) => q.k\n")) +
+                $"    public init() => ()\nstruct R {{a}}\n    public var o0 = func [] (p: P during a) => ({sharers})\n" +
+                $"    public var o1 = func [] (p: P during a) => ({sharers})\n    public init() => ()\nstruct T {{a}}\n" +
+                "    public var t0 = func [] (r: R during a) => r.o0\n    public var t1 = func [] (r: R during a) => r.o1\n    public init() => ()\n" +
+                "public func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.OccurrenceWork;
+        }
     }
 
     // PLAN G310 (DECISIONS BU-65): the chain closed by Dn storing D1<T> puts every declaration on one inline cycle, each reported once;
@@ -182,6 +269,62 @@ public partial class TypeDagScalingTest
         var c = MirBuildTest.Compile(text.ToString());
         var diagnosed = c.Binding.Issues.Where(static x => x.Code == Kimi.DiagnosticCode.InvalidInlineLayout_Kd).Select(static x => ((DeclarationContainerKoto)x.Node).Name);
         Assert.Equal(Enumerable.Range(1, size).Select(static i => $"D{i}").Order(StringComparer.Ordinal), diagnosed.Order(StringComparer.Ordinal));
+    }
+
+    // SPEC 15.3.5 Fixed points, 8.6.3, 15.2.3 (DECISIONS R7-M233): the Owned summary graph reads each binding as its node, visited at its
+    // first read, so a chain of n bindings, each storing the next one's projection under PH (A_i binds Q<PH<A_{i+1}<Y>>>, A_n Q<i32>), is
+    // walked once per node in one solve. V, no record: S<Y>'s p is H<PH<...>> down to H<i32> and Y is Owned, so the capture converts.
+    [Fact]
+    public void AnOwnedBindingChainIsWalkedLinearly()
+    {
+        var w = new[] { 40, 80, 160 }.Select(static n => Walks(n)).ToArray();
+        Assert.True(w[0] > 0 && w[2] - w[1] <= (2 * (w[1] - w[0])) + 64, string.Join(' ', w));
+
+        static int Walks(int n)
+        {
+            var text = new System.Text.StringBuilder("contract Has2\n    associate Out\ncontract K\n    associate B\nstruct H<X>\n    let x: X\nstruct Q<X>\n    Self is K\n" +
+                "    associate K.B is H<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\n");
+            for (var i = 1; i <= n; i++)
+            {
+                text.Append($"struct A{i}<Y>\n    Self is Has2\n    associate Has2.Out is {(i < n ? $"Q<PH<A{i + 1}<Y>>>" : "Q<i32>")}\n    let y: Y\n");
+            }
+
+            text.Append("struct S<Y>\n    Y is Owned\n    let p: PH<A1<Y>>\n    func inspect(a: S<Y>) -> ()\n        let g: () -> () = func [a@move] () => ()\n        return\n");
+            var c = CompilationTestHelper.ParseSuccess(text.Append("public func main() -> ()\n    return\n").ToString());
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.SummaryWalks;
+        }
+    }
+
+    // SPEC 15.3.5 Fixed points, 8.6.3, 15.2.3 (DECISIONS R7-M233): a fan of bindings each reading the one below (X_k<Z> binds
+    // X_{k-1}<Z>.(C).T, X2 binds D<Z>), all read by R, is walked once per node in one solve, never a round per cross edge. V, no record:
+    // every a_k is D<W>, whose v is W.(C).T, i32 (SPEC 8.6.3), so R is Owned and the capture converts.
+    [Fact]
+    public void AnOwnedBindingFanIsWalkedLinearly()
+    {
+        var w = new[] { 40, 80, 160 }.Select(static n => Walks(n)).ToArray();
+        Assert.True(w[0] > 0 && w[2] - w[1] <= (2 * (w[1] - w[0])) + 64, string.Join(' ', w));
+
+        static int Walks(int n)
+        {
+            var text = new System.Text.StringBuilder("contract C\n    associate T\nstruct W\n    Self is C\n    associate C.T is i32\nstruct D<Z>\n    Z is C\n    let v: Z.(C).T\n" +
+                "struct X2<Z>\n    Z is C\n    Self is C\n    associate C.T is D<Z>\n");
+            for (var k = 3; k <= n; k++)
+            {
+                text.Append($"struct X{k}<Z>\n    Z is C\n    Self is C\n    associate C.T is X{k - 1}<Z>.(C).T\n");
+            }
+
+            text.Append("struct R\n");
+            for (var k = 2; k <= n; k++)
+            {
+                text.Append($"    let a{k}: X{k}<W>.(C).T\n");
+            }
+
+            text.Append("func inspect(a: R) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n");
+            var c = CompilationTestHelper.ParseSuccess(text.Append("public func main() -> ()\n    return\n").ToString());
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.SummaryWalks;
+        }
     }
 
     // DECISIONS BU-12 (R7-T1, C-406's C2): the storage verdict (Binding.PrepareTypeStorage, the one storage query) decides each distinct Type of a
@@ -208,6 +351,20 @@ public partial class TypeDagScalingTest
             cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
         Assert.Equal(Enumerable.Repeat(expected, 4), (await run).Select(static x => x.ToString()));
+    }
+
+    // The `ref` chain with `merged`: its last instance read into `let v`, a `match` of its copy binding the leftmost leaf `l` and the
+    // rightmost `r`, and a nested function `inner` of the signature given, which names them.
+    private static string MergedLeaves(int size, string signature)
+    {
+        var (left, right) = ("let l", "let r");
+        for (var i = 0; i < size - 2; i++)
+        {
+            (left, right) = ($"({left}, _)", $"(_, {right})");
+        }
+
+        return InstanceChain("ref", size) + $"func merged(d: ref/D1<ref/i32 during a>) -> ()\n    let v = d{string.Concat(Enumerable.Repeat(".x", size))}\n" +
+            $"    match v@copy\n        ({left}, {right})\n            func inner{signature}\n            return\n    return\n";
     }
 
     // D1 to Dn (structs, or enums whose Case A holds the part), each storing the next at its Type argument doubled (a Tuple, or a Tuple of
@@ -244,5 +401,49 @@ public partial class TypeDagScalingTest
                 .Append($"        let g = func [u, v] () => u{path}\n        let z = g()\n    return\n").ToString(),
             _ => text.ToString(),
         };
+    }
+
+    public partial class AllocationTests
+    {
+        // O-639 (e) S1-R (DECISIONS R7-M255; SPEC 15.6.4, 8.2.3): the callables `b.get()`'s premises hand get's body (HandedSignatures) under k
+        // user Contracts `A{i}<Rhs>` whose Output P makes Self: get's walk reaches `T.(A{i}<T>).Output` through each requirement
+        // signature, each identical to T in get's view, so it walks T once and hands each signature once. At k = 2 and 4, the cold call's
+        // allocation, and the identity work it adds (IdentityMateWork + ClosureIndexWork) with the Types it interns, each at most 3 times
+        // its k = 2 value: after S1-R 47,128 and 82,224 bytes, work 7 and 11, Types 26 and 52. Before, the walk walked every chain of
+        // distinct Outputs (5 at k = 2, 65 at k = 4), each with its premise request: 295,128 and 28,645,624 bytes, work 89 and 16,063,
+        // Types 242 and 22,804.
+        [Fact]
+        public void AHandedWalkReachesIdenticalTypesOnce()
+        {
+            int[] sizes = [2, 4];
+            var (work, types) = (new long[sizes.Length], new long[sizes.Length]);
+            var retentions = new CallRetention?[sizes.Length];
+            var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
+            {
+                var c = MirBuildTest.Compile(HandedIdentities(sizes[i]));
+                Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+                var g = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g");
+                var call = KotoTree.Walk(g).OfType<InvocationKoto>().Single().CallOf()!;
+                return () =>
+                {
+                    var (before, interned) = (c.Binding.IdentityMateWork + c.Binding.ClosureIndexWork, c.Types.TypeCount);
+                    retentions[i] = c.Types.Retains(call.Target, c.Types.SubstOf(call), g.SymbolOf(), []);
+                    (work[i], types[i]) = (c.Binding.IdentityMateWork + c.Binding.ClosureIndexWork - before, c.Types.TypeCount - interned);
+                };
+            });
+            var measured = $"bytes {string.Join(", ", bytes)}; work {string.Join(", ", work)}; Types {string.Join(", ", types)} at k = 2, 4";
+            TestContext.Current.TestOutputHelper?.WriteLine(measured);
+            Assert.All(retentions, static x => Assert.NotNull(x));
+            Assert.True(bytes[1] <= 3 * bytes[0] && work[1] + types[1] <= 3 * (work[0] + types[0]), measured);
+        }
+
+        // k Contracts A{i}<Rhs>, each with an Output and one requirement, P refining Copy, Owned and every A{i}<Self> with its Output
+        // Self (valid: SPEC 8.3.2, 8.4.3), and s1-retb's Box and g.
+        private static string HandedIdentities(int k)
+            => string.Concat(Enumerable.Range(0, k).Select(static i => $"contract A{i}<Rhs>\n    associate Output\n    func op{i}(self: ref/Self, right: ref/Rhs) -> Self.Output\n")) +
+                $"contract P: Copy, Owned, {string.Join(", ", Enumerable.Range(0, k).Select(static i => $"A{i}<Self>"))}\n" +
+                string.Concat(Enumerable.Range(0, k).Select(static i => $"    Self.(A{i}<Self>).Output is Self\n")) +
+                "struct Box<T>\n    T is P\n    public let value: T\n    public init(value: T)\n        self.value = value\n" +
+                "    public func get(self: ref/Self) -> T\n        return self.value\nfunc g<U>(b: Box<U>) -> U\n    U is P\n    return b.get()\npublic func main() => ()\n";
     }
 }

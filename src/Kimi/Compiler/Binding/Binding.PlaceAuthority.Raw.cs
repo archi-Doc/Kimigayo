@@ -9,9 +9,11 @@ namespace Kimi.Compiler;
 // classification, the conversions, the unsafe-context rule and the HIR publisher read; and what a Place's path reaches (PathOrigin),
 // in one walk over NextPathStep:
 // the Origin it is reached through, which a `during self` layer is read with (ReadHolder) and a typed path states (BindAddress), and
-// the stored Field it is or lies inline in, which the allowlist of a layer reached through no dereference judges (JudgeHolderPlace).
+// the stored Field it is or lies inline in, which a write to a layer (HolderPlace) and an exclusive borrow of one (OwningLayerBorrow, the
+// verdict of J4) read.
 // Each walks syntax only, every step to a strict descendant, so it has no bound of its own: a published tree's depth is at most
-// SyntaxNesting.Limit (IMPL A.4), and no count of steps or selections changes its answer (D-932).
+// SyntaxNesting.Limit + 2 (IMPL A.4; G144-25: the generated function and its Body), and no count of steps or selections changes its
+// answer (D-932).
 public sealed partial class Binding
 {
     private long rawWalkSteps;
@@ -25,11 +27,11 @@ public sealed partial class Binding
     private static bool IsRawRoot(Koto source)
         => source is DereferenceKoto || (source is IndexKoto index && HirTables.TypeOf(index.Left) is { IsPointer: true });
 
-    // The stored Type of a Place selected in place from a stored Field: the Field's declared Type, or its element at `positions` (the
-    // leaf's selection first); null without a Field, or where a selection is not of a Tuple or fixed array.
-    private static BoundType? StoredPart(MemberAccessKoto? field, ReadOnlySpan<int> positions)
+    // The stored Type of a Place selected in place from a stored part `stored` (a stored Field's declared Type; a match position's, SPEC
+    // 5.7 J4): `stored` itself, or its element at `positions` (the leaf's selection first); null without one, or where a selection is not
+    // of a Tuple or fixed array.
+    private static BoundType? StoredPart(BoundType? stored, ReadOnlySpan<int> positions)
     {
-        var stored = field?.BoundSymbol?.Type;
         for (var i = positions.Length - 1; i >= 0 && stored is not null; i--)
         {
             var inline = stored.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray && positions[i] < stored.Components.Count;
@@ -110,7 +112,7 @@ public sealed partial class Binding
             var step = this.NextPathStep(source, out var next);
             if (field is null && selected >= 0)
             {
-                if (source is MemberAccessKoto { BoundSymbol.Property.IsStored: true } member)
+                if (source is MemberAccessKoto member && HirTables.Symbol(member) is { Property.IsStored: true })
                 {
                     field = member;
                 }
@@ -135,29 +137,36 @@ public sealed partial class Binding
             {
                 // Read once at the Place (the owner's O-385 (a)): a `let` region of its body as its value (PLAN G492-a (ii)).
                 var origin = reached.Origin is { } layer ? this.RegionValueAtUse(layer, place) : null;
-                return reached with { Origin = origin, Field = field, Stored = StoredPart(field, positions[..Math.Max(selected, 0)]) };
+                return reached with { Origin = origin, Field = field, Stored = StoredPart((field is null ? null : HirTables.Symbol(field))?.Type, positions[..Math.Max(selected, 0)]) };
             }
 
             source = next;
         }
     }
 
+    // SPEC 5.7 J4 (DECISIONS R7-M195): an exclusive borrow of a Place whose stored part `stored` (PathOrigin's Stored for an expression
+    // Place, a match position's for a `uniq` binding, PositionStored) is or holds an owning raw layer is OwningLayerBorrow, on every path
+    // and in an unsafe context too: the one statement of J4. Null where it holds none. It records nothing (the borrow-final sites record
+    // beside the borrow).
+    private BindingFailure? OwningLayerBorrow(BoundType? stored)
+        => stored is not null && this.HoldsHolder(stored) ? BindingFailure.OwningLayerBorrow : null;
+
     // One step of PathOrigin: what a step that ends the walk reaches, null for one the walk continues past.
     private RawPath? Dereference(PathStep step, Koto source, Koto next)
     {
         switch (step)
         {
-            case PathStep.Follow when next.BoundType is { Kind: BoundTypeKind.Semantics } followed && IsBorrow(followed.Semantics):
+            case PathStep.Follow when HirTables.TypeOf(next) is { Kind: BoundTypeKind.Semantics } followed && IsBorrow(followed.Semantics):
                 return this.Dereferenced(followed);
-            case PathStep.PairFollow or PathStep.RawFollow when next.BoundType is { } layer:
+            case PathStep.PairFollow or PathStep.RawFollow when HirTables.TypeOf(next) is { } layer:
                 return this.Reached(layer);
-            case PathStep.UserIndex when this.IndexerCall(source, exclusive: false)?.BoundType is { } element:
+            case PathStep.UserIndex when this.IndexerCall(source, exclusive: false) is { } call && HirTables.TypeOf(call) is { } element:
                 return this.Reached(element);
-            case PathStep.SliceElement when (next.BoundType?.Kind == BoundTypeKind.Slice ? next.BoundType : next.BoundType?.Components[0]) is { } slice:
+            case PathStep.SliceElement when (this.CollectionBelowLayers(next, HirTables.TypeOf(next)) ?? HirTables.TypeOf(next)) is { } slice:
                 return this.Dereferenced(slice);
-            case PathStep.Receiver when source.BoundSymbol is { } receiver:
+            case PathStep.Receiver when HirTables.Symbol(source) is { } receiver:
                 return new(false, this.ReceiverOrigin(receiver));
-            case PathStep.Member or PathStep.BorrowedElement or PathStep.InlinePart when this.InnermostLayer(next.BoundType) is { } layer:
+            case PathStep.Member or PathStep.BorrowedElement or PathStep.InlinePart when this.InnermostLayer(HirTables.TypeOf(next)) is { } layer:
                 return this.Reached(layer);
             case PathStep.Follow or PathStep.BorrowedElement or PathStep.ArrayElement or PathStep.Member or PathStep.InlinePart:
                 return null;
@@ -173,28 +182,32 @@ public sealed partial class Binding
         BoundType? innermost = null;
         for (; BelowLayer(type) is { } below; type = below)
         {
-            innermost = type!.IsPointer || IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? type : innermost;
+            innermost = this.IsDereferencedLayer(type!) ? type : innermost;
         }
 
         return innermost;
     }
 
+    // Whether a path dereferences a layer it steps through (Dereferenced, InnermostLayer): a raw, borrow or pair layer; an object handle's
+    // or another own step's is no dereference.
+    private bool IsDereferencedLayer(BoundType layer)
+        => layer.IsPointer || (layer.Kind == BoundTypeKind.Semantics && IsBorrow(layer.Semantics)) || TryPairLayer(layer, out _, out _);
+
     // SPEC 5.7 Reading a Field, Typed paths (C-189): the dereference a step past a value of `prefix` makes, the one rule PathOrigin's steps
-    // and the Place keys' walk (Binding.Select, PastThrough) read: a raw, borrow or pair layer's (Reached), a Slice's or UniqSlice's (its
+    // and the Place keys' walk (PastThrough) read: a raw, borrow or pair layer's (Reached), a Slice's or UniqSlice's (its
     // Origin); null where the path goes on past the value (an owning handle's payload, a collection's element).
     private RawPath? Dereferenced(BoundType prefix)
         => prefix.Kind == BoundTypeKind.Slice ? new(true, prefix.Origin)
             : prefix is { Symbol.LibraryDeclaration: KimiDeclarationId.UniqSlice, OriginArguments: [var slice] } ? new(true, slice)
-            : TryPairLayer(prefix, out _, out _) ||
-                prefix.IsPointer || (prefix.Kind == BoundTypeKind.Semantics && IsBorrow(prefix.Semantics)) ? this.Reached(prefix) : null;
+            : this.IsDereferencedLayer(prefix) ? this.Reached(prefix) : null;
 
-    // The layer a path dereferences: a raw pointer's Origin, a borrow's outer Origin, or a pair layer's slot; Dereferences is null for a
-    // pair layer admitting a non-borrow case or a layer that is no borrow (U2).
+    // The layer a path dereferences: a raw pointer, which states no Origin where it is read (S1-h44), a borrow's outer Origin, or a pair
+    // layer's slot; Dereferences is null for a pair layer admitting a non-borrow case or a layer that is no borrow (U2).
     private RawPath Reached(BoundType layer)
     {
         if (layer.IsPointer)
         {
-            return new(true, layer.RawOrigin);
+            return new(true, null);
         }
 
         return new(this.HasBorrowSemantics(layer) ? true : null, this.OuterOrigin(layer));

@@ -84,9 +84,6 @@ public sealed partial class MirBorrowsTest
     // The two-layer rows' head (BU's B1): two exclusive layers over one referent Type, `w0` refers to storage the second's Origin lets hold.
     private const string WkTwoLayersHead = "(a1: uniq/(Box2 during a) during o, a2: uniq/(Box2 during a) during p, w0: uniq/(uniq/i32 during p) during q) -> ()\n";
 
-    // The raw-path rows' Type (Revision 10): a raw Field stating the Type's own Origin, which the premise catalog relates to a layer above.
-    private const string WkRBox = "struct RBox {a}\n    public var p: raw/(Box2 during a) during a\n    public init(p: raw/(Box2 during a) during a) => self.p = p\n";
-
     // The view rows' Dictionary (r2.2).
     private const string WkDict = "var d: Dictionary<i32, i32> = [1: 2]\n";
 
@@ -223,11 +220,6 @@ public sealed partial class MirBorrowsTest
             WkForm("opFirst", WkTwoLayersHead, "a2@follow.inner@follow = 5\nsneakOP((a1@follow@uniq, a2@follow@uniq), w0@follow@uniq)") +
             WkForm("poBad", WkTwoLayersHead, "sneakPO((a2@follow@uniq, a1@follow@uniq), w0@follow@uniq)\na2@follow.inner@follow = 5") +
             WkForm("poFirst", WkTwoLayersHead, "a2@follow.inner@follow = 5\nsneakPO((a2@follow@uniq, a1@follow@uniq), w0@follow@uniq)"),
-        ["rawPath"] = WkBox2 + WkRBox + WkRawForms(string.Empty, "a", "raw/(Box2 during a) during r") + WkRawForms("Rel", "r", "RBox during r") +
-            WkForm("sneakR3", "(zr: ref/i32 during r, zp: ref/(Box2 during a) during p, x: uniq/(raw/(Box2 during a) during r) during p, w: uniq/(uniq/i32 during p) during q) -> () => ()\n") +
-            WkForm("r3Ok", "(zr: ref/i32 during r, zp: ref/(Box2 during a) during p, a2: uniq/(raw/(Box2 during a) during r) during p, a3: raw/(Box2 during a) during r, w0: uniq/(uniq/i32 during p) during q) -> ()\n", "sneakR3(zr, zp, a2@follow@uniq, w0@follow@uniq)\na2@follow = a3") +
-            WkForm("sneakR3R", "(zr: ref/i32 during r, x: uniq/(RBox during r) during p, w: uniq/(uniq/i32 during p) during q) -> () => ()\n") +
-            WkForm("r3RBad", "(zr: ref/i32 during r, a2: uniq/(RBox during r) during p, a3: RBox during r, w0: uniq/(uniq/i32 during p) during q) -> ()\n", "sneakR3R(zr, a2@follow@uniq, w0@follow@uniq)\na2@follow = a3@move"),
         ["viewHolds"] =
             WkForm("iterClearBad", "() -> ()\n", WkDict + "var it = d.iterate()\nd.clear()\n_ = it.next()") +
             WkForm("iterClearOk", "() -> ()\n", WkDict + "var it = d.iterate()\n_ = it.next()\nd.clear()") +
@@ -413,9 +405,6 @@ public sealed partial class MirBorrowsTest
             WkIdentity("ch", "<T, V, U>", "T is Outer3\nV is T.(Outer3).Next\nU is V.(Mid).Next", "T, T.(Outer3).Next, T.(Outer3).Next.(Mid).Next") +
             WkIdentity("w2", "<T, U>", "T is OuterW\nU is T.(OuterW).Next.(MidW).Next", "T, T.(OuterW).Next.(MidW).Next") +
             WkIdentity("j2Bare", "<T, U>", "T is Outer30\nU is T.(Outer30).Next.(Mid0).Next", "T, T.(Outer30).Next.(Mid0).Next"),
-        ["rawCast"] = "func usep(p: raw/u8) => ()\n" + WkCastHolder("S8", "u8") + WkCastHolder("S32", "i32") +
-            WkCastTwins("cast8", "S8", "u8", "raw/i32", "p@raw/u8") + WkCastTwins("same8", "S8", "u8", "raw/u8", "p") +
-            WkCastTwins("cast32", "S32", "i32", "raw/i32", "p@raw/u8") + WkCastTwins("same32", "S32", "i32", "raw/u8", "p"),
     };
 
     // M3, SPEC 15.6.4 with R1: a call keeps what the direct stores its Types permit would keep, whatever the storage's position or identity:
@@ -437,12 +426,10 @@ public sealed partial class MirBorrowsTest
     // pairs separate only a Subst's Origins).
     [InlineData("partLoan", "pa3Bad: inner@ref 1|pa3Bad: leaf.value = 5 1|pa3ConcreteBad: inner@ref 1|pa3ConcreteBad: leaf.value = 5 1|pa3ConcreteOk: inner@ref 1|pa3Ok: inner@ref 1|pa3WholeBad: inner@ref 1|pa3WholeBad: leaf.value = 5 1|pa5FirstBad: inner.0@ref 1|pa5FirstBad: leaf.value = 5 1|pa5Second: inner.1@ref 1|pa5Second: leaf.value = 5 1")]
     // An address names its Place as a Loan does (SPEC 5.2.1 condition 1, 15.6 Addresses; PLAN G667a): x holds the addresses of h.0 and
-    // h.2, of two Types, and putPast writes v (r's Loan) into h.0 past x's first element, so h's holder takes the Reached entry of h.0's
-    // Type and keeps r's Loan. A control row: dev's address, which named h by its whole Type, kept it too. The twin with the use first
-    // (twoTypesPastOk) is invalid as well (A5 value redesign U3c): x.0 and, through x.1, h.2 are raw layers without an Origin in storage
-    // putPast writes, so it may write its own pointer there and store v through it in storage the body does not own, used after every
-    // point (SPEC 15.6.4's composition, example twoLayers; 5.7 Calls: also as a Tuple element); dev accepted it.
-    [InlineData("partAddress", "twoTypesPastBad: kk = 2 1|twoTypesPastOk: kk = 2 1")]
+    // h.2, of two Types, and putPast writes v (r's Loan) through x's raw layers. x.0 and, through x.1, h.2 are raw layers without an
+    // Origin, which retain nothing putPast stores through them (S2-h2/h3), so both twins are valid: twoTypesPastOk as on dev (V, FIRST
+    // A2) and twoTypesPastBad from B1a.
+    [InlineData("partAddress", "")] // twoTypesPastBad's `kk = 2` goes: V from B1a (S2-h3: a raw argument retains nothing, however many raw layers it has).
     public void ACallKeepsTheArgumentByTheStoragesTypeWhateverItsPosition(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
@@ -485,7 +472,7 @@ public sealed partial class MirBorrowsTest
     // a pair carrier's `T` (Dictionary literals; Array literals, which place their elements through no raw handle, beside them) and
     // neither does a user call's (putRaw*); a raw layer that can hold it does (putSlotBad, rule A). Fails on dev by design: dictPairOk,
     // dictTwoOk, dictMovedOk and dictRefUniqOk `[1: x…]` 3, dictUniqOk 1, putRawOk `b = 1` 3, putRawUniqOk, putRawDeadOk, putRawLiveOk 1.
-    [InlineData("rawArg", "putSlotBad: b = 1 1")]
+    [InlineData("rawArg", "")] // putSlotBad V by S1-h18 (the raw argument's own value, kept by the raw slot, carries no Loan of b), FIRST raw C A3a
     public void AnAbstractTypeHoldsOnlyWhatItsPremisesMakeIt(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
@@ -516,13 +503,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("putR", "putRUse: v.value = 5 1")]
     // Fails on fd4f56ae3: opBad valid (the second exclusive layer over `Box2 during a` formed no source; poBad, the Tuple swapped, erred).
     [InlineData("twoLayers", "opBad: a2@follow.inner@follow = 5 1|poBad: a2@follow.inner@follow = 5 1")]
-    // Revision 10: a source's path keeps each layer the premise catalog's well-formedness does not relate to the layer above, so a raw
-    // element's path no longer hides the uniq one to the same Type. Fails on ca38e24ad: rdBad valid (rdSwapBad, the Tuple swapped, erred).
-    // RBox's raw Field states RBox's Origin, which the catalog relates, so it drops from the key (rdRelBad, rdRelSwapBad, r3RBad). r3Ok
-    // (BU's r3Bad), as (iii) intends: the `during p` position can hold neither the argument's Type nor a borrow formed through its path,
-    // which through the raw layer lies within r (SPEC 5.2.2), and nothing proves r outlives p. Fails on dev by design: r3Ok
-    // `a2@follow = a3` 1.
-    [InlineData("rawPath", "r3RBad: a2@follow = a3@move 1|rdBad: x@follow.1@follow@uniq 1|rdRelBad: x@follow.1@follow@uniq 1|rdRelSwapBad: x@follow.0@follow@uniq 1|rdSwapBad: x@follow.0@follow@uniq 1")]
     [InlineData("use", "use3Bad: x.1 1")] // Fails on dev by design: use2 `x@follow` 1 (BU-49's pin).
     public void TheBorrowsFormedThroughTheArgumentCountAsItsOwnValue(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
@@ -597,39 +577,18 @@ public sealed partial class MirBorrowsTest
     // Fails on dev by design: fillBareLate `y = 5` 1. Rule 3 reads no Type (SPEC 15.6.4, 5.4: a raw cast keeps the address and
     // provenance; G297 fix 1): fill32 casts `p` to `make`'s `raw/u8`, fillP hands a pointer to a local holding it, useH casts it into a
     // handed callable value; each keeps the pointer to `w` in `t`. Fails on fd7058a42: fill32Bad, fillPBad and useHBad valid.
-    [InlineData("rawReq", "fill32Bad: y = 5 1|fillPBad: y = 5 1|fillRawBad: y = 5 1|makeRawBad: y = 5 1|useHBad: y = 5 1")]
-    // A raw layer stating an Origin retains a raw argument's own value whatever its pointee Type (SPEC 15.6.4: as the borrow its Origin
-    // belongs to would; 5.4: a raw cast keeps the address; DECISIONS BU-66, R4's P2): cast8 and cast32 store `p: raw/i32` as a `raw/u8`
-    // into `s.q`, as same8 and same32 store a `raw/u8`. Fails on dev and fd7058a42 (R4's probe): cast8Bad and cast32Bad valid.
-    [InlineData("rawCast", "cast32Bad: y = 5 1|cast8Bad: y = 5 1|same32Bad: y = 5 1|same8Bad: y = 5 1")]
+    [InlineData("rawReq", "")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
     // R7-C2c2 c2-3c (SPEC 8.3.2, 8.2.3): a Callable clause at any depth is a callable the premises hand, whatever the signature spells, by
     // the rows of the Types the contract reaches (its signature's and its handed signatures'), behind an identity in either premise order;
     // the bare twins are handed nothing with a raw input. Fails on 570e37947 (c2-3b): d3Bad, h3Bad, h4Bad, i3Bad, i3oBad and i4Bad valid.
-    [InlineData("rawDepth", "d1Bad: y = 5 1|d3Bad: y = 5 1|h3Bad: y = 5 1|h3sBad: y = 5 1|h4Bad: y = 5 1|i3Bad: y = 5 1|i3oBad: y = 5 1|i4Bad: y = 5 1|rBad: y = 5 1")]
+    [InlineData("rawDepth", "")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
     // PLAN G881 (SPEC 8.2.3, 8.3.2): U identified with a projection two or three links deep, or through a chain of one-link identities,
     // is one Type with it, so the supply along the projection's chain is U's (ContractSolver's row (5)): the callee is handed get and
     // F's callable (or W's writer), in either premise order and direction. Fails on 0d79855e3 (c2-3c): j2Bad, j2rBad, j2oBad, j3Bad,
     // chBad and w2Bad valid. j2BareBad (no Callable clause) is handed nothing with a raw input.
-    [InlineData("rawIdentity", "chBad: y = 5 1|j2Bad: y = 5 1|j2oBad: y = 5 1|j2rBad: y = 5 1|j3Bad: y = 5 1|w2Bad: y = 5 1")]
+    [InlineData("rawIdentity", "")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
     public void ACallableTheContractHandsTheBodyLetsAnAbstractTypeHoldTheArgument(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
-
-    // A raw-path row's forms (Revision 10): sneak{name} stores into `*w` a borrow formed through the Tuple `*x`'s uniq element beside
-    // `other` (both over `Box2 during {origin}`), sneak{name}S with the Tuple swapped; rd{name}Bad and rd{name}SwapBad write through that
-    // element after the call, rd{name}First before it.
-    private static string WkRawForms(string name, string origin, string other)
-    {
-        var uniq = $"uniq/(Box2 during {origin}) during p";
-        string Head(string first, string second)
-            => $"(zr: ref/i32 during r, zp: ref/(Box2 during {origin}) during p, x: uniq/(({first}, {second})) during o, w: uniq/(uniq/i32 during o) during q) -> ()\n";
-        string Through(int element) => $"let b = x@follow.{element}@follow@uniq\n";
-        var call = "(zr, zp, x@follow@uniq, w@follow@uniq)\n";
-        return WkForm($"sneak{name}", Head(other, uniq), Through(1) + "w@follow = b@follow.inner@follow@uniq") +
-            WkForm($"sneak{name}S", Head(uniq, other), Through(0) + "w@follow = b@follow.inner@follow@uniq") +
-            WkForm($"rd{name}Bad", Head(other, uniq), $"sneak{name}{call}" + Through(1) + "b@follow.inner@follow = 5") +
-            WkForm($"rd{name}First", Head(other, uniq), Through(1) + $"b@follow.inner@follow = 5\nsneak{name}{call}") +
-            WkForm($"rd{name}SwapBad", Head(uniq, other), $"sneak{name}S{call}" + Through(0) + "b@follow.inner@follow = 5");
-    }
 
     // The erased-Origin rows' body: `pick` on the receiver `on` over m and n, its result kept in `r`.
     private static string WkPick(string on) => $"var m = 1\nvar n = 2\nlet r = {on}.pick(m@ref, n@ref)\n";
@@ -646,22 +605,6 @@ public sealed partial class MirBorrowsTest
     // A G297 row's head (DECISIONS BU-66): a pair binding admitting `cases` over a Copy T; and its body filling the local `t` through
     // `callee` from a raw pointer to `w`, which refers to `y`.
     private static string WkRawPair(string parameters, string cases) => $"<s/T>({parameters}) -> ()\n    s is {cases}\n    T is Copy\n";
-
-    // A G297 cast row's holder (R4's P2): a struct whose `raw/u8 during a` Field `q` shares its Origin with a `ref/<anchor> during a` Field.
-    private static string WkCastHolder(string name, string anchor)
-        => $"struct {name} {{a}}\n    public var q: raw/u8 during a\n    public let r: ref/{anchor} during a\n    public init(r: ref/{anchor} during a)\n" +
-            "        self.q = null\n        self.r = r\n";
-
-    // A cast row's twins: `{name}` stores `p: {pointer} during k.a` as `{stored}` into `s.q`; the Ok form uses `s.q` before `y = 5`.
-    private static string WkCastTwins(string name, string holder, string anchor, string pointer, string stored)
-        => $"func {name}(s: uniq/{holder}{{k}}, p: {pointer} during k.a) => s.q = {stored}\n" +
-            WkTwins(
-                $"{name}Ok",
-                $"{name}Bad",
-                "() -> ()\n",
-                $"var z: {anchor} = 0\nvar y: i32 = 1\nlet w = y@ref\nlet bw = w@ref\nvar s = {holder}.init(z@ref)\n{name}(s@uniq, bw@follow@raw@{pointer})",
-                "usep(s.q)",
-                "y = 5");
 
     // A depth row's pair (R7-C2c2 c2-3c): fill{name} under `premises` takes `dst: uniq/{target}` and `p: raw/u8` (and `more`), with
     // `body`; {name}Bad moves an x of that Type into t, fills it from a raw pointer to `w`, which refers to `y`, writes `y = 5`, then uses t.

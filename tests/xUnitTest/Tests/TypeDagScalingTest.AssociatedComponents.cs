@@ -20,7 +20,29 @@ public partial class TypeDagScalingTest
     // C4 ruling 17 C2 (design §6's scaling rows, the counts the model's `value_model_r2.py shapes`, labelled before any run; each valid,
     // every value i32): `over` at 30 and 40 (acyclic in its real reads; the model's 64 and 84 plus Z.Y, a binding the program's Z declares,
     // since CC has two values, and the model's `over` leaves out), the diamond ladder (3n + 1 one-binding components), the ladder and the
-    // two-value chain with a back edge (one component each).
+    // two-value chain with a back edge (one component each). O-639 (e) Reach r2.0 F1 (r2.2): every binding reads its row SCC's closure node,
+    // which reads every binding of the SCC, so the chain's C0.Y and Cn.X, outside the model's value SCC, join every Reach: its states are
+    // the model's times about 1.86 to 1.87 (352 and 21,594 become 654 and 40,374), the same growth.
+    // O-639 (e) AD-D (PLAN G1795): a premise-read chain (each definition naming the next one's binding in an identity premise of its
+    // Constraints; valid by SPEC 8.5.5, every X i32, in prc-min-v's form since O-639 (e) A4-2: each definition also states
+    // `A.(Source).Element is i32`, without which it is invalid by the SPEC revision, U-SPEC r2.1, R7-M271) of 30 and 60 is 31 and 61
+    // one-binding components in order, one held state each:
+    // discovery reads the premises, so each definition follows the one its runs read (dev: a read outside Reach, InternalInvariant_Kd).
+    // O-639 (e) A1e (design §5, C4; valid by SPEC 8.6.2, 8.5.5): eligibility entries by the heirs' name closures. A chain of N heirs
+    // whose last base names a hole (N entries, each an SCC of its own: N + 1 states) and AD-D's chain of N holes in a pass with one entry
+    // (each Cover its one hub: N + 2) are linear. A cyclic chain of N heirs (elig-held's shape: one SCC, its Reads through its hub, 2N
+    // edges) is one Reach, so a held state is keyed by its whole hold (R7-C4): its entries' request reads each entry at the empty hold,
+    // and each evaluation holds the heirs above it in the chain of sources, N(N + 1)/2 states, plus E's one. InferenceStateLimit bounds
+    // them (SPEC 8.3.3 Limits; 362 heirs reach it (the Fact below); DECISIONS R7-M271, PLAN G1908).
+    // An heir naming a hole only through its Contract's parent's Type argument (d2) gets its entries: 7 states, 3 when the parent's
+    // arguments are not walked. One naming it only in its Contract's formation Type (C2), or in the clauses of the struct enclosing its
+    // group (C3), gets its entry: 2 states each, 1 when that part is not walked.
+    // O-639 (e) A4-2 (U-SPEC r2.1's heir model; DECISIONS R7-M275; OE-376 item 3): a design consequence: the route reads the gate's
+    // eligibility (SPEC 8.2.3 (4)) under the binding's hold (R7-M271 HeldFact), one more held state per heir whose eligibility it reads:
+    // the cyclic chain is N(N + 1)/2 + 1 + N (the limit still first reached at 362 heirs), d2's row 9, C2's and C3's rows 3 each.
+    // O-639 (e) AD (design §7, OE-27 item 5): an identity-premise chain (inf-id's head on every definition; valid by SPEC 8.5.5 (10c),
+    // 8.2.3, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each, whose two evidence Types are
+    // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
@@ -31,8 +53,22 @@ public partial class TypeDagScalingTest
     [InlineData("diamond ladder", 30, 91)]
     [InlineData("ladder, back edge", 4, 590)]
     [InlineData("ladder, back edge", 8, 18114)]
-    [InlineData("two-value chain, back edge", 4, 352)]
-    [InlineData("two-value chain, back edge", 8, 21594)]
+    [InlineData("two-value chain, back edge", 4, 654)]
+    [InlineData("two-value chain, back edge", 8, 40374)]
+    [InlineData("premise-read chain", 30, 31)]
+    [InlineData("premise-read chain", 60, 61)]
+    [InlineData("heir chain", 30, 31)]
+    [InlineData("heir chain", 60, 61)]
+    [InlineData("cyclic heir chain", 30, 496)]
+    [InlineData("cyclic heir chain", 60, 1891)]
+    [InlineData("cyclic heir chain", 361, 65703)]
+    [InlineData("hole chain over one heir", 30, 32)]
+    [InlineData("hole chain over one heir", 60, 62)]
+    [InlineData("heir through a parent's argument", 1, 9)]
+    [InlineData("heir through a formation Type", 1, 3)]
+    [InlineData("heir in a group in a struct", 1, 3)]
+    [InlineData("identity-premise chain", 30, 31)]
+    [InlineData("identity-premise chain", 60, 61)]
     public void AComponentEvaluatesTheModelsHeldStates(string shape, int size, int states)
     {
         var c = MinimalEmissionTest.Analyze(Shape(shape, size));
@@ -105,6 +141,40 @@ public partial class TypeDagScalingTest
     [Fact]
     public void ARingPastTheBoundIsOneResourceRecordAtItsLeastDefinition() => AssertOneLimitRecord(9);
 
+    // O-639 (e) A1b (design-a1b-align §4, §6, B2, recheck C-b; SPEC 8.3.3 Limits; OE-197 item 7): the ring past the bound with held clauses
+    // on two of its Types (R0, the least, unqualified; R4 qualified, its `Qv<u8>` apart from the qualifier) keeps one Resource record, at
+    // R0's `Self is RC`, and no Unsupported_Kd. Each clause's pair reads R1's or R5's X, a Limit binding (DecideAtLimit) the Type head leaves
+    // ungrounded (no Limited reading: RecordClauseLimit reads only the clause's own held entries), so R0's Ambiguous and R4's
+    // InvalidAssociatedType read the limit's failure (within the bound neither is written): records SPEC does not give, asserted under rule
+    // W (2) until PLAN G1909 (Front, class 4) rests them on the limit's record.
+    [Fact]
+    public void ARingPastTheBoundWithHeldClausesOnTwoTypesHasOneResourceRecord()
+    {
+        var program = Verification.AssociatedInferenceWorkloads.TwoValueRing(9)
+            .Replace("contract RC\n", "contract Qv<T>\n    associate Z\n    func z(self: ref/Self) -> Self.Z\ncontract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\ncontract RC\n", StringComparison.Ordinal)
+            .Replace("struct R0\n    Self is RC\n", "struct R0\n    Self is RC\n    Self is P1v<R1.(RC).X>\n    Self is P2v<i32>\n    associate Z is bool\n    public func z(self: ref/Self) -> bool => false\n", StringComparison.Ordinal)
+            .Replace("struct R4\n    Self is RC\n", "struct R4\n    Self is RC\n    Self is P1v<R5.(RC).X>\n    Self is P2v<u8>\n    associate Qv<i32>.Z is bool\n    public func z(self: ref/Self) -> bool => false\n", StringComparison.Ordinal);
+        var (r0, r4) = (program.IndexOf("struct R0\n", StringComparison.Ordinal), program.IndexOf("struct R4\n", StringComparison.Ordinal));
+        (string, int)[] expected =
+        [
+            (nameof(Kimi.DiagnosticCode.AmbiguousBinding_Kd), program.IndexOf("associate Z is bool", r0, StringComparison.Ordinal) + "associate ".Length),
+            (nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd), r0 + "struct R0\n    ".Length),
+            (nameof(Kimi.DiagnosticCode.InvalidAssociatedType_Kd), program.IndexOf("associate Qv<i32>.Z", r4, StringComparison.Ordinal) + "associate ".Length),
+        ];
+        Assert.Equal(expected, CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program)).Select(static x => (x.Code, x.Span.Start)).Order());
+    }
+
+    // O-639 (e) A1e (S5; SPEC 8.3.3 Limits): a cyclic chain of 362 heirs passes OQ2's items in its entries' request (361 stay within, the
+    // row above): one Resource record, at D0's inherited path (its base clause), the least limited entry by full name.
+    [Fact]
+    public void ACyclicHeirChainPastTheBoundIsOneResourceRecordAtItsLeastHeir()
+    {
+        var program = Verification.AssociatedInferenceWorkloads.HeirChain(362, true);
+        var limit = Assert.Single(CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program)));
+        var at = program.IndexOf("open struct D0 : D1\n", StringComparison.Ordinal) + "open struct D0 : ".Length;
+        Assert.Equal((nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd), at), (limit.Code, limit.Span.Start));
+    }
+
     // A two-value ring past OQ2's items: its request holds 65,536 states, and its one Resource record is at R0's conformance, naming the bound.
     private static void AssertOneLimitRecord(int size)
     {
@@ -123,6 +193,14 @@ public partial class TypeDagScalingTest
         "over" => Verification.AssociatedInferenceWorkloads.Over(size),
         "diamond ladder" => Verification.AssociatedInferenceWorkloads.Ladder(size, "i32"),
         "ladder, back edge" => Verification.AssociatedInferenceWorkloads.Ladder(size, "L0.(LC).X"),
+        "premise-read chain" => Verification.AssociatedInferenceWorkloads.PremiseReadChain(size),
+        "heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, false),
+        "cyclic heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, true),
+        "hole chain over one heir" => Verification.AssociatedInferenceWorkloads.HoleChainOverOneHeir(size),
+        "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(),
+        "heir through a formation Type" => Verification.AssociatedInferenceWorkloads.HeirThroughFormationType(),
+        "heir in a group in a struct" => Verification.AssociatedInferenceWorkloads.HeirInGroupInStruct(),
+        "identity-premise chain" => Verification.AssociatedInferenceWorkloads.IdentityPremiseChain(size),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };
 }

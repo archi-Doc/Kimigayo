@@ -38,19 +38,31 @@ $cases += 3
 # A good selector must not conceal an independent misspelling in the same invocation.
 Reject { Assert-KimiTestSelections @('XunitTest.OneTest', 'XunitTest.TypoTest') @() $methods } 'TypoTest'
 Reject { Assert-KimiTestSelections @() @('XunitTest.OneTest.Run', 'XunitTest.OneTest.Typo') $methods } 'OneTest.Typo'
-# The common compiler checks join each nonempty group once, also when the caller already selected them.
-$common = @('XunitTest.ArchitectureRulesTest')
-Equal (Join-KimiCommonTestSelections @('XunitTest.OneTest')) (@('XunitTest.OneTest') + $common)
-Equal (Join-KimiCommonTestSelections @('XunitTest.OneTest.Run') -Method) @('XunitTest.OneTest.Run', 'XunitTest.ArchitectureRulesTest.*')
-Equal (Join-KimiCommonTestSelections @((ConvertTo-KimiTestPattern 'ArchitectureRulesTest'), 'XunitTest.OneTest')) @('XunitTest.ArchitectureRulesTest', 'XunitTest.OneTest')
-Equal (Join-KimiCommonTestSelections @('XunitTest.ArchitectureRulesTest.*') -Method) @('XunitTest.ArchitectureRulesTest.*')
-Equal (Join-KimiCommonTestSelections @()) @()
-Equal (Join-KimiCommonTestSelections @() -Method) @()
+# The common compiler checks join each nonempty group once, also when the caller already selected them: a method-only
+# selection gets them as Class.* among its methods, since a class group would intersect the methods away. A Unit run selecting
+# nothing runs them alone; a purpose alone selects that purpose's tests, so they join nothing.
+function Joined([string[]] $Class, [string[]] $Method, [string] $TestPurpose = 'All') {
+    $selection = Join-KimiCommonTestSelections $Class $Method $TestPurpose
+    return "$($selection.Class -join ',') / $($selection.Method -join ',')"
+}
+Equal (Joined @('XunitTest.OneTest') @()) 'XunitTest.OneTest,XunitTest.ArchitectureRulesTest / '
+Equal (Joined @() @('XunitTest.OneTest.Run')) ' / XunitTest.OneTest.Run,XunitTest.ArchitectureRulesTest.*'
+Equal (Joined @('XunitTest.OneTest') @('XunitTest.OneTest.Run') 'Allocation') 'XunitTest.OneTest,XunitTest.ArchitectureRulesTest / XunitTest.OneTest.Run,XunitTest.ArchitectureRulesTest.*'
+Equal (Joined @((ConvertTo-KimiTestPattern 'ArchitectureRulesTest'), 'XunitTest.OneTest') @()) 'XunitTest.ArchitectureRulesTest,XunitTest.OneTest / '
+Equal (Joined @() @('XunitTest.ArchitectureRulesTest.*')) ' / XunitTest.ArchitectureRulesTest.*'
+Equal (Joined @() @()) 'XunitTest.ArchitectureRulesTest / '
+Equal (Joined @() @() 'Functional') ' / '
 $methods += @('XunitTest.ArchitectureRulesTest.Rules')
-Assert-KimiTestSelections @() (Join-KimiCommonTestSelections @('XunitTest.TwoTest.Run') -Method) $methods
-$cases++
-Reject { Assert-KimiTestSelections (Join-KimiCommonTestSelections @('XunitTest.TypoTest')) @() $methods } 'TypoTest'
-Reject { Assert-KimiTestSelections @() (Join-KimiCommonTestSelections @('XunitTest.OneTest.Typo') -Method) $methods } 'OneTest.Typo'
+foreach ($selection in @((Join-KimiCommonTestSelections @() @('XunitTest.TwoTest.Run') 'All'), (Join-KimiCommonTestSelections @() @() 'All'))) {
+    Assert-KimiTestSelections $selection.Class $selection.Method $methods
+    $cases++
+}
+# A missing common class fails a run selecting nothing rather than leaving it without tests.
+Reject { Assert-KimiTestSelections (Join-KimiCommonTestSelections @() @() 'All').Class @() $methods[0..2] } 'ArchitectureRulesTest'
+$selection = Join-KimiCommonTestSelections @('XunitTest.TypoTest') @() 'All'
+Reject { Assert-KimiTestSelections $selection.Class $selection.Method $methods } 'TypoTest'
+$selection = Join-KimiCommonTestSelections @() @('XunitTest.OneTest.Typo') 'All'
+Reject { Assert-KimiTestSelections $selection.Class $selection.Method $methods } 'OneTest.Typo'
 # Tests reported as Not Run (Explicit tests not requested) were recorded but not executed; a run without a result file
 # recorded none.
 $result = [IO.Path]::GetTempFileName()

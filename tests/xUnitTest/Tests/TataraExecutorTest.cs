@@ -44,6 +44,9 @@ public sealed class TataraExecutorTest : IDisposable
 
     private static readonly string[] Levels = ["O0", "O2"];
 
+    // An llvm-objdump --no-show-raw-insn line using an XMM register or an x87 instruction (the none row's soft float, design §5 row 14).
+    private static readonly Regex FloatInstruction = new(@"^\s*[0-9a-f]+:\s+(f\w*|\S.*(xmm|%st))", RegexOptions.Multiline);
+
     private static readonly string[] ToolNames = ["opt", "llc", "lld-link", "llvm-nm", "llvm-readobj"];
 
     // The tool control's two formats. The archive's ld.lld.exe and llvm-readelf.exe are the toolchain's lld-link.exe and llvm-readobj.exe
@@ -80,6 +83,11 @@ public sealed class TataraExecutorTest : IDisposable
         { "Stopwatch", TimeLibraryTest.Measured },
     };
 
+    // Design §5 row 10: Kernel writing a measured Stopwatch's seconds (TimeLibraryTest.Measured reads the platform's clock, so O2 folds
+    // neither the conversion nor the division); its object here, its ELF in NativeToolchainTest (Tatara B9f).
+    internal static string KernelSeconds =>
+        KernelSources.Hello + TimeLibraryTest.Measured + "\nConsole.writeLine(Text.toString(duration.seconds))\n" + KernelSources.Board + KernelSources.BoardTerminate;
+
     private static string Root => Path.Combine(Repository.Root, "toolchain");
 
     private static string? Corpus => Environment.GetEnvironmentVariable("KIMI_TATARA_CORPUS");
@@ -93,11 +101,6 @@ public sealed class TataraExecutorTest : IDisposable
 
     // Both, in ToolchainIdentity.Supplies' order: a link manifest's libraries when the program names none of its own.
     private static string[] CompilerLibraries => [Kernel32, Backend];
-
-    // Design §5 row 10: Kernel writing a measured Stopwatch's seconds (TimeLibraryTest.Measured reads the platform's clock, so O2 folds
-    // neither the conversion nor the division).
-    private static string KernelSeconds =>
-        KernelSources.Hello + TimeLibraryTest.Measured + "\nConsole.writeLine(Text.toString(duration.seconds))\n" + KernelSources.Board + KernelSources.BoardTerminate;
 
     // Probe P0b's module (design §11): a Library group with every floating operation the generator writes, for f32 and f64: the
     // arithmetic and comparison rows (FunctionCodegen.Arithmetic: fadd fsub fmul fdiv fneg; oeq une olt ole ogt oge), the floating
@@ -222,7 +225,7 @@ public sealed class TataraExecutorTest : IDisposable
             Assert.Equal(string.Empty, failure);
             var headers = listing[listing.IndexOf("ProgramHeaders [", StringComparison.Ordinal)..];
             Assert.Equal(elf.Entry, Convert.ToUInt64(Regex.Match(listing, @"(?m)^\s*Entry: 0x([0-9A-F]+)\r?$").Groups[1].Value, 16));
-            Assert.Equal(elf.Segments, Regex.Matches(headers, @"(?m)^\s*Type: \S+ \(0x([0-9A-F]+)\)\r?$").Zip(
+            Assert.Equal(elf.Segments.Select(static x => (x.Type, x.Flags)), Regex.Matches(headers, @"(?m)^\s*Type: \S+ \(0x([0-9A-F]+)\)\r?$").Zip(
                 Regex.Matches(headers, @"(?m)^\s*Flags \[ \(0x([0-9A-F]+)\)\r?$"), (t, f) => (Convert.ToUInt32(t.Groups[1].Value, 16), Convert.ToUInt32(f.Groups[1].Value, 16))));
         }
 
@@ -235,18 +238,21 @@ public sealed class TataraExecutorTest : IDisposable
     }
 
     // Tatara's inspect reads archives (LinkAmbiguity phase A, design §2 "Tatara's read"): per member in archive order its symbols, its
-    // form (o, i, s, or b: LLVM bitcode), its definitions in sections that admit copies and its .drectve's references (the names
-    // lld-link roots, /include:'s and /export:'s, the /entry: names and the /alternatename: pairs), and the archive's index naming each
-    // entry's member (Describe); an object or a DLL is one member of no archive; a bitcode member, of form b, is read as lld-link links
-    // it (P4), its copies and linker options as LLD's LTO input reads them (its IR symbol table; T's ruling 32: a nodeduplicate
-    // comdat's names are ordinary definitions, and a DEFAULTLIB among its linker options is the default-library flag; C-533 N-2); a
-    // directive's option takes each of LLD's four prefixes, "/", "-", "/?" and "-?" (ruling 32), but /export: only "/" and "-" (LLD's
-    // fast path), whose name is the text before the first ',' and of "<x>=<y>" y, none for a forwarder; a directive naming no symbol,
-    // and every other option, LLD's other options spelling a symbol included, lists nothing (exports; LinkRoots design §2.1a). llvm-lib
-    // writes its members in reverse command-line order (as lib.exe does; its /list reverses them back), so its index, naming the
-    // command line's last definer (P5), names the first in member order; an ELF archive from the llvm-ar copy keeps command-line order
-    // and its index names definers in member order (B7b7, rulings 6 and 7a). A malformed archive fails with LLVM's text and Tatara runs
-    // again; a thin archive fails. Libraries: the compiler's committed ones, or the pinned clang's objects archived by llvm-lib.
+    // form (o, i, s, or b: LLVM bitcode), its definitions in sections that admit copies and its .drectve's references and unsupported
+    // options (the names lld-link roots, /include:'s and /export:'s, the /alternatename: pairs and each token of an option outside the
+    // admitted ones, D: /entry: among them), and the archive's index naming each entry's member (Describe); an object or a DLL is one
+    // member of no archive; a bitcode member, of form b, is read as lld-link links it (P4), its copies and linker options as LLD's LTO
+    // input reads them (its IR symbol table; T's ruling 32: a nodeduplicate comdat's names are ordinary definitions, and a DEFAULTLIB
+    // among its linker options is the default-library flag; C-533 N-2); a directive's option takes each of LLD's four prefixes, "/",
+    // "-", "/?" and "-?" (ruling 32), but /export: and /exclude-symbols: only "/" and "-" (LLD's fast path), /export:'s name is the text
+    // before the first ',' and of "<x>=<y>" y, none for a forwarder; an /include:, /export: or /alternatename: naming no symbol, and an
+    // admitted option (DECISIONS T-M67: one that roots and loads nothing and leaves the link's settings), lists nothing (exports,
+    // admitted; LinkRoots design §2.1a), and every other token is a D (prefixes, exports, admitted: an option that sets the image, one
+    // LLD refuses or does not know, a fast-path option under "/?", a bare token). llvm-lib writes its members in reverse command-line
+    // order (as lib.exe does; its /list reverses them back), so its index, naming the command line's last definer (P5), names the first
+    // in member order; an ELF archive from the llvm-ar copy keeps command-line order and its index names definers in member order (B7b7,
+    // rulings 6 and 7a). A malformed archive fails with LLVM's text and Tatara runs again; a thin archive fails. Libraries: the
+    // compiler's committed ones, or the pinned clang's objects archived by llvm-lib.
     [Theory]
     [InlineData("kernel32")]
     [InlineData("backend")]
@@ -262,6 +268,7 @@ public sealed class TataraExecutorTest : IDisposable
     [InlineData("bitcodedefaultlib")]
     [InlineData("prefixes")]
     [InlineData("exports")]
+    [InlineData("admitted")]
     [InlineData("index")]
     [InlineData("malformed")]
     [InlineData("thin")]
@@ -292,6 +299,11 @@ public sealed class TataraExecutorTest : IDisposable
             #pragma comment(linker, "/export:f /EXPORT:g,DATA -export:h=k /export:fw=other.fn /?export:q /export:,DATA /entry:e /?ENTRY:e2 /aligncomm:al,4 /exclude-symbols:ex /arm64xsameaddress:sa /guardsym:gs")
             int exports(void) { return 0; }
             """;
+        const string Admitted = """
+            #pragma comment(linker, "/aligncomm:al,4 -?ARM64XSAMEADDRESS:sa /defaultlib:libcmt /NODEFAULTLIB:oldnames /failifmismatch:k=v /failifmismatch:bad /guardsym:gs /editandcontinue /?throwingnew -INFERASANLIBS /inferasanlibs:no -exclude-symbols:ex")
+            #pragma comment(linker, "/subsystem:windows /STACK:4194304,65536 /merge:.rdata=.text /section:.data,RWE /release /manifestdependency:dep /dll /bogus:1 -?entry:e /nodefaultlib /editandcontinuex /?exclude-symbols:x lone /merge:bad /entry:")
+            int admitted(void) { return 0; }
+            """;
         await (row switch
         {
             "kernel32" => Expect(Kernel32Facts(), Task.FromResult(Kernel32)),
@@ -317,11 +329,14 @@ public sealed class TataraExecutorTest : IDisposable
                 "archive, default library\nb T:dl\nindex 0:dl",
                 this.Library("defaultlib.lib", ["-flto"], ("defaultlib.c", "#pragma comment(lib, \"foo\")\nint dl(void) { return 0; }\n"))),
             "prefixes" => Expect(
-                "archive\no T:prefixes root:f alternatename:a=b\nindex 0:prefixes",
+                "archive\no T:prefixes root:f alternatename:a=b directive:/??include:x\nindex 0:prefixes",
                 this.Library("prefixes.lib", ["-fms-extensions"], ("prefixes.c", "#pragma comment(linker, \"/?include:f -?ALTERNATENAME:a=b /??include:x\")\nint prefixes(void) { return 0; }\n"))),
             "exports" => Expect(
-                "archive\no T:d root:d\no T:exports root:f root:g root:k entry:e entry:e2\nindex 0:d 1:exports",
+                "archive\no T:d root:d\no T:exports root:f root:g root:k directive:/?export:q directive:/entry:e directive:/?ENTRY:e2\nindex 0:d 1:exports",
                 this.Library("exports.lib", ["-fms-extensions"], ("exports.c", Exports), ("dllexport.c", "__declspec(dllexport) int d(void) { return 0; }\n"))),
+            "admitted" => Expect(
+                "archive, default library\no T:admitted directive:/subsystem:windows directive:/STACK:4194304,65536 directive:/merge:.rdata=.text directive:/section:.data,RWE directive:/release directive:/manifestdependency:dep directive:/dll directive:/bogus:1 directive:-?entry:e directive:/nodefaultlib directive:/editandcontinuex directive:/?exclude-symbols:x directive:lone directive:/merge:bad directive:/entry:\nindex 0:admitted",
+                this.Library("admitted.lib", ["-fms-extensions"], ("admitted.c", Admitted))),
             "index" => this.InspectsTheIndex(),
             "malformed" => this.FailsOnAMalformedArchive(),
             "thin" => this.FailsOnAThinArchive(),
@@ -532,13 +547,16 @@ public sealed class TataraExecutorTest : IDisposable
         }
     }
 
-    // IMPL 21.6: Kernel's module on the none row, and a Library's, optimized at O2 and emitted at O0 and O2, use no xmm register and no
-    // address below rsp (the row's soft float and noredzone), and their float operations call the routines of the row's kimi_backend
+    // IMPL 21.6: Kernel's module on the none row, and a Library's, optimized at O2 and emitted at O0 and O2, use no XMM register, no x87
+    // instruction (FloatInstruction, the archive row's) and no address below rsp (the row's soft float and noredzone; design §5 row 14),
+    // and their float operations call the routines of the row's kimi_backend
     // (IMPL 21.6.7, the Tatara plan's decision 33): Kernel writing a measured Stopwatch's seconds (design §5 row 10; Duration.seconds, a
     // u64 converted to f64 and divided) leaves exactly __floatundidf and __divdf3 undefined at O0, and __floatdidf and __divdf3 at O2,
     // which proves the u64 non-negative (probe P0b); the Library holds every floating operation the generator writes (FloatOperations,
-    // P0b), whose object needs only the supply's symbols and the platform's adapters it declares. Fail-before (B9e): the row's supply
-    // was empty.
+    // P0b), whose object needs only the supply's symbols and the platform's adapters it declares. The Library half is vacuous at O2,
+    // which deletes the internal functions, so its O0 object carries P0b's pin: beside the adapters, exactly P0b's 39 names, the supply
+    // less the five only its members call (comparedf2.c's __cmpdf2, comparesf2.c's __cmpsf2 and __unordsf2, fp_mode.c's two), so every
+    // member is reached. Fail-before (B9e): the row's supply was empty.
     [Theory]
     [InlineData(OutputKind.Application)]
     [InlineData(OutputKind.Library)]
@@ -567,17 +585,60 @@ public sealed class TataraExecutorTest : IDisposable
             {
                 Assert.Equal(["__divdf3", level == "O2" ? "__floatdidf" : "__floatundidf"], undefined.Order(StringComparer.Ordinal));
             }
+            else if (level == "O0")
+            {
+                Assert.Equal(backend.Except(["__cmpdf2", "__cmpsf2", "__fe_getround", "__fe_raise_inexact", "__unordsf2"]), undefined.Where(x => !adapters.Contains(x)).Order(StringComparer.Ordinal));
+            }
 
-            var (failure, disassembly) = await Launch("llvm-objdump", this.directory, "-d", obj);
+            var (failure, disassembly) = await Launch("llvm-objdump", this.directory, "-d", "--no-show-raw-insn", obj);
             Assert.Equal(string.Empty, failure);
-            Assert.DoesNotContain("xmm", disassembly, StringComparison.Ordinal);
+            Assert.DoesNotMatch(FloatInstruction, disassembly);
             Assert.DoesNotMatch(@"-0x[0-9a-f]+\(%rsp\)", disassembly);
+        }
+    }
+
+    // IMPL 21.6 (OSF3b's K4-style row; T's ruling 195 (1), B's C2): Kernel on the none row whose startup takes an interrupt entry's address,
+    // with the bracket's masking, optimized by Tatara at O2 and emitted at O0 and O2, is one object with no undefined symbol whose thunk
+    // realigns the stack and returns by iretq: at O0, where the handler is not inlined, `and $-0x10,%rsp` precedes the thunk's call; at O2
+    // the realignment is present (8 bytes for a leaf whose handler inlined, 16 where it calls) and any remaining call follows an
+    // `and $-0x10,%rsp`.
+    [Fact]
+    public async Task TheNoneRowsThunkRealignsTheStackBeforeItsCall()
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        var source = KernelSources.Hello + "let gate = Interrupts.install()\nConsole.writeLine(Text.toString(gate))\n" + TimeLibraryTest.Tick +
+            TimeLibraryTest.Install + KernelSources.Board + KernelSources.BoardTerminate;
+        var text = CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze(TargetProfile.None, source, "Kernel.kimi", OutputKind.Application));
+        var thunk = Regex.Match(text, @"\ndefine internal x86_intrcc void @(__kimi_f\d+)\(").Groups[1].Value;
+        Assert.NotEmpty(thunk);
+        var module = Path.Combine(this.directory, "entry.ll");
+        File.WriteAllText(module, text);
+        foreach (var level in Levels)
+        {
+            var ir = level == "O2" ? Path.Combine(this.directory, "entry.O2.ll") : module;
+            if (level == "O2")
+            {
+                File.WriteAllText(ir, Tatara.Instance.Optimize(NoneContext, module));
+            }
+
+            var obj = Path.Combine(this.directory, $"entry.{level}.o");
+            File.WriteAllBytes(obj, Tatara.Instance.Emit(NoneContext, ir, obj, level[1] - '0'));
+            Assert.Empty(Assert.Single(Tatara.Instance.Inspect(NoneContext, obj).Members).Undefined);
+            var (failure, disassembly) = await Launch("llvm-objdump", this.directory, "-d", "--no-show-raw-insn", obj);
+            Assert.Equal(string.Empty, failure);
+            var body = Regex.Match(disassembly, $@"<{thunk}>:\r?\n((?:[^\r\n]+\r?\n)*)").Groups[1].Value;
+            Assert.Matches(@"\band[q]?\s+\$-0x(?:8|10),\s*%rsp", body);
+            Assert.Matches(@"\biretq\b", body);
+            var calls = Regex.Matches(body, @"\bcall[q]?\s");
+            Assert.True(level == "O2" || calls.Count > 0, body);
+            Assert.All(calls, x => Assert.Matches(@"\band[q]?\s+\$-0x10,\s*%rsp", body[..x.Index]));
         }
     }
 
     // IMPL 21.6.7 (the Tatara plan's decision 33; build-compiler-rt.ps1's checks over the committed archive, design §3.6, notes F6): the
     // none row's kimi_backend archive defines exactly the row's supply symbols, every undefined symbol of a member is defined in the
-    // archive, and no member uses an xmm register or an x87 instruction. Fail-before (B9e): no archive.
+    // archive, and no member uses an xmm register, an x87 instruction or an address below rsp (-mno-red-zone). Fail-before (B9e): no
+    // archive.
     [Fact]
     public async Task TheNoneBackendArchiveIsItsRowsSupply()
     {
@@ -592,7 +653,8 @@ public sealed class TataraExecutorTest : IDisposable
         Assert.Subset(symbols.ToHashSet(StringComparer.Ordinal), Names(undefined).ToHashSet(StringComparer.Ordinal));
         (failure, var disassembly) = await Launch("llvm-objdump", this.directory, "-d", "--no-show-raw-insn", archive);
         Assert.Equal(string.Empty, failure);
-        Assert.DoesNotMatch(new Regex(@"^\s*[0-9a-f]+:\s+(f\w*|\S.*(xmm|%st))", RegexOptions.Multiline), disassembly);
+        Assert.DoesNotMatch(FloatInstruction, disassembly);
+        Assert.DoesNotMatch(@"-0x[0-9a-f]+\(%rsp\)", disassembly);
 
         // llvm-nm -j's symbol names, without its member headers ("<member>:") and blank lines.
         static string[] Names(string listing) => [.. listing.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(static x => !x.EndsWith(':'))];
@@ -640,8 +702,8 @@ public sealed class TataraExecutorTest : IDisposable
 
     // An inspection as the archive rows compare it: "archive" or "object", then ", default library" when a member names one; a line per
     // member: its form, "<letter>:<name>" per undefined and per defined symbol, "comdat:<name>" per definition that admits copies and
-    // per directive reference "root:<name>" (a name lld-link roots, I), "entry:<name>" (/entry:'s, E) or "alternatename:<from>=<to>" (A);
-    // then "index" and its "<member>:<name>" entries. NativeToolchainTest's supply facts rows too (SupplyFacts).
+    // per directive reference "root:<name>" (a name lld-link roots, I) or "alternatename:<from>=<to>" (A), and per unsupported option
+    // "directive:<token>" (D); then "index" and its "<member>:<name>" entries. NativeToolchainTest's supply facts rows too (SupplyFacts).
     internal static string Describe(ObjectFacts facts)
     {
         var lines = new List<string> { (facts.IsArchive ? "archive" : "object") + (facts.HasDefaultLibrary ? ", default library" : string.Empty) };
@@ -653,8 +715,8 @@ public sealed class TataraExecutorTest : IDisposable
                 {
                     'I' => "root:" + d.Name,
                     'A' => "alternatename:" + d.Name + "=" + d.Target,
-                    'E' => "entry:" + d.Name,
-                    _ => throw new InvalidOperationException($"Tatara publishes the directive kinds I, A and E, not '{d.Kind}'."),
+                    'D' => "directive:" + d.Name,
+                    _ => throw new InvalidOperationException($"Tatara publishes the directive kinds I, A and D, not '{d.Kind}'."),
                 }));
             lines.Add(member.Form + string.Concat(parts.Select(static part => " " + part)));
         }

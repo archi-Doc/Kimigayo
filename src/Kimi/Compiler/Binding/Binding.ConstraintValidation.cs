@@ -189,7 +189,7 @@ public sealed partial class Binding
 
     // Whether a node is written Type syntax: a Type-syntax node, an Origin application or a Type application (a GenericsKoto bound to a
     // Type's declaration; one bound to a function is a reference or a callee).
-    private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto or GenericsKoto { BoundSymbol.Kind: BindingSymbolKind.Type };
+    private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto || (node is GenericsKoto generics && HirTables.Symbol(generics) is { Kind: BindingSymbolKind.Type });
 
     // SPEC 8.1.2: the evidence of a pair occurrence failed with a Language cause, decoded from FailTypeRole's Reason (the causes, the
     // admitted set above bit 8); no scope is read. FailTypeRole records only where TypeRoleCauses read the occurrence's pair, so a node
@@ -219,7 +219,7 @@ public sealed partial class Binding
     private Koto? CallableArgument(Koto use, IsKoto clause)
     {
         if (use is not InvocationKoto invocation || this.CallOf(invocation) is not { Target.Declaration: FunctionKoto function } plan ||
-            clause.BoundConstraint?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot })
+            HirTables.Constraint(clause)?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot })
         {
             return null;
         }
@@ -227,7 +227,7 @@ public sealed partial class Binding
         foreach (var operation in plan.ArgumentOperations)
         {
             if (operation is { Source: { } source, ParameterIndex: >= 0 and var index } && index < function.Parameters.Count &&
-                function.Parameters[index].Type.BoundType is { } pattern && ReferenceEquals(CallableSlotType(pattern, CallSlotOwner(function))?.Symbol, slot))
+                HirTables.TypeOf(function.Parameters[index].Type) is { } pattern && ReferenceEquals(CallableSlotType(pattern, CallSlotOwner(function))?.Symbol, slot))
             {
                 return source;
             }
@@ -283,53 +283,64 @@ public sealed partial class Binding
         var changed = false;
         foreach (var scope in this.scopes.Values.In(this.pass))
         {
-            if (scope.Constraints is not { } environment)
-            {
-                continue;
-            }
-
-            // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradiction, the identity premise error (once per pass, so the
-            // certificate rounds terminate; SPEC 8.2.3) and the facts' proofs are independent: all are judged on the premises as the step
-            // found them, none reading a failure this step records against the owner as its failed context (validationStep). A
-            // contradiction then fails the pair's own premises alone (FailPairPremise); its report site keeps a member from reporting it
-            // again (MetInParent), so every check reading no premise of the pair is judged.
-            this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
-            var state = scope.Owner.BindingState;
-            var contradiction = this.ValidateArithmeticDirections(scope);
-            changed |= state != scope.Owner.BindingState;
-            // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
-            // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
-            var site = this.OpenQuerySite(scope.Owner);
-            changed |= this.RecordIdentityPremiseError(scope, mode);
-            this.CloseQuerySite(site);
-            var judged = this.JudgeFacts(scope, environment, environment, mode, ref changed);
-
-            // SPEC 8.2.3 (F's C2 ruling 282, the owner's O-296 (a)): a premise error is reported where the premises causing it first
-            // meet. A scope's own premises meet its enclosing scopes' there, so their premises are judged in this view too: a
-            // conditional conformance's conditions against its Type's premises (l2). The enclosing premise stays valid in its own scope.
-            for (var enclosing = scope.Parent; !judged.Failed && enclosing is not null; enclosing = enclosing.Parent)
-            {
-                if (enclosing.Constraints is { } inherited)
-                {
-                    judged = this.JudgeFacts(scope, environment, inherited, mode, ref changed);
-                }
-            }
-
-            if (contradiction is { } pair)
-            {
-                if (judged is { Failed: true, Rests: false })
-                {
-                    // The contradiction holds the owner's slot: the proof's own failure is a problem of its own beside it, as the premise
-                    // error's (C-363's C1; DIAGNOSTICS 4.3).
-                    this.Record(scope.Owner, BindingFailure.InvalidConstraint, []);
-                }
-
-                changed |= this.FailPairPremise(pair.Row, scope) | this.FailPairPremise(pair.Other, scope);
-            }
-
-            this.validationStep = null;
+            changed |= this.ValidateConstraintEnvironment(scope, mode);
         }
 
+        return changed;
+    }
+
+    // One scope's declared premises at the validation step, Validity's check for one declaration (R7-D2 R-a; SPEC 8.2.3, 8.3.4, 23.1.2):
+    // the direction contradiction, the identity premise error in a site frame at the owner and the facts' proofs, then the enclosing
+    // scopes' premises in this view until one fails; a contradiction then fails the pair's own premises. A scope without an environment
+    // is not judged. ValidateConstraintEnvironments' walk calls it in the pass's scope order. True when a judged state changed.
+    private bool ValidateConstraintEnvironment(BindingScope scope, BindingMode mode)
+    {
+        if (scope.Constraints is not { } environment)
+        {
+            return false;
+        }
+
+        var changed = false;
+        // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradiction, the identity premise error (once per pass, so the
+        // certificate rounds terminate; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts' proofs are independent: all are judged
+        // on the premises as the step found them, none reading a failure this step records against the owner as its failed context
+        // (validationStep). A contradiction then fails the pair's own premises alone (FailPairPremise); its report site keeps a member
+        // from reporting it again (MetInParent), so every check reading no premise of the pair is judged.
+        this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
+        var state = HirTables.State(scope.Owner);
+        var contradiction = this.ValidateArithmeticDirections(scope);
+        changed |= state != HirTables.State(scope.Owner);
+        // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
+        // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
+        var site = this.OpenQuerySite(scope.Owner);
+        changed |= this.RecordIdentityPremiseError(scope, mode);
+        this.CloseQuerySite(site);
+        var judged = this.JudgeFacts(scope, environment, environment, mode, ref changed);
+
+        // SPEC 8.2.3 (F's C2 ruling 282, the owner's O-296 (a)): a premise error is reported where the premises causing it first
+        // meet. A scope's own premises meet its enclosing scopes' there, so their premises are judged in this view too: a
+        // conditional conformance's conditions against its Type's premises (l2). The enclosing premise stays valid in its own scope.
+        for (var enclosing = scope.Parent; !judged.Failed && enclosing is not null; enclosing = enclosing.Parent)
+        {
+            if (enclosing.Constraints is { } inherited)
+            {
+                judged = this.JudgeFacts(scope, environment, inherited, mode, ref changed);
+            }
+        }
+
+        if (contradiction is { } pair)
+        {
+            if (judged is { Failed: true, Rests: false })
+            {
+                // The contradiction holds the owner's slot: the proof's own failure is a problem of its own beside it, as the premise
+                // error's (C-363's C1; DIAGNOSTICS 4.3).
+                this.Record(scope.Owner, BindingFailure.InvalidConstraint, []);
+            }
+
+            changed |= this.FailPairPremise(pair.Row, scope) | this.FailPairPremise(pair.Other, scope);
+        }
+
+        this.validationStep = null;
         return changed;
     }
 
@@ -347,7 +358,7 @@ public sealed partial class Binding
 
             // The environment's judgment is its owner's, the node its record names: the proof runs in the owner's frame.
             this.failedCause = null;
-            var frame = this.BeginConsultation(scope.Owner);
+            var frame = this.BeginJudgment(scope.Owner);
             var proof = this.ProveConstraint(fact, scope, scope.Owner);
             if (proof != ConstraintProof.Error)
             {
@@ -355,13 +366,21 @@ public sealed partial class Binding
                 continue;
             }
 
-            var previous = scope.Owner.BindingState;
+            var previous = HirTables.State(scope.Owner);
             var rests = this.failedCause is not null;
             changed |= this.FailPremise(environment, fact, scope.Owner); // R7-C3: the premise's own judgment writes its state Failed
+            if (fact.Kind == ConstraintKind.Error && facts.ClauseOf(fact) is { } clause)
+            {
+                // SPEC 23.1.2 (G1418 r7): an Error premise is its clause's failed condition, bound or supplied; the judgment reads that
+                // clause, so the owner's record rests on the clause's by the frame's range rule, a read and never a part: the owner
+                // keeps its context (KeepsPremiseErrorContext).
+                this.ConsultedFor(scope.Owner, clause);
+            }
+
             // Other input facts can have independent contradictions. Record a
             // sole missing-name cause only when this is the entire environment.
             this.RequireConstraintInFrame(scope.Owner, proof, mode, frame, facts.Facts.Count == 1 ? this.FindConformanceDiagnosticCause(scope.Owner, fact) : null);
-            changed |= previous != scope.Owner.BindingState;
+            changed |= previous != HirTables.State(scope.Owner);
             return (true, rests);
         }
 
@@ -371,7 +390,7 @@ public sealed partial class Binding
     // SPEC 8.3.4 (F's C2/C3 rulings 332, 333): the owner of the environment whose premises, with its enclosing scopes', empty a pair's
     // admitted set: the outermost such scope on the chain, whose own Semantics premise the validation step proves Error (JudgeFacts), the
     // Error's one record; null when the chain admits a case. Read before that proof runs, where EmptyingEnvironment's FailedPremise is
-    // not yet written (RecordIdentityPremiseError); an error path only.
+    // not yet written (RecordIdentityPremiseError's RecordErrorGroups); an error path only.
     private Koto? EmptyingOwner(BindingScope scope, BoundType whole)
     {
         Koto? owner = null;
@@ -393,12 +412,35 @@ public sealed partial class Binding
         {
             if (ProjectionDeclarationOwner(use.Use) is { } declaration)
             {
-                var frame = this.BeginConsultation(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
-                changed |= this.RecordDeclarationInput(use, declaration, this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration), mode, frame);
+                this.failedCause = null; // the input's own check (InputRestsOnLimit)
+                var frame = this.BeginJudgment(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
+                var proof = this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration);
+                if (!this.InputRestsOnLimit(proof, frame))
+                {
+                    changed |= this.RecordDeclarationInput(use, declaration, proof, mode, frame);
+                }
             }
         }
 
         return changed;
+    }
+
+    // SPEC 8.3.3 Limits and Finality, 23.1.2 (O-639 (e) A4-2; ICheckCause's contract): a declaration's projection input is its own check:
+    // its writers clear the cause channel before its proof (as JudgeFacts does) and take the cause after it. An input whose proof is Error
+    // resting on a reached limit's record, directly or through rests (RestsOnLimit), is that limit's dependent with no record of its own,
+    // and the declaration keeps its context (its facts hold with the limited judgment pending, as a declaration whose own failure is its
+    // limit refusal, RefusedAt): true, the cause taken and the frame dropped. Read by the input's two writers
+    // (ValidateDeclarationProjectionInputs, FailPremiseInputs).
+    private bool InputRestsOnLimit(ConstraintProof proof, (int Start, QuerySite Site, bool Held, Koto? Judged) frame)
+    {
+        if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.RestsOnLimit(cause))
+        {
+            return false;
+        }
+
+        this.TakeFailedCause();
+        this.DropConsultation(frame);
+        return true;
     }
 
     // The fixpoint's input writer (SettlePremiseFailures, Final): only a premise clause's projection input that answers Error (a failed
@@ -414,8 +456,14 @@ public sealed partial class Binding
                 continue;
             }
 
-            var frame = this.BeginConsultation(declaration);
+            this.failedCause = null; // the input's own check (InputRestsOnLimit)
+            var frame = this.BeginJudgment(declaration);
             var proof = this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration);
+            if (this.InputRestsOnLimit(proof, frame))
+            {
+                continue;
+            }
+
             if (proof != ConstraintProof.Error)
             {
                 this.DropConsultation(frame);
@@ -430,18 +478,23 @@ public sealed partial class Binding
 
     // A declaration's projection input `proof` in its frame: the declaration's requirement, what it gives the declaration's environment at
     // Final (FailInput) and, for a conditional conformance, the block's member applicability. True when a state or a premise changed.
-    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, (int Start, Koto? Node, bool Held) frame)
+    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, (int Start, QuerySite Site, bool Held, Koto? Judged) frame)
     {
-        var state = declaration.BindingState;
-        this.RequireConstraintInFrame(declaration, proof, mode, frame);
+        var state = HirTables.State(declaration);
+        var failed = this.RequireConstraintInFrame(declaration, proof, mode, frame);
         var changed = mode == BindingMode.Final && this.FailInput(use, declaration, proof);
         if (declaration.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional)
         {
+            if (failed)
+            {
+                HirTables.WriteClauseFailed((IsKoto)declaration, true); // SPEC 8.8.2 (G1141-B2 W4): the condition's errors are the conformance's own
+            }
+
             // The target owns conformance/Copy evidence; the block owns member applicability.
             this.RequireConstraint(conditional, proof, mode);
         }
 
-        return changed | (state != declaration.BindingState);
+        return changed | (state != HirTables.State(declaration));
     }
 
     // R7-C3 (F's C2 rulings 252, 255; SPEC 8.2.3, 23.1.2): what a declaration's projection input that is not proven gives its environment
@@ -463,7 +516,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return this.PremiseClause(use.Use, declaration) is { BoundConstraint: { } premise } && this.FailPremise(environment, premise, declaration);
+        return this.PremiseClause(use.Use, declaration) is { } clause && HirTables.Constraint(clause) is { } premise && this.FailPremise(environment, premise, declaration);
     }
 
     // The premise clause of `declaration` a node lies in, if any (a projection use in a premise's side).
@@ -499,7 +552,7 @@ public sealed partial class Binding
                     this.RequireConstraint(test, proof.Value, mode);
                     if (proof != ConstraintProof.Proven)
                     {
-                        test.BoundRuntimeTest = null;
+                        HirTables.WriteRuntimeTest(test, null);
                     }
                 }
             }
@@ -514,12 +567,12 @@ public sealed partial class Binding
         var changed = false;
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is IsKoto { BoundConstraint.HasUnresolved: true } pending && PendingDeclaration(pending) is { } owner)
+            if (this.nodes[i] is IsKoto pending && HirTables.Constraint(pending) is { HasUnresolved: true } && PendingDeclaration(pending) is { } owner)
             {
                 // In the declaration's scope: a conditional target is bound in its Type's, never under the conformance's premises.
-                var previous = owner.BindingState;
-                var pendingFrame = this.BeginConsultation(pending);
-                var pendingProof = this.ProveConstraint(pending.BoundConstraint!, this.ConstraintScope(owner), pending);
+                var previous = HirTables.State(owner);
+                var pendingFrame = this.BeginJudgment(pending);
+                var pendingProof = this.ProveConstraint(HirTables.Constraint(pending)!, this.ConstraintScope(owner), pending);
                 if (pendingProof == ConstraintProof.Proven)
                 {
                     pendingProof = ConstraintProof.Unknown;
@@ -529,71 +582,84 @@ public sealed partial class Binding
                 this.RequireConstraintInFrame(pending, pendingProof, mode, pendingFrame);
                 for (Koto? node = pending.Parent; node is not null; node = ReferenceEquals(node, owner) ? null : node.Parent)
                 {
-                    var nodeFrame = this.BeginConsultation(node);
+                    var nodeFrame = this.BeginJudgment(node);
                     this.RequireConstraintInFrame(node, pendingProof, mode, nodeFrame, pending);
                 }
 
-                changed |= previous != owner.BindingState;
+                changed |= previous != HirTables.State(owner);
             }
 
-            if (this.nodes[i] is IsKoto { BindingState: BindingState.Invalid, BoundConstraint: { } failedConstraint, Parent: DeclarationContainerKoto implementation } failed && DeclaresConformance(failed) && this.InvalidConstraintRequirement(failedConstraint))
+            var failed = this.nodes[i] is IsKoto clause && HirTables.State(clause) == BindingState.Invalid ? clause : null;
+            if (failed is { Parent: DeclarationContainerKoto implementation } && HirTables.Constraint(failed) is { } failedConstraint && DeclaresConformance(failed) && this.InvalidConstraintRequirement(failedConstraint))
             {
                 // An invalid required declaration invalidates the implementing Type.
                 // A path-local witness failure must preserve independent conformances.
                 // Transitional, R7-E5 (D-924): an owner over its failed part spelled as a failure (ruling 16 B1 (a)): the Type rests on
                 // its invalid required declaration `failed` and takes that declaration's code until R7-E5's per-problem inputs.
-                var previous = implementation.BindingState;
-                this.Fail(implementation, failed.BindingFailure);
-                changed |= previous != implementation.BindingState;
+                var previous = HirTables.State(implementation);
+                this.RecordCopy(implementation, failed);
+                changed |= previous != HirTables.State(implementation);
             }
 
-            if (this.nodes[i] is ContractKoto { BoundSymbol.Contract: { } shape } contract)
+            if (this.nodes[i] is ContractKoto contract && HirTables.Symbol(contract) is { Contract: { } shape })
             {
                 if (shape.HasUnresolvedParents)
                 {
-                    var previous = contract.BindingState;
+                    var previous = HirTables.State(contract);
                     this.RequireUnproven(contract, mode);
-                    changed |= previous != contract.BindingState;
+                    changed |= previous != HirTables.State(contract);
                 }
 
                 for (var a = 0; a < shape.Ancestors.Count; a++)
                 {
                     if (this.InvalidDeclarationContext(shape.Ancestors[a].Declaration))
                     {
-                        var previous = contract.BindingState;
+                        var previous = HirTables.State(contract);
                         this.Fail(contract, BindingFailure.UnsatisfiedConstraint); // Over an ancestor's invalid context, which it reads: the slot's drop until R7-E5 (D-924).
-                        changed |= previous != contract.BindingState;
+                        changed |= previous != HirTables.State(contract);
                         break;
                     }
 
                     if (UnresolvedTypeDeclarationContext(shape.Ancestors[a].Declaration))
                     {
-                        var previous = contract.BindingState;
+                        var previous = HirTables.State(contract);
                         this.RequireUnproven(contract, mode);
-                        changed |= previous != contract.BindingState;
+                        changed |= previous != HirTables.State(contract);
                     }
                 }
             }
 
-            if (this.nodes[i] is not IsKoto { Parent: DeclarationContainerKoto container, IsAssociatedConstraint: false, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
-                container is not (StructKoto or EnumKoto or ContractKoto) || IsSelfConstraint(clause) ||
-                this.DependentConstraint(constraint, contractSelf: container is ContractKoto))
-            {
-                continue;
-            }
-
-            // Closed clauses are declaration obligations, never assumptions or new conformances.
-            var scope = this.scopes[container];
-            var frame = this.BeginConsultation(clause);
-            var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(constraint, scope, clause), true);
-            var state = container.BindingState;
-            this.RequireConstraintInFrame(clause, proof, mode, frame);
-            var containerFrame = this.BeginConsultation(container); // The owner's outcome is its clause's.
-            this.RequireConstraintInFrame(container, proof, mode, containerFrame, clause);
-            changed |= state != container.BindingState;
+            changed |= this.ValidateClosedClause(this.nodes[i], mode);
         }
 
         return changed;
+    }
+
+    // Closed conditions are declaration obligations, never assumptions or new conformances (SPEC 6.1.4): the closed part (RolePart's
+    // Closed column) of a struct's, enum's or Contract's own clause is proven in the container's scope, in the clause's frame, and the
+    // container's outcome is its clause's. Validity's check for one clause of a declaration (R7-D2 R-a); any other node, or a clause
+    // with no closed part, is not judged. True when the container's state changed.
+    private bool ValidateClosedClause(Koto node, BindingMode mode)
+    {
+        if (node is not IsKoto { Parent: DeclarationContainerKoto container, Left: { } left } clause || HirTables.TypeOf(left) is not { } subject)
+        {
+            return false;
+        }
+
+        if (HirTables.Constraint(clause) is not { } constraint ||
+            container is not (StructKoto or EnumKoto or ContractKoto) || this.RolePart(clause, constraint, RoleColumn.Closed) is not { } closed)
+        {
+            return false;
+        }
+
+        var scope = this.scopes[container];
+        var frame = this.BeginJudgment(clause);
+        var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(closed, scope, clause), true);
+        var state = HirTables.State(container);
+        this.RequireConstraintInFrame(clause, proof, mode, frame);
+        var containerFrame = this.BeginJudgment(container); // The owner's outcome is its clause's.
+        this.RequireConstraintInFrame(container, proof, mode, containerFrame, clause);
+        return state != HirTables.State(container);
     }
 
     private void ValidateConstraintUses(BindingMode mode)
@@ -601,10 +667,13 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var node = this.nodes[i];
-            if (node is IsKoto { BoundConstraint: { } constraint } clause && clause.Parent is not ContractKoto && clause.Left.BoundType?.Kind != BoundTypeKind.AssociatedProjection && !(this.copyDeclarations.TryGetValue(clause, out var copy) && copy.Active) && clause.Left.BoundSymbol is not { IsGenericInput: true })
+            if (node is IsKoto { Parent: not ContractKoto } clause && HirTables.Constraint(clause) is { } constraint && HirTables.TypeOf(clause.Left)?.Kind != BoundTypeKind.AssociatedProjection && !(this.copyDeclarations.TryGetValue(clause, out var copy) && copy.Active) && HirTables.Symbol(clause.Left) is not { IsGenericInput: true })
             {
-                var frame = this.BeginConsultation(clause);
-                this.RequireConstraintInFrame(clause, this.ProveConstraint(constraint, this.ConstraintScope(clause), clause), mode, frame);
+                var frame = this.BeginJudgment(clause);
+                if (this.RequireConstraintInFrame(clause, this.ProveConstraint(constraint, this.ConstraintScope(clause), clause), mode, frame) && IsSelfConstraint(clause))
+                {
+                    HirTables.WriteClauseFailed(clause, true); // SPEC 8.6.3 (G1141-B2 W-n): the clause's proposition, judged as a constraint use
+                }
             }
 
             this.JudgeOccurrence(node, mode);
@@ -645,9 +714,10 @@ public sealed partial class Binding
         var written = this.OccurrenceTypeNode(node);
         var scope = this.ConstraintScope(node);
         var use = this.VerdictUse(written); // A synthesized call's Type is its consumer's verdict (PLAN G214).
-        var frame = this.BeginConsultation(use);
+        var frame = this.BeginJudgment(use);
         var mark = this.BeginAnswer();
-        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), scope, use);
+        var read = this.RegionValuesAt(type, use); // SPEC 15.3.6, 15.4.4: its Origins read at the use, a `let` region as its value.
+        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])read.OriginArguments), scope, use);
         if (this.EndAnswer(mark, result) && !this.conformancesDecided)
         {
             this.judgedOccurrences.Set(node, false);
@@ -655,18 +725,30 @@ public sealed partial class Binding
             return;
         }
 
-        this.RequireConstraintInFrame(use, result, mode, frame);
+        if (result == ConstraintProof.Unknown && mode == BindingMode.Final && this.InfersConditionOrigin(read, container))
+        {
+            // PLAN G1418-B1 (SPEC 6.1.4, 15.3.4, 15.3.6): the final Unknown over a condition's Origin slot that the occurrence leaves to
+            // its body's inference is judged only after that Origin's solve (ConstructorType, A5): until then the located limit (as
+            // Calls' pending effects), not a Proof record. A Refuted or Error verdict keeps its record.
+            this.DropConsultation(frame);
+            this.Fail(written, BindingFailure.Unsupported);
+        }
+        else
+        {
+            this.RequireConstraintInFrame(use, result, mode, frame);
+        }
+
         if (result != ConstraintProof.Proven)
         {
             this.RestLayersOnType(node, written);
         }
 
-        if (node.BindingState == BindingState.Invalid)
+        if (HirTables.State(node) == BindingState.Invalid)
         {
             // Invalid type formation in a clause must not remain available as evidence.
             for (var parent = node.Parent; parent is not null; parent = parent.Parent)
             {
-                if (parent is IsKoto { BoundConstraint: { } fact } && scope.Constraints is { } environment)
+                if (parent is IsKoto clause && HirTables.Constraint(clause) is { } fact && scope.Constraints is { } environment)
                 {
                     // R7-C3: the clause's own judgment fails its premise; a conformance binding's clause is no premise (not in Facts:
                     // FailPremise does nothing), its failure being its path's state (design-c31b §3 (c)).
@@ -693,7 +775,11 @@ public sealed partial class Binding
     // judge (SameCompleteType: a transparent wrapper, parentheses, an explicit `owner/`, any such layer alike), else null; a layer
     // forming another Type (`ref/`, `uniq/`, a pair layer, `T?`) has none.
     private Koto? SameTypeOperand(Koto node)
-        => node is TypeKoto { TypeComponentCount: 1, BoundType: { } formed } layer && layer.TypeComponent(0) is { BoundType: { } type } operand && this.SameCompleteType(formed, type) ? operand : null;
+    {
+        var layer = node as TypeKoto;
+        var formed = layer is { TypeComponentCount: 1 } ? HirTables.TypeOf(layer) : null;
+        return formed is not null && layer!.TypeComponent(0) is { } operand && HirTables.TypeOf(operand) is { } type && this.SameCompleteType(formed, type) ? operand : null;
+    }
 
     // The Type node of the occurrence judged at `node`: the operand below every layer that forms its operand's Type.
     private Koto OccurrenceTypeNode(Koto node)
@@ -706,15 +792,56 @@ public sealed partial class Binding
         return node;
     }
 
-    // PLAN G1278 (SPEC 9.7, 9.7.1, 23.1.2): a constructed Type with clauses is judged once, at its formation site, the node that forms it
-    // as its binder publishes (FormedTypeRows: a written occurrence, a `Self` included, or a Dictionary literal, at the occurrence's Type
-    // node); a construction that inferred its target's arguments (its qualifier has no row: ConstructionTargetType writes one only for a
-    // target with no own parameters) and an Enum acquisition that inferred an own slot or Origin judge what they formed. Every other node
-    // holding the Type (a declaration, a read, a call result, a Pattern position, an acquisition) carries it from a site or a call's own
-    // proof and is neither judged nor rested.
+    // PLAN G1278 (SPEC 9.7, 9.7.1, 23.1.2; 8.2.3: a struct or enum without Type arguments is a constructed Type too, its Origin slots'
+    // input conditions proven at each use, 6.1.4): an instance of a declaration with clauses, its Type arguments all present (its
+    // schema's slots, InstanceFormation's arity), is judged once, at its formation site, the node that forms it as its binder publishes
+    // (FormedTypeRows: a written occurrence, a `Self` included, or a Dictionary literal, at the occurrence's Type node); a construction
+    // that inferred its target's arguments (its qualifier has no row: ConstructionTargetType writes one only for a target with no own
+    // parameters) and an Enum acquisition that inferred an own slot or Origin judge what they formed. Every other node holding the Type
+    // (a declaration, a read, a call result, a Pattern position, an acquisition) carries it from a site or a call's own proof and is
+    // neither judged nor rested.
     private BoundType? ConstrainedType(Koto node)
-        => node.BoundType is { Kind: BoundTypeKind.Constructed or BoundTypeKind.Dictionary, Symbol.Declaration: DeclarationContainerKoto { ConstraintNodes.Count: not 0 } } type &&
-            (type.Kind != BoundTypeKind.Dictionary || type.Components.Count != 0) && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
+        => HirTables.TypeOf(node) is { Symbol: { Declaration: DeclarationContainerKoto { ConstraintNodes.Count: not 0 }, Schema: { } schema } } type &&
+            type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
+
+    // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
+    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom with no value at the use) that a
+    // clause's Formed part names (ConditionNames). Per declaration, not per failing clause: where such a slot exists, an Unknown from a
+    // Type-argument clause at the occurrence is the limit too, and the program is still rejected.
+    private bool InfersConditionOrigin(BoundType type, DeclarationContainerKoto container)
+    {
+        if (type.Symbol?.Schema is not { Origins: { Count: not 0 } origins })
+        {
+            return false;
+        }
+
+        for (var i = 0; i < origins.Count; i++)
+        {
+            if (i < type.OriginArguments.Count && type.OriginArguments[i].Kind != OriginKind.Inference)
+            {
+                continue;
+            }
+
+            for (var j = 0; j < container.ConstraintNodes.Count; j++)
+            {
+                var clause = container.ConstraintNodes[j];
+                if (HirTables.Constraint(clause) is { } bound && this.RolePart(clause, bound, RoleColumn.Formed) is { } formed &&
+                    this.ConditionNames(formed, origins[i].Origin))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a condition's Types (its subject, its required Type, its Contract reference, its operands') name `origin` (MentionsOrigin).
+    private bool ConditionNames(BoundConstraint? condition, BoundOrigin origin)
+        => condition is not null && ((condition.Subject is { } subject && this.MentionsOrigin(subject, origin)) ||
+            (condition.RequiredType is { } required && this.MentionsOrigin(required, origin)) ||
+            (condition.Contract is { Type: not null } contract && this.MentionsOrigin(this.ContractReferenceType(contract), origin)) ||
+            this.ConditionNames(condition.Left, origin) || this.ConditionNames(condition.Right, origin));
 
     // SPEC 23.1.2 (rule W): the layers of a written Type occurrence from its judged node down to its Type node `written` are that Type;
     // when the Type's judgment leaves it failed or unproven, a layer with no failure of its own rests on it (RestOnPart) or takes its
@@ -757,12 +884,13 @@ public sealed partial class Binding
     // occurrences' judgments read declaration verdicts decided after the bodies, so ValidateConstraintUses demands them first.
     private Koto? FailedWrittenType(Koto node)
     {
-        if (this.RecordedState(node) == BindingState.Invalid || IsWrittenType(node) || node is DeclarationKoto and not PropertyKoto)
+        // A call's written Types are its written callee's; a pinned call has none (DECISIONS R7-M210).
+        if (this.RecordedState(node) == BindingState.Invalid || IsWrittenType(node) || node is DeclarationKoto and not PropertyKoto ||
+            (node is InvocationKoto invocation ? invocation.Method : node) is not { } syntax)
         {
             return null;
         }
 
-        var syntax = node is InvocationKoto invocation ? invocation.Method : node;
         if (IsWrittenType(syntax))
         {
             return this.FailedPart(syntax);
@@ -865,7 +993,7 @@ public sealed partial class Binding
         // The failed occurrence whose nearest enclosing declaration is the Field or property that the member read selects.
         static Koto? FieldOccurrence(Koto read, FamilyRows<TypeRoleCause> causes)
         {
-            if (KotoHelper.UnwrapParentheses(read) is not MemberAccessKoto { BoundSymbol.Declaration: { } member })
+            if (KotoHelper.UnwrapParentheses(read) is not MemberAccessKoto access || HirTables.Symbol(access) is not { Declaration: { } member })
             {
                 return null;
             }
@@ -896,25 +1024,32 @@ public sealed partial class Binding
     // first failure and drops them (the slot's drop). Its callers: RequireConstraint's Refuted arm, FailUnprovenConstraint's fact-less
     // branch, FailConstraint's record and a requirement's named cause (Constraints.Requirements), Enums', Specializations' and
     // FailIterationSubject's outcomes, FunctionReferences' fact-less pending proof and its Error without a held cause, a Pattern Type's
-    // check and recheck (Patterns), a construction's late Type formation (Enums; R7-E3 E3c-2), the Owned conversion's record (RecordOwned)
-    // and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection (RecordCallableConstraint;
-    // R7-E4 E4e). FailClauseRecord records always (E2-5b).
-    [Transitional("R7", Reason = "Records only at a use without a failure, so the use keeps its first failure (E2-5a's drop: a Refuted constraint may rest on the use's own rejected registration, probe c2; FailIterationSubject's iterable that already failed, RangeDiagnosticTest's `missing..3`), until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? RecordConstraint(Koto use, ConstraintProof proof, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
-        => this.RecordedFailure(use) == BindingFailure.None
-            ? this.Record(use, ConstraintFailureOf(proof), facts, unresolved: unresolved)
-            : this.Fail(use, ConstraintFailureOf(proof), unresolved);
+    // check and recheck (Patterns), a construction's late Type formation (Enums; R7-E3 E3c-2), the Owned conversion's record (RecordOwned
+    // through RecordErasure) and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection
+    // (RecordCallableConstraint; R7-E4 E4e). A record of the two Stated rows names its judgment frame's inputs (ConstraintInputs).
+    // FailClauseRecord records always (E2-5b) but at a use that already holds its judged proposition (G1782).
+    // CheckConformance's RecordRefuted records always beside the check's own record (S1 C1).
+    // `state` is the record's (Invalid, or Unresolved where a later pass may resolve it), passed unchanged to the adder.
+    private BoundType? RecordConstraint(Koto use, ConstraintProof proof, ReadOnlySpan<ProblemFact> facts, BindingState state)
+        => this.RecordConstraint(use, ConstraintFailureOf(proof), facts, state);
 
-    // The one table of a proof at a use: Error is FailConstraint's record (its guard and cause, R7-E5), unless it rests on a limit's
+    // The rule above for a failure already mapped (an erasure's Owned record, RecordErasure).
+    [Transitional("R7", Reason = "Records only at a use without a failure, so the use keeps its first failure, until R7-E5 c2-con-2b, after D-924's per-problem inputs decide a dependent record. It keeps E2-5a's drops (a Refuted constraint may rest on the use's own rejected registration, probe c2; FailIterationSubject's iterable that already failed, RangeDiagnosticTest's `missing..3`) and, since FailConstraint's guard went (c2-con-2), D4's (RequireConstraint's Error proof at a use that already failed) and the two repeat callers' (InheritVirtualConstraints and BindArrayFill, whose repeat has the same key).")]
+    private BoundType? RecordConstraint(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, BindingState state)
+        => this.RecordedFailure(use) == BindingFailure.None ? this.AddProblem(use, failure, this.ConstraintInputs(use, failure, facts), 0, state)
+            : this.Fail(use, failure, state == BindingState.Unresolved);
+
+    // The one table of a proof at a use: Error is FailConstraint's record (with its cause), unless it rests on a limit's
     // record (ProofRestsOnLimit: the use is that record's dependent, SPEC 23.1.2; R7-C6 a, F's C8 ruling 9 C1), Refuted and the final
     // Unknown the constraint family's (RecordConstraint), the provisional Unknown RequireUnproven's. `proposition`: the caller's
     // proposition, kept as the record's Constraint fact (the erasure's `S is Owned`, SPEC 15.2.3); none for a use whose proposition is
-    // its own clauses.
-    private void RequireConstraint(Koto use, ConstraintProof proof, BindingMode mode, Koto? diagnosticCause = null, BoundConstraint? proposition = null)
+    // its own clauses. True where it failed the use (the Error arm not resting on a limit, the Refuted arm, the final Unknown arm), which a
+    // conformance clause's writers read (HirTables.ClauseFailed, G1141-B2); the other callers ignore it.
+    private bool RequireConstraint(Koto use, ConstraintProof proof, BindingMode mode, Koto? diagnosticCause = null, BoundConstraint? proposition = null)
     {
         if (proof == ConstraintProof.Error && diagnosticCause is null && this.ProofRestsOnLimit(use, proof))
         {
-            return;
+            return false;
         }
 
         if (proof == ConstraintProof.Error)
@@ -926,19 +1061,24 @@ public sealed partial class Binding
             }
 
             this.FailConstraint(use, cause);
+            return true;
         }
         else if (proof == ConstraintProof.Refuted)
         {
-            this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)]);
+            this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)], BindingState.Invalid);
+            return true;
         }
         else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final)
         {
-            this.FailUnprovenConstraint(use, this.TakeUnknownFact(), unresolved: false, proposition);
+            this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Invalid, proposition);
+            return true;
         }
         else if (proof == ConstraintProof.Unknown)
         {
             this.RequireUnproven(use, mode); // The provisional pass leaves the U fact to the next judgment.
         }
+
+        return false;
     }
 
     // A caller's proposition as its record's Constraint fact, sited at the use.
@@ -947,10 +1087,11 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: the outcome of a validation pass's proof at a use, inside the use's frame (opened before the proof): what the proof
     // read of other nodes becomes the prerequisite of the use's record by the recorder's range rule.
-    private void RequireConstraintInFrame(Koto use, ConstraintProof proof, BindingMode mode, (int Start, Koto? Node, bool Held) frame, Koto? diagnosticCause = null)
+    private bool RequireConstraintInFrame(Koto use, ConstraintProof proof, BindingMode mode, (int Start, QuerySite Site, bool Held, Koto? Judged) frame, Koto? diagnosticCause = null)
     {
-        this.RequireConstraint(use, proof, mode, diagnosticCause);
+        var failed = this.RequireConstraint(use, proof, mode, diagnosticCause);
         this.EndConsultation(use, frame);
+        return failed;
     }
 
     // An Unknown Constraint that no judgment of its own proved (an unresolved parent; r2-6, BU's P1) takes no proof's fact: the final
@@ -960,11 +1101,11 @@ public sealed partial class Binding
     {
         if (mode == BindingMode.Final)
         {
-            this.FailUnprovenConstraint(use, null, unresolved: false);
+            this.FailUnprovenConstraint(use, null, BindingState.Invalid);
         }
-        else if (use.BindingState != BindingState.Invalid)
+        else if (HirTables.State(use) != BindingState.Invalid)
         {
-            use.BindingState = BindingState.Unresolved;
+            HirTables.WriteState(use, BindingState.Unresolved);
         }
     }
 
@@ -972,7 +1113,7 @@ public sealed partial class Binding
     // comparison's failing condition (design-r2 Amendments 4 and 5); without one, the constraint family's record (RecordConstraint) with
     // the caller's proposition if any; a foreign fact is a broken contract. RequireConstraint, RequireUnproven and the direct sites that
     // settle a clause list themselves (Enums, Specializations) record through it.
-    private BoundType? FailUnprovenConstraint(Koto use, CallableUnknown? fact, bool unresolved, BoundConstraint? proposition = null)
+    private BoundType? FailUnprovenConstraint(Koto use, CallableUnknown? fact, BindingState state, BoundConstraint? proposition = null)
     {
         if (!this.OwnFrame(use, fact?.Epoch))
         {
@@ -981,11 +1122,11 @@ public sealed partial class Binding
 
         if (fact is not { Clause: { } clause } || !fact.Failure.IsCondition)
         {
-            return this.RecordConstraint(use, ConstraintProof.Unknown, proposition is null ? [] : [this.PropositionFact(use, proposition)], unresolved);
+            return this.RecordConstraint(use, ConstraintProof.Unknown, proposition is null ? [] : [this.PropositionFact(use, proposition)], state);
         }
 
         var at = this.CallableArgument(use, clause) ?? use; // Located as the trial locates it (CallableOriginFailure).
-        return this.RecordCallableConstraint(use, new(clause, fact.Proposition, this.ContractFact(at, fact.Failure, use)), unresolved);
+        return this.RecordCallableConstraint(use, new(clause, fact.Proposition, this.ContractFact(at, fact.Failure, use)), state);
     }
 
     // A proof of a proposition from `site` (QuerySite; PLAN G651 a1), settled where it is no longer combined (EndProof).
@@ -1028,7 +1169,7 @@ public sealed partial class Binding
         }
 
         if (obligation.Kind != BindingObligationKind.TypeFormation ||
-            obligation.Use is not TypeSemanticsKoto { SemanticsParameter: not null, BoundType: { } applied } application || application.BoundSymbol?.Pair?.WholeType is not { } whole)
+            obligation.Use is not TypeSemanticsKoto { SemanticsParameter: not null } application || HirTables.TypeOf(application) is not { } applied || HirTables.Symbol(application)?.Pair?.WholeType is not { } whole)
         {
             return TypeRoleCause.Role;
         }
@@ -1147,7 +1288,7 @@ public sealed partial class Binding
     /// order (ascending id), which UnformedFieldRead's walk reads.</summary>
     private readonly struct FormationCauseRows(Binding binding)
     {
-        internal FamilyRows<TypeRoleCause> Values => new(binding, static (table, _) => table.Hir.Families.FormationCauses.Enumerate());
+        internal FamilyRows<TypeRoleCause> Values => new(binding, static (table, _) => HirTables.In(table).Families.FormationCauses.Enumerate());
 
         internal TypeRoleCause this[Koto use]
         {
@@ -1158,14 +1299,14 @@ public sealed partial class Binding
         internal bool ContainsKey(Koto use) => this.TryGetValue(use, out _);
 
         internal bool TryGetValue(Koto use, out TypeRoleCause causes)
-            => (causes = use.SyntaxOwner is { } table ? table.Hir.Families.FormationCauses.Get(use.SyntaxId) : TypeRoleCause.None) != TypeRoleCause.None;
+            => (causes = use.SyntaxOwner is { } table ? HirTables.In(table).Families.FormationCauses.Get(use.SyntaxId) : TypeRoleCause.None) != TypeRoleCause.None;
 
         // The Final check's step: the running pass's modules lose every row (a pass judges its own obligations only).
         internal void Empty()
         {
             for (var i = 0; i < binding.pass.Count; i++)
             {
-                binding.pass[i].Syntax.Hir.Families.FormationCauses.Empty();
+                HirTables.In(binding.pass[i].Syntax).Families.FormationCauses.Empty();
             }
         }
     }
@@ -1177,7 +1318,7 @@ public sealed partial class Binding
     {
         internal void Set(Koto node, bool judged) => HirTables.Of(node).Families.JudgedOccurrences.Ref(node.SyntaxId, binding) = judged;
 
-        internal bool Contains(Koto node) => node.SyntaxOwner is { } table && table.Hir.Families.JudgedOccurrences.Get(node.SyntaxId, binding);
+        internal bool Contains(Koto node) => node.SyntaxOwner is { } table && HirTables.In(table).Families.JudgedOccurrences.Get(node.SyntaxId, binding);
     }
 
     // FailedWrittenType's walk over one node's children: the first written Type among them that failed or holds a failed written Type

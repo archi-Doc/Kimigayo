@@ -6,48 +6,51 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // A selected operator shares call acquisition, Origin solving and witness instantiation without rewriting parents.
-    private InvocationKoto BindSelectedRequirement(Koto root, InvocationKoto? call, ReadOnlySpan<Koto> arguments, BoundType self, BindingSymbol contract, BindingSymbol requirement, BindingScope scope, bool tupleOperator = false)
+    // A selected operator shares call acquisition and Origin solving without rewriting parents; its call is the requirement's, pinned
+    // (DECISIONS R7-M210), with `receiver` its pin's receiver: a `for` entry's input (U7), none for an operator. A cached call is reused
+    // only while it is this one's, by its plan: unbound (a `for` entry's, built through EntryCallee) or pinned with a requirement group,
+    // and only while it fits the span and argument count.
+    private InvocationKoto BindSelectedRequirement(Koto root, InvocationKoto? call, ReadOnlySpan<Koto> arguments, BoundType self, BindingSymbol contract, BindingSymbol requirement, Koto? receiver, BindingScope scope, bool tupleOperator = false)
     {
-        if (call is null || !call.Span.Equals(root.Span) || call.ArgumentNodes.Count != arguments.Length)
+        if (call is null || (HirTables.CallStorage(call) is { } cached && cached.Pin?.Requirements is null) || !call.Span.Equals(root.Span) ||
+            call.ArgumentNodes.Count != arguments.Length)
         {
-            var target = new RequirementCalleeKoto(root) { Parent = root };
-            call = new(root, target, new Koto[arguments.Length]);
+            call = new(root, new Koto[arguments.Length]);
         }
 
-        var callee = (RequirementCalleeKoto)call.Method;
-        callee.Self = self;
-        callee.Contract = contract;
-        callee.BoundSymbol = requirement;
-        callee.BoundType = requirement.Type;
-        callee.BindingState = BindingState.Resolved;
-        this.ClearFailure(callee);
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new());
+        }
+
+        // SPEC 8.4.1, 8.6.4: the pinned call is a requirement reference: its group, its pin's (DECISIONS R7-M210), is the requirement's
+        // own chain, as GroupOf enumerates it from the head, each member tried under the bound Contract, at Self. The plan keeps the
+        // group, so a warm pass allocates none.
+        var group = plan.Pin?.Requirements ?? new();
+        group.Begin(self);
+        foreach (var member in FunctionGroup.Of(requirement))
+        {
+            group.Members.Add(member);
+            group.Contracts.Add(contract);
+        }
+
         arguments.CopyTo((Koto[])call.ArgumentNodes);
-        call.BindingState = BindingState.Unvisited;
+        HirTables.WriteState(call, BindingState.Unvisited);
         this.ClearFailure(call);
-        call.BoundMeaning = null;
-        call.BoundSymbol = null;
-        call.CallStorage = callee.RequirementStorage;
+        HirTables.WriteMeaning(call, null);
+        HirTables.WriteSymbol(call, null);
+        plan.Pin = new(requirement, null, receiver, Unrestricted: false, [], group);
         this.BindSynthesizedCall(root, call, scope);
         if (this.CallOf(call) is not { } selected)
         {
             return call;
         }
 
-        callee.RequirementStorage = selected;
         selected.TupleOperator = tupleOperator;
-        // Fixed source Origins affect fitting and Loans, but do not require a generic Type instance.
-        if (!this.DependentType(self, includeOrigins: false))
+        if (!self.HasAbstractPart)
         {
-            var resolved = this.InstantiateRequirementCall(selected, selected, root, callee.ImplementationStorage);
-            if (resolved is null)
-            {
-                this.Fail(call, BindingFailure.Unsupported, true);
-                return call;
-            }
-
-            call.CallStorage = resolved;
-            callee.ImplementationStorage = resolved;
+            this.ProjectReceiver(selected, self, root); // SPEC 8.15: the call stays the requirement's; its witness's receiver is the base's.
         }
 
         return call;

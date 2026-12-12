@@ -1,17 +1,19 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Buffers.Binary;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Kimi;
 using Kimi.Build;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Compiler.Backend;
@@ -71,16 +73,50 @@ public sealed class NativeToolchainTest : IDisposable
         }
     }
 
+    // T-M41 (G1353): a staging call that took a hold releases it on its own failure, since a throw returns no copy for a caller to
+    // release. On the reuse branch StageInput holds the intact staged copy and then deletes its temporary; when that delete throws (the
+    // temporary made read-only while the input is copied into it, which its FileShare.None admits: attributes are outside the share
+    // check), the failure propagates unchanged and the copy is no longer held, so a foreign writer opens it. Fail-before (G1353): the
+    // lost handle, which shares read only, refuses that writer until a collection finalizes it.
+    [Fact]
+    public void AStagedCopyIsReleasedWhenItsTemporaryIsNotDeleted()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), Windows); // The hold's read-only sharing and the refused delete are Windows'.
+        var folder = Path.Combine(this.directory, "output.native");
+        var bytes = Encoding.UTF8.GetBytes("first");
+        string staged;
+        using (var input = new MemoryStream(bytes))
+        using (var held = NativeToolchain.StageInput(input, folder, ".lib", out _))
+        {
+            staged = held.Name;
+        }
+
+        try
+        {
+            using var readOnly = new ReadOnlyTemporaryInput(bytes);
+            Assert.Throws<UnauthorizedAccessException>(() => NativeToolchain.StageInput(readOnly, folder, ".lib", out _));
+            new FileStream(staged, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose(); // A foreign writer.
+        }
+        finally
+        {
+            foreach (var temporary in Directory.EnumerateFiles(folder, "*.tmp"))
+            {
+                File.SetAttributes(temporary, FileAttributes.Normal); // Before Dispose deletes the directory.
+            }
+        }
+    }
+
     // IMPL 20.4 (Tatara B6a, B7b4; one representation since B7b7, C-469 n1): the compiler carries every row's supplies' bytes, one record
     // per (row, supply) with its files. windows-x64's are the two reserved names in Ordinal order, one file each (a COFF file's place is
     // Library); linux-x64's c is musl's startup files and C library in the Linux catalog's order, its link order (crt1.o and crti.o
     // start, libc.a library, crtn.o end), and the catalog's providedSymbols are c's symbols. Each file's SHA-256 is its catalog's, and each
     // embedded resource has that SHA-256 and is the file committed beside the catalog, so a build stages the adopted bytes. musl's notice,
     // which the compiler carries as Kimi.Linux.COPYRIGHT, is the tarball's COPYRIGHT: the catalog's copyrightSha256, which build-musl.ps1
-    // checks in the extracted tarball. The staged none-x64 row's kimi_backend (the Tatara plan's B9e, IMPL 21.6.7): compiler-rt's
+    // checks in the extracted tarball. The none-x64 row's kimi_backend (the Tatara plan's B9e, IMPL 21.6.7): compiler-rt's
     // soft-float archive, one file at the library place, its catalog's providedSymbols the supply's symbols, and compiler-rt's licence,
     // carried as Kimi.None.LICENSE-compiler-rt.txt, the tarball's LICENSE.TXT (the catalog's licenseSha256, build-compiler-rt.ps1's
-    // check). Fail-before (B9e): no none record.
+    // check). Each catalog's linkerScript is its row's script (Scripts takes every catalog's; none-x64's kernel.ld, its embedded bytes
+    // the committed file; the Tatara plan's B9f, T's ruling 167). Fail-before (B9e): no none record.
     [Fact]
     public void EachCompilerSupplyIsTheCatalogsCommittedFile()
     {
@@ -98,6 +134,10 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.Equal(["crt1.o Start", "crti.o Start", "libc.a Library", "crtn.o End"], Assert.Single(ToolchainIdentity.Supplies, static x => x.Row == TargetProfile.Linux).Files.Select(static x => $"{x.Name} {x.Place}"));
         Assert.Equal(TargetProfile.Linux.Supply("c")!.Symbols, musl.RootElement.GetProperty("providedSymbols").EnumerateArray().Select(static x => x.GetString()));
         Assert.Equal(["kimi_backend_none_x64_v1.a Library"], Assert.Single(ToolchainIdentity.Supplies, static x => x.Row == TargetProfile.None).Files.Select(static x => $"{x.Name} {x.Place}"));
+        Assert.Equal(
+            [.. CatalogScript(TargetProfile.Linux, musl), .. CatalogScript(TargetProfile.None, none)],
+            ToolchainIdentity.Scripts.Select(static x => $"{x.Row.Name} {x.File.Name} {x.File.Sha256}"));
+        AssertCommitted(ToolchainIdentity.Script(TargetProfile.None)!.Open(), ToolchainIdentity.Script(TargetProfile.None)!.Sha256, Path.Combine(CatalogFolder(TargetProfile.None), "kernel.ld"));
         Assert.Equal(TargetProfile.None.Supply("kimi_backend")?.Symbols ?? [], none.RootElement.GetProperty("providedSymbols").EnumerateArray().Select(static x => x.GetString()));
         foreach (var supply in ToolchainIdentity.Supplies)
         {
@@ -127,6 +167,10 @@ public sealed class NativeToolchainTest : IDisposable
             Assert.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray())));
             Assert.Equal(File.ReadAllBytes(file), bytes.ToArray());
         }
+
+        // A catalog's linkerScript, if it names one, in Scripts' form.
+        static string[] CatalogScript(TargetProfile row, JsonDocument catalog) => catalog.RootElement.TryGetProperty("linkerScript", out var script) ?
+            [$"{row.Name} {script.GetProperty("name").GetString()} {script.GetProperty("sha256").GetString()}"] : [];
     }
 
     // SupplyFacts (PLAN G1374; design §2, §3, §7 T1): each compiler supply file carries Tatara's inspection of its bytes, read at
@@ -208,7 +252,7 @@ public sealed class NativeToolchainTest : IDisposable
     public void ACompilerSupplysFactsAreItsCatalogs(bool catalogHash)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        var libc = Assert.Single(ToolchainIdentity.Of(TargetProfile.Linux.Supply("c"))!.Files, static x => x.Name == "libc.a");
+        var libc = Assert.Single(ToolchainIdentity.Of(TargetProfile.Linux, "c")!.Files, static x => x.Name == "libc.a");
         var copy = Path.Combine(this.directory, "libc.a");
         File.WriteAllText(copy, "not an archive");
         var hash = catalogHash ? libc.Sha256 : ArtifactFiles.Hash(copy);
@@ -229,11 +273,13 @@ public sealed class NativeToolchainTest : IDisposable
     }
 
     // T's ruling 79 (a): the Linux record's reader places each file Start, Library or End, its one read of a place; a missing or other
-    // place is the toolchain's InvalidDataException naming the file. Fail-before: an unknown place read (on 0e7a59618 any string did,
-    // and the ELF writer left such a file off its line).
+    // place is the toolchain's InvalidDataException naming the file, script among them (a linkerScript's place is its member's, T's
+    // ruling 167). Fail-before: an unknown place read (on 0e7a59618 any string did, and the ELF writer left such a file off its line);
+    // on c012d62c54 a file placed script read as the script's place.
     [Theory]
     [InlineData("\"begin\"")]
     [InlineData("\"Start\"")]
+    [InlineData("\"script\"")]
     [InlineData(null)]
     public void ACatalogFileOutsideThePlacesIsRefused(string? place)
     {
@@ -373,6 +419,7 @@ public sealed class NativeToolchainTest : IDisposable
             [
                 $"Information: Tatara: build {build}, ABI {Tatara.ExpectedAbi}, LLVM {ToolchainIdentity.LlvmVersion}",
                 .. ToolchainIdentity.Supplies.SelectMany(static x => x.Files.Select(f => $"Information: {x.Row.Name} {x.Supply.Name} {f.Name}: {f.Sha256} (the catalog's), facts matched")),
+                "Information: none-x64-v1 linker script kernel.ld: " + ToolchainIdentity.Script(TargetProfile.None)!.Sha256 + " (the catalog's)",
             ];
         Assert.Equal(expected, lines);
         using var record = JsonDocument.Parse(File.ReadAllText(report));
@@ -394,7 +441,8 @@ public sealed class NativeToolchainTest : IDisposable
     }
 
     // A supply whose embedded bytes are not its row's SHA-256 (only a defective build of Kimi carries one) is the toolchain's failure,
-    // its statement kept in the report's supplies, with its facts unchecked (factsMatched false; SupplyFacts, design §7).
+    // its statement kept in the report's supplies, with its facts unchecked (factsMatched false; SupplyFacts, design §7); so is a row's
+    // linker script, through the same compare (T's ruling 167).
     [Fact]
     public void VerificationRejectsASupplyThatIsNotItsCatalogsBytes()
     {
@@ -412,6 +460,9 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.Equal(
             $"c linux-x64-v1 libc.a {c.Files[2].Sha256} false false",
             $"{supplies[1]!["name"]} {supplies[1]!["row"]} {supplies[1]!["file"]} {supplies[1]!["sha256"]} {supplies[1]!["hashMatched"]} {supplies[1]!["factsMatched"]}");
+        error = Assert.Throws<InvalidDataException>(() => NativeToolchain.VerifyScript(TargetProfile.None, ToolchainIdentity.Script(TargetProfile.None)! with { Sha256 = new string('0', 64) }));
+        Assert.Equal("The compiler's none-x64-v1 linker script kernel.ld does not match its catalog SHA-256.", error.Message);
+        Assert.True(NativeToolchain.IsToolchainFailure(error));
     }
 
     [Fact]
@@ -470,15 +521,16 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.False(File.Exists(paths.Executable));
     }
 
-    // IMPL 20.3: a build records its one selected target's output; several selected targets or one without a row (the Tatara plan's
-    // B7b8: Unsupported), a staged row (none-x64) included, fail before the output's paths, so no record is written under any bin\
-    // directory. Fail-before (B7b8, the design's fact 9): the record under bin\x86_64-pc-windows-msvc\ was invalidated ("incomplete")
-    // whatever target was selected.
+    // IMPL 20.3: a build records its one selected target's output, under bin\<target>\; several selected targets or one without a row
+    // (the Tatara plan's B7b8: Unsupported) fail before the output's paths, so no record is written under any bin\ directory.
+    // Fail-before (B7b8, the design's fact 9): the record under bin\x86_64-pc-windows-msvc\ was invalidated ("incomplete") whatever
+    // target was selected; the x86_64-unknown-none row (the Tatara plan's B9g; B9b's membership line, removed with TargetProfile.Staged
+    // as planned) wrote no record.
     [Theory]
     [InlineData("", false)]
     [InlineData("aarch64-pc-windows-msvc", false)]
     [InlineData("x86_64-unknown-linux-gnu", false)]
-    [InlineData("x86_64-unknown-none", false)]
+    [InlineData("x86_64-unknown-none", true)]
     [InlineData("x86_64-pc-windows-msvc", true)]
     public async Task LibraryBuildRequiresOneSelectedSupportedTarget(string selected, bool accepted)
     {
@@ -494,7 +546,7 @@ public sealed class NativeToolchainTest : IDisposable
             return;
         }
 
-        using var record = JsonDocument.Parse(File.ReadAllText(ArtifactPaths.Create(project, TargetProfile.Windows).Record));
+        using var record = JsonDocument.Parse(File.ReadAllText(ArtifactPaths.Create(project, TargetProfile.Find(selected)!).Record));
         Assert.Equal("checked", record.RootElement.GetProperty("status").GetString());
         Assert.Equal(selected, record.RootElement.GetProperty("target").GetString());
     }
@@ -603,6 +655,21 @@ public sealed class NativeToolchainTest : IDisposable
         File.WriteAllText(paths.Executable, "executable");
         File.WriteAllText(paths.Record, record);
         await this.AssertRunRefused(project, "The latest build failed or the binary was changed. Run 'kimi build' first.");
+    }
+
+    // PLAN G1652: a start failure names the file JobProcess starts by its file name, never its directory, for every caller, so host text
+    // that no read point checks (the compiler's own directory, for a native build's fresh process) reaches no output. RunExecutable on a
+    // file that is no image fails at CreateProcessW; the system's text, which the OS localizes, is not asserted. Fail-before (dev
+    // cbf33b4de): the message names the file's full path.
+    [Fact]
+    public async Task AStartFailureNamesOnlyTheExecutablesFileName()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "JobProcess runs on Windows.");
+        var executable = Path.Combine(this.directory, "x.exe");
+        File.WriteAllText(executable, "not an image");
+        var error = await Assert.ThrowsAsync<Win32Exception>(() => NativeToolchain.RunExecutable(executable, this.directory, TestContext.Current.CancellationToken));
+        Assert.StartsWith("Cannot start x.exe: CreateProcessW failed: ", error.Message);
+        Assert.DoesNotContain(Path.GetFileName(this.directory), error.Message);
     }
 
     // PLAN G1188: run's program and every descendant end with the run. Kimi is a child process, the test apphost's "run" probe
@@ -1038,7 +1105,7 @@ public sealed class NativeToolchainTest : IDisposable
     public async Task ALinuxObjectNamingADefaultLibraryFailsBeforeTheLink()
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        var paths = LinuxPair.Publish(this.directory, "::Kimi.Console.writeLine(\"Hello\")", "O0");
+        var paths = LinuxPair.Publish(TargetProfile.Linux, this.directory, "::Kimi.Console.writeLine(\"Hello\")", "O0");
         File.AppendAllText(paths.Ir, "\n!llvm.dependent-libraries = !{!9000}\n!9000 = !{!\"m\"}\n");
         var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(paths.Manifest))!.AsObject();
         manifest["irSha256"] = ArtifactFiles.Hash(paths.Ir);
@@ -1117,7 +1184,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.All(staged, static x => Assert.Equal(x.Sha256, ArtifactFiles.Hash(x.Path)));
-        var allow = DenyCreatingFiles(new DirectoryInfo(paths.Native));
+        var allow = TestFolder.Deny(new DirectoryInfo(paths.Native), FileSystemRights.CreateFiles);
         try
         {
             Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
@@ -1149,7 +1216,7 @@ public sealed class NativeToolchainTest : IDisposable
         var project = await this.Codec("codec", true);
         Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
         var folder = ArtifactPaths.Create(project, TargetProfile.Windows).Native;
-        var allow = DenyCreatingFiles(new DirectoryInfo(folder));
+        var allow = TestFolder.Deny(new DirectoryInfo(folder), FileSystemRights.CreateFiles);
         try
         {
             Assert.False(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
@@ -1258,7 +1325,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.True(hooked, "LLVM reported no stack-size warning.");
-        Assert.True(refused is not null && ArtifactFiles.IsOutputFailure(refused), $"The {change} of the staged kernel32 was not refused: {error?.Message ?? "the build succeeded."}");
+        Assert.True(refused is not null && FileFailures.IsOutputFailure(refused), $"The {change} of the staged kernel32 was not refused: {error?.Message ?? "the build succeeded."}");
         Assert.Null(error?.Message);
         using (var record = JsonDocument.Parse(File.ReadAllText(paths.Record)))
         {
@@ -1353,7 +1420,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.True(
-            refused is not null && ArtifactFiles.IsOutputFailure(refused) && read.StartsWith(file == "obj" ? "Held" : "; ModuleID = '/_/project", StringComparison.Ordinal),
+            refused is not null && FileFailures.IsOutputFailure(refused) && read.StartsWith(file == "obj" ? "Held" : "; ModuleID = '/_/project", StringComparison.Ordinal),
             $"The {file}'s last change was {(refused is null ? "accepted" : "refused")}, and the build read \"{read}\".");
         Change();
 
@@ -1476,25 +1543,30 @@ public sealed class NativeToolchainTest : IDisposable
 
     // LinkRoots (IMPL 20.4: an unsupported native dependency is an error; LinkRoots design §1, Revision 1a, its labels and base cells,
     // R-E, §2.4, §2.8 and T's ruling 67a; fail-before: artifacts\tatara\linkroots\fail-before.txt): a library whose loaded unit carries
-    // /entry: (E: lld-link keeps or replaces the program's entry by the pass that loads the unit) or is LLVM bitcode (B: LTO's code
+    // /entry: (D: lld-link keeps or replaces the program's entry by the pass that loads the unit) or is LLVM bitcode (B: LTO's code
     // generation adds references no symbol table lists) fails the build before the link with its line, a pick's or a whole input's (34w,
     // 34we, 35w, 35wp) alike. The unit still joins, so its own references are resolved (34x, 35x), and rule P judges its library beside
     // the line (34p, 35p, 34w, 35wp); the /entry: name itself is not resolved (R-D: no ambiguity line for ent2, which alpha and codec
-    // define in 34). Every line of the row, AssertFailsBeforeTheLink counting each (E and B begin with "Native library '"). On the base
+    // define in 34). Every line of the row, AssertFailsBeforeTheLink counting each (D and B begin with "Native library '"). On the base
     // 34 and 34we built and ran "ok", 34b built and started at ent2 (exit 11), 35 and 35w built (LTO's floor call taking the first
-    // library's), and the other rows gave only their second line.
+    // library's), and the other rows gave only their second line. G1412 (DECISIONS T-M67): a loaded member's /subsystem: and /stack:
+    // are D tokens too, a line each (36); on the base 36 built a GUI image with a 4 MiB stack.
+    // G1394 (DECISIONS T-M68): p24b, codec.lib with an m2 defining codec_add appended after the index that names m1 only, is an archive
+    // whose symbol index does not agree with its members: its line alone, P not judging codec (T's ruling 61); on the base P's line.
     [Theory]
-    [InlineData("34", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.")]
-    [InlineData("34b", "lcfge", "Native library 'lcfge' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.")]
-    [InlineData("34x", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries alpha and codec.")]
-    [InlineData("34p", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
-    [InlineData("34w", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
-    [InlineData("34we", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.")]
+    [InlineData("34", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
+    [InlineData("34b", "lcfge", "Native library 'lcfge' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
+    [InlineData("34x", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries alpha and codec.")]
+    [InlineData("34p", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
+    [InlineData("34w", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
+    [InlineData("34we", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
     [InlineData("35", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.")]
     [InlineData("35w", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.")]
     [InlineData("35x", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries codec and zeta.")]
     [InlineData("35p", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
     [InlineData("35wp", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
+    [InlineData("36", "carrier", "Native library 'carrier' holds the linker directive '/stack:4194304,65536' in an object that the link would load, which is not supported.\nNative library 'carrier' holds the linker directive '/subsystem:windows' in an object that the link would load, which is not supported.")]
+    [InlineData("p24b", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
     public async Task AnUnsupportedLibraryFailsBeforeTheLink(string row, string name, string lines)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -1543,9 +1615,9 @@ public sealed class NativeToolchainTest : IDisposable
     // named library neither has an input the link loads whole defining its referenced form (__imp_X for an import library, X for a
     // static one) nor picks it fails the build before the link with one line, naming the libraries that define the form and, for an
     // import form, those that define the symbol, at every level alike (P reads the declarations, never the object: p14's only call O2
-    // removes). Row p<n> is design row n (p2i: row 2 with codec an import library; p24b: row 24's member that codec's index does not
-    // name, appended after the index); k8, k8o2, k13 and k13p are Kind's rows (design rows 5 and 4), whose K2 line P replaces. On the
-    // base p2, p3, p2i and p14 at O2 built, p6, p14 at O0 and p24b failed in LLD (an undefined codec_add), and the k rows had K2's line.
+    // removes). Row p<n> is design row n (p2i: row 2 with codec an import library); k8, k8o2, k13 and k13p are Kind's rows (design rows 5
+    // and 4), whose K2 line P replaces. On the base p2, p3, p2i and p14 at O2 built, p6 and p14 at O0 failed in LLD (an undefined
+    // codec_add), and the k rows had K2's line.
     [Theory]
     [InlineData("p2", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'; zlib defines 'codec_add'.")]
     [InlineData("p3", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'; zlib defines 'codec_add'.")]
@@ -1557,7 +1629,6 @@ public sealed class NativeToolchainTest : IDisposable
     [InlineData("p6", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
     [InlineData("p14", "codec", "O0", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
     [InlineData("p14", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
-    [InlineData("p24b", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
     public async Task AnImportItsLibraryDoesNotDefineFailsBeforeTheLink(string row, string name, string level, string lines)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -1569,7 +1640,8 @@ public sealed class NativeToolchainTest : IDisposable
     // defines (28's twin) are no ambiguous dependency: each builds and runs. NamedProvider's p24a (provider-design.md §1 row 24's first
     // half): codec's m2 and m3 define codec_add and its pick, the member its index names (m3), defines it, so codec defines its import.
     // LinkRoots' valid rows (LinkRoots design §1): 31b's carrier alone, whose loaded member defines the foo it exports (31t), one
-    // library's load configuration (33t), and an /entry: member and a bitcode member that no reference loads (34t, 35t: KR1). G1378:
+    // library's load configuration (33t), and an /entry: member and a bitcode member that no reference loads (34t, 35t: KR1); a loaded
+    // member carrying only admitted directives (36a; DECISIONS T-M67: /failifmismatch: and /editandcontinue list nothing). G1378:
     // no build leaves an import library beside its executable (lld-link writes <stem>.<guid>.lib beside an image that exports a
     // symbol, 31t's, unless /noimplib; the staged copies are in <stem>.native\).
     [Theory]
@@ -1585,6 +1657,7 @@ public sealed class NativeToolchainTest : IDisposable
     [InlineData("33t")]
     [InlineData("34t")]
     [InlineData("35t")]
+    [InlineData("36a")]
     public async Task AnUnambiguousDependencyBuilds(string row)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -1596,17 +1669,19 @@ public sealed class NativeToolchainTest : IDisposable
     }
 
     // T's ruling 79 (c), design §3.11: the ELF line on both start paths, from the catalog's places: the libc-free path's -e and the
-    // row's entry before its one input, the object; the C path's files around the object, crt1.o crti.o <obj> <program libraries> libc.a
-    // crtn.o, and no -e (crt1.o defines _start).
+    // row's entry before its one input, the object; a row's script after -e, -T and --orphan-handling=error (the Tatara plan's B9f, T's
+    // rulings 152 and 159); the C path's files around the object, crt1.o crti.o <obj> <program libraries> libc.a crtn.o, and no -e
+    // (crt1.o defines _start).
     [Fact]
     public void TheElfLinePlacesItsInputsAroundTheObject()
     {
         string[] head = ["ld.lld", "-m", "elf_x86_64", "-static", "--no-dependent-libraries", "--gc-sections", "--build-id=none", "-o", "Hello.elf"];
-        Assert.Equal([.. head, "-e", TargetProfile.Linux.EntrySymbol, "Hello.obj"], NativeToolchain.ElfLine(TargetProfile.Linux.EntrySymbol, "Hello.obj", [], "Hello.elf"));
+        Assert.Equal([.. head, "-e", TargetProfile.Linux.EntrySymbol, "Hello.obj"], NativeToolchain.ElfLine(TargetProfile.Linux.EntrySymbol, null, "Hello.obj", [], "Hello.elf"));
+        Assert.Equal([.. head, "-e", TargetProfile.None.EntrySymbol, "-T", "kernel.ld", "--orphan-handling=error", "Hello.obj"], NativeToolchain.ElfLine(TargetProfile.None.EntrySymbol, "kernel.ld", "Hello.obj", [], "Hello.elf"));
         var libraries = new List<NativeToolchain.StagedLibrary>();
         try
         {
-            foreach (var file in ToolchainIdentity.Of(TargetProfile.Linux.Supply("c"))!.Files)
+            foreach (var file in ToolchainIdentity.Of(TargetProfile.Linux, "c")!.Files)
             {
                 libraries.Add(new("c", "static", file.Sha256, File.Create(Path.Combine(this.directory, file.Name)), file));
             }
@@ -1614,7 +1689,7 @@ public sealed class NativeToolchainTest : IDisposable
             libraries.Add(new("codec", "static", "0", File.Create(Path.Combine(this.directory, "codec.a")), null));
             string[] inputs = ["crt1.o", "crti.o", "codec.a", "libc.a", "crtn.o"];
             var staged = inputs.Select(x => Path.Combine(this.directory, x)).ToArray();
-            Assert.Equal([.. head, staged[0], staged[1], "Hello.obj", .. staged[2..]], NativeToolchain.ElfLine("main", "Hello.obj", libraries, "Hello.elf"));
+            Assert.Equal([.. head, staged[0], staged[1], "Hello.obj", .. staged[2..]], NativeToolchain.ElfLine("main", null, "Hello.obj", libraries, "Hello.elf"));
         }
         finally
         {
@@ -1637,8 +1712,9 @@ public sealed class NativeToolchainTest : IDisposable
     [InlineData("Ffi", "O2")]
     public async Task ALinuxPairBuildsAStaticElf(string program, string level)
     {
+        // Guard (Tatara B9f): a hosted record has no linkerScript member.
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        var paths = await this.LinuxProgram(program, level);
+        var paths = await this.ElfProgram(program, level);
         await LinuxPair.Build(paths);
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(paths.Manifest));
         string[] names = [.. LinkManifest.Items(manifest.RootElement, "libraries").Select(static x => LinkManifest.Text(x, "libraries.name"))];
@@ -1646,33 +1722,106 @@ public sealed class NativeToolchainTest : IDisposable
         ElfFile.Read(paths.Executable).AssertStatic(program == "Ffi" ? "_start" : TargetProfile.Linux.EntrySymbol);
         using var record = JsonDocument.Parse(File.ReadAllText(paths.Record));
         Assert.Equal("linked", record.RootElement.GetProperty("status").GetString());
+        Assert.False(record.RootElement.TryGetProperty("linkerScript", out _));
         Assert.Equal(
             program == "Ffi" ? ["c .o", "c .o", "c .a", "c .o", "codec .a"] : [],
             record.RootElement.GetProperty("libraries").EnumerateArray().Select(static x => $"{x.GetProperty("name").GetString()} {Path.GetExtension(x.GetProperty("path").GetString())}"));
+    }
+
+    // The Tatara plan's B9f (design §3.7, §6.1; IMPL 20.3.2, 21.6.1-21.6.2; decision 31; valid): Kernel's none pair, built by build
+    // --Manifest through the row's linker script, is the kernel image: ET_EXEC for EM_X86_64 entered at __kimi_start, at or above
+    // 0xFFFFFFFF80000000; exactly three PT_LOADs (so no PT_INTERP, PT_DYNAMIC or PT_GNU_STACK), R+X, R and R+W in that order, each
+    // aligned 0x1000; Limine's five requests in the R+W segment in the order start marker, base revision, HHDM, memory map, end marker
+    // (row 17), the start marker's and the base revision's first words at their symbols' file offsets (Limine's tag present). The record
+    // (design §5 row 21's valid half): a hosted record's members with linkerScript after libraries, staged before the link; it names no
+    // undefined object symbol (Kernel uses no float), and linkerScript the staged copy (<hash>.ld beside the libraries', its path redacted
+    // as theirs are) with the catalog's hash.
+    [Theory]
+    [InlineData("O0")]
+    [InlineData("O2")]
+    public async Task AKernelPairBuildsTheScriptsImage(string level)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        var paths = await this.ElfProgram("Kernel", level);
+        await LinuxPair.Build(paths);
+        var elf = ElfFile.Read(paths.Executable);
+        Assert.Equal((2, 62), (elf.Type, elf.Machine));
+        Assert.Equal(elf.Symbols[TargetProfile.None.EntrySymbol], elf.Entry);
+        Assert.True(elf.Entry >= 0xFFFFFFFF80000000, $"0x{elf.Entry:x}");
+        Assert.Equal([(1u, 5u, 0x1000ul), (1u, 4u, 0x1000ul), (1u, 6u, 0x1000ul)], elf.Segments.Select(static x => (x.Type, x.Flags, x.Align)));
+        var data = elf.Segments[2];
+        ulong[] requests = [.. new[] { "start", "base_revision", "hhdm", "memmap", "end" }.Select(x => elf.Symbols["__kimi_limine_" + x])];
+        Assert.Equal(requests.Order(), requests);
+        Assert.All(requests, x => Assert.InRange(x, data.Address, data.Address + data.MemorySize - 1));
+        var bytes = File.ReadAllBytes(paths.Executable);
+        Assert.Equal(
+            [0xf6b8f4b39de7d1aeUL, 0xf9562b2d5c95a6c8UL],
+            requests[..2].Select(x => BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan((int)(data.Offset + (x - data.Address))))));
+        using var record = JsonDocument.Parse(File.ReadAllText(paths.Record));
+        Assert.Equal(
+            "status,compilerVersion,llvmVersion,input,tools,irSha256,optimization,libraries,linkerScript,executable,executableSha256,objectUndefinedSymbols",
+            string.Join(',', record.RootElement.EnumerateObject().Select(static x => x.Name)));
+        Assert.Equal("linked", record.RootElement.GetProperty("status").GetString());
+        Assert.Equal(string.Empty, record.RootElement.GetProperty("objectUndefinedSymbols").GetString());
+        var sha256 = ToolchainIdentity.Script(TargetProfile.None)!.Sha256;
+        var staged = Path.Combine(paths.Native, sha256 + ".ld");
+        Assert.Equal(
+            NativeToolchain.Redact(staged, Path.GetDirectoryName(paths.Manifest)!) + " " + sha256,
+            $"{record.RootElement.GetProperty("linkerScript").GetProperty("path").GetString()} {record.RootElement.GetProperty("linkerScript").GetProperty("sha256").GetString()}");
+        Assert.Equal(sha256, ArtifactFiles.Hash(staged));
+    }
+
+    // Design §5 row 10's ELF half (the Tatara plan's decision 33, IMPL 21.6.7; valid): Kernel writing a measured Stopwatch's seconds
+    // (TataraExecutorTest.KernelSeconds, whose object leaves the u64 conversion and __divdf3 undefined: __floatundidf at O0, __floatdidf at
+    // O2, T's ruling 150 (4)) links both from the row's kimi_backend, last on the line: the record's undefined object symbols are those
+    // two, the ELF defines each in its text segment, and the archive's members are linked by need: __addsf3, which nothing references,
+    // is absent.
+    [Theory]
+    [InlineData("O0", "__floatundidf")]
+    [InlineData("O2", "__floatdidf")]
+    public async Task AKernelPairLinksTheBackendsMembersByNeed(string level, string conversion)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        var paths = await this.ElfProgram("Seconds", level);
+        await LinuxPair.Build(paths);
+        using var record = JsonDocument.Parse(File.ReadAllText(paths.Record));
+        Assert.Equal("linked", record.RootElement.GetProperty("status").GetString());
+        Assert.Equal(
+            ["__divdf3 U 0 0", conversion + " U 0 0"],
+            record.RootElement.GetProperty("objectUndefinedSymbols").GetString()!.Split('\n').Order(StringComparer.Ordinal));
+        var elf = ElfFile.Read(paths.Executable);
+        Assert.All(new[] { "__divdf3", conversion }, x => Assert.InRange(elf.Symbols[x], elf.Segments[0].Address, elf.Segments[0].Address + elf.Segments[0].MemorySize - 1));
+        Assert.False(elf.Symbols.ContainsKey("__addsf3"));
     }
 
     // The Tatara plan's B7b7 (design §3.11, §6.1): Linux pairs whose head, entry or object the row does not take fail before any link:
     // another relocation model (the fixed-field text), Ffi's entry edited to main with c removed and Hello's __kimi_start with c listed
     // (the profile text, per row; O8), an object calling bcmp, which no declaration names (the IR edited, its hash rewritten), and Ffi's c
     // removed with its entry edited to the row's __kimi_start, which its object does not define (Inspect's entry check, T's ruling 79;
-    // ld.lld only warns of an undefined -e entry: on 0e7a59618 it built, artifacts\tatara\b7b7\b7b7c\probe-twin-0e7a59618.txt). Two
-    // builds of each pair in two folders give equal executables.
+    // ld.lld only warns of an undefined -e entry: on 0e7a59618 it built, artifacts\tatara\b7b7\b7b7c\probe-twin-0e7a59618.txt). Design
+    // §5 row 21 (the Tatara plan's B9f; IMPL 20.3.2; invalid): Kernel's none pair with another code model fails at the none row's fixed
+    // head in the same text. Each leaves no executable and the record incomplete (no success record; the CLI's exit 1 for a failed
+    // build --Manifest is CommandExecutionTest's manifest row).
     [Theory]
-    [InlineData("relocation", "'codegen.relocationModel' is not this compiler's")]
-    [InlineData("main", "Manifest does not describe the supported x86_64-unknown-linux-musl Application profile.")]
-    [InlineData("start", "Manifest does not describe the supported x86_64-unknown-linux-musl Application profile.")]
-    [InlineData("bcmp", "Unsupported actual object dependency: bcmp U 0 0")]
-    [InlineData("entry", "The object does not define the manifest's entry '__kimi_start' as an external function.")]
-    public async Task ALinuxPairTheRowDoesNotTakeFails(string edit, string failure)
+    [InlineData("Ffi", "relocation", "'codegen.relocationModel' is not this compiler's")]
+    [InlineData("Ffi", "main", "Manifest does not describe the supported x86_64-unknown-linux-musl Application profile.")]
+    [InlineData("Hello", "start", "Manifest does not describe the supported x86_64-unknown-linux-musl Application profile.")]
+    [InlineData("Ffi", "bcmp", "Unsupported actual object dependency: bcmp U 0 0")]
+    [InlineData("Ffi", "entry", "The object does not define the manifest's entry '__kimi_start' as an external function.")]
+    [InlineData("Kernel", "code model", "The link manifest's 'codegen.codeModel' is not this compiler's. Re-emit the manifest.")]
+    public async Task AnElfPairTheRowDoesNotTakeFails(string program, string edit, string failure)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        var paths = await this.LinuxProgram(edit == "start" ? "Hello" : "Ffi", "O2");
+        var paths = await this.ElfProgram(program, "O2");
         var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(paths.Manifest))!.AsObject();
         var libraries = manifest["libraries"]!.AsArray();
         switch (edit)
         {
             case "relocation":
                 manifest["codegen"]!["relocationModel"] = "pic";
+                break;
+            case "code model":
+                manifest["codegen"]!["codeModel"] = "small";
                 break;
             case "main" or "entry":
                 libraries.Remove(libraries.Single(static x => x!["name"]!.GetValue<string>() == "c"));
@@ -1697,24 +1846,29 @@ public sealed class NativeToolchainTest : IDisposable
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => LinuxPair.Build(paths));
         Assert.Contains(failure, error.Message, StringComparison.Ordinal);
         Assert.False(File.Exists(paths.Executable));
+        using var record = JsonDocument.Parse(File.ReadAllText(paths.Record));
+        Assert.Equal("incomplete", record.RootElement.GetProperty("status").GetString());
     }
 
-    // §6.1: two builds of Hello's and Ffi's Linux pairs, each emitted and built in its own folder, give equal ELF bytes, at O0 and O2 (the
-    // Tatara plan's B7b8, C-560 N8: an ELF STT_FILE symbol is the source's base name, so no folder enters the bytes at O0 either).
+    // §6.1: two builds of Hello's and Ffi's Linux pairs and of Kernel's none pair (the Tatara plan's B9f, design §3.7: the script's image),
+    // each emitted and built in its own folder, give equal ELF bytes, at O0 and O2 (B7b8, C-560 N8: an ELF STT_FILE symbol is the source's
+    // base name, so no folder enters the bytes at O0 either; T-M8).
     [Theory]
     [InlineData("Hello", "O0")]
     [InlineData("Hello", "O2")]
     [InlineData("Ffi", "O0")]
     [InlineData("Ffi", "O2")]
-    public async Task LinuxBuildsInTwoFoldersAreEqual(string program, string level)
+    [InlineData("Kernel", "O0")]
+    [InlineData("Kernel", "O2")]
+    public async Task ElfBuildsInTwoFoldersAreEqual(string program, string level)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        var first = await this.LinuxProgram(program, level);
+        var first = await this.ElfProgram(program, level);
         await LinuxPair.Build(first);
         var other = new NativeToolchainTest();
         try
         {
-            var second = await other.LinuxProgram(program, level);
+            var second = await other.ElfProgram(program, level);
             await LinuxPair.Build(second);
             Assert.Equal(File.ReadAllBytes(first.Executable), File.ReadAllBytes(second.Executable));
         }
@@ -1733,13 +1887,20 @@ public sealed class NativeToolchainTest : IDisposable
     // pass). Fail-before: B7b7a's head had no ELF link writer, and the base no index line. NamedProvider's p12 (provider-design.md §1 row
     // 12): codec imports strlen, which codec.a lacks and c's libc.a defines (on the base: a silent link with libc's strlen, P-P3).
     // LinkRoots' L35 (LinkRoots design §1, §2.4): codec.a's one member is LLVM bitcode (on the base: a link through ld.lld's LTO).
+    // G1394's g1, g2 and g4 (DECISIONS T-M68): codec.a's index rewritten (Reindex) to name m2 first for codec_add, which m1 defines first
+    // (g1; on the base a link with ld.lld's m1, the step having judged m2), to omit m2's codec_add (g2; on the base P's line, while
+    // ld.lld links m2), or to name codec_ghost, which no member defines (g4; on the base it builds): each is an archive whose index does
+    // not agree with its members.
     [Theory]
     [InlineData("1", "codec", "Ambiguous native symbol 'write': defined by the libraries c and codec.")]
     [InlineData("1", "zlib", "Ambiguous native symbol 'write': defined by the libraries c and zlib.")]
     [InlineData("22", "alpha", "Native library 'zlib' is declared static, but its input is a linked image (a DLL or shared object), not a library.\nAmbiguous native symbol 'codec_add': defined by the libraries alpha and codec.")]
     [InlineData("k22", "codec", "Native library 'codec' is declared static, but its input is a linked image (a DLL or shared object), not a library.")]
     [InlineData("c2", "codec", "Native library 'codec' holds a linked image (a DLL or shared object) as an archive member.")]
-    [InlineData("r48", "codec", "Native library 'codec' is an archive that has no symbol index, which is not supported.")]
+    [InlineData("r48", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
+    [InlineData("g1", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
+    [InlineData("g2", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
+    [InlineData("g4", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
     [InlineData("p12", "codec", "Native function 'strlen' is imported from codec, which does not define 'strlen'; c defines 'strlen'.")]
     [InlineData("L35", "codec", "Native library 'codec' holds LLVM bitcode that the link would load, which is not supported.")]
     public async Task ALinuxDependencyFailsBeforeTheLink(string row, string name, string lines)
@@ -1759,6 +1920,7 @@ public sealed class NativeToolchainTest : IDisposable
     // both picks are GRP_COMDAT copies counting as one): each builds a static ELF at crt1.o's _start. NamedProvider's p10
     // (provider-design.md §1 row 10): c's write, which c defines through one of its four inputs (libc.a; T's ruling 62). LinkRoots'
     // L32t (LinkRoots design §1): alpha.a and codec.a each define _load_config_used, which an ELF link never roots.
+    // G1394's g3 (T-M68): codec.a's index gains a later codec_add entry naming m2, which the agreement does not judge.
     [Theory]
     [InlineData("18")]
     [InlineData("11")]
@@ -1766,6 +1928,7 @@ public sealed class NativeToolchainTest : IDisposable
     [InlineData("21")]
     [InlineData("p10")]
     [InlineData("L32t")]
+    [InlineData("g3")]
     public async Task AnUnambiguousLinuxDependencyBuilds(string row)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -1783,7 +1946,7 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
         const string Copy = "void *memcpy(void *d, const void *s, unsigned long long n) { char *x = d; const char *y = s; while (n--) *x++ = *y++; return d; }\n";
         await LinuxPair.Archive(this.directory, "codec", "rcs", ("needed", "int codec_add(int a, int b) { return a + b; }\n" + Copy), ("other", "void *memset(void *d, int c, unsigned long long n) { char *x = d; while (n--) *x++ = (char)c; return d; }\n"));
-        var paths = LinuxPair.Publish(this.directory, LinuxSource([("codec", "codec_add")]), "O2", ("codec", "static", "codec.a"));
+        var paths = LinuxPair.Publish(TargetProfile.Linux, this.directory, LinuxSource([("codec", "codec_add")]), "O2", ("codec", "static", "codec.a"));
         var error = await Assert.ThrowsAsync<IOException>(() => LinuxPair.Build(paths));
         Assert.StartsWith("Tatara failed: link\n", error.Message, StringComparison.Ordinal);
         Assert.Contains("duplicate symbol: memcpy", error.Message, StringComparison.Ordinal);
@@ -1804,7 +1967,7 @@ public sealed class NativeToolchainTest : IDisposable
         if (row == "linux")
         {
             await LinuxPair.Archive(this.directory, "codec", "rcsT", ("m1", "int codec_add(void) { return 3; }\n"));
-            var paths = LinuxPair.Publish(this.directory, LinuxSource([("codec", "codec_add")]), "O2", ("codec", "static", "codec.a"));
+            var paths = LinuxPair.Publish(TargetProfile.Linux, this.directory, LinuxSource([("codec", "codec_add")]), "O2", ("codec", "static", "codec.a"));
             Assert.Equal(Text, (await Assert.ThrowsAsync<InvalidDataException>(() => LinuxPair.Build(paths))).Message);
             Assert.False(File.Exists(paths.Object));
             Assert.False(File.Exists(paths.Executable));
@@ -1934,23 +2097,6 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.False(File.Exists(Path.Combine(this.directory, "out", "Hello.O2.exe")));
     }
 
-    // Denies the current user creating files in the folder, by a rule its files do not inherit, and returns the action that removes the
-    // rule again (LC3 S1's row 3 and C-508 M1).
-    [SupportedOSPlatform("windows")]
-    private static Action DenyCreatingFiles(DirectoryInfo folder)
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        var rule = new FileSystemAccessRule(identity.User!, FileSystemRights.CreateFiles, AccessControlType.Deny);
-        var security = folder.GetAccessControl();
-        security.AddAccessRule(rule);
-        folder.SetAccessControl(security);
-        return () =>
-        {
-            security.RemoveAccessRule(rule);
-            folder.SetAccessControl(security);
-        };
-    }
-
     // The pair's IR asks LLVM to warn of every stack frame ("warn-stack-size"="0" in the functions' attribute group) and its manifest
     // takes the edited IR's hash, so Tatara's emit reports a Warning on the build's report after the staging and before the link, when
     // emit has returned and before the build writes the object (StagedHold's and Intermediates' hook).
@@ -1984,6 +2130,42 @@ public sealed class NativeToolchainTest : IDisposable
     private static string LinuxSource((string Library, string Symbol)[] imports)
         => "group Native\n" + string.Concat(imports.Select(static (x, i) => $"    #LibraryImport(\"{x.Library}\", \"{x.Symbol}\")\n    public unsafe func i{i}() -> i32\n")) +
             "public func main()\n    var v: i32 = 0\n" + string.Concat(imports.Select(static (_, i) => $"    unsafe => v = Native.i{i}()\n")) + "    Console.writeLine(\"ok\")\n";
+
+    // G1394's index edit (bundle 3's probe's edit_index.py): rewrites a GNU archive's symbol index, its first member, to the entries
+    // given, each a member's position from 0 among the members after the index (their names fit their headers) and a name, the
+    // members' bytes and order kept: a big-endian count, the members' header offsets and the names, padded with zeros to the old
+    // index's size and to an even size.
+    private static void Reindex(string archive, params (int Member, string Name)[] index)
+    {
+        var data = File.ReadAllBytes(archive);
+        var old = int.Parse(Encoding.ASCII.GetString(data, 56, 10), System.Globalization.CultureInfo.InvariantCulture);
+        var members = data.AsSpan(68 + old + (old & 1));
+        var names = Encoding.ASCII.GetBytes(string.Concat(index.Select(static x => x.Name + "\0")));
+        var size = Math.Max(4 + (4 * index.Length) + names.Length, old);
+        size += size & 1;
+        var starts = new List<int>();
+        var at = 0;
+        while (at < members.Length)
+        {
+            starts.Add(68 + size + at);
+            var length = int.Parse(Encoding.ASCII.GetString(members.Slice(at + 48, 10)), System.Globalization.CultureInfo.InvariantCulture);
+            at += 60 + length + (length & 1);
+        }
+
+        var body = new byte[size];
+        BinaryPrimitives.WriteInt32BigEndian(body, index.Length);
+        for (var i = 0; i < index.Length; i++)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(body.AsSpan(4 + (4 * i)), starts[index[i].Member]);
+        }
+
+        names.CopyTo(body, 4 + (4 * index.Length));
+        using var output = File.Create(archive);
+        output.Write(data, 0, 56);
+        output.Write(Encoding.ASCII.GetBytes($"{size,-10}`\n"));
+        output.Write(body);
+        output.Write(members);
+    }
 
     // The dependency step fails the build before the link with exactly these lines in this order (LinkAmbiguity, Kind, NamedProvider):
     // the record incomplete, no executable.
@@ -2066,7 +2248,8 @@ public sealed class NativeToolchainTest : IDisposable
     // state; p14 is k8's program at the level, its codec lacking codec_add), each codec of them but p24a's lacking codec_add (Other).
     // Rows 31-35 with their letters, k3x, k11lc and k11lcb are LinkRoots' (LinkRoots design §1, Revision 1a, as their theories state):
     // a member named *.bc is LLVM bitcode (Archive compiles it with -flto), and Lone makes one member's object a library's whole input
-    // (k6's form); LC is the probes' 0x140-byte load configuration, EntryLine a member's /entry:ent2 directive.
+    // (k6's form); LC is the probes' 0x140-byte load configuration, EntryLine a member's /entry:ent2 directive. Rows 36 and 36a are
+    // G1412's (DECISIONS T-M67), Settings a member's /subsystem: and /stack: directives.
     private async Task<Project> Dependency(string row, string name, string level)
     {
         const string Add = "int codec_add(void) { return 3; }\n";
@@ -2077,6 +2260,7 @@ public sealed class NativeToolchainTest : IDisposable
         const string Carrier = "int carrier_f(void) { return 3; }\n";
         const string Ent2 = "int ent2(void) { return 11; }\n";
         const string EntryLine = "#pragma comment(linker, \"/entry:ent2\")\n";
+        const string Settings = "#pragma comment(linker, \"/subsystem:windows\")\n#pragma comment(linker, \"/stack:4194304,65536\")\n";
         const string Floor = "volatile double alpha_g = 2.5;\nint alpha_fl(void) { return (int)__builtin_floor(alpha_g); }\n";
         const string Helper = "int helper(void);\nint codec_add(void) { return helper(); }\n";
         const string Directive = "#pragma comment(linker, \"/alternatename:a=b\")\nint a(void);\nint codec_add(void) { return a(); }\n";
@@ -2357,6 +2541,10 @@ public sealed class NativeToolchainTest : IDisposable
                 await Archive("zeta", ("m1", Z + "int alpha_g(void) { return 2; }\n"));
                 (imports, libraries) = ([("alpha", "alpha_b"), ("alpha", "alpha_g"), ("zeta", "zeta_x")], ["alpha", "zeta"]);
                 break;
+            case "36" or "36a":
+                await Archive("carrier", ("m1", (row == "36" ? Settings : "#pragma comment(linker, \"/failifmismatch:k=v /editandcontinue\")\n") + Carrier));
+                (imports, libraries) = ([("carrier", "carrier_f")], ["carrier"]);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(row));
         }
@@ -2404,18 +2592,24 @@ public sealed class NativeToolchainTest : IDisposable
         }
     }
 
-    // Design §5 row 21's Linux programs as pairs at the level, from their committed sources (tests/linux-elf, B7b9): Hello (libc-free)
-    // and Ffi, whose static codec.a's one member defines codec_add(int, short) and codec_pid, which calls musl's getpid (the C path;
-    // Kind's row 21).
-    private async Task<ArtifactPaths> LinuxProgram(string program, string level)
+    // The ELF rows' programs as pairs at the level. B7b's design §5 row 21's Linux programs, from their committed sources (tests/linux-elf,
+    // B7b9): Hello (libc-free) and Ffi, whose static codec.a's one member defines codec_add(int, short) and codec_pid, which calls musl's
+    // getpid (the C path; Kind's row 21). The none row's (the Tatara plan's B9f): Kernel, the owner question's Hello.kimi and Board.kimi,
+    // and Seconds, Kernel writing a measured Stopwatch's seconds (B9's design §5 row 10).
+    private async Task<ArtifactPaths> ElfProgram(string program, string level)
     {
-        if (program == "Hello")
+        switch (program)
         {
-            return LinuxPair.Publish(this.directory, LinuxPair.Program("Hello", "Hello.kimi"), level);
+            case "Hello":
+                return LinuxPair.Publish(TargetProfile.Linux, this.directory, LinuxPair.Program("Hello", "Hello.kimi"), level);
+            case "Kernel":
+                return LinuxPair.Publish(TargetProfile.None, this.directory, KernelSources.Hello + KernelSources.Board + KernelSources.BoardTerminate, level);
+            case "Seconds":
+                return LinuxPair.Publish(TargetProfile.None, this.directory, TataraExecutorTest.KernelSeconds, level);
+            default:
+                await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", LinuxPair.Program("Ffi", "native", "codec.c")));
+                return LinuxPair.Publish(TargetProfile.Linux, this.directory, LinuxPair.Program("Ffi", "Ffi.kimi"), level, ("codec", "static", "codec.a"));
         }
-
-        await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", LinuxPair.Program("Ffi", "native", "codec.c")));
-        return LinuxPair.Publish(this.directory, LinuxPair.Program("Ffi", "Ffi.kimi"), level, ("codec", "static", "codec.a"));
     }
 
     // LinkAmbiguity's and Kind's L rows (Dependency's Linux counterpart; labels copied from the designs) as pairs at O2: name is the row's
@@ -2423,6 +2617,7 @@ public sealed class NativeToolchainTest : IDisposable
     // rcS), a shared object (LinuxPair.SharedObject) or an archive of one (c2: LinuxPair.ImageArchive). NamedProvider's rows p10 and p12
     // (provider-design.md §1 rows 10 and 12): c's write with no program library, and codec's strlen, which only c's libc.a defines.
     // LinkRoots' L35 and L32t (LinkRoots design §1): a bitcode member (m1.bc) and Dependency's load configuration (LC) in two libraries.
+    // G1394's g1 to g4: codec.a with its index rewritten by Reindex.
     private async Task<ArtifactPaths> LinuxDependency(string row, string name)
     {
         const string Add = "int codec_add(void) { return 3; }\n";
@@ -2450,6 +2645,18 @@ public sealed class NativeToolchainTest : IDisposable
                 break;
             case "r48":
                 await LinuxPair.Archive(this.directory, "codec", "rcS", ("m1", Add));
+                break;
+            case "g1":
+                Reindex(await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", Add), ("m2", Add)), (1, "codec_add"), (0, "codec_add"));
+                break;
+            case "g2":
+                Reindex(await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", X), ("m2", Add)), (0, "alpha_x"));
+                break;
+            case "g3":
+                Reindex(await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", Add), ("m2", X)), (0, "codec_add"), (1, "alpha_x"), (1, "codec_add"));
+                break;
+            case "g4":
+                Reindex(await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", Add), ("m2", X)), (0, "codec_add"), (1, "alpha_x"), (0, "codec_ghost"));
                 break;
             case "18":
                 await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", Add), ("m2", "void _start(void) { }\n"));
@@ -2481,7 +2688,7 @@ public sealed class NativeToolchainTest : IDisposable
                 throw new ArgumentOutOfRangeException(nameof(row));
         }
 
-        return LinuxPair.Publish(this.directory, LinuxSource(imports), "O2", [.. libraries.Select(static x => (x, "static", x + ".a"))]);
+        return LinuxPair.Publish(TargetProfile.Linux, this.directory, LinuxSource(imports), "O2", [.. libraries.Select(static x => (x, "static", x + ".a"))]);
     }
 
     // native/<library>.lib, a linked image (design §1 row 22; Kind's row 14): a DLL linked by lld-link from a clang object, its COFF
@@ -2516,17 +2723,12 @@ public sealed class NativeToolchainTest : IDisposable
         return project;
     }
 
-    // A selected input in the test's directory, as resolution gives it: a .kimi file's implicit project, or a project file's project.
+    // A selected input in the test's directory, loaded as every command loads it (Project.Load): a .kimi file's implicit project, or a
+    // project file's project.
     private Project Load(string input)
     {
-        var path = Path.Combine(this.directory, input);
-        if (input.EndsWith(".kimi", StringComparison.OrdinalIgnoreCase))
-        {
-            return Project.CreateFromSource(new Kimigayo(this.console), path, new KimiOptions());
-        }
-
-        Assert.True(Project.TryCreate(new Kimigayo(this.console), null, path, out var project));
-        return project;
+        Assert.Null(Project.Load(new Kimigayo(this.console), null, Path.Combine(this.directory, input), CheckInputSource.Disk, null, out var project));
+        return project!;
     }
 
     private Project Create(string source = "::Kimi.Console.writeLine(\"Hello\")")
@@ -2536,5 +2738,15 @@ public sealed class NativeToolchainTest : IDisposable
         project.Directory = this.directory;
         project.AddSource("main.kimi", source);
         return project;
+    }
+
+    // An input whose copy leaves its destination, StageInput's temporary, read-only, so that the temporary's delete is refused (G1353).
+    private sealed class ReadOnlyTemporaryInput(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override void CopyTo(Stream destination, int bufferSize)
+        {
+            base.CopyTo(destination, bufferSize);
+            File.SetAttributes(((FileStream)destination).Name, FileAttributes.ReadOnly);
+        }
     }
 }

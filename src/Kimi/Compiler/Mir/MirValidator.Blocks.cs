@@ -239,7 +239,8 @@ internal sealed partial class MirValidator
             var sites = caseSites.Count;
             switch (statement.Kind)
             {
-                case MirStatementKind.StorageLive or MirStatementKind.StorageDead when local.Kind is not (MirLocalKind.Var or MirLocalKind.Temp):
+                case MirStatementKind.StorageLive when local.Kind is not (MirLocalKind.Var or MirLocalKind.Temp):
+                case MirStatementKind.StorageDead when local.Kind is not (MirLocalKind.Var or MirLocalKind.Temp or MirLocalKind.Arg):
                     this.Report(MirViolation.StorageLocal);
                     break;
                 // An EndBorrow ends the Loans a reference local holds; a local of no Type (PLAN G1073: the stand-in of a lend of a Place
@@ -273,10 +274,11 @@ internal sealed partial class MirValidator
                 body.Operands[statement.Rvalue.Start].Kind == MirOperandKind.Move;
             this.placing = statement is { Kind: MirStatementKind.Assign, Rvalue: { Kind: MirRvalueKind.Use, Op: 0 } } && this.IsValid(place) &&
                 body.TypeOf(place) is null;
+            this.handing = this.placing && place is { Root: > 0, Projection: 0 } && body.Locals[place.Root].Kind == MirLocalKind.Temp;
             this.byCase = caseSites.Count > sites; // Its rvalue is a case site (MirValidator.Types).
             this.propagating = statement.Kind == MirStatementKind.Assign && Propagates(statement.Rvalue);
             MirUses.ForEach(body, location, ref this);
-            (this.acquires, this.used, this.delivering, this.placing, this.byCase, this.propagating) = (false, false, false, false, false, false);
+            (this.acquires, this.used, this.delivering, this.placing, this.handing, this.byCase, this.propagating) = (false, false, false, false, false, false, false);
             return true;
         }
 

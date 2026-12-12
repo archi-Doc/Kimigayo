@@ -6,8 +6,8 @@ namespace Kimi.Compiler.Mir;
 // of ClassEdges, so that Judge's chains and Outlives' walks both read its edges.
 // - Responsibility: for each non-Fixed meet m = o1 and ... and on and each class edge u -> m whose tail is not one of m's operands, an edge
 //   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node.
-// - Inputs: the class's row and containment edges (classEdges; an Unclassed end's forms none); the C1-F4 view's atoms, a meet's operands
-//   as the view holds them (TyCtxt.MeetOperand) and a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table).
+// - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
+//   (TyCtxt.MeetOperand) and a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table).
 // - Outputs: the derived edges, appended to classEdges by meet in the order the meets first keep a bound, then by in-edge and bound; and
 //   meetWords, the words the choices and derived edges add to the class's arena (D20).
 // - Invariants: an operand's bounds are the operand when it is Fixed, else each Fixed node its walk over the class's edges meets (never
@@ -24,7 +24,7 @@ namespace Kimi.Compiler.Mir;
 // - Prohibitions: no cap on the choices; no edge to a non-Fixed node; no record (Join and Chains judge the derived edges).
 internal sealed partial class MirOrigins
 {
-    private int[] lawTails = []; // The class's edges before the law, by edge (-1: an Unclassed end's), indexed by tail and by head.
+    private int[] lawTails = []; // The class's edges before the law, by edge, indexed by tail and by head.
     private int[] lawHeads = [];
     private int[] lawOutStart = [];
     private int[] lawOut = [];
@@ -142,7 +142,8 @@ internal sealed partial class MirOrigins
     {
         gained = false;
         var ins = this.DerivedIns(m, out var site);
-        var (at, operands) = (this.Operands(m, site), this.MeetOperands(m));
+        var at = this.Operands(m, site);
+        var operands = this.MeetOperands(m);
         MirDataflow.Grow(ref this.choiceStart, operands + 1);
         MirDataflow.Grow(ref this.digits, operands);
         var (found, product) = (0, 1L);
@@ -199,7 +200,8 @@ internal sealed partial class MirOrigins
         var atoms = this.slice.Atoms;
         MirDataflow.Grow(ref this.reachStamps, atoms.Count);
         MirDataflow.Grow(ref this.reachQueue, this.lawNodes);
-        var (stamp, depth) = (++this.reachStamp, 0);
+        var stamp = ++this.reachStamp;
+        var depth = 0;
         if (atoms[start].Kind == OriginAtomKind.Fixed)
         {
             return this.Found(start, stamp, found);
@@ -363,5 +365,5 @@ internal sealed partial class MirOrigins
 
     // A non-Fixed meet the law closes: an Inferred or Dependent meet node before the law.
     private bool IsMeet(int v)
-        => v < this.lawNodes && this.slice.Atoms[v] is { Atom.Kind: OriginKind.Intersection, Kind: not (OriginAtomKind.Fixed or OriginAtomKind.Unclassed) };
+        => v < this.lawNodes && this.slice.Atoms[v] is { Atom.Kind: OriginKind.Intersection, Kind: not OriginAtomKind.Fixed };
 }

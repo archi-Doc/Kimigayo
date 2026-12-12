@@ -25,211 +25,37 @@ public sealed partial class Binding
     // reader asks at its boundary (BeginAnswer, EndAnswer).
     private int dependence = int.MaxValue;
 
-    // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4): how many of the open obligations the innermost requirement's evidence holds
-    // pending: those open when it began (ProveRequirement); 0 in a formation read (a verification's body, the binding cache's formation,
-    // the inferred bindings' collection: what it forms is judged where written, after the conformance holds). A projection whose route's
-    // evidence depends on a held obligation names no Type in that evidence (EndHeldAnswer): its part stays the projection, so exactly the
-    // judgments that read the part read the obligation pending. Written only by this file's brackets (BeginEvidence, BeginVerification,
-    // BeginFormation and their ends) and ResetContracts; read only through HeldPending.
+    // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4, e2-5b): how many of the open obligations the innermost evidence holds pending:
+    // those open when it began (BeginEvidence: a requirement's evidence, and an implementation's identification and compatibility, 8.6.3's
+    // table); 0 in a formation read (a verification's body, the binding cache's formation, the inferred bindings' collection outside
+    // identification: what it forms is judged where written, after the conformance holds). No projection route reads it since O-639 (e)
+    // A4-2 (the route reads the gate's rows, SelectedBindings, with no proof); its remaining readers (FormationRead's and the open
+    // obligations' reads) go in A4c. Written only by this file's brackets (BeginEvidence, BeginVerification, BeginFormation and their ends)
+    // and ResetContracts; read only through HeldPending.
     private int heldObligations;
 
     // An open obligation's key: an instance's (Type, Contract), or a declaration path being verified.
     private readonly record struct Obligation(BoundType? Type, BindingSymbol? Contract, BoundConformancePath? Path);
 
-    // A pair's overlap scope, kept with its left path (BoundConformancePath.OverlapScopes); both paths share their Type, so their store.
-    private static BindingScope OverlapScope(BoundConformancePath a, BoundConformancePath b)
-    {
-        var scopes = a.OverlapScopes ??= new();
-        for (var i = 0; i < scopes.Count; i++)
-        {
-            if (ReferenceEquals(scopes[i].Right, b))
-            {
-                return scopes[i].Scope;
-            }
-        }
-
-        var scope = new BindingScope(a.Declaration, a.Type.Declaration); // SPEC 8.9.2: the pair's agreement is the Type's.
-        scopes.Add((b, scope));
-        return scope;
-    }
-
-    // SPEC 8.9.1: two conformances' conditions exclude each other when a's chain and b's hold facts of one subject that cannot both
-    // hold: identities to different complete Types, or Semantics sets that share no member. Each TypeIdentity or Semantics fact of a's
-    // chain meets b's facts of its kind and subject key in Closure(view of b)'s row (ContractSolver's Readers: nothing here proves).
-    private bool DisjointConformanceFacts(BindingScope a, BindingScope b)
-    {
-        ViewIndex? index = null;
-        try
-        {
-            for (var left = a; left is not null; left = left.Parent)
-            {
-                if (left.Constraints is not { } x)
-                {
-                    continue;
-                }
-
-                for (var right = b; right is not null; right = right.Parent)
-                {
-                    if (right.Constraints is not { } y)
-                    {
-                        continue;
-                    }
-
-                    foreach (var p in x.Facts)
-                    {
-                        if (p is not { Kind: ConstraintKind.TypeIdentity or ConstraintKind.Semantics, Subject: { } subject } ||
-                            (index ??= this.BeginClosureRead(b)).Buckets.GetValueOrDefault((right, p.Kind, SubjectKey(subject).Symbol, SubjectKey(subject).Type)) is not { } bucket)
-                        {
-                            continue;
-                        }
-
-                        foreach (var (q, _) in bucket)
-                        {
-                            if (!ReferenceEquals(subject, q.Subject) || !this.AvailableConstraintFact(x, p, out _) || !this.AvailableConstraintFact(y, q, out _))
-                            {
-                                continue;
-                            }
-
-                            // Substitute explicit identities, then compare determined concrete atoms.
-                            // No case splitting, contrapositive, or general satisfiability solver.
-                            if (p.Kind == ConstraintKind.TypeIdentity ?
-                                p.RequiredType is { } pt && q.RequiredType is { } qt && !this.DependentType(pt) && !this.DependentType(qt) && !this.SameCompleteType(pt, qt) :
-                                (p.Mask & q.Mask) == 0)
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        finally
-        {
-            if (index is not null)
-            {
-                this.EndClosureRead();
-            }
-        }
-
-        return false;
-    }
-
-    private ConstraintProof VerifyConformanceAgreement(BoundConformance identity, QuerySite site)
-    {
-        if (identity.Invalid)
-        {
-            return ConstraintProof.Error;
-        }
-
-        var proof = ConstraintProof.Proven;
-        for (var i = 0; i < this.impls.PathsOf(identity).Count; i++)
-        {
-            var a = this.impls.PathsOf(identity)[i];
-            var available = this.VerifyConformance(a);
-            if (a.InheritedFrom is not null && available != ConstraintProof.Proven)
-            {
-                if (available != ConstraintProof.Refuted)
-                {
-                    proof = CombineProof(proof, available, true);
-                }
-
-                continue; // An unavailable inherited path is not a declaration obligation.
-            }
-
-            proof = CombineProof(proof, available, true);
-            for (var j = 0; j < i; j++)
-            {
-                var b = this.impls.PathsOf(identity)[j];
-                if (b.InheritedFrom is not null && !b.IsVerified)
-                {
-                    continue;
-                }
-
-                if (!a.IsVerified || !b.IsVerified)
-                {
-                    proof = CombineProof(proof, ConstraintProof.Unknown, true);
-                    continue;
-                }
-
-                // Only refutation in an independently valid environment establishes exclusion.
-                // Arbitrary errors (invalid names, declarations, cycles) are never disjointness.
-                var self = this.SelfType(a.Type);
-                var ab = this.ProveConformanceConditions(a, self, b.Scope, site);
-                var ba = this.ProveConformanceConditions(b, self, a.Scope, site);
-                var disjoint = this.DisjointConformanceFacts(a.Scope, b.Scope);
-                if (ab == ConstraintProof.Error || ba == ConstraintProof.Error)
-                {
-                    // Substitution can expose a directly inconsistent intersection of two
-                    // individually valid paths. Only the concrete fact check may exclude it.
-                    if (!disjoint)
-                    {
-                        proof = ConstraintProof.Error;
-                        continue;
-                    }
-                }
-
-                if (ab == ConstraintProof.Refuted || ba == ConstraintProof.Refuted || disjoint)
-                {
-                    continue;
-                }
-
-                var scope = OverlapScope(a, b);
-
-                // SPEC 8.9.2: the pair's intersection is a's conformance scope with every premise of b's, read along b's scope chain where
-                // b keeps them (a declared path's in its block, an inherited path's in its own scope), as the Contract agreement check
-                // reads them, so the judgment does not depend on which path is declared first.
-                scope.Reset();
-                scope.Parent = a.Scope;
-                this.AddOverlapFacts(scope, b.Scope);
-
-                var same = a.WitnessStorage.Count == b.WitnessStorage.Count && a.AssociatedStorage.Count == b.AssociatedStorage.Count && a.PropertyWitnessStorage.Count == b.PropertyWitnessStorage.Count;
-                for (var w = 0; w < a.WitnessStorage.Count; w++)
-                {
-                    var witness = a.WitnessStorage[w];
-                    same &= b.WitnessMap.TryGetValue(witness.Identity, out var otherWitness) && ReferenceEquals(witness.Implementation, otherWitness.Implementation) && this.SameFunctionWitness(witness.Function, otherWitness.Function, scope, a.Use);
-                }
-
-                foreach (var binding in a.AssociatedStorage)
-                {
-                    same &= b.AssociatedStorage.TryGetValue(binding.Key, out var otherType) && this.SameConformanceType(binding.Value, otherType, scope, a.Use);
-                }
-
-                for (var w = 0; w < a.PropertyWitnessStorage.Count; w++)
-                {
-                    var x = a.PropertyWitnessStorage[w];
-                    if (!b.PropertyWitnessMap.TryGetValue((x.Identity, x.Requirement.Kind), out var y))
-                    {
-                        same = false;
-                        continue;
-                    }
-
-                    same &= this.SamePropertyWitness(x, y, scope, a.Use);
-                }
-
-                if (!same)
-                {
-                    identity.Invalid = true;
-                    this.Record(a.Declaration, BindingFailure.IncompatibleImplementation, []);
-                    this.Record(b.Declaration, BindingFailure.IncompatibleImplementation, []);
-                    proof = ConstraintProof.Error;
-                }
-            }
-        }
-
-        identity.IsVerified = proof == ConstraintProof.Proven;
-        return proof;
-    }
+    // R7-C3 C3-1b (F's C2 rulings 289-290, 302; SPEC 8.3.2, 8.9.1, 23.1.2): the failed input a path is where evidence or a binding is
+    // taken from it: the path when it or its conformance is Invalid (a failed verification, a duplicate or colliding clause, a
+    // disagreement: the identity's Invalid, which ResolveConformance, VerifyConformanceAgreement and VerifyInheritedConformance read as
+    // Error), else the declared path an inherited path's binding is (DeclaredPath, SPEC 8.6.2) when Invalid; none otherwise. Read by
+    // PathEvidence (ResolveConformance's witnesses, after its own identity test) and ProjectionSpecification's route (every selected row,
+    // O-639 (e) A4-2), each joining Error resting on it.
+    private static BoundConformancePath? FailedPath(BoundConformancePath path)
+        => path.Invalid || path.Identity.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null;
 
     private bool SameConformanceType(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
         => ReferenceEquals(a, b) || (a is not null && b is not null && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site) == ConstraintProof.Proven);
 
     // SPEC 8.6.1, 8.2.3: a conformance's bound Contract reference `formal`, in its declaration's terms, names the bound reference
-    // `required` of the same Contract for `receiver` when its instance is one Type with `required` in `scope`, judged as two paths are
-    // (SameConformanceType): the substitution can leave a projection over the receiver's arguments that names a Type
+    // `required` of the same Contract for `receiver` when its instance (ConformanceInstance) is one Type with `required` in `scope`, judged
+    // as two paths are (SameConformanceType): the substitution can leave a projection over the receiver's arguments that names a Type
     // (`Iter<S.(HasItem).Item>` of `B<SrcI>` is `Iter<i32>`), or a premise of `scope` names one, so the substituted form's reference
     // decides no identity.
     private bool NamesReference(BoundType formal, BoundType receiver, BoundType required, BindingScope scope, QuerySite site)
-        => ReferenceEquals(formal.Symbol, required.Symbol) && this.StoredType(formal, receiver) is { } instance &&
+        => ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, receiver) is { } instance &&
             this.SameConformanceType(instance, required, scope, site);
 
     private void BindConditionalDeclarations(bool conditions)
@@ -260,18 +86,19 @@ public sealed partial class Binding
                 this.ValidateConditionalBlock(syntax, container);
                 this.BindConstraint(target, outer);
                 // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
-                if (container.BoundSymbol!.Schema!.GenericSlots.Count == 0 || target.BoundConstraint is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } || premises.Operands.Length == 0)
+                if (container.BoundSymbol!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
                 {
                     this.Record(syntax, BindingFailure.InvalidConstraint, []);
                     continue;
                 }
 
-                if (target.BoundConstraint.Kind == ConstraintKind.Unresolved)
+                if (head.Kind == ConstraintKind.Unresolved)
                 {
                     continue; // A pending Contract reference (SPEC 9.2, 9.5) registers nothing yet; the pending loop leaves the conformance and its Type pending (PendingDeclaration).
                 }
 
-                var contract = target.BoundConstraint.Contract!;
+                var contract = head.Contract!;
+                HirTables.WriteClauseFailed(target, false); // G1141-B2: the target clause's own verdict in this pass
 
                 if (this.IsClosedContractGrant(contract, container.BoundSymbol!))
                 {
@@ -313,14 +140,14 @@ public sealed partial class Binding
                     this.BindConstraint(condition, scope);
                     this.AddPrerequisite(syntax, condition);
                     this.AddPrerequisite(target, condition);
-                    var subject = condition.BoundConstraint?.Subject ?? condition.Left.BoundType;
+                    var subject = HirTables.Constraint(condition)?.Subject ?? condition.Left.BoundType;
                     while (subject?.Kind == BoundTypeKind.AssociatedProjection)
                     {
                         subject = subject.Components[0];
                     }
 
                     // A pending subject (BindConstraint) is judged by its root, the base its projection chain published.
-                    valid &= condition.BoundConstraint is { } requirement && PositiveRequirement(requirement) &&
+                    valid &= HirTables.Constraint(condition) is { } requirement && PositiveRequirement(requirement) &&
                         (subject?.Symbol ?? SubjectBase(condition.Left).BoundSymbol) is { } parameter && ContainerSlot(container, parameter) >= 0;
                 }
 
@@ -413,8 +240,10 @@ public sealed partial class Binding
                     definition = ConstraintProof.Error;
                 }
 
+                // SPEC 8.3.2 Closed world: a path's evidence is its definition and its condition (CombineProof, R7-M286), except that a
+                // path whose definition is unverified (Unknown) stays Unknown whatever its condition: the rule before R7-M286, kept.
                 var condition = this.PathEvidence(path, type, scope, QuerySite.Nested);
-                var available = definition == ConstraintProof.Proven ? condition : condition == ConstraintProof.Error ? ConstraintProof.Error : definition;
+                var available = definition == ConstraintProof.Unknown ? definition : CombineProof(definition, condition, true);
                 result = CombineProof(result, available, false);
                 if (available == ConstraintProof.Proven)
                 {
@@ -441,20 +270,15 @@ public sealed partial class Binding
     }
 
     // SPEC 13.3.3, 8.7.4, 8.2.3 (R7-V2c): the built-in row (ImplTable.Builtin, keyed on the reference's Contract declaration) of a Type
-    // in `scope` and a bound Contract reference, None where none applies: the reference's argument SPEC fixes is judged first, once: an
-    // arithmetic reference's is Self (`C<Self>`), one Type with it in `scope` (SameConformanceType), as a projection naming it is
-    // (`i32 is Addable<U.(HasItem).Item>` with SrcI for U); an Entailed row applies when its subject is proven PrimitiveInteger.
+    // in `scope` and a bound Contract reference, None where none applies: the reference's argument SPEC fixes (the row's column,
+    // ImplTable.FixedArgument: an arithmetic reference's is Self, `C<Self>`) is judged first, once: one Type with it in `scope`
+    // (SameConformanceType), as a projection naming it is (`i32 is Addable<U.(HasItem).Item>` with SrcI for U); then the row applies
+    // (`Wrapping<T>`'s Entailed row by its head: `T is PrimitiveInteger` is its formation, SPEC 3.1.1, O-639 (e) A3; an abstract T's
+    // arithmetic is PrimitiveInteger's refinement, SPEC 8.7.4, no row).
     private ImplTable.BuiltinRow BuiltinConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
-    {
-        if (ArithmeticContractSyntax.Identity(contract) is { } id && !KimiLibraryCatalog.IsLeftContract(id) && id != KimiDeclarationId.Negatable &&
-            (contract.Type is not { Components: [var counterpart] } || !this.SameConformanceType(counterpart, type, scope, site)))
-        {
-            return default;
-        }
-
-        var row = ImplTable.Builtin(type, contract);
-        return row.Kind != ImplTable.BuiltinKind.Entailed || this.IsGenericInteger(row.Subject, scope, site) ? row : default;
-    }
+        => ArithmeticContractSyntax.Identity(contract) is { } id && ImplTable.FixedArgument(id, type) is { } fixedArgument &&
+            (contract.Type is not { Components: [var counterpart] } || !this.SameConformanceType(counterpart, fixedArgument, scope, site))
+            ? default : ImplTable.Builtin(type, contract);
 
     // The start of an answer whose dependence a reader asks: the depth now and the dependence of the answers enclosing it.
     private (int Depth, int Enclosing) BeginAnswer()
@@ -477,20 +301,27 @@ public sealed partial class Binding
         return read && verdict == ConstraintProof.Unknown;
     }
 
-    // SPEC 8.6.3: the start of a requirement's evidence, an answer holding pending every obligation open when it began (heldObligations).
-    private (int Depth, int Enclosing, int Held) BeginEvidence()
+    // SPEC 8.6.3: the start of an evidence, an answer holding pending every obligation open when it began (heldObligations): a requirement's
+    // (ProveRequirement), or an implementation's identification or compatibility with a requirement (R7-C2e2 e2-5b: MatchesRequirement,
+    // CompatibleRequirement, VerifyPropertyRequirement). Inside a formation read it raises that read's 0 to the open count; its end restores it.
+    // It begins its query of contractParts (evidenceQuery, design R3.1.1), which every ContractType call inside it continues and its
+    // end ends (EndEvidence, in its caller's finally).
+    private (int Depth, int Enclosing, int Held, uint Evidence) BeginEvidence()
     {
         var mark = this.BeginAnswer();
-        var held = this.heldObligations;
+        var (held, evidence) = (this.heldObligations, this.evidenceQuery);
         this.heldObligations = mark.Depth;
-        return (mark.Depth, mark.Enclosing, held);
+        this.evidenceQuery = this.contractParts.Begin(this.storageVersion);
+        return (mark.Depth, mark.Enclosing, held, evidence);
     }
 
-    // The evidence's verdict: Unknown when it depends on an obligation it held pending (EndAnswer), since it then supplies none.
-    private ConstraintProof EndEvidence((int Depth, int Enclosing, int Held) mark, ConstraintProof verdict)
+    // The evidence's verdict: Unknown when it depends on an obligation it held pending (EndAnswer; `held`), since it then supplies none.
+    private ConstraintProof EndEvidence((int Depth, int Enclosing, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
     {
-        this.heldObligations = mark.Held;
-        return this.EndAnswer((mark.Depth, mark.Enclosing), verdict) ? ConstraintProof.Unknown : verdict;
+        this.contractParts.End(this.evidenceQuery);
+        (this.heldObligations, this.evidenceQuery) = (mark.Held, mark.Evidence);
+        held = this.EndAnswer((mark.Depth, mark.Enclosing), verdict);
+        return held ? ConstraintProof.Unknown : verdict;
     }
 
     // Whether the evidence in progress holds pending the obligation at `depth` (int.MaxValue: none).
@@ -498,14 +329,6 @@ public sealed partial class Binding
 
     // Whether no evidence in progress holds an obligation pending: a formation read (the outermost obligation not held).
     private bool FormationRead => !this.HeldPending(0);
-
-    // Whether the answer begun at `mark`, with `verdict`, depends (EndAnswer) on an obligation the evidence in progress holds pending: an
-    // answer, such as a path's evidence, that supplies none to that evidence.
-    private bool EndHeldAnswer((int Depth, int Enclosing) mark, ConstraintProof verdict)
-    {
-        var read = this.dependence;
-        return this.EndAnswer(mark, verdict) && this.HeldPending(read);
-    }
 
     // Opens an obligation at the next depth; when it is open already, the request reads no evidence there: false, and the answers in
     // progress read it.
@@ -515,16 +338,22 @@ public sealed partial class Binding
         if (open)
         {
             this.dependence = Math.Min(this.dependence, depth);
+            this.unkeyedReads++; // Held or not: the evidence holding it can begin inside the formation that reads it.
             return false;
         }
 
         depth = this.openObligations.Count - 1;
+        this.evidenceReads++; // A fresh open: the same throughout the evidence in progress (CC-77 P1).
         return true;
     }
 
     // The answers in progress read a local region with no answer yet, or a program path's pending Unknown: they depend on the body's
-    // binding (BodyBinding).
-    private void ReadBodyBinding() => this.dependence = Math.Min(this.dependence, BodyBinding);
+    // binding (BodyBinding), which moves on apart from every evidence, so an image over it holds for its call only (unkeyedReads).
+    private void ReadBodyBinding()
+    {
+        this.dependence = Math.Min(this.dependence, BodyBinding);
+        this.unkeyedReads++;
+    }
 
     // Whether a request reaching `key` finds it open (it then reads no evidence, and the answers in progress read it).
     private bool ReadOpen(Obligation key)
@@ -535,36 +364,39 @@ public sealed partial class Binding
         }
 
         this.dependence = Math.Min(this.dependence, depth);
+        this.unkeyedReads++; // As OpenObligation's open arm.
         return true;
     }
 
-    // SPEC 8.3.3 Recursion, 8.6.3 (R7-C2e2 e2-3b Revision 4): opens a declaration path's verification (VerifyConformance,
-    // VerifyInheritedConformance); false when it is open already. Its body is a formation read (a specification's identity atom,
-    // signatures, normalization: judged where written, after the conformance holds), so it holds no obligation pending (`held`, the
-    // enclosing count, which EndVerification restores); only its requirements' evidence does (BeginEvidence).
-    private bool BeginVerification(BoundConformancePath path, out int held)
+    // SPEC 8.3.3 Recursion, 8.6.3 (R7-C2e2 e2-3b Revision 4, e2-5b): opens a declaration path's verification (VerifyConformance,
+    // VerifyInheritedConformance); false when it is open already. Its body is a formation read (a specification's identity atom, the
+    // signatures' formation: judged where written, after the conformance holds), so it holds no obligation pending (`held`, the enclosing
+    // count, which EndVerification restores); its requirements' evidence and each implementation's identification and compatibility do
+    // (BeginEvidence).
+    private bool BeginVerification(BoundConformancePath path, out (int Held, uint Evidence) held)
     {
         var opened = this.OpenObligation(new(null, null, path));
-        held = opened ? this.BeginFormation() : this.heldObligations;
+        held = opened ? this.BeginFormation() : (this.heldObligations, this.evidenceQuery);
         return opened;
     }
 
-    private void EndVerification(BoundConformancePath path, int held)
+    private void EndVerification(BoundConformancePath path, (int Held, uint Evidence) held)
     {
         this.openObligations.Remove(new(null, null, path));
         this.EndFormation(held);
     }
 
     // SPEC 8.6.3: a formation read inside whatever answer reads it (a verification's body, the binding cache's formation, the inferred
-    // bindings' collection): what it forms is judged where written, so it holds no obligation pending; EndFormation restores the count.
-    private int BeginFormation()
+    // bindings' collection outside identification): what it forms is judged where written, so it holds no obligation pending and reads
+    // no evidence query (evidenceQuery: each ContractType call its own, as outside every evidence); EndFormation restores both.
+    private (int Held, uint Evidence) BeginFormation()
     {
-        var held = this.heldObligations;
-        this.heldObligations = 0;
+        var held = (this.heldObligations, this.evidenceQuery);
+        (this.heldObligations, this.evidenceQuery) = (0, 0);
         return held;
     }
 
-    private void EndFormation(int held) => this.heldObligations = held;
+    private void EndFormation((int Held, uint Evidence) held) => (this.heldObligations, this.evidenceQuery) = held;
 
     // Whether a declaration path is being verified (its obligation open).
     private bool Verifying(BoundConformancePath path) => this.openObligations.ContainsKey(new(null, null, path));
@@ -579,8 +411,8 @@ public sealed partial class Binding
             : this.BeginTypeFormation(type, scope, site) is { } proof ? this.EndProof(this.EndTypeFormation(type, scope, proof)) : ConstraintProof.Error;
 
     // SPEC 8.3.2's closed world before ResolveConformance refutes: a conformance to the required reference's Contract declaration is a
-    // path not ruled out unless its reference, in the conforming Type's terms, is known to differ from the required one, in the
-    // scope's (IdentityRefuted), or each of its paths' own conditions is Refuted (PLAN G866). The walk opens the obligation as
+    // path not ruled out unless its instance (ConformanceInstance) is known to differ from the required one, both in the scope's terms
+    // (IdentityRefuted), or each of its paths' own conditions is Refuted (PLAN G866). The walk opens the obligation as
     // ResolveConformance does (openObligations); a request reaching it open reads no evidence and rules out nothing.
     private bool PathNotRuledOut(BoundType type, BindingSymbol symbol, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
@@ -599,13 +431,14 @@ public sealed partial class Binding
         {
             for (var i = 0; i < bindings.Count; i++)
             {
-                if (bindings[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, required.Symbol) && this.StoredType(formal, type) is { } instance &&
-                    !this.IdentityRefuted(instance, required, scope, type))
+                if (bindings[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, type) is { } instance &&
+                    !this.IdentityRefuted(instance, required, scope, out var read))
                 {
                     for (var p = 0; p < this.impls.PathsOf(bindings[i]).Count; p++)
                     {
                         if (this.ProveConformanceConditions(this.impls.PathsOf(bindings[i])[p], type, scope, site) != ConstraintProof.Refuted)
                         {
+                            this.ReadIdentityLimit(null, scope, read); // G1406-11 C-a: an answer resting on a Limited reading's Unknown is refused
                             return true;
                         }
                     }
@@ -620,15 +453,12 @@ public sealed partial class Binding
         }
     }
 
-    // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.2, 23.1.2): where evidence is taken from a path (ResolveConformance and the projection
-    // specification's PathConditions), an Invalid path is a failed input resting on the path (its Use failed, derived where linked), so
-    // no binding or witness of it is read; otherwise the path's conditions. An inherited path's binding is its declared path's
-    // (DeclaredPath, SPEC 8.6.2), so that path's Failed state is read the same way (the joint code review's B1, F's C2 ruling 302). A
-    // test of whether a path can apply reads the conditions alone (ProveConformanceConditions): an Invalid path is never evidence that
-    // the conformance does not apply (8.3.2 closed world).
+    // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.2, 23.1.2): where evidence is taken from a path (ResolveConformance), a failed input
+    // (FailedPath) rests on the path (its Use failed, derived where linked), so no witness of it is read; otherwise the path's conditions.
+    // A test of whether a path can apply reads the conditions alone
+    // (ProveConformanceConditions): an Invalid path is never evidence that the conformance does not apply (8.3.2 closed world).
     private ConstraintProof PathEvidence(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
-        => (path.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null) is { } failed ? this.RestOnFailure(failed)
-            : this.ProveConformanceConditions(path, type, scope, site);
+        => FailedPath(path) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConformanceConditions(path, type, scope, site);
 
     private ConstraintProof ProveConformanceConditions(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
     {
@@ -664,21 +494,13 @@ public sealed partial class Binding
 
         this.BeginProof(site);
         var result = ConstraintProof.Proven;
-        var derived = false;
         ClauseFact? conditions = null;
         for (var i = 0; i < premises.Operands.Length; i++)
         {
             var condition = (IsKoto)premises.Operands[i];
             var bound = this.SubstitutedPremise(condition, type, scope);
             var limit = this.ScopeReads.Limit;
-            var error = this.ScopeReads.Error;
             var proof = bound is null ? ConstraintProof.Unknown : this.ProveConstraint(bound, scope, QuerySite.Nested);
-            if (this.DerivedObligation(proof, error))
-            {
-                derived = true;
-                continue;
-            }
-
             if (proof != ConstraintProof.Proven)
             {
                 var onLimit = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
@@ -688,7 +510,6 @@ public sealed partial class Binding
             result = CombineProof(result, proof, true);
         }
 
-        result = this.DerivedVerdict(result, derived);
         var verdict = this.EndProof(result);
         this.LeaveClause(conditions, result); // The conditions are a clause list (G351a).
         return verdict;
@@ -697,5 +518,5 @@ public sealed partial class Binding
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises
     // proves it and an inferred header's walk follows it (DemandPremiseHeaders).
     private BoundConstraint? SubstitutedPremise(IsKoto condition, BoundType type, BindingScope scope)
-        => condition.BoundConstraint is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, type) : null;
+        => HirTables.Constraint(condition) is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, type) : null;
 }

@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   version) and per pass (ResetPass); the runs, a new one whenever the program pass asks for it (VerifyEarlyReads); the library's
 //   freeze (FreezeLibrary: verify, stamp, publish); each pass's steps in order
 //   over its module set (BindingPass); each pass's part of the per-pass collections (PassPart: the published lists, the local-region
-//   graph, the slots' keepers, the Contract shapes, the effect bounds, the import declarations, the prune steps' sets, the contract
+//   graph, the Contract shapes, the effect bounds, the import declarations, the prune steps' sets, the contract
 //   solver's Closure(view) entries and the documents' unnamed aliases), handed over as the fields every step writes (EnterPass);
 //   R1.1's one composition point per aggregate: the composed views, the program part then the library layer's, and the Bind's Result
 //   (ComposeResult); a keyed collection's one find (PassPart.Find) and the one level order of the keyed parts and the interners
@@ -98,8 +98,8 @@ public sealed partial class Binding
     // The one currency rule: a stamp is current when it equals its counter's value or is Frozen. A counter that could reach a Frozen
     // value skips it: the run counter's uint image (BeginRun) and the requirement counter (SolveOriginRequirements); the edit counter
     // (ulong) and the region version (one run's bounds) stay far below theirs. Every stamp compared with a counter is read here: a
-    // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a VTable (FillVTable), a local
-    // region (LocalRegionSources) and a slot's keepers (Keepers). Not ImplTable's objects, current by their own store's Pass, and not an
+    // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a VTable (FillVTable) and a
+    // local region (LocalRegionSources). Not ImplTable's objects, current by their own store's Pass, and not an
     // Origin requirement work, active only in its own call. Only S1-1's freeze writes Frozen; until then no stamp holds it.
     internal static bool Current(ulong stamp, ulong counter) => stamp == counter || stamp == Frozen;
 
@@ -110,17 +110,21 @@ public sealed partial class Binding
     // Per Bind: the SyntaxIds, the Result and the later phases' facts discarded, the runs started.
     private void BeginBind(BindingMode mode)
     {
-        // SyntaxIds: each module is renumbered only when parsing or an edit changed its syntax since it was last numbered. Its
-        // ordinal is its position; the library's is the fixed SyntaxTable.LibraryModule.
+        // SyntaxIds: each module is renumbered only when parsing or an edit changed its syntax since it was last numbered, and then its
+        // rows move with its nodes (HirTables.Renumber). Its ordinal is its position; the library's is the fixed SyntaxTable.LibraryModule,
+        // numbered only by a Bind that runs the library pass.
         var modules = this.compilation.SourceModules;
         for (var i = 0; i < modules.Length; i++)
         {
-            modules[i].Syntax.Number(modules[i].RootKoto, (ushort)i);
+            if (modules[i].Syntax.Number(modules[i].RootKoto, (ushort)i))
+            {
+                HirTables.Renumber(modules[i].Syntax);
+            }
         }
 
-        if (this.BindsLibrary)
+        if (this.BindsLibrary && this.Library.Kotonoha.Syntax.Number(this.Library.Kotonoha.RootKoto, SyntaxTable.LibraryModule))
         {
-            this.Library.Kotonoha.Syntax.Number(this.Library.Kotonoha.RootKoto, SyntaxTable.LibraryModule); // Only a Bind that runs the library pass.
+            HirTables.Renumber(this.Library.Kotonoha.Syntax);
         }
 
         // Every later phase rests on Binding, so its facts are discarded with Binding's; a pass that does not finish
@@ -144,12 +148,14 @@ public sealed partial class Binding
 
         this.regionVersion = 0;
         this.valueInVersion = -1;
-        this.borrowVersion = 0;
         this.signatureWalks = 0;
         this.duplicateSteps = 0;
         this.memberWalks = 0;
         this.unreadIdentityWork = 0;
         this.termWalks = 0;
+        this.relationVisits = 0;
+        this.substitutedPartVisits = 0;
+        this.occurrenceVisits = 0;
         this.slotWalks = 0;
         this.slotVariables = 0;
         this.baseSteps = 0;
@@ -188,17 +194,16 @@ public sealed partial class Binding
     }
 
     // PLAN G949 S1-1 (s11-design 2.3; DECISIONS BU-105 as BU-219 amends it): the library's freeze at the end of its pass, in three phases.
-    // Verify (writes nothing; a failure is a compiler-build defect, thrown as the internal-invariant form before any Frozen is written):
-    // the library pass asked for no rerun (it is the same in every run, so a rerun would ask again), it has no record of any kind (its
-    // issues, derived issues and non-failing records, warnings and lints included: each list is the pass's, which the program pass's
-    // reset empties, so a layer record would be dropped or explained by another pass's tables; a siteless height refusal too: its
-    // at-once report does not survive ReportDiagnostics, which invalidates the Binding partition and re-reports it only while the flag
-    // holds, and the program pass's ResetPass clears the flag, so a library one would be dropped silently; the term goes with the flag's
-    // Transitional, G651 a4. A startup record is never the library pass's: CheckStartup runs after a Final Bind, outside every pass,
-    // over the source modules only; and, from PLAN G949 Stage 2 U2a (C1 (x)), no record in the library module's syntax list), else it
-    // is refused: its records are reported by the per-record steps while its tables stand and kept as typed facts in the layer's
-    // refusal (LibraryLayer.Refusal; a syntax record stays its module's list's, which the refusal only notes: form (R)), false
-    // returned and nothing stamped; its query states are complete (LibraryQueryFault); and every conformance path it made current is
+    // Verify (writes no library fact; a failure is a compiler-build defect, thrown as the internal-invariant form before any Frozen is
+    // written): the library pass asked for no rerun (it is the same in every run, so a rerun would ask again); it publishes no record of
+    // any kind through the per-record steps, which run on every library pass while its tables stand (ReportFailures: its issues, the
+    // Origin records outside them, its derived issues and a siteless height refusal; ReportNonFailingRecords: warnings and lints; no list
+    // is counted beside them. Each is the pass's: the program pass's reset empties the lists and clears the siteless flag, so a layer
+    // record would be dropped or explained by another pass's tables. A startup record is never the library pass's: CheckStartup runs
+    // after a Final Bind, outside every pass, over the source modules only), and, from PLAN G949 Stage 2 U2a (C1 (x)), no record is in
+    // the library module's syntax list; else it is refused: what the steps published is kept as typed facts in the layer's refusal
+    // (LibraryLayer.Refusal; a syntax record stays its module's list's, which the refusal only notes: form (R)), false returned and
+    // nothing stamped; its query states are complete (LibraryQueryFault); and every conformance path it made current is
     // verified, none at its limit (ImplTable.UnsettledPath) and no verification open (the obligation table, ObligationDepth; PLAN G949
     // Stage 2 U3: no reading compilation verifies a frozen path); and the Failed state's census is 0 (F's C2 ruling 318). Stamp (field stores only, each owner its own): every stamp the run made current on a library object or base store turns
     // Frozen, so it reads current in every later pass, but a working-state family's column, which its NodeColumns.Freeze row releases
@@ -214,14 +219,14 @@ public sealed partial class Binding
             throw new InvalidOperationException("The library pass asked for a rerun (InternalInvariant; PLAN G949 S1-1).");
         }
 
+        // The Binding partition holds only this pass's records (BeginBind discarded the semantic ones), so what the steps publish is the
+        // refusal.
         var diagnostics = this.compilation.Diagnostics;
-        var syntax = diagnostics.HasSyntaxRecords(this.Library.Kotonoha);
-        if (this.issues.Count + this.derivedIssues.Count != 0 || this.HasNonFailingRecords || this.sitelessHeightRefusal || syntax)
+        this.ReportFailures(this.issues, this.derivedIssues);
+        this.ReportNonFailingRecords();
+        var records = diagnostics.TakeLocated(DiagnosticPartition.Binding);
+        if (records.Length != 0 || diagnostics.HasSyntaxRecords(this.Library.Kotonoha))
         {
-            // The Binding partition holds only this pass's records (BeginBind discarded the semantic ones), so it is the refusal.
-            this.ReportFailures(this.issues, this.derivedIssues);
-            this.ReportNonFailingRecords();
-            var records = diagnostics.TakeLocated(DiagnosticPartition.Binding);
             this.Library.Layer.Refusal = new(records, diagnostics.FirstSyntaxRecord(this.Library.Kotonoha) ?? records[0]);
             return false;
         }
@@ -258,17 +263,16 @@ public sealed partial class Binding
         }
 
         this.Library.Layer.Impls.Freeze();
-        this.Library.Kotonoha.Syntax.Hir.Families.Freeze(this);
+        HirTables.In(this.Library.Kotonoha.Syntax).Families.Freeze(this);
         this.FreezeLocalRegions();
         this.FreezeRequirementWorks();
-        this.FreezeKeepers();
         this.Library.Layer.TypeCount = this.types.TypeCount;
         this.Library.Kotonoha.Syntax.Freeze(); // Last: also the seal of the layer's interner levels (KimiLibrary.Frozen; PLAN G949 Stage 2 U4).
         return true;
     }
 
-    // One pass over its modules: its reset, indexing, declarations, bodies, the bound-declaration validations and Check. False: its
-    // declarations asked for a rerun (VerifyEarlyReads).
+    // One pass over its modules: its reset, indexing, declarations, bodies, the bound-declaration validations, Check and, in a Final
+    // pass, the lint walk (so the library pass's lints reach its freeze). False: its declarations asked for a rerun (VerifyEarlyReads).
     private bool RunPass(BindingPass pass, BindingMode mode)
     {
         this.producing = true; // Each pass produces its failures from its start until its Check has counted them (Binding.Check.cs).
@@ -282,17 +286,24 @@ public sealed partial class Binding
         this.BindBodies();
         this.ValidateBoundDeclarations(mode);
         this.Check(mode);
-        this.borrowsComplete = true; // RetentionState's complete value from here: no borrow writer runs after Check (Binding.RawOrigins.Borrows.cs).
+        this.retentionComplete = true; // RetentionState's complete value from here: the pass's bodies are bound and checked (Binding.Retention.cs).
         if (pass.Library is not null)
         {
             // The library module's place in the pass's set, never which pass runs (RB1): the facts a later pass would otherwise form
-            // lazily on a library object completed (PLAN G949 S1-1, B1: the effect bounds of every Contract the library declares or
-            // references, the scopes' view serials, the local regions' sources, each its owner's step over the pass's own stores).
+            // lazily on a library object completed (PLAN G949 S1-1, B1: the effect bounds of every Contract the library declares, the
+            // paths' heads (O-639 (e) A4-2), the scopes' view serials, the local regions' sources, each its owner's step over the pass's
+            // own stores).
             this.CompleteEffectBounds();
+            this.CompleteHeads(); // before the serials: SettleViewSerials settles each head
             this.SettleViewSerials();
             this.CompleteLocalRegions();
             this.CompleteNegations(); // D-4 (PLAN G949 Stage 2 U2b): every library constraint's negation.
             pass.Library.Syntax.CompleteLazyFields(); // PLAN G1072: every library node's and document's lazily filled fields, before the freeze counts records.
+        }
+
+        if (mode == BindingMode.Final)
+        {
+            this.WalkLints();
         }
 
         return true;
@@ -302,16 +313,17 @@ public sealed partial class Binding
     // ends the capability epoch): each pass's start, and a refused library pass's end, which leaves both parts empty (PLAN G949 Stage 2 U2a).
     private void StartPass(BindingPass pass, BindingMode mode)
     {
-        this.borrowsComplete = false;
+        this.retentionComplete = false;
         this.EnterPass(pass);
         this.ResetPass(mode);
     }
 
     // Hands a pass its part: the fields every step writes become the part's lists.
     [MemberNotNull(nameof(nodes), nameof(issues), nameof(derivedIssues), nameof(obligations), nameof(obligationSet), nameof(libraryImports))]
-    [MemberNotNull(nameof(virtualDeclarations), nameof(callableEffectUses), nameof(callableEffectClauses), nameof(localRegions), nameof(borrows))]
-    [MemberNotNull(nameof(keepers), nameof(contractShapes), nameof(boundedRequirements), nameof(importDeclarations), nameof(foreignFailures))]
-    [MemberNotNull(nameof(enumerateIndex), nameof(enumerateIndexPool), nameof(aliasesByDocument), nameof(boundContracts))]
+    [MemberNotNull(nameof(virtualDeclarations), nameof(callableEffectUses), nameof(callableEffectClauses), nameof(localRegions))]
+    [MemberNotNull(nameof(contractShapes), nameof(boundedRequirements), nameof(importDeclarations), nameof(foreignFailures))]
+    [MemberNotNull(nameof(enumerateIndex), nameof(enumerateGrounds), nameof(enumerateGroundsPool), nameof(enumerateIndexPool))]
+    [MemberNotNull(nameof(aliasesByDocument), nameof(boundContracts))]
     private void EnterPass(BindingPass pass)
     {
         this.pass = pass;
@@ -328,14 +340,14 @@ public sealed partial class Binding
         var layer = this.Library.Layer.Part;
         this.selectableEffectClauses = new(part.CallableEffectClauses, ReferenceEquals(part, layer) ? this.noClauses : layer.CallableEffectClauses);
         this.localRegions = part.Regions;
-        this.borrows = part.Borrows;
-        this.keepers = part.Keepers;
         this.contractShapes = part.ContractShapes;
         this.boundedRequirements = part.BoundedRequirements;
         this.importDeclarations = part.ImportDeclarations;
         this.foreignFailures = part.ForeignFailures;
         this.enumerateIndex = part.EnumerateIndex;
         this.enumerateIndexPool = part.EnumerateIndexPool;
+        this.enumerateGrounds = part.GroundsIndex;
+        this.enumerateGroundsPool = part.GroundsPool;
         this.aliasesByDocument = part.AliasesByDocument;
         this.boundContracts = part.BoundContracts;
     }
@@ -356,11 +368,11 @@ public sealed partial class Binding
     // A pass's part of the per-pass collections (DECISIONS BU-220's pass driver): exactly two for a Binding's life, Binding's own (the
     // program pass's) and LibraryLayer.Part (the library pass's, PLAN G949 S1-r1b). Its collections are never
     // replaced, only emptied by its pass's resets and refilled, so a view built over them once stays current. A list is read through its
-    // composed view; a keyed collection (Regions, Keepers, BoundContracts) through one find (Find): the layer's part first, then the running pass's, a
-    // write going into the row found or, for a key in neither part, into the running pass's, so a key has one row, and a reader then
-    // reads the stamp of the part the row was found in (Keepers: RequirementCall); a keyed collection whose values index a per-pass list
-    // keeps that list in its own part. An in-pass read of a list another pass also fills reads the pass's view: the running part, then
-    // the layer's when the running part is not the layer's (R1.1's list order), which the driver hands over with the part
+    // composed view; a keyed collection (Regions, BoundContracts) through one find (Find): the layer's part first, then the running pass's, a
+    // write going into the row found or, for a key in neither part, into the running pass's, so a key has one row; a keyed collection
+    // whose values index a per-pass list keeps that list in its own part. An in-pass read of a list another pass also fills reads the
+    // pass's view: the running part, then the layer's when the running part is not the layer's (R1.1's list order), which the driver
+    // hands over with the part
     // (selectableEffectClauses), so no pass reads another pass's part of the previous Bind. Two forms of access, by meaning: a composed
     // list, a collection found by the find and a per-pass memo (EnumerateIndex) are handed over as the fields their steps write or read
     // (EnterPass); a previous-run list (PreviousPatternNodes, PreviousCandidateScopes) is read through the running pass's part
@@ -395,16 +407,6 @@ public sealed partial class Binding
         // The local-region graph's rows by their target Origin (Binding.LocalRegions.cs), keyed by reference.
         internal Dictionary<BoundOrigin, LocalRegion> Regions { get; } = new(ReferenceEqualityComparer.Instance);
 
-        // Each declared slot's keepers (Binding.RawOrigins.Keepers.cs), keyed by reference: a slot is kept only by its declaration's
-        // pass, and a list is current while its Pass is RequirementCall, the requirement counter's value at the pass's latest call.
-        internal Dictionary<OriginParameter, KeeperList> Keepers { get; } = new(ReferenceEqualityComparer.Instance);
-
-        // The Origin-atom borrows by atom (Binding.RawOrigins.Borrows.cs), keyed by reference: formed while the pass's bodies bind,
-        // checked and marked at its HIR publication.
-        internal Dictionary<BoundOrigin, BorrowList> Borrows { get; } = new(ReferenceEqualityComparer.Instance);
-
-        internal uint RequirementCall { get; set; }
-
         // The bound Contract references by their reference Type (Binding.BoundContracts.cs): each made and reset (ResetContracts) by its
         // pass, so the layer's part holds exactly the entries the library pass made, each filled from entries found first in the layer's
         // part, and a program pass makes, resets and rebuilds its own (PLAN G949 S1-1, E3; census O15).
@@ -433,6 +435,12 @@ public sealed partial class Binding
         internal Dictionary<(EvidenceView View, BindingSymbol? Requirement), ViewIndex> EnumerateIndex { get; } = new();
 
         internal Stack<ViewIndex> EnumerateIndexPool { get; } = new();
+
+        // e2-7 (i): each view's T(G) entry (Binding.ContractSolver.Rows.cs: GroundsEntry), a per-pass memo of EnumerateIndex's lifetime,
+        // its entries lent by position from GroundsPool (the pass's k-th key takes the k-th), never from the free entries.
+        internal Dictionary<(EvidenceView View, BindingSymbol? Requirement), ViewIndex> GroundsIndex { get; } = new();
+
+        internal List<ViewIndex> GroundsPool { get; } = new();
 
         // The unnamed aliases of each source document of the pass (Binding.Aliases.cs: PrepareAliases, read by the name lookups): each
         // pass's own, emptied by its reset and pruned of its emptied documents by its own PrepareAliases, so the library pass, which
@@ -466,7 +474,7 @@ public sealed partial class Binding
             return null;
         }
 
-        // A keyed part's levels (Regions, Keepers, BoundContracts): the layer's part, then the running pass's, its open level (the
+        // A keyed part's levels (Regions, BoundContracts): the layer's part, then the running pass's, its open level (the
         // layer's own in the library pass).
         internal static Levels<T> Parts<T>(T layer, T running)
             where T : class

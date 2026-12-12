@@ -4,23 +4,23 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Indexing (Index, IndexLibrary, IndexWalk, IndexMatchArms): the walk over the pass's source modules and the embedded library after
-// ResetPass, before any header, Type or expression is bound. One part enters later: a try propagation's arms are deferred
-// (SemanticsIndexed false), and BindMatch indexes them during body binding (IndexMatchArms), once the Subject's Type selects Option
-// or Result (Binding.Patterns.cs).
+// Indexing (Index, IndexLibrary, IndexWalk): the walk over the pass's source modules and the embedded library after ResetPass, before
+// any header, Type or expression is bound.
 // - Responsibility: one iterative pre-order walk over the child slots (IndexWalk, over IndexStack's entries). It reaches each node in
-//   a slot of the trees it walks (the source roots; the library's non-intrinsic root containers and root members; each module's
-//   own configured paths, IndexConfiguredPaths, a required path's row being the library's, walked in the library pass) once per
-//   holding slot, in one context (IndexEntryKind), and resets it once before the first write to it in the pass (ResetEntry: at its
-//   entry, or, for an attribute of a leading chain, at its chain owner's entry, since the declaration's row judges the Attributes that
-//   attach to it, SPEC 6.7).
+//   a slot of the trees it walks (the source roots; the library's root containers Binding binds (IntrinsicContract.BindsDeclaration:
+//   all but Callable's) and root members; each module's own configured paths, IndexConfiguredPaths, a required path's row being the
+//   library's, walked in the library pass) once per holding slot, in one context (IndexEntryKind), and resets it once before the first
+//   write to it in the pass (ResetEntry: at its entry, or, for an attribute of a leading chain, at its chain owner's entry, since the
+//   declaration's row judges the Attributes that attach to it, SPEC 6.7).
 //   In the Index and Pattern contexts a node's scopes are created and its symbols declared (containers,
 //   functions, parameters, locals, generic and length parameters (in their scope's formal-parameter table, BindingScope.Parameters),
 //   each struct's, enum's and Contract's Self (DeclareSelf), enum cases, pattern bindings and guard candidates); a test function
 //   the build does not include is resolved without indexing its signature or body, which the ExcludedTest context walks for its
 //   Layout and misplaced Test attributes only; a valid one is still declared, so its declaration is judged in every build (SPEC
 //   6.7.2, 18.6), and access keeps it from every product candidate set. A node no context indexes (an effect item's selector and
-//   Name, SPEC 8.11.1; a handled attribute's operand) has only its row reset (ResetOnly). The steps keep each action after the
+//   Name, SPEC 8.11.1, but its selector's written Type arguments, SPEC 9.7, which the Selector context indexes; a handled attribute's
+//   operand) has only its row reset (ResetOnly, Selector). A capture entry, which its literal judges (SPEC 7.7.2), is listed with
+//   nothing indexed under it. The steps keep each action after the
 //   subtree it follows: a loop binding's declaration after its entry, a Self context's Self after its declaration's subtree (so its
 //   parameters' provisional slots do not count it), an arm's candidates after its Pattern's subtree, a match's arms after its
 //   Expression's.
@@ -31,9 +31,6 @@ namespace Kimi.Compiler;
 //   IndexLayoutAttribute), with the attributes' targets invalidated (InvalidateAttributeTarget).
 // - Invariants: the walk's depth is its stack's, not the host's; the stack is one array kept across passes, never re-entered, and
 //   emptied when a walk ends, a faulted one included, so no edited-away tree stays reachable and a faulted Bind faults no later one.
-//   A try's arms are the one deferred part: reached when BindMatch selects them, after TryKoto.SelectOption put the selected Pattern
-//   and value in the slots (the swapped-out ones are in no slot); a try whose Subject fails or is neither Option nor Result leaves its
-//   arms unreached in that pass.
 // - Prohibitions: no name is resolved and no written Type, header or expression is bound here; no row resets a node (ResetEntry does).
 public sealed partial class Binding
 {
@@ -46,21 +43,26 @@ public sealed partial class Binding
     private ExecutableBody indexBody;
 
     // An entry of the walk: a context, in which a node's row runs (Index; Pattern, a match arm's Pattern and its subtree: pattern
-    // nodes and their locals; ExcludedTest, an excluded test's subtree; ResetOnly, rows reset and nothing indexed), or a step a row
-    // places after a subtree (Declare, a loop binding's declaration; Self, a Self context's Self; Candidates, an arm's guard
-    // candidates; Arms, a match's arms).
+    // nodes and their locals; ExcludedTest, an excluded test's subtree; ResetOnly, rows reset and nothing indexed; Selector, an effect
+    // item's syntax, reset with only its written Type arguments indexed, IsSelectorArgument), or a step a row places after a subtree
+    // (Declare, a loop binding's declaration; Self, a Self context's Self; Candidates, an arm's guard candidates; Arms, a match's arms).
     private enum IndexEntryKind : byte
     {
         Index,
         Pattern,
         ExcludedTest,
         ResetOnly,
+        Selector,
         Declare,
         Self,
         Candidates,
         Arms,
         Body,
     }
+
+    // SPEC 9.7, 8.11.1: whether a node of an effect item's syntax is a Type argument of a written argument list, which is indexed and
+    // judged as a Type (read by the indexer and EffectSyntaxCompleter).
+    private static bool IsSelectorArgument(Koto node) => node.Parent is GenericsKoto generic && !ReferenceEquals(node, generic.Identifier);
 
     // The walk's one reset step: a node's row is reset before the first write to it in the pass. An entry resets its node and the
     // node's leading attribute chain, which its row may write (an excluded test's markers, a nested function's marker); an attribute
@@ -80,46 +82,48 @@ public sealed partial class Binding
         }
     }
 
-    // A node's per-pass fields: its HIR row, its comparison, arithmetic and formatting plans' activity, its identity premise, its
-    // conversion binding, a clause's constraint and runtime test, and a Closure literal's plan (BoundClosure.ResetPass).
+    // A node's per-pass fields: its HIR row, its comparison, arithmetic and formatting plans' activity, its conversion binding, a
+    // clause's constraint and runtime test, and a Closure literal's plan (BoundClosure.ResetPass).
     private static void ResetRow(Koto node)
     {
         HirTables.Reset(node);
-        if (node is FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan })
+        if (node is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { } plan)
         {
             plan.ResetPass();
         }
 
         if (node is BinaryKoto binary)
         {
-            binary.ComparisonActive = false;
-            if (binary.ArithmeticStorage is { } arithmetic)
+            if (Parser.IsComparison(binary.Akind))
+            {
+                HirTables.WriteComparisonActive(binary, active: false);
+            }
+
+            if (HirTables.ArithmeticStorage(binary) is { } arithmetic)
             {
                 arithmetic.Active = false;
             }
-
-            ClearIdentityPremise(binary);
         }
 
-        if (node is UnaryKoto { ArithmeticStorage: { } unaryArithmetic })
+        if (node is UnaryKoto unary && HirTables.ArithmeticStorage(unary) is { } unaryArithmetic)
         {
             unaryArithmetic.Active = false;
         }
 
-        if (node.FormattingStorage is { } formatting)
+        if (HirTables.PlanOf(node).Formatting is { } formatting)
         {
             formatting.Active = false;
         }
 
         if (node is ConversionKoto conversion)
         {
-            conversion.ConversionBinding = ConversionBinding.None;
+            HirTables.WriteConversion(conversion, ConversionBinding.None);
         }
 
         if (node is IsKoto clause)
         {
-            clause.BoundConstraint = null;
-            clause.BoundRuntimeTest = null;
+            HirTables.WriteConstraint(clause, null);
+            HirTables.WriteRuntimeTest(clause, null);
         }
     }
 
@@ -141,11 +145,6 @@ public sealed partial class Binding
         if (accessor.ValueSymbol is { } value)
         {
             value.Type = null;
-        }
-
-        if (accessor.StorageSymbol is { } storage)
-        {
-            storage.Type = null;
         }
     }
 
@@ -176,7 +175,7 @@ public sealed partial class Binding
         for (var i = 0; i < libraryRoot.NestedContainers.Count; i++)
         {
             var declaration = libraryRoot.NestedContainers[i];
-            if (declaration.BoundSymbol?.Intrinsic is null or IntrinsicKind.None)
+            if (HirTables.Symbol(declaration) is not { } symbol || IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.IndexWalk(new(declaration, this.Library.Scope, IndexEntryKind.Index));
             }
@@ -206,9 +205,6 @@ public sealed partial class Binding
         }
     }
 
-    // A try's arms, once BindMatch selected them (TryKoto.SelectOption): the entries a match's Arms step pushes.
-    private void IndexMatchArms(MatchKoto match, BindingScope scope) => this.IndexWalk(new(match, scope, IndexEntryKind.Arms));
-
     // Walks the trees below one entry to their end, an entry at a time in the order the rows push them.
     private void IndexWalk(IndexEntry first)
     {
@@ -232,7 +228,7 @@ public sealed partial class Binding
                         this.Declare(name, name.IdentifierName, BindingSymbolKind.Local, name, entry.Scope);
                         break;
                     case IndexEntryKind.Self:
-                        this.DeclareSelf(entry.Node.BoundSymbol!, entry.Scope);
+                        this.DeclareSelf(HirTables.Symbol(entry.Node)!, entry.Scope);
                         break;
                     case IndexEntryKind.Candidates:
                         this.IndexArmCandidates((MatchKoto)entry.Node, entry.Arm, entry.Scope);
@@ -266,6 +262,20 @@ public sealed partial class Binding
             return;
         }
 
+        // An effect item's syntax (SPEC 8.11.1) is reset and not indexed, except that a Type argument of a written argument list is a
+        // Type position whatever its head (SPEC 9.7, 23.1.2) and is indexed.
+        if (context == IndexEntryKind.Selector)
+        {
+            if (IsSelectorArgument(node))
+            {
+                this.IndexNode(node, scope, IndexEntryKind.Index);
+                return;
+            }
+
+            stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.Selector);
+            return;
+        }
+
         if (context == IndexEntryKind.ExcludedTest)
         {
             this.IndexExcludedTestNode(node, scope);
@@ -287,9 +297,9 @@ public sealed partial class Binding
         if (node is EffectBoundKoto)
         {
             // SPEC 8.11.1: the selector and Name of an effect item designate a Contract and its requirement; they are
-            // resolved with the item, never as expressions, so they are reset here without being indexed.
+            // resolved with the item, never as expressions, so they are reset here without being indexed (Selector).
             this.nodes.Add(node);
-            stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.ResetOnly);
+            stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.Selector);
             return;
         }
 
@@ -346,21 +356,13 @@ public sealed partial class Binding
                 this.IndexMatch(match);
                 var matchStart = stack.Count;
                 stack.Push(new(match.Expression, scope, IndexEntryKind.Index));
-                if (match is TryKoto propagation)
-                {
-                    propagation.SemanticsIndexed = false;
-                }
-                else
-                {
-                    stack.Push(new(match, scope, IndexEntryKind.Arms));
-                }
-
+                stack.Push(new(match, scope, IndexEntryKind.Arms));
                 stack.Reverse(matchStart);
                 return;
             case SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto } enumeration when TryEnumPayload(enumeration, out _) && enumeration.Operands[0] is IdentifierNameKoto caseName:
                 var caseSymbol = this.Declare(node, caseName.IdentifierName, BindingSymbolKind.EnumCase, node, scope);
-                caseSymbol.EnumCase ??= new(caseSymbol, scope.Owner.BoundSymbol!);
-                caseSymbol.EnumCase.Owner = scope.Owner.BoundSymbol!;
+                caseSymbol.EnumCase ??= new(caseSymbol, HirTables.Symbol(scope.Owner)!);
+                caseSymbol.EnumCase.Owner = HirTables.Symbol(scope.Owner)!;
                 break;
             case SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto }:
                 scope = this.GetScope(node, scope);
@@ -417,7 +419,7 @@ public sealed partial class Binding
                     this.DeclareParameter(function, i, scope);
                 }
 
-                node.BoundSymbol = this.symbols.GetValueOrDefault(node);
+                HirTables.WriteSymbol(node, this.symbols.GetValueOrDefault(node));
                 this.IndexSpecialReceiver(function, scope);
                 break;
             case PropertyAccessorKoto accessor:
@@ -500,8 +502,8 @@ public sealed partial class Binding
         {
             if (TestDefinition.MarkedFunction(attribute) is { } testOwner && TestDefinition.IsIncluded(this.compilation, testOwner) && TestDefinition.IsValidSyntax(testOwner))
             {
-                attribute.BoundType = BoundType.Unit;
-                attribute.BindingState = BindingState.Resolved;
+                HirTables.WriteMeaning(attribute, BoundType.Unit);
+                HirTables.WriteState(attribute, BindingState.Resolved);
             }
             else
             {
@@ -522,8 +524,8 @@ public sealed partial class Binding
         {
             // SPEC 22.6: the operand names a library and symbol; it is validated, never evaluated.
             this.ClearFailure(attribute);
-            attribute.BindingState = BindingState.Unvisited;
-            attribute.BoundType = null;
+            HirTables.WriteState(attribute, BindingState.Unvisited);
+            HirTables.WriteMeaning(attribute, null);
             this.nodes.Add(attribute);
             return true;
         }
@@ -532,12 +534,13 @@ public sealed partial class Binding
         {
             // IMPL 21.3.4: an implementation Attribute states a fact about its declaration, which the Kimi library's registration
             // owns; its operand is a Name or a code, never an expression to bind. The kinds exist only in the library's sources.
-            attribute.BoundType = BoundType.Unit;
-            attribute.BindingState = BindingState.Resolved;
+            HirTables.WriteMeaning(attribute, BoundType.Unit);
+            HirTables.WriteState(attribute, BindingState.Resolved);
             return true;
         }
 
-        // Other selected attributes still bind their own lookup failure.
+        // The fall-through: an attribute no row above takes (an unknown one; a LibraryImport off a function) keeps its operand indexed for its
+        // arguments, and BindUnreadAttribute records its Name without lookup (SPEC 6.7, F.3).
         this.InvalidateAttributeTarget(attribute);
         return false;
     }
@@ -546,8 +549,8 @@ public sealed partial class Binding
     // ExcludedTest context walks.
     private void IndexExcludedTest(FunctionKoto test, AttributeKoto marker, BindingScope scope)
     {
-        test.BoundType = BoundType.Unit;
-        test.BindingState = BindingState.Resolved;
+        HirTables.WriteMeaning(test, BoundType.Unit);
+        HirTables.WriteState(test, BindingState.Resolved);
         if (!TestDefinition.IsValidSyntax(test))
         {
             // Its signature has names to bind, so it stays undeclared: its declaration's own records appear only in a Test
@@ -672,9 +675,9 @@ public sealed partial class Binding
                 this.symbols.Remove(name);
             }
 
-            var bodySymbol = form.BoundSymbol;
+            var bodySymbol = HirTables.Symbol(form);
             this.Declare(name, name.IdentifierName, BindingSymbolKind.PatternCandidate, form, scope);
-            form.BoundSymbol = bodySymbol;
+            HirTables.WriteSymbol(form, bodySymbol);
             return;
         }
 

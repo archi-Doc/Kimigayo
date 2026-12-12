@@ -13,10 +13,8 @@ public class ObjectFieldUpdateTest
     [Theory]
     [InlineData("Assign", "owner.id = owner.id + 2", "owner.id == 9")]
     [InlineData("Add", "owner.id += 2", "owner.id == 9")]
-    [InlineData("Post", "let previous = owner.id++", "previous == 7 and owner.id == 8")]
-    [InlineData("Pre", "let next = ++owner.id", "next == 8 and owner.id == 8")]
     [InlineData("View", "let view = owner@objuniq\nview.id += 2", "owner.id == 9")]
-    [InlineData("Stored", "var pair = (owner@move, 1)\npair.0.id = pair.0.id + 2\npair.0.id++", "pair.0.id == 10")]
+    [InlineData("Stored", "var pair = (owner@move, 1)\npair.0.id = pair.0.id + 2\npair.0.id += 1", "pair.0.id == 10")]
     public void UpdatesUseTheCheckedExclusiveFieldAddress(string name, string update, string check)
         => NativeAllocationAudit.WriteFixture("ObjectFieldUpdate" + name, Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\n" + update + "\nrequire " + check + " else => $abort(\"update\")", 1, 1, 20, "drop\n");
 
@@ -64,7 +62,7 @@ public class ObjectFieldUpdateTest
     [Fact]
     public void WarmFieldUpdatesAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\nowner.id = owner.id + 2\nowner.id++");
+        var c = MinimalEmissionTest.Analyze(Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\nowner.id = owner.id + 2\nowner.id += 1");
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));

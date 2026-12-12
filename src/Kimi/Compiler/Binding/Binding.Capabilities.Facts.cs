@@ -8,9 +8,9 @@ namespace Kimi.Compiler;
 // - Responsibility: a work's state in the fixpoint (CapabilityWork: its proposition's Type, intrinsic and scope, its Result and Cause,
 //   its queue state, its dependents) and the payload its verdict carries: the U fact, and for Owned the first Origin it rests on and each
 //   part that is not Proven with its member, Origin and Type (CapabilityPart, recorded through CapabilityWork.Part on every path that
-//   combines an Owned verdict); the judgment of one OwnedOrigins Origin against `static` (StaticOrigin); the payload's one reader, an
-//   Owned query's rest (ProveOwned with OwnedRest: the subject's work, whose parts the erasure walks through each part's own work,
-//   OwnedWork).
+//   combines an Owned verdict); the judgment of one OwnedOrigins Origin against `static` in each borrow pattern of the cases its read
+//   varies by and that have the slot it stands at (StaticOrigin); the payload's one reader, an Owned query's rest (ProveOwned with
+//   OwnedRest: the subject's work, whose parts the erasure walks through each part's own work, OwnedWork).
 // - Inputs: the engine's evaluations (Binding.Capabilities: RequestCapability's dequeue loop writes a work's verdict and payload; the
 //   Origin slot of the proof scope in progress, ProofReads.Origin of the channel-owned stack through ScopeReads,
 //   Binding.ConstraintValidation.Proofs).
@@ -23,8 +23,11 @@ namespace Kimi.Compiler;
 //   Unknown; Binding.Capabilities), so a copied Origin still fails (it may not be the first), as for the U fact; the queue order is
 //   deterministic.
 // - Invariants: a payload is the final evaluation's, written beside the Result and outside the fixpoint's equality; Reset returns a work
-//   to its initial verdict for a new pass; an OwnedOrigins Origin that is null or not proven to outlive `static` is Unknown, and each
-//   caller keeps its own absence rule (a missing outer Origin is Proven).
+//   to its initial verdict for a new pass; an OwnedOrigins Origin that is null or not proven to outlive `static` in some borrow pattern is
+//   Unknown, one read through a region of a definition with no analyzed case is an Error carrying what it rests on (NoCaseCause), one
+//   that holds only through a resting end (rule W) an Error carrying that end's part (RestingPart), one with a limited pattern where
+//   every other pattern holds an Error resting on the part the limit's image rests on (RegionLimit, RestingPart; Unknown where that
+//   image rests on nothing), and each caller keeps its own absence rule (a missing outer Origin is Proven).
 // - Prohibitions: no proof of the engine reads a payload; nothing here schedules or evaluates a work (Binding.Capabilities).
 public sealed partial class Binding
 {
@@ -52,22 +55,82 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.2.3: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static`, each region the judgment's body reads
-    // as its value read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, a region the body carries; R7-O2
-    // A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); a null Origin argument and an unproven Origin are Unknown.
+    // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
+    // judgment's cases, from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the judgment's body reads
+    // as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, one fixed at its call,
+    // a region the body carries; R7-O2 A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read, so the deferral
+    // fact is ORed over them, and proven until one fails. The judgment varies by case only through a region whose candidate the read takes
+    // (LocalRegions.CaseRegion): its cases are that region's declaring definition's (VaryingBinders), and an Origin whose read is one Origin
+    // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
+    // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D). A null Origin argument and an unproven Origin are Unknown; where that
+    // definition has no analyzed case (VaryingBinders null) the judgment is an Error carrying what it rests on through the proof channel
+    // (NoCaseCause): the emptying environment, or the definition's failure (CheckCaseBound), so a use resting on a CaseLimit record is its
+    // dependent. `slot` is the Condition of the slot the Origin stands at (CapabilityKey; 0: every case): a pattern without it has no
+    // such Origin, the layer being its target there (8.1.2, 8.15.2), so it is not judged; a judgment that does not vary by case is one
+    // whatever its slot is. SPEC 23.1.2 (DECISIONS Q13 rule W; the owner's O-708 (a)): a pattern whose read holds only through an end that rests
+    // (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes the judgment, unless another
+    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order. A pattern whose read
+    // takes a limited case (ValueIn's limitedRead; PLAN G1904, RS-F1b) is not judged; where every other pattern holds, the judgment is the
+    // located limit at that region's binder (RegionLimit) and an Error resting on the part its image rests on (RestingPart), ahead of a
+    // resting part, or Unknown where that image rests on nothing (RegionLimit): an unproven pattern gives Unknown, else a limit its Error,
+    // else a resting part its Error, else Proven.
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
-    // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin).
-    private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope)
+    // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body.
+    private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope, ulong slot)
     {
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
-        var read = origin is null ? null : this.ValueIn(origin, scope.Function);
-        if (read is not null && (this.ProvesOriginOutlives(read, BoundOrigin.Static, JudgedAt(scope)) || this.SolvedStatic(read, scope.Function)))
+        var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));
+        var definition = resolved is not null && this.CaseRegion(resolved, scope.Function) is { Binder: { } binder } ? Definition(binder) : null;
+        if (this.VaryingBinders(definition) is not { } varying)
         {
             this.readsUnboundedRegion = held;
-            return ConstraintProof.Proven;
+            return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
+        }
+
+        var (proven, limit, outer) = (resolved is not null, default(BoundOrigin), this.limitedRead);
+        Koto? rests = null; // the part a pattern that held only by a resting end rests on
+        if (proven)
+        {
+            var use = JudgedAt(scope);
+            var body = scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
+            var leaf = new StaticLeaf(this, use, body, scope.Function);
+            var borrows = 0UL;
+            do
+            {
+                if (!RegionEntry.PresentIn(slot & varying, borrows))
+                {
+                    continue;
+                }
+
+                var cases = varying & ~borrows; // the pattern's non-borrows, the read's request
+                this.limitedRead = null;
+                var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
+                limit ??= this.limitedRead; // RS-F1b: a limited pattern is not judged; it is the limit where every other pattern holds
+                if (proven && this.limitedRead is null && !leaf.Holds(read, BoundOrigin.Static, borrows))
+                {
+                    proven = this.HoldsResting(read, BoundOrigin.Static, borrows, leaf);
+                    rests ??= proven ? this.RestingPart(read) : null;
+                }
+            }
+            while ((borrows = NextPattern(borrows, varying)) != 0);
+        }
+
+        this.limitedRead = outer;
+        if (proven && limit is not null)
+        {
+            // The located limit at its binder, ahead of a resting part: the judgment rests on the part its image rests on (rule W,
+            // RestingPart), or is Unknown where that image rests on nothing (RegionLimit).
+            rests = this.RestingPart(this.RegionLimit(limit));
+            proven = rests is not null;
+        }
+
+        if (proven)
+        {
+            this.readsUnboundedRegion = held;
+            return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, new PremiseFailure(rests, null), null);
         }
 
         if (this.readsUnboundedRegion)
@@ -83,11 +146,11 @@ public sealed partial class Binding
     // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no
     // slot value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
     // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed
-    // it, R1-a); a region slot is read through ValueIn alone (its
+    // it, R1-a); a region variable, a region slot or a local input (IsOpenStandIn false; PLAN G1756), is read through ValueIn alone (its
     // candidate in a body that reads it so; a region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function)
     {
-        if (RegionOperand(origin) is not { Binder: { } binder } region || SlotRegion(region) || !ReferenceEquals(BodyOwner(binder), function) ||
+        if (RegionOperand(origin) is not { Binder: { } binder } region || !region.IsOpenStandIn || !ReferenceEquals(BodyOwner(binder), function) ||
             !this.RegionBounded(region))
         {
             return false;
@@ -95,7 +158,22 @@ public sealed partial class Binding
 
         using var relations = this.UniversalRelationsOf(region.Body);
         relations.Close(BoundOrigin.Static, 0);
-        return relations.Outlives(origin);
+        if (!relations.Outlives(origin))
+        {
+            return false;
+        }
+
+        // RS-F1b: an answer held only by a limited case is the located limit at each region's binder (RegionLimit), a Binding judgment at
+        // Final, which rests on its image; it is unproven where that image rests on nothing (RegionLimit).
+        foreach (var limited in relations.Limits)
+        {
+            if (!this.Rests(this.RegionLimit(limited)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // An Owned query that also returns its subject's rest (R4-M161): the work that judged it, whose parts are those it found not Proven;
@@ -105,16 +183,16 @@ public sealed partial class Binding
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned));
         var scope = this.ConstraintScope(context);
         var proof = this.ProveConstraint(proposition, scope, context);
-        rest = new(this.OwnedWork(type, scope), scope);
+        rest = new(this.OwnedWork(type, scope, 0), scope);
         return proof;
     }
 
-    // The work of Owned over `type` in `scope`, whose rest a part's walk reads (OwnedMember), read by the key its judge judged
+    // The work of Owned over `type` at `slot` in `scope`, whose rest a part's walk reads (OwnedMember), read by the key its judge judged
     // (JudgedCapabilityKey, R7-C3 C7); none if no work judged it.
-    private CapabilityWork? OwnedWork(BoundType type, BindingScope scope)
-        => this.capabilityNodes.TryGetValue(this.JudgedCapabilityKey(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned)), scope), out var work) ? work : null;
+    private CapabilityWork? OwnedWork(BoundType type, BindingScope scope, ulong slot)
+        => this.capabilityNodes.TryGetValue(this.JudgedCapabilityKey(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned)), scope, slot), out var work) ? work : null;
 
-    private sealed class CapabilityWork(BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation)
+    private sealed class CapabilityWork(BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation, ulong slot)
     {
         internal BoundType Type { get; } = type;
 
@@ -123,6 +201,9 @@ public sealed partial class Binding
         internal BindingScope Scope { get; } = scope;
 
         internal bool Derivation { get; } = derivation;
+
+        // The Condition of the slot the Type's own Origin stands at (CapabilityKey).
+        internal ulong Slot { get; } = slot;
 
         // Every work starts with no evidence (SPEC 8.3.3: no coinduction is assumed); its value only rises in the information order.
         internal ConstraintProof Result { get; set; } = ConstraintProof.Unknown;
@@ -206,25 +287,32 @@ public sealed partial class Binding
 
         // A part read by an Owned judgment, on every path that combines one (G379 R5: a layer's own Origin, a structure's components,
         // Origin parts and call signature, a declaration's Type and Origin arguments and projections, an abstract Type's evidence): one
-        // that is not Proven is kept with its member, Origin and Type; returns the work's Origin so far.
-        internal BoundOrigin? Part(int member, ConstraintProof proof, BoundOrigin? origin, BoundOrigin? first, BoundType? type)
+        // that is not Proven is kept with its member, Origin, Type and the Type's slot; returns the work's Origin so far.
+        internal BoundOrigin? Part(int member, ConstraintProof proof, BoundOrigin? origin, BoundOrigin? first, BoundType? type, ulong slot = 0)
         {
             if (proof == ConstraintProof.Proven || this.Intrinsic.Intrinsic != IntrinsicKind.Owned)
             {
                 return first;
             }
 
-            (this.Parts ??= new()).Add(new(member, origin, type));
+            (this.Parts ??= new()).Add(new(member, origin, type, slot));
             return first ?? origin;
         }
     }
 
     // An Owned part that is not Proven: its member (a Components index; a requirement reference's arguments are member 1; an Origin part
     // follows the components, a layer's own Origin first; a Closure's call signature is member Components.Count, which the erasure,
-    // judging the environment alone, never reads), its first Origin, and its Type, whose own work holds its parts (OwnedWork); an Origin
-    // part and a limit have none.
-    private readonly record struct CapabilityPart(int Member, BoundOrigin? Origin, BoundType? Type);
+    // judging the environment alone, never reads), its first Origin, and its Type, whose own work at Slot (CapabilityKey) holds its parts
+    // (OwnedWork); an Origin part and a limit have none.
+    private readonly record struct CapabilityPart(int Member, BoundOrigin? Origin, BoundType? Type, ulong Slot);
 
     // An Owned query's subject rest (ProveOwned): the work that judged it (none when no work did) and its scope.
     private readonly record struct OwnedRest(CapabilityWork? Work, BindingScope Scope);
+
+    // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region.
+    private readonly struct StaticLeaf(Binding binding, Koto use, ExecutableBody body, Koto? function) : IOriginConjunct
+    {
+        public bool Holds(BoundOrigin longer, BoundOrigin shorter, ulong condition)
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, condition) || binding.SolvedStatic(longer, function);
+    }
 }

@@ -47,9 +47,26 @@ public class DictionaryLiteralTest
         Assert.False(c.Generate(TextWriter.Null));
     }
 
+    // SPEC 4.3.1 Places, 14.9.2 step 2, 23.1.2 (R7-I2 e1, E1-site (i); F's I2D2-49 item 5): a Dictionary literal no expected Type
+    // reaches is its whole's root, so a conflict among its places' typed parts is the literal's own record, at the literal, as a join
+    // root's is, with no actual or expected Type of one part; a rebind keeps it.
     [Theory]
-    [InlineData("let key: i64 = 1\nlet other: u8 = 2\nlet entries = [key: true, other: false]", "other", "u8", "i64")]
-    [InlineData("let entries = [1: true, 2: \"wrong\"]", "\"wrong\"", "string", "bool")]
+    [InlineData("let key: i64 = 1\nlet other: u8 = 2\nlet entries = [key: true, other: false]", "[key: true, other: false]")]
+    [InlineData("let entries = [1: true, 2: \"wrong\"]", "[1: true, 2: \"wrong\"]")]
+    public void ARootsConflictIsTheLiteralsOwnRecord(string source, string text)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        var error = Assert.Single(TestDiagnostics.Of(c), static x => x.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(nameof(DiagnosticCode.TypeMismatch_Kd), error.Code);
+        Assert.Equal(text, error.Text);
+        Assert.False(c.Binding.Result.IsComplete);
+        c.Bind();
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(error, Assert.Single(TestDiagnostics.Of(c), static x => x.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Theory]
     [InlineData("let entries: Dictionary<i32, bool> = [1: \"wrong\"]", "\"wrong\"", "string", "bool")]
     public void ConflictingEvidenceExplainsActualAndExpectedTypes(string source, string text, string actual, string expected)
     {
@@ -184,5 +201,53 @@ public class DictionaryLiteralTest
         var c = MinimalEmissionTest.Analyze("let key = 1\nlet entries: Dictionary<i32, Dictionary<i32, i32>> = [key: [1: 2], key: [1: 3], 1: [1: 4]]");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 10.5.1, 12.4.1, 12.4.3 (PLAN G980, BU-43 C1 deleted): a Dictionary literal argument's keys and values are its parts, each
+    // checked as an argument at the candidate's key or value Type, as a Tuple's or array's elements are: alone, in a Tuple or array
+    // argument, empty (`[:]`, as `[]`), at a reference, beside a typed key (d2s), with a nested call, with an anonymous function at its
+    // value (r3, beside its array twin r3a), and in a join with a moved Dictionary (dj2). Each failed before G980 with
+    // NoApplicableOverload_Kd (alone, in a Tuple or array, with a nested call) or UnresolvedBinding_Kd (`[:]`, also at a reference;
+    // r3), except d2s, r3a and dj2, which pass on dev too.
+    [Theory]
+    [InlineData("func takeDI(d: Dictionary<i64, i32>) -> () => ()", "takeDI([1: 2])")]
+    [InlineData("func takeT(p: (Dictionary<i64, i32>, i32)) -> () => ()", "takeT(([1: 2], v))")]
+    [InlineData("func takeD(d: Dictionary<i32, i32>) -> () => ()", "takeD([:])")]
+    [InlineData("func kd(x: ref/Dictionary<string, i32>) -> i32 => 0", "_ = kd([:])")]
+    [InlineData("func takeAD(a: Array<Dictionary<i64, i32>>) -> () => ()", "takeAD([[1: 2]])")]
+    [InlineData("func fd2(d: Dictionary<i32, i32>) -> () => ()\nfunc fd2(d: Dictionary<i64, i64>) -> () => ()", "fd2([v: 2])")]
+    [InlineData("func fd(x: Dictionary<string, i64>) -> () => ()", "fd([\"k\": 1])")]
+    [InlineData("func identity<T>(value: T) -> T => value@move\nfunc takeEntry(e: (i32, Dictionary<string, i64>)) -> () => ()", "takeEntry((1, [\"a\": identity(1)]))")]
+    [InlineData("func identity<T>(value: T) -> T => value@move\nfunc inspectWideTable(table: ref/Dictionary<string, i64>) -> () => ()", "inspectWideTable([\"a\": identity(1)])")]
+    [InlineData("func takeDC(d: Dictionary<string, (i64) -> i64>) -> () => ()", "takeDC([\"k\": func (v) => v + 1])")]
+    [InlineData("func takeAC(a: Array<(i64) -> i64>) -> () => ()", "takeAC([func (v) => v + 1])")]
+    [InlineData("func takeDI(d: Dictionary<i64, i32>) -> () => ()", "takeDI(if c => [1: 2] else => dm@move)")]
+    public void ADictionaryLiteralArgumentsKeysAndValuesAreItsParts(string declarations, string use)
+        => Assert.Equal(string.Empty, ArgumentRecords(declarations, use));
+
+    // The records of those forms and of their invalid counterparts (SPEC 10.5.1, 10.4, 23.1.2; PLAN G980): a key or value that misfits
+    // every candidate (d1n, d4n, d5n, dnn; on dev too) makes the call's NoApplicableOverload_Kd; a literal whose parts fit two
+    // candidates equally (d2, d2r, d3, dn, d2gl, d2j) is ambiguous at the call (Q17 class 1: dev accepted each, its Dictionary typed
+    // whole at the first candidate).
+    [Theory]
+    [InlineData("func takeDI(d: Dictionary<i64, i32>) -> () => ()", "takeDI([1: 2.5])", "NoApplicableOverload_Kd takeDI([1: 2.5])")]
+    [InlineData("func takeT(p: (Dictionary<i64, i32>, i32)) -> () => ()", "takeT(([1: 2.5], v))", "NoApplicableOverload_Kd takeT(([1: 2.5], v))")]
+    [InlineData("func takeD(d: Dictionary<i32, i32>) -> () => ()", "takeD([\"a\": 1])", "NoApplicableOverload_Kd takeD([\"a\": 1])")]
+    [InlineData("func takeAD(a: Array<Dictionary<i64, i32>>) -> () => ()", "takeAD([[1: 2.5]])", "NoApplicableOverload_Kd takeAD([[1: 2.5]])")]
+    [InlineData("func fd2(d: Dictionary<i32, i32>) -> () => ()\nfunc fd2(d: Dictionary<i64, i64>) -> () => ()", "fd2([1: 2])", "AmbiguousBinding_Kd fd2([1: 2])")]
+    [InlineData("func fd2(d: Dictionary<i64, i64>) -> () => ()\nfunc fd2(d: Dictionary<i32, i32>) -> () => ()", "fd2([1: 2])", "AmbiguousBinding_Kd fd2([1: 2])")]
+    [InlineData("func fdo(p: (Dictionary<i32, i32>, i32)) -> () => ()\nfunc fdo(p: (Dictionary<i64, i64>, i32)) -> () => ()", "fdo(([1: 2], v))", "AmbiguousBinding_Kd fdo(([1: 2], v))")]
+    [InlineData("func fa(a: Array<Dictionary<i32, i32>>) -> () => ()\nfunc fa(a: Array<Dictionary<i64, i64>>) -> () => ()", "fa([[1: 2]])", "AmbiguousBinding_Kd fa([[1: 2]])")]
+    [InlineData("func fd2(d: Dictionary<i32, i32>) -> () => ()\nfunc fd2<K>(d: Dictionary<K, i32>) -> ()\n    K is Equatable\n    return ()", "fd2([1: 2])", "AmbiguousBinding_Kd fd2([1: 2])")]
+    [InlineData("func fd2(d: Dictionary<i32, i32>) -> () => ()\nfunc fd2(d: Dictionary<i64, i64>) -> () => ()", "fd2(if c => [1: 2] else => [3: 4])", "AmbiguousBinding_Kd fd2(if c => [1: 2] else => [3: 4])")]
+    public void ADictionaryLiteralArgumentsPartsGiveTheCallsRecord(string declarations, string use, string records)
+        => Assert.Equal(records, ArgumentRecords(declarations, use));
+
+    // Each record of a program calling `use` from a function with a bool `c`, an i32 `v` and a moved Dictionary `dm`: its code and the
+    // text it is at, in result order.
+    private static string ArgumentRecords(string declarations, string use)
+    {
+        var source = declarations + "\nfunc t(c: bool, v: i32, dm: Dictionary<i64, i32>)\n    " + use + "\npublic func main() => ()\n";
+        return string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}"));
     }
 }

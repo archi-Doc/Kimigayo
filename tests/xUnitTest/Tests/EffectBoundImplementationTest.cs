@@ -147,10 +147,11 @@ public partial class EffectBoundImplementationTest
     // intrinsic, and of those Console output and the test temporary directory alone are environment effects (the Storage and Raw
     // families, the handles, Text.writer and the fixed failures act only on their inputs and the allocator), with, in the Linux row's
     // library, the platform layer's clock (Time.monotonicNanoseconds, the Tatara plan's B7b6; windows-x64's library, the selection of
-    // the one without a target, declares none); a library body is no bodyless category.
+    // the one without a target, declares none), and on every x86-64 row Kimi.X86's pause, readTimestamp and cpuid, machine instructions
+    // (IMPL 21.6; OSF1a, design C3; OSF1b); a library body is no bodyless category.
     [Theory]
-    [InlineData("", "WriteStdout,TestTempDirectory")]
-    [InlineData("x86_64-unknown-linux-musl", "WriteStdout,TestTempDirectory,MonotonicClock")]
+    [InlineData("", "WriteStdout,TestTempDirectory,Instruction,Instruction,Instruction")]
+    [InlineData("x86_64-unknown-linux-musl", "WriteStdout,TestTempDirectory,MonotonicClock,Instruction,Instruction,Instruction")]
     public void EveryCompilerFunctionHasOneEffectClass(string target, string intrinsics)
     {
         var compilation = Compilation.CreateForTest();
@@ -293,6 +294,35 @@ public partial class EffectBoundImplementationTest
         AssertBound(c, valid, "Self is " + contract);
     }
 
+    // IMPL 21.6, SPEC 8.11.2 (OSF's row 26; design C3): a machine instruction is an environment effect, so a `confined` implementation
+    // that executes one fails its bound on a hosted row and on the freestanding one; reading the register through its input is no such
+    // effect (RawStorageTest.RawOperationsAreNoEnvironmentEffects, the twin).
+    [Theory]
+    [InlineData("x86_64-pc-windows-msvc", "X86.pause()\n        unsafe => return Raw.readVolatile(self.p)")]
+    [InlineData("x86_64-pc-windows-msvc", "return X86.readTimestamp()@u32")]
+    [InlineData("x86_64-unknown-none", "X86.pause()\n        unsafe => return Raw.readVolatile(self.p)")]
+    [InlineData("x86_64-unknown-none", "return X86.readTimestamp()@u32")]
+    public void AnInstructionIsAnEnvironmentEffect(string triple, string body)
+    {
+        const string Probe = "contract Probe\n    func read(self: uniq/Self) -> u32\n        effect confined\n" +
+            "struct Register\n    Self is Probe\n    internal let p: raw/u32\n    public init(p: raw/u32) => self.p = p\n    public func read(self: uniq/Self) -> u32\n        ";
+        AssertBound(MinimalEmissionTest.Analyze(TargetProfile.Find(triple)!, Probe + body + "\n", "Hello.kimi", OutputKind.Library), false, "Self is Probe");
+    }
+
+    // SPEC 8.11.2, 15.6.4 (OSF3b's row 28; design C-457 C4): an interrupt entry's call returns a code address and runs nothing, since the
+    // processor runs the entry, so its handler's effects (a port write, an environment effect) enter no caller's summary and a `confined`
+    // implementation that takes the address keeps its bound; MIR validates.
+    [Fact]
+    public void AnInterruptEntryRunsNoHandlerEffect()
+    {
+        const string Probe = "contract Probe\n    func read(self: uniq/Self) -> usize\n        effect confined\n" +
+            "struct TimerTick\n    Self is X86.InterruptHandler\n\n    public func handle(frame: ref/X86.InterruptFrame)\n        unsafe => X86.writePort8(0x20, 0x20)\n" +
+            "struct Register\n    Self is Probe\n    public func read(self: uniq/Self) -> usize\n        unsafe => return X86.entry<TimerTick>()\n";
+        var c = MinimalEmissionTest.Analyze(TargetProfile.None, Probe, "Hello.kimi", OutputKind.Library);
+        AssertBound(c, true, "Self is Probe");
+        Assert.Empty(c.BuildMir().Findings);
+    }
+
     // Warm rebinding of user-declared bounds and their witness summaries allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -311,9 +341,15 @@ public partial class EffectBoundImplementationTest
     [Theory]
     // SPEC 8.11.3, 8.3.2, 8.5.4: a Contract's bound reaches an associated Type that a premise makes conform, for every Origin argument of its family;
     // without the bound the conformance is rejected at its Self clause.
-    [InlineData("C7", "g234", StableSources + "contract C\n    associate Item(s) is StableSource and Copy\n    func get(self: uniq/Self during s) -> Self.Item(s)\n        effect confined\n" + Step + TakingCursor, "", Explicit = true)]
+    [InlineData("guard", "g234", StableSources + "contract C\n    associate Item(s) is StableSource and Copy\n    func get(self: uniq/Self during s) -> Self.Item(s)\n        effect confined\n" + Step + TakingCursor, "")]
     [InlineData("guard", "g234p", StableSources + "contract C\n    associate Item is StableSource and Copy\n    func get(self: uniq/Self) -> Self.Item\n        effect confined\n" + Step + TakingCursor, "")]
     [InlineData("guard", "g234n", StableSources + "contract C\n    associate Item(s) is Source and Copy\n    func get(self: uniq/Self during s) -> Self.Item(s)\n        effect confined\n" + Step + TakingCursor, "IncompatibleContractImplementation_Kd: Self is Step")]
+    // SPEC 8.2.3, 8.11.3: under an identity premise (U is i32) a Contract's bound is read through any spelling of its reference.
+    [InlineData("guard", "gi1", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n        effect confined\n" + Step + "struct Meter<T, U>\n    T is Feed<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "")]
+    [InlineData("guard", "gi1n", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n" + Step + "struct Meter<T, U>\n    T is Feed<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
+    [InlineData("guard", "gi2", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Stable<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "")]
+    [InlineData("guard", "gi2n", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Src<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
+    [InlineData("guard", "gi3", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Stable<i32>\n    T is Src<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "")]
     public void ABoundReachesAnAssociatedFamily(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

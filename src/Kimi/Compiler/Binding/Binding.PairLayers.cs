@@ -14,9 +14,9 @@ public sealed partial class Binding
     private int termWalks;
 
     /// <summary>Gets the steps the walks of one Type's parts took in the latest pass (PLAN G647): a layer (ref, uniq or pair) followed by
-    /// LayersTerminal, a layer followed by PairSubject, PairTerminal, FormedApplication or SharedReferenceThroughLayers, and a part
-    /// entered by CollectCallRelations, FailedOriginRelation, AddTypeClauseObligations, SolveOmittedOrigins, Occurs, Holds, Borrows or
-    /// CExchangeable, and an owner-case level of the bare Reborrow rule (ReborrowedType); read by the scaling tests.</summary>
+    /// LayersTerminal, a layer followed by PairSubject, PairTerminal, FormedApplication or SharedReferenceThroughLayers, a part entered
+    /// by AddTypeClauseObligations, SolveOmittedOrigins, Occurs, Holds, Borrows or CExchangeable, a part a selected call's fit reads
+    /// (FormCallFitRows), and an owner-case level of the bare Reborrow rule (ReborrowedType); read by the scaling tests.</summary>
     internal int TermWalkWork => this.termWalks;
 
     /// <summary>Decomposes a pair layer (SPEC 13.5.5): the original <c>s/T</c>, stored as the pair's whole Type, an annotated
@@ -75,7 +75,7 @@ public sealed partial class Binding
     /// <param name="node">A pair Subject or receiver.</param>
     /// <returns>The Type the followed layers end in.</returns>
     internal BoundType? PairTerminalOf(Koto node)
-        => node.BoundType is { } type && this.ConstraintScope(node) is var scope && this.FollowablePair(type, scope, out var target) is { } admitted &&
+        => HirTables.TypeOf(node) is { } type && this.ConstraintScope(node) is var scope && this.FollowablePair(type, scope, out var target) is { } admitted &&
             admitted != SemanticsMask.None ? this.PairTerminal(target, scope) : null; // A published part admits a case.
 
     /// <summary>Gets the View Target an object layer designates through stored references (SPEC 3.4.3, 13.5.5): a concrete handle's or
@@ -181,11 +181,11 @@ public sealed partial class Binding
     // SPEC 7.3, 13.5.5: a ref/Self or uniq/Self receiver selected through a pair layer is acquired as p@follow@ref or
     // p@follow@uniq; an exclusive receiver needs the weakest admitted Write capability. SPEC 9.6.1: a receiver whose member a base
     // declares (`projection`, the base, as for a receiver through a reference layer: AdaptInput) is the layer's target, where member
-    // selection found that base (a receiver below further layers is read through ReceiverThroughLayers' reference, which ReceiverElement
-    // records), and lends the base
-    // subobject (PLAN G1122).
-    private bool TryPairReceiver(Koto source, BoundType pattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
+    // selection found that base, and lends the base subobject (PLAN G1122). A receiver below further layers is the through-layers row's
+    // (AdaptInput).
+    private bool TryPairReceiver(Koto source, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
     {
+        var pattern = fixedPattern.Type;
         adapted = actual;
         kind = ArgumentOperationKind.Value;
         if (pattern.SafeReferent is not { } referent)
@@ -196,27 +196,15 @@ public sealed partial class Binding
         var exclusive = pattern.Semantics == SemanticsKind.Uniq;
         // A layer admitting no case selects no receiver here (stopped: the call, not the receiver, would have to rest; PLAN G750).
         var admitted = this.FollowablePair(actual, scope, out var target) ?? SemanticsMask.None;
-        if (admitted != SemanticsMask.None && projection is null && !this.ReceiverTarget(target, referent, scope))
-        {
-            target = this.PairTerminal(target, scope, exclusive); // A receiver is also selected below further layers (s/(t/U)).
-        }
-
         if (admitted == SemanticsMask.None || target is null || !this.PairCapability(admitted, source, this.LendFold(source, scope, exclusive)))
         {
             return false;
         }
 
-        if (projection is not null || this.ReceiverTarget(target, referent, scope))
+        if (projection is not null || (!fixedPattern.NamesOpenSlot && this.ReceiverTarget(target, referent, scope)))
         {
-            adapted = this.types.Reference(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
+            adapted = this.BorrowType(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
             kind = projection is null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.BaseBorrow;
-        }
-        else if (!exclusive && target is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } &&
-            this.SharedReferenceThroughLayers(target, referent, scope, out _) is { } inner)
-        {
-            // The inner shared reference Copies in every admitted case and keeps only its own dependencies.
-            adapted = inner;
-            kind = ArgumentOperationKind.ReferenceRead;
         }
         else
         {
@@ -225,7 +213,7 @@ public sealed partial class Binding
 
         if (record)
         {
-            this.implicitPairFollows[source] = admitted;
+            this.RecordLayersFollow(source, admitted);
         }
 
         return true;
@@ -234,7 +222,7 @@ public sealed partial class Binding
     // The followed target is the declared receiver Type: a subtype of it, or one Type with it in the view (SPEC 8.2.3, Verdict's Proven;
     // PLAN G772's premised pair target).
     private bool ReceiverTarget(BoundType target, BoundType declared, BindingScope scope)
-        => this.IsSubtype(target, declared) || this.IdentityProven(target, declared, scope);
+        => this.IsSubtype(target, declared) || this.IdentityProven(target, declared, scope, out _);
 
     // SPEC 15.1.6, 14.6.2: a bare Subject Place that is a qualifying pair layer is followed like a borrow value, through
     // every further qualifying layer (s/(t/U)). The Subject is a reference to the terminal target in the weakest mode over
@@ -256,22 +244,16 @@ public sealed partial class Binding
         }
 
         this.implicitPairFollows[node] = admitted;
-        return this.types.Reference(exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, target, this.PairOrigin(node, type, admitted));
+        return this.BorrowType(exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, target, this.PairOrigin(node, type, admitted));
     }
 
-    // SPEC 13.5.5: the Type below every further qualifying pair layer of a pair target. Following for Write needs Write
-    // through every layer, so an inner layer admitting ref ends an exclusive walk (the outer layer's capability is checked
-    // at its operand). The outer layer's Origin bounds the result in every case: each inner Origin outlives it.
-    private BoundType? PairTerminal(BoundType target, BindingScope scope, bool exclusive = false)
+    // SPEC 13.5.5: the Type below every further qualifying pair layer of a pair target. The outer layer's Origin bounds the
+    // result in every case: each inner Origin outlives it.
+    private BoundType? PairTerminal(BoundType target, BindingScope scope)
     {
         while (this.FollowablePair(target, scope, out var next) is { } admitted && admitted != SemanticsMask.None)
         {
             this.termWalks++;
-            if (exclusive && (admitted & SemanticsMask.Ref) != 0)
-            {
-                return null;
-            }
-
             target = next;
         }
 
@@ -307,7 +289,7 @@ public sealed partial class Binding
         }
 
         internal SemanticsMask GetValueOrDefault(Koto node)
-            => node.SyntaxOwner is { } table ? table.Hir.Families.PairFollows.Get(node.SyntaxId, binding) : SemanticsMask.None;
+            => node.SyntaxOwner is { } table ? HirTables.In(table).Families.PairFollows.Get(node.SyntaxId, binding) : SemanticsMask.None;
     }
 
     /// <summary>The `implicitPairFollows` family's one accessor (DECISIONS BU-220): a pass family, the admitted set of a receiver's stored
@@ -321,6 +303,6 @@ public sealed partial class Binding
         }
 
         internal SemanticsMask GetValueOrDefault(Koto node)
-            => node.SyntaxOwner is { } table ? table.Hir.Families.ImplicitPairFollows.Get(node.SyntaxId, binding) : SemanticsMask.None;
+            => node.SyntaxOwner is { } table ? HirTables.In(table).Families.ImplicitPairFollows.Get(node.SyntaxId, binding) : SemanticsMask.None;
     }
 }

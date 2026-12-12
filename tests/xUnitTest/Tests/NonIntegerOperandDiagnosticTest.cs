@@ -10,7 +10,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 13.2, 13.3.1: %, the bitwise and shift operators, increment and decrement take integer or wrapping integer operands, and a
+// SPEC 13.2, 13.3.1: %, the bitwise and shift operators take integer or wrapping integer operands, and a
 // shift count is an integer Type, never a wrapping one. Binding owns both checks and names the operand Type and the operator;
 // the operands of one Type are never reported as a mismatch of that Type with itself (SPEC 23.1).
 public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
@@ -49,10 +49,6 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("var x = 1.0\nx ^= 2.0", "f64", "^=", "x ^= 2.0")]
     [InlineData("var x = 1.0\nx <<= 1", "f64", "<<=", "x <<= 1")]
     [InlineData("var x = 1.0\nx >>= 1", "f64", ">>=", "x >>= 1")]
-    [InlineData("var x = 1.0\nx++", "f64", "++", "x++")]
-    [InlineData("var x = 1.0\nx--", "f64", "--", "x--")]
-    [InlineData("var x: f32 = 1.0\n++x", "f32", "++", "++x")]
-    [InlineData("var x = 1.0\n--x", "f64", "--", "--x")]
     [InlineData("let x = 1.0\nlet n: i32 = 2\nlet v = x % n", "f64", "%", "x % n")]
     [InlineData("var t = (1, 2.0)\nt.1 %= 2.0", "f64", "%=", "t.1 %= 2.0")]
     [InlineData("func rem(r: ref/f64) -> f64 => r % 2.0\npublic func main() => ()", "f64", "%", "r % 2.0")]
@@ -143,8 +139,8 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
                 a ^= 2
                 a <<= 1
                 a >>= n
-                a++
-                --a
+                a += 1
+                a -= 1
                 let m = w % w
                 let s = w << n
                 let t = (m ^ s)@u8
@@ -592,13 +588,6 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
         "q <<= 1",
         null)]
     [InlineData(
-        "func f(p: raw/i32)\n    var q = p\n    q++\npublic func main() => ()",
-        "NonIntegerOperand_Kd",
-        "raw/i32",
-        "++",
-        "q++",
-        null)]
-    [InlineData(
         "struct S\nfunc f(x: S) => x << 1\npublic func main() => ()",
         "NonIntegerOperand_Kd",
         "S",
@@ -642,11 +631,18 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
         "Negatable")]
     [InlineData(
         "func f<T>(x: T)\n    T is PrimitiveInteger\n    return -x\npublic func main() => ()",
+        "OperatorNotDefined_Kd",
+        "T",
+        "-",
+        "-x",
+        null)] // SPEC 8.7.4, PLAN G1805, Q13: was UnprovenConstraint_Kd relating `T is Negatable`, a repair that proves nothing (s1rc-neg-p)
+    [InlineData(
+        "func f<T>(x: ref/T) => -x\npublic func main() => ()",
         "UnprovenConstraint_Kd",
         "T",
         "-",
         "-x",
-        "Negatable")]
+        "Negatable")] // SPEC 13.2, 13.3.4 (PLAN G1805): judged at the terminal T the route reads; Q13: was OperatorNotDefined_Kd at `ref/T`
     [InlineData(
         "func f<T>(x: T) => 1 << x\npublic func main() => ()",
         "UnprovenConstraint_Kd",

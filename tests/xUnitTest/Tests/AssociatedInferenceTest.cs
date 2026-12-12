@@ -97,6 +97,41 @@ public partial class AssociatedInferenceTest
     [InlineData(InferredHeaderHolds, "clean")]
     public void ASignatureCompletedByInferenceIsJudgedComplete(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
+    // SPEC 8.6, 8.6.3, 23.1.2 (R7-N6; G1141-B2): an ancestor path verified inside its root's check judges its own requirements, so after Q's
+    // own failed inference of `Other`, C's missing `f` at the same clause is reported too (r2; lost before, Q13 class 4: an independent
+    // record regained). Its twins, whose ancestors' failures are inferences of their own (r1: C's `Item`; r3: C's `Item` beside D's
+    // `Other`), keep their records. `=> value` without @move is each `take`'s and `read`'s own TransferRequired_Kd.
+    [Theory]
+    [InlineData("r1", "contract C\n    associate Item\n    func read<T>(value: T) -> Self.Item\ncontract Q: C\n    associate Other\n    func take<T>(value: T) -> Self.Other\nstruct S\n    Self is Q\n    public func read<U>(value: U) -> U => value\n    public func take<U>(value: U) -> U => value\n", "2*AssociatedTypeInferenceFailed_Kd 2*TransferRequired_Kd")]
+    [InlineData("r2", "contract C\n    func f() -> i32\ncontract Q: C\n    associate Other\n    func take<T>(value: T) -> Self.Other\nstruct S\n    Self is Q\n    public func take<U>(value: U) -> U => value\n", "1*AssociatedTypeInferenceFailed_Kd 1*MissingContractImplementation_Kd 1*TransferRequired_Kd")]
+    [InlineData("r3", "contract C\n    associate Item\n    func read<T>(value: T) -> Self.Item\ncontract D\n    associate Other\n    func take<T>(value: T) -> Self.Other\ncontract Q: C, D\nstruct S\n    Self is Q\n    public func read<U>(value: U) -> U => value\n    public func take<U>(value: U) -> U => value\n", "2*AssociatedTypeInferenceFailed_Kd 2*TransferRequired_Kd")]
+    public void AnAncestorInsideItsRootsCheckReportsItsOwnRequirements(string form, string program, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {DiagnosticCorpus.RecordProfile(program + "\npublic func main() => ()\n", "Application")}");
+
+    // SPEC 8.5.5, 23.1.2 (rule W; R7-E5 c2-decl, twin ic2 labelled from SPEC first): P's Item is inferred from C's requirement `read`, so the
+    // P conformance reads the C path's evidence; C's path fails (`other` is not implemented) and invalidates it, and the consumer's use rests
+    // on the source's use (RestOnPart): only the source's record (before: the consumer's own UnprovenConstraint_Kd, a dependent record).
+    [Fact]
+    public void AnInvalidatedInferenceConsumerRestsOnItsSource()
+        => Assert.Equal("1*MissingContractImplementation_Kd", DiagnosticCorpus.RecordProfile("contract P\n    associate Item\ncontract C: P\n    func read() -> Self.Item\n    func other() -> i32\nstruct S\n    Self is C\n    Self is P\n    public func read() -> i32 => 1\npublic func main() => ()\n"));
+
+    // SPEC 8.4.3, 8.5.1, 8.5.5 (G1554): V2 is MyNum entails Addable<V2>, the identity MyNum's `Addable<Self>` names at V2
+    // (ConformanceInstance), so its Output is inferred from `added` (t1) or specified unqualified (t2), and a qualifier naming no
+    // conformance of V2 is the qualifier's one record while Output is still inferred (t6; t6b's `mis` keeps its own record at its
+    // return). Each valid row was rejected (AssociatedTypeInferenceFailed_Kd, ArithmeticSelection_Kd, InvalidArithmeticConformance_Kd);
+    // t6's and t6b's AssociatedTypeInferenceFailed_Kd and the operator's ArithmeticSelection_Kd were false (Q13 corrections).
+    [Theory]
+    [InlineData("t1-inf", "")]
+    [InlineData("t2-unq", "    associate Output is V2\n")]
+    public void AnImpliedIdentitysAssociatedTypeIsTheConformingTypes(string form, string specification)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1554]", ImpliedV2(specification, string.Empty), string.Empty);
+
+    [Theory]
+    [InlineData("t6-badq", "", "InvalidAssociatedType_Kd 4:15 Addable<i32>.Output is V2")]
+    [InlineData("t6b-inferred", "func mis(a: ref/V2, b: ref/V2) -> i64\n    return a + b\n", "InvalidAssociatedType_Kd 4:15 Addable<i32>.Output is V2 | TypeMismatch_Kd 13:12 a + b")]
+    public void AQualifierNamingNoConformanceIsItsOneRecord(string form, string tail, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(ImpliedV2("    associate Addable<i32>.Output is V2\n", tail)))}");
+
     [Theory]
     [InlineData("Self.Item", "i32", "42", "i32")]
     [InlineData("Self.Item", "f32", "1.0", "f32")]
@@ -490,6 +525,76 @@ public partial class AssociatedInferenceTest
         Assert.False(c.Binding.Result.IsComplete);
     }
 
+    // O-639 (e) A1c: a Type with two direct paths and a key not one object (agree-held-w) has an agreement entry each pass, reused in place
+    // with its Reads, states and joint head scopes: a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AHeldAgreementRebindsWithoutAllocation()
+    {
+        var c = Bound(AgreeHeldW);
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The held agreement lost its proof.");
+            }
+        }));
+    }
+
+    // O-639 (e) A1b (design-a1b-align §6, C2): another inferring definition reads a held clause's binding through a projection (a1b-alg-rd:
+    // Uu's Item through R2.(Qv<i32>).X), so R2's held clause, its reference entry and the pair's Type head are rebuilt each pass in pooled
+    // storage (HeldClauses by HeldClauseCount, TypeHeads): a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AHeldClauseReadThroughAProjectionRebindsWithoutAllocation()
+    {
+        var c = Bound("contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n    func x(self: ref/Self) -> Self.X\n" +
+            "contract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\nstruct Vv\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n" +
+            "struct R2\n    Self is P1v<Vv.(HasItem).Item>\n    Self is P2v<i32>\n    associate X is i32\n    public func x(self: ref/Self) -> i32 => 0\n" +
+            "struct Uu\n    Self is HasItem\n    public func item(self: ref/Self) -> R2.(Qv<i32>).X => 0\n()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The held clause lost its answer.");
+            }
+        }));
+    }
+
+    // O-639 (e) A3: two identities whose references may meet as written (a3-xref-o: It<A> and It<i32>) have agreement
+    // entries each pass, read with their overlap (WrittenOverlap's scope, its memo and the pass list reused in place), and the verdict reads
+    // the same overlap: a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void ACrossReferenceAgreementRebindsWithoutAllocation()
+    {
+        var c = Bound("contract It<T>\n    associate X\ncontract J1<T>: It<T>\ncontract J2<T>: It<T>\nstruct S<A>\n    Self is J1<A> when A is Copy\n        associate It<A>.X is A\n" +
+            "    Self is J2<i32> when A is Copy\n        associate It<i32>.X is i32\nfunc f<B>(y: B) -> S<B>.(It<i32>).X\n    B is i32\n    return y\n()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The cross agreement lost its proof.");
+            }
+        }));
+    }
+
+    // O-639 (e) AD (design §2.1, §7, C7): an inferring definition whose head has an identity premise (inf-id) compares a's and b's evidence
+    // in its key head (HeadScope(path, key)), which the path keeps and resets in place (KeyHeads): a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AnInferenceComparedInItsHeadRebindsWithoutAllocation()
+    {
+        var c = Bound(AdInfId);
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The head lost its identity premise.");
+            }
+        }));
+    }
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
     // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
     [Theory]
@@ -533,13 +638,76 @@ public partial class AssociatedInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // SPEC 8.5.5 Completion (PLAN G1384): two declaration results of differing Types for the merged conformance's one Tag are a conflict.
+    // R7-N6 (SPEC 8.6, 23.1.2; Q13, a record added on a rejected program): the conformance's walk continues past its first identity, so
+    // each of Q's two requirement paths to Tag records its own conflict.
     [Fact]
     public void AMergedConformancesDifferingResultsConflict()
     {
-        var record = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(MergedIter.Replace("-> Self.Tag\n", "-> Self.Tag\n    func tag2(self: ref/Self) -> Self.Tag\n", StringComparison.Ordinal) +
-            "struct B<S, R>\n    S is HasItem\n    R is HasItem\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\n    public func tag2(self: ref/Self) -> i64 => 0\n()")));
-        Assert.Equal((nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd), "Iter<S.Item>.Tag: declaration results supply conflicting complete Types"), (record.Code, record.Label));
+        var records = CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(MergedIter.Replace("-> Self.Tag\n", "-> Self.Tag\n    func tag2(self: ref/Self) -> Self.Tag\n", StringComparison.Ordinal) +
+            "struct B<S, R>\n    S is HasItem\n    R is HasItem\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\n    public func tag2(self: ref/Self) -> i64 => 0\n()"));
+        Assert.Equal(
+            [(nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd), "Iter<S.Item>.Tag: declaration results supply conflicting complete Types"),
+                (nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd), "Iter<R.Item>.Tag: declaration results supply conflicting complete Types")],
+            records.Select(static x => (x.Code, x.Label)));
     }
+
+    // R7-N6 (SPEC 8.3.3 Limits, 8.5.4, 23.1.2): in a ring whose component reaches its limit at R0, each Ri's own InvalidAssociatedType
+    // for P(a), never inferred and unspecified, stays beside the one AnalysisLimit; R1-R8's limit rests and the results' InvalidConstraint
+    // records rest on reported failures (rule W, DECISIONS Q13: -48 InvalidConstraint_Kd). The controls report the limit alone.
+    [Theory]
+    [InlineData("t-s3", "    associate P(a)\n", "", "1*AnalysisLimit_Kd 9*InvalidAssociatedType_Kd")]
+    [InlineData("t-s3c", "", "", "1*AnalysisLimit_Kd")]
+    [InlineData("t-s3v", "    associate P(a)\n", "    associate RC.P(a) is View{view}\n        origin view.source == a\n", "1*AnalysisLimit_Kd")]
+    public void AConformancesOwnRecordStaysBesideItsComponentsLimit(string form, string contract, string conformance, string records)
+        => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(Ring(contract, conformance), "Application"));
+
+    // R7-N6 (SPEC 8.5.4, 15.3.3, 23.1.2): B's absence rests on its failed specification (its rest's own input), and Item(a)'s own record,
+    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item(a) only the specification's records stand.
+    [Theory]
+    [InlineData("t-s4mc", "", "InvalidConstraint_Kd: associate K.B is [2 of Missing] | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    [InlineData("t-s4m", "    associate Item(a)\n", "InvalidAssociatedType_Kd: Self is K | InvalidConstraint_Kd: associate K.B is [2 of Missing] | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    public void AnOwnRecordStaysBesideARestOnAFailedSpecification(string form, string identity, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n" + identity + "    associate B\nstruct S\n    Self is K\n    associate K.B is [2 of Missing]\n()", records);
+
+    // R7-N6 (SPEC 8.5.5, 8.6.3, 23.1.2; design §1a): Item's failed specification keeps put's own Missing (t-k7); get's parameter over
+    // the failed Item still refutes its identification (t-k7g, a dependent record dev does not show, counted under Q13; PLAN G1551
+    // drops it); get's result over the failed Item rests on it, as the identity verdict does (t-k10, B's ruling on F1's review C3).
+    // An explicit Item over put and a parameter is valid (t-k7v).
+    [Theory]
+    [InlineData("t-k10", "    func get(self: ref/Self) -> Self.Item\n", "    associate K.Item is Missing\n    public func get(self: ref/Self) -> i32 => 1\n", "UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k7", "    func get(self: ref/Self, x: Self.Item) -> i32\n    func put(self: ref/Self) -> i32\n", "    associate K.Item is Missing\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n", "MissingContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k7g", "    func get(self: ref/Self, x: Self.Item) -> i32\n", "    associate K.Item is Missing\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n", "MissingContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k7v", "    func get(self: ref/Self, x: Self.Item) -> i32\n    func put(self: ref/Self) -> i32\n", "    associate K.Item is i32\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n    public func put(self: ref/Self) -> i32 => 2\n", "")]
+    public void WitnessesOverAFailedSpecificationKeepTheirIndependentRecords(string form, string requirements, string members, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n    associate Item\n" + requirements + "struct S\n    Self is K\n" + members + "public func main() => ()\n", records);
+
+    // R7-N6 (SPEC 8.5.1, 23.1.2; F's N6-7): Outer's binding compares Number's specification with the Contract's `Option<Inner>`, Inner
+    // inferred as i32. Another Type is the conformance's own InvalidAssociatedType_Kd, relating the requirement and the specification
+    // (dev: fact-less); `Option<i32>` is valid. SPEC 8.5.1's example, whose Inner is not inferred, is VerifiedSpecExampleTest's row.
+    [Theory]
+    [InlineData("i64", "InvalidAssociatedType_Kd(requirement, specification)")]
+    [InlineData("Option<i32>", "")]
+    public void AnOuterSpecificationIsJudgedAgainstItsInferredInner(string outer, string records)
+    {
+        var result = DiagnosticCorpus.Check(
+            "contract Wrapped\n    associate Inner\n    associate Outer is Option<Inner>\n    func inner(self: ref/Self) -> Self.Inner\nstruct Number\n    Self is Wrapped\n" +
+            "    associate Wrapped.Outer is " + outer + "\n    public func inner(self: ref/Self) -> i32 => 0\npublic func main() => ()");
+        Assert.Equal(outer + ": " + records, outer + ": " + string.Join(" | ", result.Diagnostics.Select(static x => x.Code + "(" + string.Join(", ", x.Related?.Select(static r => r.Role) ?? []) + ")")));
+    }
+
+    // The ring R0..R8: each conforms to RC through the next one's X and Y (design R7-N6 §2, t-s3).
+    private static string Ring(string contract, string conformance)
+        => "struct View {source}\n    public let value: ref/i32 during source\ncontract RC\n    associate X\n    associate Y\n" + contract +
+            "    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n    func c(self: ref/Self) -> Self.Y\n    func d(self: ref/Self) -> Self.Y\n" +
+            string.Concat(Enumerable.Range(0, 9).Select(i => $"struct R{i}\n    Self is RC\n{conformance}    public func a(self: ref/Self) -> R{(i + 1) % 9}.(RC).X => $abort(\"a\")\n" +
+                $"    public func b(self: ref/Self) -> R{(i + 1) % 9}.(RC).Y => $abort(\"b\")\n    public func c(self: ref/Self) -> i32 => 0\n    public func d(self: ref/Self) -> R{(i + 1) % 9}.(RC).X => $abort(\"d\")\n")) +
+            "public func main() => ()\n";
+
+    // G1554's V2: MyNum refines Addable<Self>, `specification` in V2, `use` adds two V2s, then `tail`.
+    private static string ImpliedV2(string specification, string tail)
+        => "contract MyNum: Addable<Self>\nstruct V2\n    Self is MyNum\n" + specification + "    public let x: i32\n    public init(x: i32)\n        self.x = x\n" +
+            "    public func added(self: ref/Self, right: ref/V2) -> V2\n        return V2.init(self.x + right.x)\nfunc use(a: ref/V2, b: ref/V2) -> V2\n    return a + b\n" + tail +
+            "public func main() => ()\n";
 
     private static Compilation Bound(string source)
     {

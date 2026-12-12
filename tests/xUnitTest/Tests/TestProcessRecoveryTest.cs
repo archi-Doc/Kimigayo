@@ -32,7 +32,7 @@ public class TestProcessRecoveryTest
             var compilation = TestExecutionAnalysisTest.Analyze("#Test\nfunc sample() => ()");
             compilation.Tests.Discover(compilation);
             var outcome = new TestOutcome(compilation.Tests.Cases[0], compilation.Tests);
-            await RunProbe(mode, delayMilliseconds, root, outcome);
+            await RunProbe(mode, delayMilliseconds, root, outcome, new() { Timeout = mode == "sleep" ? "2s" : "30s", RecoveryGrace = "30s" });
             Assert.True(outcome.Started);
             Assert.False(outcome.Completed);
             Assert.Equal(termination, outcome.Termination);
@@ -41,7 +41,7 @@ public class TestProcessRecoveryTest
             if (mode is not ("sleep" or "frame"))
             {
                 var temporary = File.ReadAllText(outcome.Stdout!).Trim();
-                Assert.StartsWith(Path.GetTempPath(), temporary, StringComparison.OrdinalIgnoreCase);
+                Assert.StartsWith(root, temporary, StringComparison.OrdinalIgnoreCase);
                 Assert.False(Directory.Exists(temporary));
             }
 
@@ -58,6 +58,83 @@ public class TestProcessRecoveryTest
         finally
         {
             Directory.Delete(root, true);
+        }
+    }
+
+    // The case's temporary-directory recovery names the directory Kimi formed and the failure's type, never an entry the case left there,
+    // which no read point checks (DECISIONS R9-M12; O-593 (a); PLAN G1720): the probe's "leave" leaves a read-only `name` in its TEMP
+    // and exits 0 with no completion record, so the recovery's delete fails, the entry its second error. `Zq` is the well-formed twin.
+    // Fail-before: the entry was "Temporary directory recovery failed: " and the runtime's text, which names `name`.
+    [Theory]
+    [InlineData("Zq<D800>")]
+    [InlineData("Zq")]
+    public async Task RecoveryNamesTheCasesDirectoryNeverAnEntryItLeft(string name)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows job management test.");
+        name = name.Replace("<D800>", "\uD800", StringComparison.Ordinal);
+        var root = Path.Combine(Path.GetTempPath(), "kimi-recovery-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var compilation = TestExecutionAnalysisTest.Analyze("#Test\nfunc sample() => ()");
+            compilation.Tests.Discover(compilation);
+            var outcome = new TestOutcome(compilation.Tests.Cases[0], compilation.Tests);
+            await RunProbe("leave", 0, root, outcome, new() { RecoveryGrace = "30s", Environment = { ["KIMI_TEST_PROCESS_ENTRY"] = name } });
+            var temporary = File.ReadAllText(outcome.Stdout!).Trim();
+            Assert.Equal(("normal", 3), (outcome.Termination, outcome.ExitCode));
+            Assert.Equal(new[] { "A zero process exit without a valid completion record is not a successful test.", $"Temporary directory recovery failed: {temporary} (UnauthorizedAccessException)" }, outcome.Errors);
+            Assert.DoesNotContain(outcome.Errors, x => x.Contains(name, StringComparison.Ordinal));
+        }
+        finally
+        {
+            // The case's directory is under root (RunProbe), so this removal does not depend on the kept log.
+            foreach (var entry in Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(entry, FileAttributes.Normal);
+            }
+
+            Directory.Delete(root, true);
+        }
+    }
+
+    // TestWorker.Run records nothing for an exception it does not classify, which leaves it for the run step: the command's fault, which
+    // ends only its case (DECISIONS R9-M12; PLAN G1622). A deadline that fails to parse after launch (c1: started, its termination
+    // undecided) and a recovery grace that fails to parse before it (c2: not started). No kimi test input reaches either (TestOptions
+    // validates the settings first), so the rows pin Run's half at its own layer.
+    [Theory]
+    [InlineData("0s", "30s", true)]
+    [InlineData("30s", "0s", false)]
+    public async Task RunRecordsNothingForAnExceptionItDoesNotClassify(string timeout, string grace, bool started)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows job management test.");
+        var root = Path.Combine(Path.GetTempPath(), "kimi-recovery-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var compilation = TestExecutionAnalysisTest.Analyze("#Test\nfunc sample() => ()");
+            compilation.Tests.Discover(compilation);
+            var outcome = new TestOutcome(compilation.Tests.Cases[0], compilation.Tests);
+            await Assert.ThrowsAsync<InvalidDataException>(() => RunProbe("sleep", 0, root, outcome, new() { Timeout = timeout, RecoveryGrace = grace }));
+            Assert.Equal((started, false, "notStarted", (uint?)null), (outcome.Started, outcome.Completed, outcome.Termination, outcome.NativeExitCode));
+            Assert.Empty(outcome.Errors);
+        }
+        finally
+        {
+            // Run skips its recovery wait on such an exception, so the killed child (working in root) and the abandoned drains may hold
+            // root for a moment: its delete is retried for a sharing failure only, up to 30 s, and then the last failure propagates.
+            var deadline = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    Directory.Delete(root, true);
+                    break;
+                }
+                catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && deadline.Elapsed < TimeSpan.FromSeconds(30))
+                {
+                    await Task.Delay(100, TestContext.Current.CancellationToken);
+                }
+            }
         }
     }
 
@@ -106,7 +183,7 @@ public class TestProcessRecoveryTest
         {
             RunProgram();
         }
-        else if (mode is not ("exit" or "sleep" or "cancel" or "descendant" or "escape" or "frame"))
+        else if (mode is not ("exit" or "sleep" or "cancel" or "descendant" or "escape" or "frame" or "leave"))
         {
             return;
         }
@@ -139,6 +216,13 @@ public class TestProcessRecoveryTest
             using var channel = new FileStream(new SafeFileHandle(handle, ownsHandle: false), FileAccess.Write);
             channel.Write([1, 0, 0, 0]);
         }
+        else if (mode == "leave")
+        {
+            // A read-only entry named by KIMI_TEST_PROCESS_ENTRY in the case's temporary directory: its recovery's delete fails.
+            var entry = Path.Combine(Environment.GetEnvironmentVariable("TEMP")!, Environment.GetEnvironmentVariable("KIMI_TEST_PROCESS_ENTRY")!);
+            File.WriteAllText(entry, "x");
+            File.SetAttributes(entry, FileAttributes.ReadOnly);
+        }
 
         if (mode is not ("sleep" or "frame"))
         {
@@ -155,7 +239,7 @@ public class TestProcessRecoveryTest
             ready.Set();
         }
 
-        if (mode is "exit" or "descendant")
+        if (mode is "exit" or "descendant" or "leave")
         {
             Environment.Exit(0);
         }
@@ -163,7 +247,8 @@ public class TestProcessRecoveryTest
         Thread.Sleep(Timeout.Infinite);
     }
 
-    private static async Task RunProbe(string mode, int delayMilliseconds, string root, TestOutcome outcome)
+    // Runs the probe in the mode as TestWorker runs a case, in root, which is also its run directory and its temporary root.
+    private static async Task RunProbe(string mode, int delayMilliseconds, string root, TestOutcome outcome, TestSettings settings)
     {
         var environment = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (DictionaryEntry item in Environment.GetEnvironmentVariables())
@@ -178,9 +263,8 @@ public class TestProcessRecoveryTest
         environment["KIMI_TEST_PROCESS_READY"] = readyName;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var executable = Path.ChangeExtension(typeof(TestProcessRecoveryTest).Assembly.Location, ".exe");
-        var settings = new TestSettings { Timeout = mode == "sleep" ? "2s" : "30s", RecoveryGrace = "30s" };
         var worker = TestWorker.Run(
-            executable, root, root, 0, settings, environment, outcome, new(TestOptions.Read([])), cancellation.Token);
+            executable, root, root, root, 0, settings, environment, outcome, new(TestOptions.Read([])), cancellation.Token);
         try
         {
             if (mode == "cancel")

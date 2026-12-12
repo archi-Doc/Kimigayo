@@ -4,7 +4,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(RunCommand.Name)]
 public class RunCommand : ISimpleCommand
 {
     public const string Name = "run";
@@ -22,13 +21,13 @@ public class RunCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, static (_, _) => null, async (options, args) =>
         {
             try
             {
                 if (args.Length == 1 && Path.GetExtension(args[0]).Equals(Constants.ExecutableExtension, StringComparison.OrdinalIgnoreCase))
                 {
-                    return await CommandExecution.Toolchain(this.kimigayo, () => Build.NativeToolchain.RunExecutable(Path.GetFullPath(args[0]), Directory.GetCurrentDirectory(), cancellationToken));
+                    return await CommandExecution.Toolchain(this.kimigayo, () => Build.NativeToolchain.RunExecutable(Solution.FullPath(args[0]), Directory.GetCurrentDirectory(), cancellationToken));
                 }
 
                 this.solution.LoadForBuild(this.logger, options, args);

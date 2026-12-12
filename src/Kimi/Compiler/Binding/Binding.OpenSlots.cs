@@ -57,9 +57,9 @@ public sealed partial class Binding
     // Case's expected Type (ExpectedTypeOf, as its enum binder reads it), else the position's Type. A Dictionary literal is a literal form
     // while its position forms its Type (IsAggregatePart: one holding a failed or waiting part; PLAN G814-5), as a Tuple or array literal
     // is; one typed whole (BU-43) is a typed part, evidence.
-    private bool PlacedAtOpenSlot(Koto node, PartKind kind, BoundType type, BindingScope scope)
+    private bool PlacedAtOpenSlot(in ArgumentPart node, PartKind kind, BoundType type, BindingScope scope)
         => kind != PartKind.Call && (kind is PartKind.Literal or PartKind.Aggregate || this.IsAggregatePart(node) || this.AwaitsCall(node)) &&
-            IsOpenAtom(this.Materialization(node, type, scope) ?? (kind == PartKind.Case ? this.ExpectedTypeOf(type) : type));
+            IsOpenAtom(this.Materialization(node.Node!, type, scope) ?? (kind == PartKind.Case ? this.ExpectedTypeOf(type) : type));
 
     // SPEC 10.8 Solving (the contract above; FillOpenOrigins is its Origin precedent): `type` with each atom replaced by the part `other`
     // has at the same place, unless that part is another atom (two distinct atoms agree in no structure), and a fixed array's length atom
@@ -121,11 +121,11 @@ public sealed partial class Binding
                 {
                     if (own[g] is LengthParameterKoto)
                     {
-                        lengths[g] ??= binding.types.OpenSlotLength(own[g].BoundSymbol!, level);
+                        lengths[g] ??= binding.types.OpenSlotLength(HirTables.Symbol(own[g])!, level);
                     }
                     else
                     {
-                        types[g] ??= binding.types.OpenSlot(own[g].BoundSymbol!, level);
+                        types[g] ??= binding.types.OpenSlot(HirTables.Symbol(own[g])!, level);
                     }
                 }
 

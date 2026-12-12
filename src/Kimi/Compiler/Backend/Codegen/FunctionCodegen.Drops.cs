@@ -19,7 +19,7 @@ namespace Kimi.Compiler.Backend;
 // Open row is a struct's that declares a drop (A2's MovedPlace_Kd, R4-M6b).
 internal sealed partial class FunctionCodegen
 {
-    private readonly HashSet<BoundType> seen = new(); // MirTypes.MayNeedDrop's scratch.
+    private readonly Dictionary<BoundType, byte> seen = new(); // MirTypes.MayNeedDrop's scratch.
 
     private void Drop(in MirTerminator drop)
     {
@@ -51,7 +51,7 @@ internal sealed partial class FunctionCodegen
             return false;
         }
 
-        if (!MirTypes.MayNeedDrop(this.typeContext, type, this.seen))
+        if (!MirTypes.MayNeedDrop(this.typeContext, type, [], this.seen))
         {
             return true;
         }

@@ -33,6 +33,10 @@ public sealed class EffectBoundKoto : Koto
     /// <summary>Gets a value indicating whether this is an effect specification rather than an effect clause.</summary>
     public bool IsSpecification => this.Name is not null;
 
+    /// <summary>Gets or sets the key of the record the parser gave this item's place (<see cref="Parser.ParseEffectItem"/>): an item that
+    /// declares no bound where it stands, or one outside a leading region; <see langword="null"/> where the item may declare a bound.</summary>
+    internal DiagnosticKey? Misplacement { get; set; }
+
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
@@ -47,6 +51,9 @@ public sealed class EffectBoundKoto : Koto
 
         builder.Append(Constants.ConfinedKeyword);
     }
+
+    internal override void ForEachRecordKey(ref RecordKeys keys)
+        => this.Misplacement = keys.Key(this.Misplacement);
 
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -46,8 +47,8 @@ public sealed partial class Binding
     internal static string TransferDestination(Koto place)
         => Destination(place) switch
         {
-            InvocationKoto call when ReferenceEquals(KotoHelper.UnwrapParentheses(call.Method), KotoHelper.UnwrapParentheses(place)) => "its call",
-            InvocationKoto call => call.Method is MemberAccessKoto member ? member.Right.ToString() : call.Method.ToString(),
+            InvocationKoto { Method: { } method } when ReferenceEquals(KotoHelper.UnwrapParentheses(method), KotoHelper.UnwrapParentheses(place)) => "its call",
+            InvocationKoto { Method: { } method } => method is MemberAccessKoto member ? member.Right.ToString() : method.ToString(), // A pinned call names none.
             VariableKoto variable => $"the binding {variable.NameKoto.IdentifierName}",
             ReturnKoto => "the result",
             ArrayLiteralKoto or TupleLiteralKoto or DictionaryLiteralKoto => "the element",
@@ -262,7 +263,7 @@ public sealed partial class Binding
     // if any. The plan is read even when the closure's own conversion failed.
     private static BindingSymbol? PreparedCapture(FunctionKoto closure, string name)
     {
-        if (closure.ClosureStorage is { } bound)
+        if (HirTables.ClosureStorage(closure) is { } bound)
         {
             for (var i = 0; i < bound.Captures.Count; i++)
             {
@@ -281,15 +282,26 @@ public sealed partial class Binding
     private static bool IsMissingInformation(Koto? node)
         => node?.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported;
 
+    // SPEC 23.1.2: whether a position's expected Type is missing because the written syntax that supplies it failed, so a check that needs
+    // it rests on that failure: BindExpected's operand and a try's failure return (Binding.Try) alike.
+    private static bool RestsOnSupplier(BoundType? expected, [NotNullWhen(true)] Koto? supplier)
+        => expected is null && supplier is not null && HirTables.State(supplier) != BindingState.Resolved;
+
     // SPEC 9.7.1: a Type or container named with the wrong number of its own Type arguments, or without the Type arguments of the generic
-    // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order).
+    // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order), then the
+    // declaration as the count's input (Cause) where it is a recovery, such as one SyntaxNesting emptied (SPEC 23.1.2): the count reads
+    // only its written parameter list, so the declaration's other failures leave it independent.
     private BoundType? RecordArity(Koto node, BindingSymbol declaration, int declared, int written)
     {
+        var read = declaration.Declaration;
+        this.ReadForFailure(node, read); // The node's read for its Node-row problems (R7-E5 c2-rw).
         var subject = SourceRef.Of(node);
-        return this.Record(
-            node,
-            BindingFailure.InvalidTypeFormation,
-            [new(ProblemFactKind.Related, this.FactSite(declaration.Declaration), 0), new(ProblemFactKind.Count, subject, declared), new(ProblemFactKind.Count, subject, written)]);
+        ProblemFact related = new(ProblemFactKind.Related, this.FactSite(read), 0);
+        ProblemFact counted = new(ProblemFactKind.Count, subject, declared);
+        ProblemFact found = new(ProblemFactKind.Count, subject, written);
+        return IsRecovery(read, out _) && this.FailedInput(read) is { } input
+            ? this.Record(node, BindingFailure.InvalidTypeFormation, [related, counted, found, input])
+            : this.Record(node, BindingFailure.InvalidTypeFormation, [related, counted, found]);
     }
 
     private void ReportArity(Koto node, DiagnosticCollection? store, int problem, in BindingProblem record)
@@ -320,7 +332,7 @@ public sealed partial class Binding
     /// needs the expected Type names it as the prerequisite (SPEC 23.1.2).</summary>
     private BoundType? BindExpected(Koto node, BindingScope scope, BoundType? expected, Koto? supplier)
     {
-        if (expected is not null || supplier is null || supplier.BindingState == BindingState.Resolved)
+        if (!RestsOnSupplier(expected, supplier))
         {
             return this.BindNode(node, scope, expected);
         }
@@ -358,12 +370,59 @@ public sealed partial class Binding
     /// <summary>Fails a node whose value does not have the Type its use expects, recording both Types as evidence.</summary>
     /// <param name="node">The node whose check failed.</param>
     /// <param name="at">The smallest syntax that shows the mismatch, such as the value.</param>
-    /// <param name="actual">The value's Type.</param>
+    /// <param name="actual">The value's Type, or a literal's form.</param>
     /// <param name="expected">The expected Type.</param>
     /// <param name="failure">The failure of the comparison that decided, or <see cref="ComparisonFailure.Shape"/> for a description.</param>
     /// <returns><see langword="null"/>.</returns>
-    private BoundType? FailMismatch(Koto node, Koto at, BoundType actual, BoundType expected, in ComparisonFailure failure)
-        => this.RecordMismatch(node, at, actual, expected, failure);
+    /// <remarks>A fit that rests (<see cref="RestedFit"/>) records nothing: the value <paramref name="at"/>, the record's place, is that
+    /// record's dependent with the sources it delivers (<see cref="RestValue"/>; a late rest, rule W). The one writer of a value's fit at
+    /// its expected Type, the literals' and a Case construction's included.</remarks>
+    private BoundType? FailMismatch(Koto node, Koto at, MismatchSide actual, BoundType expected, in ComparisonFailure failure)
+        => this.RestedFit(node, expected, failure) is { } rest ? this.RestValue(at, rest) : this.RecordMismatch(node, at, actual, expected, failure);
+
+    // SPEC 8.3.3 Limits, 23.1.2: where a fit over a rested side lands, read by every route that judges one (FailMismatch, the selected
+    // call's part, CompleteSelected): the value that failed rests on the limit's record, and so does every value it delivers, which MIR's
+    // delivery reads; the outer first, so an inner value's rest stops below it. It reads value flow, the operands whose value the node
+    // yields: DeliveredOperand's (contextual typing, a form passing its position's Type to its operand), the operand of an @move or
+    // @copy, which yields its operand's value but takes no Type from its position (SPEC 12.3.1, 13.5.2; BU-9) and so is not
+    // DeliveredOperand's, and a join's result-context sources (OE-416).
+    private BoundType? RestValue(Koto value, Koto rest)
+    {
+        this.CompleteDependent(value, rest);
+        if (DeliveredOperand(value) is { } operand)
+        {
+            this.RestValue(operand, rest);
+        }
+        else if (value is ConversionKoto conversion && TargetOperation(ConversionTargetSyntax(conversion)) is Constants.MoveOperation or Constants.CopyOperation)
+        {
+            this.RestValue(conversion.Left, rest);
+        }
+        else if (DeliversResult(value) && this.resultContexts.TryGetValue(value, out var context))
+        {
+            for (var i = 0; i < context.Sources.Count; i++)
+            {
+                if (DeliveredSource(context, i) is { } source)
+                {
+                    this.RestValue(source, rest);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // SPEC 8.3.3 Limits, 23.1.2 (R1 at the value; the owner's O-690 (a); R9 per part, OE-414): the one rule of a failed fit over a limited
+    // input. In a body, a failed fit whose failing part is a rested side read that side's record, so it rests on it and records nothing:
+    // its walk held a rested side and failed nowhere else (`failure` none, RelationWalk.Held; also a fit no part of which failed on its
+    // own, the selection's Unknown part), or the part a description fails at, the expected Type itself, is rested in the body's view
+    // (BodyForm). A walk never fails at a rested side (HeldPair holds it), so a part that failed on its own keeps its record. The record is
+    // the expected's rest (RestOf). Read by every fit's record writer: FailMismatch, the selected call's Unknown part and a try's error fit
+    // (CheckErrorFit, whose rest is beside the try, as its record would be).
+    private Koto? RestedFit(Koto node, BoundType expected, in ComparisonFailure failure)
+    {
+        var formed = this.formingBody.IsBody ? this.BodyForm(expected, this.ConstraintScope(node)) : null;
+        return formed is not null && (FitProof(false, failure) == ConstraintProof.Unknown || formed.Kind == BoundTypeKind.RestedProjection) ? RestOf(formed) : null;
+    }
 
     // Keep semantic identities even when their short names agree. Format only at publication, never during Binding. A fit whose
     // structural part holds failed only in its Origin part, which is an Origin relation, never a Type mismatch (SPEC 15.6.1).
@@ -394,7 +453,7 @@ public sealed partial class Binding
                 : this.RecordComparisonFacts(node, at, walkedActual!, walkedExpected!, failure);
         }
 
-        return this.RecordTypeMismatch(node, at, actual, expected);
+        return this.RecordTypeMismatch(node, at, actual, expected, failure);
     }
 
     // SPEC 15.6.1, 23.1.2 (design-r2 Amendment 1): every fact of a failed comparison whose structure holds, each an Origin record of the
@@ -454,16 +513,39 @@ public sealed partial class Binding
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
     }
 
+    // SPEC 5.7 J4: the one recorder of an exclusive borrow at a borrow-final site (an explicit borrow's conversion, its case row, a selected
+    // input's implicit Borrow, a `uniq` match binding): PlaceAuthority's verdict over the borrowed Place's stored part (OwningLayerBorrow),
+    // recorded beside `at` (RecordBeside), which stays Resolved, with the Place (`Related` role 0, "place") and what holds the layer (role 1,
+    // "layer": the stored Field's name, or the Case of a payload position, which has no Field).
+    private void RecordOwningLayerBorrow(BoundType? stored, Koto place, Koto? layer, Koto at)
+    {
+        if (this.OwningLayerBorrow(stored) is { } denial)
+        {
+            this.RecordBeside(at, denial, [new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Related, this.FactSite(layer!), 1)]);
+        }
+    }
+
+    // An expression Place's: its stored part in its stored Field (PathOrigin).
+    private void RecordOwningLayerBorrow(Koto place, Koto at)
+    {
+        var path = this.PathOrigin(place);
+        this.RecordOwningLayerBorrow(path.Stored, place, path.Field?.Accessor, at);
+    }
+
+    // The facts of a bare Place's acquisition record in FailAcquisition's scratch (its one builder, AcquisitionFacts).
+    private ReadOnlySpan<ProblemFact> AcquisitionRecord(Koto node, BindingFailure failure, Koto place, bool @object)
+    {
+        this.acquisitionFacts.Clear();
+        this.AcquisitionFacts(this.acquisitionFacts, node, failure, place, @object);
+        return CollectionsMarshal.AsSpan(this.acquisitionFacts);
+    }
+
     // The one recorder of a bare Place that needs its acquisition spelled (TransferRequired or ExclusiveBorrowRequired; SPEC 15.1.5),
     // numbered: the Place as `Related` role 0, "place"; a Reason: bit 0 whether an exclusive borrow is of an object handle, above it a
     // transfer's Take judgment (O-A1); and, for a transfer of a Place whose Type has a pair layer, a second Reason: the mask of the cases
     // its bare acquisition moves in (R7-E4 ruling 6, D1), the judgments the adapter once made at publication, made here at the failure.
-    private BoundType? FailAcquisition(Koto node, BindingFailure failure, Koto place, bool @object = false, bool unresolved = false)
-    {
-        this.acquisitionFacts.Clear();
-        this.AcquisitionFacts(this.acquisitionFacts, node, failure, place, @object);
-        return this.RecordNumbered(node, failure, CollectionsMarshal.AsSpan(this.acquisitionFacts), unresolved);
-    }
+    private BoundType? FailAcquisition(Koto node, BindingFailure failure, Koto place, bool @object = false)
+        => this.RecordNumbered(node, failure, this.AcquisitionRecord(node, failure, place, @object));
 
     // The facts of a bare Place's acquisition record, appended to `facts` (FailAcquisition's scratch, or the selection's when a call's
     // selection records it through RecordSelection's one guard).
@@ -525,7 +607,7 @@ public sealed partial class Binding
         // default's move of a prepared argument (SPEC 7.2.3) names no target and offers no transfer, since none is valid in a default.
         var judgment = (AcquisitionJudgment)(facts[1].Value >> 1);
         var single = false;
-        var found = facts.Length > 2 ? this.AcquisitionCases(place, (ulong)facts[2].Value, out single) : null;
+        var found = facts.Length > 2 ? this.CasesFound(place, (ulong)facts[2].Value, out single) : null;
         var prepared = code == DiagnosticCode.DefaultArgumentMove_Kd;
         node.ReportIn(
             store,
@@ -544,11 +626,11 @@ public sealed partial class Binding
     private void ReportWrite(Koto node, DiagnosticCollection? store, Koto target, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition)
     {
         var call = node is InvocationKoto invocation && ReferenceEquals(invocation.Method, target);
-        var callee = target.BoundType is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } reference ? reference.Components[0] : target.BoundType;
-        var objectCallee = call && ((target.BoundType is { Kind: BoundTypeKind.Semantics } layer && IsObjectSemantics(layer.Semantics)) ||
-            KotoHelper.UnwrapParentheses(target) is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow });
+        var callee = HirTables.TypeOf(target) is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } reference ? reference.Components[0] : HirTables.TypeOf(target);
+        var objectCallee = call && ((HirTables.TypeOf(target) is { Kind: BoundTypeKind.Semantics } layer && IsObjectSemantics(layer.Semantics)) ||
+            (KotoHelper.UnwrapParentheses(target) is ConversionKoto payload && HirTables.Conversion(payload) == ConversionBinding.PayloadFollow));
         var plan = BoundClosure.Of(callee);
-        var consuming = call && target.BoundType is { } calleeType && this.TryCallable(calleeType, this.ConstraintScope(node), out _, out var calleeReceiver) && calleeReceiver == SemanticsKind.Owner;
+        var consuming = call && HirTables.TypeOf(target) is { } calleeType && this.TryCallable(calleeType, this.ConstraintScope(node), out _, out var calleeReceiver) && calleeReceiver == SemanticsKind.Owner;
         var callNote = !call ? null : consuming ? objectCallee
             ? "The call is Consuming (SPEC 7.7.3): it may move values out of the callee's environment, and an object payload offers no Take (SPEC 13.5.5)"
             : "The call is Consuming (SPEC 7.7.3): it may move values out of the callee's environment, which a reference cannot supply, since a callable value is no read Type (SPEC 3.5.3, 7.3)"
@@ -557,7 +639,7 @@ public sealed partial class Binding
             : "The call is Exclusive (SPEC 7.7.3): it borrows the callee exclusively, because a call of the callee may change its environment, or use it or what it reaches with exclusive access";
         if (code != DiagnosticCode.InvalidAssignment_Kd)
         {
-            var handle = KotoHelper.UnwrapParentheses(target) is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow } followed ? followed.Left.BoundType : target.BoundType;
+            var handle = KotoHelper.UnwrapParentheses(target) is ConversionKoto followed && HirTables.Conversion(followed) == ConversionBinding.PayloadFollow ? HirTables.TypeOf(followed.Left) : HirTables.TypeOf(target);
             var authority = handle?.HandleMode is { PayloadAuthority: LoanRequirement.Ref } ? SharedObjectAuthorityNote : null;
             var note = code != DiagnosticCode.SharedPathAccess_Kd ? null : objectCallee ? authority is null ? callNote : $"{callNote}. {authority}" : authority ?? this.SharedIndexNote(target);
             node.ReportIn(store, requirement, code, note: note, at: target, evidence: code == DiagnosticCode.SharedPathAccess_Kd ? [target.ToString()] : null, condition: condition);
@@ -597,7 +679,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var core = index.Left.BoundType;
+        var core = HirTables.TypeOf(index.Left);
         while (core?.SafeReferent is { } referent)
         {
             core = referent;
@@ -656,12 +738,13 @@ public sealed partial class Binding
         this.duplicateOrder.Clear();
         this.specificationLinks?.Clear();
         this.derivedUses?.Clear();
-        this.prerequisiteStore.Clear();
+        this.restStore.Clear();
         this.derivedIssues.Clear();
         this.consulted.Clear();
         this.consultationStart = -1;
-        this.consultationNode = null;
+        this.runningSite = default;
         this.consultationHeld = false;
+        this.consultationJudged = null;
         this.missingExpectation = null;
     }
 
@@ -669,14 +752,18 @@ public sealed partial class Binding
     // limit, not a missing Name (DIAGNOSTICS.md rule 3): a Property requirement whose combined identities or access path are not yet
     // supported. A declaration this implementation does not support is written `#Unsupported` and never missed (UnsupportedUses).
     private BindingFailure MissingFailure(Koto name, BindingFailure missing)
-        => name is MemberAccessKoto member && this.requirementGroups.TryGetValue(member, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
+        => this.requirementGroups.TryGetValue(name, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
+
+    // The premise rows' reading of a requirement member's miss (RequirementGroup.Read), which the miss's record reads.
+    private IdentityClasses? RequirementRead(Koto name)
+        => this.requirementGroups.TryGetValue(name, out var group) ? group.Read : null;
 
     // A Name that no lookup selects, at a Type position (MissingType) or as a value member (MissingName): an inaccessible qualifier
-    // explains the miss, otherwise it is the resolver's miss (FailUnselected).
-    private BoundType? FailMissing(Koto name, BindingScope scope, BindingFailure missing)
-        => this.ReportUnavailableQualifier(name, scope) is { } qualifier
-            ? this.CompleteDependent(name, qualifier)
-            : this.FailUnselected(name, this.MissingFailure(name, missing));
+    // explains the miss, a Limited reading of the search's rows (`read`: a requirement's or an associated Type's) is the limit's
+    // (ReadIdentityLimit, SPEC 8.3.3), otherwise it is the resolver's miss (FailUnselected, with what the lookup `recorded`).
+    private BoundType? FailMissing(Koto name, BindingScope scope, BindingFailure missing, IdentityClasses? read, Koto? recorded)
+        => this.ReportUnavailableQualifier(name, scope) is { } qualifier ? this.CompleteDependent(name, qualifier)
+            : this.ReadIdentityLimit(name, scope, read) ? null : this.FailUnselected(name, this.MissingFailure(name, missing), recorded);
 
     // Called only after both value and Type lookup failed. A tentative Type path must not
     // publish access errors when a valid value path exists in the other namespace.
@@ -685,7 +772,7 @@ public sealed partial class Binding
     {
         if (syntax is GenericsKoto generic)
         {
-            return this.ReportUnavailableQualifier(generic.Identifier!, scope);
+            return this.ReportUnavailableQualifier(generic.Identifier, scope);
         }
 
         if (syntax is not MemberAccessKoto member)
@@ -720,9 +807,9 @@ public sealed partial class Binding
         // BindContainerReference binds it for an accessible member, its own failures included (SPEC 9.7.1, 23.1.2; PLAN G250, G481).
         // Only a group or a struct declares nested Containers (SPEC 6.1's table; an enum has none by 6.5.1, a Contract only
         // requirements, associated Types and parents), so no other qualifier has that role.
-        if (member.Left.BindingState == BindingState.Unvisited && qualifier.Declaration is GroupKoto { IsRoot: false } or StructKoto)
+        if (HirTables.State(member.Left) == BindingState.Unvisited && qualifier.Declaration is GroupKoto { IsRoot: false } or StructKoto)
         {
-            member.Left.BoundSymbol = qualifier;
+            HirTables.WriteSymbol(member.Left, qualifier);
             this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope));
         }
 
@@ -740,17 +827,11 @@ public sealed partial class Binding
     private BoundType? FailObjectPayload(Koto use, BindingSymbol renounced)
         => this.Record(use, BindingFailure.NotObjectPayload, [new(ProblemFactKind.Related, this.FactSite(renounced.Declaration), 0)]);
 
-    [Transitional("R7", Reason = "Records only at a node without a failure, so the node keeps its first failure until R7-E5's per-problem inputs (the owner's O-470 (a); R7-E2 E2-5's O2, the Front's C4): RequireConstraint's Error proof at a node that already failed, which would otherwise publish a dependent record (a clause's own Refuted conformance) or an internal error; InheritVirtualConstraints and BindArrayFill, where no program records otherwise (a repeat records the same key). Constraints.Requirements' cause-less Fail keeps the requirement's own Type record (BindType's, at the node).")]
     private void FailConstraint(Koto use, Koto? diagnosticCause = null)
     {
-        if (this.RecordedFailure(use) != BindingFailure.None)
-        {
-            return;
-        }
-
         // SPEC 23.1.1, 23.1.2 (rule W; R7-C3 b, F's ruling 5): a cause whose failure rests on a part that is missing information (a
         // conformance on its unsupported specification, RestOnSpecification) carries that part's record, which this record then rests on.
-        if (!IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.partPrerequisites.TryGetValue(diagnosticCause, out var part) &&
+        if (!IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.FirstRest(diagnosticCause) is { } part &&
             IsMissingInformation(part))
         {
             diagnosticCause = part;
@@ -763,8 +844,8 @@ public sealed partial class Binding
 
         // SPEC 8.3, 23.1.2: an invalid Constraint, with the part its check named as the cause it rests on (a Cause fact, Value -1: a Binding
         // cause at the site, never shown); a cause whose own record is missing information makes this record derived from that one
-        // (ReportConstraint). Later validators still see an invalid node. The guard above leaves RecordConstraint's read always passing.
-        this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)]);
+        // (CollectProblem, MissingInformationCause). Later validators still see an invalid node.
+        this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)], BindingState.Invalid);
     }
 
     // The part a node's InvalidConstraint problem names as its cause, or null.
@@ -774,20 +855,18 @@ public sealed partial class Binding
         return problem >= 0 && this.FactOf(problem, ProblemFactKind.Cause) is { } cause ? this.compilation.SyntaxOf(cause.Site) : null;
     }
 
-    // The adapter's InvalidConstraint row (F's C2 ruling 306): derived from a cause that is missing information, else direct; a
-    // declaration's premise error relates the premises that linked it (SPEC 8.2.3), read from their published Failed state
-    // (FailedPremiseClauses), never proved again.
-    private void ReportConstraint(Koto node, DiagnosticCollection? store, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition, Koto? cause)
-    {
-        if (cause is not null && IsMissingInformation(cause))
-        {
-            node.ReportDerivedIn(store, requirement, [cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(cause.BindingFailure))]);
-        }
-        else
-        {
-            node.ReportIn(store, requirement, code, condition: condition, related: this.FailedPremiseClauses(node)?.ToArray());
-        }
-    }
+    // R7-M62 (F's C2 ruling 306): an Error outcome's record whose one fact names its cause (FailConstraint's record, a requirement's named
+    // part, Constraints.Requirements) is derived from that cause when the cause's own record is missing information: that cause; null for
+    // any other problem. IsDerived reads it for a Node row after the node's inputs, and DerivedKeys keys such a record by it.
+    private Koto? MissingInformationCause(in BindingIssue issue)
+        => issue.Failure == BindingFailure.InvalidConstraint && issue.Problem >= 0 && this.report.Facts(issue.Problem) is [{ Kind: ProblemFactKind.Cause } named] &&
+            this.compilation.SyntaxOf(named.Site) is { } cause && IsMissingInformation(cause) ? cause : null;
+
+    // The adapter's InvalidConstraint row (F's C2 ruling 306), a direct record (a missing-information cause's derived record is
+    // ReportDerived's, MissingInformationCause): a declaration's premise error relates the premises that linked it (SPEC 8.2.3), read
+    // from their published Failed state (FailedPremiseClauses), never proved again.
+    private void ReportConstraint(Koto node, DiagnosticCollection? store, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition)
+        => node.ReportIn(store, requirement, code, condition: condition, related: this.FailedPremiseClauses(node)?.ToArray());
 
     private Koto? ConformanceDiagnosticCause(Koto owner)
         => owner is StructKoto or EnumKoto && this.RecordedFailure(owner) == BindingFailure.InvalidConstraint ? this.ConstraintCause(owner) : null;
@@ -799,7 +878,7 @@ public sealed partial class Binding
             // A function's environment that is invalid only through its one Callable clause rests on that clause's failed part.
             for (var i = 0; i < function.TypeConstraints.Count; i++)
             {
-                if (function.TypeConstraints[i] is IsKoto { Right: { } requirement } clause && ReferenceEquals(clause.BoundConstraint, fact) &&
+                if (function.TypeConstraints[i] is IsKoto { Right: { } requirement } clause && ReferenceEquals(HirTables.Constraint(clause), fact) &&
                     this.ConstraintCause(KotoHelper.UnwrapParentheses(requirement)) is { } part)
                 {
                     return part;
@@ -812,7 +891,7 @@ public sealed partial class Binding
             for (var i = 0; i < container.ConstraintNodes.Count; i++)
             {
                 var clause = container.ConstraintNodes[i];
-                if (ReferenceEquals(clause.BoundConstraint, fact) && this.FindMissingConformanceName(clause) is { } cause)
+                if (ReferenceEquals(HirTables.Constraint(clause), fact) && this.FindMissingConformanceName(clause) is { } cause)
                 {
                     return cause;
                 }
@@ -852,8 +931,8 @@ public sealed partial class Binding
 
             for (var i = 0; i < function.TypeConstraints.Count; i++)
             {
-                if (function.TypeConstraints[i] is IsKoto { Left: { } subject, Right: { } requirement } clause && clause.BoundConstraint?.Kind == ConstraintKind.Error &&
-                    ReferenceEquals(subject.BoundType, owner) && this.ConstraintCause(KotoHelper.UnwrapParentheses(requirement)) is not null)
+                if (function.TypeConstraints[i] is IsKoto { Left: { } subject, Right: { } requirement } clause && HirTables.Constraint(clause)?.Kind == ConstraintKind.Error &&
+                    ReferenceEquals(HirTables.TypeOf(subject), owner) && this.ConstraintCause(KotoHelper.UnwrapParentheses(requirement)) is not null)
                 {
                     return KotoHelper.UnwrapParentheses(requirement);
                 }
@@ -865,7 +944,7 @@ public sealed partial class Binding
 
     private Koto? FindMissingConformanceName(IsKoto clause)
     {
-        if (!DeclaresConformance(clause) || clause.BoundConstraint is null)
+        if (!DeclaresConformance(clause) || HirTables.Constraint(clause) is null)
         {
             return null;
         }
@@ -889,7 +968,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (this.invalidState ? node.BindingState == BindingState.Invalid : node.BindingFailure is BindingFailure.Unsupported or BindingFailure.MissingName or BindingFailure.MissingType)
+            if (this.invalidState ? HirTables.State(node) == BindingState.Invalid : node.BindingFailure is BindingFailure.Unsupported or BindingFailure.MissingName or BindingFailure.MissingType)
             {
                 this.part = node;
                 return;
@@ -920,7 +999,7 @@ public sealed partial class Binding
             }
 
             // A name the requirement could not resolve: missing, or a projection before registration (G621's limit, Unsupported).
-            if (node.BoundSymbol is null && node.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported)
+            if (HirTables.Symbol(node) is null && node.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported)
             {
                 this.Cause = node;
                 return;

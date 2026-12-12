@@ -2,7 +2,7 @@
 
 // Capture formation (SPEC 7.7.2): which binding a capture entry or a use in an omitted-list Closure captures, the environment binding
 // it initializes and how (CaptureAcquisition), the enclosing regions its entries name (BoundClosure.Carried, its own entries' regions;
-// CarryRegions, SPEC 15.6.5, R7-O2 A1; read by Binding.CarriedRegion, which admits them and reads what is carried in turn), and the
+// CarryRegions, SPEC 15.6.5, R7-O2 A1; read by Binding.CarriedIn, which admits them and reads what is carried in turn), and the
 // repeated names of a written list. A literal's written header is bound only in the scope ClosureHeaderScope gives (R7-O2 O2-H), which
 // records first the literal's evaluating body and the regions its written entries name, in its Carried and in each enclosing omitted
 // list's that forwards the entry (ForwardsThrough, the one statement of forwarding); it forms no capture. An omitted list's own entries
@@ -25,7 +25,7 @@ public sealed partial class Binding
     private static bool IsContextualBinding(BindingSymbol symbol)
         => symbol.Kind == BindingSymbolKind.Parameter && symbol.Declaration switch
         {
-            FunctionKoto { IsAnonymous: false } declaring => symbol.Name == "self" || (symbol.Name == "value" && declaring.Accessor?.Kind == PropertyAccessorKind.Set),
+            FunctionKoto { IsAnonymous: false } declaring => symbol.Name == "self" || (symbol.Name == "value" && HirTables.Accessor(declaring)?.Kind == PropertyAccessorKind.Set),
             PropertyAccessorKoto accessor => symbol.Name == "self" || (symbol.Name == "value" && accessor.AccessorKind == PropertyAccessorKind.Set),
             _ => false,
         };
@@ -129,7 +129,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 7.7.2, 15.4.4 (R7-O2 O2-H; the owner's O-487 (a)): the scope in which every binding of a literal's written header is
     // bound (BindClosureHeader, the header probe ClosureSignatureFits, FailClosureHeader and the call-signature evidence InferClosureHeader
-    // each take it here, the one way to it), with what the header's Owned proofs read recorded first, so CarriedRegion reads a complete
+    // each take it here, the one way to it), with what the header's Owned proofs read recorded first, so CarriedIn reads a complete
     // set at any of them: the literal's plan (created when absent; its evaluating body is the index walk's, DECISIONS BU-258's rule);
     // and the regions its written list's entries name, each entry's binding's Type fixed by its declaration, in the literal's
     // Carried and in that of each enclosing omitted list that forwards the entry (ForwardsThrough). It forms no environment binding: the
@@ -142,18 +142,23 @@ public sealed partial class Binding
     private BindingScope ClosureHeaderScope(FunctionKoto literal)
     {
         var scope = this.scopes[literal];
-        var plan = literal.ClosureStorage ??= new();
+        var plan = HirTables.ClosureStorage(literal);
+        if (plan is null)
+        {
+            HirTables.WriteClosureStorage(literal, plan = new());
+        }
+
         foreach (var capture in literal.Captures ?? [])
         {
-            if (this.Lookup(capture.Name, scope.Parent!, literal) is not { Type: { } type } source)
+            if (this.Lookup(capture.Name, scope.Parent!, literal).Symbol is not { Type: { } type } source)
             {
                 continue;
             }
 
-            this.CarryRegions(plan, type);
-            for (var at = scope; ForwardsThrough(source, at, out var outer) && outer is { ClosureStorage: { } enclosing }; at = this.scopes[outer])
+            this.CarryRegions(plan, type, literal);
+            for (var at = scope; ForwardsThrough(source, at, out var outer) && outer is { } enclosingLiteral && HirTables.ClosureStorage(enclosingLiteral) is { } enclosing; at = this.scopes[outer])
             {
-                this.CarryRegions(enclosing, type);
+                this.CarryRegions(enclosing, type, literal);
             }
         }
 
@@ -162,7 +167,7 @@ public sealed partial class Binding
 
     // The environment binding of `source` in `function`, null when it cannot hold it, or `source` itself when its Type failed. Any
     // Type is held but those of the interim rows below (PLAN G254's family limit, G254c, G170). A written entry's refusal is recorded at
-    // its Closure here, its one record point; an omitted list's use records its own (CaptureOuterUse).
+    // the entry here, its one record point (R7-M150); an omitted list's use records its own (CaptureOuterUse).
     private BindingSymbol? Capture(FunctionKoto function, BindingSymbol source, BindingScope scope, CaptureKoto? entry = null)
     {
         if (entry is null && IsContextualBinding(source))
@@ -182,7 +187,7 @@ public sealed partial class Binding
         {
             if (entry is not null)
             {
-                this.Record(function, BindingFailure.Capture, []);
+                this.Record(entry, BindingFailure.Capture, []);
             }
 
             return null;
@@ -212,7 +217,7 @@ public sealed partial class Binding
         {
             if (entry is { } written)
             {
-                this.RecordLocated(function, written.Span);
+                this.RecordLocated(written, written.Span);
             }
             else
             {
@@ -222,10 +227,26 @@ public sealed partial class Binding
             return null;
         }
 
+        // SPEC 7.7.2, 15.1.5: `x@uniq` borrows the slot of the binding the environment holds exclusively (an inner entry's: the
+        // enclosing environment binding, Nested Closures), which a let binding's slot does not grant. As `let x = x@uniq`, whose
+        // refused borrow forms no Type, no environment holds it: CaptureEntries declares the entry's binding without a Type, on which
+        // a value use rests (TypeSource).
+        if (entry is { Operation: Constants.UniqKeyword } && !Reassignable(source))
+        {
+            this.CaptureFacts(entry, CaptureProblem.Entry, entry.Span, Array.IndexOf(function.Captures!, entry), source);
+            this.RecordCapture(entry, BindingFailure.InvalidAssignment);
+            return null;
+        }
+
         // SPEC 7.7.2, 8.15: an environment binding holds the source's complete Type, whatever it is, as a local would; each instance
         // lowers it at its case Type (a pair target, a projection, a Type parameter alike). The plan is created here when a use in the
         // body forms the entry before the literal binds (PLAN G230-H (i): a demand from its body, FormEnvironment).
-        var plan = function.ClosureStorage ??= new();
+        var plan = HirTables.ClosureStorage(function);
+        if (plan is null)
+        {
+            HirTables.WriteClosureStorage(function, plan = new());
+        }
+
         for (var i = 0; i < plan.Storage.Count; i++)
         {
             if (ReferenceEquals(plan.Storage[i].Source, source))
@@ -252,66 +273,92 @@ public sealed partial class Binding
         environment.Slot = index;
         environment.MutableCapture = false;
         plan.Storage.Add(new(source, environment));
-        this.CarryRegions(plan, type);
+        this.CarryRegions(plan, type, function);
         scope.Values[source.Name] = environment;
         return environment;
     }
 
     // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (BoundClosure.Carried): each local region an entry's Type names
     // (the source's: an entry's binding holds it, by value or under a borrow of its slot) that the evaluating body reads as its value, a
-    // region of that body or one it carries, kept once; each distinct part of the Type once (DECISIONS BU-19).
-    private void CarryRegions(BoundClosure plan, BoundType type) => this.CarryPart(plan, type, this.visitedParts.Begin(this.storageVersion));
+    // region of that body or one it carries, under the Condition of the slot it stands at (SPEC 8.15.2: each case has its own complete
+    // Type), numbered by the pair binders of `literal`, those of every Closure of its definition; each distinct part of the Type once
+    // (DECISIONS BU-19), as a pair layer's target is in every case. The case Types of an adaptation family's binding (SemanticsAdaptation)
+    // are read in every case: no program is known where one of them alone names a region.
+    private void CarryRegions(BoundClosure plan, BoundType type, FunctionKoto literal)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        var use = new UseScope(literal);
+        try
+        {
+            this.CarryPart(plan, type, ref use, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
-    private void CarryPart(BoundClosure plan, BoundType type, uint query)
+    // A Type's own Origin under its slot's Condition (StoredSlot: 0 but for a pair layer's outer slot; none where the slot never exists), and
+    // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). A Closure Type names its
+    // signature's fixed Origins (15.2.3), so its signature (ClosureSignature) is one more part; its own Origin arguments are atoms the
+    // signature names, read there at their slots. A binder beyond the 64th has no bit (PairSlotCondition's ulong.MaxValue, the case with every
+    // binder a borrow): its definition is a located limit (CheckCaseBound).
+    private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
     {
         if (!type.CarriesAnyOrigin)
         {
             return;
         }
 
-        this.CarryOrigin(plan, type.Origin);
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        this.CarryOrigin(plan, this.StoredSlot(type, ref use, out var slot, default), slot);
+        var (parts, signature) = (this.PartsOf(type), type.Kind == BoundTypeKind.Closure ? this.ClosureSignature(type) : null);
+        for (var i = signature is null ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
-            this.CarryOrigin(plan, type.OriginArguments[i]);
+            this.CarryOrigin(plan, parts.Origins[i], 0);
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        if (signature is not null && this.FirstVisit(signature, query))
         {
-            if (this.FirstVisit(type.Components[i], query))
+            this.CarryPart(plan, signature, ref use, query);
+        }
+
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            if (this.FirstVisit(parts.Types[i], query))
             {
-                this.CarryPart(plan, type.Components[i], query);
+                this.CarryPart(plan, parts.Types[i], ref use, query);
             }
         }
     }
 
-    // Each region slot `origin` names, kept once: the Closure's own entries' regions alone, with no test of whether one is carried; the
-    // walk admits them, and reads what is carried in turn through their values, once no body is being bound (CarriedRegions; R7-O2
-    // A1+A2: the capture formation reads no candidate).
-    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin)
+    // Each region slot `origin` names under `condition`, kept minimal (MergeEntry): the Closure's own entries' regions alone, with no test of
+    // whether one is carried; the walk admits them, and reads what is carried in turn through their values, once no body is being bound
+    // (CarriedRegions; R7-O2 A1+A2: the capture formation reads no candidate).
+    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin, ulong condition)
     {
         if (origin is null)
         {
             return;
         }
 
-        if (SlotRegion(origin) && !plan.Carried.Contains(origin))
+        if (RegionVariable(origin))
         {
-            plan.Carried.Add(origin);
+            MergeEntry(null, plan.Carried, new RegionEntry(origin, condition));
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            this.CarryOrigin(plan, origin.Operands[i]);
+            this.CarryOrigin(plan, origin.Operands[i], condition);
         }
     }
 
     // SPEC 7.7.2: each explicit entry initializes one environment binding exactly as `let x = x` or `let x = x@op` would.
     // A bare entry Copies a Copy binding and Reborrows a binding storing an exclusive reference; `x@ref` and `x@uniq`
-    // borrow the outer binding's slot, adding a reference layer, and an exclusive slot borrow needs a writable slot. A bare entry that
-    // Reborrows an enclosing Closure's environment binding `u: uniq/T during o` is contained in that Closure's call receiver too, so its
-    // binding has `uniq/T during meet(o, ρ)`, a pair layer that meet on its outer-Origin slot where its plan Reborrows the layer: the bare
-    // Reborrow's one rule, ReborrowedType (DECISIONS R4-M123's 7.7.2, R4-M126 P4, PLAN G254); an enclosing local's
-    // or parameter's keeps its Type (BU-28).
+    // borrow the outer binding's slot, adding a reference layer (an exclusive one of a writable slot, which Capture judges first).
+    // A bare entry that Reborrows an enclosing Closure's environment binding `u: uniq/T during o` is contained in that Closure's call
+    // receiver too, so its binding has `uniq/T during meet(o, ρ)`, a pair layer that meet on its outer-Origin slot where its plan
+    // Reborrows the layer: the bare Reborrow's one rule, ReborrowedType (DECISIONS R4-M123's 7.7.2, R4-M126 P4, PLAN G254); an
+    // enclosing local's or parameter's keeps its Type (BU-28).
     private BindingFailure? CaptureEntry(FunctionKoto function, CaptureKoto capture, BindingSymbol source, BindingSymbol environment)
     {
         var type = source.Type!;
@@ -339,13 +386,8 @@ public sealed partial class Binding
         }
 
         var exclusive = capture.Operation == Constants.UniqKeyword;
-        if (exclusive && !Reassignable(source))
-        {
-            return BindingFailure.InvalidAssignment; // A let binding's slot grants no Write (SPEC 15.1.5).
-        }
-
         var binder = source.Declaration ?? function;
-        environment.Type = this.types.Intern(BoundTypeKind.Semantics, null, exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, [type], origin: this.OriginAtom(binder, OriginKind.Projection, SymbolOriginSlot(source)));
+        environment.Type = this.types.Intern(BoundTypeKind.Semantics, null, exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, [type], origin: this.PlaceAtom(binder, SymbolOriginSlot(source), source, function));
         environment.CaptureAcquisition = exclusive ? CaptureAcquisition.ExclusiveSlotBorrow : CaptureAcquisition.SharedSlotBorrow;
         return null;
     }

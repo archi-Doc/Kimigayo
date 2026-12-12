@@ -30,13 +30,14 @@ public sealed partial class Binding
     /// the acquired node, in its column or its plan row); or the declaration of a stored Property whose value the builder reads, a static
     /// one (its uses' Place) or one with a written initializer (each constructor), not published <see cref="HirOp.Body"/>: a static with
     /// no initializer, or a declaration whose parts are unverified or whose slots are unstated. A declaration whose own Type failed is Body
-    /// with its failed slot, which is that failure's published fact (PLAN G1073, DECISIONS D-834). Each has its causes
-    /// (<see cref="RestingCauses"/>), which the publisher checks (<see cref="HirTables.Broken"/>).</summary>
+    /// with its failed slot, which is that failure's published fact (PLAN G1073, DECISIONS D-834); or a write holding its undecided
+    /// placement, not published Error (<see cref="HirTables.UndecidedPlacement"/>; DECISIONS R5-M195, R7-M190), whose placed value the
+    /// builder derives. Each has its causes (<see cref="RestingCauses"/>), which the publisher checks (<see cref="HirTables.Broken"/>).</summary>
     /// <param name="node">A published node.</param>
     /// <param name="op">Its published Op.</param>
     /// <returns>Whether it is a failure fact.</returns>
-    internal static bool FailureFact(Koto node, HirOp op) => op == HirOp.Error || HirTables.AdjustOf(node).Acquire == HirAcquire.Failed ||
-        HirTables.PlanOf(node).Adjust.Acquire == HirAcquire.Failed ||
+    internal static bool FailureFact(Koto node, HirOp op) => op == HirOp.Error || HirTables.UndecidedPlacement(node) ||
+        HirTables.AdjustOf(node).Acquire == HirAcquire.Failed || HirTables.PlanOf(node).Adjust.Acquire == HirAcquire.Failed ||
         (op != HirOp.Body && node is PropertyKoto { DeclarationKind: PropertyDeclarationKind.Let or PropertyDeclarationKind.Var } property &&
         (property.InitializerKoto is not null || property.Parent is DeclarationContainerKoto { HasStaticMembersOnly: true }));
 
@@ -46,20 +47,20 @@ public sealed partial class Binding
     /// symbol), and per Op: a sequence's metadata its form (<see cref="BuiltinForm"/>), a call its plan (an index's selected call; one
     /// no expansion supplies inputs to with its operations, omitted defaults and receiver covering its parameters; a
     /// tuple operator's with its conforming Type and its two arguments, which its expansion reads, DECISIONS R5-M75), a
-    /// key resolution its Evaluated argument, an assignment or update of a Property its accessors' plans (an update's setter with its
-    /// Evaluated argument) and, for an update with one standard accessor, the Property's symbol; an interpolation its Type, heap,
+    /// key resolution its Prepared argument, an assignment or update of a Property its accessors' plans (an update's setter with its
+    /// Prepared argument) and, for an update with one standard accessor, the Property's symbol; an interpolation its Type, heap,
     /// adapter (or a <c>$tryWrite</c>'s status) and writes, each with its two arguments and a value's Type; a for loop its Type and
-    /// its entry, step, iterator symbol and decomposition; a match or a try its current plan, settled (not pending), whose Invalid
+    /// its entry, step, iterator symbol and decomposition; a match its current plan, settled (not pending), whose Invalid
     /// positions are leaves that test, select and bind nothing and whose other positions are buildable
-    /// (<see cref="BoundPatternKind.Invalid"/>); a dictionary literal its lookup; a closure's creation its definition with a Signature
-    /// (a closure's parts, which HirPublisher.Parts publishes, its definition and its slots stated, whatever the creation, DECISIONS
-    /// R5-M63 (1) as amended); a
+    /// (<see cref="BoundPatternKind.Invalid"/>); a try its plan (<see cref="TryPlan"/>); a dictionary literal its lookup; a closure's creation its Type, which a failed
+    /// environment or a failed slot leaves null, beside its parts (which HirPublisher.Parts publishes: its definition and its slots
+    /// stated, whatever the creation, DECISIONS R5-M63 (1) as amended); a
     /// conversion its binding (a case adaptation its plan); a Tuple literal its Type, an array literal a fixed-array Type or, without a
     /// fill, an Array Type, and an enum Case construction its plan; a declared local its symbol; a name its symbol and, but for a
     /// function's name Binding resolved, whose value its consumer forms from the selection, and an accessor's <c>storage</c> of a Field
     /// whose slot failed (<see cref="FailedField"/>), its Type (DECISIONS Z16: a name of another binding without a Type, or of a function
     /// Binding left unresolved, is an Error, which rests on that binding's failure or on its signature's); and every slot a declared
-    /// local, a definition's Body, a match, a try or a for loop declares stated (<see cref="SlotsStated"/>, PLAN G1073).</summary>
+    /// local, a definition's Body, a match or a for loop declares stated (<see cref="SlotsStated"/>, PLAN G1073).</summary>
     /// <param name="node">An evaluated node.</param>
     /// <param name="op">The Op its form calls for.</param>
     /// <returns>Whether the node has its facts.</returns>
@@ -73,14 +74,14 @@ public sealed partial class Binding
         switch (op)
         {
             case HirOp.Call or HirOp.Index when node is IndexKoto index:
-                var keyed = Planned(this.ResolvedKeyCall(index), out var key) && (key is null || key.Evaluated >= 0);
+                var keyed = Planned(this.ResolvedKeyCall(index), out var key) && (key is null || key.Prepared >= 0);
                 var selected = op == HirOp.Index || (Planned(this.SelectedIndexCall(index, exclusive: false), out var shared) && shared is not null);
                 return keyed && selected && Planned(this.IndexerCall(index, exclusive: true), out _); // indexUniq, bound only beside index.
             case HirOp.Call: // A call the builder builds as it is (no expansion supplies its inputs) covers its parameters.
                 return CallPlan.Of(this, node) is { } call && Complete(call) && ByCase(call) && (call.TupleOperator
                     ? call is { ConformingType: not null, ArgumentOperations.Length: 2 } : ExpansionPlan.Of(this, node) is not null || call.Covers());
             case HirOp.Assign or HirOp.CompoundAssign:
-                var target = KotoHelper.UnwrapParentheses(node is BinaryKoto update ? update.Left : ((UnaryKoto)node).Operand);
+                var target = KotoHelper.UnwrapParentheses(((BinaryKoto)node).Left);
                 if (!Planned(this.PropertyCall(target, PropertyAccessorKind.Get), out var getter) ||
                     !Planned(this.PropertyCall(target, PropertyAccessorKind.Set), out var setter))
                 {
@@ -90,30 +91,32 @@ public sealed partial class Binding
                 // An update builds its arithmetic call, and its setter takes the computed value; with one standard accessor it reads or
                 // writes the Property's storage.
                 return op == HirOp.Assign || ((CallPlan.Of(this, node) is not { } arithmetic || Complete(arithmetic)) &&
-                    (setter is null || setter.Evaluated >= 0) &&
+                    (setter is null || setter.Prepared >= 0) &&
                     ((getter is null) == (setter is null) || HirTables.Symbol(target) is not null));
             case HirOp.Interpolation:
-                return HirTables.Meaning(node) is not null && node.Formatting is { Writes.Count: > 0 } format && Formats(node, format);
+                return HirTables.Meaning(node) is not null && HirTables.Formatting(node) is { Writes.Count: > 0 } format && Formats(node, format);
             case HirOp.For:
                 return HirTables.Meaning(node) is not null && BoundMatch.Of(this, node) is not null && CallPlan.Of(this, node) is { } entry &&
                     CallPlan.Of(this, node, 1) is { Receiver: { } receiver } step && Complete(entry) && Complete(step) && HirTables.Symbol(receiver) is not null &&
                     this.SlotsStated(node);
-            case HirOp.Match or HirOp.Try:
+            case HirOp.Match:
                 return BoundMatch.Of(this, node) is { IsCurrent: true, Pending: false } && this.SlotsStated(node);
+            case HirOp.Try: // A failure path not rejected has its Target by construction (Binding.CheckFailurePath).
+                return HirTables.TryPlanOf((TryKoto)node) is not null && HirTables.TypeOf(node) is not null;
             case HirOp.DictionaryLiteral:
                 return CallPlan.Of(this, node) is { } find && Complete(find);
-            case HirOp.Closure:
-                return this.ClosureParts((FunctionKoto)node) && ((FunctionKoto)node).ClosureDefinition!.Signature is not null;
+            case HirOp.Closure: // Its definition's parts and the creation's Type, both read by Closure; a failed environment's has none.
+                return this.ClosureParts((FunctionKoto)node) && HirTables.TypeOf(node) is not null;
             case HirOp.Convert:
-                return ((ConversionKoto)node).ConversionBinding is not ConversionBinding.None and var binding &&
-                    (binding != ConversionBinding.CaseAdaptation || HirTables.PlanOf(node).Plan is ExplicitAdaptationPlan);
+                return HirTables.Conversion((ConversionKoto)node) is not ConversionBinding.None and var binding &&
+                    (binding != ConversionBinding.CaseAdaptation || HirTables.AdaptationStorage((ConversionKoto)node) is not null);
             case HirOp.Aggregate: // A Tuple, a fixed array, an Array without a fill (SPEC 4.3.3) or an enum Case construction.
                 return node switch
                 {
                     TupleLiteralKoto => HirTables.Meaning(node) is not null,
                     ArrayLiteralKoto array => HirTables.TypeOf(node)?.Kind is BoundTypeKind.FixedArray ||
                         (array.FillLength is null && HirTables.TypeOf(node)?.Kind is BoundTypeKind.Array),
-                    _ => BoundEnumConstruction.Of(this, node) is { } construction && Sourced(construction.PayloadOperations),
+                    _ => BoundEnumConstruction.Of(this, node) is { } construction && Sourced(construction.PayloadOperations, -1),
                 };
             case HirOp.PrimitiveOp when node is MemberAccessKoto member: // A sequence's metadata, by its published form.
                 return SequenceMember(member) != BuiltinForm.None;
@@ -123,18 +126,19 @@ public sealed partial class Binding
                 return this.SlotsStated(node);
             case HirOp.Name:
                 return HirTables.Symbol(node) is { } symbol &&
-                    (HirTables.Meaning(node) is not null || (symbol.Kind == BindingSymbolKind.Function && node.BindingState == BindingState.Resolved) ||
+                    (HirTables.Meaning(node) is not null || (symbol.Kind == BindingSymbolKind.Function && HirTables.State(node) == BindingState.Resolved) ||
                         this.FailedField(node)) &&
                     (symbol.Kind != BindingSymbolKind.Storage || (symbol.Declaration is { } property && HirTables.Symbol(property) is not null));
             default:
                 return true;
         }
 
-        // A call the builder builds: each argument from its Source, a direct base call of the implementation its selection names.
+        // A call the builder builds: each argument from its Source but the prepared one its creator publishes (CallPlan.Prepared), which
+        // its expansion gives; a direct base call of the implementation its selection names.
         static bool Complete(CallPlan call)
         {
             var direct = call.Kind == CalleeKind.Virtual && call.VirtualIsDirect;
-            return Sourced(call.ArgumentOperations) && (!direct || (call.VirtualImplementation is { } body && HirTables.Symbol(body) is not null));
+            return Sourced(call.ArgumentOperations, call.Prepared) && (!direct || (call.VirtualImplementation is { } body && HirTables.Symbol(body) is not null));
         }
 
         // SPEC 7.7.3 (PLAN G13): a by-case value call (CallPlan.CaseDecider) acquires its callee exclusively, its Closure being Shared
@@ -144,11 +148,11 @@ public sealed partial class Binding
             : call is { Kind: CalleeKind.Value, ReceiverKind: SemanticsKind.Uniq } && BoundClosure.Of(decider) is { CaseFreeReceiver: SemanticsKind.Ref, Receiver: SemanticsKind.Uniq } &&
                 ReferenceEquals(call.SharedReceiver.Source, call.ReceiverOperation.Source) && ReferenceEquals(call.SharedReceiver.AdaptedType?.Origin, call.ReceiverOperation.AdaptedType?.Origin);
 
-        static bool Sourced(ReadOnlySpan<BoundArgumentOperation> operations)
+        static bool Sourced(ReadOnlySpan<BoundArgumentOperation> operations, int prepared)
         {
-            foreach (ref readonly var operation in operations)
+            for (var i = 0; i < operations.Length; i++)
             {
-                if (operation.Source is null)
+                if (operations[i].Source is null && i != prepared)
                 {
                     return false;
                 }
@@ -160,7 +164,7 @@ public sealed partial class Binding
         // A call Binding selected has its complete plan; no call is no plan.
         static bool Planned(InvocationKoto? call, out CallPlan? plan)
         {
-            plan = call?.CallStorage;
+            plan = call is null ? null : HirTables.CallStorage(call);
             return call is null || (plan is not null && Complete(plan));
         }
 
@@ -199,7 +203,7 @@ public sealed partial class Binding
     /// storage fact, not an Op decision (OpOf decides the Op): read by <see cref="HasFacts"/> (the operation test, the Name row) and by
     /// the publisher's keep rule. A read through a custom getter is the getter's call, a computed Property has no storage, and a name of
     /// another failed slot (a local, a parameter, a static) has no receiver: each stays an Error. So does, for now, an update's target (a
-    /// compound assignment's, an increment's or a decrement's, IsWriteTarget), a derived write as on dev: MirBuilder.Update builds an
+    /// compound assignment's, IsWriteTarget), a derived write as on dev: MirBuilder.Update builds an
     /// update only at its target's Type (a temporary limit; removed when MirBuilder.Update builds an update over a Field Place of no Type,
     /// its old value an undecided use at the Place; PLAN G1184's open issue).</summary>
     /// <param name="node">An evaluated node.</param>
@@ -212,13 +216,12 @@ public sealed partial class Binding
 
     // The Type a Field Place's step projects from (FailedField): the Type Binding resolved the selection on, below every layer, as the
     // publisher counts a projected receiver's layers (HirPublisher.Layers): a member access's receiver, or an accessor's `self` for its
-    // `storage`; null for another node. Where the receiver's MIR Place has another Type (a Type parameter an identity premise makes the
-    // struct, BU-72), the builder's Field step indexes nothing and gives its located Unsupported_Kd (MirBuilder.Field).
+    // `storage`; null for another node. The receiver's MIR Place has the identical Type its body's scope makes it (DECISIONS R7-M157).
     private static BoundType? FieldReceiver(Koto node, BindingSymbol symbol)
     {
         var type = symbol.Kind == BindingSymbolKind.Storage
             ? symbol.Scope.Owner is PropertyAccessorKoto accessor ? Accessor(accessor).SelfSymbol?.Type : null
-            : (node as MemberAccessKoto)?.Left.BoundType;
+            : node is MemberAccessKoto access ? HirTables.TypeOf(access.Left) : null;
         while (TyCtxt.Layer(type, out var below, out _) != HirPlaceKind.Value)
         {
             type = below;
@@ -229,12 +232,12 @@ public sealed partial class Binding
 
     // The facts a Closure's parts are published with (HirPublisher.Parts; DECISIONS R5-M63 (1) as amended by PLAN G1110): the definition
     // this binding published and every slot of the literal stated, whatever the creation. The creation (HasFacts' Closure row) also needs
-    // the definition's Signature, which a failed slot leaves null.
-    private bool ClosureParts(FunctionKoto literal) => literal.ClosureDefinition is not null && this.SlotsStated(literal);
+    // its own Type, which the literal's binding completes only when no slot and no environment failed.
+    private bool ClosureParts(FunctionKoto literal) => BoundClosure.Of(literal) is not null && this.SlotsStated(literal);
 
     // PLAN G1073 (SPEC 23.1.2): whether every slot a node declares is stated (Stated): a declared local's; a definition's result and
-    // parameters (an accessor's executing function's, with its self and value; a static's or Field's Type); the bindings of a match's, a
-    // try's or a for loop's plan; a Closure's parameters and result as a named function's once its definition is published (PLAN G1110:
+    // parameters (an accessor's executing function's, with its self and value; a static's or Field's Type); the bindings of a match's or a
+    // for loop's plan; a Closure's parameters and result as a named function's once its definition is published (PLAN G1110:
     // a literal whose binding failed before its header formed, such as a header refuted by its expected Type, publishes no slot). A node with a slot neither typed
     // nor failed lacks its facts (HirTables.Broken) whatever its state: Binding records every failed slot's cause at its TypeSource. No
     // other node declares a slot the builder reads: a Closure's environment holds typed captures only (a capture of a source whose Type
@@ -253,7 +256,7 @@ public sealed partial class Binding
                 var bound = Accessor(accessor);
                 return this.Stated(CallPlan.Accessor(this, accessor)) && (bound.SelfSymbol is not { } self || this.Stated(self)) &&
                     (bound.ValueSymbol is not { } value || this.Stated(value));
-            case FunctionKoto function when HirTables.Symbol(function) is { } symbol && (!function.IsAnonymous || function.ClosureDefinition is not null):
+            case FunctionKoto function when HirTables.Symbol(function) is { } symbol && (!function.IsAnonymous || BoundClosure.Of(function) is not null):
                 if (!this.Stated(symbol))
                 {
                     return false;

@@ -4,25 +4,31 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// SPEC 22.1, 22.2.1 (PLAN G32): a fixed array's associated iterator Type, read from its entry conformance's witness in the
-// library witness table (Binding.LibraryWitnesses).
+// SPEC 22.1, 22.2.1 (PLAN G32): a fixed array's associated iterator Type, its built-in Library row's binding (BuiltinBinding): the
+// witness's result in the library witness table (Binding.LibraryWitnesses) of its entry conformance.
 public sealed partial class Binding
 {
-    // `T.(Iterable).IteratorType(a)` with `T = [N of E]`: the witness's result Type at `E` and `N`, its one Origin
-    // parameter replaced by the projection's argument. Null for any other projection. No closure: this runs on every
-    // associated-projection normalization. W5 (ContractSolver's Completion): Complete at the static gate (WitnessGroup), Provisional
-    // past it (the witness is read and substituted).
+    // `T.(Iterable).IteratorType(a)` with `T = [N of E]`: the binding the Type's built-in Library row of the projection's Contract gives
+    // (ImplTable.Builtin, BuiltinBinding). Null for any other projection. No closure: this runs on every associated-projection
+    // normalization. W5 (ContractSolver's Completion): Complete at the static gate (no Library row, or no binding the row gives),
+    // Provisional past it (the witness is read and substituted, or not read yet: `pending`).
     private BoundType? FixedArrayIteratorType(BoundType projection, out Completion completion)
     {
-        completion = Completion.Complete;
-        if (projection.Symbol is not { Name: "IteratorType" } associated || associated.Scope.Owner.BoundSymbol is not { } contract ||
-            WitnessGroup(projection.Components[0], contract.LibraryDeclaration) is not { } group)
-        {
-            return null;
-        }
+        var self = projection.Components[0];
+        var pending = false;
+        var binding = projection.Symbol is { } associated && HirTables.Symbol(associated.Scope.Owner) is { } contract &&
+            ImplTable.Builtin(self, contract) is { Kind: ImplTable.BuiltinKind.Library } row ? this.BuiltinBinding(row, self, associated, projection.OriginArguments, out pending) : null;
+        completion = binding is null && !pending ? Completion.Complete : Completion.Provisional;
+        return binding;
+    }
 
-        completion = Completion.Provisional;
-        if (this.ContractWitness(group, contract) is not { Declaration: FunctionKoto witness } target)
+    // SPEC 22.1, 22.2.1: a Library row's `associated` (its IteratorType) at `self`: the group's witness's result Type at the row's
+    // arguments (`E` and `N`), its one Origin parameter replaced by the projection's argument (`origins`). Null with `pending` where the
+    // witness, its result or its substitution is not read yet. Read only by BuiltinBinding.
+    private BoundType? WitnessResult(in LibraryWitnessGroup group, BindingSymbol associated, BoundType self, IReadOnlyList<BoundOrigin> origins, out bool pending)
+    {
+        pending = true;
+        if (HirTables.Symbol(associated.Scope.Owner) is not { } contract || this.ContractWitness(group, contract) is not { Declaration: FunctionKoto witness } target)
         {
             return null;
         }
@@ -32,14 +38,16 @@ public sealed partial class Binding
         // abandoned witness header: `iterate`, `iterateUniq` and `intoIterator` and their result Types' declarations name no fixed-array
         // projection, and a program cannot change them.
         this.BindHeader(target);
-        if (target.Type is not { } result || !this.RentWitnessArguments(group, target, projection.Components[0], out var types, out var lengths, out var count))
+        if (target.Type is not { } result || !this.RentWitnessArguments(group, target, self, out var types, out var lengths, out var count))
         {
             return null;
         }
 
         try
         {
-            return this.SubstituteType(result, witness, types.AsSpan(0, count), lengths.AsSpan(0, count), (BoundOrigin[])projection.OriginArguments);
+            var binding = this.SubstituteType(result, witness, types.AsSpan(0, count), lengths.AsSpan(0, count), (BoundOrigin[])origins);
+            pending = binding is null;
+            return binding;
         }
         finally
         {

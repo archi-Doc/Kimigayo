@@ -86,44 +86,24 @@ internal sealed partial class MirBuilder
 
     // SPEC 3.4.3, 13.5.5, 8.2: the Place of the target Type Binding names for a consumer, below the layers selection follows implicitly, or,
     // no target named (null), the value Place below every layer (TyCtxt.Layer's Value). Each step descends into a part of the Place's Type,
-    // so the walk ends within the Type's height (IMPL A.4) and needs no count. A step's Type agrees with the target as MirTypes.Agrees
-    // decides, as it is or as the body's premises make both (Image), and no step premises the whole remaining Type (PLAN G647): the target
-    // and the first Type that does not agree as it is are premised once, and the image of the Type below a layer is its image's component
-    // where the image keeps the layer's head, as premising rebuilds a Type over its parts' images (Binding.ContractType, then the identity
-    // premises); below a head a premise rewrote, the Type is premised afresh.
+    // so the walk ends within the Type's height (IMPL A.4) and needs no count. A step's Type agrees with the target as it is: both are
+    // formed by the body's scope (Binding's operand terminal; the Place's Type, MirBody.AddLocal and MirBody.Selects, SPEC 8.2.3).
     private MirPlace FollowTo(MirPlace place, BoundType? target)
     {
         var type = this.body.TypeOf(place);
-        BoundType? goal = null, image = null; // The images, null until premised.
         while (TyCtxt.Layer(type, out _, out _) is var kind and not HirPlaceKind.Value)
         {
             this.program.LayerWalkWork++;
-            if (target is not null && (MirTypes.Agree(target, type) || MirTypes.Agree(goal ??= this.Image(target), image ??= this.Image(type))))
+            if (target is not null && MirTypes.Agree(compilation.Types, target, type))
             {
                 break;
             }
 
             place = this.Layer(place, kind);
-            var below = this.body.TypeOf(place);
-            image = image is { Components: [var part] } && type is { Components: [var component] } && ReferenceEquals(component, below) &&
-                image.Kind == type.Kind && image.Semantics == type.Semantics && ReferenceEquals(image.Symbol, type.Symbol) ? part : null;
-            type = below;
+            type = this.body.TypeOf(place);
         }
 
         return place;
-    }
-
-    // SPEC 8.2: a Type's image under the body's premises (MirTypes.Premised); a Type without an abstract part is its own (premises change
-    // only abstract parts; the Contract environment's rewrite of its Origins alone is not applied, as MirTypes.Agree ignores Origins).
-    private BoundType? Image(BoundType? type)
-    {
-        if (type is not { HasAbstractPart: true })
-        {
-            return type;
-        }
-
-        this.program.LayerWalkWork += type.Height + 1;
-        return MirTypes.Premised(compilation.Types, this.body, type);
     }
 
     // A name by its Res: a local, parameter, prepared parameter or environment binding, a static after its first-access check, or the
@@ -207,55 +187,17 @@ internal sealed partial class MirBuilder
     {
         var receiver = this.Place(member.Left, input);
         return HirTables.PlanOf(member).Folded is { } element
-            ? this.Selected(receiver, member.Left, MirProjectionKind.Field, (int)element, member) : this.Field(receiver, HirTables.Symbol(member), member);
-    }
-
-    // A projection of a receiver's Place a node selects, or the identity premise's Unsupported where Binding selected on the premise's Type
-    // (Identical).
-    private MirPlace Selected(MirPlace receiver, Koto receiverNode, MirProjectionKind kind, int arg, Koto node)
-        => this.Identical(receiver, receiverNode, node) ? this.Unidentified(receiver, node) : this.body.Project(compilation.Types, receiver, kind, arg);
-
-    // SPEC 8.2.3 (DECISIONS BU-72): whether Binding resolved a selection through an identity premise whose subject is the Type parameter the
-    // receiver's Place has, on exactly the premise's Type: the receiver node's published Type through its Layers (TyCtxt.Layer, as FollowLayers).
-    // A MIR Place keeps the parameter, from which no projection selects; any other typeless projection is formed, a broken contract
-    // MirValidator reports. Temporary (PLAN G168b): G170's identity query, giving the Place the identical Type, removes it and its callers'
-    // branches.
-    private bool Identical(MirPlace receiver, Koto receiverNode, Koto node)
-    {
-        if (this.body.TypeOf(receiver) is not { Kind: BoundTypeKind.Parameter } parameter || HirTables.IdentityPremise(node) is not { } premise ||
-            !ReferenceEquals(premise.Subject, parameter))
-        {
-            return false;
-        }
-
-        var published = HirTables.TypeOf(receiverNode);
-        for (var layers = HirTables.PlaceOf(receiverNode).Layers; layers > 0 && TyCtxt.Layer(published, out var below, out _) != HirPlaceKind.Value; layers--)
-        {
-            published = below;
-        }
-
-        return published is not null && MirTypes.Agree(published, premise.RequiredType);
-    }
-
-    // The located Unsupported of a selection on an identity premise's Type (Identical): an Opaque in an Opaque temp of its Type whose site
-    // names only the receiver's root, as Field's (R5-M63, R5-M84).
-    private MirPlace Unidentified(MirPlace receiver, Koto node)
-    {
-        var temp = this.Temp(TypeOf(node), node);
-        this.opaqueTemps.Add(temp.Root);
-        this.SiteUses(receiver);
-        this.Unsupported(node, temp, node);
-        return temp;
+            ? this.body.Project(compilation.Types, receiver, MirProjectionKind.Field, (int)element) : this.Field(receiver, HirTables.Symbol(member), member);
     }
 
     // The stored Field of a symbol in a struct Place, in the layer that stores it (AdtDef.FieldOwner); else an Opaque in an Opaque temp
-    // whose site names only the receiver's root, a part built already, never the node's syntax (R5-M63, R5-M84): the located Unsupported
-    // of a Place whose Type stores no such Field or has none (a Place of a Type parameter an identity premise makes a struct, SPEC 8.2.3),
-    // or the value derived from the error of a part its instance does not store (Stored, or a base part, AdtDef.BaseNotStored: FieldOwner's
-    // Index none; SPEC 23.1.2) or of a receiver of no Type (a
-    // failed slot or a value derived from one, rule W, PLAN G1073: an accessor's `storage` through its failed self, Body). The temp holds
-    // the node's known Type (KnownType, rule W: the builder's one reading of a node that may have no Type): none for a Field Place over a
-    // failed slot (PLAN G1184) whose receiver Place this step cannot index, such as a Type parameter an identity premise makes the struct.
+    // whose site names only the receiver's root, a part built already, never the node's syntax (R5-M63, R5-M84): the broken contract of a
+    // Place whose Type stores no such Field or has none, since the Place's Type is the Type Binding resolved the member on (SPEC 8.2.3,
+    // MirBody.AddLocal and Selects; DECISIONS R7-M53), or the value derived from the error of a part its instance does not store (Stored,
+    // or a base part, AdtDef.BaseNotStored: FieldOwner's Index none; SPEC 23.1.2) or of a receiver of no Type (a failed slot or a value
+    // derived from one, rule W, PLAN G1073: an accessor's `storage` through its failed self, Body). The temp holds the node's known Type
+    // (KnownType, rule W: the builder's one reading of a node that may have no Type): none for a Field Place over a failed slot (PLAN
+    // G1184) whose receiver Place this step cannot index.
     private MirPlace Field(MirPlace receiver, BindingSymbol? field, Koto node)
     {
         var known = this.body.TypeOf(receiver);
@@ -270,7 +212,7 @@ internal sealed partial class MirBuilder
         this.SiteUses(receiver);
         if (owner is null && known is not null)
         {
-            this.Unsupported(node, temp, node);
+            this.Invariant(node, temp, Completes(node));
         }
         else
         {
@@ -285,11 +227,15 @@ internal sealed partial class MirBuilder
     // G1184); none for a part the layer's instance does not store (past IMPL A.4's height, R7-T1, or not substituted), a value derived
     // from that error (SPEC 23.1.2).
     private MirPlace? Stored(MirPlace receiver, BoundType layer, int depth, int index)
-        => !MirBody.SelectsPart(compilation.Types, layer, MirProjectionKind.Field, index, out _) ? null : this.body.Project(
-            compilation.Types,
-            depth == 0 ? receiver : this.body.Project(compilation.Types, receiver, MirProjectionKind.Base, depth),
-            MirProjectionKind.Field,
-            index);
+    {
+        if (!MirBody.SelectsPart(compilation.Types, layer, MirProjectionKind.Field, index, out _))
+        {
+            return null;
+        }
+
+        var layerPlace = depth == 0 ? receiver : this.body.Project(compilation.Types, receiver, MirProjectionKind.Base, depth);
+        return this.body.Project(compilation.Types, layerPlace, MirProjectionKind.Field, index);
+    }
 
     // SPEC 4.7.1: the referent of the reference that a subscript's selected call returns, which the selection's published expansion names;
     // a selection by case selects its call per side (Selected, MirBuilder.Cases.cs).
@@ -303,16 +249,15 @@ internal sealed partial class MirBuilder
     private MirPlace Referent(Koto node, CallPlan call)
     {
         var result = this.Hold(call.ReturnType, node);
-        this.Call(result, call, node, first: null);
+        this.Call(result, call, node, first: null, prepared: null);
         return this.body.Project(compilation.Types, this.Made(result), MirProjectionKind.Deref, 0);
     }
 
     // A value held in a temp of its Type where its consumer needs a Place, or in the place given where that has its Type, unless an expansion
-    // holds it already; a call's input as the call's (input). One Binding gave no Type, a construct it left unresolved or a derived value,
-    // is held at the Type its consumer expects (expected), as Opaque holds a derived one: SPEC 14.9.2 makes a construct's Type the
-    // fixed expectation, which Binding does not publish for one it left unresolved (DECISIONS R4-M88; PLAN G103 R1). An Error node's value is
-    // held there also where Binding gave the node a Type, and it is never taken from where an expansion located the node: each consumer
-    // receives its own derived value, whose site takes the located part (SiteUses; DECISIONS R4-M109, Z17).
+    // holds it already; a call's input as the call's (input). A node Binding gave no Type that is no Error (a join no source supplied a
+    // candidate to, PLAN G103) is held at no Type, its value its failed sources' Opaques (DECISIONS R7-M140). An Error node's value is held
+    // at the Type its consumer expects, also where Binding gave the node a Type, and it is never taken from where an expansion located the
+    // node: each consumer receives its own derived value, whose site takes the located part (SiteUses; DECISIONS R4-M109, Z17).
     private MirPlace ValueAt(Koto node, MirPlace? into, bool input, BoundType? expected)
     {
         if (HirTables.Op(node) != HirOp.Error && this.Located(node) is { } located)
@@ -326,13 +271,13 @@ internal sealed partial class MirBuilder
     }
 
     // The place a node's value is held in (Value; a transfer's operand whose value-less paths it delivers apart, Transfer): the place
-    // given where that has the value's Type, else a new temp of it, which its holder makes; the Type Binding gave, else the expected
-    // one, and an Error node's always the expected one, in an Opaque temp, which nothing lends (Unlent; DECISIONS R4-M149); none where
-    // both are unknown (PLAN G1073).
+    // given where that has the value's Type, else a new temp of it, which its holder makes; the Type Binding gave, an Error node's the
+    // expected one where its consumer gives one, in an Opaque temp, which nothing lends (Unlent; DECISIONS R4-M149); none where Binding
+    // gave none (PLAN G1073; DECISIONS R7-M140).
     private MirPlace Held(Koto node, BoundType? expected, MirPlace? into)
     {
         var derived = HirTables.Op(node) == HirOp.Error;
-        var type = (derived ? expected : null) ?? KnownType(node) ?? expected;
+        var type = (derived ? expected : null) ?? KnownType(node);
         if (this.Given(into, type) is { } place)
         {
             return place;

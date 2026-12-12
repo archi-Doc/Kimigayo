@@ -15,6 +15,20 @@ public enum PropertyAccessorKind : byte
     Set,
 }
 
+/// <summary>The inputs an accessor's execution view takes (SPEC 11.3): its receiver <c>self</c>, then its input <c>value</c>.</summary>
+[Flags]
+internal enum AccessorInputs : byte
+{
+    /// <summary>Neither.</summary>
+    None = 0,
+
+    /// <summary>The receiver <c>self</c>.</summary>
+    Receiver = 1,
+
+    /// <summary>The input <c>value</c>.</summary>
+    Input = 2,
+}
+
 /// <summary>Represents a Property accessor declaration.</summary>
 public sealed class PropertyAccessorKoto : DeclarationKoto
 {

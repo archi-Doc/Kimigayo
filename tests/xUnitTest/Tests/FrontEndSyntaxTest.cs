@@ -117,7 +117,7 @@ public class FrontEndSyntaxTest
     [InlineData("func f<T>(x: T)\n    T.Element is Comparable\n    return")]
     [InlineData("func f<F>(x: F)\n    F is Callable<ref, (i32) -> bool>\n    return")]
     [InlineData("specialize func f<i32>(x: i32) -> i32 => x")]
-    [InlineData("protected internal struct S\n    private protected func f() => ()")]
+    [InlineData("struct O\n    protected internal struct S\n        private protected func f() => ()")]
     [InlineData("group G\n    func f(! other => self: i32) => ()")]
     [InlineData("struct S\n    func f(self: ref/Self, value => other: i32) => ()")]
     public void PreservesSpecifiedSyntax(string source)
@@ -309,6 +309,24 @@ public class FrontEndSyntaxTest
         Assert.Equal("ref", function.Captures[1].Operation);
         var array = Assert.IsType<FixedArrayTypeKoto>(Assert.IsType<FieldKoto>(items[1]).TypeKoto);
         Assert.IsType<ParenthesizedKoto>(array.Length);
+    }
+
+    [Fact]
+    public void CaptureEntryIsANodeOfItsLiteral()
+    {
+        // DECISIONS R7-M150: each capture entry is a node, a child of its literal, spanning its `var`, Name and operation.
+        var tree = ParseSuccess("let f = func[var count, source@ref](x) => x");
+        var function = Assert.IsType<FunctionKoto>(Assert.IsType<FieldKoto>(tree.GeneratedFunction!.Body!.Items[0]).InitializerKoto);
+        var entries = function.Captures!;
+        Assert.Equal(2, entries.Length);
+        foreach (var entry in entries)
+        {
+            Assert.Equal(KotoKind.CaptureEntry, entry.Akind);
+            Assert.Same(function, entry.Parent);
+        }
+
+        Assert.Equal((13, 9), (entries[0].Span.Start, entries[0].Span.Length));
+        Assert.Equal((24, 10), (entries[1].Span.Start, entries[1].Span.Length));
     }
 
     [Theory]

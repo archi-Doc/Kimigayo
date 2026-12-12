@@ -13,7 +13,7 @@ namespace Kimi.Compiler.Mir;
 // arena it is), and the body is unverified.
 // Invariants: gen-only over a union of "not passed" (entry all set, a block's Borrows clear their statics' bits), so the least fixed point
 // is the meet over paths; one bit per static with one slot, whose Field is its slot.
-// Must not read liveness, a callee's or a Closure's Borrows, an address, an ensure or a read as a proof, a static with several slots
+// Must not read liveness, a callee's or a Closure's Borrows, a receiver entry, an ensure or a read as a proof, a static with several slots
 // (P42's per-access key, R4-M103), or syntax.
 internal sealed partial class MirBorrows
 {
@@ -79,7 +79,8 @@ internal sealed partial class MirBorrows
 
         public void Block(int block)
         {
-            var (from, to) = (owner.passStarts[block], owner.passStarts[block + 1]);
+            var from = owner.passStarts[block];
+            var to = owner.passStarts[block + 1];
             foreach (var bit in owner.passBits.AsSpan(from, to - from))
             {
                 state[bit >> 6] &= ~(1UL << bit);
@@ -88,6 +89,8 @@ internal sealed partial class MirBorrows
             state.AsSpan(0, owner.passWords).CopyTo(owner.passed.AsSpan(block * owner.passWords));
             owner.Work += to - from + owner.passWords;
         }
+
+        public bool Edge(int block, int edge, Span<ulong> into) => false;
 
         public bool Join(Span<ulong> target, ReadOnlySpan<ulong> incoming) => MirDataflow.Union(target, incoming);
     }

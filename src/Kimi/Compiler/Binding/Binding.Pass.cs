@@ -57,7 +57,7 @@ public sealed partial class Binding
         this.environmentsJudged = -1;
         this.ResetPrerequisites();
         this.ResetMatches();
-        this.argumentParts.Clear();
+        this.kindRecords.Clear();
         this.dependentChecks.Clear();
         this.argumentProbe = null;
         this.resultLocalEvidence.Clear();
@@ -72,15 +72,15 @@ public sealed partial class Binding
         }
 
         FormedTypeRows.Empty(this.pass);
+        this.localLayerSites.Clear();
         this.nodes.Clear();
         this.aliases.Clear();
         this.ResetAliases();
         this.obligations.Clear();
         this.completedDefaults = 0;
         this.ResetLocalRegions();
-        this.ResetBorrows();
-        this.rawFits.Clear();
         this.obligationSet.Clear();
+        this.contractRests.Clear();
         this.ResetCapabilities(mode);
         this.ResetContracts();
         foreach (var scope in this.scopes.Values.In(this.pass))

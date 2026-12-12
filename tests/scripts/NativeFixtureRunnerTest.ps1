@@ -120,13 +120,13 @@ Assert-Reuse 'reuse-failed' $records @('one.ll')
 # An entry older than -ReuseHours re-runs; a longer window reuses it.
 [IO.File]::WriteAllText((Join-Path $reuseFixtures 'two.stdout'), "日`n", $utf8)
 $expired = Read-NativeResults 'reuse-first'
-($expired.fixtures | Where-Object fixture -CEQ 'one.ll').verifiedAt = [DateTimeOffset]::UtcNow.AddHours(-25).ToString('o')
+($expired.fixtures | Where-Object fixture -CEQ 'one.ll').verifiedAt = [DateTimeOffset]::UtcNow.AddHours(-73).ToString('o')
 $expiredResults = Join-Path $work 'expired-results.json'
 $expired | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $expiredResults
 $records = Invoke-Case 'reuse-expired' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 30000 -reuse @{ ReuseResults = $expiredResults }
 Assert-Reuse 'reuse-expired' $records @('two.ll')
 $records = Invoke-Case 'reuse-hours' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 30000 `
-    -reuse @{ ReuseResults = $expiredResults; ReuseHours = 26 }
+    -reuse @{ ReuseResults = $expiredResults; ReuseHours = 74 }
 Assert-Reuse 'reuse-hours' $records @('one.ll', 'two.ll')
 # Another environment (here the deadline) re-runs everything.
 $records = Invoke-Case 'reuse-environment' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 29999 -reuse @{ ReuseResults = $firstResults }
@@ -164,14 +164,14 @@ New-Fixture $reuseFixtures 'two'
 # An entry executed more than -ReuseHours ago (one) or failed (two) is no candidate: both run.
 $records = Invoke-Case 'reuse-runs-stale' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 30000 -reuse (New-MovedBase 'reuse-runs-stale' {
     param($entry)
-    if ($entry.fixture -ceq 'one.ll') { $entry.verifiedAt = [DateTimeOffset]::UtcNow.AddHours(-25).ToString('o') } else { $entry.status = 'failed' }
+    if ($entry.fixture -ceq 'one.ll') { $entry.verifiedAt = [DateTimeOffset]::UtcNow.AddHours(-73).ToString('o') } else { $entry.status = 'failed' }
 })
 Assert-Reuse 'reuse-runs-stale' $records @()
-# A run is reused only from an entry executed within half of -ReuseHours (O-522 (a2)): one, executed 13 h ago, runs although its
-# run key is equal; two, executed 11 h ago, is reused.
+# A run is reused only from an entry executed within half of -ReuseHours (O-522 (a2)): one, executed 37 h ago, runs although its
+# run key is equal; two, executed 35 h ago, is reused.
 $records = Invoke-Case 'reuse-runs-half' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 30000 -reuse (New-MovedBase 'reuse-runs-half' {
     param($entry)
-    $entry.verifiedAt = [DateTimeOffset]::UtcNow.AddHours($(if ($entry.fixture -ceq 'one.ll') { -13 } else { -11 })).ToString('o')
+    $entry.verifiedAt = [DateTimeOffset]::UtcNow.AddHours($(if ($entry.fixture -ceq 'one.ll') { -37 } else { -35 })).ToString('o')
 })
 Assert-Reuse 'reuse-runs-half' $records @('two.ll') @('two.ll')
 if (((Read-NativeResults 'reuse-runs-half').fixtures | Where-Object fixture -CEQ 'one.ll').runKey -cne ($stored.fixtures | Where-Object fixture -CEQ 'one.ll').runKey) {
@@ -307,12 +307,14 @@ if ($missing.status -cne 'incomplete' -or $missing.termination -cne 'notStarted'
     $missing.problems.Count -ne 1 -or $missing.problems[0].operation -cne 'launch') { throw 'Missing launch invented observation facts.' }
 $results.Add(@{ name = 'missing-executable'; passed = $true; records = @($missing) })
 
-# A linked build whose executable is lost before its run stays incomplete, never a known failure: the serial case's pairs, the O0
-# executable removed, run again by the worker.
+# A linked build whose executable is lost after the parent verified it stays incomplete, never a known failure: the serial case's pairs
+# as the parent hands them to the worker (each linked record's executableSha256 verified: the case passed), the O0 executable removed,
+# run again by the worker.
 function Get-Builds([string] $output, [string] $stem) {
     @{ "$stem.ll" = @(foreach ($level in @('O0', 'O2')) {
         $pair = if ($level -ceq 'O2') { Join-Path $output $stem } else { Join-Path $output "O0/$stem" }
-        [pscustomobject]@{ level = $level; manifest = "$pair.link.json"; record = "$pair.link.build.json"; log = 'none' }
+        $verified = if ([IO.File]::Exists("$pair.link.build.json")) { (Get-Content -LiteralPath "$pair.link.build.json" -Raw | ConvertFrom-Json).executableSha256 }
+        [pscustomobject]@{ level = $level; manifest = "$pair.link.json"; record = "$pair.link.build.json"; log = 'none'; executableSha256 = $verified }
     }) }
 }
 $serialOutput = Join-Path $work 'serial'
@@ -418,6 +420,20 @@ $caught = $false
 try { & $runner -Configuration $Configuration -FixtureDirectory $empty -FixturePattern '*' *> (Join-Path $evidence 'empty.log') }
 catch { $caught = $true; $_ | Out-String | Add-Content (Join-Path $evidence 'empty.log') }
 if (-not $caught) { throw 'An empty selection must fail.' }
+# A linked build whose file is not the executable its record names is incomplete and never runs (G1351; IMPL 20.3.2's windows in a
+# persisted output folder: the success record written, then the build's process ended, or its move and the record's invalidation both
+# failed, leaving an earlier executable at the path). The parallel case's pairs, the O2 file standing for that earlier executable (one
+# byte appended: it still runs and passes, under another hash), with the verdict the parent's verification gives it ($null).
+$context.logs = Join-Path $evidence 'stale-executable'
+$null = New-Item -ItemType Directory -Force $context.logs
+$context.builds = Get-Builds (Join-Path $work 'parallel') 'one'
+$context.builds['one.ll'][1].executableSha256 = $null
+$appended = [IO.File]::Open((Join-Path $work 'parallel/one.O2.exe'), [IO.FileMode]::Append, [IO.FileAccess]::Write)
+try { $appended.WriteByte(0) } finally { $appended.Dispose() }
+$stale = & $worker (Get-Item -LiteralPath (Join-Path $valid 'one.ll')) $context
+if ($stale.status -cne 'incomplete' -or ($stale.levels -join ',') -cne 'O0' -or $stale.executions.Count -ne 1 -or
+    $stale.problems.Count -ne 1 -or $stale.problems[0].operation -cne 'build') { throw 'A stale executable ran as its build''s or became a known failure.' }
+$results.Add(@{ name = 'stale-executable'; passed = $true; records = @($stale) })
 $results | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $evidence 'summary.json')
-Write-Output ("PASS native runner: serial/parallel UTF-8, exits, mixed failures, forbidden dependency, unattempted and lost builds, rounds, " +
+Write-Output ("PASS native runner: serial/parallel UTF-8, exits, mixed failures, forbidden dependency, unattempted, lost and stale builds, rounds, " +
     "non-ASCII paths, result and run reuse, CPU observation, delayed/insufficient execution, broad patterns and sidecar-only rejection; $evidence")

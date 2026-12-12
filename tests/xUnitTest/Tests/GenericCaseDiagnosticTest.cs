@@ -12,6 +12,18 @@ namespace XunitTest;
 // case; the cases of each definition are bounded before its parts are checked.
 public sealed class GenericCaseDiagnosticTest
 {
+    // G1514's twins (AnInstanceFormedOverAPairSlotIsCheckedInEachCase, its invalid counterparts and
+    // GenericStorageEmissionTest.APairSlotInstanceDropsItsFieldInEachCase): a non-Copy struct whose `drop` prints its id, a pair struct
+    // without a `drop`, and a `main` calling `caller` in the owner case (T = Res) and in the uniq case.
+    internal const string Res = "struct Res\n    public let id: i32\n    public init(id: i32) => self.id = id\n    drop\n        match self.id\n" +
+        "            1 => Console.writeLine(\"Res 1 dropped\")\n            2 => Console.writeLine(\"Res 2 dropped\")\n" +
+        "            3 => Console.writeLine(\"Res 3 dropped\")\n            4 => Console.writeLine(\"Res 4 dropped\")\n            _ => Console.writeLine(\"Res other dropped\")\n";
+
+    internal const string Plain = "struct Plain<h/V>\n    h is owner or uniq\n    public var b: V\n    public init(b: V) => self.b = b@move\n";
+
+    internal const string BothCasesMain = "public func main()\n    caller(Res.init(1), Res.init(2))\n    Console.writeLine(\"owner call done\")\n    var u = Res.init(4)\n" +
+        "    caller(Res.init(3), u@uniq)\n    Console.writeLine(\"uniq call done\")\n";
+
     private const string Main = "public func main() -> ()\n    var n: i32 = 1\n    f(n, 9)\n";
 
     private const string Conflict = "func f<s/T>(value: s/T, x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    let local = v\n    v@follow = x\n    _ = local@follow\n" + Main;
@@ -29,6 +41,22 @@ public sealed class GenericCaseDiagnosticTest
     private const string Peek = "func peek<t/U>(value: t/U, seen: U = value@follow) -> U\n    t is owner or uniq\n    U is Copy\n    return seen\n";
 
     private const string Holder = "struct Holder<h/V>\n    h is owner or uniq\n    public var b: V\n    public init(b: V) => self.b = b@move\n    drop => ()\n";
+
+    private const string Outer = "struct Outer<k/W>\n    k is owner or uniq\n    public var inner: Holder<k/W>\n    public init(inner: Holder<k/W>) => self.inner = inner@move\n";
+
+    private const string Mix = "struct Mix<h/V, W>\n    h is owner or uniq\n    public var b: V\n    public var w: W\n    public init(b: V, w: W)\n        self.b = b@move\n        self.w = w@move\n";
+
+    private const string Pairs = Res + Holder + Plain + Outer + Mix;
+
+    private const string EmptyMain = "public func main() => ()\n";
+
+    // 33 nested tuples (ADeepContractInputIsReadInTheCallsCase): the part between them lies 34 entries down, past Binding's
+    // StorageBound and HandedBound.
+    private const string Open = "(i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, ";
+
+    private const string Nest = Open + Open + Open;
+
+    private const string Close = ")))))))))))))))))))))))))))))))))";
 
     [Fact]
     public void AProblemOfOneCaseNamesTheCaseAndItsBinding()
@@ -114,7 +142,7 @@ public sealed class GenericCaseDiagnosticTest
     }
 
     // SPEC 8.14, 8.15.2, 15.6.4, 23.1.2 (DECISIONS R4-M246, Z4-M; the direct-path twins D1, D1c, D2): a direct generic call's contract
-    // reads its instance's Types in the view's case after the call's substitution (TyCtxt.Retains, keyed by TyCtxt.CaseSubst). `put`'s
+    // reads its instance's Types in the view's case after the call's substitution (TyCtxt.Retains, keyed by TyCtxt.CasesOf). `put`'s
     // `q: t/U` fed `y: s/T` is `uniq/T` under s = uniq, writable storage the body does not own, which carries the Loans of what `e`
     // reaches (`k`'s), so `k`'s storage ends under its Loan; under s = owner `q` is a `T` by value and the call writes nothing the body
     // reads through it. One record, under s = uniq alone, also after a by-case Closure call (Exclusive only where s = uniq) and with `e`
@@ -141,6 +169,184 @@ public sealed class GenericCaseDiagnosticTest
     [InlineData(Holder + "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let holder = Holder<s/T>.init(z)\n    return holder.b\n")]
     public void ACallInTheCaseKeepsItsInstanceFormed(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics);
+
+    // SPEC 8.14, 8.15.2, 16.3.1, 16.3.2 (DECISIONS R4-M246; G1514's twins, labelled from SPEC before any run, CheckFaulted_Kd before): a
+    // nominal instance formed over a pair slot is read in each case as Binding formed it: a struct, an enum, a Copy struct, a nested Field, a
+    // call's result, a `ref/` parameter's referent, a Tuple's part, a Closure's capture, a stated local, a pair slot beside a plain one and a
+    // pair struct with a `drop` of its own, each borrowed, read and destroyed. Every program is valid and accepted.
+    [Theory]
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    let w2 = w\n    _ = w2\n    let holder = Holder<s/T>.init(z)\n" +
+        "    let r = holder@ref\n    _ = r.b\n    return holder.b\n" + EmptyMain)] // pairAcqBorrowOk
+    [InlineData(
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let holder = Holder<s/T>.init(z)\n    let r = holder@ref\n    _ = r.b\n" +
+        "    return holder.b\n" + EmptyMain)] // oneCaseBorrowOk
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    let w2 = w\n    _ = w2\n    let plain = Plain<s/T>.init(z)\n" +
+        "    let r = plain@ref\n    _ = r.b\n    return plain.b\n" + EmptyMain)] // plainPairAcqBorrowOk
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    let w2 = w\n    _ = w2\n" +
+        "    let outer = Outer<s/T>.init(Holder<s/T>.init(z))\n    let r = outer@ref\n    _ = r.inner.b\n    return outer.inner.b\n" + EmptyMain)] // outerPairAcqBorrowOk
+    [InlineData(
+        "func mk<k/W>(z: W, tag: k/W) -> Holder<k/W>\n    k is owner or uniq\n    return Holder<k/W>.init(z@move)\nfunc caller<s/T>(z: T, w: s/T) -> T\n" +
+        "    s is owner or uniq\n    T is Copy\n    let holder = mk(z, w)\n    let r = holder@ref\n    _ = r.b\n    return holder.b\n" + EmptyMain)] // callResultBorrowOk
+    [InlineData(
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let outer = Outer<s/T>.init(Holder<s/T>.init(z))\n    let r = outer@ref\n" +
+        "    _ = r.inner.b\n    return outer.inner.b\n" + EmptyMain)] // outerOneCaseBorrowOk
+    [InlineData(
+        "func readH<s/T>(r: ref/Holder<s/T>) -> T\n    s is owner or uniq\n    T is Copy\n    return r.b\nfunc caller<s/T>(z: T) -> T\n    s is owner or uniq\n" +
+        "    T is Copy\n    let holder = Holder<s/T>.init(z)\n    return readH(holder@ref)\n" + EmptyMain)] // refParamOk
+    [InlineData(
+        "enum Opt<h/V>\n    h is owner or uniq\n    Some(V)\n    None\nfunc caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n" +
+        "    let o = Opt<s/T>.Some(z)\n    let r = o@ref\n    _ = r\n    return z\n" + EmptyMain)] // enumOk
+    [InlineData(
+        "struct Cp<h/V>\n    h is owner or uniq\n    V is Copy\n    Self is Copy\n    public var b: V\n    public init(b: V) => self.b = b\n" +
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let c = Cp<s/T>.init(z)\n    let r = c@ref\n    _ = r.b\n    let d = c\n" +
+        "    return d.b\n" + EmptyMain)] // copyStructOk
+    [InlineData(
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    let plain = Plain<s/T>.init(z@move)\n    let r = plain@ref\n    _ = r\n" +
+        "    let m = plain@move\n    return m.b@move\n" + EmptyMain)] // plainOwnedOk
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    let t = (Holder<s/T>.init(z), w)\n    let r = t@ref\n    _ = r\n" +
+        "    return z\n" + EmptyMain)] // tupleOk
+    [InlineData(
+        "struct Loud<h/V>\n    h is owner or uniq\n    public var b: V\n    public init(b: V) => self.b = b@move\n" +
+        "    drop => Console.writeLine(\"Loud dropped\")\nfunc caller<s/T>(z: T, w: s/T)\n    s is owner or uniq\n    let loud = Loud<s/T>.init(z@move)\n" + BothCasesMain)] // loudEndOk
+    [InlineData(
+        "struct Loud<h/V>\n    h is owner or uniq\n    public var b: V\n    public init(b: V) => self.b = b@move\n" +
+        "    drop => Console.writeLine(\"Loud dropped\")\nfunc caller<s/T>(z: T, w: s/T)\n    s is owner or uniq\n    let loud = Loud<s/T>.init(z@move)\n" +
+        "    Console.writeLine(\"caller ends\")\n" + BothCasesMain)] // loudDropOk
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T)\n    s is owner or uniq\n    let plain = Plain<s/T>.init(z@move)\n    Console.writeLine(\"caller ends\")\n" + BothCasesMain)] // plainOwnerDropOk
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T)\n    s is owner or uniq\n    let outer = Outer<s/T>.init(Holder<s/T>.init(z@move))\n" +
+        "    Console.writeLine(\"caller ends\")\n" + BothCasesMain)] // outerOwnerDropOk
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T)\n    s is owner or uniq\n    let holder = Holder<s/T>.init(z@move)\n    Console.writeLine(\"caller ends\")\n" + BothCasesMain)] // holderOwnerDropOk
+    [InlineData(
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let holder = Holder<s/T>.init(z)\n    let f = func [holder@move] () -> T\n" +
+        "        return holder.b\n    return f()\n" + EmptyMain)] // closureHolderOk
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    let mix = Mix<s/T, s/T>.init(z, w)\n    let r = mix@ref\n    _ = r.b\n" +
+        "    return mix.b\n" + EmptyMain)] // mixBorrowOk
+    [InlineData(
+        "func caller<s/T>(z: T, z2: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    var holder: Holder<s/T> = Holder<s/T>.init(z)\n" +
+        "    let r = holder@uniq\n    r.b = z2\n    return holder.b\n" + EmptyMain)] // statedUniqOk
+    public void AnInstanceFormedOverAPairSlotIsCheckedInEachCase(string program)
+        => Assert.Empty(DiagnosticCorpus.Check(Pairs + program).Diagnostics);
+
+    // SPEC 15.5, 15.6.3, 15.6.4 (G1514's twins, CheckFaulted_Kd before): their invalid counterparts, a Move of such an instance or a read of it
+    // while a Loan of it lives and is used after, or a read after its Move into a Closure, have their one record in every case.
+    [Theory]
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    let w2 = w\n    _ = w2\n    let holder = Holder<s/T>.init(z)\n" +
+        "    let r = holder@ref\n    let m = holder@move\n    _ = r.b\n    return m.b\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "holder@move")] // heldMoveBad
+    [InlineData(
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let plain = Plain<s/T>.init(z)\n    let r = plain@ref\n" +
+        "    let m = plain@move\n    _ = r.b\n    return m.b\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "plain@move")] // plainHeldMoveBad
+    [InlineData(
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let outer = Outer<s/T>.init(Holder<s/T>.init(z))\n    let r = outer@ref\n" +
+        "    let m = outer@move\n    _ = r.inner.b\n    return m.inner.b\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "outer@move")] // outerHeldMoveBad
+    [InlineData(
+        "func mk<k/W>(z: W, tag: k/W) -> Holder<k/W>\n    k is owner or uniq\n    return Holder<k/W>.init(z@move)\nfunc caller<s/T>(z: T, w: s/T) -> T\n" +
+        "    s is owner or uniq\n    T is Copy\n    let holder = mk(z, w)\n    let r = holder@ref\n    let m = holder@move\n    _ = r.b\n    return m.b\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "holder@move")] // callResultHeldMoveBad
+    [InlineData(
+        "func readH<s/T>(r: ref/Holder<s/T>) -> T\n    s is owner or uniq\n    T is Copy\n    return r.b\nfunc caller<s/T>(z: T) -> T\n    s is owner or uniq\n" +
+        "    T is Copy\n    let holder = Holder<s/T>.init(z)\n    let r = holder@ref\n    let m = holder@move\n    return readH(r)\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "holder@move")] // refParamBad
+    [InlineData(
+        "enum Opt<h/V>\n    h is owner or uniq\n    Some(V)\n    None\nfunc caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n" +
+        "    let o = Opt<s/T>.Some(z)\n    let r = o@ref\n    let m = o@move\n    _ = r\n    return z\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "o@move")] // enumHeldMoveBad
+    [InlineData(
+        "struct Cp<h/V>\n    h is owner or uniq\n    V is Copy\n    Self is Copy\n    public var b: V\n    public init(b: V) => self.b = b\n" +
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    var c = Cp<s/T>.init(z)\n    let r = c@ref\n    c = Cp<s/T>.init(z)\n" +
+        "    _ = r.b\n    return c.b\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "c = Cp<s/T>.init(z)\n    _ = r.b")] // copyStructBad
+    [InlineData(
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    let plain = Plain<s/T>.init(z@move)\n    let r = plain@ref\n    let m = plain@move\n" +
+        "    _ = r\n    return m.b@move\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "plain@move")] // plainOwnedBad
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    let t = (Holder<s/T>.init(z), w)\n    let r = t@ref\n" +
+        "    let m = t@move\n    _ = r\n    return z\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "t@move")] // tupleBad
+    [InlineData(
+        "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let holder = Holder<s/T>.init(z)\n    let f = func [holder@move] () -> T\n" +
+        "        return holder.b\n    _ = holder.b\n    return f()\n" + EmptyMain,
+        nameof(DiagnosticCode.MovedPlace_Kd),
+        "holder.b\n    return f()")] // closureHolderBad
+    [InlineData(
+        "func caller<s/T>(z: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    let mix = Mix<s/T, s/T>.init(z, w)\n    let r = mix@ref\n" +
+        "    let m = mix@move\n    _ = r.b\n    return m.b\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "mix@move")] // mixBorrowBad
+    [InlineData(
+        "func caller<s/T>(z: T, z2: T, w: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    var holder: Holder<s/T> = Holder<s/T>.init(z)\n" +
+        "    let r = holder@uniq\n    let x = holder.b\n    r.b = z2\n    return x\n" + EmptyMain,
+        nameof(DiagnosticCode.ComparisonLoanConflict_Kd),
+        "holder.b")] // statedUniqBad
+    public void AnInvalidUseOfAFormedPairSlotInstanceHasItsRecord(string program, string code, string at)
+    {
+        var source = Pairs + program;
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((code, (int?)source.IndexOf(at, StringComparison.Ordinal)), (error.Code, error.Span?.Start));
+    }
+
+    // SPEC 8.15.2, 15.6.4, 23.1.1 (G1514's twins T1-T4, the Front's readings CI-F3): a call whose contract input ends 34 entries down and whose
+    // result may carry a Loan, each call retention computed in the view its key holds. Every program is valid in each case; its permitted
+    // outcomes are acceptance or the OwnershipDepthLimit_Kd record at the call (Resource), and the row asserts this compiler's. T1, a
+    // recursive generic call, and T2, the same callee called from another binder's body: the limit, since f's declared `d` is a Kept
+    // subject read in `[]` (the union), which can carry under uniq. T3, a BU-60 Closure's call: the limit, since its `Holder<s/i64 during p>`
+    // part stays formed in every case (its `held` is [s]), so the Closure contract's depth walk reads it 34 entries down (PLAN G1514's open
+    // issue of the formed instance's component readers). T4, a generic struct's method: accepted, its declaring Type's
+    // part read in Instantiated's cases. caller<s/T>, a Closure capturing `h@ref` of a `Holder<s/i64 during p>` whose signature names no
+    // pair binder: accepted, the environment read in each case (PLAN G1514: a nested Type's key holds the whole view).
+    [Theory]
+    [InlineData("func f<s/T>(w: s/T, d: " + Nest + "s/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return f(w, d@move, r)\n", "f(w, d@move, r)")]
+    [InlineData(
+        "func f<s/T>(w: s/T, d: " + Nest + "s/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return r\n" +
+        "func g<u/U>(w: u/U, d: " + Nest + "u/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    u is owner or uniq\n    U is Copy\n    return f(w, d@move, r)\n",
+        "f(w, d@move, r)")]
+    [InlineData(
+        "func caller<s/T>(w: s/T, d: " + Nest + "Holder<s/i64 during p>" + Close + ", x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
+        "    let c = func (e: " + Nest + "Holder<s/i64 during p>" + Close + ", q: ref/i32) -> ref/i32 during q => q\n    return c(d@move, x)@follow\n",
+        "c(d@move, x)")]
+    [InlineData(
+        "struct W<X>\n    public var x: X\n    public init(x: X) => self.x = x@move\n    public func pick(self: Self, r: ref/i32 during q) -> ref/i32 during q => r\n" +
+        "func caller<s/T>(w: s/T, v: W<" + Nest + "s/i64 during p" + Close + ">, r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return v@move.pick(r)\n",
+        null)]
+    [InlineData(
+        "func caller<s/T>(w: s/T, h: Holder<s/i64 during p>, x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
+        "    let c = func [h@ref] (q: ref/i32) -> ref/i32 during q => q\n    return c(x)@follow\n",
+        null)]
+    public void ADeepContractInputIsReadInTheCallsCase(string program, string? limited)
+    {
+        var source = Holder + program + "public func main() => ()\n";
+        var diagnostics = DiagnosticCorpus.Check(source).Diagnostics;
+        if (limited is null)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.OwnershipDepthLimit_Kd), DiagnosticCategory.Resource), (error.Code, error.Category));
+        Assert.Equal(source.IndexOf(limited, StringComparison.Ordinal), error.Span!.Value.Start);
+    }
 
     // The CLI shows the case in the Note and the binding among the related locations; the language server sends the record.
     [Fact]

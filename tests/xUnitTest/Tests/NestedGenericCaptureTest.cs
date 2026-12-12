@@ -34,6 +34,40 @@ public class NestedGenericCaptureTest
         ScalarEmissionTest.EmitFixture("NestedGenericCaptureErasure", Source, "drop\n");
     }
 
+    // SPEC 6.1.3, 4.4.1 (DECISIONS R7-M153): a function declared in a generic body runs in its enclosing instance, each instance's
+    // columns after its own (TyCtxt.Chain): under a length-generic function and a generic function nested in it (each outer instance's
+    // N, 3 + 3 and 2 + 2), two levels into a generic function, and in a generic struct's getter.
+    [Fact]
+    public void FunctionsNestedInGenericBodiesRunInTheirEnclosingInstance()
+    {
+        const string Source = "func outer<length N>(values: [N of i32]) -> isize\n    func mid<T>(t: T) -> isize\n        func inner() -> isize => N\n" +
+            "        return inner()\n    return mid(true) + mid(1)\n" +
+            "func pick<T>(x: T) -> T\n    T is Copy\n    func middle(a: T) -> T\n        func inner(z: T) -> T => z\n        return inner(a)\n" +
+            "    return middle(x)\n" +
+            "struct Box<T>\n    T is Copy\n    public var value: T\n    public init(value: T) => self.value = value\n    public computed got: T\n" +
+            "        get() -> T\n            func inner(z: T) -> T => z\n            return inner(self.value)\n" +
+            "require outer([1, 2, 3]) == 6 and outer([1, 2]) == 4 else => $abort(\"length\")\n" +
+            "require pick(2) == 2 and pick(true) else => $abort(\"two levels\")\n" +
+            "require Box<i32>.init(7).got == 7 and Box<i64>.init(9).got == 9 else => $abort(\"getter\")\nConsole.writeLine(\"ok\")";
+        ScalarEmissionTest.EmitFixture("NestedGenericChain", Source, "ok\n");
+    }
+
+    // SPEC 8.13.1, 8.13.3, 6.1.3 (DECISIONS R7-M153, R7-P7c): an Item of a function declared in a selected specialization's body runs in
+    // the Container's instance the specialization runs under: two specializations each form their own Item, and each result shows the
+    // T of its own Box instance (A's tag 1, B's 2).
+    [Fact]
+    public void ItemsFormedInSpecializationsRunInTheirContainersInstance()
+    {
+        const string Source = "contract Tag\n    func tag() -> isize\nstruct A\n    Self is Tag\n    public init() => ()\n    public func tag() -> isize => 1\n" +
+            "struct B\n    Self is Tag\n    public init() => ()\n    public func tag() -> isize => 2\n" +
+            "struct Box<T>\n    T is Tag\n    public init() => ()\n    public func f<U>(x: U) -> isize => 0\n" +
+            "    specialize func f<i32>(x: i32) -> isize\n        func inner() -> isize => T.tag() * 10 + 1\n        let g = inner\n        return g()\n" +
+            "    specialize func f<i64>(x: i64) -> isize\n        func inner() -> isize => T.tag() * 10 + 2\n        let g = inner\n        return g()\n" +
+            "func run<T>(a: i32, w: i64) -> isize\n    T is Tag\n    return Box<T>.f(a) * 100 + Box<T>.f(w)\nlet a: i32 = 5\nlet w: i64 = 6\n" +
+            "require run<A>(a, w) == 1112 and run<B>(a, w) == 2122 else => $abort(\"spec items\")\nConsole.writeLine(\"ok\")";
+        ScalarEmissionTest.EmitFixture("NestedGenericSpecializationItems", Source, "ok\n");
+    }
+
     [Fact]
     public void NestedMovesCannotReuseANonCopyEnvironment()
     {

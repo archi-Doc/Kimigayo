@@ -9,8 +9,9 @@
 //   Completion (W8, DECISIONS R7-M20's whitelist; R7-C2e2 e2-3a): a published Proven or Refuted is Complete within its publication
 //   (it joins nothing inside a proof scope), Pending (a final Unknown included) and Error are Provisional. A publication's start
 //   forgets every table the capability phase kept (ContractSolver's ForgetKeptTables), since a state is final only within one.
-// - Invariants: a closed clause (ClosedClause) is neither associated, a Self clause nor dependent on the declaration's parameters, a
-//   Contract's Self included; an unbound clause counts as closed (its answer Unknown). One writer, PublishSourceStates, run after
+// - Invariants: a closed clause (ClosedClause) holds a closed condition (SPEC 6.1.4's role, RolePart), one that names no input of its
+//   declaration, Contract arguments and a Contract's Self included, and only that part is proven; an unbound clause other than a Self
+//   clause or an `associate` counts as closed (its answer Unknown). One writer, PublishSourceStates, run after
 //   ExpandContractPremises and where each ValidateConformances starts; every state is Pending from the pass's start (ResetSourceStates)
 //   and while its own check runs, so a check reaching its own declaration again reads no evidence (SPEC 8.3.3 Recursion). A
 //   publication makes every declaration with nothing to prove Valid before any round, then runs rounds over the Pending ones until a
@@ -57,16 +58,16 @@ public sealed partial class Binding
     /// <summary>Gets the declaration checks the latest pass's publications ran, which a scaling check reads.</summary>
     internal int SourceCheckWork => this.sourceChecks;
 
-    private bool ClosedClause(DeclarationContainerKoto container, IsKoto clause)
-        => !clause.IsAssociatedConstraint && !IsSelfConstraint(clause) &&
-            (clause.BoundConstraint is not { } constraint ||
-                !this.DependentConstraint(constraint, contractSelf: container is ContractKoto));
+    // SPEC 6.1.4: whether a clause holds a closed condition, its Constraint's closed part (RolePart); an unbound clause counts as closed
+    // unless its form is a Self clause's or an `associate`'s.
+    private bool ClosedClause(IsKoto clause)
+        => HirTables.Constraint(clause) is { } constraint ? this.RolePart(clause, constraint, RoleColumn.Closed) is not null : !clause.IsAssociatedConstraint && !IsSelfConstraint(clause);
 
     private bool HasClosedClause(DeclarationContainerKoto container)
     {
         for (var i = 0; i < container.ConstraintNodes.Count; i++)
         {
-            if (this.ClosedClause(container, container.ConstraintNodes[i]))
+            if (this.ClosedClause(container.ConstraintNodes[i]))
             {
                 return true;
             }
@@ -84,7 +85,7 @@ public sealed partial class Binding
         this.sourceReader = null;
         foreach (var symbol in this.symbols.Values.In(this.pass))
         {
-            if (symbol.Declaration is DeclarationContainerKoto { BoundSymbol: { } own } && ReferenceEquals(own, symbol))
+            if (symbol.Declaration is DeclarationContainerKoto container && HirTables.Symbol(container) is { } own && ReferenceEquals(own, symbol))
             {
                 symbol.SourceState = ConstraintProof.Unknown;
                 symbol.SourceCause = null;
@@ -144,9 +145,9 @@ public sealed partial class Binding
                 this.sourceChecks++;
                 this.sourceReadStarts[symbol] = this.sourceReads.Count;
                 this.sourceReader = symbol;
-                var frame = this.BeginConsultation(symbol.Declaration); // A site frame: the state's declaration publishes it.
+                var frame = this.BeginSite(symbol.Declaration); // A site frame: the state's declaration publishes it.
                 var proof = this.CheckClosedDeclarationConstraints((DeclarationContainerKoto)symbol.Declaration);
-                this.DropConsultation(frame);
+                this.ResumeConsultation(frame);
                 this.sourceReader = null;
                 var cause = this.ProofCause(proof);
                 stateChanged |= proof != ConstraintProof.Unknown;
@@ -219,7 +220,7 @@ public sealed partial class Binding
     // replaces did. A Pending state a publication's check reads orders the next round (OrderPendingSources).
     private ConstraintProof ReadSourceState(BindingSymbol symbol, QuerySite site, out Completion completion)
     {
-        var declaration = ((DeclarationContainerKoto)symbol.Declaration).BoundSymbol!;
+        var declaration = HirTables.Symbol((DeclarationContainerKoto)symbol.Declaration)!;
         completion = declaration.SourceState is ConstraintProof.Proven or ConstraintProof.Refuted ? Completion.Complete : Completion.Provisional;
         if (this.sourceReader is { } reader && declaration.SourceState == ConstraintProof.Unknown)
         {
@@ -242,21 +243,22 @@ public sealed partial class Binding
         for (var i = 0; i < container.ConstraintNodes.Count; i++)
         {
             var clause = container.ConstraintNodes[i];
-            if (!this.ClosedClause(container, clause))
+            if (!this.ClosedClause(clause))
             {
                 continue;
             }
 
-            if (clause.BoundConstraint is not { } constraint)
+            if (HirTables.Constraint(clause) is not { } constraint)
             {
                 proof = CombineProof(proof, ConstraintProof.Unknown, true);
                 continue;
             }
 
+            var closed = this.RolePart(clause, constraint, RoleColumn.Closed)!;
             var scope = this.scopes[container];
-            var subject = clause.Left.BoundType;
+            var subject = HirTables.TypeOf(clause.Left);
             var formation = subject is null ? ConstraintProof.Unknown : this.CheckTypeConstraints(subject, scope, QuerySite.Nested);
-            proof = CombineProof(proof, CombineProof(formation, this.ProveConstraint(constraint, scope, QuerySite.Nested), true), true);
+            proof = CombineProof(proof, CombineProof(formation, this.ProveConstraint(closed, scope, QuerySite.Nested), true), true);
         }
 
         return this.EndProof(proof);

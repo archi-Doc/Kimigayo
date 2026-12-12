@@ -4,9 +4,10 @@
 // - Responsibility: the one rendering of Semantics cases in a record: a binder's name and found Semantics (`s = ref or uniq`), a
 //   case set as the `case` fact (CaseFact: per binder when it is a product, else the list of cases), the `case` evidence, the Note
 //   `Found under the Semantics case ... (SPEC 8.15)`, the related declarations of the named bindings, the explicit-entry Note
-//   tail (FailingCaseNote), and the case set of a bare acquisition that moves a pair-layer Place (AcquisitionCases, R6-check H1).
-// - Inputs: a definition's pair binders (PairBinders) and a set of case bits in their enumeration order (the innermost resolved
-//   binder advancing fastest, each in SemanticsMask order: the numbering of MirCases' views); a failing mask.
+//   tail (FailingCaseNote), and the case set a record's case mask holds (CasesFound: a bare acquisition's that moves a pair-layer
+//   Place, R6-check H1; a step five clause's, G944).
+// - Inputs: a definition's pair binders (PairBinders) and a set of case bits in their one numbering (PairBinder.Case, which MirCases'
+//   views and Binding's case enumeration read); a failing mask.
 // - Outputs: text, evidence and related declarations; CaseFact leaves the binders it names in the caller's list.
 // - Invariants: the text is a function of its inputs; it is built only for a published record, so a warm Bind renders nothing.
 // - Must not: decide which cases a problem is found under, or read an analysis.
@@ -19,7 +20,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // The binders in scope of a record's definition and the ones its case fact names (AcquisitionCases), reused per record.
+    // The binders in scope of a record's definition and the ones its case fact names (CasesFound), reused per record.
     private readonly List<PairBinder> acquisitionBinders = [];
     private readonly List<PairBinder> namedCaseBinders = [];
 
@@ -52,18 +53,15 @@ public sealed partial class Binding
         }
 
         Span<SemanticsMask> found = stackalloc SemanticsMask[resolved];
-        Span<SemanticsKind> digits = stackalloc SemanticsKind[resolved];
+        var assignment = new PairCase[resolved];
         var count = 0;
-        for (var index = 0; index < PairBinder.CaseBound; index++)
+        for (var bits = cases; bits != 0; bits &= bits - 1)
         {
-            if ((cases & (1UL << index)) != 0)
+            count++;
+            PairBinder.Case(binders, BitOperations.TrailingZeroCount(bits), assignment);
+            for (var j = 0; j < resolved; j++)
             {
-                count++;
-                CaseDigits(binders, index, digits);
-                for (var j = 0; j < resolved; j++)
-                {
-                    found[j] |= digits[j].ToMask();
-                }
+                found[j] |= assignment[j].Semantics.ToMask();
             }
         }
 
@@ -81,7 +79,7 @@ public sealed partial class Binding
         }
         else
         {
-            AppendCases(text, binders, cases, digits, named);
+            AppendCases(text, binders, cases, assignment, named);
         }
 
         return text.Length == 0 ? null : text.ToString();
@@ -190,7 +188,7 @@ public sealed partial class Binding
     }
 
     // The list form: every case, each resolved binder by its Semantics in that case.
-    private static void AppendCases(StringBuilder text, List<PairBinder> binders, ulong cases, Span<SemanticsKind> digits, List<PairBinder> named)
+    private static void AppendCases(StringBuilder text, List<PairBinder> binders, ulong cases, PairCase[] assignment, List<PairBinder> named)
     {
         for (var b = 0; b < binders.Count; b++)
         {
@@ -200,58 +198,24 @@ public sealed partial class Binding
             }
         }
 
-        for (var index = 0; index < PairBinder.CaseBound; index++)
+        for (var bits = cases; bits != 0; bits &= bits - 1)
         {
-            if ((cases & (1UL << index)) == 0)
-            {
-                continue;
-            }
-
-            CaseDigits(binders, index, digits);
+            PairBinder.Case(binders, BitOperations.TrailingZeroCount(bits), assignment);
             text.Append(text.Length == 0 ? string.Empty : "; ");
-            for (var j = 0; j < digits.Length; j++)
+            for (var j = 0; j < assignment.Length; j++)
             {
-                AppendCaseBinder(text.Append(j == 0 ? string.Empty : ", "), BinderName(named[j].Target), digits[j].ToMask());
+                AppendCaseBinder(text.Append(j == 0 ? string.Empty : ", "), BinderName(assignment[j].Target), assignment[j].Semantics.ToMask());
             }
         }
     }
 
-    // The case of an index: the admitted Semantics of each resolved binder, outer to inner, the inner advancing fastest.
-    private static void CaseDigits(List<PairBinder> binders, int index, Span<SemanticsKind> digits)
-    {
-        for (int j = digits.Length - 1, b = binders.Count - 1; b >= 0; b--)
-        {
-            if (!binders[b].Resolved)
-            {
-                continue;
-            }
-
-            var admitted = binders[b].Admitted;
-            var size = BitOperations.PopCount((uint)admitted);
-            digits[j--] = NthAdmitted(admitted, index % size);
-            index /= size;
-        }
-    }
-
-    // The n-th Semantics of an admitted set in SemanticsOrder.
-    private static SemanticsKind NthAdmitted(SemanticsMask admitted, int n)
-    {
-        for (var i = 0; ; i++)
-        {
-            if ((admitted & SemanticsOrder[i].ToMask()) != 0 && n-- == 0)
-            {
-                return SemanticsOrder[i];
-            }
-        }
-    }
-
-    // SPEC 8.14, 8.15.2 (R6-check H1): the `case` fact of a bare acquisition that moves a Place, decoded at publication from the mask
-    // FailAcquisition recorded (AcquisitionCaseMask) over the Place's resolved binders, read from its scope; null when no case or every
-    // case moves. The binders it names are left in namedCaseBinders.
-    private string? AcquisitionCases(Koto place, ulong cases, out bool single)
+    // SPEC 8.14, 8.15.2, 23.1.2 (R6-check H1; G944): the `case` fact of a record's case mask over the resolved binders in scope of `node`,
+    // decoded at publication: a bare acquisition's moving cases (FailAcquisition, AcquisitionCaseMask) and a step five clause's cases
+    // (FailClauseRecord, ClauseFact.Cases); null when no case or every case. The binders it names are left in namedCaseBinders.
+    private string? CasesFound(Koto node, ulong cases, out bool single)
     {
         var binders = this.acquisitionBinders;
-        this.PairBinders(place, binders);
+        this.PairBinders(node, binders);
         return CaseFact(binders, cases, this.namedCaseBinders, out single);
     }
 
@@ -260,51 +224,17 @@ public sealed partial class Binding
     // for a Place whose Type has no pair layer.
     private ulong? AcquisitionCaseMask(Koto place)
     {
-        if (place.BoundType is not { ContainsPairLayer: true } type)
+        if (HirTables.TypeOf(place) is not { ContainsPairLayer: true } type)
         {
             return null;
         }
 
-        var binders = this.acquisitionBinders;
-        this.PairBinders(place, binders);
-        var resolved = 0;
-        var count = 1;
-        for (var b = 0; b < binders.Count; b++)
-        {
-            if (binders[b].Resolved)
-            {
-                count *= BitOperations.PopCount((uint)binders[b].Admitted);
-                resolved++;
-            }
-        }
-
-        Span<SemanticsKind> digits = stackalloc SemanticsKind[resolved];
-        var scratch = this.caseScratch.Rent(resolved);
         var cases = 0UL;
-        try
+        var index = 0;
+        foreach (var assignment in this.Cases(place))
         {
-            var assignment = scratch.AsSpan(0, resolved);
-            for (var index = 0; index < count && index < PairBinder.CaseBound; index++)
-            {
-                CaseDigits(binders, index, digits);
-                for (int j = 0, b = 0; b < binders.Count; b++)
-                {
-                    if (binders[b].Resolved)
-                    {
-                        assignment[j] = new(binders[b].Target, digits[j]);
-                        j++;
-                    }
-                }
-
-                if (this.BareAcquire(this.CaseType(type, assignment), place, assignment, out _, out _) == HirAcquire.Move)
-                {
-                    cases |= 1UL << index;
-                }
-            }
-        }
-        finally
-        {
-            this.caseScratch.Return(scratch, clearArray: true);
+            cases |= this.BareAcquire(this.CaseType(type, assignment), place, assignment, out _, out _) == HirAcquire.Move ? 1UL << index : 0;
+            index++;
         }
 
         return cases;

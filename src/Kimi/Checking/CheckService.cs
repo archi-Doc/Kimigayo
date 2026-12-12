@@ -7,7 +7,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Checking;
 
-/// <summary>Loads projects for checking and returns the immutable output of each check unit (SPEC 23.2).</summary>
+/// <summary>Checks a loaded unit (<see cref="Project.Load"/>) and returns the immutable output of each check unit (SPEC 23.2).</summary>
 /// <remarks>
 /// The unit's compilation lives only for one call: its diagnostics become <see cref="CheckDiagnostic"/> records, and the
 /// compilation is released. The service holds no state, so any number of callers may share it.
@@ -20,11 +20,12 @@ internal static class CheckService
     /// <param name="mode">The unit's mode.</param>
     /// <param name="debug">The unit's <c>Debug</c> setting.</param>
     /// <param name="inputs">The input source.</param>
-    /// <param name="cancellationToken">Cancels dependency resolution.</param>
+    /// <param name="cancellationToken">The check's cancellation: once it is cancelled, an <see cref="OperationCanceledException"/> leaves the
+    /// check; any other is the check's fault (<see cref="DiagnosticFaults.IsCancellation"/>).</param>
     /// <param name="collectHover">Whether to collect documentation and optional editor information.</param>
     /// <returns>The output.</returns>
     /// <exception cref="PendingInputException">The check needs an input with an event after its base.</exception>
-    /// <exception cref="OperationCanceledException">The check was cancelled; a cancelled check has no output (SPEC 23.2.2).</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled; a cancelled check has no output (SPEC 23.2.2).</exception>
     public static CheckOutput Run(Project project, string target, CheckMode mode, bool debug, CheckInputSource inputs, CancellationToken cancellationToken, bool collectHover = false)
     {
         if (!CompilerThread.IsCurrent)
@@ -35,7 +36,7 @@ internal static class CheckService
         }
 
         var context = new CheckContext(inputs, collectHover);
-        var location = project.FilePath;
+        var location = project.Input; // SPEC 23.2.3, IMPL 20.3.1: a unit's fault is at its input, as its load's is (Project.Load).
         project.KimiOptions = new KimiOptions { Target = target, Debug = debug };
         var accepted = false;
         Exception? failure = null;
@@ -50,7 +51,7 @@ internal static class CheckService
             // SPEC 23.2.2: a violated contract discards every partial record.
             return Faulted(ex.Fault, ex, location);
         }
-        catch (Exception ex) when (ex is not (PendingInputException or OperationCanceledException))
+        catch (Exception ex) when (ex is not PendingInputException && !DiagnosticFaults.IsCancellation(ex, cancellationToken))
         {
             failure = ex; // The check threw, before its front end or in it, while collection stayed intact: the valid records are kept.
         }
@@ -62,7 +63,7 @@ internal static class CheckService
             // reports its fallback where the command does, so a violation here is a defect of the check entry's input path.
             result = context.Diagnostics.Finalize(rejected: failure is null && !accepted);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
         {
             return Faulted(ex is DiagnosticContractException contract ? contract.Fault : DiagnosticFault.Collection, ex, location);
         }
@@ -87,29 +88,6 @@ internal static class CheckService
         return new(CheckOutcome.Completed, accepted, presence, result) { Hover = hover, HoverFault = hoverFault };
     }
 
-    /// <summary>The check entry's load of a unit's project (SPEC 23.2.3, PLAN G1010): the unit's output when the project did not load,
-    /// Blocked by the load's own failures (one <c>ProjectLoadFailed_Kd</c> per failure) or Faulted by any other exception (one
-    /// <c>CheckFaulted_Kd</c> at the project file); every unit of the project shares it.</summary>
-    /// <param name="kimigayo">The compiler service.</param>
-    /// <param name="path">The project file.</param>
-    /// <param name="inputs">The input source.</param>
-    /// <param name="project">The loaded project, or <see langword="null"/> with an output.</param>
-    /// <returns>The failed unit's output, or <see langword="null"/> when the project loaded.</returns>
-    /// <exception cref="PendingInputException">The load needs an input with an event after its base.</exception>
-    internal static CheckOutput? Load(Kimigayo kimigayo, SourceIdentity path, CheckInputSource inputs, out Project? project)
-    {
-        try
-        {
-            return Project.TryCreate(kimigayo, null, path.Value, inputs, out project, out var failures) ? null
-                : CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, path, failures);
-        }
-        catch (Exception ex) when (ex is not (PendingInputException or OperationCanceledException))
-        {
-            project = null;
-            return Faulted(ex is DiagnosticContractException contract ? contract.Fault : DiagnosticFault.Exception, ex, path.Value);
-        }
-    }
-
     // SPEC 23.4: optional projection has no authority to alter finalized diagnostics, acceptance or TestPresence.
     // Pass state separately so the production factory is a shared static delegate, without a closure per check.
     internal static HoverSnapshot? TryCreateHover<T>(T state, Func<T, HoverSnapshot> create, out string? fault)
@@ -119,7 +97,7 @@ internal static class CheckService
         {
             return create(state);
         }
-        catch (Exception ex) when (ex is not (PendingInputException or OperationCanceledException))
+        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
         {
             fault = ex.Message;
             return null;

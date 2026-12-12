@@ -6,8 +6,8 @@ namespace Kimi.Compiler;
 
 // Binding (P2-P5s, COMPILER_ARCHITECTURE "Target pipeline"): the entry of the pass that resolves the selected syntax and publishes its facts.
 // - Responsibility: Bind(mode): its runs and passes through the pass driver (Binding.Passes.cs: BeginBind, then each run's BeginRun
-//   and passes, each pass ResetPass, Index, BindDeclarations, BindBodies, ValidateBoundDeclarations and Check over its modules),
-//   then WalkLints in a Final Bind and the conformance table's sweep (ImplTable.Sweep); CheckBound repeats Check on a Final pass;
+//   and passes, each pass ResetPass, Index, BindDeclarations, BindBodies, ValidateBoundDeclarations, Check and, in a Final pass,
+//   WalkLints over its modules), then the conformance table's sweep (ImplTable.Sweep); CheckBound repeats Check on a Final pass;
 //   Invalidate revokes the latest pass after an edit. Each step lives in its concern's file (Binding.<Concern>.cs); this file holds the
 //   entry points, the state the concerns share and the order of the declaration, body and validation steps.
 // - Inputs: the compilation's source modules, the embedded Kimi library (Library) and the mode.
@@ -16,7 +16,7 @@ namespace Kimi.Compiler;
 // - Invariants: a pass is never reentered; a pass that does not finish leaves no Result, and the later phases' facts are discarded
 //   when a pass starts; storage is reused across passes (ResetPass, Binding.Pass.cs). The published per-pass lists (nodes, issues,
 //   derived issues, obligations, imports, the effect obligations' sources, the Contract shapes, the effect bounds and the import
-//   declarations) and the slots' keepers are parts (PassPart, Binding.Passes.cs): a pass writes the part the driver hands it, the
+//   declarations) are parts (PassPart, Binding.Passes.cs): a pass writes the part the driver hands it, the
 //   library pass LibraryLayer.Part and the program pass Binding's own (PLAN G949 S1-r1b), and a reader outside a pass reads the
 //   composed views, both parts.
 // - Prohibitions: no read of Mir or the Backend (COMPILER_ARCHITECTURE "Dependency rules"); readers outside Binding use its published
@@ -83,7 +83,6 @@ public sealed partial class Binding
         this.initializerOrigins = new(this);
         this.propertyCalls = new(this);
         this.storageProjections = new(this);
-        this.propertyUpdateStorage = new(this);
         this.propertyUpdateInputs = new(this);
         this.indexerCalls = new(this);
         this.viewRangeCalls = new(this);
@@ -91,7 +90,6 @@ public sealed partial class Binding
         this.resolvedKeys = new(this);
         this.aliasTargets = new(this);
         this.importedContainers = new(this);
-        this.qualificationFailures = new(this);
         this.pairFollows = new(this);
         this.implicitPairFollows = new(this);
         this.effectBoundRejections = new(this);
@@ -112,8 +110,7 @@ public sealed partial class Binding
         this.resolvedSlices = new(this);
         this.matchPlans = new(this);
         this.indexedPatterns = new(this);
-        this.prerequisites = new(this);
-        this.partPrerequisites = new(this);
+        this.rests = new(this);
         this.prerequisiteVisits = new(this);
         this.duplicateDeclarations = new(this);
         this.resolvingTypes = new(this);
@@ -199,11 +196,6 @@ public sealed partial class Binding
             if (this.Run(mode))
             {
                 this.Result = this.ComposeResult();
-                if (mode == BindingMode.Final)
-                {
-                    this.WalkLints();
-                }
-
                 this.knownMode = mode; // knownBases, if any, are this completed Bind's (StartRuns).
             }
 
@@ -245,11 +237,14 @@ public sealed partial class Binding
         // The facts kept across unchanged passes are revoked by every edit, also after a pass that did not finish (a Bind that throws
         // leaves no result): associated Origin parameters of the edited trees (the edit families: the edit counter's advance leaves every
         // module's edit columns stale, StampedColumn), local regions, member paths (keyed by SyntaxIds the edit renumbers), item contexts
-        // with the atoms their plans hold at library binders (programAtoms, G949 ruling 205 N4) and the Type context's view memos.
+        // with the atoms their plans hold at library binders (programAtoms, G949 ruling 205 N4), the signature parts as written
+        // (writtenParts, and programParts at frozen library signatures) and the Type context's view memos.
         this.edit++;
         this.knownBases.Empty();
         this.localRegions.Clear();
         this.memberPaths.Clear();
+        this.writtenParts.Clear();
+        this.programParts.Clear();
         this.functionItemContexts.Clear();
         this.programAtoms.Empty();
         this.types.ResetViews();
@@ -274,10 +269,12 @@ public sealed partial class Binding
         this.PrepareInheritedScopes(); // SPEC 8.8.2, PLAN G651 a2 (form M): the heir scopes at the end of the registrations.
         this.BindTypeOriginContracts();
         this.PrepareAssociatedInference();
+        this.VerifyCollisions(); // ContractAgreement: SPEC 8.6.1, 8.9.1 on completed headers (8.6.3)
+        this.JudgeHeldClauses(); // AssociatedTypes: SPEC 8.5.1, a held specification clause's records after completion
         this.PrepareCases();
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i].BoundSymbol is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]))
+            if (HirTables.Symbol(this.nodes[i]) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]))
             {
                 this.BindHeader(symbol);
             }
@@ -293,7 +290,7 @@ public sealed partial class Binding
         }
 
         this.PrepareStorage();
-        // SPEC 5.7, 15.3.5: the slots' requirements and keepers exist before inline layouts substitute instances.
+        // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
         this.ComputeOriginRequirements();
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
@@ -314,7 +311,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // The pass's bodies: its source modules', then, when it binds the library, the library's outside the compiler-intrinsic declarations.
+    // The pass's bodies: its source modules', then, when it binds the library, the library's declarations it binds
+    // (IntrinsicContract.BindsDeclaration).
     private void BindBodies()
     {
         foreach (var module in this.pass.Sources)
@@ -331,7 +329,7 @@ public sealed partial class Binding
         for (var i = 0; i < libraryRoot.NestedContainers.Count; i++)
         {
             var declaration = libraryRoot.NestedContainers[i];
-            if (declaration.BoundSymbol?.Intrinsic == IntrinsicKind.None)
+            if (HirTables.Symbol(declaration) is { } symbol && IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.BindNode(declaration, this.Library.Scope);
             }

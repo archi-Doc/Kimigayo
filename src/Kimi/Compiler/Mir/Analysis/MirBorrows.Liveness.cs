@@ -2,10 +2,11 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's holder liveness (A3 5, Liveness): the holders each location uses and kills, solved backward over the dataflow's chains, and in its
+// A5's holder liveness (A3 5, Liveness): the holders each location uses and kills (reading or moving a raw part of a holder uses none
+// of its Loans, MirBorrows.Places' RawAt; borrowing it does, SPEC 15.6), solved backward over the dataflow's chains, and in its
 // replay each location's live-after bit of the holders it touches, from which the checks replay rebuilds every location's live holders.
 // After a Return local 0's holder is live, as the caller uses the value it delivers (the exit's fact, R4-M156), so every reader of a live
-// holder counts the delivered value: the Loan check, the own-step departures and rule W's escape holder. A kept Drop past the destruction
+// holder counts the delivered value: the Loan check and rule W's escape holder. A kept Drop past the destruction
 // walk's bound, whose class is unknown, uses its root's drop slot instead of the root, and every kill of the root kills that slot too, so
 // the slot is live where such a Drop may come before the holder's next kill (drop-liveness, DECISIONS R4-M153); the check sets read it
 // where the holder itself is not live (MirBorrows.CheckSets).
@@ -34,7 +35,8 @@ internal sealed partial class MirBorrows
             ref readonly var data = ref this.body.Blocks[block];
             for (var i = 0; i <= data.Count; i++)
             {
-                var (start, site) = (this.touchCount, this.OpenAt(this.Location(block, i)));
+                var start = this.touchCount;
+                var site = this.OpenAt(this.Location(block, i));
                 visitor.At(block, i < data.Count ? statements[data.Start + i].Kind : MirStatementKind.Assign);
                 MirUses.ForEach(cases, new(block, i), ref visitor);
                 this.touched[this.Location(block, i)] = (start, this.touchCount - start);
@@ -145,6 +147,8 @@ internal sealed partial class MirBorrows
             }
         }
 
+        public readonly bool Edge(int block, int edge, Span<ulong> into) => false; // A backward problem.
+
         public readonly bool Join(Span<ulong> target, ReadOnlySpan<ulong> incoming)
         {
             owner.Work += target.Length;
@@ -176,16 +180,18 @@ internal sealed partial class MirBorrows
             }
             else if ((access & MirAccess.Writes) != 0 && (access & MirAccess.Reads) == 0)
             {
-                var through = owner.Through(place) ? Uses : (byte)0;
+                var through = owner.Through(place) && !owner.RawAt(place) ? Uses : (byte)0;
                 owner.Mark(place.Root, whole ? Kills : through);
             }
             else if ((access & MirAccess.DropUse) != 0)
             {
-                owner.Dropped(place.Root, owner.Dropping(this.block, place));
+                owner.Dropped(place.Root, owner.Dropping(this.block));
             }
             else if ((access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows)) != 0)
             {
-                owner.Mark(place.Root, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : Uses);
+                var rawPart = (access & MirAccess.Borrows) == 0 && owner.RawAt(place); // A read or move of a raw part, not its borrow.
+                var unmoved = rawPart ? (byte)0 : Uses;
+                owner.Mark(place.Root, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : unmoved);
             }
         }
 

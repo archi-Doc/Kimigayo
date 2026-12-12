@@ -13,13 +13,23 @@ internal sealed partial class MirBuilder
     // node Binding rejected (Value) and an unsupported or derived form's value (Unsupported); a place a consumer gave is none.
     private readonly HashSet<int> opaqueTemps = [];
 
+    // A3 E13 (4): how a call's input is acquired (OperandAt decides it once): not a reserving input, reserved where it is acquired only
+    // (a pair layer exclusive by case, with no preparation path; MirCases.Reserves), or a prepared input, which reserves (Reserved).
+    private enum InputTake : byte
+    {
+        None,
+        ByCase,
+        Prepared,
+    }
+
     // SPEC 3.5, 4.7.4: a take of a node, its Place formed (a temporary's value held, Value) and taken as Acquire takes it, into the place
     // given where the acquisition forms its value there: a take formed again reads the nodes an expansion located (Located), so its
     // Place's receivers and keys are evaluated once, and acquires into the place its first forming gave.
-    private MirOperand Formed(Koto node, HirAdjust adjust, BoundType? expected, bool input, bool reserves, MirPlace? into)
+    private MirOperand Formed(Koto node, HirAdjust adjust, BoundType? expected, InputTake take, MirPlace? into)
     {
+        var input = take == InputTake.Prepared;
         var place = adjust.Acquire == HirAcquire.Temporary ? this.Value(node, input: input) : this.Place(node, input);
-        return this.Acquire(adjust, place, expected, reserves, node, into);
+        return this.Acquire(adjust, place, expected, take != InputTake.None, node, into);
     }
 
     // A Place as an acquisition and an adaptation take it: Copied, moved, acquired by its pair layer's case (ByCase; a PairAcquire is the
@@ -31,7 +41,7 @@ internal sealed partial class MirBuilder
     // SPEC 3.8, 14.10.3 (DECISIONS R4-M62, R5-M38, R4-M175): any acquisition takes the Never value as it is, which fits any operand
     // position; a named Place of Type Never that a Never form acquires with no adaptation, a Copy or a Move, is acquired so into a fresh
     // Never temp and gives that Never value, so whatever takes it places nothing, and the read does not complete (SPEC 14.9.3): its
-    // block ends there, and what follows is built where only the checks reach (Diverge); an adapted one (a borrow), or one a node that
+    // block ends there, and what follows is built where only the checks reach (NeverRead); an adapted one (a borrow), or one a node that
     // is no Never form acquires (a Pattern binding, a capture), is built as Binding publishes it.
     private MirOperand Acquire(HirAdjust adjust, MirPlace place, BoundType? expected, bool input, Koto node, MirPlace? into = null)
     {
@@ -45,6 +55,15 @@ internal sealed partial class MirBuilder
             return this.Acquired(adjust, place, expected, input, node, into);
         }
 
+        return this.NeverRead(adjust, place, expected, input, node);
+    }
+
+    // SPEC 3.8, 14.9.3 (DECISIONS R4-M62, R4-M175): a read of a named Place of Type Never, a Copy or a Move with no adaptation, into a
+    // fresh Never temp, which gives that Never value: whatever takes it places nothing, and the read does not complete, so its block
+    // ends there and what follows is built where only the checks reach (Diverge). A Never form's acquisition (Acquire) and a try's
+    // error read (MirBuilder.Try: no node of its own is a Never form) take it.
+    private MirOperand NeverRead(HirAdjust adjust, MirPlace place, BoundType? expected, bool input, Koto node)
+    {
         var value = this.Hold(BoundType.Never, node);
         var acquired = this.body.AddOperand(this.Acquired(adjust, place, expected, input, node));
         this.body.Push(this.current, MirStatement.Assign(value, MirRvalue.Use(acquired), this.Info(node)));
@@ -64,7 +83,7 @@ internal sealed partial class MirBuilder
                 // SPEC 8.14, 15.6.3 (DECISIONS BU-27; PLAN G254): of the Type its consumer expects where that is the stored one but
                 // for Origins (MirTypes.Agree; no identity premise, BU-72), Binding's name for the by-case Reborrow (its met slot), as
                 // Reborrowed types a stored `uniq`'s; else of the stored Type, as a Copy-only plan or a consumer without one takes it.
-                var named = expected is not null && MirTypes.Agree(expected, type) ? expected : type;
+                var named = expected is not null && MirTypes.Agree(compilation.Types, expected, type) ? expected : type;
                 if (this.ByCase(place, named, input) is not { } formed)
                 {
                     return MirOperand.Copy(place);
@@ -104,10 +123,13 @@ internal sealed partial class MirBuilder
     // SPEC 15.1.5, 15.6.3 (DECISIONS BU-27): a stored exclusive reference Reborrowed in its own mode, of the Type its consumer expects,
     // which is Binding's name for the Reborrow (a receiver's, an argument's or a payload's AdaptedType, a Subject's borrow, a destination's
     // Type) and a same-mode reference to the stored referent, which it names as the body's premises make it (SPEC 8.2.3: MirTypes.Agrees);
-    // as Acquired types every other borrow by `expected`. Any other expected Type is a broken contract: InternalInvariant_Kd, the value a
-    // derived Opaque of the stored Type in an Opaque temp, whose site names only the Place's root, built already (R5-M63, R5-M84).
+    // as Acquired types every other borrow by `expected`; of the stored Type where the consumer gives none, a delivery into a failed slot
+    // (DECISIONS R7-M64: built, its fit unjudged; SPEC 23.1.2), as ByCase's. Any other expected Type is a broken contract:
+    // InternalInvariant_Kd, the value a derived Opaque of the stored Type in an Opaque temp, whose site names only the Place's root, built
+    // already (R5-M63, R5-M84).
     private MirOperand Reborrowed(MirPlace place, BoundType? stored, BoundType? expected, bool input, Koto node, MirPlace? into)
     {
+        expected ??= stored;
         if (expected is not { Kind: BoundTypeKind.Semantics, Components: [var named] } || expected.Semantics != stored?.Semantics ||
             stored.Components is not [var referent] || !MirTypes.Agrees(compilation.Types, this.body, named, referent))
         {

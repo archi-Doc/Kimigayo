@@ -2,6 +2,7 @@
 
 using Kimi;
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -60,13 +61,34 @@ public class Utf8TryWriteTest
         NativeAllocationAudit.WriteFixture("Utf8TryWriteBoolFull", Source, 0, 0, 0);
     }
 
+    // SPEC 22.10.4, 15.1.5: the records keep their locations though the acquisition's Unit is a prepared input (DECISIONS R9-M37): a bare
+    // writer's at the writer, a non-writer's at the $tryWrite.
     [Theory]
-    [InlineData("writer", DiagnosticCode.ExclusiveBorrowRequired_Kd)]
-    [InlineData("42", DiagnosticCode.TypeMismatch_Kd)]
-    public void FirstOperandRequiresAnExclusiveWriter(string first, DiagnosticCode code)
+    [InlineData("writer", DiagnosticCode.ExclusiveBorrowRequired_Kd, "writer")]
+    [InlineData("42", DiagnosticCode.TypeMismatch_Kd, "$tryWrite(42, \"x\")")]
+    public void FirstOperandRequiresAnExclusiveWriter(string first, DiagnosticCode code, string at)
     {
         var c = MinimalEmissionTest.Analyze(Setup + "_ = $tryWrite(" + first + ", \"x\")");
         Assert.Contains(c.Binding.Issues, x => x.Code == code);
+        Assert.Contains((code.ToString(), at), CompilationTestHelper.BindingErrors(c).Select(static x => (x.Code, x.Text)));
+    }
+
+    // SPEC 22.10.4 (DECISIONS R7-M213, R9-M37): a $tryWrite's writer is each call's prepared input, no node: its writes and status take it
+    // at position 0, of their pins' one Type (the writer's borrow), and its acquisition, `write<T>` at T = (), takes Unit at 1, its one
+    // node the written writer.
+    [Fact]
+    public void ATryWritesWriterIsEachCallsPreparedInput()
+    {
+        var c = CompilationTestHelper.BindSuccess("func f(w: uniq/Utf8Writer) -> Result<(), BufferFull> => $tryWrite(w, \"a\\(1)\")\n");
+        var root = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MacroKoto>().Single();
+        var formatting = HirTables.PlanOf(root).Formatting!;
+        InvocationKoto[] calls = [formatting.Acquisition!, .. formatting.Writes, formatting.Outcome];
+        Assert.Equal([1, 0, 0, 0], calls.Select(x => c.Binding.CallOf(x)!.Prepared));
+        Assert.Equal([1, 1, 1, 0], calls.Select(static x => x.ArgumentNodes.Count));
+        Assert.Same(((InvocationKoto)root.Operand).ArgumentNodes[0], calls[0].ArgumentNodes[0]);
+        Assert.All(calls, x => Assert.Null(c.Binding.CallOf(x)!.ArgumentOperations[c.Binding.CallOf(x)!.Prepared].Source));
+        Assert.Same(BoundType.Unit, HirTables.CallStorage(calls[0])!.Pin!.Value.PreparedType);
+        Assert.Single(calls[1..].Select(static x => HirTables.CallStorage(x)!.Pin!.Value.PreparedType).Distinct());
     }
 
     [Theory]
@@ -199,6 +221,8 @@ public class Utf8TryWriteTest
     // analysis accepted it, and the fixture's native audit ran it with no allocation ("acquire\n42true\n"). A refused program has no run
     // to audit, so the audit and the Allocation purpose wait with it. H5's (e) list (the owner, 2026-11-03, 「推奨どおり」, board O-1):
     // PLAN G148 (2), GXS adopted with its extension, restores the acceptance and re-points this test back to its zero-allocation audit.
+    // Raw C plan B1b (SPEC 15.6, S2-h4): Utf8Writer's raw Fields (`destination`, `dispatch`) no longer untie, so the
+    // records at the ends of `bytes` and `buffer` go; the program stays rejected at `buffer.text()` (a counted record difference, Q13).
     [Fact]
     public void BorrowedWriterExpressionEvaluatesOnce()
     {
@@ -212,11 +236,7 @@ public class Utf8TryWriteTest
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
         Assert.False(c.Accepts);
-        MirTargetSide.Check(
-            c,
-            (DiagnosticCode.ComparisonLoanConflict_Kd, new("var bytes = [64 of 0@u8]")),
-            (DiagnosticCode.ComparisonLoanConflict_Kd, new("var buffer = Text.fixed(bytes@uniq)")),
-            (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("match buffer.text()", "buffer")));
+        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("match buffer.text()", "buffer")));
         Assert.False(c.Generate(TextWriter.Null));
     }
 

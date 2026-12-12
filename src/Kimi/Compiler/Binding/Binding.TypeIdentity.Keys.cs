@@ -42,7 +42,12 @@ public sealed partial class Binding
         c = c != 0 ? c : x.Length.CompareTo(y.Length);
         return c != 0 ? c : string.CompareOrdinal(x.Name, y.Name);
 
-        static int Depth(BoundType type) => type.Kind == BoundTypeKind.AssociatedProjection ? 1 + Depth(type.Components[0]) : 0;
+        static int Depth(BoundType type) => type.Kind switch
+        {
+            BoundTypeKind.AssociatedProjection => 1 + Depth(type.Components[0]),
+            BoundTypeKind.RestedProjection => Depth(type.Components[0]), // ranks where its projection ranks (O-690 (a))
+            _ => 0,
+        };
         static int OriginOrder(BoundOrigin? a, BoundOrigin? b) => a is null || b is null ? (b is null).CompareTo(a is null) : CompareOrigins(a, b);
     }
 
@@ -90,21 +95,25 @@ public sealed partial class Binding
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
     // unthreaded, as PremiseRefines' (ContractSolver's header), until R7-C2e2 carries Completion through the judgments' answers.
-    private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion)
+    // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
+    // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
+    private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? table)
     {
         completion = Completion.Complete;
+        table = null;
         if (!HasTypeIdentity(scope))
         {
             return type;
         }
 
-        if (this.ClassesOf(scope, out completion) is not { } classes)
+        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
         {
             return type;
         }
 
         if (classes.Member(type) is { } member && !this.OperandContexts(member).Unresolved)
         {
+            table = classes;
             return member;
         }
 
@@ -128,21 +137,29 @@ public sealed partial class Binding
     //   walk's root with a use (RelationWalk.Fits), CallableContractType, and a failed fit's record (RecordMismatch: its structure
     //   gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
-    //   BindVariableCore and a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
-    //   PLAN G1240). The inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a
-    //   judgment of that scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
+    //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
+    //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; the survey reads published Types; PLAN G1226). The
+    //   inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a judgment of that
+    //   scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
     //   is read by its step alone. (iv), SPEC 8.3.3's expanding recursion (Binding.Contracts.Expansion; F's G563C-1 Q1 (a)): a
     //   Contract's parameters and each reference its supply makes, in the Contract's view, through J1's NormalizedForm ("normalized
-    //   under K's premises", G563C-3). J2, the
+    //   under K's premises", G563C-3). (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
+    //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
+    //   same-form duplicates and the signatures Recurs leaves out for an identical Type. (vii), SPEC 8.5.5's evidence in a path's head
+    //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
+    //   pairing and an inferred binding's stored representative (SameEvidence). J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's
     //   TargetProjection and array-length-hole branches and 10.7's fixed parts compare as written (open issue D-779, PLAN G999:
     //   rv.hd-dec). Any other reader compares Types as written.
     // - Readings: each judgment reads its pair formed in its one view (J1's request and facts, J3's two sides, J4's binding and
-    //   evidence); a first binding reads Types as given; a pattern's decomposition reads them as given, which is sound only where its
-    //   evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it reads in its own view.
+    //   evidence); Enumerate's row (2) Contract references are not formed (SupplyOf reads with normalize off: the producer rule
+    //   below) and meet J1's formed request through J2 (RowsRefine: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
+    //   never by a second comparison; a first binding reads Types as given; a pattern's decomposition reads them as given, which is
+    //   sound only where its evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it
+    //   reads in its own view.
     // - Exposure: a form is visible only inside its judging view: J1's normalized request and kept readings (per view serial), J3's
     //   compared pair (transient), J4's pair within the branch and what the branch stores (the solve's solution, read only in the use's
     //   own view: the selected call's instantiation), (ii)'s Types in the use's body (its HIR, and MIR through TyCtxt.Premised with the
@@ -150,7 +167,9 @@ public sealed partial class Binding
     //   one published form: F's C2 ruling 268). Once J4 has formed both bindings, a twice-bound slot stores the form and a once-bound
     //   slot keeps the written Type; 8.2.3 allows it (every reader forms, J3), but a record naming the instantiated signature can show
     //   either. Published columns (associated-Type bindings, declared signatures, requirement instances, conformance tables) hold Types
-    //   as ContractType gives them; records name the Types as written (8.2.3: "which Type is shown has no meaning").
+    //   as ContractType gives them, but an inferred binding, its head-scope representative, which may be its class form there (O-639 (e)
+    //   AD; OE-29 item 2: the head scope is the binding's own view, revised 8.2.3 (4) making its bindings Types of it, so the form is the
+    //   binding as SPEC states it); records name the Types as written (8.2.3: "which Type is shown has no meaning").
     // - Invariants: (1) a form is taken in the view of the judgment that reads it and kept only where that view alone reads it; the table
     //   keeps its forms and clears them at its Open, so none outlives it; (2) in one view the form is idempotent and equal for identical
     //   Types, so two sides meet exactly when the view identifies them; (3) a form identifies nothing the view's classes do not: forming
@@ -159,7 +178,8 @@ public sealed partial class Binding
     //   ProveConformance, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until R7-C2e2
     //   carries Completion through the judgments' answers.
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
-    //   UnconditionalBinding, ResolveAssociated's stored binding, BindFunctionParts' declared signature, requirement instances); no form
+    //   SelectedBindings, ResolveAssociated's stored binding but Exposure's inferred one, BindFunctionParts' declared signature,
+    //   requirement instances); no form
     //   at FixCallSlots, at a first binding or in a pattern; no reader outside the list (a missing comparison is found by its judgment,
     //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).
@@ -174,7 +194,7 @@ public sealed partial class Binding
     // in the view's classes.
     private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
-        if (this.ClassesOf(scope, out completion) is not { } classes)
+        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
         {
             return type;
         }
@@ -239,11 +259,7 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(components[i], part);
             }
 
-            var context = type.InstanceContext;
-            if (TyCtxt.HeldType(type) is { } held && this.ClassForm(held, classes) is var image && !ReferenceEquals(image, held))
-            {
-                context = this.types.HeldContext(type.Symbol!, image);
-            }
+            var context = this.types.HeldInstance(type) is { } held ? this.types.MapHeld(type, this.ClassForm(held, classes)) : type.InstanceContext;
 
             if (!changed && ReferenceEquals(context, type.InstanceContext))
             {
@@ -294,7 +310,7 @@ public sealed partial class Binding
     }
 
     // The table's part of the key: its least member per class (Representative) and the keys it keeps (cleared at Open with the rest).
-    private sealed partial class IdentityClasses
+    internal sealed partial class IdentityClasses
     {
         private readonly Dictionary<BoundType, BoundType> keys = new(ReferenceEqualityComparer.Instance); // ClassKey's answers (R7-C2c2)
         private readonly Dictionary<int, (BoundType? Least, BoundType? Member)> scanned = new(); // per class root: Representative's and Member's answers

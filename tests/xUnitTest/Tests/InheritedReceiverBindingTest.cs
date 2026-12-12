@@ -120,7 +120,7 @@ public class InheritedReceiverBindingTest
         Assert.NotNull(plan.BasePath!.Parent);
         Assert.Equal("Base", plan.BasePath.Type.Symbol!.Name);
         Assert.Equal("i32", plan.BasePath.Type.Components[0].Name);
-        Assert.Same(((MemberAccessKoto)call.Method).Left, plan.Source);
+        Assert.Same(((MemberAccessKoto)call.Method!).Left, plan.Source);
         Assert.Same(plan.SourceType!.Origin, plan.ParameterType!.Origin);
         Assert.Equal(expected != "ref", c.Binding.Issues.Any(x => ReferenceEquals(x.Node, call) && x.Code == DiagnosticCode.Unsupported_Kd));
         Assert.DoesNotContain(c.Binding.Issues, x => ReferenceEquals(x.Node, call) && x.Code == DiagnosticCode.UnprovenConstraint_Kd);
@@ -133,6 +133,38 @@ public class InheritedReceiverBindingTest
         var c = CompilationTestHelper.ParseSuccess("open struct Base\n    public func f(self: uniq/Self) => ()\nstruct D: Base\nfunc use(x: ref/D) => x.f()");
         Assert.False(c.Bind().IsComplete);
         Assert.False(c.Binding.TryGetReceiverOperation(Call(c), out _));
+    }
+
+    // PLAN G1117 (R7-P9 U10b, M's f1; labels from SPEC 7.3.3, 9.6.1, 12.7): a member a base declares `uniq/Self`, reached through an object
+    // input at n = 0 (an owned obj handle, an objuniq view) or below safe layers, projects the receiver to that base exclusively, as a
+    // value input does (7.3.3's base row: the object-kind column is the same). The call selects its BaseBorrow, whose ObjectCallCompatible
+    // proof is G1117's located Unsupported_Kd at the call, never NoApplicableOverload_Kd; a shared view is denied at its Place.
+    [Theory]
+    [InlineData("func use()\n    var x = L.init()@obj\n    x.bump()", null)]
+    [InlineData("func use(x: objuniq/L during a) => x.bump()", null)]
+    [InlineData("func use(x: uniq/(obj/L) during a) => x.bump()", null)]
+    [InlineData("func use(x: uniq/(objuniq/L during a) during b) => x.bump()", null)]
+    [InlineData("func use(x: uniq/(uniq/(obj/L) during a) during b) => x.bump()", null)]
+    [InlineData("func use(x: objref/L during a) => x.bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    public void AnObjectInputProjectsAnExclusiveBaseReceiverToTheLimit(string use, DiagnosticCode? denied)
+    {
+        var c = CompilationTestHelper.ParseSuccess("open struct B\n    public var v: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.v += 1\nstruct L : B\n    public init() : base() => ()\n" + use);
+        Assert.False(c.Bind().IsComplete);
+        var issue = Assert.Single(c.Binding.Issues);
+        if (denied is { } code)
+        {
+            Assert.Equal(code, issue.Code);
+            return;
+        }
+
+        var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Last();
+        Assert.True(c.Binding.TryGetReceiverOperation(call, out var plan));
+        Assert.Equal(ArgumentOperationKind.BaseBorrow, plan.Kind);
+        Assert.Equal(SemanticsKind.Uniq, plan.AdaptedType!.Semantics);
+        Assert.Equal("B", plan.BasePath!.Type.Symbol!.Name);
+        Assert.Equal(ConstraintProof.Unknown, plan.ObjectCompatibility);
+        Assert.Equal(DiagnosticCode.Unsupported_Kd, issue.Code);
+        Assert.Same(call, issue.Node);
     }
 
     [Fact]
@@ -273,11 +305,11 @@ public class InheritedReceiverBindingTest
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidTypeFormation_Kd);
     }
 
-    // R7-E2 E2-1 (SPEC 6.1, 7.3, 23.1.2): a constructor's parameter named `self` repeats its implicit receiver's Name, and as a receiver of
-    // Type i32 it is no receiver of S: two independent requirements of one function, both reported; with the receiver's Type fixed the
-    // duplicate alone stays, and a named function's invalid receiver alone is its own record.
+    // R7-E2 E2-1 (SPEC 6.1, 7.3, 23.1.2): a constructor's parameter named `self` repeats its implicit receiver's Name; it is no receiver
+    // (SPEC 9.3, 6.3.1), so its Type is judged by no receiver rule and the duplicate is its one record (G1141-in B1, k8t, DECISIONS Q13
+    // class 4: InvalidTypeFormation_Kd -1); a named function's invalid receiver alone is its own record.
     [Theory]
-    [InlineData("init(self: i32) => ()", "DuplicateBinding_Kd|InvalidTypeFormation_Kd")]
+    [InlineData("init(self: i32) => ()", "DuplicateBinding_Kd")]
     [InlineData("init(self: ref/Self) => ()", "DuplicateBinding_Kd")]
     [InlineData("func f(self: i32) => ()", "InvalidTypeFormation_Kd")]
     public void AConstructorsSelfParameterIsADuplicateAndItsOwnReceiver(string member, string records)
@@ -370,7 +402,7 @@ public class InheritedReceiverBindingTest
         Assert.True(c.Bind().IsComplete, Describe(c));
         var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(x => x.Method is MemberAccessKoto);
         var plan = call.CallOf()!;
-        Assert.Same(((MemberAccessKoto)call.Method).Left, plan.ReceiverOperation.Source);
+        Assert.Same(((MemberAccessKoto)call.Method!).Left, plan.ReceiverOperation.Source);
         Assert.IsType<InvocationKoto>(plan.ReceiverOperation.Source);
         Assert.Same(call.ArgumentNodes[0], plan.ArgumentOperations[0].Source);
         Assert.Equal(1, plan.ReceiverOperation.ParameterIndex);

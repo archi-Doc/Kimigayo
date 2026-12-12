@@ -941,12 +941,12 @@ public sealed partial class MirBorrowsTest
             Problems(c, AnalyzeRooted(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnershipDepthLimit_Kd]));
     }
 
-    // ALimitIsUnsupportedAndADerivedEffectReportsNothing on rooted bodies (AGENTS Diagnostics; R4-M10, R4-M91, R4-M92): A4's Deep (Lim's
+    // ADeepEffectIsTheDepthLimitAndADerivedEffectReportsNothing on rooted bodies (AGENTS Diagnostics; R4-M10, R4-M91, R4-M92): A4's Deep (Lim's
     // destruction past the walk's bound) is the depth limit where a live mutable-static Loan would be met (e12a; the owner's 「G272: (1)」,
     // R4-M153), nothing where none is (e12b), Unknown beside it decides (e12c); a dependent of an error reports nothing by itself (e13a), a
     // key beside it stays checked (e13b).
     [Fact]
-    public void ALimitIsUnsupportedAndADerivedEffectReportsNothingRooted()
+    public void ADeepEffectIsTheDepthLimitAndADerivedEffectReportsNothingRooted()
     {
         Assert.Equal(
             ["e12a: Lim.run() OwnershipDepthLimit_Kd", "e12c: both(g@move)"],
@@ -1494,7 +1494,7 @@ public sealed partial class MirBorrowsTest
     private static MirBody[] Rooted(Compilation c, MirProgram program)
     {
         var statics = program.Bodies.ToArray().SelectMany(static x => x.Statics.ToArray()).DistinctBy(static x => x.Symbol).ToArray();
-        return [.. program.Bodies.ToArray().Where(static x => x.Source.Module == 0).Select(built => Validated(c, Copied(built, body => Roots(built, body))))];
+        return [.. program.Bodies.ToArray().Where(static x => x.Source.Module == 0).Select(built => Validated(c, Copied(c.Types, built, body => Roots(built, body))))];
 
         // The copy's Place map: each local rooted at itself, a stand-in at its static (added to the copy).
         Func<MirPlace, MirPlace> Roots(MirBody built, MirBody body)
@@ -1511,7 +1511,7 @@ public sealed partial class MirBorrowsTest
                 {
                     var (stand, entry) = (block.Terminator.Place, Assert.Single(statics, x => x.Symbol.Name == name));
                     Assert.True(stand.Projection == 0 && built.Locals[stand.Root].Kind is MirLocalKind.Var or MirLocalKind.Temp);
-                    Assert.True(MirTypes.Agree(entry.Type, built.Locals[stand.Root].Type));
+                    Assert.True(MirTypes.Agree(c.Types, entry.Type, built.Locals[stand.Root].Type));
                     roots[stand.Root] = body.Static(entry).Root;
                 }
             }
@@ -1549,7 +1549,7 @@ public sealed partial class MirBorrowsTest
     // the map roots a whole local at a static (Rooted's stand-in), the copy leaves out the local's storage statements, turns the call
     // initializing it into the static's staticEnsure (into a Unit temp of its own, the builder's form, which MirValidator requires of a
     // static's Places, G191) and its Drop into a Goto to its target.
-    private static MirBody Copied(MirBody built, Func<MirBody, Func<MirPlace, MirPlace>> places)
+    private static MirBody Copied(TyCtxt types, MirBody built, Func<MirBody, Func<MirPlace, MirPlace>> places)
     {
         var body = new MirBody();
         body.Reset(built.Key, built.Source);
@@ -1567,7 +1567,7 @@ public sealed partial class MirBorrowsTest
 
         foreach (var local in built.Locals)
         {
-            body.AddLocal(local);
+            body.AddLocal(types, local);
         }
 
         var map = places(body);
@@ -1623,7 +1623,7 @@ public sealed partial class MirBorrowsTest
             if (terminator.Kind == MirTerminatorKind.Call && StandIn(terminator.Place))
             {
                 var slot = body.AddOperand(MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.ISize, ~map(terminator.Place).Root))));
-                var unit = new MirPlace(body.AddLocal(new(BoundType.Unit, MirLocalKind.Temp, terminator.Source)));
+                var unit = new MirPlace(body.AddLocal(types, new(BoundType.Unit, MirLocalKind.Temp, terminator.Source)));
                 copied = MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.StaticEnsure), slot, 1, unit, terminator.Target, terminator.Source);
             }
             else

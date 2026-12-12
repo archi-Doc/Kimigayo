@@ -21,7 +21,7 @@ public sealed partial class Binding
 
     private BoundType? BindBaseReference(BaseReferenceKoto reference, BindingScope scope)
     {
-        reference.BasePath = null;
+        HirTables.WriteBasePath(reference, null);
         if (reference.Parent is not MemberAccessKoto { Right: IdentifierNameKoto } member || !ReferenceEquals(member.Left, reference) || !IsCallee(member))
         {
             return this.FailBaseCall(reference, BaseCallCause.NotCall);
@@ -30,7 +30,7 @@ public sealed partial class Binding
         // SPEC 6.4.4: lexical self is the receiver of the function whose body holds the reference, an instance accessor's included (DECISIONS
         // BU-53), and the lexical declaring struct is that function's.
         if (this.types.EnclosingDeclaration(scope) is not
-            { ReceiverIndex: >= 0, Declaration: FunctionKoto lexical, Scope.Owner: StructKoto { BoundSymbol: { } type } structure })
+            { ReceiverIndex: >= 0, Declaration: FunctionKoto lexical, Scope.Owner: StructKoto structure } || HirTables.Symbol(structure) is not { } type)
         {
             return this.FailBaseCall(reference, BaseCallCause.NoReceiver);
         }
@@ -52,12 +52,12 @@ public sealed partial class Binding
         }
 
         var self = this.SelfType(type);
-        if (structure.BindingState == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
+        if (HirTables.State(structure) == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
         {
             return this.CompleteDependent(reference, structure);
         }
 
-        reference.BasePath = this.MemberPath(null, clause, AdtDef.Base(this.types, self)!);
+        HirTables.WriteBasePath(reference, this.MemberPath(null, clause, AdtDef.Base(this.types, self)!));
         return this.BindReference(reference, receiver, scope);
     }
 
@@ -68,11 +68,11 @@ public sealed partial class Binding
     {
         if (function is not { IsAnonymous: true })
         {
-            return this.ParameterSymbol(lexical, lexical.BoundSymbol!.ReceiverIndex);
+            return this.ParameterSymbol(lexical, HirTables.Symbol(lexical)!.ReceiverIndex);
         }
 
         if (function.Captures is null || this.BaseReceiver(this.scopes[function].Parent?.Function, lexical) is not { } source ||
-            function.ClosureStorage is not { } closure)
+            HirTables.ClosureStorage(function) is not { } closure)
         {
             return null;
         }
@@ -88,11 +88,19 @@ public sealed partial class Binding
         return null;
     }
 
-    private BindingSymbol? BaseMember(MemberAccessKoto member, BaseReferenceKoto reference, BindingScope scope)
+    // `recorded` as Member's: the access (an ambiguity, a hidden member), the `base` reference (its binding, a pending selection, a
+    // function that takes no receiver), or none (a plain miss, a member that is no identifier).
+    private BindingSymbol? BaseMember(MemberAccessKoto member, BaseReferenceKoto reference, BindingScope scope, out Koto? recorded)
     {
-        if (this.BindNode(reference, scope) is not { } actual || !this.IsCurrent(reference) || reference.BasePath is not { } path ||
-            member.Right is not IdentifierNameKoto name)
+        recorded = reference;
+        if (this.BindNode(reference, scope) is not { } actual || !this.IsCurrent(reference) || HirTables.BasePath(reference) is not { } path)
         {
+            return null;
+        }
+
+        if (member.Right is not IdentifierNameKoto name)
+        {
+            recorded = null; // Nothing is recorded, so the miss records its own problem (R7-M239).
             return null;
         }
 
@@ -106,13 +114,15 @@ public sealed partial class Binding
 
         if (selection.Ambiguous)
         {
-            this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // MemberSelection keeps a flag, not the candidates.
+            this.RecordPending(member, BindingFailure.Ambiguous, []); // MemberSelection keeps a flag, not the candidates.
+            recorded = member;
             return null;
         }
 
         if (selected is null && selection.Hidden is { } hidden)
         {
             this.PublishHiddenMember(member, hidden);
+            recorded = member;
             return null;
         }
 
@@ -124,9 +134,11 @@ public sealed partial class Binding
                 return null;
             }
 
+            recorded = null;
             return this.PublishMemberAccess(member, selected, null, LookupRole.Value, selection);
         }
 
+        recorded = null;
         return selected;
     }
 

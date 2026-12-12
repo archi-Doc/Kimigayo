@@ -5,12 +5,49 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Parsing;
 
-/// <summary>A capture spelling and acquisition operation.</summary>
-/// <param name="Name">The captured name.</param>
-/// <param name="IsMutable">Whether the environment binding is mutable.</param>
-/// <param name="Operation">The explicit operation, or null.</param>
-/// <param name="Span">The source span.</param>
-public readonly record struct CaptureKoto(string Name, bool IsMutable, string? Operation, SourceSpan Span);
+/// <summary>
+/// A capture entry of an anonymous function's capture list (SPEC 7.7.2): a captured name and its acquisition operation. It is a node,
+/// a child of its literal, so each entry is a part with its own range (DECISIONS R7-M150); it has no children and holds no record key.
+/// </summary>
+public sealed class CaptureKoto : Koto
+{
+    internal CaptureKoto(ref TokenReader reader, string name, bool isMutable, string? operation, SourceSpan span)
+        : base(ref reader, span)
+    {
+        this.Name = name;
+        this.IsMutable = isMutable;
+        this.Operation = operation;
+    }
+
+    /// <inheritdoc/>
+    public override KotoKind Akind => KotoKind.CaptureEntry;
+
+    /// <summary>Gets the captured name.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets a value indicating whether the environment binding is mutable.</summary>
+    public bool IsMutable { get; }
+
+    /// <summary>Gets the explicit operation, or null.</summary>
+    public string? Operation { get; }
+
+    /// <inheritdoc/>
+    public override void WriteTo(ref IndentedStringBuilder builder)
+    {
+        if (this.IsMutable)
+        {
+            builder.Append(TokenKind.Var.ToText());
+            builder.Append(' ');
+        }
+
+        builder.Append(this.Name);
+        if (this.Operation is { } operation)
+        {
+            builder.Append('@');
+            builder.Append(operation);
+        }
+    }
+}
 
 /// <summary>
 /// Describes a parsed function parameter.
@@ -227,6 +264,13 @@ public sealed class FunctionKoto : DeclarationKoto
     /// and the verdicts over it); the checks of the written declaration stay direct. Null for any other function.</summary>
     internal ErrorKoto? Placement { get; set; }
 
+    /// <summary>Gets or sets the key of the parser's InvalidVirtualDeclaration_Kd record on this complete virtual or override
+    /// declaration (SPEC 6.4.1), null when it is admitted or not judged: written with the record by
+    /// <see cref="Parser.JudgeVirtualAdmission"/> alone, and re-keyed with its node on a move, as <see cref="CharLiteralKoto.Cause"/>
+    /// is. The function is no recovery: only its slot eligibility (Binding.VirtualDeclaration) rests on the record, through Binding's
+    /// RestsOnSyntaxRecord.</summary>
+    internal DiagnosticKey? VirtualAdmission { get; set; }
+
     internal void PrepareBaseInitializer()
     {
         if (this.BaseInitializer is not null && !ReferenceEquals(this.BaseInitializer, this.implicitBaseInitializer))
@@ -252,29 +296,14 @@ public sealed class FunctionKoto : DeclarationKoto
         }
     }
 
-    /// <summary>Gets the closure's definition (DECISIONS R5-M63 (1) as amended, R4-M152): its latest binding's plan once that binding
-    /// published it, whatever the creation's outcome, with no Signature where a slot failed; null for a named function and until it is
-    /// published. Binding's forwarding to <see cref="BoundClosure.Of(FunctionKoto)"/>, the literal route every reader outside Binding
-    /// takes (BoundClosure's contract, its Access paragraph; DECISIONS R5-M193).</summary>
-    [Transitional("R7", Reason = "Closure plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundClosure? ClosureDefinition => BoundClosure.Of(this);
-
-    /// <summary>Gets the closure as created at this literal (DECISIONS R4-M152): its definition while the creation is Resolved, null
-    /// when the creation failed. Only a reader that asks whether the creation at this position succeeded reads it.</summary>
-    [Transitional("R7", Reason = "Closure plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundClosure? ClosureAsCreated => this.BindingState == BindingState.Resolved ? this.ClosureDefinition : null;
-
-    [Transitional("R7", Reason = "Closure plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundClosure? ClosureStorage
-    {
-        get => HirTables.PlanOf(this).Plan as BoundClosure;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
-    }
-
     /// <summary>Gets or sets the end of the header, the closing parenthesis of the parameter list (SPEC 23.1 relates a closure end there).</summary>
     internal int HeaderEnd { get; set; }
 
-    internal void SetCaptures(CaptureKoto[]? captures) => this.Captures = captures;
+    internal void SetCaptures(CaptureKoto[]? captures)
+    {
+        this.Captures = captures;
+        this.Adopt(captures);
+    }
 
     internal void SetBaseInitializer(InvocationKoto initializer)
     {
@@ -391,25 +420,25 @@ public sealed class FunctionKoto : DeclarationKoto
         this.Body = new CodeBlockKoto(owner.CodeContext) { Parent = this };
     }
 
-    // Non-owning execution view: accessor syntax, source boundaries and Origin binders
-    // remain unchanged. Ownership and native lowering share the ordinary function ABI.
-    internal FunctionKoto(BoundAccessor accessor)
-        : base(accessor.Declaration!.CodeContext, accessor.Declaration.Span)
+    // Non-owning execution view of an accessor's declaration, made by Binding.AccessorFunction, which writes its facts (its BoundAccessor
+    // is the plan-row slot HirTables.Accessor reads): accessor syntax, source boundaries and Origin binders remain unchanged. Ownership
+    // and native lowering share the ordinary function ABI.
+    internal FunctionKoto(PropertyAccessorKoto declaration, string name, AccessorInputs inputs)
+        : base(declaration.CodeContext, declaration.Span)
     {
-        this.Accessor = accessor;
-        this.Name = accessor.Property.Symbol.Name + "." + accessor.Kind;
-        this.Parent = accessor.Declaration.Parent;
+        this.Name = name;
+        this.Parent = declaration.Parent;
         this.parameters = new();
-        if (accessor.Receiver is not null)
+        if ((inputs & AccessorInputs.Receiver) != 0)
         {
-            var name = accessor.Declaration.ParameterNames.Receiver;
-            this.parameters.Add(new("self", "self", new IdentifierNameKoto(accessor.Declaration, "self"), null) { ExternalNameSpan = name, InternalNameSpan = name });
+            var span = declaration.ParameterNames.Receiver;
+            this.parameters.Add(new("self", "self", new IdentifierNameKoto(declaration, "self"), null) { ExternalNameSpan = span, InternalNameSpan = span });
         }
 
-        if (accessor.Input is not null)
+        if ((inputs & AccessorInputs.Input) != 0)
         {
-            var name = accessor.Declaration.ParameterNames.Value;
-            this.parameters.Add(new("value", "value", new IdentifierNameKoto(accessor.Declaration, "value"), null) { ExternalNameSpan = name, InternalNameSpan = name });
+            var span = declaration.ParameterNames.Value;
+            this.parameters.Add(new("value", "value", new IdentifierNameKoto(declaration, "value"), null) { ExternalNameSpan = span, InternalNameSpan = span });
         }
 
         foreach (var parameter in this.parameters)
@@ -417,43 +446,6 @@ public sealed class FunctionKoto : DeclarationKoto
             this.AttachParameter(parameter);
         }
     }
-
-    internal BoundAccessor? Accessor { get; }
-
-    // SPEC 15.6.4, DECISIONS R4-M154 r2.1: the declaration whose syntax binds this function's Origins and its inputs' Origins, an erased
-    // signature's Binder: an accessor view's BoundAccessor.Binder, else the function.
-    internal Koto OriginBinder => (Koto?)this.Accessor?.Binder ?? this;
-
-    internal bool IsPropertyWitness { get; private set; }
-
-    internal void SetPropertyWitnessBody(Koto expression, BoundType result)
-    {
-        if (!this.IsPropertyWitness)
-        {
-            this.ReturnType = new IdentifierNameKoto(expression, "result") { Parent = this };
-        }
-
-        this.IsPropertyWitness = true;
-        this.IsRequirement = false;
-        this.Body = null;
-        this.ExpressionBody = expression;
-        expression.Parent = this;
-        this.ReturnType!.BoundType = result;
-        this.ReturnType.BindingState = BindingState.Resolved;
-    }
-
-    // An execution view of a static initializer, retaining its original syntax and source location.
-    internal FunctionKoto(BoundProperty property)
-        : base(property.Declaration.CodeContext, property.Declaration.Span)
-    {
-        this.StaticInitializer = property;
-        this.Name = property.Symbol.Name + ".initialize";
-        this.Parent = property.Declaration.Parent;
-        this.BoundSymbol = new(this.Name, BindingSymbolKind.Function, this, property.Symbol.Scope);
-        this.RefreshStaticInitializer();
-    }
-
-    internal BoundProperty? StaticInitializer { get; }
 
     /// <summary>Consumes the function body.</summary>
     /// <param name="reader">The token reader.</param>
@@ -504,29 +496,12 @@ public sealed class FunctionKoto : DeclarationKoto
     internal void WriteHeaderTo(ref IndentedStringBuilder builder)
         => this.WriteDeclarationTo(ref builder, headerOnly: true);
 
-    internal void RefreshStaticInitializer()
+    // An accessor view's syntax from its accessor's declaration; Binding.AccessorFunction writes its facts.
+    internal void RefreshAccessor(PropertyAccessorKoto declaration)
     {
-        this.ExpressionBody = this.StaticInitializer!.Declaration.InitializerKoto;
-        this.ReturnType = this.StaticInitializer.Declaration.TypeKoto;
-        this.BoundSymbol!.Type = this.StaticInitializer.Type;
-        this.BindingState = BindingState.Resolved;
-    }
-
-    internal void RefreshAccessor()
-    {
-        var accessor = this.Accessor!;
-        this.Body = accessor.Declaration!.Body as CodeBlockKoto;
-        this.ExpressionBody = this.Body is null ? accessor.Declaration.Body : null;
-        if (!this.IsPropertyWitness)
-        {
-            this.ReturnType = accessor.Declaration.ReturnType;
-        }
-
-        for (var i = 0; i < this.Parameters.Count; i++)
-        {
-            this.Parameters[i].Type.BoundType = i == 0 && accessor.Receiver is not null ? accessor.Receiver : accessor.Input;
-            this.Parameters[i].Type.BindingState = BindingState.Resolved;
-        }
+        this.Body = declaration.Body as CodeBlockKoto;
+        this.ExpressionBody = this.Body is null ? declaration.Body : null;
+        this.ReturnType = declaration.ReturnType;
     }
 
     /// <summary>Adds top-level syntax to this generated function.</summary>
@@ -541,12 +516,20 @@ public sealed class FunctionKoto : DeclarationKoto
         this.Body.AddLast(item);
     }
 
+    // Placement is held off the tree (no child walk reaches it), so its own rows are this node's.
+    internal override void ForEachRecordKey(ref RecordKeys keys)
+    {
+        this.Placement?.ForEachRecordKey(ref keys);
+        this.VirtualAdmission = keys.Key(this.VirtualAdmission);
+    }
+
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {
         this.BaseInitializer = slots.Slot(this.BaseInitializer);
         slots.List(this.typeConstraints);
         slots.List(this.effectBounds);
         slots.List(this.genericArguments);
+        slots.List(this.Captures);
         for (var i = 0; this.parameters is { } parameters && i < parameters.Count; i++)
         {
             var parameter = parameters[i];
@@ -608,18 +591,7 @@ public sealed class FunctionKoto : DeclarationKoto
                     builder.AppendCommaAndSpace();
                 }
 
-                if (captures[i].IsMutable)
-                {
-                    builder.Append(TokenKind.Var.ToText());
-                    builder.Append(' ');
-                }
-
-                builder.Append(captures[i].Name);
-                if (captures[i].Operation is { } operation)
-                {
-                    builder.Append('@');
-                    builder.Append(operation);
-                }
+                captures[i].WriteTo(ref builder);
             }
 
             builder.Append(']');

@@ -90,7 +90,7 @@ public sealed partial class Binding
     private static ExecutableBody InitializerBody(BindingSymbol property) => IsStatic(property) ? new(property) : LayerOf(property);
 
     // The layer unit of a struct's member (an instance Field or a constructor): its struct, the one body key of the layer's initializers.
-    private static ExecutableBody LayerOf(BindingSymbol member) => new(member.Scope.Owner.BoundSymbol);
+    private static ExecutableBody LayerOf(BindingSymbol member) => new(HirTables.Symbol(member.Scope.Owner));
 
     // Enters a body, or with the default value a declaration, and returns the context it replaces, which the entry restores.
     private ExecutableBody EnterBody(ExecutableBody body)

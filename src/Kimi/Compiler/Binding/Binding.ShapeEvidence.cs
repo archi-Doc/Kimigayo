@@ -4,6 +4,17 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
+// Call shape contract (SPEC 7.4.4's call contract; CO of the call pipeline, DECISIONS R7-M132, R7-M289): whether a call establishes
+// every correlation its group's declaration-time validity relies on (ShapeContracts), before candidates are filtered.
+// - Responsibility: per relied-on slot and accessible candidate pair, whether both bind the slot from the same evidence (a fixed
+//   binding; the same argument part at corresponding parameters along the same structural path, at a bare slot a whole that is such
+//   as one evidence; the expected result along the same path of the results); an extra source in one candidate fails.
+// - Inputs: the evaluation's candidates, mappings and explicit arguments; the contracts (shapeContractHeads, shapeContracts,
+//   shapeDependencies); the one position classification (KindOf, PositionKind, ChildPositions, AddChildPosition, ExpectedChild); the
+//   expected result.
+// - Outputs: true, or one UnprovenAcquisitionCorrelation_Kd record (RecordCorrelation) and false.
+// - Prohibitions: no second position classification; no formed Type of a whole (SPEC 7.4.4: its Type need not be resolved); no record
+//   but the correlation's.
 public sealed partial class Binding
 {
     // SPEC 10.8, 10.3: whether CollectTypes enters a pattern node against a Type, an argument's or the expected result's: the same head
@@ -52,22 +63,25 @@ public sealed partial class Binding
     // SPEC 7.4.4: whether both candidates take the same evidence for the slot; null when they do not, else whether some evidence
     // reaches it. Each argument is read at its positions by the kinds ArgumentKinds publishes, as the evidence walk reads it
     // (SlotSolution.InferPosition): a typed position other than Never by its parameter Type's occurrences and, at a callable slot,
-    // its call signature's; a Literal one likewise; an aggregate or a classified join by its child positions, each candidate's
-    // `ref/` layer dropped (InferComposite); an anonymous function by the Types its header writes (SPEC 10.5.4); a waiting or failed
-    // position (DECISIONS BU-78) none but the callable slot it stands at (DECISIONS BU-2). A single part's own Type decides the
-    // rest, as in InferPosition, which reads it the same way. `expected` is the expected result only where its fill (CollectTypes,
-    // SPEC 10.8) reached the slot, and then the occurrences that fill reaches in the candidates' results are compared too (Reached).
-    // Every occurrence must have the same structural path and extraction rule; an extra candidate-specific source fails.
+    // its call signature's; a Literal one, and a Call one's typed parts (InferParts), likewise; an aggregate or a classified join by
+    // its child positions, each candidate's `ref/` layer dropped (InferComposite), and at a bare slot a whole that is such as one
+    // evidence (Such); an anonymous function by the Types its header writes (SPEC 10.5.4); a failed position (DECISIONS BU-78) or a
+    // waiting callable none but the callable slot it stands at (DECISIONS BU-2); any other waiting position none (SPEC 7.4.4). A
+    // single part's own Type decides the rest, as in InferPosition, which reads it the same way. `expected` is the expected result
+    // only where its fill (CollectTypes, SPEC 10.8) reached the slot, and then the occurrences that fill reaches in the candidates'
+    // results are compared too (Reached). Every occurrence must have the same structural path and extraction rule; an extra
+    // candidate-specific source fails.
     private bool? SameArgumentEvidence(
         InvocationKoto call, ShapePair pair, int slot, ReadOnlySpan<int> leftMap, ReadOnlySpan<int> rightMap, BoundType? expected)
     {
         var (left, right) = (pair.Left, pair.Right);
+        var (leftSignature, rightSignature) = (new FnSig(left), new FnSig(right));
         var hits = 0;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            var a = leftMap[i] < 0 ? null : left.Parameters[leftMap[i]].Type.BoundType;
-            var b = rightMap[i] < 0 ? null : right.Parameters[rightMap[i]].Type.BoundType;
-            var start = this.OpenPosition(call.ArgumentNodes[i]);
+            var a = leftMap[i] < 0 ? null : this.ParameterOf(leftSignature, leftMap[i]);
+            var b = rightMap[i] < 0 ? null : this.ParameterOf(rightSignature, rightMap[i]);
+            var start = this.OpenPosition(PartAt(call, i));
             var same = Position(start, a, b);
             this.ClosePosition(start);
             if (!same)
@@ -76,7 +90,7 @@ public sealed partial class Binding
             }
         }
 
-        return expected is null || left.IsConstructor || Reached(left.BoundSymbol!.Type, right.BoundSymbol!.Type, expected) ? hits > 0 : null;
+        return expected is null || left.IsConstructor || Reached(HirTables.Symbol(left)!.Type, HirTables.Symbol(right)!.Type, expected) ? hits > 0 : null;
 
         bool Position(int start, BoundType? a, BoundType? b)
         {
@@ -86,9 +100,10 @@ public sealed partial class Binding
                 return true; // Never in every source.
             }
 
-            var node = KotoHelper.UnwrapParentheses(this.positionParts[start]);
+            var core = Core(this.positionParts[start]);
             BoundType? type = null;
-            var kind = end - start == 1 ? this.KindOf(node) : this.PositionKind(start, end, out type);
+            var typed = false;
+            var kind = end - start == 1 ? this.KindOf(core) : this.PositionKind(start, end, out type, ref typed);
             if (kind is PartKind.Aggregate or PartKind.Join)
             {
                 return Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b));
@@ -96,20 +111,23 @@ public sealed partial class Binding
 
             if (end - start == 1 && kind != PartKind.Literal)
             {
-                if (node is FunctionKoto { IsAnonymous: true } closure)
+                if (kind == PartKind.Function && core.Node! is FunctionKoto { IsAnonymous: true } closure)
                 {
                     return Paths(CallableSlot(a, left), CallableSlot(b, right)) && Header(closure, a, b);
                 }
 
-                (kind, type) = node.BoundType is null || this.WasDeferred(node) ? (PartKind.Call, null) : (PartKind.Typed, node.BoundType);
+                (kind, type) = BoundTypeOf(core) is not { } own || this.WasDeferred(core) ? (PartKind.Call, null) : (PartKind.Typed, own);
             }
 
-            if (kind == PartKind.Call)
+            if (kind == PartKind.Call && !typed)
             {
-                return Paths(CallableSlot(a, left), CallableSlot(b, right)); // A waiting or failed position (DECISIONS BU-78).
+                // SPEC 7.4.4: a part checked against the expected Type never establishes a correlation; only a failed part (rule W, a
+                // wildcard; DECISIONS BU-78) or a waiting callable (BU-2; PLAN G541) stands at the callable slot it occupies.
+                return !Stands(start, end) || Paths(CallableSlot(a, left), CallableSlot(b, right));
             }
 
-            if (kind != PartKind.Literal && (type is null || ReferenceEquals(type, BoundType.Never)))
+            // SPEC 10.5.1 ¶2 (InferParts): a Call position's typed parts, which have no common Type, are evidence as a Typed one's.
+            if (kind == PartKind.Typed && (type is null || ReferenceEquals(type, BoundType.Never)))
             {
                 return true;
             }
@@ -117,15 +135,13 @@ public sealed partial class Binding
             return Paths(a, b) && (kind == PartKind.Literal || Paths(Signature(a, left), Signature(b, right)));
         }
 
-        // SPEC 10.8, 4.3.1: a composite by its child positions; at a bare slot the whole, only when every part is evidence.
+        // SPEC 7.4.4, 10.5.1: a composite by its child positions; at a bare slot the whole, one evidence when it is such (Such), whose
+        // Type need not be formed.
         bool Composite(int start, int end, BoundType? a, BoundType? b)
         {
-            if (a?.Kind == BoundTypeKind.Parameter || b?.Kind == BoundTypeKind.Parameter)
+            if ((a?.Kind == BoundTypeKind.Parameter || b?.Kind == BoundTypeKind.Parameter) && Such(start, end))
             {
-                if (this.IsWholeEvidence(start))
-                {
-                    return Paths(a, b);
-                }
+                return Paths(a, b);
             }
 
             for (var i = 0; i < this.ChildPositions(start, end); i++)
@@ -145,19 +161,73 @@ public sealed partial class Binding
             return true;
         }
 
+        // SPEC 7.4.4: whether every part of [start, end) other than Never is such, recursively: a Literal (an untyped literal or a
+        // literal-only expression), an independently typable part (a Type of its own, never deferred, as Position reads one), or an
+        // aggregate or a join whose child positions are all such (ChildPositions: a Tuple's, array's, fill's or Dictionary's parts, a
+        // selection's, `do`'s or `loop`'s sources, Never dropped). An anonymous function, a contextual Case, a reference that needs S and
+        // a part that awaits its call or failed are not.
+        bool Such(int start, int end)
+        {
+            for (var i = start; i < end; i++)
+            {
+                var core = Core(this.positionParts[i]);
+                var kind = this.KindOf(core);
+                if (kind is PartKind.Aggregate or PartKind.Join)
+                {
+                    var whole = this.OpenPosition(core);
+                    var such = true;
+                    for (var c = 0; such && c < this.ChildPositions(whole, whole + 1); c++)
+                    {
+                        var child = this.positionParts.Count;
+                        _ = this.AddChildPosition(whole, whole + 1, c, null);
+                        such = Such(child, this.positionParts.Count);
+                        this.ClosePosition(child);
+                    }
+
+                    this.ClosePosition(whole);
+                    if (!such)
+                    {
+                        return false;
+                    }
+                }
+                else if (kind != PartKind.Literal && (kind == PartKind.Function || BoundTypeOf(core) is null || this.WasDeferred(core)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Whether [start, end) holds a failed part or a waiting callable (a Function or Reference awaiting its call): the parts a
+        // callable slot takes (DECISIONS BU-78, BU-2).
+        bool Stands(int start, int end)
+        {
+            for (var i = start; i < end; i++)
+            {
+                var part = Core(this.positionParts[i]);
+                if (this.PartFailed(part) || this.IsWaitingCallable(part))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         bool Header(FunctionKoto closure, BoundType? a, BoundType? b)
         {
             var sa = a is null ? null : this.ExpectedCallSignature(left, a);
             var sb = b is null ? null : this.ExpectedCallSignature(right, b);
             for (var p = 0; p < closure.Parameters.Count; p++)
             {
-                if (closure.Parameters[p].Type.BoundType is not null && !Paths(SignaturePart(sa, p), SignaturePart(sb, p)))
+                if (HirTables.TypeOf(closure.Parameters[p].Type) is not null && !Paths(SignaturePart(sa, p), SignaturePart(sb, p)))
                 {
                     return false;
                 }
             }
 
-            return closure.ReturnType?.BoundType is null || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1));
+            return closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is null || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1));
         }
 
         BoundType? Signature(BoundType? pattern, FunctionKoto function)
@@ -291,9 +361,7 @@ public sealed partial class Binding
     private bool CheckCallShapeContracts(in CallEvaluation evaluation, int slotStride)
     {
         var (call, scope, expected) = (evaluation.Call, evaluation.Scope, evaluation.Expected);
-        var explicitCount = evaluation.Generic?.TypeArguments.Count ?? 0;
-        ReadOnlySpan<BoundType?> explicitTypes = evaluation.ExplicitTypes.AsSpan(0, explicitCount);
-        ReadOnlySpan<BoundLength?> explicitLengths = evaluation.ExplicitLengths.AsSpan(0, explicitCount);
+        var explicitCount = evaluation.ExplicitCount;
         ReadOnlySpan<EvaluatedCandidate> candidates = evaluation.Evaluated.AsSpan(0, evaluation.Count);
         var needed = false;
         for (var i = 0; i < candidates.Length; i++)
@@ -314,7 +382,9 @@ public sealed partial class Binding
         var types = this.typeScratch.Rent(candidates.Length * slotStride);
         // Per candidate and slot: bits 1, 2 and 4 the collected modes, 8 differing witnesses, 16 the expected result's fill reached it.
         var modes = this.indexScratch.Rent(candidates.Length * slotStride);
-        var bindings = this.infer.Rent(slotStride, call, scope);
+        var bindings = this.infer.Rent(Math.Max(slotStride, explicitCount), call, scope); // The seeding copies the explicit arguments (FixCallSlots).
+        // Per candidate and slot: its seeding's FixedSlots.Fixes, read by CollectTypes and kept for the pairs compared below, when the frame
+        // holds the last one's.
         var fixedSlots = this.flagScratch.Rent(candidates.Length * slotStride);
         var savedAcquisition = this.acquisitionFailure;
         try
@@ -330,12 +400,13 @@ public sealed partial class Binding
                 var function = (FunctionKoto)candidates[c].Symbol!.Declaration;
                 var owner = CallSlotOwner(function);
                 var count = CallSlotCount(function);
-                var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? member.Left.BoundType : candidates[c].DeclaringType;
-                var candidateSlots = this.FixCallSlots(call, function, declaring, explicitTypes, explicitLengths, bindings);
+                // A constructor's declaring Type is the one EV seeds from: ConstructorMember's published class form (C-i; ConstructorType).
+                var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? this.memberSelections[member].DeclaringType : candidates[c].DeclaringType;
+                var candidateSlots = this.FixCallSlots(this.Solution(evaluation, c, function, declaring) with { Frame = bindings });
                 fixedSlots.AsSpan(c * slotStride, slotStride).Clear();
                 for (var g = 0; g < count; g++)
                 {
-                    fixedSlots[(c * slotStride) + g] = bindings.Types[g] is not null;
+                    fixedSlots[(c * slotStride) + g] = candidateSlots.Fixes(g);
                     if (bindings.Types[g] is { } fixedType)
                     {
                         modes[(c * slotStride) + g] = (int)this.ShapeOf(fixedType, function, true).Modes;
@@ -343,16 +414,16 @@ public sealed partial class Binding
                 }
 
                 var mapping = evaluation.MappingOf(c);
-                for (var a = 0; a < call.ArgumentNodes.Count; a++)
+                for (var a = 0; a < PartCount(call); a++)
                 {
                     var mapped = mapping[a];
-                    if (mapped >= 0 && function.Parameters[mapped].Type.BoundType is { } pattern && this.CallMemberPattern(pattern, function, declaring) is { } memberPattern)
+                    if (mapped >= 0 && this.ParameterOf(candidates[c].Signature, mapped) is { } pattern)
                     {
-                        CollectArgument(memberPattern, call.ArgumentNodes[a], candidateSlots);
+                        CollectArgument(this.CallMemberPattern(pattern, declaring), PartAt(call, a), candidateSlots);
                     }
                 }
 
-                var result = function.IsConstructor ? declaring : function.BoundSymbol!.Type;
+                var result = function.IsConstructor ? declaring : HirTables.Symbol(function)!.Type;
                 if (expected is not null && result is not null && (!function.IsConstructor || this.MatchingConstructionExpectation(result, expected, CallOwnSlots(function).Count)))
                 {
                     CollectTypes(result, expected, fillOnly: true);
@@ -364,22 +435,23 @@ public sealed partial class Binding
                 // adapted, and a Function Type takes its call signature, at the pattern under the candidate's fixed bindings (FixedPattern).
                 // Its trial's AdaptationPattern also forms the structured applications whose binder a source fixed; here no source has
                 // fixed one and CollectTypes enters no application (CollectionEnters), so a formed application is no evidence either way.
-                void CollectArgument(BoundType pattern, Koto source, in FixedSlots candidateSlots)
+                // A literal without a Type gives its parts' evidence, each at its own position (LiteralPart; SPEC 7.4.4, 10.5.1; G980-5).
+                void CollectArgument(BoundType pattern, in ArgumentPart argument, in FixedSlots candidateSlots)
                 {
-                    source = KotoHelper.UnwrapParentheses(source);
-                    if (source is FunctionKoto { IsAnonymous: true } literal)
+                    var source = Core(argument);
+                    if (this.KindOf(source) == PartKind.Function && source.Node! is FunctionKoto { IsAnonymous: true } literal)
                     {
                         if (this.ExpectedCallSignature(function, pattern) is { Kind: BoundTypeKind.Function, Components: [var parameters, var returns] })
                         {
                             for (var p = 0; p < literal.Parameters.Count && p < parameters.Components.Count; p++)
                             {
-                                if (literal.Parameters[p].Type.BoundType is { } written)
+                                if (HirTables.TypeOf(literal.Parameters[p].Type) is { } written)
                                 {
                                     CollectTypes(parameters.Components[p], written, false);
                                 }
                             }
 
-                            if (literal.ReturnType?.BoundType is { } writtenResult)
+                            if (literal.ReturnType is not null && HirTables.TypeOf(literal.ReturnType) is { } writtenResult)
                             {
                                 CollectTypes(returns, writtenResult, false);
                             }
@@ -388,9 +460,9 @@ public sealed partial class Binding
                         return;
                     }
 
-                    if (source.BoundType is { } actual)
+                    if (BoundTypeOf(source) is { } actual)
                     {
-                        var fixedPattern = FixedPattern.Of(this, pattern, candidateSlots);
+                        var fixedPattern = FixedPattern.Of(this, pattern, candidateSlots, default);
                         if (this.AdaptInput(source, fixedPattern, actual, scope, null, declaring, out var adapted, out _, out _, deferAcquisition: true))
                         {
                             actual = adapted;
@@ -409,18 +481,13 @@ public sealed partial class Binding
                     }
 
                     pattern = this.ExpectedTypeOf(pattern);
-                    if (source is TupleLiteralKoto tuple && TupleShapeAt(tuple, pattern))
+                    var node = source.Node!;
+                    for (int i = 0, parts = LiteralPartCount(node); i < parts; i++)
                     {
-                        for (var e = 0; e < tuple.Elements.Count; e++)
+                        var part = LiteralPart(node, i, out var child);
+                        if (ExpectedChild(node, child, pattern) is { } position)
                         {
-                            CollectArgument(ExpectedChild(tuple, e, pattern)!, tuple.Elements[e], candidateSlots);
-                        }
-                    }
-                    else if (source is ArrayLiteralKoto array && pattern.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Array)
-                    {
-                        for (var e = 0; e < array.Elements.Count; e++)
-                        {
-                            CollectArgument(ExpectedChild(array, e, pattern)!, array.Elements[e], candidateSlots);
+                            CollectArgument(position, part, candidateSlots);
                         }
                     }
                 }

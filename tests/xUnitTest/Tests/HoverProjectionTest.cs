@@ -73,7 +73,7 @@ public sealed class HoverProjectionTest
             var nodes = KotoTree.Walk(compilation.Kotonoha.RootKoto).ToArray();
             var closure = Assert.Single(nodes.OfType<FunctionKoto>(), static x => x.IsAnonymous).ClosureOf()!.EnvironmentType!;
             var calls = nodes.OfType<InvocationKoto>().Where(static x => x.CallOf()?.Target.Name == "identity").Select(static x => x.CallOf()!).ToArray();
-            var closed = compilation.Types.ReadableInstance(closure, compilation.Types.StorageSubst(calls[index]))!;
+            var closed = compilation.Types.ReadableInstance(closure, compilation.Types.SubstOf(calls[index])!)!;
             Assert.Empty(closed.Components); // The varying length is only in the hidden instantiation context.
             var inspect = Assert.Single(nodes.OfType<InvocationKoto>(), static x => x.CallOf()?.Target.Name == "inspect");
             var selected = inspect.CallOf()!;
@@ -282,6 +282,18 @@ public sealed class HoverProjectionTest
         Assert.Contains("Premise: T is Right effect confined", info.Effects);
     }
 
+    // SPEC 8.11.1, 8.4.3, 8.9.2 (R7-M164): `S is Q<i32>` guarantees exactly the bounds of Q<i32> and its ancestors; Q's
+    // `(P<T>).value confined` under T := i32 bounds the call's Requirement Identity (P.value, P<i32>), read through the bound reference
+    // from Q's own table, and P<i32> declares none, so one declaring Contract and one premise.
+    [Fact]
+    public void ABoundReferenceReadsItsDeclarationsEffectBounds()
+    {
+        const string text = "contract P<T>\n    func value(self: ref/Self, x: T) -> T\ncontract Q<T>: P<T>\n    effect (P<T>).value confined\nfunc f<S>(s: ref/S) -> i32\n    S is Q<i32>\n    return s.value(1)\n";
+        var info = At(Project(text), text.LastIndexOf("value(1)", StringComparison.Ordinal));
+        string[] expected = ["Call: s.value(1)", "Requirement: P.value", "Available bound: confined", "Declared by: Q", "Premise: S is Q<i32> effect confined (in f)"];
+        Assert.Equal(expected, info.Effects!.Split('\n').Select(static x => x.Trim()));
+    }
+
     // R7-C2c2 c2-3b (SPEC 8.2.3, 8.3.3): two parameters of one identity class each state the Contract; the evidence of a requirement
     // call names the premise on the conforming Type as written, whatever the order of the premises. The call's conforming Type is T
     // for a receiver of either parameter (U is read through `U is T`).
@@ -331,6 +343,19 @@ public sealed class HoverProjectionTest
         const string text = "func copied<T>(x: T) -> T\n    T is Copy\n    return x\n";
         var parameter = Assert.Single(At(Project(text), text.IndexOf("<T>", StringComparison.Ordinal) + 1).Declarations);
         Assert.Contains("T is Copy", parameter.Details);
+    }
+
+    // SPEC 8.2.3 (PLAN G202): a projection's receiver names the pair target's own Type whatever `s` admits, so it hovers as the target.
+    [Theory]
+    [InlineData("    s is owner\n")]
+    [InlineData("")]
+    public void APairTargetReceiverHoversAsItsTarget(string restriction)
+    {
+        var text = "contract Has\n    associate Out\nstruct EQ<s/T>\n" + restriction + "    T is Has\n    let v: T.(Has).Out\n";
+        var info = At(Project(text), text.LastIndexOf("T.(", StringComparison.Ordinal));
+        Assert.Equal(
+            $"EQ\n\ns/T\n\nConstraints in declaration:\n{restriction.TrimStart()}T is Has\n\nType: T\nSemantics: Undetermined for T. See the declared constraints.\n\nCopy: Unknown (T)\n\n(main.kimi)",
+            HoverRenderer.Render(info, false, HoverPlacement.Canonical).Body);
     }
 
     [Fact]

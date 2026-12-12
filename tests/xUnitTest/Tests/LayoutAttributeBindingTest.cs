@@ -25,7 +25,7 @@ public partial class LayoutAttributeBindingTest
                 Assert.False(c.Bind().IsComplete);
                 Assert.Equal(BindingState.Invalid, type.StateOf());
                 Assert.Equal(BindingFailure.None, type.FailureOf());
-                var marker = Assert.IsType<AttributeKoto>(Assert.Single(c.Binding.FailureCauses(type)!).Subject);
+                var marker = Assert.IsType<AttributeKoto>(c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(type)!).Subject));
                 Assert.Equal(BindingState.Invalid, marker.StateOf());
                 Assert.False(type.SymbolOf()!.Adt!.IsCLayout);
                 var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
@@ -37,11 +37,12 @@ public partial class LayoutAttributeBindingTest
 
     // SPEC 6.7.1, 23.1.2: a C-layout struct whose stored Fields lie in two fragments fails the split requirement, independent of a syntax
     // error in the split Field's initializer (fixing either leaves the other), so both are reported: the Field's own record, held before
-    // its frame read the initializer's recovery, does not rest on it (PLAN G1141's q1a), beside the struct's InvalidTypeFormation_Kd,
-    // dependent on the split (ValidateLayoutFragments' Transitional). Twins: the split alone (r1) and the syntax error alone (q1d).
+    // its frame read the initializer's recovery, does not rest on it (PLAN G1141's q1a); the struct rests on the split Field with no
+    // record of its own (rule W; G1141-in B1, DECISIONS Q13 class 4: InvalidTypeFormation_Kd at `struct P` -1 in q1a and r1). Twins:
+    // the split alone (r1) and the syntax error alone (q1d).
     [Theory]
-    [InlineData("q1a", "#Layout(\"C\")\nstruct P\n    var a: i32 = 0\n\nstruct P\n    var b: i32 = 1 +\n\nfunc use(p: P) -> i32 => 0\n\npublic func main() => ()\n", "InvalidTypeFormation_Kd: struct P | SplitCLayoutStorage_Kd: var b: i32 = 1 + | MissingSyntax_Kd: var b: i32 = 1 +")]
-    [InlineData("r1", "#Layout(\"C\")\nstruct P\n    var a: i32 = 0\n\nstruct P\n    var b: i32 = 0\n\nfunc use(p: P) -> i32 => 0\n\npublic func main() => ()\n", "InvalidTypeFormation_Kd: struct P | SplitCLayoutStorage_Kd: var b: i32 = 0")]
+    [InlineData("q1a", "#Layout(\"C\")\nstruct P\n    var a: i32 = 0\n\nstruct P\n    var b: i32 = 1 +\n\nfunc use(p: P) -> i32 => 0\n\npublic func main() => ()\n", "SplitCLayoutStorage_Kd: var b: i32 = 1 + | MissingSyntax_Kd: var b: i32 = 1 +")]
+    [InlineData("r1", "#Layout(\"C\")\nstruct P\n    var a: i32 = 0\n\nstruct P\n    var b: i32 = 0\n\nfunc use(p: P) -> i32 => 0\n\npublic func main() => ()\n", "SplitCLayoutStorage_Kd: var b: i32 = 0")]
     [InlineData("q1d", "#Layout(\"C\")\nstruct P\n    var a: i32 = 0\n    var b: i32 = 1 +\n\nfunc use(p: P) -> i32 => 0\n\npublic func main() => ()\n", "MissingSyntax_Kd: var b: i32 = 1 +")]
     public void ASplitCLayoutStructIsReportedBesideItsFieldsSyntaxError(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
@@ -285,7 +286,8 @@ public partial class LayoutAttributeBindingTest
 
     // SPEC 19.4 checks Attribute placement in excluded syntax too, and 6.4.1 gives an override no attribute: G557 newly rejects these
     // invalid programs, which dev accepted (x1, x23, x37: in `#if false`; x25, x32: an override outside a derived struct, read as a test
-    // and never judged). The attribute's record rejects each; the misplaced override keeps its own, independent record.
+    // and never judged). The attribute's record rejects each; the misplaced override keeps its own, independent record, the parser's
+    // (SPEC 6.4.1 as a source check, PLAN G1511 c1).
     [Theory]
     [InlineData("open struct Base\n    public virtual func score(self: objref/Self, bonus: i32 = 1) -> i32\n        effect confined\n        return bonus\nstruct Derived : Base\n    #if false\n        #Test\n        override func score(self: objref/Self, bonus: i32) -> i32\n            return base.score(bonus) + 10", false)]
     [InlineData("open struct Base\n    public virtual func score(self: objref/Self) -> i32\n        return 1\nstruct Derived : Base\n    #Test\n    #if false\n    override func score(self: objref/Self) -> i32\n        return 2", false)]
@@ -295,10 +297,11 @@ public partial class LayoutAttributeBindingTest
     public void AnAttributeBeforeAnOverrideRejectsTheProgram(string source, bool misplacedOverride)
     {
         var c = MinimalEmissionTest.Analyze(source);
-        var error = Assert.Single(TestDiagnostics.Of(c), static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error);
-        Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), error.Code);
+        var errors = TestDiagnostics.Of(c).Where(static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error).ToArray();
+        var error = Assert.Single(errors, static x => x.Code == nameof(DiagnosticCode.MisplacedSyntax_Kd));
         Assert.Equal("#Test", error.Text);
-        Assert.Equal(misplacedOverride, c.Binding.Issues.Any(static x => x.Code == DiagnosticCode.InvalidVirtualDeclaration_Kd));
+        Assert.Equal(misplacedOverride, errors.Any(static x => x.Code == nameof(DiagnosticCode.InvalidVirtualDeclaration_Kd)));
+        Assert.Equal(misplacedOverride ? 2 : 1, errors.Length);
     }
 
     [Theory]

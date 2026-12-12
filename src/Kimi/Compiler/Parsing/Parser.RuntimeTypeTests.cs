@@ -49,9 +49,14 @@ public static partial class Parser
             target = ParseGenericsPostfix(ref reader, target);
         }
 
+        target = SyntaxNesting.MarkPastLimit(target, reader.Depth); // WrittenOrigin walks it before the module's walk.
         if (WrittenOrigin(target) is { } written)
         {
-            RecoverItem(ref reader, target, written.Unexpected(SyntaxForm.RuntimeTypeTestOrigin));
+            // SPEC 13.6.4: the written Origin is a written Type outside its position's grammar (RecoverWrittenType, as 13.5.1's adaptation
+            // target's), so a check of that layer rests on its record; the target, a recovery too, rests the test's verdict.
+            var cause = written.Unexpected(SyntaxForm.RuntimeTypeTestOrigin);
+            RecoverWrittenType(ref reader, written, cause);
+            RecoverItem(ref reader, target, cause);
         }
 
         return target;

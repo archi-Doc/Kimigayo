@@ -413,7 +413,9 @@ public sealed class SemanticSnapshotTest
                         hir.Append('|').Append(shared.Target.Name).Append('?').Append(this.Type(HirTables.CaseDecider(this.binding!, node)));
                     }
 
-                    hir.Append(expansion.Evaluated >= 0 ? "#" + expansion.Evaluated : string.Empty).Append(expansion.Direct ? "*" : string.Empty);
+                    // Max(First, Second) is the prepared position only while an interpolation's ExpansionPlan has no First (C3 publishes 0 on its calls); giving it one moves this golden and HirFormsTest's.
+                    var prepared = Math.Max(expansion.First?.Prepared ?? -1, expansion.Second?.Prepared ?? -1); // Its call's (CallPlan.Prepared).
+                    hir.Append(prepared >= 0 ? "#" + prepared : string.Empty).Append(expansion.Direct ? "*" : string.Empty);
                 }
 
                 // A value call by case: its decider (HirTables.CaseDecider; PLAN G13).
@@ -456,7 +458,7 @@ public sealed class SemanticSnapshotTest
                 text.Append(" erased=").Append(this.Type(erased));
             }
 
-            if (node.FormattingStorage is { } formatting)
+            if (HirTables.PlanOf(node).Formatting is { } formatting)
             {
                 text.Append(" format=").Append(formatting.Active);
             }
@@ -466,15 +468,15 @@ public sealed class SemanticSnapshotTest
                 this.Call(" call", invocation);
             }
 
-            if (node is BinaryKoto binary)
+            if (node is BinaryKoto binary && HirTables.State(binary) == BindingState.Resolved)
             {
-                this.Call(" arithmetic", binary.ArithmeticCall);
-                this.Call(" comparison", binary.ComparisonCall);
+                this.Call(" arithmetic", HirTables.ArithmeticStorage(binary) is { Active: true } arithmetic ? arithmetic.Call : null);
+                this.Call(" comparison", HirTables.ComparisonActive(binary) ? HirTables.ComparisonStorage(binary) : null);
             }
 
-            if (node is UnaryKoto unary)
+            if (node is UnaryKoto unary && HirTables.State(unary) == BindingState.Resolved)
             {
-                this.Call(" arithmetic", unary.ArithmeticCall);
+                this.Call(" arithmetic", HirTables.ArithmeticStorage(unary) is { Active: true } arithmetic ? arithmetic.Call : null);
             }
 
             if (node is ConversionKoto conversion)
@@ -496,7 +498,7 @@ public sealed class SemanticSnapshotTest
                 }
             }
 
-            if (node is MemberAccessKoto { IsDirectStorage: true })
+            if (node is MemberAccessKoto access && HirTables.IsDirectStorage(access))
             {
                 text.Append(" direct");
             }
@@ -506,20 +508,15 @@ public sealed class SemanticSnapshotTest
                 this.Call(" next", iteration.Next);
             }
 
-            if (node is FunctionKoto { ClosureStorage: { } closure })
+            if (node is FunctionKoto function && HirTables.ClosureStorage(function) is { } closure)
             {
                 text.Append(" closure=").Append(this.Type(closure.Signature)).Append(" environment=").Append(this.Type(closure.EnvironmentType))
                     .Append(" receiver=").Append(closure.Receiver).Append(" captures=").Append(closure.Captures.Count);
             }
 
-            if (node is ArrayLiteralKoto { FillCount: { } fill })
+            if (node is ArrayLiteralKoto array && HirTables.FillCount(array) is { } fill)
             {
                 text.Append(" fill=").Append(Length(fill));
-            }
-
-            if (node is TryKoto { SemanticsIndexed: true })
-            {
-                text.Append(" indexed");
             }
 
             text.Append('\n');
@@ -556,9 +553,10 @@ public sealed class SemanticSnapshotTest
                 }
 
                 text.Append(" map=[").AppendJoin(',', call.ArgumentToParameter.ToArray().Select(static x => x.ToString(CultureInfo.InvariantCulture))).Append(']');
-                if (invocation.Method is RequirementCalleeKoto requirement)
+                // A selected requirement's call: its pin carries the group (DECISIONS R7-M210).
+                if (call.Pin?.Requirements is not null)
                 {
-                    text.Append(" requirement=").Append(Symbol(requirement.RequirementStorage?.Target)).Append(" implementation=").Append(Symbol(requirement.ImplementationStorage?.Target));
+                    text.Append(" requirement=").Append(Symbol(call.Target));
                 }
             }
             else if (this.Query.ValueCallOf(invocation) is { } value)

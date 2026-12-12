@@ -19,11 +19,11 @@ namespace Kimi.Compiler;
 // defaults or attributes are one OverrideHeader record, and the override rests on it. The form selects what these readers judge: the
 // attribute prefix, the captures, the Name, the generic list's production, the `!` boundary, an AnonymousParameter, the receiver
 // shorthand, what follows the list and the node's form facts; their one other selector, the prefix's `override` read once, turns a
-// Function into F.6.3's OverrideDeclaration and selects the override's rules (no Access, OverrideHeader) for every header under it that
-// is no Constructor, Specialization or Expression, so for a Requirement under `override` too (PLAN G557: F.6.2 admits none). Judged
-// elsewhere: a RequirementParameter's default and attribute (Parser.ParseRequirementBody); a SpecializationParameter's attribute and
-// default (Binding.Specializations, SPEC 8.13.2). PLAN G557's parameter part makes the requirement's rules, the specialization's default
-// and every parameter attribute row tests here.
+// Function or a Member into F.6.3's OverrideDeclaration and selects the override's rules (no Access, OverrideHeader) for every header
+// under it that is no Constructor, Specialization or Expression, so for a Requirement under `override` too (PLAN G557: F.6.2 admits
+// none). Judged elsewhere: a RequirementParameter's default and attribute (Parser.ParseRequirementBody); a SpecializationParameter's
+// attribute and default (Binding.Specializations, SPEC 8.13.2). PLAN G557's parameter part makes the requirement's rules, the
+// specialization's default and every parameter attribute row tests here.
 // Prohibitions: a body's items belong to Parser.Blocks, the clauses after a header to Parser.Syntax.
 public static partial class Parser
 {
@@ -32,8 +32,12 @@ public static partial class Parser
     internal enum FunctionForm
     {
         /// <summary>FunctionHeader (F.6.3), of a FunctionDefinition or a BodilessFunctionDeclaration: a Name, GenericParameters and
-        /// ParameterList&lt;Parameter&gt;.</summary>
+        /// ParameterList&lt;Parameter&gt;. A local's, a group's, a rootgroup's or the source root's function has no receiver (SPEC 7.3.1).</summary>
         Function,
+
+        /// <summary>A FunctionHeader (F.6.3) directly in a struct or enum, its conditional conformance Blocks included: the Function
+        /// that has a receiver (SPEC 7.3.1). The member parse selects it from the host's kind, which a detached host keeps.</summary>
+        Member,
 
         /// <summary>OverrideDeclaration (F.6.3, 6.4.1; the owner's O-222 (b)): read as a FunctionHeader, whose Type parameters, <c>!</c>
         /// boundary and parameter defaults or attributes are one OverrideHeader record. The header reads a Function under the prefix's
@@ -63,15 +67,16 @@ public static partial class Parser
 
     /// <summary>Parses a function header after its keyword: the Name, Type parameters, parameters and result (SPEC 7.1, Appendix F FunctionHeader).</summary>
     /// <param name="reader">The token reader; at <c>init</c> for a Constructor.</param>
-    /// <param name="form">The production of the caller's position; a Function under <c>override</c> is read as an Override.</param>
+    /// <param name="form">The production of the caller's position; a Function or a Member under <c>override</c> is read as an
+    /// Override.</param>
     /// <returns>The parsed function without its body, or <see langword="null"/> after an error that leaves no header to keep.</returns>
     internal static FunctionKoto? ParseFuncDeclaration(ref TokenReader reader, FunctionForm form)
     {
-        // The header reads the prefix's override once: a Function under it is F.6.3's OverrideDeclaration (6.4.1), and the override's
-        // rules (no Access, OverrideHeader) judge every header under it that is no Constructor, Specialization or Expression.
+        // The header reads the prefix's override once: a Function or a Member under it is F.6.3's OverrideDeclaration (6.4.1), and the
+        // override's rules (no Access, OverrideHeader) judge every header under it that is no Constructor, Specialization or Expression.
         var overrides = form is not (FunctionForm.Constructor or FunctionForm.Specialization or FunctionForm.Expression) &&
             (reader.ModifierKind & ModifierKind.Override) != 0;
-        if (form == FunctionForm.Function && overrides)
+        if (form is (FunctionForm.Function or FunctionForm.Member) && overrides)
         {
             form = FunctionForm.Override;
         }
@@ -289,6 +294,9 @@ public static partial class Parser
     /// <returns>The list, or <see langword="null"/> when it is not closed; the header is then dropped.</returns>
     private static ParameterList? ParseParameterList(ref TokenReader reader, FunctionForm form)
     {
+        // Each parameter is a delimiter region of its own, as an argument is (SPEC F.4.4), so a default's if or body lies in no
+        // enclosing body or header; the list's nesting levels are unchanged.
+        var region = reader.EnterRegion();
         List<FunctionParameterKoto>? parameters = null;
         var nameBoundary = -1;
         var afterComma = false;
@@ -384,7 +392,7 @@ public static partial class Parser
                     RecoverItem(ref reader, parameter.DefaultValue ?? parameter.Type, cause);
                 }
 
-                SkipParameter(ref reader);
+                reader.SkipListItem();
                 reader.TryConsume(TokenKind.Comma);
             }
 
@@ -394,7 +402,9 @@ public static partial class Parser
             }
         }
 
-        if (reader.ExpectCloser(TokenKind.CloseParenthesis, out var close) is not null && close == default)
+        var unclosed = reader.ExpectCloser(TokenKind.CloseParenthesis, out var close);
+        reader.RestoreRegion(region);
+        if (unclosed is not null && close == default)
         {
             return null; // The list ended without a closer, written or supplied by the tokenizer.
         }
@@ -424,7 +434,7 @@ public static partial class Parser
         parameter = null;
         if (!reader.TryReadName(out var externalName, out var externalNameSpan))
         {
-            SkipParameter(ref reader);
+            reader.SkipListItem();
             return false;
         }
 
@@ -450,12 +460,14 @@ public static partial class Parser
         var internalNameSpan = externalNameSpan;
         if (reader.TryConsume(TokenKind.EqualsGreaterThan) && !reader.TryReadName(out internalName, out internalNameSpan))
         {
-            SkipParameter(ref reader);
+            reader.SkipListItem();
             return false;
         }
 
-        // ReceiverShorthand: every production but AnonymousParameter has it, and a constructor has no receiver (SPEC 7.3).
-        var allowsReceiverShorthand = form is not (FunctionForm.Expression or FunctionForm.Constructor) && externalName == "self" && internalName == "self";
+        // ReceiverShorthand: only a header with a receiver has it (SPEC 7.3.1), so a bare `self` elsewhere lacks its Type; a constructor
+        // has none (SPEC 7.3) and an Override reads F.6.3's OverrideDeclaration, which admits it whatever the host (6.4.1 judges that).
+        var allowsReceiverShorthand = form is (FunctionForm.Member or FunctionForm.Override or FunctionForm.Requirement or FunctionForm.Specialization) &&
+            externalName == "self" && internalName == "self";
         Koto parameterType;
         if (reader.TryConsume(TokenKind.Colon))
         {
@@ -469,7 +481,7 @@ public static partial class Parser
         {
             // The recovery Type stands for the missing annotation; the rest of the parameter is skipped (SPEC 23.1.2).
             parameterType = new ErrorKoto(ref reader, new SourceSpan(reader.PreviousSyntaxEnd, 0)) { Cause = reader.Expect(SyntaxForm.ParameterType) };
-            SkipParameter(ref reader);
+            reader.SkipListItem();
         }
 
         Koto? defaultValue = null;
@@ -494,9 +506,6 @@ public static partial class Parser
         };
         return true;
     }
-
-    private static void SkipParameter(ref TokenReader reader)
-        => reader.SkipListItem();
 
     /// <summary>Parses the result Type after a function header's arrow; a line that ends at the arrow leaves a recovery Type.</summary>
     private static Koto ParseFunctionReturnType(ref TokenReader reader, SourceSpan arrow)

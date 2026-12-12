@@ -11,9 +11,12 @@ internal static class TestWorker
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    internal static async Task Run(string executable, string directory, string runDirectory, int index, TestSettings settings, SortedDictionary<string, string> snapshot, TestOutcome outcome, TestBudget budget, CancellationToken cancellationToken)
+    // A case's run (IMPL 20.6.3): it records the case's facts and classifies the case's own failures into outcome.Errors: launch,
+    // communication (the result channel and the logs' drains), recovery (the processes and the temporary directory) and the logs' cleanup.
+    // Any other exception propagates to the run step: the command's fault, which ends only this case (PLAN G1622).
+    internal static async Task Run(string executable, string directory, string temporaryRoot, string runDirectory, int index, TestSettings settings, SortedDictionary<string, string> snapshot, TestOutcome outcome, TestBudget budget, CancellationToken cancellationToken)
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "kimi-test-" + Guid.NewGuid().ToString("N"));
+        var temporary = Path.Combine(temporaryRoot, "kimi-test-" + Guid.NewGuid().ToString("N"));
         var environment = new SortedDictionary<string, string>(snapshot, StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in settings.Environment)
         {
@@ -127,9 +130,11 @@ internal static class TestWorker
                     await deletion.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex) || ex is TimeoutException)
             {
-                outcome.Errors.Add("Temporary directory recovery failed: " + ex.Message);
+                // The directory Kimi formed and the failure's type, never the runtime's text, which names an entry the case left there:
+                // no read point checks it (DECISIONS R9-M12; PLAN G1720).
+                outcome.Errors.Add($"Temporary directory recovery failed: {temporary} ({ex.GetType().Name})");
             }
 
             outcome.Microseconds = (long)(Stopwatch.GetElapsedTime(started).TotalMilliseconds * 1000);
@@ -145,7 +150,7 @@ internal static class TestWorker
                     File.Delete(output);
                     File.Delete(error);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
                 {
                     outcome.Errors.Add("Log cleanup failed: " + ex.Message);
                     outcome.Stdout = File.Exists(output) ? output : null;

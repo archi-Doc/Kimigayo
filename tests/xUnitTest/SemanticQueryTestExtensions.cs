@@ -49,11 +49,11 @@ internal static class SemanticQueryTestExtensions
         => reader.Semantics.ConversionOf(node);
 
     // Test-only writes that stage a semantic state Binding itself would not publish; the only direct slot writes in tests.
-    internal static void SetType(this Koto node, BoundType? type) => node.BoundType = type;
+    internal static void SetType(this Koto node, BoundType? type) => HirTables.WriteMeaning(node, type);
 
-    internal static void SetSymbol(this Koto node, BindingSymbol? symbol) => node.BoundSymbol = symbol;
+    internal static void SetSymbol(this Koto node, BindingSymbol? symbol) => HirTables.WriteSymbol(node, symbol);
 
-    internal static void SetConversion(this ConversionKoto node, ConversionBinding kind) => node.ConversionBinding = kind;
+    internal static void SetConversion(this ConversionKoto node, ConversionBinding kind) => HirTables.WriteConversion(node, kind);
 
     private static SemanticQuery Query(Koto node) => node.CodeContext.Compilation.Semantics;
 }

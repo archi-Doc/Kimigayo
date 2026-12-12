@@ -16,7 +16,7 @@ public class PrimitiveIntegerTest
         "func clamp<T>(value: T, low: T, high: T) -> T\n    T is PrimitiveInteger\n    if value < low => return low\n    if value > high => return high\n    return value\n" +
         "func widen<T>(value: T) -> i64\n    T is PrimitiveInteger\n    return value@i64\n" +
         "func narrow<T>(value: i64) -> T\n    T is PrimitiveInteger\n    return value@T\n" +
-        "func mix<T>(value: T) -> T\n    T is PrimitiveInteger\n    var x = value\n    x += 1\n    x = (x << 1) | 1\n    x = x & 127\n    x++\n    return +x % 100\n" +
+        "func mix<T>(value: T) -> T\n    T is PrimitiveInteger\n    var x = value\n    x += 1\n    x = (x << 1) | 1\n    x = x & 127\n    x += 1\n    return +x % 100\n" +
         "func describe<T>(value: T) -> string\n    T is PrimitiveInteger\n    return \"value \\(value)\"\n" +
         "func same<T>(a: T, b: T) -> bool\n    T is PrimitiveInteger\n    return a == b and not (a != b) and a <= b and a >= b\n" +
         "func largest<T>(a: T, b: T) -> T\n    T is Comparable and Copy\n    return if a < b => b else => a\n" +

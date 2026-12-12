@@ -265,6 +265,31 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // Binding's walks over a closed `Dup<…>.Item` chain (PLAN G140 U3), each shape sized so that a walk per path meets 2^40 visits, so the
+    // check has a deadline and fails, never hangs; its asserts end at Binding, whose walks these are. SPEC 11.8, 15.2.3: proving a group
+    // stored Property Owned walks each distinct part of its Type once per container entry on its path, whether the shared parts lie below
+    // a declaration the walk re-enters through `rc` handles or in the Property's own Type (the instance collection then reports a settable
+    // non-scalar static as a capability gap, PLAN P42). SPEC 13.6.4: a runtime test asks whether its target or operand depends on an
+    // abstract part (runtimeTest). SPEC 10.8, 6.5.2: a call's positions name the callee's variables at their polarities, a closed
+    // position none (slotFreeOption). SPEC 10.8 (DECISIONS BU-294 (b)): a generic callee's parameter met as the identical Type of its
+    // argument holds where it names no slot of the call (identityArgument).
+    [Theory]
+    [InlineData("staticHandles", 40)]
+    [InlineData("mutualHandles", 40)]
+    [InlineData("staticTuples", 40)]
+    [InlineData("runtimeTest", 40)]
+    [InlineData("slotFreeOption", 40)]
+    [InlineData("identityArgument", 40)]
+    public async Task BindingWalksOfAClosedChainFinish(string shape, int size)
+    {
+        var source = Source(shape, size);
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MirBuildTest.Compile(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     // SPEC 9.6 (R7-N2c): member lookup's walk is linear in the layers it reads, on a chain and on a cycle, where its test may go three times round.
     [Theory]
     [InlineData(false)]
@@ -367,6 +392,58 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 9.5, 18.2.1, 23.3 (R7-N1 d-2, Q20 B1): a stop's repair parties are decided once, at the miss: a use stopped in a struct under N
+    // nested groups, each declaring a receiverless candidate, with N opened aliases to groups declaring one, records one
+    // QualificationRequired_Kd with path repairs (the record publishes the first few), its name and member work linear in N; N
+    // provisional Type stops whose value paths succeed are valid and record nothing.
+    [Fact]
+    public void AStopsRepairPartiesAreDecidedOnceAtTheMiss()
+    {
+        var work = new[] { 30, 60 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        Assert.True(work[1].Name <= (2 * work[0].Name) + 400, text);
+        Assert.True(work[1].Member <= (2 * work[0].Member) + 400, text);
+
+        var valid = new System.Text.StringBuilder("struct Value\n    public var item: i32 = 1\nopen struct Base\n    public struct Name\nstruct Derived: Base\n");
+        for (var i = 0; i < 30; i++)
+        {
+            valid.Append($"    func read{i}(Name: ref/Value) -> i32 => Name.item\n");
+        }
+
+        Assert.Empty(DiagnosticCorpus.Check(valid + "public func main() => ()").Diagnostics);
+
+        (int Name, int Member) Work(int n)
+        {
+            var source = new System.Text.StringBuilder();
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append($"alias A{i}\n");
+            }
+
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append($"group A{i}\n    public func marker() -> i32 => {i}\n");
+            }
+
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append(' ', 4 * (i - 1)).Append(i == 1 ? "group G1" : $"public group G{i}").Append('\n');
+                source.Append(' ', 4 * i).Append($"public func marker() -> i32 => {i}\n");
+            }
+
+            var indent = new string(' ', 4 * (n + 1));
+            source.Append(' ', 4 * n).Append("public struct S\n").Append(indent).Append("public init() => ()\n").Append(indent).Append("public func marker(self) -> i32 => 0\n")
+                .Append(indent).Append("func f() -> i32 => marker()\n");
+            var record = Assert.Single(DiagnosticCorpus.Check(source.ToString(), "Library", string.Empty).Diagnostics);
+            Assert.Equal("QualificationRequired_Kd", record.Code);
+            Assert.NotEmpty(record.Repairs!);
+            Assert.All(record.Repairs!, static x => Assert.StartsWith("::", x.Edits.Single().Text, StringComparison.Ordinal));
+            var c = CompilationTestHelper.Parse(source.ToString());
+            c.Bind();
+            return (c.Binding.NameWalkWork, c.Binding.MemberWalkWork);
+        }
+    }
+
     // SPEC 8.3.2, 8.5.2 (R7-N1 c-b, F's N1c ruling 28: K3; Q20 B1): a member access's left through a projection chain
     // `T.(C1).X.(C2).X...(CN).X`, each level's Contract supplying the next level's requirement and the last one's clause the normal form M,
     // is evaluated under its use scope's one kept layer (BindingScope.EvaluatedPremises), so the identity classes binding 10 uses of M's
@@ -402,9 +479,65 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // SPEC 8.3.2, 8.5.3 (R7-N1 c-b, F's N1c rulings 43, 44): UnreadIdentity reads the subject's declaring Contract's clauses and the bound's
-    // supply (ContractSupply: the bound and each Contract it inherits), so a use through the root of a Contract chain D0 <- D1 <- ... <- DN
-    // (C bounds Item by DN, its parent D(N-1) declares the identity, the supply reading ancestors root first) reads work linear in N; each of 10 uses records the located Unsupported_Kd.
+    // SPEC 8.3.2, 8.5.3 (R7-N1 c-b, F's N1c rulings 43, 44; e2-7, G1406-55 S2): a use through the root of a Contract chain D0 <- D1 <-
+    // ... <- DN (C bounds Item by DN, its parent D(N-1) declares `Self.(D0).X is M`) reads that identity in its view's closure, so each
+    // of 10 uses is accepted (G1406-42 (1): the named Q13 class 1 acceptance move from 10 Unsupported_Kd). Its closure index work is
+    // quadratic in N, each D_k's view filing its k ancestors' clauses in its request entry (n^2/2 + 8.5n + 26; dev, two entries a D_k:
+    // n^2 + 6n + 26), PLAN G1496: the row asserts the measured values as an upper bound, removed by G1496's fix, which restores a linear
+    // bound.
+    [Fact]
+    public void AContractChainUseIsAcceptedWithinItsMeasuredClosureIndexWork()
+    {
+        var (w30, w60, w120) = (Work(30), Work(60), Work(120));
+        Assert.True(w30 <= 731 && w60 <= 2336 && w120 <= 8246, $"{w30} {w60} {w120}");
+
+        static int Work(int n)
+        {
+            var binding = ChainUses(n, "    associate X\n", "    Self.(D0).X is M\n", ".A");
+            Assert.Empty(binding.Issues);
+            return binding.ClosureIndexWork;
+        }
+    }
+
+    // SPEC 8.3.2, 13.3.4 (R7-C2 c3 site 12): an operator's selection reads its provider's rows (PremiseRows) in the view its premise
+    // test (PremiseRefines) read. The row guards the identity work of the whole operator path, selection and premise test together: the
+    // class keys the route and selection read for the provider (IdentityKeyWork) and the closure index work (ClosureIndexWork: indexed
+    // entries, not link-walk steps, which no counter sees). What a function's uses of `a + b` add to the same function without them is
+    // linear in the uses and in the depth of the provider's projection (measured: 4 and 4 at 16 and 64 uses, depth 1, and 4 and 4 for 4
+    // uses at depth 4 and 16, all IdentityKeyWork; 6 each before O-639 (e) S1, whose ClosureIndexWork share of 2 was the abstract
+    // subject's Entailed row asking the PrimitiveInteger judgment per use, a row S1 deletes: the measure moved with its member).
+    // Valid: `T is H0` supplies each link's Contract down to `MyNum`, whose ancestor `Addable<P>` at the provider P fits `ref/Rhs` =
+    // `ref/P`.
+    [Theory]
+    [InlineData("uses", 16)]
+    [InlineData("depth", 4)]
+    public void ArithmeticSelectionIsLinearInItsUsesAndTheProvidersDepth(string grown, int size)
+    {
+        var (small, large) = (Work(grown, size), Work(grown, 4 * size));
+        Assert.True(small > 0 && large <= 4 * small, $"{grown}: {small} at {size}, {large} at {4 * size}");
+
+        static long Work(string grown, int n)
+        {
+            var (uses, depth) = grown == "uses" ? (n, 1) : (4, n);
+            return Identity(uses, depth) - Identity(0, depth);
+        }
+
+        static long Identity(int uses, int depth)
+        {
+            var links = string.Concat(Enumerable.Range(0, depth).Select(i => $"contract H{i}\n    associate N is {(i + 1 < depth ? $"H{i + 1}" : "MyNum")}\n"));
+            var provider = "T" + string.Concat(Enumerable.Range(0, depth).Select(static i => $".(H{i}).N"));
+            var body = string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let r{i} = a + b\n"));
+            var c = MinimalEmissionTest.Analyze($"contract MyNum: Addable<Self>\n{links}func sum<T>(a: ref/{provider}, b: ref/{provider})\n    T is H0\n{body}    ()\n" +
+                "public func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.IdentityKeyWork + c.Binding.ClosureIndexWork;
+        }
+    }
+
+    // SPEC 8.3.2, 8.5.3 (F's N1c rulings 42-44; G1406-55 S2): UnreadIdentity reads the subject's declaring Contract's clauses and the
+    // bound's supply (ContractSupply: the bound and each Contract it inherits), so a member missing over a projection through the root
+    // of the chain, whose identity `Self.(D0).X is Self.(D0).Y` (D(N-1)) leaves it a projection, reads work linear in N; each of 10
+    // uses records the located Unsupported_Kd (TypePathFailure).
     [Fact]
     public void AnUnreadIdentityIsDecidedInWorkLinearInTheContractChain()
     {
@@ -415,23 +548,9 @@ public partial class TypeDagScalingTest
 
         static int Work(int n)
         {
-            var source = new System.Text.StringBuilder("enum M\n    A\n    public func f(self) -> i32 => 1\ncontract D0\n    associate X\n");
-            for (var i = 1; i <= n; i++)
-            {
-                source.Append($"contract D{i}: D{i - 1}\n").Append(i == n - 1 ? "    Self.(D0).X is M\n" : string.Empty);
-            }
-
-            source.Append($"contract C\n    associate Item is D{n}\nfunc g<T>() -> i32\n    T is C\n");
-            for (var k = 0; k < 10; k++)
-            {
-                source.Append($"    let x{k} = T.(C).Item.(D0).X.A\n");
-            }
-
-            source.Append("    return 0\n");
-            var c = CompilationTestHelper.Parse(source.ToString());
-            c.Bind();
-            Assert.Equal(10, c.Binding.Issues.Count(static x => x.Code == Kimi.DiagnosticCode.Unsupported_Kd));
-            return c.Binding.UnreadIdentityWork;
+            var binding = ChainUses(n, "    associate X\n    associate Y\n", "    Self.(D0).X is Self.(D0).Y\n", ".Zz");
+            Assert.Equal(10, binding.Issues.Count(static x => x.Code == Kimi.DiagnosticCode.Unsupported_Kd));
+            return binding.UnreadIdentityWork;
         }
     }
 
@@ -466,6 +585,28 @@ public partial class TypeDagScalingTest
             var c = CompilationTestHelper.ParseSuccess(ConditionalHeirChain(depth));
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.InheritedPremiseWork;
+        }
+    }
+
+    // SPEC 8.6.2, 8.1.3 (R7-C2e2 e2-5b I): an inherited path's verification forms its heir's base clause while the path is open, so on a
+    // chain whose every base argument needs the heir below's inherited conformance (D0 : B<i32>, D(i) : B<Box<D(i-1)>>, valid) each
+    // path forms its base once, nested to the chain's depth with no stack failure: the premise steps and the parts are linear in it.
+    [Fact]
+    public void AnHeirChainFormsEachBaseOnce()
+    {
+        var work = new[] { 64, 128, 256 }.Select(static n => Work(n)).ToArray();
+        int[] premises = [.. work.Select(static x => x.Premises)];
+        int[] parts = [.. work.Select(static x => x.Parts)];
+        Assert.True(premises[0] > 0 && parts[0] < parts[1] && Linear(premises) && Linear(parts), string.Join(' ', work));
+
+        static bool Linear(int[] w) => w[2] - w[1] <= (2 * (w[1] - w[0])) + 64;
+
+        static (int Premises, int Parts) Work(int n)
+        {
+            var chain = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"struct D{i} : B<Box<D{i - 1}>>\n"));
+            var c = CompilationTestHelper.ParseSuccess($"contract C\nopen struct B<X>\n    Self is C\nstruct Box<T>\n    T is C\n    public var v: i32\nstruct D0 : B<i32>\n{chain}");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return (c.Binding.InheritedPremiseWork, c.Binding.ProofPartWork + c.Binding.ContractPartWork);
         }
     }
 
@@ -642,6 +783,37 @@ public partial class TypeDagScalingTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // R7-T3 R1 (DECISIONS BU-19): the relation's walks (RelationVisitWork, one step per pair past fittingParts and enteredParts) take the
+    // same steps at each level the rows above add, on the shapes where they grow: BindingWalksAreLinearInDistinctParts' and
+    // WalksAreLinearInDistinctParts' chains, structs and enums, AUsedLetDagIsLinearInDistinctParts' meet and
+    // InstanceChainWalksAreLinearInDistinctParts' ref. The `let` DAGs' row is below.
+    [Theory]
+    [InlineData("chain")]
+    [InlineData("chainValues")]
+    [InlineData("structs")]
+    [InlineData("structUses")]
+    [InlineData("enums")]
+    [InlineData("meet")]
+    [InlineData("ref")]
+    public void TheRelationWalksTakeTheSameStepsAtEachLevel(string shape)
+    {
+        long[] work = [.. new[] { 8, 12, 16 }.Select(n => MirBuildTest.Compile(shape switch { "meet" => LetDagUse(shape, n), "ref" => InstanceChain(shape, n), _ => Source(shape, n) }).Binding.RelationVisitWork)];
+        Assert.True(work[0] < work[1] && work[2] - work[1] == work[1] - work[0], string.Join(' ', work));
+    }
+
+    // R7-T3 part 2 (DECISIONS BU-19): the use, capture and originLets `let` DAGs: each `let`'s one fit is LocalBorrowType's use-site fit
+    // into its opened Type, which walks the pairs of its own regions once, so the steps grow by the same step at each level (the step
+    // itself, one more pair per level, is measured, not asserted).
+    [Theory]
+    [InlineData("use")]
+    [InlineData("capture")]
+    [InlineData("originLets")]
+    public void ALetDagsRelationWalkStepsGrowEquallyAtEachLevel(string shape)
+    {
+        long[] work = [.. new[] { 8, 12, 16, 20 }.Select(n => MirBuildTest.Compile(shape == "originLets" ? Source(shape, n) : LetDagUse(shape, n)).Binding.RelationVisitWork)];
+        Assert.True(work[0] < work[1] && work[3] - (2 * work[2]) + work[1] == work[2] - (2 * work[1]) + work[0], string.Join(' ', work));
+    }
+
     // A warm rebind and a warm Analyze of a used `let` DAG allocate nothing: the opening's and the walks' tables keep their capacity.
     [Theory]
     [InlineData("use")]
@@ -760,12 +932,15 @@ public partial class TypeDagScalingTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
 
-    // A warm rebind of a program whose Types share parts allocates nothing: the answer tables keep their capacity.
-    [Fact]
+    // A warm rebind of a program whose Types share parts allocates nothing: the answer tables keep their capacity, RetainsBorrow's
+    // (staticHandles) included.
+    [Theory]
+    [InlineData("chainValues", 16)]
+    [InlineData("staticHandles", 8)]
     [Trait("Purpose", "Allocation")]
-    public void WarmBindOfSharedTypesAllocatesNothing()
+    public void WarmBindOfSharedTypesAllocatesNothing(string shape, int size)
     {
-        var c = MirBuildTest.Compile(Source("chainValues", 16));
+        var c = MirBuildTest.Compile(Source(shape, size));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var complete = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
@@ -774,8 +949,10 @@ public partial class TypeDagScalingTest
 
     // The source of a shape: structs storing the previous struct twice (PLAN G140), with constructions, a path read, a move and a drop;
     // enums whose two Cases carry the previous enum (storage linear in the size); a chain of generic functions, each calling the next with
-    // the Tuple of two of its argument (PLAN G153 (2)), passing a value or nothing; a body whose locals pair the previous local, over i32,
-    // a Copy parameter or a borrow.
+    // the Tuple of two of its argument (PLAN G153 (2)), passing a value or nothing; a group stored Property over the closed `Dup<…>.Item`
+    // chain, which binds as the Tuple DAG (SPEC 8.4), held by D through `rc` handles to D, or to D and E where E stores D, or the
+    // Property's own Type, given by nested calls of G's own `mk` (SPEC 6.1.1, 10.8, 11.8); a body whose locals pair the previous local, over i32, a Copy
+    // parameter or a borrow.
     internal static string Source(string shape, int size)
     {
         var text = new System.Text.StringBuilder();
@@ -825,6 +1002,24 @@ public partial class TypeDagScalingTest
                 }
 
                 return text.Append($"func f{size}<T>(x: T) -> ()\n    return\npublic func main() -> ()\n    f0<i32>(1)\n    return\n").ToString();
+            case "staticHandles" or "mutualHandles" or "staticTuples" or "runtimeTest" or "slotFreeOption" or "identityArgument":
+                var leaf = shape switch
+                {
+                    "staticHandles" => "[0 of rc/D]",
+                    "mutualHandles" => "[0 of (rc/D, rc/E)]",
+                    "slotFreeOption" or "identityArgument" => "[0 of i32]",
+                    _ => "i32",
+                };
+                var item = string.Concat(Enumerable.Repeat("Dup<", size)) + leaf + string.Concat(Enumerable.Repeat(">.Item", size));
+                return text.Append("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n").Append(shape switch
+                {
+                    "staticHandles" => $"struct D\n    var f: Option<{item}> = .None\ngroup G\n    var s = D.init()\n",
+                    "mutualHandles" => $"struct D\n    var f: Option<{item}> = .None\nstruct E\n    var d: D = D.init()\ngroup G\n    var s = E.init()\n",
+                    "runtimeTest" => $"struct S<T>\n    public init() => ()\nfunc probe(o: rc/S<{item}>) -> bool\n    return o is S<{item}>\n",
+                    "slotFreeOption" => $"func take(x: Option<{item}>, y: i32) -> ()\n    return\nfunc call() -> ()\n    take(.None, 1)\n    return\n",
+                    "identityArgument" => $"func take<T>(x: {item}, y: T) -> ()\n    return\nfunc pass(c: {item}) -> ()\n    take(c, 1)\n    return\n",
+                    _ => $"group G\n    var s: {item} = {string.Concat(Enumerable.Repeat("mk(", size))}1{new string(')', size)}\n    func mk<T>(x: T) -> (T, T)\n        T is Copy\n        return (x, x)\n",
+                }).Append("public func main() -> ()\n    return\n").ToString();
             default:
                 text.Append(shape switch
                 {
@@ -843,6 +1038,28 @@ public partial class TypeDagScalingTest
 
     // A `let` DAG t_{k+1} = (t_k, t_k), t_0 = (p, p), and its use: a leaf through `keep`, a `let` copy and depth + 1 projections, or a
     // Closure that captures it (the review's du1 and du2 rows).
+    // The chain programs: D0 (`d0`) <- D1 <- ... <- Dn, D(n-1) stating `identity`, C bounding Item by Dn, and g's 10 uses
+    // `T.(C).Item.(D0).X` followed by `use`, bound.
+    private static Binding ChainUses(int n, string d0, string identity, string use)
+    {
+        var source = new System.Text.StringBuilder("enum M\n    A\n    public func f(self) -> i32 => 1\ncontract D0\n" + d0);
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append($"contract D{i}: D{i - 1}\n").Append(i == n - 1 ? identity : string.Empty);
+        }
+
+        source.Append($"contract C\n    associate Item is D{n}\nfunc g<T>() -> i32\n    T is C\n");
+        for (var k = 0; k < 10; k++)
+        {
+            source.Append($"    let x{k} = T.(C).Item.(D0).X{use}\n");
+        }
+
+        source.Append("    return 0\n");
+        var c = CompilationTestHelper.Parse(source.ToString());
+        c.Bind();
+        return c.Binding;
+    }
+
     private static string LetDagUse(string shape, int depth)
     {
         if (shape == "meet")
@@ -878,6 +1095,18 @@ public partial class TypeDagScalingTest
         }
 
         return text.Append($"struct D : L{depth - 1}<Option<i32>>\nfunc use(x: D.(C).Item) -> i32 => 1\n").ToString();
+    }
+
+    // A chain of stored declarations (valid, SPEC 6.3.6, 11.8, 15.2.3): S(k) stores S(k-1) inline, S0 an i32, and a group stores S(depth).
+    private static string StoredChain(int depth)
+    {
+        var text = new System.Text.StringBuilder("struct S0\n    var x: i32 = 0\n");
+        for (var i = 1; i <= depth; i++)
+        {
+            text.Append($"struct S{i}\n    var a: S{i - 1} = S{i - 1}.init()\n");
+        }
+
+        return text.Append($"group G\n    var s = S{depth}.init()\n").ToString();
     }
 
     // A deep-heir chain of a conditional conformance (valid, SPEC 8.8.1, 8.8.2, 8.6.2): L0 conforms when X is Copy, L(k) : L(k-1), and a
@@ -925,7 +1154,7 @@ public partial class TypeDagScalingTest
 
     [Collection<AllocationIsolationCollection>]
     [Trait("Purpose", "Allocation")]
-    public class AllocationTests
+    public partial class AllocationTests
     {
         // SPEC 6.2, 8.6.2 (PLAN G631): every inherited path's binding is a node of the inline-layout judge, one per heir, so a cold Bind of a
         // deep inheritance chain allocates linearly in its depth: three depths, each double the one before, within factor 3, as
@@ -933,11 +1162,10 @@ public partial class TypeDagScalingTest
         [Fact]
         public void AColdBindOfAnInheritanceChainIsLinear() => ColdBindIsLinear(HeirChain);
 
-        // Z6 Revision 8 (C-462's C1): a cold Bind of HolderChain, whose publication's fixed point takes one round per holder
-        // (TheFitMarkCrossesAChainOfHoldersOneRoundPerHolder), allocates linearly in its length: no round allocates (MayWrite's member
-        // scratch is reused).
+        // SPEC 11.8, 15.2.3 (PLAN G140 U3): proving a group stored Property Owned walks a chain of declarations, each storing the one
+        // before, one path entry per level; a cold Bind of it allocates linearly in its depth.
         [Fact]
-        public void AColdBindOfAHolderChainIsLinear() => ColdBindIsLinear(HolderChain);
+        public void AColdBindOfAStoredDeclarationChainIsLinear() => ColdBindIsLinear(StoredChain);
 
         // SPEC 8.6.2, 8.8.2 (PLAN G665): a warm rebind of a conditional inheritance chain, every heir's scope and every level's
         // conditions included, allocates nothing.

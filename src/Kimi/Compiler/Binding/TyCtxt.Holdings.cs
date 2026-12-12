@@ -6,6 +6,12 @@ namespace Kimi.Compiler;
 internal sealed partial class TyCtxt
 {
     // SPEC 3.3.4: Binding's one reading, one level at a time: a Type's entries appended to `into`, each read on with its Part, Written and
-    // Holder; false at Binding's Limit. A function of the three inputs, total; a warm call allocates nothing.
-    internal bool Holdings(BoundType? type, BoundType? written, BoundType? holder, List<Hold> into) => binding.Holdings(type, written, holder, into);
+    // Holder, read in the view `cases` (SPEC 8.15.2; Binding.CaseEntries, the one place an entry is read in a view). No storage verdict:
+    // its reader asks storage preparation (PLAN G1854). A function of the four inputs, total; a warm call allocates nothing.
+    internal void Holdings(BoundType? type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, List<Hold> into)
+    {
+        var start = into.Count;
+        _ = binding.Holdings(type, written, holder, into);
+        binding.CaseEntries(into, start, cases);
+    }
 }

@@ -13,7 +13,7 @@ public sealed partial class Binding
     {
         if (this.MemberSideOf((MemberAccessKoto)ReferenceName(use)) != MemberSide.Type)
         {
-            return this.FailBoundMethodValue(use, KotoHelper.UnwrapParentheses(use).BoundSymbol?.Declaration); // The group holds no symbol: the use's.
+            return this.FailBoundMethodValue(use, HirTables.Symbol(KotoHelper.UnwrapParentheses(use))?.Declaration); // The group holds no symbol: the use's.
         }
 
         BoundType? selected = null;
@@ -93,17 +93,23 @@ public sealed partial class Binding
 
         if (erase && required is not null)
         {
-            if (!this.ErasesToFunction(use, selected, required))
+            if (!this.ErasesToFunction(use, selected, required, out var failure))
             {
-                return this.FailMismatch(use, use, selected, required, default);
+                return this.FailMismatch(use, use, selected, required, failure);
             }
 
-            use.ErasedFunctionType = required;
+            HirTables.WriteErasedType(use, required);
             return required;
         }
 
         return selected;
     }
+
+    // SPEC 10.5.3, 7.3.4 (R7-M221): whether BindRequirementItem selects among a requirement reference's members by an expected Type
+    // (`required`): two or more members, referenced through the Type. One member binds without it, and a value-side use, which forms no
+    // bound-method value, fails with it or without.
+    private bool RequirementNeedsSignature(Koto use, RequirementGroup group)
+        => group.Members.Count > 1 && this.MemberSideOf((MemberAccessKoto)ReferenceName(use)) == MemberSide.Type;
 
     private CallPlan? RequirementItemContext(BoundType item, FunctionKoto function, BoundType result)
     {
@@ -125,14 +131,14 @@ public sealed partial class Binding
             var operations = new BoundArgumentOperation[function.Parameters.Count];
             for (var i = 0; i < operations.Length; i++)
             {
-                var parameter = this.ItemType(function.Parameters[i].Type.BoundType!, item, function)!;
+                var parameter = this.ItemType(HirTables.TypeOf(function.Parameters[i].Type)!, item, function)!;
                 operations[i] = new(function.Parameters[i].Type, parameter, parameter, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: i);
             }
 
             var context = new CallPlan();
-            context.Set(this, item.Symbol!, result, null, [], [], conformingType: self, inputOrigins: inputs.AsSpan(0, InputOriginCount(function)), operations: operations);
+            context.Set(this, item.Symbol!, result, null, [], [], conformingType: self, declaringType: this.ContractReferenceType(contract), inputOrigins: inputs.AsSpan(0, InputOriginCount(function)), operations: operations);
             context.RequirementContract = contract;
-            return item.ContainsParameter ? context : this.InstantiateRequirementCall(context, context, function);
+            return context;
         }
         finally
         {

@@ -1,8 +1,10 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the Binding facts and published HIR columns indexed by a module's SyntaxId, and Binding's private node families (NodeColumns).
-// Input: Binding's decisions and syntax identity. Output: reusable columns and PlanRows for readers.
-// Column rows move with renumbered nodes and are cleared for the current pass; a node family's kept rows move with their nodes too,
+// Input: Binding's decisions and syntax identity. Output: reusable columns and PlanRows for readers; a node's row facts are read and
+// written through HirTables.Slots.cs, which states each Koto class's plan-row slots.
+// The columns are the module's Kotonoha's; column rows move with renumbered nodes (Renumber, by the table's PreviousIds; DECISIONS
+// R7-M244) and are cleared for the current pass; a node family's kept rows move with their nodes too,
 // and a pass or edit family's rows read absent once the counter its column follows advances, until its first write (StampedColumn).
 // Must not let consumers reconstruct semantic facts from syntax; no file outside Compiler/Binding names NodeColumns (DECISIONS BU-220).
 
@@ -17,12 +19,13 @@ namespace Kimi.Compiler;
 /// <summary>
 /// The base HIR columns of one module, indexed by <see cref="Koto.SyntaxId"/>: each node's Binding state, failure, meaning (a
 /// Type or an Origin, which occupy different namespaces), selected symbol, erased Function Type and the index of its plan row.
-/// The module's <see cref="SyntaxTable"/> sizes them with its ids, keeps them across warm rebinds and moves each row, plan row
-/// included, with its node when it renumbers. A node without an id has the default row; its first write gives it one.
+/// They are the module's (<see cref="Kotonoha.Hir"/>): a write grows them to the <see cref="SyntaxTable.Capacity"/>
+/// of the module's table (<see cref="Of"/>), they are kept across warm rebinds, and <see cref="Renumber"/> moves each row, plan row
+/// included, with its node when the table renumbers. A node without an id has the default row; its first write gives it one.
 /// The published columns, <see cref="Ops"/>, <see cref="Completions"/>, <see cref="Adjusts"/> and <see cref="Places"/>, are
 /// empty until <see cref="Publish"/> fills them for a pass.
 /// </summary>
-internal struct HirTables
+internal partial struct HirTables
 {
     internal BindingState[] States;
     internal BindingFailure[] Failures;
@@ -36,7 +39,7 @@ internal struct HirTables
     internal HirAdjust[]? Adjusts;
     internal HirPlace[]? Places;
     internal List<DefaultDecl>? Defaults; // The parameter defaults the latest publish evaluated, in walk order: the MIR's default templates.
-    internal List<Koto>? Broken; // The nodes the latest publish found breaking a HIR contract: failure facts without their causes (Binding.FailureFact, RestingCauses), or a Type holding a split's mark.
+    internal List<Koto>? Broken; // The nodes the latest publish found breaking a HIR contract: failure facts without their causes (Binding.FailureFact, RestingCauses), a Type holding a split's mark, or a Place where HirPlaceKind admits none (Binding.PlaceAdmitted).
     internal NodeColumns Families; // Binding's private node families, read and written only by their accessors (DECISIONS BU-220).
 
     /// <summary>The plan rows from 1 to <see cref="PlanCount"/>; a node gets one at its first plan write and keeps it across passes.</summary>
@@ -60,38 +63,8 @@ internal struct HirTables
         this.Plans = new PlanRow[plans + 1];
     }
 
-    internal static BindingState State(Koto node) => node.SyntaxOwner is { } table ? table.Hir.States[node.SyntaxId] : default;
-
-    internal static BindingFailure Failure(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Failures[node.SyntaxId] : default;
-
-    internal static object? Meaning(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Meanings[node.SyntaxId] : null;
-
-    // The node's resolved Type: its Meaning when that is a Type, else null (an Origin, an unresolved node).
-    internal static BoundType? TypeOf(Koto node) => Meaning(node) as BoundType;
-
-    internal static BindingSymbol? Symbol(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Symbols[node.SyntaxId] : null;
-
-    internal static PathEnd LookupOf(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Lookups[node.SyntaxId] : default;
-
-    // The Symbols column's one writer and its contract (R7-N1e2-1R): a use whose published lookup selected keeps its selection
-    // (Binding.NamePath), so a later write must be equal; and no node's entry is a bound Contract reference, which is a use's Type
-    // (Binding.CompleteQualifier, SPEC 8.6.1, 9.7.1). Another meaning is written where it belongs, never over a selection.
-    internal static void WriteSymbol(Koto node, BindingSymbol? symbol)
-    {
-        ref var hir = ref Of(node);
-        if ((hir.Lookups[node.SyntaxId] == PathEnd.Selected && !ReferenceEquals(hir.Symbols[node.SyntaxId], symbol)) ||
-            (symbol is { Declaration: ContractKoto, Type: { } bound } && !ReferenceEquals(bound.Symbol, symbol)))
-        {
-            throw new InvalidOperationException($"`{node}` held {hir.Symbols[node.SyntaxId]}, then was written {symbol} (InternalInvariant; R7-N1e2-1R).");
-        }
-
-        hir.Symbols[node.SyntaxId] = symbol;
-    }
-
-    internal static BoundType? ErasedType(Koto node) => node.SyntaxOwner is { } table ? table.Hir.ErasedTypes[node.SyntaxId] : null;
-
     // A node the latest publish did not reach, such as one synthesized after it, reads as unpublished.
-    internal static HirOp Op(Koto node) => node.SyntaxOwner?.Hir.Ops is { } ops && node.SyntaxId < ops.Length ? ops[node.SyntaxId] : default;
+    internal static HirOp Op(Koto node) => node.SyntaxOwner is { } table && In(table).Ops is { } ops && node.SyntaxId < ops.Length ? ops[node.SyntaxId] : default;
 
     // What a node's selected symbol names, derived from the symbol, so no column repeats it; a parameter read in the default of a later
     // parameter of its function names the prepared slot (SPEC 7.2.3).
@@ -106,52 +79,11 @@ internal struct HirTables
         _ => HirRes.Decl,
     };
 
-    internal static HirCompletion CompletionOf(Koto node) => node.SyntaxOwner?.Hir.Completions is { } completions && node.SyntaxId < completions.Length ? completions[node.SyntaxId] : default;
+    internal static HirCompletion CompletionOf(Koto node) => node.SyntaxOwner is { } table && In(table).Completions is { } completions && node.SyntaxId < completions.Length ? completions[node.SyntaxId] : default;
 
-    internal static HirAdjust AdjustOf(Koto node) => node.SyntaxOwner?.Hir.Adjusts is { } adjusts && node.SyntaxId < adjusts.Length ? adjusts[node.SyntaxId] : default;
+    internal static HirAdjust AdjustOf(Koto node) => node.SyntaxOwner is { } table && In(table).Adjusts is { } adjusts && node.SyntaxId < adjusts.Length ? adjusts[node.SyntaxId] : default;
 
-    internal static HirPlace PlaceOf(Koto node) => node.SyntaxOwner?.Hir.Places is { } places && node.SyntaxId < places.Length ? places[node.SyntaxId] : default;
-
-    /// <summary>Gets the Type identity a member access or an element access was resolved through (SPEC 8.2.3; DECISIONS BU-72):
-    /// <c>P is U</c>, whose Subject P is the Type parameter its receiver's Type has through its Semantics layers and whose RequiredType U
-    /// is the identical complete Type Binding resolved the access on; null for any other node.</summary>
-    /// <param name="node">The node.</param>
-    /// <returns>The interned identity, or null.</returns>
-    [Transitional("R7", Reason = "DECISIONS BU-72: removed when G170's identity query lands (C3), when TyCtxt answers the identical Type under premises.")]
-    internal static BoundConstraint? IdentityPremise(Koto node) => PlanOf(node).Second as BoundConstraint;
-
-    /// <summary>Gets the decider of a node whose acquisition is by case, through which consumers read either stored decider (the HIR
-    /// publisher, which writes the index's row and walks an invocation's calls, and HasFacts read the stored members); null for any other
-    /// node.
-    /// <list type="bullet">
-    /// <item>A published user index whose selection is by case (SPEC 4.7.1 step 3, 8.14, 13.5.5; R7 plan Z23): its plan row's Mode 2,
-    /// which the HIR publisher writes where the element's use needs exclusive capability only in the admitted cases where a standing take
-    /// Reborrows and <c>indexUniq</c> is bound, with the Type of the Place whose take is by case (the element's, or a Field's or Tuple
-    /// element's below it) in the row's Plan. In each admitted case the selection is <c>indexUniq</c> where that Type's case Type is an
-    /// exclusive reference or object view (the case in which the take Reborrows) and <c>index</c> otherwise; the index's ExpansionPlan
-    /// names both calls, and both calls' inputs are published, a receiver's two takes in its two rows (DECISIONS R4-M145). A selection that
-    /// is one call in every case (Mode 0 <c>index</c>, Mode 1 <c>indexUniq</c>) has none; no reader reads Mode 2 otherwise.</item>
-    /// <item>A value call whose Closure receiver is by case (SPEC 7.7.3, 8.15.2; PLAN G13): its CallPlan's
-    /// <see cref="CallPlan.CaseDecider"/>, the callee's Closure Type. In each admitted case the call acquires the callee exclusively
-    /// (<see cref="CallPlan.ReceiverOperation"/>, the column's take) where that Type's case receiver is Exclusive and shared
-    /// (<see cref="CallPlan.SharedReceiver"/>, the plan row's take) otherwise. No invocation Mode is written.</item>
-    /// </list></summary>
-    /// <param name="binding">The reader's Binding, whose current pass's calls are read (<see cref="CallPlan.Of"/>).</param>
-    /// <param name="node">An index expression or an invocation.</param>
-    /// <returns>The decider, or null.</returns>
-    internal static BoundType? CaseDecider(Binding binding, Koto node) => node switch
-    {
-        IndexKoto => PlanOf(node) is { Mode: 2, Plan: BoundType decider } ? decider : null,
-        InvocationKoto => CallPlan.Of(binding, node)?.CaseDecider,
-        _ => null,
-    };
-
-    /// <summary>Gets whether an explicit discard destroys its operand's Place in place, transferring nothing (SPEC 14.2.4, 5.2.3): its
-    /// operand is a Transfer whose Take OffersTake allowed through its raw branch (Binding.IsRawPlace; Binding.DestroysInPlace),
-    /// the discard's plan row Flag.</summary>
-    /// <param name="discard">The explicit discard.</param>
-    /// <returns>Whether it destroys in place, transferring nothing.</returns>
-    internal static bool DestroysInPlace(DiscardKoto discard) => PlanOf(discard).Flag;
+    internal static HirPlace PlaceOf(Koto node) => node.SyntaxOwner is { } table && In(table).Places is { } places && node.SyntaxId < places.Length ? places[node.SyntaxId] : default;
 
     /// <summary>Gets the take by which the form of the Error a kept operand belongs to reads the operand's whole Place, default where it
     /// does not (DECISIONS D-986; <see cref="PlanRow.KeptAdjust"/>): its <see cref="HirAdjust.Reads"/> is whether the form reads it. Read
@@ -183,9 +115,9 @@ internal struct HirTables
     /// <returns>The plan row.</returns>
     internal static ref readonly PlanRow PlanOf(Koto node)
     {
-        if (node.SyntaxOwner is { } table && table.Hir.PlanIndexes[node.SyntaxId] is var index and not 0)
+        if (node.SyntaxOwner is { } table && In(table).PlanIndexes[node.SyntaxId] is var index and not 0)
         {
-            return ref table.Hir.Plans[index];
+            return ref In(table).Plans[index];
         }
 
         return ref NoPlan;
@@ -197,10 +129,10 @@ internal struct HirTables
     /// <returns>The plan row to write.</returns>
     internal static ref PlanRow PlanFor(Koto node, bool written)
     {
-        if (node.SyntaxOwner is { } table && table.Hir.PlanIndexes[node.SyntaxId] is var index and not 0)
+        if (node.SyntaxOwner is { } table && In(table).PlanIndexes[node.SyntaxId] is var index and not 0)
         {
             table.EnsureWritable(nameof(PlanFor));
-            return ref table.Hir.Plans[index];
+            return ref In(table).Plans[index];
         }
 
         if (!written)
@@ -214,16 +146,44 @@ internal struct HirTables
         return ref hir.Plans[added];
     }
 
-    /// <summary>Gets the columns that hold a node's row for a write, giving the node an id first when it has none.</summary>
+    /// <summary>Gets a module's columns by its table: the read path of a table's HIR store, which a writer that holds the table and
+    /// checked it (the publisher, a pass's emptying of a family, the freeze) takes too. It gives no id and checks no writability, so a
+    /// node's own write takes <see cref="Of"/>, the write path.</summary>
+    /// <param name="table">The module's table.</param>
+    /// <returns>The module's columns.</returns>
+    internal static ref HirTables In(SyntaxTable table) => ref table.Kotonoha.Hir;
+
+    /// <summary>Gets the columns that hold a node's row for a write, giving the node an id and a row first when it has none
+    /// (<see cref="EnsureRow"/>); it reaches the store through <see cref="In"/>, the one path to it.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The columns of the node's table.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ref HirTables Of(Koto node)
     {
-        SyntaxTable.EnsureId(node);
+        EnsureRow(node);
         var table = node.SyntaxOwner!;
         table.EnsureWritable(nameof(Of));
-        return ref table.Hir;
+        return ref In(table);
+    }
+
+    /// <summary>Gets a node's id, giving a node without one the next id of its module (<see cref="SyntaxTable.EnsureId"/>) and growing
+    /// the module's columns to its table's <see cref="SyntaxTable.Capacity"/> when the id is beyond them: the one growth point, which
+    /// every id a table gives outside a numbering takes (<see cref="Of"/>, <see cref="SourceRef.Of"/>), so every id is in range before
+    /// it is read (review B4).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node's id in its table.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int EnsureRow(Koto node)
+    {
+        var id = SyntaxTable.EnsureId(node);
+        var table = node.SyntaxOwner!;
+        ref var hir = ref In(table);
+        if (id >= (hir.States?.Length ?? 0))
+        {
+            hir.Resize(table.Capacity);
+        }
+
+        return id;
     }
 
     /// <summary>Clears a node's base row, as Binding's first visit of a pass does; its plan row stays for reuse.</summary>
@@ -233,8 +193,50 @@ internal struct HirTables
         if (node.SyntaxOwner is { } table)
         {
             table.EnsureWritable(nameof(Reset));
-            table.Hir.CopyBase(0, table.Hir, node.SyntaxId);
+            ref var hir = ref In(table);
+            hir.CopyBase(0, hir, node.SyntaxId);
         }
+    }
+
+    /// <summary>Revokes an edited parent's row: its base row becomes row 0's and its plan row is dropped, so the next Bind visits
+    /// it as new and builds its plans again. The orphaned plan row goes at the next renumbering, since <see cref="Move"/> copies
+    /// referenced rows only. Its one caller is <see cref="Compilation.NoteSyntaxEdit"/>, the one edit notice; Parsing writes no
+    /// row at an edit. A node with no table has no row to revoke.</summary>
+    /// <param name="parent">The edited parent.</param>
+    internal static void Revoke(Koto parent)
+    {
+        // DECISIONS R7-M160: the copy clears the lookup with its symbol, so it bypasses WriteSymbol's selected-lookup check
+        // (R7-N1e2-1R), as Reset's does.
+        if (parent.SyntaxOwner is { } table)
+        {
+            table.EnsureWritable(nameof(Revoke));
+            ref var hir = ref In(table);
+            hir.CopyBase(0, hir, parent.SyntaxId);
+            hir.PlanIndexes[parent.SyntaxId] = 0;
+        }
+    }
+
+    /// <summary>Moves a renumbered module's rows with their nodes, within its table (<see cref="SyntaxTable.PreviousIds"/>), into
+    /// new columns of the table's <see cref="SyntaxTable.Capacity"/>, which become the module's; the row of a node that left the table
+    /// or came from another module is dropped. Binding calls it when <see cref="SyntaxTable.Number"/> renumbered.</summary>
+    /// <param name="table">The renumbered table.</param>
+    internal static void Renumber(SyntaxTable table)
+    {
+        ref var hir = ref In(table);
+
+        // About one node in fourteen has a plan row (the library: 658 of 9,596).
+        var renumbered = hir.Renumbered(table.Capacity, Math.Max(hir.PlanCount, table.ParsedCount / 8) + 16);
+        var previousIds = table.PreviousIds;
+        for (var id = 1; id < previousIds.Length; id++)
+        {
+            if (previousIds[id] is var previous and not 0)
+            {
+                hir.Move(previous, ref renumbered, id);
+            }
+        }
+
+        hir = renumbered;
+        hir.Retire();
     }
 
     /// <summary>Gives the columns a renumbering of this table's module moves its rows into (<see cref="Move"/>): the base columns new, each
@@ -344,8 +346,7 @@ internal struct NodeColumns
     internal PagedColumn<Binding.OriginDeclaration?> InitializerOrigins; // Kept: the Origins a local's initializer omits (Binding.LocalOrigins.cs).
     internal PagedColumn<InvocationKoto?[]?> PropertyCalls; // Kept: a property access's synthesized accessor calls (Binding.PropertyCalls.cs).
     internal PagedColumn<MemberAccessKoto?> StorageProjections; // Kept: an accessor body's synthesized `self` storage projection (Binding.PropertyCalls.cs).
-    internal PagedColumn<MemberAccessKoto?> PropertyUpdateStorage; // Kept: a property update's synthesized storage access (Binding.PropertyCalls.cs).
-    internal PagedColumn<EvaluatedKoto?> PropertyUpdateInputs; // Kept: a property update's synthesized input (Binding.PropertyCalls.cs).
+    internal StampedColumn<BoundType?, Binding.PassCounter> PropertyUpdateInputs; // Work: a property update's destination Type, the running pass's working state, released at the freeze (Binding.PropertyCalls.cs).
     internal PagedColumn<InvocationKoto?[]?> IndexerCalls; // Kept: an index expression's synthesized `index` and `indexUniq` calls (Binding.Indexers.cs).
     internal PagedColumn<InvocationKoto?> ViewRangeCalls; // Kept: a view's range selection's synthesized `slice` call (Binding.Views.cs).
     internal PagedColumn<InvocationKoto?> RangeCalls; // Kept: a range or position key's synthesized PositionSyntax call (Binding.Ranges.cs).
@@ -355,8 +356,7 @@ internal struct NodeColumns
     internal PagedColumn<Binding.TypeRoleCause> FormationCauses; // Kept: a pair occurrence's Language formation causes, emptied at each Final check (Binding.ConstraintValidation.cs).
     internal StampedColumn<(bool Started, BindingScope? Scope), Binding.PassCounter> AliasTargets; // Pass: an alias's container scope (Binding.Aliases.cs).
     internal StampedColumn<Binding.AliasImport, Binding.PassCounter> ImportedContainers; // Pass: the alias import a qualifier's head selected (Binding.Aliases.cs).
-    internal StampedColumn<Koto?, Binding.PassCounter> FailingSteps; // Pass: the step a use's published Unresolved lookup failed at, where it is not the use (Binding.ResolvePath.cs).
-    internal StampedColumn<Binding.QualificationFact, Binding.PassCounter> QualificationFailures; // Pass: the qualification a failed Name or Type required (Binding.Qualification.cs).
+    internal StampedColumn<Koto?, Binding.PassCounter> FailingSteps; // Pass: the step a use's published failing (Unresolved, Ambiguous, Refused) lookup failed at, where it is not the use (Binding.ResolvePath.cs).
     internal StampedColumn<(Binding.QualificationFact Value, Binding.QualificationFact Type), Binding.PassCounter> QualificationStops; // Work: a use's provisional qualification stop in each namespace, read by the resolver's miss, the running pass's working state, released at the freeze (Binding.Qualification.cs).
     internal StampedColumn<SemanticsMask, Binding.PassCounter> PairFollows; // Pass: the admitted set of the pair layer a @follow node follows (Binding.PairLayers.cs).
     internal StampedColumn<SemanticsMask, Binding.PassCounter> ImplicitPairFollows; // Pass: the admitted set of a pair layer selection follows implicitly (Binding.PairLayers.cs).
@@ -364,7 +364,7 @@ internal struct NodeColumns
     internal StampedColumn<BoundArgumentOperation, Binding.PassCounter> ReceiverOperations; // Work: the receiver or storage operation selected for a call or member access, released at the freeze (Binding.ArgumentOperations.cs).
     internal StampedColumn<BoundLength?, Binding.PassCounter> InferredArrayLengths; // Pass: the length an initializer supplied for a written length hole (Binding.ArrayInference.cs).
     internal StampedColumn<Koto?, Binding.PassCounter> ArrayInferenceShapes; // Pass: the written fixed-array shape an empty literal or a result target takes its evidence from (Binding.ArrayInference.cs).
-    internal StampedColumn<Binding.ResultContext?, Binding.PassCounter> ResultContexts; // Work: a result target's context, the running pass's working state, released at the freeze (Binding.ControlFlow.cs).
+    internal StampedColumn<Binding.ResultContext?, Binding.PassCounter> ResultContexts; // Work: a result target's context, the running pass's working state, released at the freeze (Binding.JoinFormation.cs).
     internal StampedColumn<Binding.UniqIndexing, Binding.PassCounter> UniqIndexing; // Pass: a user or view index expression's UniqIndexable fact (Binding.Indexers.cs).
     internal StampedColumn<Binding.RequirementGroup?, Binding.PassCounter> RequirementGroups; // Work: a member access's lookup through requirements, the running pass's working state, released at the freeze (Binding.ContractCalls.cs).
     internal StampedColumn<int, Binding.PassCounter> MemberSelections; // Work: a member access's published side and lookup selection, as its row's index in the pass's rows plus 1, the running pass's working state, released at the freeze (Binding.MemberLookup.cs).
@@ -380,8 +380,7 @@ internal struct NodeColumns
     internal StampedColumn<Binding.EarlyRead, Binding.PassCounter> EarlyReads; // Pass: a use's lookup that saw a base clause not ready, read again by VerifyEarlyReads (Binding.BaseLayers.cs).
     internal PagedColumn<BoundType?> KnownBases; // Kept: a struct's base clause's final Type from a first run, emptied by a Bind not started from it, before each fill and by an edit (Binding.BaseLayers.cs).
     internal StampedColumn<bool, Binding.PassCounter> ResolvedSlices; // Work: whether a selection applies one ResolvedRange value, the running pass's working state, released at the freeze (Binding.Ranges.cs).
-    internal StampedColumn<(int Start, int Count), Binding.PassCounter> Prerequisites; // Work: a node's consultation range in the pass's prerequisite store, the running pass's dependence store, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
-    internal StampedColumn<Koto?, Binding.PassCounter> PartPrerequisites; // Work: the part a declaration-level check read outside a frame, the running pass's dependence store, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
+    internal StampedColumn<(int Start, int Count), Binding.PassCounter> Prerequisites; // Work: a node's rest row in the pass's rest store (its reads, identity site and parts, R7-E5 rest-0), the running pass's dependence store, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
     internal StampedColumn<uint, Binding.PassCounter> PrerequisiteVisits; // Work: the publication walks' visited set (RestsOnRecoveryOrLimit, AddPrerequisiteKeys), a row carrying the walk's number, a row of another walk absent, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
     internal StampedColumn<(Koto? Parent, Koto? Next), Binding.PassCounter> DuplicateDeclarations; // Pass: a declaration's duplicate group row, its parent toward the group's first and the first's earliest later declaration, written by the pairwise checks and read by RecordDuplicateGroups (Binding.DuplicateDiagnostics.cs).
     internal StampedColumn<bool, Binding.PassCounter> ResolvingTypes; // Work: BindType's cycle guard, whether a Type syntax's BindType is on the stack, the running pass's working state, released at the freeze (Binding.Types.cs).
@@ -423,7 +422,6 @@ internal struct NodeColumns
         this.InitializerOrigins.Grow(length);
         this.PropertyCalls.Grow(length);
         this.StorageProjections.Grow(length);
-        this.PropertyUpdateStorage.Grow(length);
         this.PropertyUpdateInputs.Grow(length);
         this.IndexerCalls.Grow(length);
         this.ViewRangeCalls.Grow(length);
@@ -435,7 +433,6 @@ internal struct NodeColumns
         this.AliasTargets.Grow(length);
         this.ImportedContainers.Grow(length);
         this.FailingSteps.Grow(length);
-        this.QualificationFailures.Grow(length);
         this.QualificationStops.Grow(length);
         this.PairFollows.Grow(length);
         this.ImplicitPairFollows.Grow(length);
@@ -460,7 +457,6 @@ internal struct NodeColumns
         this.EarlyReads.Grow(length);
         this.ResolvedSlices.Grow(length);
         this.Prerequisites.Grow(length);
-        this.PartPrerequisites.Grow(length);
         this.PrerequisiteVisits.Grow(length);
         this.DuplicateDeclarations.Grow(length);
         this.ResolvingTypes.Grow(length);
@@ -491,12 +487,12 @@ internal struct NodeColumns
         this.AliasTargets.Freeze(binding);
         this.ImportedContainers.Freeze(binding);
         this.FailingSteps.Freeze(binding);
-        this.QualificationFailures.Freeze(binding);
         this.QualificationStops.Release();
         this.PairFollows.Freeze(binding);
         this.ImplicitPairFollows.Freeze(binding);
         this.EffectBoundRejections.Freeze(binding);
         this.ReceiverOperations.Release();
+        this.PropertyUpdateInputs.Release();
         this.InferredArrayLengths.Freeze(binding);
         this.ArrayInferenceShapes.Freeze(binding);
         this.ResultContexts.Release();
@@ -514,7 +510,6 @@ internal struct NodeColumns
         this.EarlyReads.Freeze(binding);
         this.ResolvedSlices.Release();
         this.Prerequisites.Release();
-        this.PartPrerequisites.Release();
         this.PrerequisiteVisits.Release();
         this.DuplicateDeclarations.Freeze(binding);
         this.ResolvingTypes.Release();
@@ -558,7 +553,6 @@ internal struct NodeColumns
             InitializerOrigins = this.InitializerOrigins.Renumbered(length),
             PropertyCalls = this.PropertyCalls.Renumbered(length),
             StorageProjections = this.StorageProjections.Renumbered(length),
-            PropertyUpdateStorage = this.PropertyUpdateStorage.Renumbered(length),
             PropertyUpdateInputs = this.PropertyUpdateInputs.Renumbered(length),
             IndexerCalls = this.IndexerCalls.Renumbered(length),
             ViewRangeCalls = this.ViewRangeCalls.Renumbered(length),
@@ -570,7 +564,6 @@ internal struct NodeColumns
             AliasTargets = this.AliasTargets.Renumbered(length),
             ImportedContainers = this.ImportedContainers.Renumbered(length),
             FailingSteps = this.FailingSteps.Renumbered(length),
-            QualificationFailures = this.QualificationFailures.Renumbered(length),
             QualificationStops = this.QualificationStops.Renumbered(length),
             PairFollows = this.PairFollows.Renumbered(length),
             ImplicitPairFollows = this.ImplicitPairFollows.Renumbered(length),
@@ -595,7 +588,6 @@ internal struct NodeColumns
             EarlyReads = this.EarlyReads.Renumbered(length),
             ResolvedSlices = this.ResolvedSlices.Renumbered(length),
             Prerequisites = this.Prerequisites.Renumbered(length),
-            PartPrerequisites = this.PartPrerequisites.Renumbered(length),
             PrerequisiteVisits = this.PrerequisiteVisits.Renumbered(length),
             DuplicateDeclarations = this.DuplicateDeclarations.Renumbered(length),
             ResolvingTypes = this.ResolvingTypes.Renumbered(length),
@@ -630,8 +622,6 @@ internal struct NodeColumns
         this.InitializerOrigins.Retire();
         this.PropertyCalls.Retire();
         this.StorageProjections.Retire();
-        this.PropertyUpdateStorage.Retire();
-        this.PropertyUpdateInputs.Retire();
         this.IndexerCalls.Retire();
         this.ViewRangeCalls.Retire();
         this.RangeCalls.Retire();
@@ -668,8 +658,6 @@ internal struct NodeColumns
         this.InitializerOrigins.MoveTo(ref target.InitializerOrigins, from, to);
         this.PropertyCalls.MoveTo(ref target.PropertyCalls, from, to);
         this.StorageProjections.MoveTo(ref target.StorageProjections, from, to);
-        this.PropertyUpdateStorage.MoveTo(ref target.PropertyUpdateStorage, from, to);
-        this.PropertyUpdateInputs.MoveTo(ref target.PropertyUpdateInputs, from, to);
         this.IndexerCalls.MoveTo(ref target.IndexerCalls, from, to);
         this.ViewRangeCalls.MoveTo(ref target.ViewRangeCalls, from, to);
         this.RangeCalls.MoveTo(ref target.RangeCalls, from, to);
@@ -689,7 +677,8 @@ internal struct NodeColumns
 /// The plan slots of one node (the planIndex column): its kind's retained plan, a second plan, its formatting plan, a folded
 /// constant (a conversion's, or a number literal's value, a ConstIndex position and a Tuple element's position, which
 /// <see cref="HirTables.Publish"/> writes), a mode and a flag (an explicit discard's: <see cref="HirTables.DestroysInPlace"/>). Each Koto
-/// class fixes what its slots hold; a class reads them by type, so a slot it does not use reads as absent.
+/// class fixes what its Plan, Second, Mode and Flag hold (HirTables.Slots.cs states the map, with each slot's accessor and writer); a
+/// class reads them by type, so a slot it does not use reads as absent.
 /// </summary>
 internal struct PlanRow
 {
@@ -753,7 +742,4 @@ internal struct PlanRow
         readonly get => this.folded ? new Int128(this.foldedHigh, this.foldedLow) : null;
         set => (this.folded, this.foldedHigh, this.foldedLow) = value is { } constant ? (true, (ulong)(constant >> 64), (ulong)constant) : (false, 0UL, 0UL);
     }
-
-    /// <summary>Gets a conversion's kind, which its row's Mode holds.</summary>
-    internal readonly ConversionBinding Conversion => (ConversionBinding)this.Mode;
 }

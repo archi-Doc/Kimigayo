@@ -111,10 +111,11 @@ public sealed partial class Binding
         }
     }
 
-    // A pattern left unbound rests on the failure that left it so (PatternMarker): the failed Subject `failure`, when there is one, or
-    // the payload Pattern of its Case whose Type was not read (BindPattern's Case leaf).
-    private void MarkPatternTree(Koto pattern, Koto? failure)
-        => (this.patternMarker ??= new(this)).Mark(pattern, failure);
+    // A pattern left unbound rests on the failure that left it so (PatternMarker): the failed Subject `failure`, when there is one, the
+    // payload Pattern of its Case whose Type was not read (BindPattern's Case leaf), or the failed declared Type of its Case's payload
+    // (BindPattern's unread payload Pattern). `scope` is the one BindPattern binds it in.
+    private void MarkPatternTree(Koto pattern, Koto? failure, BindingScope scope)
+        => (this.patternMarker ??= new(this)).Mark(pattern, failure, scope);
 
     /// <summary>Marks an unbound guard/body so later analyses see unknown Types instead of a fabricated Unit.</summary>
     private void MarkUnsupportedTree(Koto node)
@@ -126,7 +127,7 @@ public sealed partial class Binding
     // rests with it.
     private void RestOnFailure(Koto node, Koto failure)
     {
-        if (node is SyntaxFormKoto { Akind: KotoKind.BindingPattern, BoundSymbol: { } symbol } binding)
+        if (node is SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding && HirTables.Symbol(binding) is { } symbol)
         {
             symbol.Type = null;
             if (this.symbols.TryGetValue(binding.Operands[0], out var candidate) && candidate.Kind == BindingSymbolKind.PatternCandidate)
@@ -134,7 +135,7 @@ public sealed partial class Binding
                 candidate.Type = null;
             }
 
-            if (binding.Operands[0].BindingState == BindingState.Resolved)
+            if (HirTables.State(binding.Operands[0]) == BindingState.Resolved)
             {
                 this.CompleteDependent(binding.Operands[0], binding);
             }
@@ -151,44 +152,15 @@ public sealed partial class Binding
         // An Unresolved match is bound again, such as when a use rebinds the declaration it initializes: the plan is this binding's.
         var plan = this.matches[match];
         plan.Reset(match);
-        var subject = this.BindNode(match.Expression, scope);
-        if (match is TryKoto propagation)
-        {
-            if (subject is null)
-            {
-                // SPEC 23.1.2: a failed operand is the try's prerequisite; its Type selects the try's arms.
-                return this.Fail(match, BindingFailure.Unsupported, true);
-            }
-
-            if (subject.Kind != BoundTypeKind.Constructed || subject.Semantics != SemanticsKind.Owner || (subject.Symbol != this.Library.Option && subject.Symbol != this.Library.Result))
-            {
-                return this.Fail(match, BindingFailure.TypeMismatch);
-            }
-
-            // SPEC 17.3: the operand is acquired as an owned value (a Copy Place copied, a non-Copy Place moved, a temporary
-            // transferred), so the try's Subject is by value and its success payload a part of it (OwnedPart; R7-C6 a, the Middle's
-            // C-520 C1: D2's rule for a transferred Subject).
-            plan.Mode = SubjectMode.ByValue;
-            propagation.SelectOption(subject.Symbol == this.Library.Option);
-            if (!propagation.SemanticsIndexed)
-            {
-                this.IndexMatchArms(propagation, scope);
-                propagation.SemanticsIndexed = true;
-            }
-
-            expected = subject.Components[0];
-        }
-        else
-        {
-            subject = this.AcquireSubject(match, match.Expression, subject, out var borrow, out var mode);
-            plan.SubjectBorrow = borrow;
-            plan.Mode = mode;
-        }
+        var subject = plan.SubjectType = this.BindNode(match.Expression, scope);
+        subject = this.AcquireSubject(match, match.Expression, subject, out var borrow, out var mode);
+        plan.SubjectBorrow = borrow;
+        plan.Mode = mode;
 
         // SPEC 8.6.3, 23.1.2 (PLAN G1278, G1321): the Subject Type is carried from the Subject, never formed by the match, so its formation
         // is judged at its site (a written occurrence, or a call's own proof) and the plan reads that verdict once, at its root position
-        // (the first arm's Pattern; a `try`'s first synthesized Pattern), with no record. A refuted one is the coverage's prerequisite
-        // (plan.Invalid), never the arms': every position keeps its kind and test and every binding its part's Type (SPEC 15.1.6).
+        // (the first arm's Pattern), with no record. A refuted one is the coverage's prerequisite (plan.Invalid), never the arms': every
+        // position keeps its kind and test and every binding its part's Type (SPEC 15.1.6).
         if (subject is not null && match.Arms.Count != 0)
         {
             this.ReadSubjectTypeVerdict(plan, KotoHelper.UnwrapParentheses(match.Arms[0].Pattern), subject, scope);
@@ -212,14 +184,14 @@ public sealed partial class Binding
                 plan.PositionStorage.Add(new(arm.Pattern, null, BoundPatternKind.Invalid, -1, 0, plan.PositionStorage.Count + 1));
             }
 
-            this.MarkPatternTree(arm.Pattern, subject is null ? match.Expression : null);
+            this.MarkPatternTree(arm.Pattern, subject is null ? match.Expression : null, scope);
         }
 
         this.AcquireReferenceBindings(plan); // Before the guards and bodies, which state the bindings' atoms.
 
         // Pattern bindings must have their Subject Types before collecting result evidence.
         // Otherwise an unfitted literal arm could default to f64 before seeing an f32 binding.
-        if (resultContext.Expected is null)
+        if (resultContext.Target is null)
         {
             this.InferResultExpected(match, scope, resultContext);
         }
@@ -248,23 +220,18 @@ public sealed partial class Binding
             if (arm.Guard is { } guard && this.BindNode(guard, this.scopes[guard], BoundType.Boolean) is { } guardType &&
                 !this.FitsType(guardType, BoundType.Boolean))
             {
-                this.RecordTypeMismatch(guard, guard, guardType, BoundType.Boolean); // SPEC 14.8.3: a guard is one bool expression.
+                this.RecordTypeMismatch(guard, guard, guardType, BoundType.Boolean, ComparisonFailure.Shape); // SPEC 14.8.3: a guard is one bool expression.
                 plan.Invalid = true;
             }
 
-            this.BindNode(arm.Body, this.scopes[arm.Pattern], required ? resultContext.Expected : null);
+            this.BindNode(arm.Body, this.scopes[arm.Pattern], required ? resultContext.Target : null);
         }
 
-        if (plan.Coverage.State == MatchCoverageState.NonExhaustive)
-        {
-            // Keep the match unavailable until late Type validation decides the diagnostic.
-            return Complete(match, null);
-        }
-
-        // SPEC 14.8, 14.9.2, 23.1.2: the match's own requirements are its coverage and its result join, as an if's, a do's and a loop's
-        // are their joins (FinishResult). A failed Subject, a failed Pattern position, a failed guard and a failed arm body are those
-        // parts' own failures, each with its record or resting on one: the join reads the arm bodies and the expected Type, never the
-        // Subject or the Patterns, and a failed body is one failed source of it. A Pending plan's guards and bodies are not bound.
+        // SPEC 14.8.4, 14.9.2, 23.1.2: the match's own requirements are its coverage and its result join, as an if's, a do's and a loop's
+        // are their joins (FinishResult; Withheld keeps back the Type of one that is not exhaustive). A failed Subject, a failed Pattern
+        // position, a failed guard and a failed arm body are those parts' own failures, each with its record or resting on one: the join
+        // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it. A
+        // Pending plan's guards and bodies are not bound.
         if (plan.Pending)
         {
             return this.Fail(match, BindingFailure.Unsupported, true);
@@ -324,7 +291,7 @@ public sealed partial class Binding
         if (mode == SubjectMode.Exclusive)
         {
             // SPEC 15.1.6, 15.6.3: the stored exclusive reference's Reborrow, contained in it and in the layers reaching the Subject.
-            borrow = this.types.Rebuild(type!, [type!.Components[0]], this.ReferentOrigin(expression, type), []);
+            borrow = this.BorrowType(type!.Semantics, type.Components[0], this.ReferentOrigin(expression, type));
         }
         else if (this.PairSubject(expression, type, this.ConstraintScope(expression)) is { } followed)
         {
@@ -341,11 +308,6 @@ public sealed partial class Binding
         else if (type.Semantics is SemanticsKind.Owner or SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc)
         {
             borrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: this.PlaceOrigin(expression));
-        }
-
-        if (this.FormsBorrows)
-        {
-            this.RecordBorrow(this.borrows, borrow); // Its writer forms it, before the arms bind (Binding.RawOrigins.Borrows).
         }
 
         return this.SubjectRegion(construct, expression, borrow ?? type!);
@@ -382,7 +344,7 @@ public sealed partial class Binding
         var index = plan.PositionStorage.Count;
         plan.PositionStorage.Add(new(syntax, matched, BoundPatternKind.Invalid, parent, element, index + 1));
         var position = plan.PositionStorage[index];
-        if (syntax.BindingState == BindingState.Invalid)
+        if (HirTables.State(syntax) == BindingState.Invalid)
         {
             // A position that failed before the plan, such as a repeated binding name, is a part the match consulted.
             plan.Invalid = true;
@@ -408,10 +370,11 @@ public sealed partial class Binding
             case IdentifierNameKoto { IdentifierName: "_" }:
                 position = position with { Kind = BoundPatternKind.Wildcard, WholePosition = true };
                 break;
-            case SyntaxFormKoto { Akind: KotoKind.BindingPattern, BoundSymbol: { } symbol } binding:
+            case SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding when HirTables.Symbol(binding) is { } symbol:
                 // SPEC 15.1.6: a whole-Subject binding of a reference-valued Subject copies that reference and never selects the
                 // internal slot. Exclusive access to an owned part of the Subject lends the Subject Place itself, which a getter result
-                // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding.
+                // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. SPEC 5.7 J4: an exclusive
+                // binding of an owning raw layer's Place, or of an enclosing Tuple's, is a borrow of it, final here (PositionStored).
                 symbol.Type = this.BindingTypeOf(type, reach, binding);
                 symbol.BindsReference = reach.Access != PatternAccessMode.Owned || (parent < 0 && plan.Mode != SubjectMode.ByValue);
                 if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Syntax.Expression))
@@ -419,7 +382,13 @@ public sealed partial class Binding
                     this.Record(binding, BindingFailure.InvalidAssignment, []);
                 }
 
-                binding.Operands[0].BoundSymbol = symbol;
+                if (reach.Access == PatternAccessMode.Exclusive)
+                {
+                    var (stored, layer) = this.PositionStored(plan, index);
+                    this.RecordOwningLayerBorrow(stored, binding, layer, binding);
+                }
+
+                HirTables.WriteSymbol(binding.Operands[0], symbol);
                 Complete(binding.Operands[0], matched);
                 position = position with { Kind = BoundPatternKind.Binding, BodySymbol = symbol, WholePosition = true };
                 if (this.symbols.TryGetValue(binding.Operands[0], out var candidate) && candidate.Kind == BindingSymbolKind.PatternCandidate)
@@ -450,26 +419,35 @@ public sealed partial class Binding
             case SyntaxFormKoto { Akind: KotoKind.CasePattern } enumeration when type.Symbol?.Declaration is EnumKoto && type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed:
                 var selected = this.ResolvePatternCase(enumeration.Operands[0], type, outer);
                 var children = enumeration.Operands.Length == 2 ? ((SyntaxFormKoto)enumeration.Operands[1]).Operands : default;
-                if (selected is null || selected.Symbol.Declaration.BindingState == BindingState.Invalid || selected.Owner.Declaration.BindingState == BindingState.Invalid ||
+                if (selected is null || HirTables.State(selected.Symbol.Declaration) == BindingState.Invalid || HirTables.State(selected.Owner.Declaration) == BindingState.Invalid ||
                     selected.Payload.Length != children.Length || (selected.Payload.Length == 0) != (enumeration.Operands.Length == 1))
                 {
                     break;
                 }
 
-                syntax.BoundSymbol = selected.Symbol;
+                HirTables.WriteSymbol(syntax, selected.Symbol);
 
                 // SPEC 6.5.2, 14.8.1: every payload's Type is read at the position first (payloadReads: a nested Case's run lies above its
-                // parent's), then each read payload's Pattern is bound against it, making its own checks.
+                // parent's; a `during self` layer read as `raw/T`, SPEC 5.7), then each read payload's Pattern is bound against it, making
+                // its own checks.
                 var first = this.payloadReads.Count;
                 Koto? unread = null;
                 for (var i = 0; i < children.Length; i++)
                 {
-                    var payload = this.PartTypeIn(selected.Payload[i], type, outer) is { } stored ? this.PayloadRead(stored, plan, reach, children[i]) : null;
+                    var payload = this.PartTypeIn(selected.Payload[i], type, outer) is { } stored ? this.ReadHolder(stored) : null;
                     this.payloadReads.Add(payload);
                     if (payload is null)
                     {
                         plan.Invalid = true;
-                        this.Record(children[i], BindingFailure.InvalidPattern, []);
+                        if (this.HasFailureCauses(selected.Payload[i]))
+                        {
+                            this.MarkPatternTree(children[i], selected.Payload[i], outer); // SPEC 23.1.2 (R7-N6, G52): its declared Type failed.
+                        }
+                        else
+                        {
+                            this.Record(children[i], BindingFailure.InvalidPattern, []);
+                        }
+
                         unread ??= children[i];
                     }
                 }
@@ -499,7 +477,7 @@ public sealed partial class Binding
                 }
 
                 plan.PositionStorage.RemoveRange(index + 1, plan.PositionStorage.Count - index - 1);
-                this.MarkPatternTree(syntax, unread);
+                this.MarkPatternTree(syntax, unread, outer);
                 return index;
             default:
                 if (this.TryPatternLiteral(syntax, type, outer, out var literal))
@@ -536,6 +514,30 @@ public sealed partial class Binding
         return index;
     }
 
+    // SPEC 5.7 J4, 15.1.6: the stored part of the Place a match position's Pattern applies to, from the declared Types along its parent
+    // chain (the stored part's producer for a position, as PathOrigin's for an expression Place), and what holds its layer. Below the
+    // nearest Case position it is that Case's declared payload at the position's element (the Case holds the layer); with none, the Subject
+    // Place's stored part in its stored Field (PathOrigin; an explicit borrow's operand); each Tuple position selects its element in place
+    // (StoredPart), so a part past a reference has none. Only HoldsHolder of the declared part is read, so no substitution is needed.
+    private (BoundType? Stored, Koto? Layer) PositionStored(BoundMatch plan, int index)
+    {
+        var position = plan.PositionStorage[index];
+        if (position.Parent < 0)
+        {
+            var subject = KotoHelper.UnwrapParentheses(plan.Syntax.Expression);
+            var path = this.PathOrigin(subject is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow ? borrow.Left : subject);
+            return (path.Stored, path.Field?.Accessor);
+        }
+
+        if (plan.PositionStorage[position.Parent].Source is SyntaxFormKoto { Akind: KotoKind.CasePattern } owner && HirTables.Symbol(owner) is { EnumCase: { } selected })
+        {
+            return (WrittenType(selected.Payload[position.Element]), owner.Operands[0]);
+        }
+
+        var (stored, layer) = this.PositionStored(plan, position.Parent);
+        return (StoredPart(stored, [position.Element]), layer);
+    }
+
     private BoundEnumCase? ResolvePatternCase(Koto reference, BoundType expected, BindingScope scope)
     {
         if (reference is SyntaxFormKoto { Akind: KotoKind.InferredCase } inferred)
@@ -549,7 +551,7 @@ public sealed partial class Binding
         }
 
         var qualifier = member.Left;
-        var definition = this.TypeName(qualifier, scope); // A qualifier's row (SPEC 9.6), as its path walk publishes it.
+        var definition = this.CaseQualifier(member, scope);
         if (definition is null || !ReferenceEquals(definition.Named, expected.Symbol))
         {
             return null;
@@ -582,6 +584,13 @@ public sealed partial class Binding
         this.PublishMemberAccess(member, symbol, definition, LookupRole.Qualifier, selection);
         return symbol.EnumCase;
     }
+
+    // SPEC 6.5.2 item 1, 9.7, 14.8.1: the enum a qualified Case Pattern's qualifier names by its path alone (its row, SPEC 9.6, as its
+    // path walk publishes it), or null. It is the entry of the qualifier's requirements that read no matched Type (R7-M145): the rest
+    // of PLAN G267 A2, decided through the matched Type today (ResolvePatternCase, BindPattern), extends it. A resting Case Pattern
+    // reads it too (PatternMarker). F.10.3 makes a qualified Pattern Name a Case reference, so its omitted list is 9.7 ¶2's (`Omitted`).
+    private BindingSymbol? CaseQualifier(MemberAccessKoto member, BindingScope scope)
+        => this.TypeName(member.Left, scope, Omitted) is { Named.Declaration: EnumKoto } definition ? definition : null;
 
     private bool TryPatternLiteral(Koto syntax, BoundType type, BindingScope scope, out PatternLiteral literal)
     {
@@ -697,10 +706,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.1.6: a binding reached with shared or exclusive access borrows the Place its step selected, which its access alone decides
-    // (AcquireBinding reads no Copy proof for it): it is acquired where its plan's Patterns are bound, and its Borrow is formed there, before
-    // the guards and bodies that state its atom bind (Binding.RawOrigins.Borrows; G147 ruling 37, D3: a Binding past a qualifying pair layer
-    // of an owned Subject depends on the Subject Place itself, whose atom no other Borrow fills). Check acquires every binding again, the
-    // owned ones by AcquireBinding's rule.
+    // (AcquireBinding reads no Copy proof for it): it is acquired where its plan's Patterns are bound. Check acquires every binding again,
+    // the owned ones by AcquireBinding's rule.
     private void AcquireReferenceBindings(BoundMatch plan)
     {
         for (var i = 0; i < plan.PositionStorage.Count; i++)
@@ -709,11 +716,6 @@ public sealed partial class Binding
             {
                 this.AcquireBinding(plan, i);
             }
-        }
-
-        if (this.FormsBorrows)
-        {
-            this.BindingBorrows(plan, this.borrows);
         }
     }
 
@@ -743,7 +745,7 @@ public sealed partial class Binding
             }
         }
 
-        var caseCount = subject.Symbol?.Declaration is EnumKoto { BoundSymbol.Adt: { } shape } ? shape.Cases.Length : 0;
+        var caseCount = subject.Symbol?.Declaration is EnumKoto enumeration && HirTables.Symbol(enumeration) is { Adt: { } shape } ? shape.Cases.Length : 0;
         for (var i = 0; i < caseCount; i++)
         {
             plan.CaseCoverage.Add(0);
@@ -804,27 +806,38 @@ public sealed partial class Binding
     }
 
     // Completes what BindPattern left unvisited: Unit, or resting on the nearest failure above it, a failed position or the failure it
-    // starts from, the failed Subject, the root position whose Subject Type BindMatch refuted or a Case leaf's unread payload Pattern
-    // (RestOnFailure).
+    // starts from, the failed Subject, a Case leaf's unread payload Pattern or, at that Pattern itself, its payload's failed declared
+    // Type (RestOnFailure). SPEC 23.1.2 (R7-M145): a qualified Case Pattern resting there whose qualifier names no enum (CaseQualifier,
+    // which reads no matched Type) failed on its own: it keeps the record a bound position gives it, and its parts rest on it. Under
+    // such a failure the plan is already Invalid or its Subject failed, so the marker leaves the plan.
     private sealed class PatternMarker(Binding binding) : KotoVisitor
     {
         private Koto? failure;
+        private BindingScope? scope;
 
-        public void Mark(Koto pattern, Koto? failure)
+        // Restores what it set: CaseQualifier is the walk's one call out (a path walk, which may query a declaration).
+        public void Mark(Koto pattern, Koto? failure, BindingScope scope)
         {
-            this.failure = failure;
+            var (outerFailure, outerScope) = (this.failure, this.scope);
+            (this.failure, this.scope) = (failure, scope);
             this.Visit(pattern);
-            this.failure = null;
+            (this.failure, this.scope) = (outerFailure, outerScope);
         }
 
         public override void Visit(Koto node)
         {
             var outer = this.failure;
-            if (node.BindingState == BindingState.Unvisited)
+            if (HirTables.State(node) == BindingState.Unvisited)
             {
                 if (outer is null)
                 {
                     CompletePatternSyntax(node);
+                }
+                else if (node is SyntaxFormKoto { Akind: KotoKind.CasePattern } pattern && pattern.Operands[0] is MemberAccessKoto member &&
+                    binding.CaseQualifier(member, this.scope!) is null)
+                {
+                    binding.Record(node, BindingFailure.InvalidPattern, []);
+                    this.failure = node;
                 }
                 else
                 {
@@ -845,10 +858,10 @@ public sealed partial class Binding
     {
         public override void Visit(Koto node)
         {
-            if (node.BindingState == BindingState.Unvisited)
+            if (HirTables.State(node) == BindingState.Unvisited)
             {
                 // Unknown, not failed: the enclosing guard/body reports the single Unsupported diagnostic.
-                node.BindingState = BindingState.Unresolved;
+                HirTables.WriteState(node, BindingState.Unresolved);
             }
 
             node.VisitChildren(this);
@@ -860,7 +873,7 @@ public sealed partial class Binding
     /// Its members keep the names its readers use.</summary>
     private readonly struct MatchRows(Binding binding)
     {
-        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, b) => table.Hir.Families.Matches.Enumerate(b));
+        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, b) => HirTables.In(table).Families.Matches.Enumerate(b));
 
         internal BoundMatch this[MatchKoto match] => this.TryGetValue(match, out var plan) ? plan : throw new KeyNotFoundException($"`{match}` was not indexed in this pass.");
 
@@ -873,7 +886,7 @@ public sealed partial class Binding
         internal bool ContainsKey(MatchKoto match) => this.TryGetValue(match, out _);
 
         internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out BoundMatch? plan)
-            => (plan = match.SyntaxOwner is { } table ? table.Hir.Families.Matches.Get(match.SyntaxId, binding) : null) is not null;
+            => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.Matches.Get(match.SyntaxId, binding) : null) is not null;
     }
 
     /// <summary>The `matchPlans` family's one accessor (DECISIONS BU-220): a kept family, the plan object a match keeps across rebinds (each
@@ -881,7 +894,7 @@ public sealed partial class Binding
     /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct MatchPlanRows(Binding binding)
     {
-        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, _) => table.Hir.Families.MatchPlans.Enumerate());
+        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, _) => HirTables.In(table).Families.MatchPlans.Enumerate());
 
         internal void Add(MatchKoto match, BoundMatch plan)
         {
@@ -892,19 +905,19 @@ public sealed partial class Binding
         internal void Remove(MatchKoto match) => HirTables.Of(match).Families.MatchPlans.Ref(match.SyntaxId) = null;
 
         internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out BoundMatch? plan)
-            => (plan = match.SyntaxOwner is { } table ? table.Hir.Families.MatchPlans.Get(match.SyntaxId) : null) is not null;
+            => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.MatchPlans.Get(match.SyntaxId) : null) is not null;
     }
 
     /// <summary>The pattern nodes' and guard scopes' one accessor (DECISIONS BU-220): a kept family, whether the latest run of a node's pass
-    /// indexed it as a pattern node (IndexMatchArms' pattern depth) or a guard scope, a `(Pattern, Guard)` row in the node's module's
+    /// indexed it as a pattern node (the index walk's Pattern context) or a guard scope, a `(Pattern, Guard)` row in the node's module's
     /// NodeColumns at its SyntaxId (the two sets the pass's part held, one row by the key's two slots). The pass's reset copies its
     /// modules' rows into the part's previous-run lists, which its prune steps compare with the new run's, and empties them
     /// (ResetMatches); so a pass prunes against its own previous run and never removes a scope another pass indexed.</summary>
     private readonly struct IndexedPatternRows(Binding binding)
     {
-        internal FamilyRows<(bool Pattern, bool Guard)> Values => new(binding, static (table, _) => table.Hir.Families.IndexedPatterns.Enumerate());
+        internal FamilyRows<(bool Pattern, bool Guard)> Values => new(binding, static (table, _) => HirTables.In(table).Families.IndexedPatterns.Enumerate());
 
-        internal (bool Pattern, bool Guard) this[Koto node] => node.SyntaxOwner is { } table ? table.Hir.Families.IndexedPatterns.Get(node.SyntaxId) : default;
+        internal (bool Pattern, bool Guard) this[Koto node] => node.SyntaxOwner is { } table ? HirTables.In(table).Families.IndexedPatterns.Get(node.SyntaxId) : default;
 
         internal void AddPattern(Koto node) => HirTables.Of(node).Families.IndexedPatterns.Ref(node.SyntaxId).Pattern = true;
 
@@ -915,7 +928,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < binding.pass.Count; i++)
             {
-                binding.pass[i].Syntax.Hir.Families.IndexedPatterns.Empty();
+                HirTables.In(binding.pass[i].Syntax).Families.IndexedPatterns.Empty();
             }
         }
     }

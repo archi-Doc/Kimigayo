@@ -11,7 +11,7 @@ Names are relative to `Kimi`. The default alias opens its root, but not nested g
 
 Tables omit `public` and may omit `func`. Each signature includes its receiver and result; `Self` denotes the containing Type. Properties are read-only unless stated otherwise. An argument Type written as `A or B` abbreviates two overloads, not a union Type. `during` annotations identify result dependencies; they never extend storage lifetimes.
 
-This reference lists required constructors and named operations, and describes common conformances once. Concrete iterator constructors and compiler-internal helpers are not required APIs. Current source-only interfaces are noted in §10. Detailed syntax, effect bounds and compiler operations remain in the linked specification.
+This reference lists required constructors and named operations, and describes common conformances once. Concrete iterator constructors and compiler-internal helpers are not required APIs. Current source-only interfaces are noted in §11. Detailed syntax, effect bounds and compiler operations remain in the linked specification.
 
 ## 1. Foundational Types and Contracts
 
@@ -29,7 +29,7 @@ The required `struct Never` is the uninhabited compiler-intrinsic value Type ([�
 | `contract Callable` | `F is Callable<r, (A...) -> R>` requires a call with receiver mode `ref`, `uniq` or `owner`. Omitting `r` means `ref`. | [Callable constraints](spec/08-generics-constraints-and-contracts.md#810-callable-constraints) |
 | `contract Sealed` | The outer semantics are owner and the Core is a valid, non-open, non-Never Type. It does not imply Copy or Owned. | [Sealed](spec/08-generics-constraints-and-contracts.md#872-sealed) |
 | `contract ObjectPayload` | The value may become a new object payload: owner semantics, a non-Never Core, and no applicable opt-out. Open structs may qualify. | [ObjectPayload](spec/08-generics-constraints-and-contracts.md#873-objectpayload) |
-| `contract PrimitiveInteger` | Exactly the twelve owner integer Types. On a Type parameter it supplies their common operators, comparisons, shifts, checked `@` conversions, `@wrap`, the formation of `Wrapping<T>`, value read, Copy, Owned, Equatable, Comparable, Utf8Format, Position and literals 0 through 127; unary `-` is unavailable on `T` itself. | [PrimitiveInteger](spec/08-generics-constraints-and-contracts.md#874-primitiveinteger) |
+| `contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>` | Exactly the twelve owner integer Types; each binary Output is `Self`. On a Type parameter it also supplies their common operators, comparisons, shifts, checked `@` conversions, `@wrap`, the formation of `Wrapping<T>`, value read, Equatable, Comparable, Utf8Format, Position and literals 0 through 127; unary `-` is unavailable on `T` itself. | [PrimitiveInteger](spec/08-generics-constraints-and-contracts.md#874-primitiveinteger) |
 
 ### 1.2. Comparison
 
@@ -355,7 +355,7 @@ An owning map constructed with `[:]` or `[k: v, ...]`. It preserves insertion or
 | `iterateUniq(self: uniq/Self during source) -> DictionaryUniqIterator<K, V> during source` | The UniqIterable entry: keys stay shared and each value is lent exclusively exactly once, so earlier items stay valid across later steps. |
 | `intoIterator(self: Self) -> DictionaryOwningIterator<K, V>` | The IntoIterable entry: each entry is transferred out once as `(K, V)`; unreturned entries are destroyed with the iterator in reverse insertion order, each value before its key. |
 
-`DictionaryIterator<K, V> {source}` and `DictionaryUniqIterator<K, V> {source}` are the standard borrowing Dictionary iterators and `DictionaryOwningIterator<K, V>` the owning one: each is an `Iterator` whose `Item` is `(ref/K during source, ref/V during source)`, `(ref/K during source, uniq/V during source)` or `(K, V)`; `next` lends the next live entry once, stays `None` once exhausted, and keeps the internal storage boundary (SPEC §22.2) in a private Field. `for` over a Dictionary selects these entries by its Subject mode.
+`DictionaryIterator<K, V> {source}` and `DictionaryUniqIterator<K, V> {source}` are the standard borrowing Dictionary iterators and `DictionaryOwningIterator<K, V>` (with `K is Equatable`) the owning one: each is an `Iterator` whose `Item` is `(ref/K during source, ref/V during source)`, `(ref/K during source, uniq/V during source)` or `(K, V)`; `next` lends the next live entry once, stays `None` once exhausted, and keeps the internal storage boundary (SPEC §22.2) in a private Field. `for` over a Dictionary selects these entries by its Subject mode.
 
 Duplicate literal keys in the specification's statically comparable literal forms are compile-time errors. Other duplicates Abort at runtime after evaluating the key, before its value or later entries. Capacity operations are in §3.3; iteration modes are in §2.
 
@@ -513,7 +513,7 @@ Cyclic construction calls build once. Upgrading its Weak returns None while cons
 | `allocate<T>(count: isize) -> raw/T` | Safe. Allocates raw storage for `count` elements; it holds no value. A negative count, an overflow of `count * stride(T)` or an allocation failure Aborts. Zero bytes allocate nothing and return a nonnull address aligned for `T`, with provenance of its own. An element alignment above 16 is unsupported at compile time. |
 | `unsafe release<T>(storage: raw/T) -> ()` | Releases an `allocate` result at its start address without destroying any value. Null is ignored, and nothing is freed for a zero-byte result, which may be released again. Every Non-Copy value placed in the storage must already be destroyed, taken or relocated, whole or, if destroying it whole would only destroy its components, by its remaining Non-Copy components under the same rule (SPEC §5.6). |
 | `unsafe initialize<T>(storage: raw/T, value: T) -> ()` | Moves `value` into a Place of `T` at `storage`, an existing one or, in raw storage, a new one, destroying nothing. The write meets the raw access conditions: `storage` is live, aligned and writable, the Place lies within its provenance, and no live Loan conflicts. The Place holds no value, and no Initialized Place other than its ancestors holds any of its bytes (SPEC §5.2, §5.2.1). |
-| `unsafe slice<T>(storage: raw/T, length: isize) -> Slice<T> during s` | Forms a shared Slice of `length` elements at `storage` without reading them; `s` is fixed by the caller's expected Type, within the Origin the argument states, if any (SPEC §5.7). A positive length requires a nonnull, aligned `storage` with `length * stride(T)` fitting in `isize`, such that each `storage[i]` below `length` designates a distinct Place that holds a complete, valid value or belongs to a `noinit` array, and no element is written for `s`; a zero length accepts any storage. |
+| `unsafe slice<T>(storage: raw/T, length: isize) -> Slice<T> during s` | Forms a shared Slice of `length` elements at `storage` without reading them; `s` is fixed by the caller's expected Type and has a fresh anchor (SPEC §5.2.2). A positive length requires a nonnull, aligned `storage` with `length * stride(T)` fitting in `isize`, such that each `storage[i]` below `length` designates a distinct Place that holds a complete, valid value or belongs to a `noinit` array, and no element is written for `s`; a zero length accepts any storage. |
 | `unsafe readVolatile<T>(storage: raw/T) -> T`, where `T is PrimitiveInteger` | Reads the `T` at `storage` with one volatile access (two 8-byte accesses in an unspecified order for `i128` and `u128`), which the compiler never merges, removes, duplicates, splits further or reorders with another volatile access. The read meets the raw access conditions: `storage` is live, aligned for `T` and readable, it holds a valid, initialized value of `T` within its provenance, and no live Loan conflicts (SPEC §5.2.1, §5.6). |
 | `unsafe writeVolatile<T>(storage: raw/T, value: T) -> ()`, where `T is PrimitiveInteger` | Writes `value` to the Place of `T` at `storage` with a volatile access, ordered as `readVolatile`'s; the Place may hold a value or none. The write meets the raw access conditions: `storage` is live, aligned for `T` and writable, the Place lies within its provenance, and no live Loan conflicts (SPEC §5.2.1, §5.6). A volatile access is not atomic. |
 
@@ -622,7 +622,54 @@ Only the structured operations above request cancellation, for the children they
 | `Boot.Region.length: u64` | The entry's length in bytes. |
 | `Boot.Region.kind: u64` | The loader's entry type: 0 usable, 1 reserved, ..., 5 bootloader reclaimable, ... |
 
-## 10. Current Source Differences
+## 10. x86-64 Instructions
+
+[Specification: required declarations](spec/22-core-execution-and-foreign-functions.md#221-required-kimi-declarations); the implementation's table is IMPL §21.6.8 ([machine instructions](impl/21-layout-runtime-and-code-generation.md#2168-machine-instructions)).
+
+`X86` groups x86-64 processor instructions and is declared where the Condition `arch == "x86_64"` holds; its privileged functions only where `os == "none"` also holds. Every function except `entry` and `errorCodeEntry` executes its instruction once per call, which the compiler keeps in program order with every memory access and every other function's call (a compiler barrier, not a processor fence), and is an environment effect, so a `confined` implementation calls none of them.
+
+| Function | Guarantee |
+| --- | --- |
+| `X86.pause() -> ()` | Safe, every x86-64 target. Hints that the caller spins in a wait loop (`pause`). |
+| `X86.readTimestamp() -> u64` | Safe, every x86-64 target. The processor's time-stamp counter (`rdtsc`). |
+| `X86.cpuid(leaf: u32, subleaf: u32) -> X86.CpuidResult` | Safe, every x86-64 target. The processor's identification and feature information for `leaf` and `subleaf` (`cpuid`). |
+| `X86.halt() -> ()` | Safe, `os == "none"`. Stops the processor until the next interrupt (`hlt`). |
+| `X86.disableInterrupts() -> ()`, `X86.enableInterrupts() -> ()` | Safe, `os == "none"`. Clears or sets the interrupt flag (`cli`, `sti`). |
+| `unsafe X86.readPort8(port: u16) -> u8`, `readPort16(port: u16) -> u16`, `readPort32(port: u16) -> u32` | `os == "none"`. Reads one, two or four bytes from an I/O port (`in`). The device at `port` may change any storage it can reach; the caller keeps that storage within the program's platform contract. |
+| `unsafe X86.writePort8(port: u16, value: u8) -> ()`, `writePort16(port: u16, value: u16) -> ()`, `writePort32(port: u16, value: u32) -> ()` | `os == "none"`. Writes one, two or four bytes to an I/O port (`out`), under the same obligation. |
+| `X86.enableInterruptsAndHalt() -> ()` | Safe, `os == "none"`. Sets the interrupt flag and stops the processor until the next interrupt (`sti; hlt`); with interrupts disabled at the call, `sti` holds them off for one more instruction, so one pending at the call ends the halt instead of running before it. |
+| `X86.readCr0() -> u64`, `readCr2() -> u64`, `readCr3() -> u64`, `readCr4() -> u64` | Safe, `os == "none"`. Reads control register 0, 2, 3 or 4. |
+| `unsafe X86.writeCr0(value: u64) -> ()`, `writeCr4(value: u64) -> ()` | `os == "none"`. Writes control register 0 or 4; the mode or extensions that follow keep the program's storage and execution within its platform contract. |
+| `unsafe X86.writeCr3(value: u64) -> ()` | `os == "none"`. Writes control register 3, switching the page tables to the root at `value`; the page tables stay live while the processor uses them, and each translation they give, including after a later edit and its invalidation, keeps the program's storage within its platform contract. |
+| `unsafe X86.loadInterruptTable(descriptor: raw/u8) -> ()`, `loadDescriptorTable(descriptor: raw/u8) -> ()` | `os == "none"`. Loads the interrupt or global descriptor table register from the 10-byte limit and base at `descriptor` (`lidt`, `lgdt`); reads them and stores nothing there. The bytes are live, and the table they name stays live and unchanged while the processor may use it. |
+| `unsafe X86.loadTaskRegister(selector: u16) -> ()` | `os == "none"`. Loads the task register (`ltr`); `selector` names an available task-state segment descriptor, and the segment stays live and unchanged while the processor may use it. |
+| `unsafe X86.invalidatePage(address: raw/()) -> ()` | `os == "none"`. Invalidates the cached translation of the page that holds `address` (`invlpg`), accessing no storage there; the translation that follows keeps the program's storage within its platform contract. |
+| `unsafe X86.readMsr(index: u32) -> u64`, `writeMsr(index: u32, value: u64) -> ()` | `os == "none"`. Reads or writes the model-specific register `index` (`rdmsr`, `wrmsr`); a read may change the state it reports; `index` names a model-specific register the processor implements, and the state that follows `writeMsr` keeps the program's storage and execution within its platform contract. |
+| `unsafe X86.entry<H>() -> usize`, `H is X86.InterruptHandler` | `os == "none"`. The code address of `H`'s interrupt entry, for a gate of the interrupt descriptor table; the entry calls `H.handle` with the frame. Whenever the entry runs, `H.handle` meets IMPL 21.6.9's handler rules: it does not allocate or release storage, write to Console, Abort on purpose, or start or wait for a task; it accesses only static storage Initialized before interrupts were enabled; and it shares storage with the code it interrupts only through volatile accesses on both sides or while that code has interrupts disabled. |
+| `unsafe X86.errorCodeEntry<H>() -> usize`, `H is X86.ErrorCodeHandler` | `os == "none"`. As `entry`, for a vector that pushes an error code (8, 10-14, 17, 21, 29, 30): the entry calls `H.handle` with the frame and the code, under the same handler rules. |
+
+`X86.InterruptFrame` is what the processor pushes on an interrupt in 64-bit mode, as it lies in memory from its lowest address: a C-layout Copy struct that a program never constructs (it declares no constructor and has no implicit one), whose Fields hold the interrupted code's registers; an interrupt entry (`X86.entry`, `X86.errorCodeEntry`) passes it to the handler's `handle`. `X86.InterruptHandler` and `X86.ErrorCodeHandler` are the Contracts of interrupt handler Types. All three are declared on every x86-64 target and execute nothing.
+
+| Declaration | Guarantee |
+| --- | --- |
+| `X86.InterruptFrame.ip: u64` | The address at which the interrupted code resumes (`rip`). |
+| `X86.InterruptFrame.cs: u64` | The interrupted code's code segment selector (`cs`). |
+| `X86.InterruptFrame.flags: u64` | The interrupted code's flags (`rflags`). |
+| `X86.InterruptFrame.sp: u64` | The interrupted code's stack pointer (`rsp`). |
+| `X86.InterruptFrame.ss: u64` | The interrupted code's stack segment selector (`ss`). |
+| `X86.InterruptHandler.handle(frame: ref/InterruptFrame) -> ()` | The Contract of a handler for a vector without an error code. |
+| `X86.ErrorCodeHandler.handle(frame: ref/InterruptFrame, code: u64) -> ()` | The Contract of a handler for a vector that pushes an error code, which `code` receives. |
+
+`X86.CpuidResult` is what `cpuid` returns: a C-layout Copy struct of the four registers the instruction writes, in the order `eax`, `ebx`, `ecx`, `edx`, that a program never constructs (it declares no constructor and has no implicit one). It is declared on every x86-64 target and executes nothing.
+
+| Field | Guarantee |
+| --- | --- |
+| `X86.CpuidResult.eax: u32` | The value `cpuid` leaves in `eax`. |
+| `X86.CpuidResult.ebx: u32` | The value `cpuid` leaves in `ebx`. |
+| `X86.CpuidResult.ecx: u32` | The value `cpuid` leaves in `ecx`. |
+| `X86.CpuidResult.edx: u32` | The value `cpuid` leaves in `edx`. |
+
+## 11. Current Source Differences
 
 The source library currently has the following differences from the required API. These entries record public source interfaces without changing the specification.
 

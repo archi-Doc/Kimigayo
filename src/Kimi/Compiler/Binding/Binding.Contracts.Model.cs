@@ -35,7 +35,9 @@ public sealed class BoundContract
     /// <summary>Gets the effective associated-Type declarations and their bound declaring Contracts.</summary>
     public IReadOnlyList<BoundRequirement> AssociatedTypes => this.AssociatedStorage;
 
-    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor exposes its own.</summary>
+    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor exposes its own. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape and valid once that query is Done in the pass; empty on a bound
+    /// reference, whose readers read its declaration's (Binding.EffectTable).</summary>
     public IReadOnlyList<BoundEffectBound> EffectBounds => this.EffectBoundStorage;
 
     internal List<BindingSymbol> AncestorStorage { get; } = new();
@@ -46,14 +48,17 @@ public sealed class BoundContract
 
     internal List<IsKoto> ClauseStorage { get; } = new();
 
-    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor keeps its own.</summary>
+    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor keeps its own. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape; empty on a bound reference, whose readers read EffectTable.</summary>
     internal List<BoundEffectBound> EffectBoundStorage { get; } = new();
 
-    /// <summary>Gets or sets the progress of building <see cref="EffectBoundStorage"/> in this pass: 0 unbuilt, 1 building, 2 built.</summary>
-    internal byte EffectState { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether this Contract or an ancestor declares a bound, once its table is built.</summary>
+    /// <summary>Gets or sets a value indicating whether this Contract or an ancestor declares a bound, once its table is built. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape; false on a bound reference, whose readers read EffectTable.</summary>
     internal bool HasEffectBounds { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this Contract declaration holds a Type-identity clause, its own or through its
+    /// ancestors or its associates' bound Contracts (SPEC 8.2.3's grounds; Binding.PublishIdentityClauses, once per pass).</summary>
+    internal bool HoldsIdentity { get; set; }
 
     internal HashSet<BindingSymbol> Seen { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -65,6 +70,13 @@ public sealed class BoundContract
 
     internal bool HasUnresolvedParents { get; set; }
 
+    /// <summary>Tests whether this Contract declares a requirement or associated Type itself, not through an ancestor (SPEC 8.4.3, 8.9):
+    /// its tables key its own members by its own identity (a bound reference's by the reference, IdentityContractUnder) and an inherited
+    /// one by the ancestor's reference in this Contract's terms (DECISIONS R7-M30).</summary>
+    /// <param name="identity">An identity of this Contract's requirement or associated-Type table.</param>
+    /// <returns>True if this Contract declares it.</returns>
+    internal bool Declares(BoundRequirement identity) => ReferenceEquals(identity.Contract, this.Symbol);
+
     /// <summary>Gets the first requirement this Contract declares itself, the one its built-in target executes (Equatable's equals);
     /// null for a Contract that declares none.</summary>
     /// <returns>The requirement's declaration identity.</returns>
@@ -72,7 +84,7 @@ public sealed class BoundContract
     {
         for (var i = 0; i < this.RequirementStorage.Count; i++)
         {
-            if (ReferenceEquals(this.RequirementStorage[i].Contract, this.Symbol))
+            if (this.Declares(this.RequirementStorage[i]))
             {
                 return this.RequirementStorage[i].Symbol;
             }
@@ -235,6 +247,8 @@ public sealed class BoundConformancePath : ICheckCause
 {
     private readonly ImplTable store;
 
+    private WitnessStores stores = new();
+
     internal BoundConformancePath(BindingSymbol type, BindingSymbol contract, ImplTable store)
     {
         this.Type = type;
@@ -266,7 +280,8 @@ public sealed class BoundConformancePath : ICheckCause
     /// <summary>Gets requirement-to-member mappings, usable only while IsVerified is true.</summary>
     public IReadOnlyList<BoundWitness> Witnesses => this.Current ? this.WitnessStorage : Array.Empty<BoundWitness>();
 
-    /// <summary>Gets completed, normalized associated-Type bindings; provenance does not change Type identity.</summary>
+    /// <summary>Gets completed associated-Type bindings: a specified one as written (a Type of the path's head scope), an inferred one as
+    /// inferred; provenance does not change Type identity.</summary>
     public IReadOnlyDictionary<BoundRequirement, BoundType> AssociatedTypes => this.Current ? this.AssociatedStorage : BoundConformance.EmptyAssociated;
 
     /// <summary>Gets inferred-binding provenance; this does not certify an unverified conformance.</summary>
@@ -276,10 +291,6 @@ public sealed class BoundConformancePath : ICheckCause
     public IReadOnlyList<BoundPropertyWitness> PropertyWitnesses => this.Current ? this.PropertyWitnessStorage : Array.Empty<BoundPropertyWitness>();
 
     Koto ICheckCause.Use => this.Use;
-
-    ICheckCause? ICheckCause.Next => null;
-
-    ICheckCause? ICheckCause.ReentrySite => null;
 
     internal BoundConformance Identity { get; set; } = null!;
 
@@ -313,18 +324,31 @@ public sealed class BoundConformancePath : ICheckCause
     // is not computed (OCC-X); a check that needs this conformance rests on its location-only Unsupported_Kd at Use.
     internal bool Unsupported { get; set; }
 
+    // SPEC 8.3.2, 8.3.3 Limits (G1585): on a root path (a clause's own path), the cause its last completed verification's Unknown rested
+    // on (Completed), which a reader of the clause reads after that verification (Binding.CheckConformance's gate); null on every other
+    // path, after a Proven or Error verdict, an OCC-X one (a bare Unknown) and an override of the verdict (Overridden, the gate's Error
+    // included). ResetPass clears it; the final call's reset keeps it, since a gated root is never completed again. It needs no Current
+    // guard: every read is the RootPath's of a path the pass took from the table, and Register, run for each program clause each pass,
+    // names the root through Named, which touches it (ImplTable.Touch); a frozen library path is verified (ImplTable.UnsettledPath), so its
+    // check returns at its IsVerified before Completed.
+    internal ICheckCause? Limit { get; private set; }
+
     // A failing check rested on this limit, so Binding.Check publishes it; an inherited conformance has no declaration of its own.
     internal bool Needed { get; set; }
 
     internal BindingSymbol? RejectedSelfSignature { get; set; }
 
-    internal List<BoundWitness> WitnessStorage { get; } = new();
+    // The path's witness set (WitnessStores): the four stores below read through it; ResetPass clears it. A held eligibility evaluation
+    // lends the path a pooled set and takes it back (ExchangeStores), so between requests the path holds its own.
+    internal WitnessStores Stores => this.stores;
 
-    internal Dictionary<BoundRequirement, BoundWitness> WitnessMap { get; } = new();
+    internal List<BoundWitness> WitnessStorage => this.Stores.Functions;
 
-    internal List<BoundPropertyWitness> PropertyWitnessStorage { get; } = new();
+    internal Dictionary<BoundRequirement, BoundWitness> WitnessMap => this.Stores.FunctionMap;
 
-    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyWitnessMap { get; } = new();
+    internal List<BoundPropertyWitness> PropertyWitnessStorage => this.Stores.Properties;
+
+    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyWitnessMap => this.Stores.PropertyMap;
 
     internal Dictionary<BoundRequirement, BoundType> AssociatedStorage { get; } = new();
 
@@ -333,6 +357,11 @@ public sealed class BoundConformancePath : ICheckCause
     internal Koto Use { get; set; } = null!;
 
     internal bool Active { get; set; }
+
+    // SPEC 8.6.1: the path's clause declared it again in this pass (a conjunction naming one bound reference twice, `Self is C and C`: its
+    // conjuncts share the path, ImplTable.Named keeping one per clause). Written by the registrar at each direct registration
+    // (RegisterConformanceDeclaration); read on a direct root path only (ContractAgreement's DuplicateClauses).
+    internal bool Repeated { get; set; }
 
     // Rule (a) (ImplTable): the registrar step's point at the path's registration.
     internal ImplTable.AdmissionPoint Point { get; set; }
@@ -359,14 +388,18 @@ public sealed class BoundConformancePath : ICheckCause
     // Binding.PropertyMatching: a non-standard Property operation's input and Origin bindings (OperationOrigins).
     internal List<(BoundAccessor Requirement, BoundOrigin[] Inputs, BoundOrigin[] Origins)>? PropertyWitnessOrigins { get; set; }
 
-    // Binding.PropertyWitnesses: a standard Property operation's bridge accessor (PropertyWitnessFunction).
-    internal List<(BoundAccessor Requirement, BoundAccessor Bridge, PropertyWitnessKind Kind)>? PropertyBridges { get; set; }
-
-    // Binding.ConditionalConformances: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
+    // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
     internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
 
-    // Binding.ContractTypes: the hop chains resolving a step through this path, one per step and inner chain (Hop).
-    internal List<Binding.ResolutionHops>? HopChains { get; set; }
+    // Binding.AssociatedTypes.Specification: the joint head scopes of this path, the pair's left, one per right path and associated
+    // requirement (each agreement's own reading of the pair's joint head, JointHeadScope; O-639 (e) A1a, A1c). The path's own head is its
+    // scope's (HeadScope(Scope)), so Reuse, which replaces Scope, replaces it too.
+    internal List<(BoundConformancePath Right, BoundRequirement Key, BindingScope Scope)>? JointHeadScopes { get; set; }
+
+    // Binding.AssociatedTypes.Specification: the path heads read by the inference of one binding, one scope per associated requirement
+    // (HeadScope(path, key)), so a nested run of another binding builds its own table (O-639 (e) AD, OE-122 C4); each refilled at its
+    // first read in a pass (`Pass`, this path's Stamp then).
+    internal List<(BoundRequirement Key, BindingScope Scope, ulong Pass)>? KeyHeads { get; set; }
 
     // Binding.AssociatedInference: the pass's identification of each requirement in this path (IdentifyRequirement), and the paths
     // whose inferred bindings rest on this path's evidence (AddInferenceConsumer); the first is per-pass state of the path, the second
@@ -408,24 +441,49 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BoundConformancePath InheritedSource(int index) => index == 0 ? this.InheritedFrom! : this.AdditionalInheritedSources![index - 1];
 
+    // SPEC 8.6.2 (O-639 (e) A1e; DECISIONS R7-M271): the set the path's verification fills from now on, returning the one it held (the
+    // one writer: Binding.HeldInheritedVerdict, which gives the path its own set back before it returns).
+    internal WitnessStores ExchangeStores(WitnessStores stores)
+    {
+        var held = this.stores;
+        this.stores = stores;
+        return held;
+    }
+
+    // The completed verification's one writer (Binding.CheckConformance's two completed exits): the verdict and, on a root, the limit its
+    // Unknown rested on (Limit).
+    internal void Completed(ConstraintProof proof, ICheckCause? limit)
+    {
+        this.IsVerified = proof == ConstraintProof.Proven;
+        if (ReferenceEquals(this.RootPath, this))
+        {
+            this.Limit = limit;
+        }
+    }
+
+    // SPEC 8.3.2 (Error absorbs any result): a writer failing this path's clause after a completed verification (an access, an inference
+    // consumer's, the analysis limit's, an agreement's or a conditional identity's record) or the gate's Error answer
+    // (Binding.CheckConformance) overrides the root's kept limit, so the clause's readers read its Error.
+    internal void Overridden() => this.RootPath.Limit = null;
+
     // The base store's freeze (ImplTable.Freeze): the path's state is current in every later pass.
     internal void Freeze() => this.Stamp = Binding.Frozen;
 
-    // The path's state at the start of a pass, made current for it: the verification flags, witnesses and their maps, associated and
-    // inference storage, the per-pass satellites (requirement matches, published inference, the associated bindings' state) and the
-    // scope; what the registration writes and the kept satellites stay.
+    // The path's state at the start of a pass, made current for it: the registration's per-pass flags (Active, Repeated), the
+    // verification flags, witnesses and their maps, associated and inference storage, the per-pass satellites (requirement matches,
+    // published inference, the associated bindings' state) and the scope; the rest of what the registration writes and the kept
+    // satellites stay.
     internal void ResetPass(ulong pass)
     {
         this.Stamp = pass;
         this.Active = false;
+        this.Repeated = false;
         this.IsVerified = false;
         this.RejectedSelfSignature = null;
         this.Invalid = false;
-        this.WitnessStorage.Clear();
-        this.WitnessMap.Clear();
-        this.PropertyWitnessStorage.Clear();
-        this.PropertyWitnessMap.Clear();
+        this.Stores.Clear();
         this.Unsupported = false;
+        this.Limit = null;
         this.Needed = false;
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();
@@ -455,9 +513,9 @@ public sealed class BoundConformancePath : ICheckCause
         this.FunctionWitnesses?.Clear();
         this.WitnessScopes?.Clear();
         this.PropertyWitnessOrigins?.Clear();
-        this.PropertyBridges?.Clear();
         this.OverlapScopes?.Clear();
-        this.HopChains?.Clear();
+        this.JointHeadScopes?.Clear();
+        this.KeyHeads?.Clear();
         this.InferenceConsumers?.Clear();
         this.AssociatedBindings?.Clear();
         this.InheritedFrom = null;
@@ -471,5 +529,27 @@ public sealed class BoundConformancePath : ICheckCause
         this.RootPath = null!;
         this.Premises = null;
         return this;
+    }
+}
+
+// SPEC 8.6.1 (the mapping fixed by the conformance), 8.6.2 (O-639 (e) A1e; DECISIONS R7-M271): one verification's witnesses, the
+// requirement-to-member mapping it proved with its Property operations. The path holds the certain view's set (read behind IsVerified);
+// a Proven held eligibility state holds the set its evaluation filled (Binding's ProvenWitnesses), pooled by the request. Cleared in place.
+internal sealed class WitnessStores
+{
+    internal List<BoundWitness> Functions { get; } = new();
+
+    internal Dictionary<BoundRequirement, BoundWitness> FunctionMap { get; } = new();
+
+    internal List<BoundPropertyWitness> Properties { get; } = new();
+
+    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyMap { get; } = new();
+
+    internal void Clear()
+    {
+        this.Functions.Clear();
+        this.FunctionMap.Clear();
+        this.Properties.Clear();
+        this.PropertyMap.Clear();
     }
 }

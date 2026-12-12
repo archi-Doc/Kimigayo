@@ -51,7 +51,7 @@ With an expected fixed-array Type, an array literal constructs that Type and mus
 
 - The independently typable parts and the untyped literals of every literal there meet as [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type) step 2 finds a common Type (a literal beside reference parts takes their read Type): with `n: ref/i32` and `m: i32`, `[n, 1]` and `[n, m]` meet at `i32`, `n` value-read ([§3.5.3](03-types-and-values.md#353-value-read)). That Type, the Types of the other parts there (a typed part, or a literal part with the Type this rule forms for it) and a slot's binding from other evidence meet as bindings of a slot at a covariant position do ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference), Solving: they agree in structure and Semantics, and each Origin is solved at the polarity of its position within them), without adaptation, and the Tuple literals there have one length; a disagreement is an error, at a call an inapplicable candidate. A part of Type Never gives no Type, and a place that only such parts reach is Never.
 - A list literal there is a fixed array when a fill, a part of fixed-array Type or a slot's binding of fixed-array Type stands at the place, every list literal and fill there then having its one length, and `Array<T>` otherwise.
-- A place that only untyped literals and nested calls that are not independently typable reach takes their own Types ([§10.2.1](10-overload-resolution-and-inference.md#1021-literals)), directly where no selection waits and, for the literals that a slot a call leaves unbound takes whole, after selection ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)).
+- At a place that only untyped literals and nested calls that are not independently typable reach, the literals' own Types ([§10.2.1](10-overload-resolution-and-inference.md#1021-literals)) form the place's Type, which then reaches each such call there as its expected Type ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)), as at a selection, `do` or `loop` whose sources are such literals and calls ([§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type) step 3); a place that only such calls and literals without a default (`null`) reach takes the calls' own Types. Both hold directly where no candidate selection waits and, for the literals that a slot a call leaves unbound takes whole, after candidate selection ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)).
 
 The Type the places form is then the whole's expected Type, and every literal in it is checked against its part ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)).
 
@@ -78,7 +78,7 @@ inspectWideArray(if ready => [identity(1), 2] else => [identity(3)]) // Every el
 ```
 
 ```kimi
-// identity<T>(value: T) -> T; item: i32; fixed: [2 of i32]; wideList: Array<i64>.
+// identity<T>(value: T) -> T; makeZero<T>() -> T; item: i32; fixed: [2 of i32]; wideList: Array<i64>.
 let a = [[2 of item], [item, item]]           // Array<[2 of i32]>: the fill fixes the element place's kind.
 let b = [[item, item], fixed]                 // Array<[2 of i32]>: so does fixed.
 let p = identity([[2 of item], [item, item]]) // T = Array<[2 of i32]>, as for a.
@@ -87,6 +87,7 @@ let c = [[item, item], [item, item, item]]    // Array<Array<i32>>: nothing fixe
 // let d = [[2 of item], [item, item, item]]  // Error: the element place is [2 of i32]; one literal has 3 elements.
 // let e = [[item@ref, item@ref], fixed]      // Error: [2 of ref/i32] and [2 of i32] do not meet at the element place.
 let g = [[1, 2], wideList]                    // Array<Array<i64>>: wideList's element Type i64 reaches 1 and 2.
+let h = [1, makeZero()]                       // Array<i32>: 1's own Type i32 reaches makeZero() as its expected Type.
 ```
 
 ### 4.3.2. Initial construction
@@ -384,7 +385,7 @@ The receiver and index are evaluated once each in evaluation order ([§12.2](12-
 
 Element and range indexing Abort on invalid bounds; `tryGet`, `trySlice` and `trySplitAt` return `None`. `values[L..L]` and `values[^0..]` are empty; element position `L` or `^0` and a closed end `^0` are invalid. An out-of-bounds index is never by itself a compile-time error ([§17.5](17-failure-handling.md#175-warnings)).
 
-Assignment secures its right-hand side before locating the target ([§13.7.1](13-operators-and-assignment.md#1371-simple-assignment), [§13.7.2](13-operators-and-assignment.md#1372-compound-assignment)); compound assignment, increment and decrement then check bounds, read, compute and write back once each. The exclusive Loan of an element write lasts from bounds resolution through placement. Exchange operations follow [§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates); `Kimi.Intrinsics.swap` needs static non-overlap.
+Assignment secures its right-hand side before locating the target ([§13.7.1](13-operators-and-assignment.md#1371-simple-assignment), [§13.7.2](13-operators-and-assignment.md#1372-compound-assignment)); compound assignment then checks bounds, reads, computes and writes back once each. The exclusive Loan of an element write lasts from bounds resolution through placement. Exchange operations follow [§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates); `Kimi.Intrinsics.swap` needs static non-overlap.
 
 ```kimi
 let values: [3 of i32] = [1, 2, 3]
@@ -417,7 +418,7 @@ inspect(escaped)            // Error: the temporary has expired.
 
 ### 4.8.2. Slice operations
 
-Slice members take the handle by value, and results retain `s.source`.
+Slice members take the handle by value; a result that states `during source` retains `s.source`.
 
 | Operation | Contract |
 | --- | --- |

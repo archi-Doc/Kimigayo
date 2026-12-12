@@ -7,11 +7,13 @@ namespace Kimi.Compiler;
 // Conformance registration (SPEC 8.6.1, 8.6.2, 8.8): the Self-clause and conditional-block registrar of ImplTable. Self clauses register
 // their direct and refinement paths here; conditional blocks (BindConditionalDeclarations) add theirs through
 // RegisterConformanceDeclaration, inherited paths (RegisterInheritedConformances) through ImplTable.Register.
-// Input: bound Self clauses, conditional blocks. Output: their paths in ImplTable; each Type's ObjectPayload opt-out, its own or inherited
-// (SPEC 8.7.3), and the object forms formed before it (VerifyEarlyObjectForms); the Self-clause failures: a closed or intrinsic
-// Contract's grant, an invalid negated clause and a colliding direct conformance (SPEC 8.7, 8.7.1, 8.9.1).
+// Input: bound Self clauses, conditional blocks. Output: their paths in ImplTable (a direct path Repeated where its clause declares it
+// again); each Type's ObjectPayload opt-out, its own or inherited (SPEC 8.7.3), and the object forms formed before it
+// (VerifyEarlyObjectForms); the Self-clause failures: a closed or intrinsic Contract's grant and an invalid negated clause (SPEC 8.7,
+// 8.7.1).
 // Invariants: a clause registers its direct path before its ancestors' paths, in the Contract's ancestor order.
-// Must not: verify a path (ContractMatching, InheritedConformances) or decide availability at a use (ResolveConformance).
+// Must not: verify a path (ContractMatching, InheritedConformances), decide availability at a use (ResolveConformance) or decide a
+// duplicate or a collision (ContractAgreement's VerifyCollisions, SPEC 8.6.1, 8.9.1).
 public sealed partial class Binding
 {
     // The compilation's overlay over the library's base (LibraryLayer.Impls), made with the Binding.
@@ -46,9 +48,10 @@ public sealed partial class Binding
             for (var i = 0; i < container.ConstraintNodes.Count; i++)
             {
                 var clause = container.ConstraintNodes[i];
-                if (DeclaresConformance(clause) && clause.BoundConstraint is { } constraint)
+                if (DeclaresConformance(clause) && HirTables.Constraint(clause) is { } constraint)
                 {
-                    Register(constraint, container.BoundSymbol!, clause, true);
+                    HirTables.WriteClauseFailed(clause, false); // G1141-B2: the clause's own verdict in this pass, before its conjuncts register
+                    Register(constraint, HirTables.Symbol(container)!, clause, true);
                 }
             }
         }
@@ -67,10 +70,12 @@ public sealed partial class Binding
             else if (constraint.Contract is { } closed && this.IsClosedContractGrant(closed, type))
             {
                 this.Record(use, BindingFailure.ClosedContractConformance, []); // SPEC 8.7: the conforming Types of a closed Contract are fixed.
+                HirTables.WriteClauseFailed(use, true); // G1141-B2 W-l: the clause's legality, its own verdict for every conjunct
             }
             else if (constraint.Contract is { } intrinsic && IntrinsicContract.Of(intrinsic.Intrinsic).Declaration is not BindingFailure.None and var failure)
             {
                 this.Record(use, failure, []); // SPEC 8.7.1: decided by the Type's structure alone.
+                HirTables.WriteClauseFailed(use, true);
             }
             else if (constraint is { Kind: ConstraintKind.Contract, Contract: { Contract: not null } contract })
             {
@@ -86,6 +91,7 @@ public sealed partial class Binding
                 else
                 {
                     this.Record(use, BindingFailure.InvalidSelfClause, []);
+                    HirTables.WriteClauseFailed(use, true);
                 }
             }
         }
@@ -110,13 +116,13 @@ public sealed partial class Binding
             {
                 if (this.AlsoAssociated(type, name, use, scope))
                 {
-                    this.Record(use, BindingFailure.Ambiguous, [], unresolved: true); // SPEC 9.7.3: it resolves both ways.
+                    this.RecordPending(use, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways.
                 }
             }
             else if (use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)
             {
-                use.BindingFailure = BindingFailure.None;
-                this.prerequisites.Remove(use);
+                this.ClearFailure(use); // The miss's failure leaves with its problem (the recorder's one way out, Problems.cs).
+                this.ClearRests(use);
                 this.Fail(use, BindingFailure.Unsupported, true);
             }
         }
@@ -130,7 +136,7 @@ public sealed partial class Binding
     {
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is StructKoto { BaseClause: not null } structure && structure.BoundSymbol is { ObjectPayloadOptOut: null } symbol)
+            if (this.nodes[n] is StructKoto { BaseClause: not null } structure && HirTables.Symbol(structure) is { ObjectPayloadOptOut: null } symbol)
             {
                 symbol.ObjectPayloadOptOut = this.InheritedObjectPayloadOptOut(structure);
             }
@@ -149,11 +155,7 @@ public sealed partial class Binding
 
         foreach (var (use, target) in forms)
         {
-            // Transitional, R7-E5 (B's E3 ruling 4, O6 (a)): a form that already failed keeps its first failure, as a Fail does.
-            if (use.BindingFailure == BindingFailure.None)
-            {
-                this.RenouncedObjectTarget(use, target);
-            }
+            this.RenouncedObjectTarget(use, target); // SPEC 8.7.3, 23.1.2: its own record beside any other failure of the form (R7-E5 c2-decl).
         }
 
         forms.Clear();
@@ -193,27 +195,9 @@ public sealed partial class Binding
 
     private void RegisterConformanceDeclaration(BindingSymbol type, BindingSymbol contract, IsKoto use, BindingScope scope, SyntaxFormKoto? premises)
     {
-        if (this.ConformancesOf(type) is { } previousBindings)
-        {
-            foreach (var identity in previousBindings)
-            {
-                if (!ReferenceEquals(identity.Contract, contract) && identity.DirectClause is { } clause &&
-                    this.ContractBindingsMayCollide(identity.Contract, contract, scope))
-                {
-                    identity.Invalid = true;
-                    this.FailDuplicate(clause, use);
-                }
-            }
-        }
-
         var direct = this.impls.Register(type, contract, contract, use, scope, premises);
-        if (direct.Identity.DirectClause is { } previous)
-        {
-            direct.Identity.Invalid = true;
-            this.FailDuplicate(use, previous);
-        }
-
-        direct.Identity.DirectClause = use;
+        direct.Repeated = ReferenceEquals(direct.Identity.DirectClause, use); // a registration fact, not a duplicate decision (DuplicateClauses)
+        direct.Identity.DirectClause = use; // the last direct clause. Duplicates and collisions are ContractAgreement's (VerifyCollisions).
         var shape = contract.Contract!;
         for (var i = 0; i < shape.Ancestors.Count; i++)
         {

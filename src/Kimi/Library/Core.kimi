@@ -8,8 +8,14 @@ public contract Callable
 public contract Sealed
 #Lang("ObjectPayload")
 public contract ObjectPayload
+/// One of the twelve integer Types under `owner` Semantics: `i8` to `i128`, `u8` to `u128`, `isize` and `usize` (SPEC 8.7.4).
 #Lang("PrimitiveInteger")
-public contract PrimitiveInteger
+public contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>
+    Self.(Addable<Self>).Output is Self
+    Self.(Subtractable<Self>).Output is Self
+    Self.(Multipliable<Self>).Output is Self
+    Self.(Dividable<Self>).Output is Self
+    Self.(RemainderProvider<Self>).Output is Self
 
 /// A boundary of a target of length `L` that resolves to an integer in `[0, L]` (SPEC 4.6.1).
 ///
@@ -531,6 +537,9 @@ public struct ResolvedRange
             return self.start == self.end
 
     /// Creates the interval `[start, end)` that `resolve` or `tryResolve` validated: `0 <= start <= end`.
+    ///
+    /// The one exception: `PositionSyntax.resolvedRange` forms `(0, -1)` for a built-in selection's key. That key's
+    /// own check rejects it, so it never reaches a range consumer.
     internal init(! start: isize, end: isize)
         self.start = start
         self.end = end

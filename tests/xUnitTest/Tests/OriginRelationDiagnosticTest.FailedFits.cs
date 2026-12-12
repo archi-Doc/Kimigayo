@@ -68,6 +68,12 @@ public partial class OriginRelationDiagnosticTest
 
     private const string GTwinAmbiguous = "AmbiguousBinding_Kd g(if c => identity(4) else => identity(3), .None)";
 
+    private const string GTwinUnproven = "UnprovenAcquisitionCorrelation_Kd g(if c => identity(4) else => identity(3), .None)";
+
+    private const string GTwinExplicitCall = KHead + "    return g<i64>(if c => identity(4) else => identity(3), .None)\n";
+
+    private const string GTwinExplicitAmbiguous = "AmbiguousBinding_Kd g<i64>(if c => identity(4) else => identity(3), .None)";
+
     private const string GChain = "func g<T, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    T is Addable<X>\n    X is Equatable\n    return 0\n";
 
     private const string GChainB = "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    W is Equatable\n    return 1\n";
@@ -80,7 +86,11 @@ public partial class OriginRelationDiagnosticTest
 
     private const string GSlotsNameAmbiguous = "AmbiguousBinding_Kd g(if c => undefinedName else => identity(3), .Some(identity(5)), .None); UnresolvedBinding_Kd undefinedName";
 
-    private const string GSlotsTwinAmbiguous = "AmbiguousBinding_Kd g(if c => identity(4) else => identity(3), .Some(identity(5)), .None)";
+    private const string GSlotsTwinUnproven = "UnprovenAcquisitionCorrelation_Kd g(if c => identity(4) else => identity(3), .Some(identity(5)), .None)";
+
+    private const string GSlotsTwinExplicitCall = KHead + "    return g<i64, i64>(if c => identity(4) else => identity(3), .Some(identity(5)), .None)\n";
+
+    private const string GSlotsTwinExplicitAmbiguous = "AmbiguousBinding_Kd g<i64, i64>(if c => identity(4) else => identity(3), .Some(identity(5)), .None)";
 
     private const string GPairSlots = "func g<s/T, r/U>(x: (U, T), y: Option<i64>) -> i32 => 0\nfunc g<p/V, q/W>(x: (V, W), y: Option<bool>) -> i32 => 1\n";
 
@@ -156,7 +166,10 @@ public partial class OriginRelationDiagnosticTest
     // sel3_order, sel3_swap, sel6), an evidence-fixed slot (pe1: y fixes T, so the name cannot
     // separate them; pe3), clauses, which are not compared (c1-c4, c7_chain, c9_mixed), and a Function Type, whose value's own header
     // decides its fit (fe: a generic reference fits both); literal-only joins (b3f) too. Each twin is Ambiguous, but pe1's typed
-    // twins: their join at x is an extra source in g<T> only, so the call contract fails first (SPEC 7.4.4, G512). Toward reporting, a
+    // twins, whose join at x is an extra source in g<T> only, and the twins whose group relies on x's correlation (h8, p1, c1-c7, c9),
+    // whose join of nested calls checked against the expected Type is no evidence: the call contract fails first (SPEC 7.4.4, G512;
+    // R7-I2 f); their twins with explicit Type arguments (h8_x, c1_x-c7_x, c9_x), exempt from the contract, keep the selection's
+    // ambiguity (SPEC 10.4; I2D2-67). Toward reporting, a
     // dependent record SPEC 23.1.2 allows: Equatable against Addable (c6), own slots that meet (inc_pair, c5, sel2_order) and c3_same,
     // c7_same and c8_order_chain, as dev gives. The selector rows keep their declarations' records, as p2's do; two pair slots per
     // function hit OwnershipCaseLimit_Kd (sel2_order), so no wholly valid selector form exists.
@@ -169,7 +182,8 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.6h-2", "h3e", IdentityT + GOptionPairs + KHead + "    return g(if c => undefinedName else => identity(3), .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => identity(3), .None); UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6h-2", "h3e_t", IdentityT + GOptionPairs + KHead + "    return g(if c => identity(4) else => identity(3), .None)\n", "AmbiguousBinding_Kd g(if c => identity(4) else => identity(3), .None)")]
     [InlineData("U1.6h-2", "h8", IdentityT + GSlotPairs + KHead + "    return g(if c => undefinedName else => identity(3), .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => identity(3), .None); UnresolvedBinding_Kd undefinedName")]
-    [InlineData("U1.6h-2", "h8_t", IdentityT + GSlotPairs + KHead + "    return g(if c => identity(4) else => identity(3), .None)\n", "AmbiguousBinding_Kd g(if c => identity(4) else => identity(3), .None)")]
+    [InlineData("U1.6h-2", "h8_t", IdentityT + GSlotPairs + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6h-2", "h8_x", IdentityT + GSlotPairs + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6h-2", "b3f", "func g(x: i64) -> i32 => 0\nfunc g(x: i32) -> i32 => 1\n" + KHead + "    return g(if c => (if c => 5 else => 6) else => 7)\n", "AmbiguousBinding_Kd g(if c => (if c => 5 else => 6) else => 7)")]
     [InlineData("U1.6h-5", "h3", GOptionPairs + KHead + "    return g(if c => undefinedName else => 3, .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => 3, .None); UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6h-5", "h3b", "func g(x: (i64, Option<i64>)) -> i32 => 0\nfunc g(x: (i64, Option<bool>)) -> i32 => 1\n" + KHead + "    return g((if c => undefinedName else => 3, .None))\n", "AmbiguousBinding_Kd g((if c => undefinedName else => 3, .None)); UnresolvedBinding_Kd undefinedName")]
@@ -179,26 +193,34 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.6 cert", "p2", IdentityT + GTargetPairs + GNameCall, "AmbiguousBinding_Kd g(if c => undefinedName else => identity(3), .None); UnprovenConstraint_Kd T; UnprovenConstraint_Kd U; UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6 cert", "p2_t", IdentityT + GTargetPairs + GTwinCall, GTwinAmbiguous + "; UnprovenConstraint_Kd T; UnprovenConstraint_Kd U")]
     [InlineData("U1.6 cert", "p1", IdentityT + GPairWholes + GNameCall, GNameAmbiguous)]
-    [InlineData("U1.6 cert", "p1_t", IdentityT + GPairWholes + GTwinCall, GTwinAmbiguous)]
+    [InlineData("U1.6 cert", "p1_t", IdentityT + GPairWholes + GTwinCall, GTwinUnproven)]
     [InlineData("U1.6 cert", "c1", IdentityT + GEquatables + GNameCall, GNameAmbiguous)]
-    [InlineData("U1.6 cert", "c1_t", IdentityT + GEquatables + GTwinCall, GTwinAmbiguous)]
+    [InlineData("U1.6 cert", "c1_t", IdentityT + GEquatables + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c1_x", IdentityT + GEquatables + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c2", IdentityT + GAddables + GNameCall, GNameAmbiguous)]
-    [InlineData("U1.6 cert", "c2_t", IdentityT + GAddables + GTwinCall, GTwinAmbiguous)]
+    [InlineData("U1.6 cert", "c2_t", IdentityT + GAddables + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c2_x", IdentityT + GAddables + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c3_order", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GNameCall, GNameAmbiguous)]
-    [InlineData("U1.6 cert", "c3_t", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GTwinCall, GTwinAmbiguous)]
+    [InlineData("U1.6 cert", "c3_t", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c3_x", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c3_same", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Equatable\n    U is Addable<U>\n    return 1\n" + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c4", IdentityT + GClauseSlots + GSlotsNameCall, GSlotsNameAmbiguous)]
-    [InlineData("U1.6 cert", "c4_t", IdentityT + GClauseSlots + GSlotsTwinCall, GSlotsTwinAmbiguous)]
+    [InlineData("U1.6 cert", "c4_t", IdentityT + GClauseSlots + GSlotsTwinCall, GSlotsTwinUnproven)]
+    [InlineData("U1.6 cert", "c4_x", IdentityT + GClauseSlots + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c7_chain", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsNameCall, GSlotsNameAmbiguous)]
-    [InlineData("U1.6 cert", "c7_t", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsTwinCall, GSlotsTwinAmbiguous)]
+    [InlineData("U1.6 cert", "c7_t", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsTwinCall, GSlotsTwinUnproven)]
+    [InlineData("U1.6 cert", "c7_x", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c7_same", IdentityT + GChain + GChainB + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c8_order_chain", IdentityT + "func g<T, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    X is Equatable\n    T is Addable<X>\n    return 0\n" + GChainB + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c9_mixed", IdentityT + GMixed + GSlotsNameCall, GSlotsNameAmbiguous)]
-    [InlineData("U1.6 cert", "c9_t", IdentityT + GMixed + GSlotsTwinCall, GSlotsTwinAmbiguous)]
+    [InlineData("U1.6 cert", "c9_t", IdentityT + GMixed + GSlotsTwinCall, GSlotsTwinUnproven)]
+    [InlineData("U1.6 cert", "c9_x", IdentityT + GMixed + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c5", IdentityT + GDuplicateHeads + GNameCall, GNameAmbiguous)]
-    [InlineData("U1.6 cert", "c5_t", IdentityT + GDuplicateHeads + GTwinCall, GTwinAmbiguous)]
+    [InlineData("U1.6 cert", "c5_t", IdentityT + GDuplicateHeads + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c5_x", IdentityT + GDuplicateHeads + KHead + "    return g<i64, i64, i64>(if c => identity(4) else => identity(3), .None)\n", "AmbiguousBinding_Kd g<i64, i64, i64>(if c => identity(4) else => identity(3), .None)")]
     [InlineData("U1.6 cert", "c6", IdentityT + GDifferentClauses + GNameCall, GNameAmbiguous)]
-    [InlineData("U1.6 cert", "c6_t", IdentityT + GDifferentClauses + GTwinCall, GTwinAmbiguous)]
+    [InlineData("U1.6 cert", "c6_t", IdentityT + GDifferentClauses + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c6_x", IdentityT + GDifferentClauses + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "sel3_order", IdentityT + GSelectorA + "func g<V, p/W>(x: (V, W), y: Option<bool>) -> i32 => 1\n" + KHead + "    return g(if c => undefinedName else => (identity(3), identity(4)), .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => (identity(3), identity(4)), .None); UnprovenConstraint_Kd T; UnprovenConstraint_Kd W; UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6 cert", "sel3_t", IdentityT + GSelectorA + "func g<V, p/W>(x: (V, W), y: Option<bool>) -> i32 => 1\n" + KHead + "    return g(if c => (identity(5), identity(6)) else => (identity(3), identity(4)), .None)\n", "AmbiguousBinding_Kd g(if c => (identity(5), identity(6)) else => (identity(3), identity(4)), .None); UnprovenConstraint_Kd T; UnprovenConstraint_Kd W")]
     [InlineData("U1.6 cert", "sel3_swap", IdentityT + GSelectorA + "func g<V, p/W>(x: (W, V), y: Option<bool>) -> i32 => 1\n" + KHead + "    return g(if c => undefinedName else => (identity(3), identity(4)), .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => (identity(3), identity(4)), .None); UnprovenConstraint_Kd T; UnprovenConstraint_Kd W; UnresolvedBinding_Kd undefinedName")]
@@ -231,8 +253,8 @@ public partial class OriginRelationDiagnosticTest
     // 8 at bool give their own records beside the name's (fp2_root_deferred, fp2_tupleElem_deferred, fp_seed_g026m), a Tuple join fits
     // no candidate whatever the name is (n1_typ), and a slot no failed part sits at is recorded (h5, as h4b). The join no longer binds
     // its literal at its default without a Type, so a default that cannot hold it writes nothing (lit_big; its twin lit_big_t is
-    // valid), and a waited Closure's body is bound, so its own error is reported (clo_body, clo_body_typed; clo_body_t keeps its
-    // TypeMismatch). An unselected call publishes only what its waiting join judged (B4): the literal-only and Tuple joins b3a-b3e keep
+    // valid), and a waited Closure's body is bound, so its own error is reported (clo_body, clo_body_typed; and clo_body_t, whose
+    // Closure fits ap's `(i64) -> i64` beside twice: SPEC 14.9.2 step 1, DECISIONS R7-M212). An unselected call publishes only what its waiting join judged (B4): the literal-only and Tuple joins b3a-b3e keep
     // their call's record alone. Over f(i64) and f(bool) a literal source removes f(bool), so h2_ovl_lit, n5, n4c and n4 keep one
     // candidate and the name's record alone, as h2_one (the kept-candidates rule of AnAmbiguityRestsOnlyWhereTheKeptCandidatesDiffer);
     // the join, Dependent with the literal's candidate, is typed i64 (G103 C), so `let s: bool = r` gives its own record in h2_one and
@@ -247,7 +269,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.6h-3", "lit_big_t", "func f(x: u128) -> i32 => 0\nfunc k(c: bool, y: u128) -> i32\n    return f(if c => y else => 100000000000000000000)\n", "")]
     [InlineData("U1.6h-3", "clo_body", ApI64 + KHead + "    return ap(if c => undefinedName else => func [] (v) => undefinedBody)\n", "UnresolvedBinding_Kd undefinedBody; UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6h-3", "clo_body_typed", ApI64 + KHead + "    return ap(if c => undefinedName else => func [] (v: i64) -> i64 => undefinedBody)\n", "UnresolvedBinding_Kd undefinedBody; UnresolvedBinding_Kd undefinedName")]
-    [InlineData("U1.6h-3", "clo_body_t", ApI64 + "func twice(v: i64) -> i64 => v\n" + KHead + "    return ap(if c => twice else => func [] (v) => undefinedBody)\n", "TypeMismatch_Kd func [] (v) => undefinedBody")]
+    [InlineData("U1.6h-3", "clo_body_t", ApI64 + "func twice(v: i64) -> i64 => v\n" + KHead + "    return ap(if c => twice else => func [] (v) => undefinedBody)\n", "UnresolvedBinding_Kd undefinedBody")]
     [InlineData("U1.6h-3", "b3a", GBool1 + KHead + "    return f(if c => 5 else => 2.5)\n", "NoApplicableOverload_Kd f(if c => 5 else => 2.5)")]
     [InlineData("U1.6h-3", "b3b", "func f(x: (bool, i64)) -> i32 => 1\n" + KX + "    return f(if c => (5, x) else => (2.5, x))\n", "NoApplicableOverload_Kd f(if c => (5, x) else => (2.5, x))")]
     [InlineData("U1.6h-3", "b3c", "func g(x: (f64, Option<i64>)) -> i32 => 0\nfunc g(x: (f64, Option<bool>)) -> i32 => 1\n" + KHead + "    return g(if c => (5, .None) else => (2.5, .None))\n", "NoApplicableOverload_Kd g(if c => (5, .None) else => (2.5, .None))")]
@@ -275,15 +297,18 @@ public partial class OriginRelationDiagnosticTest
     // typed source meets the selected candidate's Type on its own, at a named and a value call, a Tuple and an array element and beside a
     // failed operator source. A typed join nested in it rests at its verdict, and its typed sources meet the selected Type when the root
     // binds it (BindWaitedSources: a resting join's bound sources keep their records), also where every typed part lies in nested joins
-    // (two_nested, nested_failed, nested_never, tuple_two_nested). Such a nested join, Dependent with x's candidate, is typed i64 by it
-    // (G103 C), so x's misfit is recorded at that join (two_nested, nested_failed, tuple_two_nested; fail-before: at x, a location move,
-    // DECISIONS Q13) or, beside a Never source, at the call, which then has no applicable candidate (nested_never, as w2; fail-before:
-    // TypeMismatch_Kd at x). An inner literal that fits the tree's own Type then meets the selected
+    // (two_nested, nested_failed, nested_never, tuple_two_nested). Such a nested join waits for its position, so its typed sources meet
+    // the call's Type under its one candidate (SPEC 14.9.2 step 1, DECISIONS R7-M212): x (i64) does not adapt to bool, and the call has
+    // no applicable candidate (two_nested, nested_failed, tuple_two_nested; nested_never, as w2). An inner literal that fits the tree's
+    // own Type then meets the selected
     // one too, a dependent record rule W allows (inlit_fb's 5, deferred_fb's identity(4), nested_typed_fb's 8). Its twins: the name
     // repaired as `true` (w1) and as Never (w2) leave x, which does not adapt to the one candidate's bool, so the call has no applicable
-    // candidate (10.5.1; PLAN G924 AF-3b, design-af3 R2.1); x fitting the one candidate (fi) and a literal sibling at the join's own Type
-    // (lit_sib) keep their records. Over f(i64) and f(bool) x removes f(bool), so fov keeps one candidate and the name's record alone
-    // (the kept-candidates rule of AnAmbiguityRestsOnlyWhereTheKeptCandidatesDiffer).
+    // candidate (10.5.1; PLAN G924 AF-3b, design-af3 R2.1); x fitting the one candidate (fi) keeps the name's record alone, and a literal
+    // sibling (lit_sib) is checked at the one candidate's bool, which 8 does not fit (12.3), so the call has none. Over f(i64) and f(bool)
+    // x removes f(bool), so fov keeps one candidate and the name's record alone (the kept-candidates rule of
+    // AnAmbiguityRestsOnlyWhereTheKeptCandidatesDiffer). Outside a call's argument probe no call decides such a join later, so it
+    // decides alone at step 2 (DECISIONS R7-M212): as an array or Dictionary literal's element beside a literal, x's i64 is the
+    // element Type (SPEC 4.3) and the name's record stands alone (fa1-arr, fa1-arrl, fa1-dict).
     [Theory]
     [InlineData("fb", GBool1 + KX + "    return f(if c => undefinedName else => x)\n", "NoApplicableOverload_Kd f(if c => undefinedName else => x); UnresolvedBinding_Kd undefinedName")]
     [InlineData("value_fb", "func fh(x: bool) -> i32 => 0\n" + KX + "    let h = fh\n    return h(if c => undefinedName else => x)\n", "TypeMismatch_Kd x; UnresolvedBinding_Kd undefinedName")]
@@ -294,34 +319,34 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("nested_typed_fb", GBool1 + KDX + "    return f(if c => (if d => undefinedName else => x) else => 8)\n", "NoApplicableOverload_Kd f(if c => (if d => undefinedName else => x) else => 8); UnresolvedBinding_Kd undefinedName")]
     [InlineData("nested_two_typed_fb", GBool1 + "func k(c: bool, d: bool, x: i64, y: i64) -> i32\n    return f(if c => (if d => undefinedName else => x) else => y)\n", "NoApplicableOverload_Kd f(if c => (if d => undefinedName else => x) else => y); UnresolvedBinding_Kd undefinedName")]
     [InlineData("nested_tupleElem_fb", "func f(x: (bool, i32)) -> i32 => 1\n" + KDX + "    return f((if c => (if d => undefinedName else => x) else => 8, 3))\n", "NoApplicableOverload_Kd f((if c => (if d => undefinedName else => x) else => 8, 3)); UnresolvedBinding_Kd undefinedName")]
-    [InlineData("two_nested", GBool1 + KDEX + "    return f(if c => (if d => undefinedName else => x) else => (if e => undefinedName2 else => x))\n", "TypeMismatch_Kd (if d => undefinedName else => x); TypeMismatch_Kd (if e => undefinedName2 else => x); UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2")]
-    [InlineData("nested_failed", GBool1 + KDX + "    return f(if c => (if d => undefinedName else => x) else => undefinedName2)\n", "TypeMismatch_Kd (if d => undefinedName else => x); UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2")]
+    [InlineData("two_nested", GBool1 + KDEX + "    return f(if c => (if d => undefinedName else => x) else => (if e => undefinedName2 else => x))\n", "NoApplicableOverload_Kd f(if c => (if d => undefinedName else => x) else => (if e => undefinedName2 else => x)); UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2")]
+    [InlineData("nested_failed", GBool1 + KDX + "    return f(if c => (if d => undefinedName else => x) else => undefinedName2)\n", "NoApplicableOverload_Kd f(if c => (if d => undefinedName else => x) else => undefinedName2); UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2")]
     [InlineData("nested_never", "func stop() -> Never => $abort(\"stop\")\n" + GBool1 + KDX + "    return f(if c => (if d => undefinedName else => x) else => stop())\n", "NoApplicableOverload_Kd f(if c => (if d => undefinedName else => x) else => stop()); UnresolvedBinding_Kd undefinedName")]
-    [InlineData("tuple_two_nested", "func f(x: (bool, i32)) -> i32 => 1\n" + KDEX + "    return f((if c => (if d => undefinedName else => x) else => (if e => undefinedName2 else => x), 3))\n", "TypeMismatch_Kd (if d => undefinedName else => x); TypeMismatch_Kd (if e => undefinedName2 else => x); UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2")]
+    [InlineData("tuple_two_nested", "func f(x: (bool, i32)) -> i32 => 1\n" + KDEX + "    return f((if c => (if d => undefinedName else => x) else => (if e => undefinedName2 else => x), 3))\n", "NoApplicableOverload_Kd f((if c => (if d => undefinedName else => x) else => (if e => undefinedName2 else => x), 3)); UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2")]
     [InlineData("operator_fb", GBool1 + KX + "    return f(if c => 1 + true else => x)\n", "NoApplicableOverload_Kd f(if c => 1 + true else => x); NonNumericOperand_Kd 1 + true")]
     [InlineData("fov", FScalars + KX + "    return f(if c => undefinedName else => x)\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("fi", "func f(x: i64) -> i32 => 0\n" + KX + "    return f(if c => undefinedName else => x)\n", "UnresolvedBinding_Kd undefinedName")]
-    [InlineData("lit_sib", GBool1 + "func k(c: bool, d: bool, x: bool) -> i32\n    return f(if c => undefinedName else if d => x else => 8)\n", "TypeMismatch_Kd 8; UnresolvedBinding_Kd undefinedName")]
+    [InlineData("lit_sib", GBool1 + "func k(c: bool, d: bool, x: bool) -> i32\n    return f(if c => undefinedName else if d => x else => 8)\n", "NoApplicableOverload_Kd f(if c => undefinedName else if d => x else => 8); UnresolvedBinding_Kd undefinedName")]
     [InlineData("w1", GBool1 + KX + "    return f(if c => true else => x)\n", "NoApplicableOverload_Kd f(if c => true else => x)")]
     [InlineData("w2", "func stop() -> Never => $abort(\"stop\")\n" + GBool1 + KX + "    return f(if c => stop() else => x)\n", "NoApplicableOverload_Kd f(if c => stop() else => x)")]
+    [InlineData("fa1-arr", KX + "    let a = [if c => undefinedName else => x, 1]\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("fa1-arrl", KX + "    let a = [1, if c => undefinedName else => x]\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("fa1-dict", KX + "    let m = [\"a\": if c => undefinedName else => x, \"b\": 1]\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
     public void ATypedJoinWithAFailedSourceIsItsCallsJoin(string form, string body, string records)
         => AssertRecords($"{form} [G368 (1)]", body, records, null);
 
-    // U1.6h-4 (SPEC 14.9.2 steps 2-3, 23.1.2): a failed source takes no part in whether its join's sources await (SourcesAwait,
-    // BoundSince), and one that fails when its join decides is the join's cause. So in g192 the inner join J1 [twice, J2] takes twice's
-    // Item Type from twice alone, and J2's anonymous source fails at it on its own (TypeMismatch_Kd 4:89) beside the name's record and the
-    // call's (C2's written header at f's one candidate). Its twins: without the name (t1), with C2's header at (bool) -> bool (t2), with
-    // twice (t3) or an unwritten header (t4) for C2. In t2-t4 the call selects (G368 (1)), and J1, resting on J2, is bound at f's
-    // (bool) -> bool, where J1's twice fails on its own (SPEC 23.1.2: its no-failure twin is NoApplicable for the same Type), as t3's
-    // outer twice does; J2's anonymous source keeps its record at twice's Item (sites 2 and 6), and g192 is unchanged. J1, Dependent with
-    // twice's candidate, is typed by it (G103 C), so in t2 and t4 that misfit is recorded at J1 (fail-before: at twice, a location move,
-    // DECISIONS Q13).
+    // U1.6h-4 (SPEC 14.9.2 steps 1-3, 10.5.1, 23.1.2; DECISIONS R7-M212): a failed source takes no part in whether its join's sources
+    // await (SourcesAwait, BoundSince), and one that fails when its join decides is the join's cause. At f's argument every nested join
+    // holding a part that awaits the call waits for its position, so the anonymous functions are checked at f's `(bool) -> bool` under its
+    // one candidate, never at twice's Item Type, and twice, which no erasure fits there, leaves f no applicable candidate: g192 keeps the
+    // call's record beside the name's. Its twins: without the name (t1), with C2's header at (bool) -> bool (t2), with twice (t3) or an
+    // unwritten header (t4) for C2; each has the call's record (and the name's), and no record at an anonymous function.
     [Theory]
-    [InlineData("U1.6h-4", "g192", "undefinedName", "func [] (v: i64) -> i64 => v", "NoApplicableOverload_Kd f(label lp: if c3 => (if c2 => twice else => (if c1 => undefinedName else => func [] (v) => v)) else => func [] (v: i64) -> i64 => v); TypeMismatch_Kd func [] (v) => v; UnresolvedBinding_Kd undefinedName")]
-    [InlineData("U1.6h-4", "g192t1", "twice", "func [] (v: i64) -> i64 => v", "NoApplicableOverload_Kd f(label lp: if c3 => (if c2 => twice else => (if c1 => twice else => func [] (v) => v)) else => func [] (v: i64) -> i64 => v); TypeMismatch_Kd func [] (v) => v; TypeMismatch_Kd func [] (v: i64) -> i64 => v")]
-    [InlineData("U1.6h-4", "g192t2", "undefinedName", "func [] (v: bool) -> bool => v", "TypeMismatch_Kd (if c2 => twice else => (if c1 => undefinedName else => func [] (v) => v)); TypeMismatch_Kd func [] (v) => v; UnresolvedBinding_Kd undefinedName")]
-    [InlineData("U1.6h-4", "g192t3", "undefinedName", "twice", "NoApplicableOverload_Kd f(label lp: if c3 => (if c2 => twice else => (if c1 => undefinedName else => func [] (v) => v)) else => twice); TypeMismatch_Kd func [] (v) => v; UnresolvedBinding_Kd undefinedName")]
-    [InlineData("U1.6h-4", "g192t4", "undefinedName", "func [] (v) => v", "TypeMismatch_Kd (if c2 => twice else => (if c1 => undefinedName else => func [] (v) => v)); TypeMismatch_Kd func [] (v) => v; UnresolvedBinding_Kd undefinedName")]
+    [InlineData("U1.6h-4", "g192", "undefinedName", "func [] (v: i64) -> i64 => v", "NoApplicableOverload_Kd f(label lp: if c3 => (if c2 => twice else => (if c1 => undefinedName else => func [] (v) => v)) else => func [] (v: i64) -> i64 => v); UnresolvedBinding_Kd undefinedName")]
+    [InlineData("U1.6h-4", "g192t1", "twice", "func [] (v: i64) -> i64 => v", "NoApplicableOverload_Kd f(label lp: if c3 => (if c2 => twice else => (if c1 => twice else => func [] (v) => v)) else => func [] (v: i64) -> i64 => v)")]
+    [InlineData("U1.6h-4", "g192t2", "undefinedName", "func [] (v: bool) -> bool => v", "NoApplicableOverload_Kd f(label lp: if c3 => (if c2 => twice else => (if c1 => undefinedName else => func [] (v) => v)) else => func [] (v: bool) -> bool => v); UnresolvedBinding_Kd undefinedName")]
+    [InlineData("U1.6h-4", "g192t3", "undefinedName", "twice", "NoApplicableOverload_Kd f(label lp: if c3 => (if c2 => twice else => (if c1 => undefinedName else => func [] (v) => v)) else => twice); UnresolvedBinding_Kd undefinedName")]
+    [InlineData("U1.6h-4", "g192t4", "undefinedName", "func [] (v) => v", "NoApplicableOverload_Kd f(label lp: if c3 => (if c2 => twice else => (if c1 => undefinedName else => func [] (v) => v)) else => func [] (v) => v); UnresolvedBinding_Kd undefinedName")]
     public void AFailedSourceTakesNoPartInWhetherItsJoinAwaits(string unit, string form, string inner, string outer, string records)
         => AssertRecords(
             $"{form} [{unit}]",

@@ -13,7 +13,7 @@ internal sealed partial class MirBuilder
     // another callee.
     private MirOperand? Extra(in IntrinsicDisposition disposition) => disposition.Id switch
     {
-        IntrinsicId.Fail => this.Code(disposition.Code!),
+        IntrinsicId.Fail => this.Code(disposition.Member!),
         IntrinsicId.RawSlice => this.UnitOperand(),
         _ => null,
     };
@@ -43,7 +43,7 @@ internal sealed partial class MirBuilder
 
     // The destination of a diverging call on a path that ends with it (a failed check, $require's abort): a Never temp the call never writes
     // (MirUses), without storage, whose markers the statement's other paths would end without beginning (SPEC 3.6).
-    private MirPlace Unwritten(Koto node) => new(this.body.AddLocal(new(BoundType.Never, MirLocalKind.Temp, this.Info(node, local: true))));
+    private MirPlace Unwritten(Koto node) => new(this.body.AddLocal(compilation.Types, new(BoundType.Never, MirLocalKind.Temp, this.Info(node, local: true))));
 
     // SPEC 13.6.4: a runtime Type test is the intrinsic typeTest of a shared view of the handle's payload and the target Type's token, and
     // `is not` is its negation, the Not of its result (as a `!=` call's); the Never value has no payload to view, so it tests nothing.

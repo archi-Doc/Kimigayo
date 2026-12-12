@@ -20,26 +20,21 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.ProveSealed(view, scope, source) != ConstraintProof.Proven)
+        if (this.ProveSealed(view, scope, source) != ConstraintProof.Proven || !this.LendsObjectReceiver(source, scope, objects, pattern.Semantics == SemanticsKind.Uniq))
         {
             return false;
         }
 
-        // SPEC 13.5.5: exclusive payload access needs exclusive authority along the whole path and through the receiver's own layer, a
-        // pair layer's weakest case included: the authority a member write through it reads (PlaceAuthority, ExclusivelyAcquirable).
-        var exclusive = pattern.Semantics == SemanticsKind.Uniq;
-        if (exclusive && !this.ExclusivelyAcquirable(source))
-        {
-            return false;
-        }
-
-        // A receiver's implicit Borrow is lent as SPEC lends it (BorrowablePlace).
-        if ((objects & SemanticsMask.Object) != 0 && !this.LendsHandle(source, this.LendFold(source, scope, exclusive), out _))
-        {
-            return false;
-        }
-
-        result = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [view], origin: this.PlaceOrigin(source));
+        result = this.BorrowType(pattern.Semantics, view, this.PlaceOrigin(source));
         return true;
     }
+
+    // SPEC 13.5.5, 15.1.5, 9.6.1: whether an object input (every case an object form, `objects`: ObjectCases) lends its object to a
+    // receiver in a mode: exclusive access needs exclusive authority along the whole path and through the receiver's own layer, a pair
+    // layer's weakest case included (the authority a member write through it reads: PlaceAuthority, ExclusivelyAcquirable), and an owning
+    // handle's Place is lent as SPEC lends a receiver's implicit Borrow (OwnedLending, BorrowablePlace). TryPayloadProjection's and
+    // AdaptInput's object receiver row's.
+    private bool LendsObjectReceiver(Koto source, BindingScope scope, SemanticsMask objects, bool exclusive)
+        => (!exclusive || this.ExclusivelyAcquirable(source)) &&
+            ((objects & SemanticsMask.Object) == 0 || this.OwnedLending(source, scope, exclusive, false, receiver: true, fixedExpectation: false) == BindingFailure.None);
 }

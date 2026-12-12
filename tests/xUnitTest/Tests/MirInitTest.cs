@@ -146,6 +146,18 @@ public sealed class MirInitTest
             Problems("struct Holder {a}\n    public let p: ref/i32 during a\n    public var n: i32 = if true\n        let s: Array<i32> = []\n" +
                 $"        let t = s@move\n{second}        yield 0\n    else => 0\n{constructor}public func main() => ()\n"));
 
+    // SPEC 15.1.6, 14.8.3 (PLAN G220): an edge of a case test makes the Case paths it excludes vacuous, not moved, so a whole Move of the
+    // Subject after a guard rejection joined with the otherwise edge, or after a nested test's failure joined with the outer one's, is valid.
+    [Fact]
+    public void AWholeMoveAfterAFailedCaseTestIsValid()
+    {
+        const string Keeps = Resource + "func keep(o: Option<Resource>) => ()\nfunc keepResult(r: Result<Option<Resource>, i32>) => ()\n";
+        Assert.Empty(Problems(Keeps + "func f(o: Option<Resource>, g: bool)\n    match o@move\n        .Some(let x) if g => consume(x@move)\n" +
+            "        let other => keep(other@move)\n"));
+        Assert.Empty(Problems(Keeps + "func f(r: Result<Option<Resource>, i32>)\n    match r@move\n        .Ok(.Some(let x)) => consume(x@move)\n" +
+            "        let other => keepResult(other@move)\n"));
+    }
+
     // SPEC 15.1.1: a let binding is initialized once per binding lifetime: a loop body's let starts a lifetime per iteration, one outside
     // the loop does not, and neither a Move nor a destruction resets the first initialization.
     [Fact]
@@ -165,7 +177,10 @@ public sealed class MirInitTest
         const string Pair = "func see(p: (string, i32)) => ()\nfunc f()\n    var pair: (string, i32) = (\"Alice\", 30)\n    let name = pair.0@move\n" +
             "    let age = pair.1\n";
         Assert.Empty(Problems(Pair + "    pair.0 = \"Bob\"\n    see(pair)\n"));
-        Assert.Equal(["MovedPlace_Kd see(pair) 1"], Problems(Pair + "    see(pair)\n"));
+
+        // At the Place `pair`, which the call's absent `@move` names (TransferRequired_Kd at it): it rests on the failed call, an Error
+        // under it (PLAN G1895; O-683 (a), the owner's decision (OE-313); before it, at the call `see(pair)`).
+        Assert.Equal(["MovedPlace_Kd pair 1"], Problems(Pair + "    see(pair)\n"));
     }
 
     // SPEC 13.5.3, 15.1.1-15.1.3 (PLAN G228): `@move` marks a Copy-typed part Moved like any part: a read, a second Move or a whole use
@@ -273,8 +288,8 @@ public sealed class MirInitTest
     [Fact]
     public void AMoveNeedsAMovePath()
     {
-        const string Lens = "struct Lens {source}\n    internal let to: uniq/string during source\n    internal let at: raw/string during source\n" +
-            "    internal init(to: uniq/string during source, at: raw/string during source)\n        self.at = at\n        self.to = to\n";
+        const string Lens = "struct Lens {source}\n    internal let to: uniq/string during source\n    internal let at: raw/string\n" +
+            "    internal init(to: uniq/string during source, at: raw/string)\n        self.at = at\n        self.to = to\n";
         Assert.Empty(Problems("func take(s: string) => ()\nfunc f()\n    var arr: [2 of string] = [\"a\", \"b\"]\n    take(arr[0]@move)\n" +
             "    arr[0] = \"c\"\n    let whole = arr@move\n"));
         Assert.Empty(Problems("func take(s: string) => ()\nfunc f(pointer: raw/string)\n    unsafe\n        let first = (*pointer)@move\n" +
@@ -685,6 +700,11 @@ public sealed class MirInitTest
     [InlineData("takeDS([\"a\": \"b\", \"c\": fail()])", "UninitializedPlace_Kd takeDS([\"a\": \"b\", \"c\": fail()]) 1")]
     [InlineData("h2d([1: y], [1: y, 2: fail()])", "UninitializedPlace_Kd h2d([1: y], [1: y, 2: fail()]) 1")]
     [InlineData("h2([1: y], [1: y, 2: fail()])", "UninitializedPlace_Kd h2([1: y], [1: y, 2: fail()]) 1")]
+    // PLAN G980's C27i1, C27i3 and C27i4: each key and value is a part at its position, so the call binds and its literal lacks the
+    // entry (dev: UnresolvedBinding_Kd at the literal, typed whole with no Type for its Never part).
+    [InlineData("takeD([1: fail()])", "UninitializedPlace_Kd takeD([1: fail()]) 1")]
+    [InlineData("takeD([fail(): y])", "UninitializedPlace_Kd takeD([fail(): y]) 1")]
+    [InlineData("h2([y: y], [y: fail()])", "UninitializedPlace_Kd h2([y: y], [y: fail()]) 1")]
     [InlineData("let d: Dictionary<i32, i32> = [1: fail()]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
     [InlineData("let d: Dictionary<i32, i32> = [fail(): y]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
     [InlineData("let d: Dictionary<i32, i32> = [fail(): fail()]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
@@ -735,6 +755,7 @@ public sealed class MirInitTest
     [InlineData("var d: Dictionary<i32, i32> = [1: y]\n    var i: i32 = 0\n    while i < 3\n        refD(d)\n        i = i + 1\n        if c\n            fail()\n            d = [fail(): y]\n    takeD(d@move)", "")]
     [InlineData("return\n    takeTD((y, if c => [1: y] else => fail()))", "UninitializedPlace_Kd takeTD((y, if c => [1: y] 1")]
     [InlineData("return\n    takeTD(if c => (y, [1: if c => y else => y]) else => fail())", "")]
+    [InlineData("_ = 0\nfunc countK(d: Dictionary<i64, string>) -> i64 => 0\nfunc ek()\n    _ = countK([1: \"a\", 2: \"b\"])", "")] // G980 e-dupkey: the second key's lookup (Absent) at the candidate's key Type i64, not the literal default (SPEC 10.5.1, 12.4.3).
     public void ADictionaryLiteralInsertsNoEntryWithoutAValue(string body, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : [expected], Problems(Entries + "    " + body + "\n"));
 
@@ -1500,15 +1521,17 @@ public sealed class MirInitTest
     // SPEC 23.1.2 (DECISIONS R5-M63): a node Binding failed hides no independent problem of the children Binding resolved: a closure's
     // body is built wherever its creation stands (discarded, bound by a let, inside a let Binding rejects for its own reason, its Type
     // annotation, or a failed Index's kept operand; a result over the call's
-    // own storage fails only its returned value, whose relation is a row the Origin stratum also records, DECISIONS R4-M152), and a failed
+    // own storage fails only its returned value, whose relation is a row the Origin stratum also records, DECISIONS R4-M152, and whose
+    // conflict at n's storage end that relation alone causes is derived from it, R4-M132), and a failed
     // Index, Field, follow or `*p` evaluates its operands before its Opaque value, which does not use a moved operand again.
     [Fact]
     public void AFailedNodeKeepsTheProblemsOfItsResolvedChildren()
     {
         const string Body = "func (n: i32)\n        let t = \"x\"\n        _ = take(t@move, t@move)\n        return n@ref\n";
-        Assert.Equal(["MovedPlace_Kd t 1", "UnsatisfiedOriginRelation_Kd n@ref 1"], Problems(Take + "func f()\n    _ = " + Body));
-        Assert.Equal(["MovedPlace_Kd t 1", "UnsatisfiedOriginRelation_Kd n@ref 1"], Problems(Take + "func f()\n    let g = " + Body));
-        Assert.Equal(["MovedPlace_Kd t 1", "UnsatisfiedOriginRelation_Kd n@ref 1"], Problems(Take + "func f()\n    let g: Missing = " + Body));
+        string[] closure = ["MovedPlace_Kd t 1", "UnsatisfiedOriginRelation_Kd n@ref 1", "ComparisonLoanConflict_Kd i32 1"];
+        Assert.Equal(closure, Problems(Take + "func f()\n    _ = " + Body));
+        Assert.Equal(closure, Problems(Take + "func f()\n    let g = " + Body));
+        Assert.Equal(closure, Problems(Take + "func f()\n    let g: Missing = " + Body));
         Assert.Equal(["MovedPlace_Kd s 1"], Problems(Take + "func f(n: i32) -> i32\n    let s = \"x\"\n    return n[take(s@move, s@move)]\n"));
         Assert.Equal(["MovedPlace_Kd s 1"], Problems(Take + Pair + "func f() -> i32\n    let s = \"x\"\n    return make(s@move, s@move).missing\n"));
         Assert.Equal(["MovedPlace_Kd s 1"], Problems(Take + "func f() -> i32\n    let s = \"x\"\n    return take(s@move, s@move)@follow\n"));
@@ -1631,6 +1654,42 @@ public sealed class MirInitTest
     public void ARejectedWriteKeepsItsWrite(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 
+    // SPEC 8.3.3, 13.7.1, 15.1.1, 15.1.2, 23.1.1 (DECISIONS R5-M195, R7-M269): a write whose value's fit rests on Pq's limit is the
+    // undecided placement its decided twin above is, its Right the Error, so its target is located and written whatever its form or its
+    // Right: the write initializes an uninitialized local whole, a function's name as its Right too, reinitializes a moved element and
+    // calls a Property's setter; a part write into a never-constructed local is still reported at the write; and, as for the decided twin,
+    // the Right's move is not built, so a later Move of it is not reported (fail-before, the write an Error statement: the uninitialized
+    // local named as a read, UninitializedPlace_Kd at the write and the later use; InternalInvariant_Kd at the setter; the later Move
+    // reported; the other rows pass before and after, the last a function's name as the Right).
+    [Theory]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8\n    w = x@move\n    return w\n", "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up\n    w = g\n    let v = w@move\n    return 0\n", "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: (S, u8) = (S.init(), 0)\n    let t = w.0@move\n    w.0 = x@move\n    let all = w@move\n    return 0\n", "")]
+    [InlineData(
+        "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = G.init()\n    s.level = x@move\n    return s.level\nstruct G\n    public var level: u8 = 0\n" +
+        "        get() -> u8\n            return storage\n        set(value: u8) -> ()\n            storage = value\n    public init() => ()\n",
+        "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var s: S\n    s.a = x@move\n    return 0\n", "UninitializedPlace_Kd s.a = x@move 1")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    let v = x@move\n    return v\n", "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up = x@move\n    w = g\n    return 0\n", "")]
+    public void ARestedWriteWritesItsTarget(string source, string expected)
+        => Assert.Equal(
+            expected.Length == 0 ? [] : expected.Split(" | "),
+            Problems(HirFormsTest.Pq + source + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
+
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target keeps its write (steps 1, 2 and
+    // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the
+    // `=` row above has, and an uninitialized index is reported at its own node. Guards: each passes before and after (an update made one
+    // Error would lose the move and report the index at the update).
+    [Theory]
+    [InlineData(
+        "func k(s: string) -> isize => 0\nfunc h(s: string) -> i32\n    var a: [3 of i32] = [1, 2, 3]\n    a[k(s@move)] += missing\n" +
+        "    let u = s@move\n    return a[0]\n",
+        "MovedPlace_Kd s 1")]
+    [InlineData("func f()\n    var a: [3 of i32] = [1, 2, 3]\n    var i: isize\n    a[i] += missing\n", "UninitializedPlace_Kd i 1")]
+    public void ARestingUpdateKeepsItsWrite(string source, string expected)
+        => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
+
     // SPEC 15.1.3, 15.1.4, 23.1.2 (DECISIONS Z17, R4-M232): an Opaque site's kept or located part is checked at
     // its own Place, so a part of a partly moved root is no use of the moved part: a derived write's located right side (`missing = p.n`),
     // a failed call's kept argument (`g(p.n, missing)`, also r2-oq's last form) and a failed call's only one (`missing(p.n)`) report
@@ -1669,7 +1728,9 @@ public sealed class MirInitTest
     [InlineData("func f() -> i32\n    var x: i32\n    if x == missing => return 1\n    return 0\n", "UninitializedPlace_Kd x 1")]
     [InlineData("func f() -> i32\n    var x: i32\n    if x == 1 => return 1\n    return 0\n", "UninitializedPlace_Kd x == 1 1")]
     [InlineData("func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return missing(s)\n", "MovedPlace_Kd missing(s) 1")]
-    [InlineData("func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return use(s)\n", "MovedPlace_Kd use(s) 1")]
+    [InlineData(
+        "func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return use(s)\n",
+        "MovedPlace_Kd s 1")] // At the Place the failed call's absent `@move` names (PLAN G1895; O-683 (a), the owner's decision (OE-313); before it, at `use(s)`).
     [InlineData(
         "func f(c: bool) -> i32\n    var x: i32\n    let v = if c => missing else => x\n    return 0\n",
         "UninitializedPlace_Kd x 1")] // At x: the join is typed by x (G103 C; fail-before: the site, the let, G121's record selection; DECISIONS Q13).
@@ -1715,11 +1776,10 @@ public sealed class MirInitTest
     // (r23) or beside a custom `get` (g1), whose read stays the getter's call (g2: its receiver read whole, the twin's record); a discard
     // or a Move of it (d1, d2, q14), a write through a user index, an Array element, a held `uniq` reference, an exclusive parameter, a
     // generic instance and a base layer (d5, d7, d8, d6, d11, d13), a shared borrow through a user index (d10), a read beside a moved
-    // sibling through a Tuple element (c4); and `storage` over a failed `self` (d3, d4: Binding's records alone) or a typed one (d4t). A
-    // receiver Place of a Type parameter an identity premise makes the struct (SPEC 8.2.3), direct, in a chain or nested in an array, an
-    // Array or a struct (d14, d15, x4, x1, x2, x3, x5), stores no Field the builder can index: each gives the builder's located
-    // Unsupported_Kd at the Field, its typed twin's (G168b's limit), with no fault (fail-before on 7135677d7: CheckFaulted, "no published
-    // Type", at x1, x2, x3, x5; no limit at d14, d15, x4).
+    // sibling through a Tuple element (c4); and `storage` over a failed `self` (d3, d4: Binding's records alone) or a typed one (d4t),
+    // and a receiver Place of a Type parameter an identity premise makes the struct (SPEC 8.2.3), direct, in a chain or nested in an
+    // array, an Array or a struct (d14, d15, x4, x1, x2, x3, x5), whose Place has that struct's Type (MirBody.AddLocal, Selects; R7-C3e;
+    // fail-before: the builder's located Unsupported_Kd at the Field, G168b's limit).
     [Theory]
     [InlineData(HirFormsTest.FailedSlot, "")] // q01
     [InlineData("struct N\n    public var w: Weak<rc/N>\n    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n        self.w = w@move\n        let k = self.w@ref\n        self.s = s@move\n", "")] // q04
@@ -1750,13 +1810,13 @@ public sealed class MirInitTest
     [InlineData("struct N\n    public var w: Weak<rc/N>\n        get(self: ref/Missing) -> Weak<rc/N>\n            return Kimi.Intrinsics.clone(storage@ref)\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4
     [InlineData("struct N\n    public var w: Weak<rc/N>\n        get() -> Weak<rc/N>\n            return Kimi.Intrinsics.clone(storage@ref)\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4t
     [InlineData(HirFormsTest.FailedSlot + "func f(p: (N, i32))\n    let t = p.0.s@move\n    let k = p.0.w@ref\n", "")] // c4
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: uniq/T, w: Weak<rc/N>)\n    T is N\n    t.w = w@move\n", "Unsupported_Kd t.w 18446744073709551615")] // d14
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: ref/T)\n    T is N\n    let k = t.w@ref\n", "Unsupported_Kd t.w 18446744073709551615")] // d15
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(a: uniq/[2 of T], w: Weak<rc/N>)\n    T is N\n    a[0].w = w@move\n", "Unsupported_Kd a[0].w 18446744073709551615")] // x1
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(xs: uniq/Array<T>, w: Weak<rc/N>)\n    T is N\n    xs[0].w = w@move\n", "Unsupported_Kd xs[0].w 18446744073709551615")] // x2
-    [InlineData(HirFormsTest.FailedSlot + "struct B<T>\n    public var inner: T\n    public init(inner: T)\n        self.inner = inner@move\nfunc f<T>(b: uniq/B<T>, w: Weak<rc/N>)\n    T is N\n    b.inner.w = w@move\n", "Unsupported_Kd b.inner.w 18446744073709551615")] // x3
-    [InlineData(HirFormsTest.FailedSlot + "func f<T, U>(t: uniq/T, w: Weak<rc/N>)\n    T is U\n    U is N\n    t.w = w@move\n", "Unsupported_Kd t.w 18446744073709551615")] // x4
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(a: ref/[2 of T])\n    T is N\n    let k = a[0].w@ref\n", "Unsupported_Kd a[0].w 18446744073709551615")] // x5
+    [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: uniq/T, w: Weak<rc/N>)\n    T is N\n    t.w = w@move\n", "")] // d14
+    [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: ref/T)\n    T is N\n    let k = t.w@ref\n", "")] // d15
+    [InlineData(HirFormsTest.FailedSlot + "func f<T>(a: uniq/[2 of T], w: Weak<rc/N>)\n    T is N\n    a[0].w = w@move\n", "")] // x1
+    [InlineData(HirFormsTest.FailedSlot + "func f<T>(xs: uniq/Array<T>, w: Weak<rc/N>)\n    T is N\n    xs[0].w = w@move\n", "")] // x2
+    [InlineData(HirFormsTest.FailedSlot + "struct B<T>\n    public var inner: T\n    public init(inner: T)\n        self.inner = inner@move\nfunc f<T>(b: uniq/B<T>, w: Weak<rc/N>)\n    T is N\n    b.inner.w = w@move\n", "")] // x3
+    [InlineData(HirFormsTest.FailedSlot + "func f<T, U>(t: uniq/T, w: Weak<rc/N>)\n    T is U\n    U is N\n    t.w = w@move\n", "")] // x4
+    [InlineData(HirFormsTest.FailedSlot + "func f<T>(a: ref/[2 of T])\n    T is N\n    let k = a[0].w@ref\n", "")] // x5
     public void AFieldWhoseSlotFailedIsItsOwnPlace(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 

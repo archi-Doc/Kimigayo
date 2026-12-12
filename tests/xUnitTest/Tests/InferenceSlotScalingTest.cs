@@ -7,25 +7,31 @@ namespace XunitTest;
 
 public class InferenceSlotScalingTest
 {
+    // A function's, a constructor's and a method's slots (selfcall F1: the method's own slot, then its container's 64 or 129, crossing
+    // a SlotSet word, SPEC 9.7.1).
     [Theory]
-    [InlineData(false, 65)]
-    [InlineData(true, 65)]
-    [InlineData(false, 130)]
-    [InlineData(true, 130)]
-    public void StructuralSlotsHaveNoWordSizeLimit(bool constructor, int count)
+    [InlineData("function", 65)]
+    [InlineData("constructor", 65)]
+    [InlineData("method", 65)]
+    [InlineData("function", 130)]
+    [InlineData("constructor", 130)]
+    [InlineData("method", 130)]
+    public void StructuralSlotsHaveNoWordSizeLimit(string form, int count)
     {
-        var c = MinimalEmissionTest.Analyze(Wide(count, constructor));
+        var c = MinimalEmissionTest.Analyze(Wide(count, form));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
     [Theory]
-    [InlineData(false, 65)]
-    [InlineData(true, 65)]
-    [InlineData(false, 130)]
-    [InlineData(true, 130)]
-    public void AnUnboundHighSlotRemainsRankableAndNamesItsActualSlot(bool constructor, int count)
+    [InlineData("function", 65)]
+    [InlineData("constructor", 65)]
+    [InlineData("method", 65)]
+    [InlineData("function", 130)]
+    [InlineData("constructor", 130)]
+    [InlineData("method", 130)]
+    public void AnUnboundHighSlotRemainsRankableAndNamesItsActualSlot(string form, int count)
     {
-        var c = MinimalEmissionTest.Analyze(Wide(count, constructor, true));
+        var c = MinimalEmissionTest.Analyze(Wide(count, form, true));
         Assert.False(c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
         var record = Assert.Single(TestDiagnostics.Of(c));
@@ -217,9 +223,107 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // O-639 (e) A1b (SPEC 8.6.1 (11), 8.9.1): the row below's Type, whose relation reads find each pair's Type head by a scan of its heads
+    // (TypeHeadScope, one head per ordered pair read): at most n(n - 1) heads, scanned by each of the pass's O(n(n - 1)) relation reads (the
+    // n(n - 1)/2 pairs of its Qv identities, the clause's and its entries'), so O(n^4) steps: n(n - 1) heads scanned by O(n(n - 1)) reads,
+    // growing at most 4.5^2 = 20.25 times per doubling of n (the row below's 4.5 for n(n - 1), squared).
+    [Fact]
+    public void ATypesReferencePairsFindTheirHeadsInWorkQuarticInThem()
+    {
+        long[] work = [.. new[] { 8, 16, 32 }.Select(static n => MinimalEmissionTest.Analyze(HeldClauseOverReferences(n)).Binding.TypeHeadWork)];
+        Assert.True(work[0] > 0 && MirBorrowsTest.Grows(work, 20.25), $"work {string.Join(", ", work)}");
+    }
+
+    // O-639 (e) A1b (SPEC 8.5.1, 8.5.5, 8.9.2): one Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item>,
+    // each Vk's Item inferred `i32`, and one unqualified held clause over the n references: its pairs are n(n - 1)/2 reference entries, each
+    // reading its two Vk's closure nodes and so its own component at the empty hold, one state each (O-639 (e) Reach r2.0: R is no row, since
+    // a conformance clause is no head premise), and the Vk's n; since O-639 (e) A3, the n Qv identities' references may meet as written,
+    // so each ordered pair of their paths is an agreement entry (n(n - 1), each read with its overlap, which names the two Vk), one state
+    // each. So the inference states (never zero: the clause is held) are exactly n + 3n(n - 1)/2, growing at most 4.5 times per doubling of
+    // n (8, 16, 32), and the program is accepted (one Qv<i32> through n merging paths, its X `bool`).
+    [Fact]
+    public void AHeldClauseOverManyReferencesHoldsStatesQuadraticInThem()
+    {
+        long[] states = [.. new[] { 8, 16, 32 }.Select(States)];
+        Assert.True(states[0] > 0 && MirBorrowsTest.Grows(states, 4.5), $"states {string.Join(", ", states)}");
+
+        static long States(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(HeldClauseOverReferences(n));
+            Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
+            Assert.Equal((n, n + (3 * n * (n - 1) / 2)), (n, c.Binding.InferenceStates));
+            return c.Binding.InferenceStates;
+        }
+    }
+
+    // O-639 (e) A1b (SPEC 8.5.1, 8.5.2, 8.5.5; DECISIONS R7-M271): the row above with R's Y of K inferred from `y`'s declared result
+    // `Self.(Qv<i32>).X` (a direct P0<i32> is the reference the qualifier names). R's batch reads its closure node, which reads R's batch,
+    // its reference entries and each Vk's closure node; the references read only the Vk's (O-639 (e) Reach r2.0), so they are components
+    // before the batch's, read published: Y's one state, the n(n + 1)/2 entries' and the Vk's n; since O-639 (e) A3, the agreement entries
+    // of the n + 1 Qv identities' ordered path pairs (their references may meet as written), (n + 1)n, one state each. Exactly
+    // 1 + n + 3n(n + 1)/2, growing at most 4.5 times per doubling of n (8, 16, 32); the program is accepted (X and Y `bool`).
+    [Fact]
+    public void AHeldClauseReadByItsTypesBatchHoldsOneStatePerEntryPerHold()
+    {
+        long[] states = [.. new[] { 8, 16, 32 }.Select(States)];
+        Assert.True(states[0] > 0 && MirBorrowsTest.Grows(states, 4.5), $"states {string.Join(", ", states)}");
+
+        static long States(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(HeldClauseReadByItsTypesBatch(n));
+            Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
+            Assert.Equal((n, 1 + n + (3 * n * (n + 1) / 2)), (n, c.Binding.InferenceStates));
+            return c.Binding.InferenceStates;
+        }
+    }
+
+    // O-639 (e) Reach r2.0 (design-reach §4.3; OE-284 item 2): discovery's reads of the row above's program take one check each (the walks'
+    // visit stamp, InferenceReadWork): R's sink reads its n Vk by name; each Vk's closure node reads one node, and R's reads R's batch, its
+    // n(n + 1)/2 reference entries and the n Vk's; the reference entries' table rows are n² reads; the held clause's n pairs; and the
+    // requests' value-graph edges, 2 per Vk and 3 in R's (its `y` header reads every binding of R, since discovery cannot tell the n + 1 Qv
+    // identities apart: a conservative edge Y -> Y): (3n² + 13n + 8)/2. Since O-639 (e) A3, the (n + 1)n agreement entries across the Qv
+    // references add 3n² + 3n + 1: their pairs' walks, each key read through its held binding's node (one per Qv reference's X, reading
+    // the one clause), and their request edges. That is (9n² + 19n + 10)/2, growing at most 4.5 times per doubling of n
+    // (8, 16, 32).
+    [Fact]
+    public void DiscoveryReadsOfAHeldClauseReadByItsTypesBatchTakeWorkQuadraticInThem()
+    {
+        long[] work = [.. new[] { 8, 16, 32 }.Select(Work)];
+        Assert.True(work[0] > 0 && MirBorrowsTest.Grows(work, 4.5), $"work {string.Join(", ", work)}");
+
+        static long Work(int n)
+        {
+            var checks = MinimalEmissionTest.Analyze(HeldClauseReadByItsTypesBatch(n)).Binding.InferenceReadWork;
+            Assert.Equal((long)(((9 * n * n) + (19 * n) + 10) / 2), checks);
+            return checks;
+        }
+    }
+
+    // O-639 (e) A3 (SPEC 8.9.1 steps 2-4, 8.9.2): a Type S<A1..An> with n identities of It<T> through
+    // Jk<Ak> (contract Jk<T>: It<T>), each binding X to Ak: every two references It<Ak> may meet as written, so discovery makes an agreement
+    // entry per ordered pair of their paths (X is each path's own key: n(n - 1) entries), each read with the pair's overlap, growing at most
+    // 4.5 times per doubling of n (8, 16, 32), the verdict's quadratic order. Their keys are written over S's parameters, which name no
+    // inferring definition, so no entry reads a row or a binding: discovery takes no read for them (InferenceReadWork 0), and each is
+    // evaluated once, at the empty hold (n(n - 1) states, one per entry). The program is accepted (where Ak is Aj, X is one Type on both
+    // paths).
+    [Fact]
+    public void CrossReferenceAgreementEntriesStayQuadraticInTheIdentities()
+    {
+        long[] entries = [.. new[] { 8, 16, 32 }.Select(Entries)];
+        Assert.True(MirBorrowsTest.Grows(entries, 4.5), $"entries {string.Join(", ", entries)}");
+
+        static long Entries(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(CrossReferences(n));
+            Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
+            Assert.Equal((n, n * (n - 1), 0L, n * (n - 1)), (n, c.Binding.HeldEntryCount, c.Binding.InferenceReadWork, c.Binding.InferenceStates));
+            return c.Binding.HeldEntryCount;
+        }
+    }
+
     // R7-I1's cost rows (the plan's I2 row and exit item 3): BindingBenchmark's `Calls` workload and the argument forms I2 rewrites, each a valid
     // program (SPEC 10.5.1, 14.9.2). A warm rebind allocates nothing at 32 and at 512 calls: revision B's review B5 found 104 B per rebind on a
-    // reference join at a call argument, which no regression saw.
+    // reference join at a call argument, which no regression saw. wholes (G378): a typed binding and a whole at one slot, differing in an Origin.
     [Theory]
     [InlineData("calls", 32)]
     [InlineData("calls", 512)]
@@ -233,6 +337,8 @@ public class InferenceSlotScalingTest
     [InlineData("parts", 512)]
     [InlineData("slots", 32)]
     [InlineData("slots", 512)]
+    [InlineData("wholes", 32)]
+    [InlineData("wholes", 512)]
     [Trait("Purpose", "Allocation")]
     public void AWarmRebindOfCallsAllocatesNothing(string workload, int calls)
     {
@@ -247,27 +353,37 @@ public class InferenceSlotScalingTest
     // Type its position gives, once, so the count of candidate evaluations at depth 10, 20 and 40 is linear: nested generic calls, an overloaded
     // call at every level, and a join in every nested call. No public counter reads the join walks (PLAN G335), so jn pins the calls
     // around its joins only. A unit other than guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and
-    // removes the marker. P3 owns "prepare arguments once": dev's PrepareCallArguments probes a Call part again at each completion, so its count
-    // at depth d is 734 + 4d + d^2 (id) and 734 + 8d + 3d^2 (ov).
+    // removes the marker. PrepareArgument reads a Call part's per-pass record before it probes (DECISIONS R7-M132), so each level is probed
+    // once and bound again only by its completion at its Type.
     // G1128 (Q20; design R1.7, F's ruling 38): a slot's skeleton, its bindings' collection and the values' substitution decide each
     // distinct (bindings' sub-Types, polarity) query once (SlotWalkWork), so their work grows linearly in the depth of a DAG-shaped
     // binding, and its slot variables do not grow: two distinct bindings `x = (d, p)` and `y = (d, q)` share the dup chain's DAG `d` of 2^n
     // leaves (n distinct parts). The count is exact at any depth; the depths stay small because Binding's other walks over two
     // distinct bindings of a DAG still take time exponential in it (PLAN G1152, outside G1128). Two identical bindings `pick2(d, d)`
     // take no variables: one Type solves to itself (R1.3 (e)'s shortcut theorem). The rows bind only (the 2^n-leaf local is the
-    // layout's limit).
+    // layout's limit). The relation's walks (RelationVisitWork) take the same steps at each level too. G378 (SPEC 4.3.1, 10.8): a whole `(d, q)`
+    // as `y` is one of the slot's bindings, so it takes the same skeleton, walked once per distinct part; the argument's fit over the literal's
+    // DAG part stays PLAN G1152's (exponential before G378 too), so its relation walks are not counted here.
     [Fact]
     public void ASlotsDagBindingIsWalkedOncePerDistinctPart()
     {
-        var (w4, v4) = Work(4, "pick2(x, y)");
-        var (w8, v8) = Work(8, "pick2(x, y)");
-        var (w12, v12) = Work(12, "pick2(x, y)");
+        var (w4, v4, r4) = Work(4, "pick2(x, y)");
+        var (w8, v8, r8) = Work(8, "pick2(x, y)");
+        var (w12, v12, r12) = Work(12, "pick2(x, y)");
         Assert.True(w4 > 0 && v4 > 0, $"{w4} {v4}");
         Assert.Equal(w8 - w4, w12 - w8);
+        Assert.True(r4 < r8 && r8 - r4 == r12 - r8, $"{r4} {r8} {r12}");
         Assert.Equal((v4, v4), (v8, v12));
-        Assert.Equal((0, 0), Work(32, "pick2(d, d)"));
+        var (s4, t4, _) = Work(4, "pick2(x, (d, q))");
+        var (s8, t8, _) = Work(8, "pick2(x, (d, q))");
+        var (s12, t12, _) = Work(12, "pick2(x, (d, q))");
+        Assert.True(s4 > 0 && t4 > 0, $"{s4} {t4}");
+        Assert.Equal(s8 - s4, s12 - s8);
+        Assert.Equal((t4, t4), (t8, t12));
+        var (w32, v32, _) = Work(32, "pick2(d, d)");
+        Assert.Equal((0, 0), (w32, v32));
 
-        static (int Walks, int Variables) Work(int depth, string call)
+        static (int Walks, int Variables, long Relation) Work(int depth, string call)
         {
             var chain = "p";
             for (var i = 0; i < depth; i++)
@@ -277,13 +393,38 @@ public class InferenceSlotScalingTest
 
             var c = CompilationTestHelper.BindSuccess("func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc pick2<T>(x: T, y: T) -> T => $abort(\"no\")\n" +
                 $"func u(p: ref/i32 during a, q: ref/i32 during b) -> i32\n    let d = {chain}\n    let x = (d, p)\n    let y = (d, q)\n    let r = {call}\n    return 0\n");
-            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
+        }
+    }
+
+    // PLAN G2000 (SPEC 10.8, 15.3.6): n covariant bindings `(p and r and q_i)` that hold one region r another call opened give one slot
+    // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`.
+    [Fact]
+    public void ASlotsBindingsOverAnotherCallsRegionTakeOneVariable()
+    {
+        foreach (var t in new[] { "j1(p, .None)", "p" })
+        {
+            var (w8, v8, r8) = Work(8, t);
+            var (w16, v16, r16) = Work(16, t);
+            var (w32, v32, r32) = Work(32, t);
+            Assert.Equal((1, 1, 1), (v8, v16, v32));
+            Assert.True(w8 > 0 && w32 - w16 == 2 * (w16 - w8), $"{t}: walks {w8} {w16} {w32}");
+            Assert.True(r8 > 0 && r32 - r16 == 2 * (r16 - r8), $"{t}: relation {r8} {r16} {r32}");
+        }
+
+        static (int Walks, int Variables, long Relation) Work(int n, string t)
+        {
+            string List(Func<int, string> item) => string.Join(", ", Enumerable.Range(0, n).Select(item));
+            var c = CompilationTestHelper.BindSuccess("func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+                $"func pick<T>({List(static i => $"x{i}: T")}) -> T => $abort(\"no\")\n" +
+                $"func f(p: ref/i32, {List(static i => $"q{i}: ref/i32")}) -> i32\n    let t = {t}\n    let k = pick({List(static i => $"both(t, q{i})")})\n    return 0\n");
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
         }
     }
 
     [Theory]
-    [InlineData("P3", "id", Explicit = true)]
-    [InlineData("P3", "ov", Explicit = true)]
+    [InlineData("guard", "id")]
+    [InlineData("guard", "ov")]
     [InlineData("guard", "jn")]
     public void NestedArgumentsTakeWorkLinearInTheirDepth(string unit, string form)
     {
@@ -291,15 +432,26 @@ public class InferenceSlotScalingTest
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"{form} [{unit}]: work {string.Join(", ", work)}");
     }
 
+    // SPEC 10.8 (PLAN G1569, DECISIONS BU-294 (b), t7-deep): a self-call whose parameter nests its slot d levels deep meets the caller's
+    // identical Type at every level, so Infer walks each level once more (MentionsSlots) and binds T' := T at the leaf, about d²/2
+    // visits bounded by the source's Type depth (V; UnboundTypeArgument_Kd before). The call's selection work is one candidate's at
+    // every depth.
+    [Fact]
+    public void ASelfCallsDeepIdenticalPatternBindsItsSlotAtEachDepth()
+    {
+        long[] work = [.. new[] { 10, 20, 40 }.Select(static d => Work(Bound(
+            $"func f<T>(x: ref/{string.Concat(Enumerable.Repeat("Option<", d))}T{new string('>', d)}) -> i32\n    return f(x)\n")))];
+        Assert.True(work[0] > 0 && work[0] == work[1] && work[1] == work[2], $"t7-deep [G1569]: work {string.Join(", ", work)}");
+    }
+
     // R7-P1's cost rows for the own paths P3 merges into the one call pipeline (R7-P0's census §1): a chain of depth 10, 20 and 40, each
     // level one call of the form, valid (SPEC 10.1, 10.4, 10.5.1): a Function-typed value (vc), an overloaded Function Item selected at a
     // parameter's Function Type (fi), an implicit constructor whose omitted base clause selects its base's (ic, a chain of derived structs,
     // SPEC 6.3.6) and an enum Case whose payload is a direct call's result (ec). The work is the shared pipeline's count, as in the rows above;
-    // a form whose own path that count does not see today is Explicit until P3 routes it through the pipeline: on dev 1c6bc5939 fi, ic
-    // and ec grow linearly, while value calls are not counted at all (vc's count is 0 at every depth, and a check at depths 10 to 80
-    // shows no growth in time either), so vc states that P3's pipeline counts them. No existing row pins vc's form.
+    // R7-P3 a3 (DECISIONS R7-M132) counts each value call's rows, their mappings and trials, which the count did not see before (vc's work was
+    // 0 at every depth), so every form grows linearly. No existing row pins vc's form.
     [Theory]
-    [InlineData("P3", "vc", Explicit = true)]
+    [InlineData("guard", "vc")]
     [InlineData("guard", "fi")]
     [InlineData("guard", "ic")]
     [InlineData("guard", "ec")]
@@ -315,7 +467,7 @@ public class InferenceSlotScalingTest
     // give their part 2^(j-1) distinct Types at depth j, so the queries grow as 2^d: 3 * 2^d - 3 (the g levels 2^d - 1, the mkb levels,
     // checked only below a Box, 2^(d+1) - 2), plus d(d-1)/2 checks at open positions (one per level for each outer level: the check SPEC
     // 10.5.1 asks at each remaining candidate's expected Type; the owner's O-510 (a)); past 4,096, at d = 11, the resolution is refused
-    // (ResolutionWorkLimit_Kd, the owner's O-351 (a)).
+    // (ResolutionWorkLimit_Kd, the owner's O-351 (a)). The relation's walks (RelationVisitWork) grow linearly in d.
     [Theory]
     [InlineData(2)]
     [InlineData(4)]
@@ -324,9 +476,11 @@ public class InferenceSlotScalingTest
     {
         string[] others = ["bool", "string", "f64", "i32", "i64", "u8", "i16"];
         var overloads = "func fok(x: ref/[2 of i64]) -> i32 => 0\n" + string.Concat(others.Take(k - 1).Select(t => $"func fok(x: {t}) -> i32 => 1\n"));
-        long[] queries = [.. new[] { 10, 20, 40 }.Select(d => Bound("func idf<T>(value: T) -> T => value@move\n" + overloads +
-            $"func k() -> i32\n    return fok({string.Concat(Enumerable.Repeat("idf(", d))}[2 of 1]{new string(')', d)})\n()").Binding.InferenceMetrics.Queries)];
-        Assert.Equal(new long[] { k * 10L, k * 20L, k * 40L }, queries);
+        var bindings = new[] { 10, 20, 40 }.Select(d => Bound("func idf<T>(value: T) -> T => value@move\n" + overloads +
+            $"func k() -> i32\n    return fok({string.Concat(Enumerable.Repeat("idf(", d))}[2 of 1]{new string(')', d)})\n()").Binding).ToArray();
+        Assert.Equal(new long[] { k * 10L, k * 20L, k * 40L }, bindings.Select(static x => x.InferenceMetrics.Queries));
+        long[] relation = [.. bindings.Select(static x => x.RelationVisitWork)];
+        Assert.True(relation[0] < relation[1] && relation[2] - relation[1] == 2 * (relation[1] - relation[0]), string.Join(' ', relation));
     }
 
     [Fact]
@@ -353,7 +507,7 @@ public class InferenceSlotScalingTest
     [Trait("Purpose", "Allocation")]
     public void WarmLargeSlotSetsReuseTheirTailStorage()
     {
-        var c = MinimalEmissionTest.Analyze(Wide(130, true));
+        var c = MinimalEmissionTest.Analyze(Wide(130, "constructor"));
         var complete = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
         Assert.True(complete, MinimalEmissionTest.Describe(c));
@@ -369,7 +523,8 @@ public class InferenceSlotScalingTest
     {
         var source = new System.Text.StringBuilder("func identity<T>(value: T) -> T => value@move\nfunc take(value: i64) -> i32 => 0\n" +
             "func see(target: ref/i32, by: i32) -> i32 => by\nlet c = true\nlet x: i64 = 2\nlet a: i32 = 1\nlet b: i32 = 2\n" +
-            (workload == "slots" ? "func pick2<T>(x: T, y: T) -> T => x@move\n" : string.Empty));
+            (workload is "slots" or "wholes" ? "func pick2<T>(x: T, y: T) -> T => x@move\n" : string.Empty) +
+            (workload == "wholes" ? "let t = (a@ref, 1)\n" : string.Empty));
         for (var i = 0; i < calls; i++)
         {
             source.Append($"let r{i} = ").Append(workload switch
@@ -379,6 +534,7 @@ public class InferenceSlotScalingTest
                 "joins" => $"identity(if c => x else => {i})",
                 "references" => $"see(if c => a@ref else => b@ref, {i})",
                 "slots" => "pick2(a@ref, b@ref)",
+                "wholes" => $"pick2(t, (b@ref, {i}))",
                 _ => $"identity(if c => (x, {i}) else => ({i}, x))",
             }).Append('\n');
         }
@@ -395,6 +551,26 @@ public class InferenceSlotScalingTest
             "func use(p: ref/i32, rr: ref/(ref/i32 during p)) -> i32\n" +
             $"    let q = w({string.Join(", ", all.Select(_ => "rr"))}, (1, 2))\n    return 0\n";
     }
+
+    // One Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item> (each Vk's Item inferred `i32`) with one unqualified clause.
+    private static string HeldClauseOverReferences(int n)
+        => "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
+            "struct R\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) + "    associate X is bool\n()";
+
+    // The program above with R's Y of K inferred from `y`'s declared result `Self.(Qv<i32>).X`, a direct P0<i32> the reference it names.
+    private static string HeldClauseReadByItsTypesBatch(int n)
+        => "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
+            "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract P0<T>: Qv<T>\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
+            "struct R\n    Self is P0<i32>\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) +
+            "    Self is K\n    associate X is bool\n    public func y(self: ref/Self) -> Self.(Qv<i32>).X => $abort(\"unused\")\n()";
+
+    // S<A1..An> conformed to It through J1<A1> .. Jn<An>, each binding X to its own Ak (the cross-reference entries' scaling row).
+    private static string CrossReferences(int n)
+        => "contract It<T>\n    associate X\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"contract J{k}<T>: It<T>\n")) +
+            "struct S<" + string.Join(", ", Enumerable.Range(1, n).Select(static k => $"A{k}")) + ">\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is J{k}<A{k}>\n    associate It<A{k}>.X is A{k}\n")) + "()";
 
     private static string NestedArgument(string form, int depth)
     {
@@ -472,11 +648,22 @@ public class InferenceSlotScalingTest
         return metrics.Mappings + metrics.Comparisons + metrics.CandidateChecks;
     }
 
-    private static string Wide(int count, bool constructor, bool unbound = false)
+    // `count` slots T0.. of a function, a constructor's structure or a method: the method's own slot is the last, T(count - 1), after
+    // its container's T0..T(count - 2) in its call slots, fixed by the receiver; `unbound` leaves the last slot without a parameter.
+    private static string Wide(int count, string form, bool unbound = false)
     {
         var slots = string.Join(", ", Enumerable.Range(0, count).Select(i => $"T{i}"));
         var parameters = string.Join(", ", Enumerable.Range(0, count - (unbound ? 1 : 0)).Select(i => $"p{i}: T{i}"));
         var values = string.Join(", ", Enumerable.Repeat("n", count - (unbound ? 1 : 0)));
+        if (form == "method")
+        {
+            var outer = string.Join(", ", Enumerable.Range(0, count - 1).Select(i => $"T{i}"));
+            var closed = string.Join(", ", Enumerable.Repeat("i32", count - 1));
+            return $"struct Wide<{outer}>\n    public var n: i32 = 0\n    public func wide<T{count - 1}>(self: ref/Self, {parameters}) => ()\n" +
+                $"func call(w: ref/Wide<{closed}>, n: i32)\n    w.wide({values})\n";
+        }
+
+        var constructor = form == "constructor";
         return (constructor ? $"struct Wide<{slots}>\n    public init({parameters}) => ()\n" : $"func wide<{slots}>({parameters}) => ()\n") +
             "let n: i32 = 42\n" + (constructor ? "let result = Wide.init" : "wide") + $"({values})";
     }

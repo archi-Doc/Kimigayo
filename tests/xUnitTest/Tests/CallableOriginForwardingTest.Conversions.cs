@@ -121,6 +121,12 @@ public partial class CallableOriginForwardingTest
 
     private const string PairFgh = "func pair<T>(x: T, y: T) -> i32 => 0\nfunc tri<T>(x: T, y: T, z: T) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32, c: ref/i32, f: ((ref/(ref/i32 during b) during a) -> i32) -> i32, g: ((ref/(ref/i32 during c) during a) -> i32) -> i32, h: ((ref/(ref/i32 during c) during a) -> i32) -> i32) -> i32\n    origin c outlives b\n";
 
+    private const string PairWhole = "func pair<T>(x: T, y: T) -> i32 => 0\nenum E<T>\n    P(T, T)\nfunc k(q: bool, a: ref/i32, b: ref/i32, c: ref/i32, f: " + FnB + ", g: " + FnC + ", t: (" + FnC + ", i32), t2: (" + FnC + ", i32), tb: (" + FnB + ", i32)) -> i32\n";
+
+    private const string ContraWhole = "func pair<T>(x: T, y: T) -> i32 => 0\nfunc tri<T>(x: T, y: T, z: T) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32, c: ref/i32, f: (ref/i32 during a) -> i32, g: (ref/i32 during b) -> i32, t: ((ref/i32 during a) -> i32, i32), tc: ((ref/i32 during c) -> i32, i32), u: ((ref/i32 during b) -> i32, i32)) -> i32\n";
+
+    private const string LocalPair = "func id2<T>(a: T, b: T) -> T => a@move\nfunc k(b: ref/i32, t: (ref/i32 during b, i32)) -> i32\n    var m: i32 = 1\n";
+
     private const string SolveDeclarations = "func ord<T>(a: T, b: (T, i32)) -> i32 => 0\nfunc dro<T>(b: (T, i32), a: T) -> i32 => 0\nfunc identity<T>(v: T) -> T => v@move\nfunc k(x: i64, f: bool) -> i32\n";
 
     private const string InvariantSlots = "func inv<T>(s: uniq/T, v: T) -> i32 => 0\nfunc vni<T>(v: T, s: uniq/T) -> i32 => 0\nfunc two<T>(s: uniq/T, t: uniq/T) -> i32 => 0\nfunc k(p: uniq/(ref/i32 during a), q: uniq/(ref/i32 during b), w: ref/i32 during b, n: uniq/i32) -> i32\n";
@@ -465,6 +471,10 @@ public partial class CallableOriginForwardingTest
 
     private const string NestedLabel = "the 1st parameter's 1st parameter's well-formedness requires b outlives a, which is not proven";
 
+    private const string UniqInputHead = "func k(h: (uniq/(ref/i32 during b)) -> i32, x: ref/i32 during a, y: ref/i32 during b) -> i32\n";
+
+    private const string UniqInputTarget = "    let g: (uniq/(ref/i32 during a)) -> i32 = h@move\n    return 0\n";
+
     // Conversions of Function values and Items: a relation the converted signature needs follows from the target's own well-formedness by
     // transitivity (t1c, t1d, t1o, t1j) or by a meet (t1p). A written result relating a per-call Origin beyond its inputs (UseTarget,
     // StaticTarget: e1, e1a, e1f, e1r, cz5, cz6, cz7, cz13) or an enclosing Origin without a clause (ClosureR3: rv1, rv1_call) is
@@ -526,6 +536,26 @@ public partial class CallableOriginForwardingTest
     [InlineData("c4_c", StrongerHead + "    let a: Array<" + WeakerTarget + "> = [f@move]\n    return 0\n", "")]
     public void AConversionAssumesItsTargetsOwnWellFormedness(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+
+    // R7-T3 M2 (SPEC 3.8, 15.3.5, 15.6.1, 15.6.5): a uniq target is invariant, so every Origin position below it relates `==` and its
+    // Callable comparison fits both directions whatever the other answers. Under `a outlives b` alone, `b outlives a` is Unknown between
+    // fixed Origins: one Proof record naming the failed direction first, at a parameter's uniq target (m2_1), inside a uniq Function Type
+    // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; `origin a == b` holds (m2_1v)
+    // and without a clause the record names the ends in the walk's order, the implementation's input first (m2_2; R7-T3 R2). A
+    // `var` region of `a` equal to `b` leaves both directions as rows (PLAN G1476, the owner's O-655 (a)), which the failed comparison
+    // drops, so its record is the parameter's well-formedness, `b` outliving the target's omitted outer Origin, whose ends name no local
+    // region: premises alone, one Proof record (m2_b), never the located limit; the equality's chain a -> z -> b is not reported (an open
+    // issue); a region of `b` holds both ways (m2_bv).
+    [Theory]
+    [InlineData("m2_1", UniqInputHead + "    origin a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
+    [InlineData("m2_1v", UniqInputHead + "    origin a == b\n" + UniqInputTarget, "", null)]
+    [InlineData("m2_2", UniqInputHead + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
+    [InlineData("m2_b", UniqInputHead + "    var z = x\n    let g: (uniq/(ref/i32 during z)) -> i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd h@move", "the 1st parameter's well-formedness requires b outlives the omitted Origin of uniq/(ref/i32 during z), which is not proven")]
+    [InlineData("m2_bv", UniqInputHead + "    var z = y\n    let g: (uniq/(ref/i32 during z)) -> i32 = h@move\n    return 0\n", "", null)]
+    [InlineData("m2_f", "func k(p: uniq/((ref/i32 during b) -> i32) during o, x: ref/i32 during a, w: ref/i32 during b) -> i32\n    origin a outlives b\n    let y: uniq/((ref/i32 during a) -> i32) during o = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
+    [InlineData("m2_f_r", "struct Reader<T>\n    let call: (T) -> i32\n\nfunc k(p: Reader<uniq/((ref/i32 during b) -> i32) during o>, x: ref/i32 during a, w: ref/i32 during b) -> i32\n    origin a outlives b\n    let y: Reader<uniq/((ref/i32 during a) -> i32) during o> = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
+    public void AnEqualityMemberFitsBothDirections(string form, string body, string records, string? label)
+        => OriginRelationDiagnosticTest.AssertRecords(form, body, records, label);
 
     // G216 (a) T2, U2.1 (G216a-PLAN.md §3; ported from held/g216a-r3's rows and R4's implementation reviews 1-3): SPEC 15.3.7, 15.6.1,
     // 10.7 and the owner's (a): every Callable comparison judges the implementation's own well-formedness from the target's own
@@ -678,7 +708,8 @@ public partial class CallableOriginForwardingTest
     // that `[c]`'s element and the argument `b` both bound, their meet (SPEC 15.3.4, 15.6.4 steps 1-3, 15.3.6): jo4n, jo4o (reordered),
     // jo4r and jg1 (a Type slot) are valid (BU-156's interim before); jo4s's fixed `static` keeps one record at the element. The Front's
     // twins (C-567 C1, C2): an input at an invariant position (jo4i), a written clause that the late source breaks (jo4w), an input the
-    // waiting position names only inside a Function Type, which J2 does not open (jo4f), and an input both unsolved (the Never argument)
+    // waiting position names only inside a Function Type (jo4f: opened since PLAN G942, where the Closure's fixed input still needs
+    // `b outlives c`), and an input both unsolved (the Never argument)
     // and waited in one call, one region (jo4z). jo4w still records SPEC's failure, `e outlives c` at the join; its second record, `e
     // outlives (b and c)` at the waited element, is J2's record selection, which the written Origin parameter gives on dev too (PLAN
     // G1379, B's ruling 11; DECISIONS Q13).
@@ -799,23 +830,33 @@ public partial class CallableOriginForwardingTest
     // result's independence of the receiver. A Closure over a borrow of a body local, at any depth and in either order (through a captured
     // Closure, n-*, n3-*; a Tuple, t-*; a struct's Type or Origin argument, s2-*, g2-*, d1-q, d2-*; an enum payload or Case argument, o-*,
     // e2-*, ge-*; a nested Type argument, st-*; an Array element, a-*; a captured callable's call signature, cs-*, fv-*; a stored
-    // projection, pj-*; a `var` region bounded by such a borrow, v-owr-*, reg1-q), a raw storage Type the engine refutes (fb-q) and a
-    // result that keeps the receiver (e-dep-*) leave `run<F>` selected; alone no candidate applies (the lone rows: SPEC 10.1's record at
-    // the call, Q13 record moves from the argument's Constraint record). Refuted wins over a part decided only once the body is bound
+    // projection, pj-*; a `var` region bounded by such a borrow, v-owr-*, reg1-q) and a raw storage Type the engine refutes (fb-q) leave
+    // `run<F>` selected; alone no candidate applies (the lone rows: SPEC 10.1's record at the call, Q13 record moves from the argument's
+    // Constraint record). A result whose raw layer states no Origin retains nothing (S1-h12, S2-h2/h3), so it keeps no receiver and the
+    // erasure row applies (e-dep-*, which rule A kept from it): alone it is selected (e-dep-lone, e-dep-nl), and beside `run<F>` the call
+    // is ambiguous, an erasure and an Exact match being incomparable (e-dep-q, e-dep-p, e-dep-n, as sarc2-*; valid while rule A held,
+    // invalid from B1a). A Closure whose result borrows what its environment owns (`func [values@move] () => values@ref`) depends on
+    // the call receiver (SPEC 15.8.2's "Borrow of environment-owned data"), so its erasure row is Refuted at applicability (SPEC 7.7.4,
+    // ReceiverIndependence): alone no candidate applies (dpe-lone, I), and beside `run<F>`, whose F binds the Closure's own Type (SPEC
+    // 10.8, an Exact match), `run<F>` is selected (dpe-q, V; without the Refuted verdict it would be ambiguous, as e-dep-q is). Both hold
+    // on A2 and from B1a alike (RC-F46). Refuted wins over a part decided only once the body is bound
     // (finref-q, x2-fr). A `var` region with no refuting bound recorded before the call is decided only once the body is bound: the
     // located limit at the argument (O-406 (a): v-late-q, valid, a false AmbiguousBinding_Kd before; e-owul, valid by the region's
     // candidate `static`, the owner's O-481 (b); v-nolate-*, fin1-q, invalid). Parameters alone stay Unknown, so ambiguous (n-ps-q, t-ss-q, sym-g; inh-* an inherited Type argument); a relation a
-    // premise decides is its own record (e-dep-ok-*, pj-rp-q); an annotated `let` was accepted already (l-owr-*). A pair layer is judged
+    // premise decides is its own record (pj-rp-q; e-dep-ok-lone and e-dep-ok-q, which equalled e-dep-lone and e-dep-q once their raw
+    // results stated no Origin, went with raw C C1b-2b, S1-h44); an annotated `let` was accepted already (l-owr-*). A pair layer is judged
     // once over every admitted case (SPEC 8.15.2, the owner's O-417 (a); SymbolicCapability): a case borrowing a body local or an owner
     // parameter's own slot refutes it (sa-*, sax-*, sau2-*); every case Owned proves it (sarc2-*, sao2-*: ambiguous beside `run<F>`, an
     // erasure and an Exact match being incomparable; their lone forms accepted); a borrow case of the caller's Origin stays Unknown
     // (sam-*). Explicit: fb-init's record kind (SPEC's
     // UnsatisfiedConstraint_Kd; the record's kind does not yet read the engine's own Refuted: G1032, its open issue).
-    [InlineData("e-dep-lone", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => address@raw/u8\n    return run(q, c@move)\n", "NoApplicableOverload_Kd run(q, c@move)")]
-    [InlineData("e-dep-n", "func conv(a: usize) -> raw/u8 => a@raw/u8\nfunc run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => conv(address)\n    return run(q, c@move)\n", "")]
-    [InlineData("e-dep-nl", "func conv(a: usize) -> raw/u8 => a@raw/u8\nfunc run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => conv(address)\n    return run(q, c@move)\n", "NoApplicableOverload_Kd run(q, c@move)")]
-    [InlineData("e-dep-p", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during p) -> raw/u8 => address@raw/u8\n    return run(q, c@move)\n", "")]
-    [InlineData("e-dep-q", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => address@raw/u8\n    return run(q, c@move)\n", "")]
+    [InlineData("e-dep-lone", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => address@raw/u8\n    return run(q, c@move)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e-dep-n", "func conv(a: usize) -> raw/u8 => a@raw/u8\nfunc run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => conv(address)\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")] // I from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e-dep-nl", "func conv(a: usize) -> raw/u8 => a@raw/u8\nfunc run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => conv(address)\n    return run(q, c@move)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e-dep-p", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during p) -> raw/u8 => address@raw/u8\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")] // I from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e-dep-q", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => address@raw/u8\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")] // I from B1a (S1-h12, S2-h2/h3)
+    [InlineData("dpe-lone", "func run(f: () -> ref/Array<i32>) -> i32 => 0\nfunc k() -> i32\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    return run(c@move)\n", "NoApplicableOverload_Kd run(c@move)")] // I (SPEC 15.8.2, 7.7.4, 10.1 step 5)
+    [InlineData("dpe-q", "func run(f: () -> ref/Array<i32>) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\nfunc k() -> i32\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    return run(c@move)\n", "")] // V (SPEC 15.8.2, 7.7.4, 10.8)
     [InlineData("e-owul", "func run(f: () -> ref/i32 during static) -> i32 => 0\nfunc t(x: ref/i32 during static) -> i32\n    var s = x\n    let c = func [s] () => s\n    return run(c@move)\n", "Unsupported_Kd c@move")]
     [InlineData("inh-t", RunPair + "func k<T>(p: ref/i32, q: ref/i32, v: T) -> i32\n    let c = func [] (x: ref/i32 during q) -> i32 => 0\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")]
     [InlineData("inh-tl", RunOne + "func k<T>(p: ref/i32, q: ref/i32, v: T) -> i32\n    let c = func [] (x: ref/i32 during q) -> i32 => 0\n    return run(q, c@move)\n", "UnprovenConstraint_Kd c@move")]
@@ -844,8 +885,6 @@ public partial class CallableOriginForwardingTest
     [InlineData("v-owr-lone", RunOne + "func k(p: ref/i32, q: ref/i32) -> i32\n    var a: i32 = 1\n    var r = a@ref\n    let c = func [r] (x: ref/i32 during q) -> i32 => r@follow\n    return run(q, c@move)\n", "NoApplicableOverload_Kd run(q, c@move)")]
     [InlineData("v-owr-p", RunPair + "func k(p: ref/i32, q: ref/i32) -> i32\n    var a: i32 = 1\n    var r = a@ref\n    let c = func [r] (x: ref/i32 during p) -> i32 => r@follow\n    return run(q, c@move)\n", "")]
     [InlineData("v-owr-q", RunPair + "func k(p: ref/i32, q: ref/i32) -> i32\n    var a: i32 = 1\n    var r = a@ref\n    let c = func [r] (x: ref/i32 during q) -> i32 => r@follow\n    return run(q, c@move)\n", "")]
-    [InlineData("e-dep-ok-lone", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8 during static) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 during static => address@raw/u8\n    return run(q, c@move)\n", "UnsatisfiedOriginRelation_Kd address@raw/u8")]
-    [InlineData("e-dep-ok-q", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8 during static) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 during static => address@raw/u8\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move); UnsatisfiedOriginRelation_Kd address@raw/u8")]
     [InlineData("o-pr-q", RunPair + OwnK + "    let t = Option.Some((p, r))\n    let c = func [t] (x: ref/i32 during q) -> i32 => 0\n    return run(q, c@move)\n", "")]
     [InlineData("o-rp-q", RunPair + OwnK + "    let t = Option.Some((r, p))\n    let c = func [t] (x: ref/i32 during q) -> i32 => 0\n    return run(q, c@move)\n", "")]
     [InlineData("fb-init [G1032]", "func k(q: ref/i32, storage: uniq/[8 of u8]) -> i32\n    let buffer = Text.fixed(storage)\n    let c = func [buffer@move] (x: ref/i32 during q) -> i32 => 0\n    let g: (ref/i32 during q) -> i32 = c@move\n    return 0\n", "UnsatisfiedConstraint_Kd c@move", Explicit = true)] // until G1032 (the record's kind reads the engine's own Refuted)
@@ -963,7 +1002,8 @@ public partial class CallableOriginForwardingTest
     // another open region does not reopen it (r1a-fill-later; r1a-fill-inv, the
     // `let` declaration having fixed it, 15.4.4, though `u@follow = g` makes that open region static). G1030 keeps a region a later write
     // can bound (r1a-inv, under `uniq`), one with a recorded bound (r1a-fill-before, pick's slot region) and a `var` region a later
-    // assignment may still refute (r1a-var-late, valid by O-406 (a) as v-late-q).
+    // assignment may still refute (r1a-var-late, valid by O-406 (a) as v-late-q), at a call's erased result too (DECISIONS R7-M194:
+    // rv-v and rv2 valid, rv invalid by its later assignment, O-575 (a)).
     [InlineData("r1a-ocall", R1aApply + R1aConstant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n", "UnprovenConstraint_Kd k")]
     [InlineData("r1a-ocall-ok", "func applyG<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return 0\n" + R1aConstant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = applyG(k@ref)\n", "")]
     [InlineData("r1a-gen", R1aApply + "func mko() -> Option<ref/i32 during s> => $abort(\"no\")\nfunc use()\n    let o = mko()\n    let k = func [o] () -> i32 => 0\n    let r = apply(k)\n", "UnprovenConstraint_Kd k")]
@@ -974,6 +1014,10 @@ public partial class CallableOriginForwardingTest
     [InlineData("r1a-fill-before", R1aApply + R1aConstant + R1aPick + "func use()\n    let v = constant()\n    let w = constant()\n    let z = pick(v, w)\n    let k = func [z] () -> i32 => z@follow\n    let r = apply(k)\n", "Unsupported_Kd k")]
     [InlineData("r1a-inv", R1aApply + R1aSink + "func use()\n    let u = sink()\n    let k = func [u@move] () -> i32 => 0\n    let r = apply(k)\n", "Unsupported_Kd k")]
     [InlineData("r1a-var-late", "func run(f: () -> i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let n = run(c@move)\n    r = x@ref\n", "Unsupported_Kd c@move")]
+    [InlineData("rv-v", "func identity<T>(value: T) -> T => value@move\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = identity(c@move)\n", "Unsupported_Kd identity(c@move)")]
+    [InlineData("rv2", "func zero() -> i32 => 0\nfunc sel<T>(value: T) -> T => value@move\nfunc sel<T>(value: T, tag: i32 = 0) -> () -> i32 => zero\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = sel(c@move)\n    r = x@ref\n", "Unsupported_Kd sel(c@move)")]
+    [InlineData("rv", "func identity<T>(value: T) -> T => value@move\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = identity(c@move)\n    r = x@ref\n", "Unsupported_Kd identity(c@move)")]
+    [InlineData("rvb", "func identity<T>(value: T) -> T => value@move\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    r = x@ref\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = identity(c@move)\n", "NoApplicableOverload_Kd identity(c@move)")]
     public void ApplicabilityJudgesTheErasureRowsConditions(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
@@ -984,10 +1028,37 @@ public partial class CallableOriginForwardingTest
     [Theory]
     // SPEC 10.8 (PLAN G378): the solution is the meet of the covariant bindings whatever the argument order. slot1cba is the first order. g378n: slot1's
     // clauses leave the fit unproven in this order too.
-    [InlineData("I3", "g378a", PairFgh + "    origin b outlives a\n    return pair(g@move, f@move)\n", "", Explicit = true)]
-    [InlineData("I3", "g378b", PairFgh + "    origin b outlives a\n    return tri(g@move, h@move, f@move)\n", "", Explicit = true)]
-    [InlineData("I3", "g378c", PairFgh + "    origin b outlives a\n    return tri(g@move, f@move, h@move)\n", "", Explicit = true)]
+    [InlineData("guard", "g378a", PairFgh + "    origin b outlives a\n    return pair(g@move, f@move)\n", "")]
+    [InlineData("guard", "g378b", PairFgh + "    origin b outlives a\n    return tri(g@move, h@move, f@move)\n", "")]
+    [InlineData("guard", "g378c", PairFgh + "    origin b outlives a\n    return tri(g@move, f@move, h@move)\n", "")]
     [InlineData("guard", "g378n", PairFgh + "    return pair(g@move, f@move)\n", "UnprovenOriginContract_Kd: return pair(g@move, f@move)")]
+
+    // SPEC 4.3.1 Places, 10.5.1, 10.8 (PLAN G378): a whole's formed Type is one of its slot's bindings, so its parts' Origins meet the slot's other
+    // bindings in either order, in a call (w-a, w-b) as in a construction (e-a); FnB used as FnC needs `(b and c)` at param-of-param, which `origin b
+    // outlives a` proves, and w-n without it keeps the record. A place whose parts differ only in a contravariant Origin gives no binding (b2*, C1's
+    // interim until G443), and a single typed part differing from the standing binding at a contravariant position binds as the typed twin c-1t's
+    // argument does: R7-M73's skeleton finds no contravariant candidate (c-1, c-1r; the located limit until G443). a5-*: the result carries the local
+    // Loan in both orders. n4: a literal beside a typed part at one place forms no binding yet.
+    [InlineData("guard", "w-a", PairWhole + CBA + "    return pair(t@move, (f@move, 2))\n", "")]
+    [InlineData("guard", "w-b", PairWhole + CBA + "    return pair((f@move, 2), t@move)\n", "")]
+    [InlineData("guard", "w-g", PairWhole + CBA + "    return pair(tb@move, (g@move, 2))\n", "")]
+    [InlineData("guard", "w-n", PairWhole + CB + "    return pair(t@move, (f@move, 2))\n", "UnprovenOriginContract_Kd: return pair(t@move, (f@move, 2))")]
+    [InlineData("guard", "w-o", "func h2<T>(a: T, b: T) -> i32 => 0\nfunc k(b: ref/i32, c: ref/i32, t: (ref/i32 during b, i32), r: ref/i32 during c) -> i32\n" + CB + "    return h2(t, (r, 2))\n", "")]
+    [InlineData("guard", "e-a", PairWhole + CBA + "    let e = E.P(t@move, (f@move, 2))\n    return 0\n", "")]
+    [InlineData("guard", "e-g", PairWhole + CBA + "    let e = E.P(tb@move, (g@move, 2))\n    return 0\n", "")]
+    [InlineData("G378", "n4", PairWhole + CBA + "    return pair(t@move, if q => t2@move else => (f@move, 2))\n", "", Explicit = true)]
+    [InlineData("guard", "b2-a", ContraWhole + "    return tri(t@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(t@move, (f@move, 1), (g@move, 2))")]
+    [InlineData("guard", "b2-b", ContraWhole + "    return tri(t@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(t@move, (g@move, 2), (f@move, 1))")]
+    [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(tc@move, (f@move, 1), (g@move, 2))")]
+    [InlineData("guard", "b2v-b", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(tc@move, (g@move, 2), (f@move, 1))")]
+    [InlineData("guard", "c-1", ContraWhole + "    return pair(t@move, (g@move, 2))\n", "Unsupported_Kd: return pair(t@move, (g@move, 2))")]
+    [InlineData("guard", "c-1r", ContraWhole + "    return pair((g@move, 2), t@move)\n", "Unsupported_Kd: return pair((g@move, 2), t@move)")]
+    [InlineData("guard", "c-1v", ContraWhole + "    origin c outlives b\n    return pair(tc@move, (g@move, 2))\n", "")]
+    [InlineData("guard", "c-1t", ContraWhole + "    return pair(t@move, u@move)\n", "Unsupported_Kd: return pair(t@move, u@move)")]
+    [InlineData("guard", "a5-v", LocalPair + "    let x = id2(t, (m@ref, 2))\n    return x.0@follow\n", "")]
+    [InlineData("guard", "a5-vr", LocalPair + "    let x = id2((m@ref, 2), t)\n    return x.0@follow\n", "")]
+    [InlineData("guard", "a5-i", LocalPair + "    let x = id2(t, (m@ref, 2))\n    m = 3\n    return x.0@follow\n", "ComparisonLoanConflict_Kd: m = 3")]
+    [InlineData("guard", "a5-ir", LocalPair + "    let x = id2((m@ref, 2), t)\n    m = 3\n    return x.0@follow\n", "ComparisonLoanConflict_Kd: m = 3")]
 
     // SPEC 10.8, 10.5.4: arguments are processed together, in any order; conflicting structure evidence rejects in either order.
     [InlineData("guard", "ord1", SolveDeclarations + "    return ord(x, (identity(1), 2))\n", "")]
@@ -1019,8 +1090,8 @@ public partial class CallableOriginForwardingTest
     // SPEC 23.1.2, 14.9.2 step 4 (PLAN G360): a typed sibling's misfit stands beside a Closure's failed contract, in a `match` (r3b, q3) as in an `if`
     // (r3i).
     [InlineData("guard", "r3a", ArmsHead + "    let g: () -> Option<ref/i32 during static> = match n\n        0 => func [] () -> Option<ref/i32 during static> => .None\n        _ => y\n    return 0\n", "TypeMismatch_Kd: *")]
-    [InlineData("I2", "r3b", ArmsHead + "    let g: () -> Option<ref/i32 during static> = match n\n        0 => func [] () -> Option<ref/i32 during x> => .None\n        _ => y\n    return 0\n", "UnprovenOriginContract_Kd: 0 => func [] () -> Option<ref/i32 during x> => .None | TypeMismatch_Kd: *", Explicit = true)]
-    [InlineData("I2", "q3", ArmsHead + "    let g: () -> Option<ref/i32 during static> = match n\n        0 => func [] () -> Option<ref/i32 during x> => .None\n        1 => func [] () -> Option<ref/i32 during static> => .None\n        _ => y\n    return 0\n", "UnprovenOriginContract_Kd: 0 => func [] () -> Option<ref/i32 during x> => .None | TypeMismatch_Kd: *", Explicit = true)]
+    [InlineData("guard", "r3b", ArmsHead + "    let g: () -> Option<ref/i32 during static> = match n\n        0 => func [] () -> Option<ref/i32 during x> => .None\n        _ => y\n    return 0\n", "UnprovenOriginContract_Kd: 0 => func [] () -> Option<ref/i32 during x> => .None | TypeMismatch_Kd: *")]
+    [InlineData("guard", "q3", ArmsHead + "    let g: () -> Option<ref/i32 during static> = match n\n        0 => func [] () -> Option<ref/i32 during x> => .None\n        1 => func [] () -> Option<ref/i32 during static> => .None\n        _ => y\n    return 0\n", "UnprovenOriginContract_Kd: 0 => func [] () -> Option<ref/i32 during x> => .None | TypeMismatch_Kd: *")]
     [InlineData("guard", "r3i", ArmsHead + "    let g: () -> Option<ref/i32 during static> = if c => func [] () -> Option<ref/i32 during x> => .None else => y\n    return 0\n", "UnprovenOriginContract_Kd: let g: () -> Option<ref/i32 during static> = if c => func [] () -> Option<ref/i32 during x> => .None else => y | TypeMismatch_Kd: let g: () -> Option<ref/i32 during static> = if c => func [] () -> Option<ref/i32 during x> => .None else => y")]
     public void ATypedSiblingsMisfitStandsBesideAFailedClosure(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
@@ -1300,17 +1371,22 @@ public partial class CallableOriginForwardingTest
     // which reads their typed parts at their positions (the rows, DECISIONS BU-104), so their waiting parts are completed at the
     // instantiated parameter: valid through Items, an anonymous function, a Closure value, Items with different Origin rows (x05) and a
     // typed part that is q's only evidence (x09); the invalid twins' records name `s`, not the callee's `q`, and a borrow the result
-    // retains through such a Tuple is the MIR's Loan conflict (a03). A waiting Case (x01) and an independently typed join whose
-    // anonymous source mismatches its Item Type (x04, SPEC 14.9.2 step 2) are guards. A join source's erasure is decided once, under
+    // retains through such a Tuple is the MIR's Loan conflict (a03). A waiting Case (x01) and a join whose anonymous source is
+    // checked at the instantiated parameter Type (x04, SPEC 14.9.2 step 1, 10.5.1; DECISIONS R7-M212) are guards. A join source's erasure is decided once, under
     // the use's premises (ErasureFits): Closure values admitted only by the caller's clause are valid at a value and a named call (y02c,
     // y02cn; fcd84d01e and the base crashed), and with the clause reversed the record is at `cb` (z01). PLAN G584 (SPEC 5.7 Fits,
     // 10.5.1, 15.6.4 steps 1-2): a Literal waits too, so a `null` at a raw layer stating the callee's Origin takes the instantiated
     // Origin, not the callee's own atom: valid alone, in a join, through a parameter, at a `uniq/u8` target, at a generic Item, beside a
-    // borrowed literal and beside a borrow kk is written after (the base: a located Unsupported_Kd at the `null`). The invalid twins
-    // keep their direct twins' records (written: kk's Loan, SPEC 15.6.4; read: PLAN G339's row), and a numeric literal its mismatch.
+    // borrowed literal and beside a borrow kk is written after (the base: a located Unsupported_Kd at the `null`). The written and read
+    // twins, which kept their direct twins' Loan records while rule A retained `put`'s arguments in `spare`, are valid with them from
+    // B1a: `spare` is a `raw/u8` stating no Origin, which retains nothing (S1-h12, S2-h2/h3), so it keeps neither kk's Loan nor its own
+    // borrow's. From raw C C1b-2b the callee's raw layer stating its Origin is one InvalidOriginBinding_Kd (S1-h44), so each G584 row is
+    // I (V -> I under plan I11), its records resting on the failed parameter Type dependent (SPEC 23.1.2): the call's
+    // UnprovenConstraint_Kd where a Value call reads the callee, and no mismatch of the numeric literal.
     // A borrowed literal beside an argument at the caller's fixed Origin keeps its temporary's bound (SPEC 10.2 row 2, PLAN G585's
     // AddTemporaryBound): valid with its result read inside the statement, the direct twin's Loan conflict when kept past it, the
     // literal second (fixed) or first (fixed_first).
+    // PLAN G942: a q only a waiting part names in its Function Type opens, so x04, x01, v8d, vc, gv and mv name its 15.3.6 value (s and the call).
     [Theory]
     [InlineData("v_ok", ClauseK + StaticHost + "    let g = k\n    return g(s, func [] (x) => 5)\n", "", null)]
     [InlineData("v_fi_ok", ClauseK + Hf + StaticHost + "    let g = k\n    return g(s, hf)\n", "", null)]
@@ -1328,12 +1404,12 @@ public partial class CallableOriginForwardingTest
     [InlineData("r04_cvprem_ok", PlainK + PremiseHost + "    origin s outlives t\n" + PremiseClosure, "", null)]
     [InlineData("r04_cvprem_bad", PlainK + PremiseHost + PremiseClosure, "UnprovenOriginContract_Kd c", "the 1st parameter requires s outlives t, which is not proven")]
     [InlineData("v_static_nonid", ClauseK + "func host(s: ref/i32 during static, t: ref/i32) -> i32\n    let g = k\n    return g(s, func [] (x: () -> Option<T during t>) -> i32 => 5)\n", "UnprovenOriginRelation_Kd Option<T during t>", null)]
-    [InlineData("vc_closure", NestedClauseK + "    let g = k\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", WellFormedOverS)]
-    [InlineData("gv_bad", GenericK + NestedHost + "    let g = kk<i32>\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", WellFormedOverS)]
-    [InlineData("mv_bad", MethodK + "func host(h: ref/H, s: ref/i32) -> i32\n    let g = H.m\n    return g(h, s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", WellFormedOverS)]
+    [InlineData("vc_closure", NestedClauseK + "    let g = k\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", "the 1st parameter's result's well-formedness requires (s and g(s, func [](x) => 5)) outlives static, which is not proven")]
+    [InlineData("gv_bad", GenericK + NestedHost + "    let g = kk<i32>\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", "the 1st parameter's result's well-formedness requires (s and g(s, func [](x) => 5)) outlives static, which is not proven")]
+    [InlineData("mv_bad", MethodK + "func host(h: ref/H, s: ref/i32) -> i32\n    let g = H.m\n    return g(h, s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", "the 1st parameter's result's well-formedness requires (s and g(h, s, func [](x) => 5)) outlives static, which is not proven")]
     [InlineData("v_fi", ClauseK + Hf + NestedHost + "    let g = k\n    return g(s, hf)\n", "UnprovenOriginContract_Kd hf; UnprovenOriginRelation_Kd s", null)]
     [InlineData("v3_bad", PlainK + NestedHost + "    let g = k3\n    return g(s, h3)\n", "UnprovenOriginContract_Kd h3", InputOverS)]
-    [InlineData("v8d_bad", PlainK + NestedHost + "    let g = k3\n    return g(s, func [] (x: ref/i32 during static) -> i32 => 5)\n", "UnprovenOriginContract_Kd func [] (x: ref/i32 during static) -> i32 => 5", InputOverS)]
+    [InlineData("v8d_bad", PlainK + NestedHost + "    let g = k3\n    return g(s, func [] (x: ref/i32 during static) -> i32 => 5)\n", "UnprovenOriginContract_Kd func [] (x: ref/i32 during static) -> i32 => 5", "the 1st parameter requires (s and g(s, func [](x: ref/i32 during static) -> i32 => 5)) outlives static, which is not proven")]
     [InlineData("vcl_bad", PlainK + NestedHost + "    let c = func [] (x: ref/i32 during static) -> i32 => 5\n    let g = k3\n    return g(s, c)\n", "UnprovenOriginContract_Kd c", InputOverS)]
     [InlineData("vd_bad", "func kd(f: (i32) -> i32, q: ref/i32) -> i32 => 0\n\n" + NestedHost + "    let g = kd\n    return g(func [] (x) => undefinedName2, undefinedName)\n", "UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2", null)]
     [InlineData("va_bad", ClosurePlace + "    return g(c, undefinedName)\n", "TransferRequired_Kd c; UnresolvedBinding_Kd undefinedName", null)]
@@ -1352,13 +1428,13 @@ public partial class CallableOriginForwardingTest
     [InlineData("r10_join_ok", PlainK + StaticJoinHost + "    let g = k3\n    return g(s, if c => h4 else => h3)\n", "", null)]
     [InlineData("r10_join_bad", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h4 else => h3)\n", "UnprovenOriginContract_Kd h3", InputOverS)]
     [InlineData("x01_opt_ok", PlainK + OptionK + NestedHost + "    let g = ko\n    return g(s, .Some(h4))\n", "", null)]
-    [InlineData("x01_opt_bad", PlainK + OptionK + NestedHost + "    let g = ko\n    return g(s, .Some(h3))\n", "UnprovenOriginContract_Kd h3", InputOverS)]
+    [InlineData("x01_opt_bad", PlainK + OptionK + NestedHost + "    let g = ko\n    return g(s, .Some(h3))\n", "UnprovenOriginContract_Kd h3", "the 1st parameter requires (s and g(s, .Some(h3))) outlives static, which is not proven")]
     [InlineData("x02_arr_ok", PlainK + ArrayK + StaticHost + "    let g = ka\n    return g(s, [h4, h3])\n", "", null)]
     [InlineData("x02_arr_bad", PlainK + ArrayK + NestedHost + "    let g = ka\n    return g(s, [h4, h3])\n", "UnprovenOriginContract_Kd h3", InputOverS)]
     [InlineData("x03_nest_ok", PlainK + NestedTupleK + NestedHost + "    let g = kn\n    return g(s, ((h4, 1), 2))\n", "", null)]
     [InlineData("x03_nest_bad", PlainK + NestedTupleK + NestedHost + "    let g = kn\n    return g(s, ((h3, 1), 2))\n", "UnprovenOriginContract_Kd h3", InputOverS)]
-    [InlineData("x04_jtw_ok", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h4 else => func [] (x) => 5)\n", "TypeMismatch_Kd func [] (x) => 5", null)]
-    [InlineData("x04_jtw_bad", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h3 else => func [] (x) => 5)\n", "TypeMismatch_Kd func [] (x) => 5; UnprovenOriginContract_Kd if c => h3 else => func [] (x) => 5", InputOverS)]
+    [InlineData("x04_jtw_ok", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h4 else => func [] (x) => 5)\n", "", null)]
+    [InlineData("x04_jtw_bad", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h3 else => func [] (x) => 5)\n", "UnprovenOriginContract_Kd h3", "the 1st parameter requires (s and g(s, if c => h3\nelse => func [](x) => 5)) outlives static, which is not proven")]
     [InlineData("x05_jrow_ok", PlainK + "func host(a: ref/i32, s: ref/i32 during a, c: bool) -> i32\n" + LocalItem + "    return g(s, if c => ha else => h4)\n", "", null)]
     [InlineData("x05_jrow_bad", PlainK + "func host(a: ref/i32, s: ref/i32, c: bool) -> i32\n" + LocalItem + "    return g(s, if c => ha else => h4)\n", "UnprovenOriginContract_Kd ha", "the 1st parameter requires s outlives a, which is not proven")]
     [InlineData("x06_clo_ok", PlainK + TupleK + NestedHost + "    let cl = func [] (x: ref/i32) -> i32 => 5\n    let g = kt\n    return g(s, (cl, 1))\n", "", null)]
@@ -1370,18 +1446,18 @@ public partial class CallableOriginForwardingTest
     [InlineData("y02c_join_conf_cl_ok", PlainK + ClosureJoinHost + "    origin a outlives b\n" + ClosurePair + "    let g = k3\n    return g(s, if c => ca else => cb)\n", "", null)]
     [InlineData("y02cn_join_conf_cl_ok", PlainK + ClosureJoinHost + "    origin a outlives b\n" + ClosurePair + "    return k3(s, if c => ca else => cb)\n", "", null)]
     [InlineData("z01_join_cl_rev_bad", PlainK + ClosureJoinHost + "    origin b outlives a\n" + ClosurePair + "    let g = k3\n    return g(s, if c => ca else => cb)\n", "UnprovenOriginContract_Kd cb", "the 1st parameter requires a outlives b, which is not proven")]
-    [InlineData("g584_null_ok", RawPut + Spare + "    let f = put\n    f(spare@uniq, null)\n", "", null)]
-    [InlineData("g584_join_ok", RawPut + Spare + "    let f = put\n    f(spare@uniq, if c => null else => null)\n", "", null)]
-    [InlineData("g584_param_ok", RawPut + "func h(x: uniq/(raw/u8) during b)\n    let f = put\n    f(x, null)\n", "", null)]
-    [InlineData("g584_u8_ok", "func put(target: uniq/u8 during a, q: raw/u8 during a) => ()\n\nfunc g()\n    var v: u8 = 0\n    let f = put\n    f(v@uniq, null)\n", "", null)]
-    [InlineData("g584_generic_ok", "func put<T>(target: uniq/(raw/T) during a, q: raw/T during a) => ()\n\n" + Spare + "    let f = put<u8>\n    f(spare@uniq, null)\n", "", null)]
-    [InlineData("g584_literals_ok", "func r2(x: ref/i32 during a, q: raw/u8 during a) => ()\n\nfunc g()\n    let f = r2\n    f(5, null)\n", "", null)]
-    [InlineData("g584_written_ok", RawPutK + Spare + "    let f = put\n    f(spare@uniq, kk@ref, null)\n    kk = 1\n", "", null)]
-    [InlineData("g584_written_bad", RawPutK + Spare + "    let f = put\n    f(spare@uniq, kk@ref, null)\n    kk = 1\n    usep(spare)\n", "ComparisonLoanConflict_Kd kk = 1; ComparisonLoanConflict_Kd usep(spare)", null)]
-    [InlineData("g584_written_direct_bad", RawPutK + Spare + "    put(spare@uniq, kk@ref, null)\n    kk = 1\n    usep(spare)\n", "ComparisonLoanConflict_Kd kk = 1; ComparisonLoanConflict_Kd usep(spare)", null)]
-    [InlineData("g584_read_bad", RawPut + Spare + "    let f = put\n    f(spare@uniq, null)\n    usep(spare)\n", "ComparisonLoanConflict_Kd usep(spare)", null)]
-    [InlineData("g584_read_direct_bad", RawPut + Spare + "    put(spare@uniq, null)\n    usep(spare)\n", "ComparisonLoanConflict_Kd usep(spare)", null)]
-    [InlineData("g584_number_bad", RawPut + Spare + "    let f = put\n    f(spare@uniq, 5)\n", "TypeMismatch_Kd 5", null)]
+    [InlineData("g584_null_ok", RawPut + Spare + "    let f = put\n    f(spare@uniq, null)\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd put", null)]
+    [InlineData("g584_join_ok", RawPut + Spare + "    let f = put\n    f(spare@uniq, if c => null else => null)\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd put", null)]
+    [InlineData("g584_param_ok", RawPut + "func h(x: uniq/(raw/u8) during b)\n    let f = put\n    f(x, null)\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd put", null)]
+    [InlineData("g584_u8_ok", "func put(target: uniq/u8 during a, q: raw/u8 during a) => ()\n\nfunc g()\n    var v: u8 = 0\n    let f = put\n    f(v@uniq, null)\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd put", null)]
+    [InlineData("g584_generic_ok", "func put<T>(target: uniq/(raw/T) during a, q: raw/T during a) => ()\n\n" + Spare + "    let f = put<u8>\n    f(spare@uniq, null)\n", "InvalidOriginBinding_Kd raw/T during a; UnprovenConstraint_Kd put<u8>", null)]
+    [InlineData("g584_literals_ok", "func r2(x: ref/i32 during a, q: raw/u8 during a) => ()\n\nfunc g()\n    let f = r2\n    f(5, null)\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd r2", null)]
+    [InlineData("g584_written_ok", RawPutK + Spare + "    let f = put\n    f(spare@uniq, kk@ref, null)\n    kk = 1\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd put", null)]
+    [InlineData("g584_written_bad", RawPutK + Spare + "    let f = put\n    f(spare@uniq, kk@ref, null)\n    kk = 1\n    usep(spare)\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd put", null)] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("g584_written_direct_bad", RawPutK + Spare + "    put(spare@uniq, kk@ref, null)\n    kk = 1\n    usep(spare)\n", "InvalidOriginBinding_Kd raw/u8 during a", null)] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("g584_read_bad", RawPut + Spare + "    let f = put\n    f(spare@uniq, null)\n    usep(spare)\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd put", null)] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("g584_read_direct_bad", RawPut + Spare + "    put(spare@uniq, null)\n    usep(spare)\n", "InvalidOriginBinding_Kd raw/u8 during a", null)] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("g584_number_bad", RawPut + Spare + "    let f = put\n    f(spare@uniq, 5)\n", "InvalidOriginBinding_Kd raw/u8 during a; UnprovenConstraint_Kd put", null)]
     [InlineData("g584_fixed_ok", TwoR + "    let f = twor\n    let k = f(s, 7)@follow\n", "", null)]
     [InlineData("g584_fixed_direct_ok", TwoR + "    let k = twor(s, 7)@follow\n", "", null)]
     [InlineData("g584_fixed_bad", TwoR + "    let f = twor\n    let r = f(s, 7)\n    let k = r@follow\n", "ComparisonLoanConflict_Kd 7", null)]
@@ -1396,10 +1472,12 @@ public partial class CallableOriginForwardingTest
     // PLAN G584 (DIAGNOSTICS 4.4, SPEC 23.1.2): a recovered literal argument, an unclosed call's last argument, waits for the solve as
     // any Literal, so a Value call keeps its direct twin's records, the parse Error only (the base: a located Unsupported_Kd at the
     // `null` beside it), and a literal beside an argument at the caller's fixed Origin keeps its temporary's bound (rec_fixed, PLAN
-    // G585). The unclosed call ends the source (`sites`, line:column).
+    // G585). The unclosed call ends the source (`sites`, line:column). From raw C C1b-2b (S1-h44) RawPut's `q` layer is its own
+    // InvalidOriginBinding_Kd (3:45), and the Value call keeps the g584 rows' UnprovenConstraint_Kd at `put` (8:13), which rests on
+    // that layer (records added on rejected programs, counted: DECISIONS Q13).
     [Theory]
-    [InlineData("rec_null", RawPut + Spare + "    let f = put\n    f(spare@uniq, null\n", "MissingSyntax_Kd 9:23")]
-    [InlineData("rec_null_direct", RawPut + Spare + "    put(spare@uniq, null\n", "MissingSyntax_Kd 8:25")]
+    [InlineData("rec_null", RawPut + Spare + "    let f = put\n    f(spare@uniq, null\n", "InvalidOriginBinding_Kd 3:45; MissingSyntax_Kd 9:23; UnprovenConstraint_Kd 8:13")]
+    [InlineData("rec_null_direct", RawPut + Spare + "    put(spare@uniq, null\n", "InvalidOriginBinding_Kd 3:45; MissingSyntax_Kd 8:25")]
     [InlineData("rec_fixed", TwoR + "    let f = twor\n    let k = f(s, 7\n", "MissingSyntax_Kd 6:19")]
     [InlineData("rec_fixed_direct", TwoR + "    let k = twor(s, 7\n", "MissingSyntax_Kd 5:22")]
     public void ARecoveredLiteralArgumentWaitsForTheValueCallSolve(string form, string body, string sites)

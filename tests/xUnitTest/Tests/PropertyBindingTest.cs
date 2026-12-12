@@ -115,6 +115,10 @@ public partial class PropertyBindingTest
     private const string CountGetter = "        get() -> i32\n            return storage\n";
     private const string CountSetter = "        set(value: i32) -> ()\n            storage = value\n";
 
+    // A struct with a custom `set`, public or private (AWriteRefusedByItsReceiverOrItsSetterRecordsEachCause).
+    private const string Meter = "struct Meter\n    public var level: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\n";
+    private const string PrivateSetMeter = "struct Meter\n    public var level: i32 = 0\n        get() -> i32 => storage\n        private set(value: i32) -> () => storage = value\n    public init() => ()\n";
+
     // Fields whose stored Type an instance leaves unresolved, beside a custom or the standard `set` (AnUpdateWithoutAStoredTypeAddsNoRecord).
     private const string RejectedField = "struct HS<S>\n    S is Addable<S>\n    public var x: S.Output\n";
     private const string RejectedRest = "    public init(x: S.Output) => self.x = x@move\nfunc f(h: uniq/HS<bool>) -> ()\n";
@@ -332,6 +336,17 @@ public partial class PropertyBindingTest
         Assert.Same(property.Type, header.TypeOf());
     }
 
+    // SPEC 23.1.2 (PLAN G1141, G1141-B4a pc): the implicit setter takes a failure of its re-bound Type syntax as a copy naming that syntax
+    // as its input (Binding.RecordCopy), so the setter's copied AmbiguousBinding_Kd over an ambiguous `S.Item` (SPEC 9.7.3: the nested
+    // struct and C's associated Item) derives from the Type's own record; the setter's missing value Type keeps its record.
+    [Fact]
+    public void AnImplicitSetterOverAnAmbiguousTypeRestsOnIt()
+    {
+        const string Source = "contract C\n    associate Item\nstruct P\n    public init() => ()\nstruct S\n    Self is C\n    associate C.Item is P\n    public struct Item\n" +
+            "        public init() => ()\nstruct Host\n    public var item: S.Item\n        get\n        set => storage = value\n    public init() => ()\npublic func main() => ()\n";
+        Assert.Equal(["AmbiguousBinding_Kd 11:22 S.Item", "MissingSyntax_Kd 13:12 ", "UninitializedPlace_Kd 14:12 init() => ()"], DiagnosticCorpus.LocatedRecords(Source));
+    }
+
     [Theory]
     [InlineData("public", "private", true)]
     [InlineData("public", "public", false)]
@@ -454,8 +469,6 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData("value.item = 1")]
     [InlineData("value.item += 1")]
-    [InlineData("value.item++")]
-    [InlineData("++value.item")]
     public void StandardWritesAndUpdatesRequireTheSetterPermission(string expression)
     {
         var c = CompilationTestHelper.ParseSuccess($"struct S\n    public var item: i32\n        private set\nfunc write(value: uniq/S)\n    {expression}");
@@ -469,28 +482,28 @@ public partial class PropertyBindingTest
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
-    // SPEC 13.7.1, 13.7.2, 8.2.3 (PLAN G292, DECISIONS BU-50): a compound assignment, `++` or `--` with one custom accessor computes in
+    // SPEC 13.7.1, 13.7.2, 8.2.3 (PLAN G292, DECISIONS BU-50): a compound assignment with one custom accessor computes in
     // the read Type; its standard `get` reads and its standard `set` writes the Field's Place as the body reads it (MemberRead), as a
     // plain `h.x` does: `x: S` of `HY<i32>`, closed or under `T is PrimitiveInteger`, `x: S.Output` likewise, and a custom `get` with
     // the standard `set`, also of `S.Output` (before, TypeMismatch_Kd "expected S" or "expected S.Output"). Twins: both accessors
     // custom, a non-generic Field of a generic struct, a bool operand, which has no provider for `+=` (NonNumericOperand_Kd; PLAN G1356,
-    // Q13: before, TypeMismatch_Kd) and stays TypeMismatch_Kd for `|=`, and `++` of a bool Field, which gets its own NonNumericOperand_Kd
+    // Q13: before, TypeMismatch_Kd) and stays TypeMismatch_Kd for `|=`, and `+= 1` on a bool Field, which gets its own NonNumericOperand_Kd
     // (before, TypeMismatch_Kd "expected S").
     [Theory]
     [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x += 4", "")]
-    [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x |= 4\n    h.x++\n    ++h.x", "")]
+    [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x |= 4\n    h.x += 1\n    h.x += 1", "")]
     [InlineData("func f<T>(h: uniq/HY<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x += a\n    return h.x\n", "var h = HY<i64>.init(x: 3)\n    let v = f(h@uniq, 4)", "")]
-    [InlineData("", "var h = HS<i32>.init(x: 3)\n    h.x += 4\n    --h.x", "")]
-    [InlineData("func f<T>(h: uniq/HS<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x *= a\n    h.x++\n    return h.x\n", "var h = HS<u8>.init(x: 3)\n    let v = f(h@uniq, 4)", "")]
-    [InlineData("", "var h = HG<i32>.init(x: 3)\n    h.x |= 4\n    h.x++", "")]
+    [InlineData("", "var h = HS<i32>.init(x: 3)\n    h.x += 4\n    h.x -= 1", "")]
+    [InlineData("func f<T>(h: uniq/HS<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x *= a\n    h.x += 1\n    return h.x\n", "var h = HS<u8>.init(x: 3)\n    let v = f(h@uniq, 4)", "")]
+    [InlineData("", "var h = HG<i32>.init(x: 3)\n    h.x |= 4\n    h.x += 1", "")]
     [InlineData("func f<T>(h: uniq/HG<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x += a\n    return h.x\n", "var h = HG<i32>.init(x: 3)\n    let v = f(h@uniq, 4)", "")]
-    [InlineData(OutputGetter + "func f<T>(h: uniq/HQ<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x += a\n    h.x |= a\n    --h.x\n    return h.x\n", "var h = HQ<i32>.init(x: 3)\n    let v = f(h@uniq, 4)\n    h.x++", "")]
-    [InlineData("", "var h = HB<i32>.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x++", "")]
+    [InlineData(OutputGetter + "func f<T>(h: uniq/HQ<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x += a\n    h.x |= a\n    h.x -= 1\n    return h.x\n", "var h = HQ<i32>.init(x: 3)\n    let v = f(h@uniq, 4)\n    h.x += 1", "")]
+    [InlineData("", "var h = HB<i32>.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x += 1", "")]
     [InlineData("", "var h = HN<bool>.init(x: 3, s: true)\n    h.x += 4\n    h.x |= 4", "")]
     [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x += true", "NonNumericOperand_Kd h.x += true")] // PLAN G1356, Q13: was TypeMismatch_Kd
     [InlineData("func f<T>(h: uniq/HS<T>, a: T) -> ()\n    T is PrimitiveInteger\n    h.x |= true\n    return\n", "var h = HS<i32>.init(x: 3)\n    f(h@uniq, 4)", "TypeMismatch_Kd h.x |= true")]
     [InlineData("", "var h = HG<i32>.init(x: 3)\n    h.x += true", "NonNumericOperand_Kd h.x += true")] // PLAN G1356, Q13: was TypeMismatch_Kd
-    [InlineData("", "var h = HY<bool>.init(x: true)\n    h.x++", "NonNumericOperand_Kd h.x++")]
+    [InlineData("", "var h = HY<bool>.init(x: true)\n    h.x += 1", "NonNumericOperand_Kd h.x += 1")]
     public void AnUpdateReadsItsStandardSideAsTheBodyReadsTheField(string declarations, string use, string record)
     {
         const string Holders = """
@@ -535,20 +548,52 @@ public partial class PropertyBindingTest
     }
 
     // SPEC 13.7.1 (PLAN G296): each update fits its result to the destination Type BindPropertyUpdate publishes, so beside a computed
-    // `set` of another input Type, `+=`, `|=`, `++` and a user arithmetic `+=` (TryArithmetic) are each a labelled TypeMismatch_Kd at the
-    // update. Twin: a custom `get` of the Field's Type, which is valid. Updates beside a wrongly typed custom accessor are judged against
-    // the Property's Type (AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType).
+    // `set` of another input Type, `+=`, `|=` and a user arithmetic `+=` (TryArithmetic) are each a labelled TypeMismatch_Kd at the
+    // update; an update whose value failed rests, since its route and fit read that value (SPEC 13.3.4, 23.1.2), so it is that value's
+    // record alone (PLAN G323; fail-before: InternalInvariant_Kd). Twin: a custom `get` of the Field's Type, which is valid. Updates
+    // beside a wrongly typed custom accessor are judged against the Property's Type
+    // (AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType).
     [Theory]
     [InlineData(ComputedLevel, "var h = HG.init()\n    h.level += 4", "TypeMismatch_Kd h.level += 4")]
     [InlineData(ComputedLevel, "var h = HG.init()\n    h.level |= 4", "TypeMismatch_Kd h.level |= 4")]
-    [InlineData(ComputedLevel, "var h = HG.init()\n    h.level++", "TypeMismatch_Kd h.level++")]
     [InlineData(ComputedCounter, "var h = HC.init()\n    h.c += Counter.init(2)", "TypeMismatch_Kd h.c += Counter.init(2)")]
-    [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x++", "")]
+    [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x += 1", "")]
+    [InlineData(ComputedLevel, "var h = HG.init()\n    h.level += missing", "UnresolvedBinding_Kd missing")]
     public void AnUpdateFitsItsResultToItsPublishedDestination(string holder, string use, string records)
     {
         var c = MinimalEmissionTest.Analyze(holder + $"public func main() -> ()\n    {use}\n    return\n");
         Assert.Equal(records.Length == 0 ? [] : records.Split(';'), c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}".Split('\n')[0]));
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
+    }
+
+    // SPEC 13.7.1, 13.7.2 step 4 (R7-P11d-3a, DECISIONS R7-M213): an update's `set` takes the result the update computed, which has no
+    // syntax: the setter's plan publishes it at its prepared position (CallPlan.Prepared 0), an operation without a Source at the setter's
+    // input Type, and the call's written operands are its receiver alone; a `+=` on a custom `get` and `set` and a `+= 1` on a standard `get`
+    // beside a custom `set` take it so. A write's `set` takes its source operand: no prepared position, the written value its Source. The
+    // invalid counterpart is AnUpdateFitsItsResultToItsPublishedDestination's. Fail-before: the operation's Source was a synthesized node,
+    // the call's first argument.
+    [Theory]
+    [InlineData("counter.count", true)]
+    [InlineData("box.level", true)]
+    [InlineData("g.level", false)]
+    public void AnUpdatesSetterTakesItsComputedValueAtItsPreparedPosition(string target, bool update)
+    {
+        var c = MinimalEmissionTest.Analyze(
+            "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() -> i32 => self.stored\n        set(value: i32) -> () => self.stored = value\n" +
+            "struct Box\n    public var level: i32 = 2\n        set(value: i32) -> () => storage = value\n    public init() => ()\n" +
+            "struct HG\n    public computed level: i64\n        get() -> i64 => 1\n        set(value: i64) -> () => ()\n" +
+            "func bump(counter: uniq/Counter, step: i32)\n    counter.count += step\nfunc raise(box: uniq/Box)\n    box.level += 1\n" +
+            "public func main() -> ()\n    var g = HG.init()\n    g.level = 3_000_000_000\n    return\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var node = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(x => x.ToString() == target);
+        var setter = c.Binding.PropertyCall(node, PropertyAccessorKind.Set)!;
+        var plan = c.Binding.CallOf(setter)!;
+        var input = plan.ArgumentOperations[0];
+        Assert.Equal(update ? 0 : -1, plan.Prepared);
+        Assert.Equal(update ? null : ((BinaryKoto)node.Parent!).Right, input.Source);
+        Assert.Equal(update ? "i32" : "i64", input.ParameterType?.ToString());
+        Koto[] written = update ? [node.Left] : [((BinaryKoto)node.Parent!).Right, node.Left];
+        Assert.Equal(written, setter.ArgumentNodes);
     }
 
     // SPEC 11.3, 11.4, 23.1.2 (PLAN G296): a use of an accessor whose `get` result or stored `set` input is not its Property's Type takes
@@ -562,10 +607,8 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd get() -> i64")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x++", "TypeMismatch_Kd get() -> i64")]
     [InlineData(GenericWrongGetter, "var h = HW<i32>.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd set(value: i64) -> ()")]
-    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    --h.x", "TypeMismatch_Kd set(value: i64) -> ()")]
     [InlineData(WrongCountGetter, "Config.count += 1", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: i32 = h.x", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let n: i32 = 4\n    h.x = n", "TypeMismatch_Kd set(value: i64) -> ()")]
@@ -598,7 +641,7 @@ public partial class PropertyBindingTest
     [InlineData(ShapeWrongGetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "AccessorReceiverShape_Kd get(self: uniq/Self) -> i64;TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(UnformedGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    let v: i32 = h.x", UnformedGetterRecords)]
     [InlineData(UnformedSetter, "var h = HW.init(x: 3)\n    h.x = 5\n    h.x += 4", UnformedSetterRecords)]
-    [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x++\n    let v: i32 = h.x", "")]
+    [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x += 1\n    let v: i32 = h.x", "")]
     public void AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType(string holder, string use, string records)
     {
         var c = MinimalEmissionTest.Analyze(holder + $"public func main() -> ()\n    {use}\n    return\n");
@@ -626,7 +669,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void UsesOfAWronglyTypedAccessorRebindWithoutAllocating()
     {
-        var c = MinimalEmissionTest.Analyze(WrongGetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x++\n    let v: bool = h.x\n    return\n");
+        var c = MinimalEmissionTest.Analyze(WrongGetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x += 1\n    let v: bool = h.x\n    return\n");
         var allocated = AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(0, allocated);
@@ -640,7 +683,6 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData(RejectedHolder, "h.x += 1", "UnsatisfiedConstraint_Kd")]
     [InlineData(RejectedHolder, "h.x |= 1", "UnsatisfiedConstraint_Kd")]
-    [InlineData(RejectedHolder, "h.x++", "UnsatisfiedConstraint_Kd")]
     [InlineData(UnresolvedHolder, "h.x += 1", "")]
     [InlineData(RejectedStandard, "h.x += 1", "")]
     [InlineData(UnresolvedStandard, "h.x += 1", "")]
@@ -698,21 +740,21 @@ public partial class PropertyBindingTest
     private const string HiddenCaseGetter = "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\n" +
         "struct W\n    public var e: E<Source> = .B\n        get() -> E<Source> => storage\n    public init() => ()\n";
 
-    // SPEC 23.1.2, 15.1.6 (D-823, PLAN G1076): a late rest's walk rests nothing of a match, `try` or `for` Subject Place, the use, a group
-    // or a Place built on it: the construct's own binding owns a resting Subject, so each form keeps the records it gave before D-823,
-    // the independent records in its arms or body included (MovedPlace_Kd, TransferRequired_Kd of an unrelated owned local `a`; a
-    // binding `q` of the Subject at a result), except a Field read on the resting use (`w.pos.o`): it is derived from the use's record
-    // with no located Unsupported_Kd (PLAN G1073 rule W at MirBuilder.Field, 3e2acf287; F's C2 ruling 312, Q13).
-    // The rows marked "open: G1076" pin that InternalInvariant_Kd, which G1076's common fix
-    // (the construct's arms and body published with failed-slot Pattern bindings) removes. Twins: a follow Place on a failed handle
+    // SPEC 23.1.2, 15.1.6 (D-823, PLAN G1076): a match's, `try`'s or `for`'s Subject Place keeps the Type its binding read
+    // (BoundMatch.SubjectType) over a late rest of its Subject, as a local keeps its Type over a late-rested initializer, so each form
+    // keeps the records it gave before D-823, the independent records in its arms or body included (MovedPlace_Kd, TransferRequired_Kd
+    // of an unrelated owned local `a`; a binding `q` of the Subject at a result), with no InternalInvariant_Kd. The walk rests nothing of a
+    // Subject borrowed in place; a Subject held by value (a `try`'s operand, a temporary) rests as an initializer does, the Places built
+    // on the use inside it included; a Field read on the resting use (`w.pos.o`) is derived from the use's record with no located
+    // Unsupported_Kd (PLAN G1073 rule W at MirBuilder.Field, 3e2acf287; F's C2 ruling 312, Q13). Twins: a follow Place on a failed handle
     // getter, which no construct takes as its Subject, rests with the use (the declaration's record alone), and over a Copy P the getter
     // is valid. Every failed getter's body is published (PLAN G1071 gate 1), so each row but the valid twin has its `storage` read's
     // TransferRequired_Kd after the declaration's record, independent (`storage`'s Type resolved; F's C2 ruling 286 (i), Q13).
     [Theory]
-    // open: G1076 (a.mopt, q.moptnob, q.mtup)
-    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(let q) => q.x\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W) -> i32; InternalInvariant_Kd .Some(let q); InternalInvariant_Kd let q; InternalInvariant_Kd .None")]
-    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(_) => 1\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W) -> i32; InternalInvariant_Kd .Some(_); InternalInvariant_Kd .None")]
-    [InlineData(NonCopyP + "struct W\n    public var t: (P, i32) = (P.init(), 1)\n        get() -> (P, i32) => storage\n    public init() => ()\n" + Run + "    return match w.t\n        (_, let b) => 1\n", "UnsatisfiedConstraint_Kd var t: (P, i32) = (P.init(), 1); TransferRequired_Kd storage; InternalInvariant_Kd let b")]
+    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(let q) => q.x\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(_) => 1\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + "struct W\n    public var t: (P, i32) = (P.init(), 1)\n        get() -> (P, i32) => storage\n    public init() => ()\n" + Run + "    return match w.t\n        (_, let b) => 1\n", "UnsatisfiedConstraint_Kd var t: (P, i32) = (P.init(), 1); TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + OptionGetter + Run + "    let r = match w.opt\n        .Some(let q) => q\n        .None => P.init()\n    return r.x\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd q")]
     [InlineData(NonCopyP + OptionGetter + Run + "    return match (w.opt)\n        .Some(let q) => q.x\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
     [InlineData(NonCopyP + OptionGetter + Run + "    let r = match (w.opt)\n        .Some(let q) => q\n        .None => P.init()\n    return r.x\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd q")]
     [InlineData(NonCopyP + TupleGetter + Run + "    return match (w.t.1)\n        .Some(let n) => n\n        .None => 0\n", "UnsatisfiedConstraint_Kd var t: (P, Option<i32>) = (P.init(), .None); TransferRequired_Kd storage")]
@@ -720,9 +762,10 @@ public partial class PropertyBindingTest
     [InlineData(NonCopyP + PosGetter + Run + "    return match w.pos.o\n        .Some(let n) => 1\n        .None => 0\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage")]
     [InlineData(NonCopyP + PosGetter + Run + "    return match (w.pos.o)\n        .Some(let n) => n\n        .None => 0\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage")]
     [InlineData(NonCopyP + PosGetter + Run + "    return match ((w.pos.o))\n        .Some(let n) => n\n        .None => 0\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage")]
-    // open: G1076 (`try` over a Place built on the use)
-    [InlineData(NonCopyP + PosGetter + "func run(w: uniq/W) -> Option<i32>\n    let n = try w.pos.o\n    return .Some(n)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage; InternalInvariant_Kd w.pos.o")]
-    [InlineData(NonCopyP + PosGetter + "func run(w: uniq/W) -> Option<i32>\n    let n = try (w.pos.o)\n    return .Some(n)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage; InternalInvariant_Kd w.pos.o")]
+    // A `try` over a Place built on the use, and a guard reading a binding of the Subject.
+    [InlineData(NonCopyP + PosGetter + "func run(w: uniq/W) -> Option<i32>\n    let n = try w.pos.o\n    return .Some(n)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + PosGetter + "func run(w: uniq/W) -> Option<i32>\n    let n = try (w.pos.o)\n    return .Some(n)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(let q) if q.x > 0 => q.x\n        _ => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
     // G922 tws: a `for` Subject is acquired by the match's rule (SPEC 15.1.6), so a Place built on the use rests as `match (w.pos.o)` does
     [InlineData(NonCopyP + PosGetter + "func look(v: ref/i32) -> () => ()\nfunc run(w: uniq/W)\n    for v in (w.pos.items) => look(v)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage")]
     [InlineData(NonCopyP + OwnedR + ArrayGetter + RunWithLocal + "    var total = 0\n    for v in w.fa\n        total += take(a@move)\n    return total\n", "UnsatisfiedConstraint_Kd var fa: [2 of P] = [P.init(), P.init()]; TransferRequired_Kd storage; MovedPlace_Kd a")]
@@ -730,19 +773,20 @@ public partial class PropertyBindingTest
     [InlineData(NonCopyP + OwnedR + TupleGetter + RunWithLocal + "    return match (w.t.1)\n        .Some(let n) => n\n        .None => take(a@move) + take(a@move)\n", "UnsatisfiedConstraint_Kd var t: (P, Option<i32>) = (P.init(), .None); TransferRequired_Kd storage; MovedPlace_Kd a")]
     [InlineData(NonCopyP + OwnedR + TupleGetter + RunWithLocal + "    let r = match (w.t.1)\n        .Some(let n) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var t: (P, Option<i32>) = (P.init(), .None); TransferRequired_Kd storage; TransferRequired_Kd a")]
     [InlineData(NonCopyP + OwnedR + PosGetter + RunWithLocal + "    return match w.pos.o\n        .Some(let n) => n\n        .None => take(a@move) + take(a@move)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage; MovedPlace_Kd a")]
-    // open: G1076 (c1r, c1rloop; D-1163 R1.6): a plan the late recheck refutes over a late-rested Subject (SPEC 9.4.4: E's Constraint
-    // names a non-public contract; 11.1: the getter returns non-Copy storage). D-1163 publishes a late-refuted plan, whose positions keep
-    // their kind and test, so G1076's cause (ii) shows at the function and the positions (on dev: at the match, and at the loop); keeping
-    // such a plan an Error would need a late-only test in HasFacts and lose c1t's fixes (D-1163 R1.6), so G1076's fix moves these rows.
-    // PLAN G1321 (Q13, F's G1321-7): the late recheck judges only the root `.A(let n)`, so `.B`'s InvalidConstraint_Kd, which read E's
-    // failed clause, is gone: G1321's late form, a dependent record as c1t's is (PatternBindingTest). PLAN G1278 (G1278-A, Q13; F's
-    // G1278-1 Q-B (a)): a match never judges its Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes.
-    [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; PrerequisiteUnavailable_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W) -> i32; InternalInvariant_Kd .A(let n); InternalInvariant_Kd let n; InternalInvariant_Kd .B")]
-    [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; PrerequisiteUnavailable_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W) -> i32; InternalInvariant_Kd .A(let n); InternalInvariant_Kd let n; InternalInvariant_Kd .B")]
-    // open: G1076 (the use itself as the Subject, with an unrelated local's record in an arm)
-    [InlineData(NonCopyP + OwnedR + OptionGetter + RunWithLocal + "    let r = match w.opt\n        .Some(_) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W, a: R) -> i32; InternalInvariant_Kd .Some(_); InternalInvariant_Kd .None; TransferRequired_Kd a")]
+    // c1r, c1rloop (D-1163 R1.6): a plan the late recheck refutes over a late-rested Subject (SPEC 9.4.4: E's Constraint names a
+    // non-public contract; 11.1: the getter returns non-Copy storage) is published with its positions' kind and test, and its Subject
+    // Place keeps the Type its binding read (BoundMatch.SubjectType), so MIR builds the match. PLAN G1321 (Q13, F's G1321-7): the late
+    // recheck judges only the root `.A(let n)`, so `.B`'s InvalidConstraint_Kd, which read E's failed clause, is gone: G1321's late form,
+    // a dependent record as c1t's is (PatternBindingTest). PLAN G1278 (G1278-A, Q13; F's G1278-1 Q-B (a)): a match never judges its
+    // Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes. R7-P8b (DECISIONS R7-M194, Q13): `var e`
+    // reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on itself (rule W, Rest).
+    [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; InvalidConstraint_Kd var e: E<Source> = .B; TransferRequired_Kd storage")]
+    [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; InvalidConstraint_Kd var e: E<Source> = .B; TransferRequired_Kd storage")]
+    // The use itself as the Subject, with an unrelated local's record in an arm.
+    [InlineData(NonCopyP + OwnedR + OptionGetter + RunWithLocal + "    let r = match w.opt\n        .Some(_) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd a")]
     [InlineData(NonCopyP + "struct W\n    public var h: rc/P = P.init()@rc\n        get() -> rc/P => storage\n    public init() => ()\n" + Run + "    return w.h@follow.x\n", "UnsatisfiedConstraint_Kd var h: rc/P = P.init()@rc; TransferRequired_Kd storage")]
     [InlineData("struct P\n    Self is Copy\n    public var x: i32 = 0\n    public init() => ()\n" + OptionGetter + Run + "    return match w.opt\n        .Some(let q) => q.x\n        .None => 0\n", "")]
+    [InlineData("struct P\n    Self is Copy\n    public var o: Option<i32> = .None\n    public init() => ()\n" + PosGetter + "func run(w: uniq/W) -> Option<i32>\n    let n = try w.pos.o\n    return .Some(n)\n", "")]
     public void AMatchTryOrForSubjectIsNotRestedByALateRest(string program, string records)
     {
         var source = "public func main() => ()\n" + program;
@@ -754,9 +798,8 @@ public partial class PropertyBindingTest
     // a root). Twins bind: the standard accessors, the qualified form (the later phases' limit), a bare read and a bare write.
     [Theory]
     [InlineData(CountSetter, "count += 1", "Unsupported_Kd count")]
-    [InlineData(CountSetter, "count++", "Unsupported_Kd count")]
     [InlineData(CountGetter, "count |= 1", "Unsupported_Kd count")]
-    [InlineData(CountGetter + CountSetter, "--count", "Unsupported_Kd count")]
+    [InlineData(CountGetter + CountSetter, "count -= 1", "Unsupported_Kd count")]
     [InlineData("", "count += 1", "")]
     [InlineData(CountSetter, "Config.count += 1", "")]
     [InlineData(CountGetter, "let v = count", "")]
@@ -893,6 +936,29 @@ public partial class PropertyBindingTest
     [InlineData("alias G\ngroup G\n    public var x: i32 = 0\n        private set\nfunc f()\n    x = 1\n", "InaccessibleBinding_Kd 6:5 x, inaccessible declaration 'x'")] // u5a
     public void AnAccessorAtAUseRelatesItsProperty(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Where(static x => x.StartsWith("InaccessibleBinding_Kd", StringComparison.Ordinal))));
+
+    // SPEC 7.3.3, 11.3.1, 13.7.1, 23.1.2 (rule D, R7-M151, R7-M171, Q13): a custom setter's receiver below a layer whose path or layers
+    // deny its exclusive acquisition is denied by that code (s8: was InvalidAssignment_Kd; s1, gb, gu below `uniq/(rc/...)`: was
+    // TypeMismatch_Kd; go below an obj getter result: was Unsupported_Kd (G1591)), and its call is judged on, so the value fit, the route
+    // and the access record stand beside the denial (t10, t11, t12, g1, g2, a9); a use only the getter's written receiver shape rejects
+    // keeps that record (oa); a stored destination its private standard `set` refuses keeps its Types, so its path's record stands beside
+    // the access record (t9: was SharedPathAccess_Kd alone).
+    [Theory]
+    [InlineData(Meter + "func f(slot: rc/Meter)\n    slot.level = 9\n", "1*SharedPathAccess_Kd")] // s8
+    [InlineData("struct S\n    public var v: i32 = 0\n        get\n        private set\n    public init() => ()\nfunc f(s: ref/S)\n    s.v += 1\n", "1*InaccessibleBinding_Kd 1*SharedPathAccess_Kd")] // t9
+    [InlineData(Meter + "func f(slot: uniq/(rc/Meter))\n    slot.level = 9\n", "1*SharedPathAccess_Kd")] // s1
+    [InlineData(Meter + "func f(slot: uniq/(rc/Meter))\n    slot.level = true\n", "1*SharedPathAccess_Kd 1*TypeMismatch_Kd")] // t12
+    [InlineData(PrivateSetMeter + "func f(m: ref/Meter)\n    m.level = 9\n", "1*InaccessibleBinding_Kd 1*SharedPathAccess_Kd")] // t10
+    [InlineData(Meter + "func f(m: ref/Meter)\n    m.level += true\n", "1*NonNumericOperand_Kd 1*SharedPathAccess_Kd")] // t11
+    [InlineData("struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n        set\n    public init() => ()\nfunc f(w: ref/W)\n    w.q += true\n", "1*NonNumericOperand_Kd 1*SharedPathAccess_Kd")] // g1
+    [InlineData(PrivateSetMeter + "func f(m: uniq/Meter)\n    m.level = true\n", "1*InaccessibleBinding_Kd 1*TypeMismatch_Kd")] // g2
+    [InlineData(Meter + "func f()\n    let m = Meter.init()\n    m.level = true\n", "1*InvalidAssignment_Kd 1*TypeMismatch_Kd")] // a9
+    [InlineData("struct Box<T>\n    public var v: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\nfunc f(b: uniq/(rc/Box<i32>))\n    b.v = 1\n", "1*SharedPathAccess_Kd")] // gb
+    [InlineData("contract Leveled\n    property level: i32 has get, set\nfunc f<U>(u: uniq/(rc/U))\n    U is Leveled\n    U is ObjectPayload\n    u.level = 1\n", "1*SharedPathAccess_Kd")] // gu
+    [InlineData("struct Gauge\n    public var level: i32 = 0\n        get(self: uniq/Self) -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\nfunc f(slot: uniq/(rc/Gauge))\n    slot.level += 1\n", "1*AccessorReceiverShape_Kd 1*SharedPathAccess_Kd")] // oa
+    [InlineData(Meter + "struct G\n    public init() => ()\n    public computed o: obj/Meter\n        get() -> obj/Meter => Kimi.Intrinsics.makeObj(Meter.init())\nfunc f(g: G)\n    g.o.level = 9\n", "1*InvalidAssignment_Kd")] // go
+    public void AWriteRefusedByItsReceiverOrItsSetterRecordsEachCause(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Fact]
     public void RefinementsRetainPropertyOperationsByRequirementIdentity()

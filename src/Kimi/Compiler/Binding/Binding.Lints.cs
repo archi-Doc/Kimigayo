@@ -1,8 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the HIR lints (ARCH target pipeline P2-P5s; DECISIONS PD31, R5-M31): Binding's checks that never fail a node, one row
-// per code in the lint table below, judged once per Final pass by one walk of the source modules' evaluated syntax, the last
-// step of Bind(Final); and the one guess rule of completion checks (GuessedCompletion).
+// per code in the lint table below, judged once per Final pass by one walk of the pass's modules' evaluated syntax, the pass's last
+// step (RunPass; the library pass's records refuse its freeze); and the one guess rule of completion checks (GuessedCompletion).
 // Input: the Final pass's bound tree and facts: Types and adaptations, call plans, Copy proofs, InfersUnit, structural
 // completion (ResultStructure), FailureCauses and the parser's recoveries.
 // Output: the pass's lint records (node, row, completion root), cleared by ResetPass and published by ReportDiagnostics at a
@@ -14,9 +14,10 @@
 // LintErrorRecords lists the Error records, derived ones included, as a lasting fact whose readers are tests only (DECISIONS R5-M189).
 // Invariants: never fails a node; at one node the discard rows keep only the first (SPEC 17.5's priority); a warm rebind
 // allocates nothing (duplicates are resolved by sorting at report time, never by a Koto-keyed set).
-// Must not re-run inference or a proof to explain a record, lint the library's bodies or record from a Provisional pass.
+// Must not re-run inference or a proof to explain a record, or record from a Provisional pass.
 
 using System.Runtime.InteropServices;
+using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -168,7 +169,7 @@ public sealed partial class Binding
     // alike, neither an Error nor a recovery (DECISIONS R5-M186, amended by G47). A block is composed from its items, which only a
     // supplied one stands for (SuppliedCause); a typed node's Type is its evidence.
     private static bool IsUnresolvedGuess(Koto node)
-        => node.BindingState != BindingState.Resolved && node.BoundType is null && node is ExpressionKoto and not (ErrorKoto or CodeBlockKoto) &&
+        => HirTables.State(node) != BindingState.Resolved && HirTables.TypeOf(node) is null && node is ExpressionKoto and not (ErrorKoto or CodeBlockKoto) &&
             node.CodeContext.RecoveryCause(node) is null;
 
     // A node whose completion the composition cannot read, assumed not to complete: a supplied body or an unresolved expression.
@@ -179,7 +180,7 @@ public sealed partial class Binding
 
     // SPEC 17.5.3: a name of a local or a parameter, whose read has no effect.
     private static bool IsStableName(Koto node)
-        => KotoHelper.UnwrapParentheses(node) is IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter };
+        => KotoHelper.UnwrapParentheses(node) is IdentifierNameKoto name && HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter };
 
     // SPEC 17.5.2: an iteration's value comes from its exits, never from a tail it discards.
     private static bool IsIteration(Koto node) => node is LoopKoto or ForKoto or WhileKoto;
@@ -187,7 +188,7 @@ public sealed partial class Binding
     // SPEC 17.3: `try` propagates a Result's error only to a function whose result is a Result of the same error Type.
     private static bool FailureTargetFits(Koto node)
     {
-        if (node.BoundType is not { Kind: BoundTypeKind.Constructed, Components.Count: 2 } result ||
+        if (HirTables.TypeOf(node) is not { Kind: BoundTypeKind.Constructed, Components.Count: 2 } result ||
             result.Symbol?.LibraryDeclaration != KimiDeclarationId.Result)
         {
             return false;
@@ -197,7 +198,7 @@ public sealed partial class Binding
         {
             if (parent is FunctionKoto function)
             {
-                return function.BoundSymbol?.Type is { Kind: BoundTypeKind.Constructed, Components.Count: 2 } target &&
+                return HirTables.Symbol(function)?.Type is { Kind: BoundTypeKind.Constructed, Components.Count: 2 } target &&
                     target.Symbol?.LibraryDeclaration == KimiDeclarationId.Result &&
                     (ReferenceEquals(target.Components[1], result.Components[1]) || Equals(target.Components[1], result.Components[1]));
             }
@@ -220,7 +221,8 @@ public sealed partial class Binding
     {
         LintRow.DiscardedResult or LintRow.UnusedTrySuccess => (null, null, DiscardRepairs(node, row, store)),
         LintRow.UnnecessaryUnsafeBlock => (null, new SourceSpan(node.Span.Start, Constants.UnsafeKeyword.Length), RemoveUnsafeRepairs((UnsafeBlockKoto)node, store)),
-        LintRow.InvalidJumpTarget => (((JumpKoto)node).Keyword, null, null),
+        // A try's failure return is a `return` (SPEC 17.3).
+        LintRow.InvalidJumpTarget => ((node as JumpKoto)?.Keyword ?? TokenKind.Return.ToText(), null, null),
         LintRow.OverlappingLabel => (((LabeledKoto)node).Label, null, null),
         _ => default,
     };
@@ -358,18 +360,20 @@ public sealed partial class Binding
         return order != 0 ? order : (y.Root?.SyntaxId ?? 0).CompareTo(x.Root?.SyntaxId ?? 0);
     }
 
-    // SPEC 5, 4.3.4, 7.6: whether an operation needs an unsafe context: forming a raw Place (IsRawRoot), pointer
-    // arithmetic, noinit, or one of the node's calls whose selected target is an unsafe function (the requirement is checked after
+    // SPEC 5, 4.3.4, 5.7, 7.6: whether an operation needs an unsafe context: forming a raw Place (IsRawRoot), pointer
+    // arithmetic, noinit, a write putting a pointer in an owning raw layer (HolderWrite: an `=`, a Case construction or a Field's
+    // initializer), or one of the node's calls whose selected target is an unsafe function (the requirement is checked after
     // selection); null while Binding has not resolved an expression, whose need is then unknown.
     private bool? RequiresUnsafe(Koto node)
     {
-        if (node.BindingState != BindingState.Resolved)
+        if (HirTables.State(node) != BindingState.Resolved)
         {
             return node is ExpressionKoto or NoInitKoto ? null : false;
         }
 
-        if (node is NoInitKoto || IsRawRoot(node) || (node is BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.PlusEquals or KotoKind.MinusEquals } arithmetic &&
-            arithmetic.Left.BoundType is { IsPointer: true }))
+        if (node is NoInitKoto || IsRawRoot(node) || HirTables.HolderWrite(node) ||
+            (node is BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.PlusEquals or KotoKind.MinusEquals } arithmetic &&
+            HirTables.TypeOf(arithmetic.Left) is { IsPointer: true }))
         {
             return true;
         }
@@ -382,12 +386,10 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 5.7: a claim needs an unsafe context unless the premises prove that its operand's Origin fits.
-        return node is ConversionKoto { ConversionBinding: ConversionBinding.Pointer, Right.BoundType.RawOrigin: { } claimed } claim &&
-            !this.ClaimFits(claim, claimed) ? null : false;
+        return false;
     }
 
-    // The last step of a Final pass: one walk of each source module (the library is not linted).
+    // The last step of a Final pass (RunPass): one walk of each module of the running pass, the library pass's included.
     private void WalkLints()
     {
         var walk = this.lintWalk ??= new(this);
@@ -395,9 +397,9 @@ public sealed partial class Binding
         var site = this.OpenBodySite(default); // PLAN G651 U2b R5: the lint walk's after-run site, its marks dropped (lints precede MIR).
         try
         {
-            foreach (var module in this.compilation.SourceModules)
+            for (var i = 0; i < this.pass.Count; i++)
             {
-                walk.Visit(module.RootKoto);
+                walk.Visit(this.pass[i].RootKoto);
             }
         }
         finally
@@ -455,12 +457,12 @@ public sealed partial class Binding
     // SPEC 10.2: the Type a resolved expression supplies, its one adaptation's, else its own; null while Binding has not resolved it.
     private BoundType? SuppliedType(Koto node)
     {
-        if (node.BindingState != BindingState.Resolved)
+        if (HirTables.State(node) != BindingState.Resolved)
         {
             return null;
         }
 
-        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : node.ErasedFunctionType ?? node.BoundType;
+        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : HirTables.ErasedType(node) ?? HirTables.TypeOf(node);
     }
 
     // The rows judged at one evaluated node: while true (SPEC 14.9.3), an owning write argument (SPEC 17.5, 22.10.4), a transfer's
@@ -473,9 +475,9 @@ public sealed partial class Binding
         {
             this.lints.Add((node, LintRow.StaticWhileTrue, null));
         }
-        else if (node is JumpKoto jump && TransferTarget(jump) is null)
+        else if (KotoHelper.TransfersControl(node, out var resolved) && TransferTarget(node) is null)
         {
-            this.lints.Add((node, KotoHelper.ResolveTransferTarget(jump) is null ? LintRow.InvalidJumpTarget : LintRow.UnlabeledYieldTarget, null));
+            this.lints.Add((node, resolved is null ? LintRow.InvalidJumpTarget : LintRow.UnlabeledYieldTarget, null));
         }
         else if (node is LabeledKoto label && Overlaps(label))
         {
@@ -506,7 +508,7 @@ public sealed partial class Binding
     // SPEC 17.5.1, 17.5.3: a discarded Kimi Result, a try success value that is neither Unit nor Never, or an effect-free value.
     private LintRow DiscardRow(Koto value)
     {
-        if (value is { BindingState: BindingState.Resolved, BoundType: { Kind: BoundTypeKind.Constructed } type } && type.Symbol == this.Library.Result)
+        if (HirTables.State(value) == BindingState.Resolved && HirTables.TypeOf(value) is { Kind: BoundTypeKind.Constructed } type && type.Symbol == this.Library.Result)
         {
             return LintRow.DiscardedResult;
         }
@@ -526,7 +528,7 @@ public sealed partial class Binding
         node = KotoHelper.UnwrapParentheses(node);
         if (node is IsKoto { IsRuntimeTest: true } test)
         {
-            return test is { BindingState: BindingState.Resolved, BoundRuntimeTest: not null } && IsStableName(test.Left);
+            return HirTables.State(test) == BindingState.Resolved && HirTables.RuntimeTest(test) is not null && IsStableName(test.Left);
         }
 
         if (node is TupleLiteralKoto tuple)
@@ -536,7 +538,7 @@ public sealed partial class Binding
 
         if (this.TryGetEnumConstruction(node, out _))
         {
-            return node is { BindingState: BindingState.Resolved, BoundType: { } type } && this.ProveCopy(type, node) == ConstraintProof.Proven &&
+            return HirTables.State(node) == BindingState.Resolved && HirTables.TypeOf(node) is { } type && this.ProveCopy(type, node) == ConstraintProof.Proven &&
                 (node is not InvocationKoto call || this.AreEffectFree(call.ArgumentNodes));
         }
 
@@ -568,7 +570,7 @@ public sealed partial class Binding
     // Type fixing it, records a non-Unit tail it discards, with the root of the descent.
     private void LintTail(Koto node, StructuralCompletion structural)
     {
-        if (node is DoKoto or IfKoto or MatchKoto and not TryKoto && this.InfersUnit(node))
+        if (node is DoKoto or IfKoto or MatchKoto && this.InfersUnit(node))
         {
             var root = node is DoKoto scoped ? scoped.Body : node;
             this.LintUnitTail(root, root, structural);
@@ -610,7 +612,7 @@ public sealed partial class Binding
                 }
 
                 break;
-            case MatchKoto match when match is not TryKoto:
+            case MatchKoto match:
                 for (var i = 0; i < match.Arms.Count; i++)
                 {
                     this.LintUnitTail(match.Arms[i].Body, root, structural);
@@ -649,7 +651,7 @@ public sealed partial class Binding
         {
             switch (node)
             {
-                case TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto:
+                case TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto or CaptureKoto:
                     return;
                 case CompileTimeSwitchKoto:
                     this.unselected = true;

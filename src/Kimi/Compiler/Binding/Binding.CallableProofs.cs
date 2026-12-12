@@ -87,7 +87,7 @@ public sealed partial class Binding
     // whole-contract comparison fails, explained at the argument whose Type binds F, from its own trial's U fact (design-r2 Amendments 4
     // and 5): nothing is proven or compared again. SPEC 15.3.7: with matching members, a Function Item's failing condition (a clause or a
     // result premise) is the member. Null when the trial left no such fact (a normal state); a foreign fact is a broken contract.
-    private CallableConstraintFact? CallableOriginFailure(InvocationKoto call, FunctionKoto function, ReadOnlySpan<int> mapping)
+    private CallableConstraintFact? CallableOriginFailure(InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping)
     {
         var fact = this.trialUnknown;
         this.trialUnknown = null;
@@ -96,22 +96,22 @@ public sealed partial class Binding
             return null;
         }
 
-        if (fact is not { Clause: { BoundConstraint.Subject: { Kind: BoundTypeKind.Parameter, Symbol: { } slot } } clause } || !fact.Failure.IsCondition)
+        if (fact is not { Clause: { } clause } || HirTables.Constraint(clause)?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot } || !fact.Failure.IsCondition)
         {
             return null;
         }
 
-        var at = ArgumentBinding(call, function, mapping, slot) ?? call;
+        var at = ArgumentBinding(call, signature, function, mapping, slot) ?? call;
         return new(clause, fact.Proposition, this.ContractFact(at, fact.Failure, call));
 
-        static Koto? ArgumentBinding(InvocationKoto call, FunctionKoto function, ReadOnlySpan<int> mapping, BindingSymbol slot)
+        Koto? ArgumentBinding(InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping, BindingSymbol slot)
         {
-            for (var a = 0; a < call.ArgumentNodes.Count; a++)
+            for (var a = 0; a < PartCount(call); a++)
             {
-                if (function.Parameters[mapping[a]].Type.BoundType is { } pattern &&
+                if (this.ParameterOf(signature, mapping[a]) is { } pattern &&
                     ReferenceEquals(CallableSlotType(pattern, CallSlotOwner(function))?.Symbol, slot))
                 {
-                    return call.ArgumentNodes[a];
+                    return PartAt(call, a).Location;
                 }
             }
 
@@ -122,7 +122,7 @@ public sealed partial class Binding
     // SPEC 8.3, 15.6.1, 23.1 (R7-E4 E4e): a Callable Constraint Unknown only in its Origin part, recorded at `use` through the constraint
     // family's recorder (RecordConstraint: UnprovenConstraint_Kd) with a clause record's facts, the clause (Related, role 0, "constraint")
     // and the judged proposition (Constraint), then the trial's contract (OriginRecord, sited at its At).
-    private BoundType? RecordCallableConstraint(Koto use, in CallableConstraintFact fact, bool unresolved)
+    private BoundType? RecordCallableConstraint(Koto use, in CallableConstraintFact fact, BindingState state)
     {
         var site = this.FactSite(fact.Clause);
         ReadOnlySpan<ProblemFact> facts =
@@ -131,6 +131,6 @@ public sealed partial class Binding
             new(ProblemFactKind.Constraint, site, this.report.Keep(fact.Proposition)),
             new(ProblemFactKind.OriginRecord, this.FactSite(fact.Contract.At), this.report.Keep(new OriginRecord(null, fact.Contract))),
         ];
-        return this.RecordConstraint(use, ConstraintProof.Unknown, facts, unresolved);
+        return this.RecordConstraint(use, ConstraintProof.Unknown, facts, state);
     }
 }

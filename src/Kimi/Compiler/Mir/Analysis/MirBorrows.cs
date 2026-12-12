@@ -4,58 +4,50 @@
 // case view.
 // Input: a validated body, its dataflow (MirDataflow, begun) and move paths (MirMoveData, built), the selected view (MirCases), A2's
 // verdicts (MirProgram.Drops), Binding's call retention (TyCtxt.Retains), published rows (TyCtxt.Published), what a value holds
-// (TyCtxt.Holdings), a stored raw layer's step and members (TyCtxt.StoredStep, RawMembers), A4's key rows of the program version
-// (MirEffects.Keys), the Origin stratum's causes and classes of the body it judged before (MirOrigins.Causes, Refutes, Fixed; rule W,
-// R4-M132), and the pun rule's Place facts (TyCtxt.PlaceKey, Select, Base, Leading, OwnLayers, SameStructure, NoStore; C-189, C-211).
+// (TyCtxt.Holdings), A4's key rows of the program version (MirEffects.Keys), the Origin stratum's causes and classes of the body it
+// judged before (MirOrigins.Causes, Refutes, Fixed; rule W, R4-M132), and W's key facts (TyCtxt.PlaceKey, OwnLayers, EntryType, ParameterKey, ReceiverKey, NoStore; its designation judge's
+// SameStructuralPart; C-189, C-211).
 // Output: each Loan conflict at its access, activation or Call's or Drop's effects, coded by A3 5's A6 table (CallReservationConflict_Kd
 // for a Loan in its reservation holder, CallActivationConflict_Kd or PlacementActivationConflict_Kd for an activation at a Call or at the
 // writeback write, else ComparisonLoanConflict_Kd, also for a value that keeps a guard candidate's guard-local Origin past its EndBorrow),
 // with the Loan's anchor, its witness's next use or the store that carries it, an activation's reservation and, inside an inline default
 // copy, the default's operation (Evaluated, the problem at the outermost omitting call; R4-M97) as facts, a failure whose events all lie in
-// one evaluation of a copy left to its template; Unsupported_Kd at a call or a Borrow or read it does not classify (a call whose W
-// reaches a holder the guard leaves undecided, MirWrites.Limit, R4-M147, and the cases of the rules below); OwnershipDepthLimit_Kd where a
+// one evaluation of a copy left to its template; Unsupported_Kd at a call or a Borrow or read it does not classify (the cases of the
+// rules below); OwnershipDepthLimit_Kd where a
 // check's verdict rests on a part past a walk's bound or on a call's retention limit (R4-M153: a borrowed root's Drop, a destroying call,
 // a store W or its referent leaves undecided there, A4's Deep at a call or Drop, and a conflict only drop-liveness gives, at the drop-live
 // holder's declaration); each a limit record at its operation also inside a copy, through MirReport; InternalInvariant_Kd at a Value
-// call whose declared signature does not number its operands (G136, R4-M148); the own-step Warning OwnStepDeparture_Kd at an operation
-// that may end an owning value's stay in its holder while a pointer formed through its own step may still be used, with only
-// an Evaluated fact (SPEC 5.2.1 condition 3; no Loan fact, G673); a Loan conflict caused only by Refuted Origin relations (SPEC 15.6.5) with
-// their problems as Cause facts; UnretainedRawStore_Kd at a safe direct store of an input's own part that its own contract refuses
-// (SPEC 5.2.1 Retained dependencies; MirBorrows.Storing, PLAN G581); and Work, the steps it took (A3 6.2).
+// call whose declared signature does not number its operands (G136, R4-M148); a Loan conflict caused only by Refuted Origin relations
+// (SPEC 15.6.5) with their problems as Cause facts; and Work, the steps it took (A3 6.2).
 // Rules, each with its inputs, records and Unsupported_Kd cases in its owner's contract:
-// - a raw pointer's addresses, the own-step rows of the Places reads use and PQ-10's narrowed limit: MirBorrows.Addresses (R4-M116, Z5-R1,
-//   Z5-R2);
-// - the own-step entries' departures: MirBorrows.OwnSteps (R4-M116);
+// - a drop's receiver entry: MirBorrows.Destructions (R4-M226);
 // - a Call's contract rows, P9's and untied stores among them: MirBorrows.CallRows; their transfer: MirBorrows.Calls;
 // - the effect rule and its initialization proof: MirBorrows.Effects;
 // - a default template's slot-rooted test, R26-borrow and R26-access, and the copy disposition: MirBorrows.Defaults;
 // - a Place's steps and their classes, E17's Inline row included: MirSteps (R4-M100);
-// - a Place's and a borrow's exact lent position (the storage past each dereference, by the borrow that formed the reference):
-//   MirBorrows.Lent (Z5-F), over MirBorrows.Loans' store record;
 // - the problems' codes and facts: MirBorrows.Reports;
 // - a Call's rows, a Closure callee's call receiver at the callee operand among them: MirBorrows.CallRows (R4-M148);
 // - rule W, its elements, indirect markers, escape holders and causes: MirBorrows.Causes (R4-M132).
-// - the storing rule, its must-facts (Own, Past, the landing fact) and its producer: MirBorrows.Storing (PLAN G581);
-// - the pun rule, its marker Δ and its undecided writes (Φ_M, Φ_U; a located Unsupported_Kd at the check that rests on one):
-//   MirBorrows.Puns, with its judgement over Types (MirBorrows.PunTypes) and its Place keys (MirBorrows.PunKeys; PLAN G667b, G667c).
+// - W's reading keys and their facts: MirBorrows.LayerKeys (PLAN G667b).
 // Invariants: a holder is a root local whose case Type may hold a Loan (MirTypes.HoldsLoans, a raw layer included), that is exposed
-// (MirBorrows.Loans' Exposed: a pointer the body formed may write it, whatever its Type) or that a store of the body gives a value read
+// (MirBorrows.Loans' Exposed: a write A5 reads no store of may change it, whatever its Type) or that a store of the body gives a value read
 // from a holder (SPEC 15.6 Holders, whatever its Type; MirBorrows.Holders), or E, the storage the
 // body does not own, static storage included (a direct Loan on a static names E), or a holder's drop slot, whose state is always empty
 // (drop-liveness, MirBorrows.Holders; R4-M153), or a local's write slot, in the flow region, whose state is what a call's write source
-// stored in the local since its last whole store, with Φ_B where a store of the body through a Deref stored a value of its own there,
-// which only a read a bound (the Case or the referent bound) empties reads, and reads whole where it holds Φ_B (MirBorrows.Holders' WriteSlots, StoredThrough,
+// stored in the local since its last whole store, with Φ_B where a store, direct or through a Deref, put a value that is no call's result there,
+// which only a read a bound (the Case or the referent bound) empties reads, and reads whole where it holds Φ_B (MirBorrows.Holders' WriteSlots, WriteStored,
 // MirBorrows.Values' Read; SPEC 15.6 Holders' Case-payload sentence, the owner's O-383 (b); R4-M250); its state is two MirLoanSets nodes, Placed and Shared, whose union σ(h) every reader
-// reads (MirBorrows.States, R4-M160), of Loans, addresses and markers, of which only Loans conflict and only Loans, with their
-// indirect markers, an ending removes (Φ_E, Φ_W, Φ_N, Δ, Φ_B, which no value's set holds, the per-local markers of the role table, Marker, and rule W's indirect markers,
+// reads (MirBorrows.States, R4-M160), of Loans, receiver entries and markers, of which only Loans conflict and only Loans, with their
+// indirect markers, an ending removes (Φ_E, Φ_W, Φ_N, Φ_B, which no value's set holds, the per-local markers of the role table, Marker, and rule W's indirect markers,
 // MirBorrows.Causes); Φ_W is always beside Φ_E, and only reads through a shared Loan drop it (MirBorrows.Reach, R4-M170); Φ_N is in
-// every state a store gives an exposed holder (MirBorrows.Loans' Exposed), its own Place's or through a reference or a call's W, and in
-// every call result, so the empty set is a value null on every path, A5's must-null fact (PLAN G598; MirBorrows.Calls' Keep). An
+// every state a call's W writes into a holder (MirBorrows.Calls' Deliver, route 1): Φ_N marks bytes A5 did not see formed, and with no
+// direct Loan they reach E (MirBorrows.Reach's ReachesE), while
+// a set naming nothing (null, or a raw value: SPEC 5, whose value carries no Loan and reaches no holder) reaches nothing. An
 // Opaque site's value is {Φ_E, Φ_W}: it rests on a recorded error, so it carries none of its roots' Loans (R4-M70). A Loan exists per non-raw
 // Ref site, and per PairAcquire the view makes a Reborrow, in its Use's marked mode (E13 (4)), whose Place passes no shared borrow Deref
 // (E3), named by its whole Place, a raw Place borrow's, past a raw Deref, its fresh anchor's, which no access reaches (SPEC 5.2.2,
-// R4-M156); an address, after the Loans, names the holder a raw pointer addresses by its Place (SPEC 15.6 Addresses, R4-M116), as a
-// direct Loan does, and a value that may refer to storage the body does not own carries Φ_E where it is formed, E's own state from the
+// R4-M156); a receiver entry, after the Loans, names the root a drop's `self` refers to (SPEC 16.3.3, R4-M226), as a direct Loan
+// does, and a value that may refer to storage the body does not own carries Φ_E where it is formed, E's own state from the
 // entry; access is syntactic, by Place prefix. A check reads holders, never Loan ids: the holders live after the access but those it
 // overwrites, E, and the values the access takes (E13 (1): an operand's, its operation's operands' values up to it and roots after it in
 // evaluation order; a borrow's R2 parents and E5's seed; an observing destruction's value; another access's, the values it stores into a
@@ -83,15 +75,11 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
 {
     private const int Escaped = 0; // E's slot, and the element of the marker Φ_E.
     private const int Writable = 1; // The element of the marker Φ_W, E reached through no shared layer (SPEC 15.6.4; DECISIONS R4-M170).
-    private const int Unformed = 2; // The element of the marker Φ_N: bytes A5 did not see formed (PLAN G598), read by no check.
-    private const int Offgrid = 3; // The element of the marker Δ: a pointer A5 saw displaced off an element grid (MirBorrows.Puns), read by no check.
-    private const int Maybe = 4; // The element of the marker Φ_M: the value's Φ_E rests on an undecided write (MirBorrows.Puns).
-    private const int Undecided = 5; // The element of the marker Φ_U: the set's content rests on one, which a check's gather reads (MirBorrows.Puns).
-    private const int Built = 6; // The element of the marker Φ_B, in write slots only: the body stored a value of its own there (MirBorrows.Holders' StoredThrough; R4-M250).
-    private const int Markers = 7; // The element of local 0's marker, after Φ_E to Φ_B: local L's is Markers + L, which its role decides (Marker).
+    private const int Unformed = 2; // The element of the marker Φ_N: bytes A5 did not see formed, read by no check (MirBorrows.Reach's ReachesE).
+    private const int Built = 3; // The element of the marker Φ_B, written only into write slots by Store, direct or through a Deref: a value that is no call's result (MirBorrows.Holders' WriteStored; R4-M250).
+    private const int Markers = 4; // The element of local 0's marker, after Φ_E to Φ_B: local L's is Markers + L, which its role decides (Marker).
 
     private readonly MirLoanSets sets = new();
-    private readonly HashSet<BoundType> seen = new(ReferenceEqualityComparer.Instance);
     private MirBody body = null!;
     private MirProgram program = null!;
     private long view;
@@ -102,11 +90,8 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private int readEscapedSet; // The set {Φ_E}: a value that reaches storage the body does not own for reads only, formed at a parameter
     // whose Type reaches past it through shared layers only (Initial).
     private int writableSet; // The set {Φ_W}, which a read through a shared Loan drops (MirBorrows.Reach).
-    private int unformedSet; // The set {Φ_N}: in an exposed holder's stored states and every call result (MirBorrows.Flow, .Calls).
-    private int offgridSet; // The set {Δ} (MirBorrows.Puns).
-    private int maybeSet; // The set {Φ_E, Φ_W, Φ_M}, an undecided write's holder's (MirBorrows.Puns).
-    private int undecidedSet; // The set {Φ_U} (MirBorrows.Puns).
-    private int builtSet; // The set {Φ_B}: what a store of the body through a Deref puts in a write slot (MirBorrows.Holders' StoredThrough).
+    private int unformedSet; // The set {Φ_N}: in what a call's W writes into a holder (MirBorrows.Calls' Deliver, MirBorrows.Reach's route 1).
+    private int builtSet; // The set {Φ_B}: what a store of a value that is no call's result puts in a write slot (MirBorrows.Holders' WriteStored).
 
     /// <summary>What a local's marker, element <see cref="Markers"/> plus the local, is: the role table of the per-local markers (R4-M70),
     /// by the local's role (<see cref="MarkerOf"/>).</summary>

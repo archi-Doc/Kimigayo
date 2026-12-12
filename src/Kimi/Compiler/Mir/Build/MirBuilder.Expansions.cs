@@ -46,20 +46,20 @@ internal sealed partial class MirBuilder
     // SPEC 14.6.2: the Subject acquired by the entry call into the iterator once, then each next() result decomposed as its plan's Some/None
     // match: Some binds the item for the body, None completes the loop with Unit. The body end and a continue clean the iteration up and call
     // next() again; an exit or a transfer out cleans it up, then the iterator and the Subject. A Subject borrowed in place is first held
-    // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input (its receiver, or a requirement call's first argument).
+    // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input, its receiver.
     private void For(MirPlace destination, ForKoto loop)
     {
         var plan = BoundMatch.Of(compilation.Binding, loop)!;
         var entry = CallPlan.Of(compilation.Binding, loop)!;
         var step = CallPlan.Of(compilation.Binding, loop, 1)!;
-        var input = entry.Receiver ?? entry.ArgumentOperations[0].Source;
-        if (ReferenceEquals(input, loop.Iteration!.Subject))
+        var input = entry.Receiver!;
+        if (ReferenceEquals(input, HirTables.Iteration(loop)!.Subject))
         {
-            this.locals[HirTables.Symbol(input)!] = this.HoldSubject(plan, loop.Iterable).Root;
+            this.locals[HirTables.Symbol(input)!] = this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, loop.Iterable).Root;
         }
 
         var iterator = this.Hold(entry.ReturnType, loop);
-        this.Call(iterator, entry, loop, first: null);
+        this.Call(iterator, entry, loop, first: null, prepared: null);
         this.locals[HirTables.Symbol(step.Receiver!)!] = this.Made(iterator).Root;
         var head = this.body.AddBlock();
         this.body.Terminate(this.current, MirTerminator.Goto(head, this.Info(loop)));
@@ -70,7 +70,7 @@ internal sealed partial class MirBuilder
         this.current = head;
         var iteration = this.OpenScope(block: false);
         var subject = this.Hold(step.ReturnType, loop, MirLocalRole.Subject);
-        this.Call(subject, step, loop, first: null);
+        this.Call(subject, step, loop, first: null, prepared: null);
         this.Made(subject);
         CollectionsMarshal.SetCount(this.selected, start + plan.Positions.Count);
         this.Pattern(plan, plan.Arms[0].Pattern, subject, start, none);
@@ -100,24 +100,25 @@ internal sealed partial class MirBuilder
 
     // SPEC 13.7.2, 11.3: the right operand secured, then the target located once, its old value read, the result computed and written back
     // once. Reading and writing are selected independently: a Property's custom getter (First) and setter (Second, taking the result as its
-    // Evaluated argument) are called on its receiver, located once, and a standard accessor reads or writes its storage, as a Place target is
+    // Prepared argument) are called on its receiver, located once, and a standard accessor reads or writes its storage, as a Place target is
     // read and written in place. The old value is read by a built-in operation, or by a user arithmetic call (CallPlan.Of) with the secured
     // operand, whose result replaces it. Writeback protection: a destination written in place is reserved once located and read and written
     // through that reservation, which the write activates; a setter's receiver is reserved once located, as the setter takes it (its
     // TwoPhaseUniq), and taken by the setter, whose call activates it, while the getter and the standard get read the receiver beside it, a
     // shared access whose Loans must end before that activation (a getter result's dependency is met there, SPEC 13.7.2). A compound
-    // assignment gives Unit; an increment or decrement its old value (postfix) or its result (prefix), SPEC 13.2, the Property not read again.
-    private void Update(MirPlace destination, Koto node)
+    // assignment gives Unit.
+    private void Update(MirPlace destination, BinaryKoto node)
     {
-        var (target, right) = node is BinaryKoto update ? (update.Left, update.Right) : (((UnaryKoto)node).Operand, null);
+        var (target, right) = (node.Left, node.Right);
         var plan = ExpansionPlan.Of(compilation.Binding, node)!.Value;
         var arithmetic = CallPlan.Of(compilation.Binding, node);
+        var derived = HirTables.UndecidedPlacement(node);
         var mark = this.located.Count;
-        var value = right is null ? default : this.Secure(this.Operand(right, expected: null), right);
+        var value = this.Secure(this.Operand(right, expected: null), right);
         // A Property's accessors take its receiver, located once; a static Property's have none. Binding designates the Property through
         // the target's parentheses (a parenthesized Place is its operand's, SPEC 3.4).
         var accessor = plan.First ?? plan.Second;
-        var property = KotoHelper.UnwrapParentheses(target);
+        var property = Designated(target);
         var storage = accessor is null ? this.Place(target) : default;
         var receiver = accessor is null || HirTables.ResOf(property) == HirRes.Static ? null : (property as MemberAccessKoto)?.Left;
         if (receiver is not null)
@@ -139,45 +140,55 @@ internal sealed partial class MirBuilder
         }
 
         var read = plan.First is null ? storage : this.Hold(plan.First.ReturnType, target);
-        if (right is null)
-        {
-            value = MirOperand.Const(this.body.Const(new(MirConstKind.Integer, this.body.TypeOf(read)!, 1))); // One of the old value's Type.
-        }
-
         if (plan.First is { } getter)
         {
             // A receiver both accessors take is taken by each as the HIR publishes: the setter by the column's Adjust, the getter by the
             // receiver's plan-row Adjust where the two differ (SPEC 11.3: shared), else by the column's (DECISIONS R4-M109).
             var given = plan.Second is null ? null : receiver;
-            this.Call(read, getter, target, null, (given, given is null ? default : this.Taken(getter, given)));
+            this.Call(read, getter, target, null, null, (given, given is null ? default : this.Taken(getter, given)));
             this.Made(read);
         }
 
-        var postfix = node.Akind is KotoKind.PostfixIncrement or KotoKind.PostfixDecrement;
-        if (postfix)
+        // The result is held apart from the storage where a call computes it, a setter takes it or it is derived: where derived, at the
+        // Type the write takes (a setter's Prepared input, else the storage's), else the call's or the old value's.
+        BoundType? held;
+        if (!derived)
         {
-            this.Use(destination, MirOperand.Copy(read), node);
+            held = arithmetic?.ReturnType ?? this.body.TypeOf(read);
         }
-
-        var result = plan.Second is null && arithmetic is null ? storage : this.Hold(arithmetic?.ReturnType ?? this.body.TypeOf(read)!, node);
-        if (arithmetic is not null)
+        else if (plan.Second is { } set)
         {
-            this.located.Add((target, read));
-            this.Call(result, arithmetic, node, null, (right, value));
+            held = set.ArgumentOperations[set.Prepared].AdaptedType ?? set.ArgumentOperations[set.Prepared].ParameterType;
         }
         else
         {
-            KotoKind kind;
-            if (right is null)
+            held = this.body.TypeOf(storage);
+        }
+
+        var result = plan.Second is null && arithmetic is null && !derived ? storage : this.Hold(held, node);
+        if (derived)
+        {
+            // SPEC 13.7.2 step 3, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target (its undecided
+            // placement) computes no value Binding decided, so its result is the gate's derived value, whose site names the old value and
+            // the secured operand where that is not a constant: the route's take of it is undecided (R4-M232), so the site consumes the
+            // secured temp, which needs no drop of its own. Steps 1, 2 and 4 are built as for a decided result.
+            this.ClearUses();
+            this.SiteUse(read);
+            if (value.Kind != MirOperandKind.Const)
             {
-                kind = node.Akind is KotoKind.PrefixPlusPlus or KotoKind.PostfixIncrement ? KotoKind.Plus : KotoKind.Minus;
-            }
-            else
-            {
-                kind = KotoHelper.CompoundOperation(node.Akind);
+                this.SiteUse(value.Place);
             }
 
-            var op = BinaryOp(kind)!.Value;
+            this.Derived(node, result, Completes(node));
+        }
+        else if (arithmetic is not null)
+        {
+            this.located.Add((target, read));
+            this.Call(result, arithmetic, node, null, null, (right, value));
+        }
+        else
+        {
+            var op = BinaryOp(KotoHelper.CompoundOperation(node.Akind))!.Value;
             var operands = this.body.AddOperand(MirOperand.Copy(read));
             this.body.AddOperand(value);
             this.Set(result, MirRvalue.Binary(op, operands, this.Proven(op, this.body.TypeOf(read)!, value)), node);
@@ -188,27 +199,17 @@ internal sealed partial class MirBuilder
             this.Made(result);
         }
 
-        if (right is null && !postfix)
-        {
-            this.Use(destination, MirOperand.Copy(result), node);
-        }
-
         if (plan.Second is { } setter)
         {
-            var unit = right is null ? this.Hold(BoundType.Unit, node) : destination;
-            this.Call(unit, setter, node, null, (setter.ArgumentOperations[plan.Evaluated].Source, MirOperand.Move(result)), (receiver, reservation));
-            if (unit != destination)
+            this.Call(destination, setter, node, null, MirOperand.Move(result), (receiver, reservation));
+        }
+        else
+        {
+            if (result != storage)
             {
-                this.Made(unit);
+                this.Overwrite(storage, result, node);
             }
-        }
-        else if (arithmetic is not null)
-        {
-            this.Overwrite(storage, result, node);
-        }
 
-        if (right is not null && plan.Second is null)
-        {
             this.Unit(destination, node);
         }
 

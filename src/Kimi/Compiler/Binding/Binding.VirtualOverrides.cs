@@ -27,6 +27,13 @@ public sealed partial class Binding
     // rebind of a rejected program reuses it.
     private readonly List<ProblemFact> overrideFacts = [];
 
+    // SPEC 6.4.2: a duplicate override (DuplicateOverride_Kd, PrepareVirtualOverrides) selected its slot, but the slot's entry index
+    // (OverrideEntryRows, this pass's) names another implementation. A row always has its Type symbol (PrepareVirtualOverrides adds none
+    // without it).
+    [Transitional("R7", Reason = "A duplicate override gets no premises (SettleVirtualOverridePremises) and its containing condition is not judged (ValidateVirtualOverrideConditions), though SPEC 6.4.2 step 3 gives it its slot's premises: under them its receiver's Type occurrence would publish a dependent InvalidConstraint_Kd over a refuted inherited premise (dup3; PLAN G1141), until G1141-B5b turns InvalidConstraint Stated, so that record derives, and drops RecordConstraint's slot rule, so the duplicate's own premise record stands. B5b then prepares a duplicate's premises and judges its condition (o4's and dup2's records at the duplicate); the signature check and the Origin completion that follow in Settle take their own decision for a duplicate (PLAN G1141's duplicate contract check, dup4).")]
+    private static bool SkipsDuplicateOverride(FunctionKoto function, VirtualSlot slot)
+        => !OverrideEntryRows.TryGetValue((HirTables.Symbol(HirTables.Symbol(function)!.Scope.Owner)!, slot.Original), out var entry) || !ReferenceEquals(entry, function);
+
     // Header names must be independent of slot selection. Only premises common to the accessible
     // virtual group can supply an unqualified associated name; a qualified name needs no guess. The scope the header binds in: an
     // override's header layer holding those premises (SPEC 6.4.2 step 2), else the function's scope. The layer serves the header only:
@@ -34,7 +41,7 @@ public sealed partial class Binding
     // instance is the override's one declaration error however it is spelled (SPEC 6.4.3; R7-C2c2 c2-4a; C2 ruling 164).
     private BindingScope PrepareVirtualHeaderPremises(FunctionKoto function, BindingScope scope)
     {
-        if (!function.IsOverride || function.BoundSymbol?.Scope.Owner is not StructKoto { BaseClause: { } clause, BoundSymbol: { } symbol } structure ||
+        if (!function.IsOverride || HirTables.Symbol(function)?.Scope.Owner is not StructKoto { BaseClause: { } clause } structure || HirTables.Symbol(structure) is not { } symbol ||
             this.BindType(clause, this.scopes[structure]) is null)
         {
             return scope;
@@ -101,7 +108,7 @@ public sealed partial class Binding
                 for (var i = 0; i < count; i++)
                 {
                     // Judge against the derived declaration, before assuming any slot premise.
-                    if (this.ProveConstraint(facts[i], function.BoundSymbol.Scope, function) is ConstraintProof.Proven or ConstraintProof.Unknown)
+                    if (this.ProveConstraint(facts[i], HirTables.Symbol(function)!.Scope, function) is ConstraintProof.Proven or ConstraintProof.Unknown)
                     {
                         this.AddConstraintFact(header.Constraints!, facts[i]);
                     }
@@ -132,8 +139,8 @@ public sealed partial class Binding
             foreach (var fact in environment.DirectFacts)
             {
                 var bound = this.StoredConstraint(fact, selection.DeclaringType);
-                // Closed propositions are obligations, not assumptions (SPEC 8.3.3).
-                if (!bound.HasUnresolved && bound.Kind != ConstraintKind.Error && this.DependentConstraint(bound))
+                // Closed propositions are obligations, not assumptions (SPEC 8.3.3); one on Contract arguments reads an input (ReadsInput).
+                if (!bound.HasUnresolved && bound.Kind != ConstraintKind.Error && bound.ReadsInput)
                 {
                     current.Add(bound);
                 }
@@ -173,7 +180,7 @@ public sealed partial class Binding
         var scope = this.ModuleScope(original);
         return CombineProof(
             this.CheckConstraints(original.TypeConstraints, SubstitutionOf(original, slot.DeclaringType, [], default), scope, site),
-            this.ProveMemberConditions(original.BoundSymbol!, slot.DeclaringType, scope, site),
+            this.ProveMemberConditions(HirTables.Symbol(original)!, slot.DeclaringType, scope, site),
             true);
     }
 
@@ -182,7 +189,7 @@ public sealed partial class Binding
     // Target and its defaults always remain the original public contract.
     internal void SelectVirtualCall(CallPlan call, FunctionKoto original)
     {
-        var declaring = call.DeclaringType ?? this.SelfType(original.BoundSymbol!.Scope.Owner.BoundSymbol!);
+        var declaring = call.DeclaringType ?? this.SelfType(HirTables.Symbol(HirTables.Symbol(original)!.Scope.Owner)!);
         call.VirtualSlotType = declaring;
         call.VirtualBaseLookupType = null;
         call.VirtualImplementation = null;
@@ -215,7 +222,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (!function.IsOverride || function.BindingFailure != BindingFailure.None || function.BoundSymbol?.Scope.Owner is not StructKoto { BoundSymbol: { } typeSymbol } structure)
+            if (!function.IsOverride || function.BindingFailure != BindingFailure.None || HirTables.Symbol(function)?.Scope.Owner is not StructKoto structure || HirTables.Symbol(structure) is not { } typeSymbol)
             {
                 continue;
             }
@@ -225,7 +232,7 @@ public sealed partial class Binding
             // override where none is open, so a Type past the limit formed there is refused at it.
             var site = this.OpenQuerySite(function);
             var baseType = AdtDef.Base(this.types, self);
-            if (structure.BindingState == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
+            if (HirTables.State(structure) == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
             {
                 this.CloseQuerySite(site);
                 this.CompleteDependent(function, structure);
@@ -235,7 +242,7 @@ public sealed partial class Binding
             Koto? failedInput = this.FailedSignaturePart(function);
             for (var p = 0; failedInput is null && p < function.Parameters.Count; p++)
             {
-                if (function.Parameters[p].Type is { BindingState: not BindingState.Resolved } input)
+                if (function.Parameters[p].Type is { } input && HirTables.State(input) != BindingState.Resolved)
                 {
                     failedInput = input;
                 }
@@ -330,7 +337,7 @@ public sealed partial class Binding
     // A struct's table, its base's first; null when its declaration, its base's table, a virtual or an override did not resolve.
     private VTableDef? FillVTable(StructKoto structure)
     {
-        var symbol = structure.BoundSymbol!;
+        var symbol = HirTables.Symbol(structure)!;
         var table = symbol.Adt!.VTable ??= new();
         if (Current(table.Version, this.storageVersion))
         {
@@ -345,7 +352,7 @@ public sealed partial class Binding
         var parent = structure.BaseClause is null ? null : AdtDef.Declaration(AdtDef.Base(this.types, this.SelfType(symbol)));
         this.CloseQuerySite(site);
         var inherited = parent is null ? null : this.FillVTable(parent);
-        if (structure.BindingState == BindingState.Invalid || (structure.BaseClause is not null && inherited is null))
+        if (HirTables.State(structure) == BindingState.Invalid || (structure.BaseClause is not null && inherited is null))
         {
             return null;
         }
@@ -356,7 +363,7 @@ public sealed partial class Binding
         foreach (var function in this.slotMembers)
         {
             // A failed function, or one completed as the dependent of a failed part (CompleteDependent), did not resolve.
-            if (function.BindingFailure != BindingFailure.None || function.BindingState == BindingState.Unresolved)
+            if (function.BindingFailure != BindingFailure.None || HirTables.State(function) == BindingState.Unresolved)
             {
                 return null;
             }
@@ -370,13 +377,13 @@ public sealed partial class Binding
         {
             if (function.IsVirtual)
             {
-                table.Originals[next] = function.BoundSymbol!;
-                table.Implementations[next++] = function.BoundSymbol!;
+                table.Originals[next] = HirTables.Symbol(function)!;
+                table.Implementations[next++] = HirTables.Symbol(function)!;
             }
             else
             {
                 // Slot selection gave every resolved override its original in a base's own range.
-                table.Implementations[VTableDef.Slot(this.virtualOverrides[function].Slot.Original.BoundSymbol!)] = function.BoundSymbol!;
+                table.Implementations[VTableDef.Slot(HirTables.Symbol(this.virtualOverrides[function].Slot.Original)!)] = HirTables.Symbol(function)!;
             }
         }
 
@@ -405,8 +412,10 @@ public sealed partial class Binding
     // since the slot never exists for that instance (SPEC 6.4.3), and no premise; a Proven or Unknown one is the body's
     // premise. The override's signature check reads those premises (its result names complete through them:
     // `U.Element` under the slot's `T is First`), so it and the Origin completion run here, after them, and the dispatch tables,
-    // which read the overrides' failures, are filled last. Each override that selected its slot (not a duplicate, its signature
-    // complete) is settled once per pass.
+    // which read the overrides' failures, are filled last. Every override that selected its slot but a duplicate
+    // (SkipsDuplicateOverride) inherits its premises (SPEC 6.4.2 step 3), one over an incomplete slot signature included, since its
+    // containing condition is proved from them (ValidateVirtualOverrideConditions); the slot's entry over a complete signature is checked
+    // and completed, once per pass.
     private void SettleVirtualOverridePremises()
     {
         // D2b-d's d8 order: the source modules by ordinal, then the library, each by ascending id (the walk's order on a cold compile).
@@ -414,26 +423,33 @@ public sealed partial class Binding
         {
             var (function, implementation) = ((FunctionKoto)rows.Node, rows.Current);
             var (slot, self) = (implementation.Slot, implementation.ImplementingType);
-            if (function.BoundSymbol?.Scope.Owner.BoundSymbol is not { } typeSymbol || IncompleteSignature(slot.Original) is not null ||
-                !OverrideEntryRows.TryGetValue((typeSymbol, slot.Original), out var entry) || !ReferenceEquals(entry, function))
+            if (SkipsDuplicateOverride(function, slot))
             {
                 continue;
             }
 
-            var frame = this.BeginConsultation(function); // A site frame: the override's premises are its facts.
+            var frame = this.BeginSite(function); // A site frame: the override's premises are its facts.
             this.PrepareVirtualOverridePremises(function, slot);
-            this.DropConsultation(frame);
-            this.CheckVirtualOverrideSignature(function, slot);
+            this.ResumeConsultation(frame);
+            if (IncompleteSignature(slot.Original) is not null)
+            {
+                continue;
+            }
 
-            // Transitional, R7-E5 (D-924; B's B2 ruling): the Origin completion compares the slot's Types as formed for the derived instance
-            // through the override's inherited premises (BindContractType: MemberType, then ContractType in the override's scope), which a
-            // refuted or Error premise above may have formed, so it runs at an override with no earlier failure, as the slot's first
-            // failure keeps it, until R7-E5's per-problem inputs (probes s3, s6).
-            if (function.BindingFailure == BindingFailure.None && !this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, slot.DeclaringType, self))
+            var resultHeld = this.CheckVirtualOverrideSignature(function, slot);
+
+            // SPEC 6.4.2 (3), 23.1.2 (rule W; R7-E5 c2-decl): the completion reads the slot's Types formed through the override's inherited
+            // premises (s4's form) and the two results the signature check compared, whose Origins it pairs by position. Over a failed
+            // premise or a failed result comparison (resultHeld) it records nothing, a same-node input (s4, x2t, x2o). Kept limits: Origin
+            // binders it compared without reading that premise (s3, s6) stay unrecorded, as the declared result the signature check compares
+            // (s1, x2), until c4-node's named reads; beside the override's own result mismatch its other comparisons (binders, inputs,
+            // clauses) stay unrecorded, as on dev, until it pairs Origins only within equal layers. Any other failure of the override is no
+            // input of it (s3o).
+            if (resultHeld && !this.HoldsFailedPremise(function) && !this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, slot.DeclaringType, self))
             {
                 if (incompatible is { } contract)
                 {
-                    this.RecordOrigin(function, new(null, contract));
+                    this.RecordOrigin(function, new(null, contract)); // A located Origin difference: its own requirement.
                 }
                 else
                 {
@@ -445,16 +461,22 @@ public sealed partial class Binding
         this.FillVTables();
     }
 
+    // SPEC 6.4.3, 8.2.3, 23.1.2 (R7-E5 c2-decl): whether the override's body environment, its inherited premises, holds a failed premise:
+    // any FailPremise writer's (FailRefuted's Refuted or Error premise, a contradiction's, an expansion's), each the override's own
+    // declaration error, which the two checks reading the slot's Types formed through those premises read as a same-node input.
+    private bool HoldsFailedPremise(FunctionKoto function)
+        => this.scopes[function].ImplementationPremises?.Constraints is { FailedPremises.Count: > 0 };
+
     private void PrepareVirtualOverridePremises(FunctionKoto function, VirtualSlot slot)
     {
         var bodyScope = this.scopes[function];
         var premises = bodyScope.ImplementationPremises ??= new(function, function);
-        premises.Parent = function.BoundSymbol!.Scope;
+        premises.Parent = HirTables.Symbol(function)!.Scope;
         premises.Function = function;
         // ResetPass owns this shared environment. Resetting premises would also erase the body's facts.
         premises.Constraints = bodyScope.Constraints ??= new();
         this.InheritVirtualConstraints(function, this.scopes[slot.Original], slot, premises);
-        if (slot.Original.BoundSymbol!.ConditionalDeclaration is { } block)
+        if (HirTables.Symbol(slot.Original)!.ConditionalDeclaration is { } block)
         {
             this.InheritVirtualConstraints(function, this.scopes[block], slot, premises);
         }
@@ -498,18 +520,20 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 6.4.3 (PLAN G1141, G1141-B3): an override's containing condition follows from its premises (every override that selected
+    // its slot but a duplicate has them, SettleVirtualOverridePremises; a duplicate's is not judged yet, SkipsDuplicateOverride), judged
+    // whatever else failed the override, since no other check's failure is an input of its proof. Its record names the inputs the check
+    // read (UnprovenOverrideCondition is Stated, DECISIONS R7-M243): a condition its block does not hold as a valid premise (no
+    // Constraint, or Failed by the block's own premise error, SPEC 8.2.3) names the block; an Error proof names the failed premise it
+    // consulted (the channel's cause), and records nothing where that premise is the override's own (FailRefuted), a same-node input
+    // whose record stands. So an Error proof it records always derives (ReportOverrideFailure renders an Unknown or Refuted proof only).
     private void ValidateVirtualOverrideConditions()
     {
         // D2b-d's d8 order: the source modules by ordinal, then the library, each by ascending id (the walk's order on a cold compile).
         for (var rows = this.virtualOverrides.Values.In(this.pass); rows.MoveNext();)
         {
             var (function, implementation) = ((FunctionKoto)rows.Node, rows.Current);
-
-            // Transitional, R7-E5 (D-924; B's C2 (b)): the slot's failure skips the containing condition, since it carries a dependence the
-            // proof's premises do not: an override its block's own premise error failed (ruling 297 (b)) would add a dependent
-            // UnprovenOverrideCondition_Kd. So an independent condition record beside another failure (probes o5, o5r1, o5r2) and a
-            // duplicate's, which has no premises (o4), are lost until R7-E5's per-problem inputs.
-            if (function.BindingFailure != BindingFailure.None || function.BoundSymbol!.ConditionalDeclaration is not { } block)
+            if (HirTables.Symbol(function)!.ConditionalDeclaration is not { } block || SkipsDuplicateOverride(function, implementation.Slot))
             {
                 continue;
             }
@@ -519,28 +543,29 @@ public sealed partial class Binding
             for (var i = 0; i < conditions.Operands.Length; i++)
             {
                 var condition = (IsKoto)conditions.Operands[i];
-                if (condition.BoundConstraint is not { } bound)
+                var bound = HirTables.Constraint(condition);
+                this.failedCause = null; // The channel's contract: a check clears it before its proof and takes the cause after it.
+                var proof = bound is null ? ConstraintProof.Error : this.ProveConstraint(bound, premises, function);
+                if (proof == ConstraintProof.Proven)
                 {
-                    this.CompleteDependent(function, condition);
-                    break;
+                    continue;
                 }
 
-                var proof = this.ProveConstraint(bound, premises, function);
-                if (proof != ConstraintProof.Proven)
+                var read = proof == ConstraintProof.Error ? this.TakeFailedCause().Use : null;
+                if (!ReferenceEquals(read, function))
                 {
-                    if (proof == ConstraintProof.Error)
+                    var input = bound is null || this.scopes[block].Constraints?.IsFailed(bound) == true ? block : read;
+                    var facts = this.OverrideFacts(function, OverrideFailureCause.Condition, implementation.Slot.Original, proof: proof);
+                    facts.Add(new(ProblemFactKind.Related, this.FactSite(condition), 0));
+                    if (this.FailedInput(input) is { } named)
                     {
-                        this.CompleteDependent(function, block);
-                    }
-                    else
-                    {
-                        var facts = this.OverrideFacts(function, OverrideFailureCause.Condition, implementation.Slot.Original, proof: proof);
-                        facts.Add(new(ProblemFactKind.Related, this.FactSite(condition), 0));
-                        this.RecordOverride(function, BindingFailure.UnprovenOverrideCondition, facts);
+                        facts.Add(named);
                     }
 
-                    break;
+                    this.RecordOverride(function, BindingFailure.UnprovenOverrideCondition, facts);
                 }
+
+                break;
             }
         }
     }
@@ -585,9 +610,9 @@ public sealed partial class Binding
     private bool SameOverrideType(BoundType slot, BoundType actual, Koto slotBinder, Koto actualBinder, FunctionKoto implementation)
         => SignatureEquals(this.CallableContractType(slot, this.scopes[implementation]), this.CallableContractType(actual, this.scopes[implementation]), slotBinder, actualBinder);
 
-    // SPEC 6.4.2 (3), 6.4.4: the override's external names and result against its slot's. The names are the two declarations' own, so a
-    // name record stands beside any earlier failure of the override (probes x1, s2, s5n).
-    private void CheckVirtualOverrideSignature(FunctionKoto implementation, VirtualSlot slot)
+    // SPEC 6.4.1's table, 6.4.2 (3): the override's external names and result against its slot's, two requirements, each recorded beside
+    // the other. True unless the result comparison failed, the verdict the Origin completion reads (SettleVirtualOverridePremises).
+    private bool CheckVirtualOverrideSignature(FunctionKoto implementation, VirtualSlot slot)
     {
         var original = slot.Original;
         for (var i = 0; i < original.Parameters.Count; i++)
@@ -597,7 +622,7 @@ public sealed partial class Binding
                 var facts = this.OverrideFacts(implementation, OverrideFailureCause.ExternalName, original);
                 facts.Add(LocatedFact(implementation, implementation.Parameters[i].ExternalNameSpan));
                 this.RecordOverride(implementation, BindingFailure.OverrideContractMismatch, facts);
-                return;
+                break;
             }
         }
 
@@ -606,23 +631,25 @@ public sealed partial class Binding
         if (overridden.Result is { } required && declared.Result is { } actual && this.MemberType(required, slot.DeclaringType) is { } bound &&
             !this.SameOverrideType(bound, actual, overridden.Binder, declared.Binder, implementation))
         {
-            // Transitional, R7-E5 (D-924; B's B2 ruling): the slot's result is formed for the derived instance through the override's
-            // inherited premises (`T.(First).Element` under a refuted `Plain is First`, probe s4), so the mismatch keeps the override's
-            // first failure, as a Fail does, until R7-E5's per-problem inputs; a declared result beside a refuted premise (s1, x2) is lost
-            // until then.
-            if (this.RecordedFailure(implementation) != BindingFailure.None)
+            // SPEC 6.4.2 (3), 23.1.2 (rule W; R7-E5 c2-decl): the slot's result is formed through the override's inherited premises
+            // (`T.(First).Element` under a refuted `Plain is First`, probe s4): over a failed premise the mismatch records nothing, a
+            // same-node input; kept limit: a declared result the comparison compared without reading that premise (s1, x2) stays
+            // unrecorded, as the Origin binders at the completion (s3, s6), until c4-node's named reads. Any other failure of the override
+            // is no input of this comparison (s5n's rule for the names, above).
+            if (!this.HoldsFailedPremise(implementation))
             {
-                this.Fail(implementation, BindingFailure.OverrideContractMismatch);
-                return;
+                var facts = this.OverrideFacts(implementation, OverrideFailureCause.ResultType, original);
+                var site = this.FactSite(implementation.ReturnType!);
+                facts.Add(new(ProblemFactKind.Related, site, 0));
+                facts.Add(new(ProblemFactKind.Expected, site, this.report.Keep(bound)));
+                facts.Add(new(ProblemFactKind.Actual, site, this.report.Keep(actual)));
+                this.RecordOverride(implementation, BindingFailure.OverrideContractMismatch, facts);
             }
 
-            var facts = this.OverrideFacts(implementation, OverrideFailureCause.ResultType, original);
-            var site = this.FactSite(implementation.ReturnType!);
-            facts.Add(new(ProblemFactKind.Related, site, 0));
-            facts.Add(new(ProblemFactKind.Expected, site, this.report.Keep(bound)));
-            facts.Add(new(ProblemFactKind.Actual, site, this.report.Keep(actual)));
-            this.RecordOverride(implementation, BindingFailure.OverrideContractMismatch, facts);
+            return false;
         }
+
+        return true;
     }
 
     // SPEC 6.4.2-6.4.4: an override problem's facts (ReportOverrideFailure renders them): the closed cause and a condition's proof (its
@@ -659,7 +686,7 @@ public sealed partial class Binding
     /// use.</summary>
     private readonly struct VirtualOverrideRows(Binding binding)
     {
-        internal FamilyRows<VirtualOverride> Values => new(binding, static (table, b) => table.Hir.Families.VirtualOverrides.Enumerate(b));
+        internal FamilyRows<VirtualOverride> Values => new(binding, static (table, b) => HirTables.In(table).Families.VirtualOverrides.Enumerate(b));
 
         internal VirtualOverride this[FunctionKoto function]
             => this.TryGetValue(function, out var result) ? result : throw new KeyNotFoundException($"`{function}` has no verified override in this pass.");
@@ -673,7 +700,7 @@ public sealed partial class Binding
         internal VirtualOverride GetValueOrDefault(FunctionKoto function) => this.TryGetValue(function, out var result) ? result : default;
 
         internal bool TryGetValue(FunctionKoto function, out VirtualOverride result)
-            => (result = function.SyntaxOwner is { } table ? table.Hir.Families.VirtualOverrides.Get(function.SyntaxId, binding) : default) != default;
+            => (result = function.SyntaxOwner is { } table ? HirTables.In(table).Families.VirtualOverrides.Get(function.SyntaxId, binding) : default) != default;
     }
 
     /// <summary>The `overrideEntries` family's one accessor (DECISIONS BU-220): a Type's implementations of its originals' slots, a composite
@@ -683,14 +710,14 @@ public sealed partial class Binding
     private readonly struct OverrideEntryRows(Binding binding)
     {
         internal FamilyRows<List<(FunctionKoto Original, FunctionKoto Implementation)>?> Values
-            => new(binding, static (table, _) => table.Hir.Families.OverrideEntries.Enumerate());
+            => new(binding, static (table, _) => HirTables.In(table).Families.OverrideEntries.Enumerate());
 
         internal static void Add((BindingSymbol Type, FunctionKoto Original) key, FunctionKoto implementation)
             => (HirTables.Of(key.Type.Declaration).Families.OverrideEntries.Ref(key.Type.Declaration.SyntaxId) ??= []).Add((key.Original, implementation));
 
         internal static bool TryGetValue((BindingSymbol Type, FunctionKoto Original) key, [NotNullWhen(true)] out FunctionKoto? implementation)
         {
-            var row = key.Type.Declaration.SyntaxOwner is { } table ? table.Hir.Families.OverrideEntries.Get(key.Type.Declaration.SyntaxId) : null;
+            var row = key.Type.Declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.OverrideEntries.Get(key.Type.Declaration.SyntaxId) : null;
             for (var i = 0; row is not null && i < row.Count; i++)
             {
                 if (ReferenceEquals(row[i].Original, key.Original))

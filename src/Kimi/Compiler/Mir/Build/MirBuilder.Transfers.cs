@@ -33,19 +33,11 @@ internal sealed partial class MirBuilder
         return given.Kind == MirOperandKind.Const ? null : given.Place;
     }
 
-    // SPEC 14.5, 16.2.2, 15.6.7: a transfer evaluates and secures its operand, then branches: at run time it ends the borrows of the calls
-    // and comparisons it abandons (its operands pending since its target began), places its result and goes on through its target's drop
-    // tree to the target its plan row names (a function's return block, built at its first return); for the checks it goes on to the code
-    // after it, where those calls continue with their reservations and the comparisons it abandons have ended their Inspection Loans (SPEC
-    // 14.10.3, 13.4: the pending left operand of each opened since its target began). SPEC 14.10.3: an explicit source counts in
-    // unreachable code, so an operand that does not complete leaves an assumed delivery, secured by none, through the drop tree to the
-    // target's join (Join), which places the operand's value as Set places it; into a target that takes its value-less paths apart
-    // (Target.Wants), a delivery of an operand with no value path (TakeLeft) places nothing and goes on at the target's Apart, and an
-    // operand whose form left value-less paths (Splits, AssignApart) delivers them there too, through the drop tree, and they go on after
-    // the transfer as its value paths do.
+    // SPEC 14.5, 16.2.2, 15.6.7: a transfer evaluates its operand for the target its plan row names (TargetIndex), then delivers it
+    // (Deliver).
     private void Transfer(JumpKoto jump)
     {
-        var plan = HirTables.PlanOf(jump).Plan;
+        var plan = HirTables.JumpTarget(jump);
         var operand = jump.Expression;
         if (plan is null)
         {
@@ -65,16 +57,9 @@ internal sealed partial class MirBuilder
             return;
         }
 
-        var index = this.targets.Count - 1;
-        while (index >= 0 && !ReferenceEquals(this.targets[index].Node, plan))
-        {
-            index--;
-        }
-
+        var index = this.TargetIndex(plan, jump);
         if (index < 0)
         {
-            // A published target no construct around the jump opened, though every target construct opens one: a broken HIR contract.
-            this.Invariant(jump);
             return;
         }
 
@@ -93,11 +78,48 @@ internal sealed partial class MirBuilder
             rest = operand is null ? rest : this.TakeLeft(operand); // Built into a temp of its own, which wants nothing (Wanted).
         }
 
-        var assumed = operand is not null && !Completes(operand);
+        this.Deliver(jump, index, value, rest, operand is null || Completes(operand), operand ?? jump);
+    }
+
+    // SPEC 14.5.2 (DECISIONS BU-101): the open construct a transfer's published target names, innermost first; -1, recorded at node, where
+    // no construct around it opened one, though every target construct opens one: a broken HIR contract.
+    private int TargetIndex(Koto plan, Koto node)
+    {
+        var index = this.targets.Count - 1;
+        while (index >= 0 && !ReferenceEquals(this.targets[index].Node, plan))
+        {
+            index--;
+        }
+
+        if (index < 0)
+        {
+            this.Invariant(node);
+        }
+
+        return index;
+    }
+
+    // SPEC 14.5, 16.2.2, 15.6.7: the delivery of a transfer's evaluated value to the target at index, at node's source: rest the
+    // value-less paths its operand's form left (TakeLeft), completes whether the value completes (a try's failure value, which no node
+    // gives, says so itself: one that reads a Never Place does not, SPEC 17.3, 14.9.3), source the node its result is secured at; a
+    // continue (node's Op) delivers none. It secures the value, then branches: at run time it ends the borrows of the calls and
+    // comparisons it abandons (its operands pending since its target began), places its result and goes on through its target's drop
+    // tree to the target (a function's return block, built at its first return); for the checks it goes on to the code after it, where
+    // those calls continue with their reservations and the comparisons it abandons have ended their Inspection Loans (SPEC 14.10.3,
+    // 13.4: the pending left operand of each opened since its target began). SPEC 14.10.3: an explicit source counts in unreachable
+    // code, so a value that does not complete leaves an assumed delivery, secured by none, through the drop tree to the target's join
+    // (Join), which places the value as Set places it; into a target that takes its value-less paths apart (Target.Wants), a delivery
+    // of an operand with no value path (TakeLeft) places nothing and goes on at the target's Apart, and an operand whose form left
+    // value-less paths (Splits, AssignApart) delivers them there too, through the drop tree, and they go on after the transfer as its
+    // value paths do.
+    private void Deliver(Koto node, int index, MirOperand value, (int Block, bool Valueless) rest, bool completes, Koto source)
+    {
+        var continues = HirTables.Op(node) == HirOp.Continue;
+        var assumed = !completes;
         var valueless = assumed && this.targets[index].Wants && rest.Valueless; // A delivery that goes on at the target's Apart.
         var secures = !continues && !assumed; // Whether it has a result to secure (SPEC 16.2.2): an assumed delivery secures none.
-        value = secures ? this.Secure(value, operand ?? jump) : value;
-        var info = this.Info(jump);
+        value = secures ? this.Secure(value, source) : value;
+        var info = this.Info(node);
         ref var target = ref this.Reach(index);
         target.Joined |= !continues && !valueless;
         var inner = info with { StatementStart = false };
@@ -110,7 +132,7 @@ internal sealed partial class MirBuilder
             // at its source, not the first transfer's. The temp has the Destination's Type: none for a failed result's _0 (PLAN G1073).
             var at = new SourceInfo(SourceRef.Of(target.Node), target.At.Scope, StatementStart: false);
             var role = target.Destination is { Root: 0, Projection: 0 } ? MirLocalRole.Result : MirLocalRole.None;
-            var result = new MirPlace(this.body.AddLocal(new(this.body.TypeOf(target.Destination), MirLocalKind.Temp, at, Role: role)));
+            var result = new MirPlace(this.body.AddLocal(compilation.Types, new(this.body.TypeOf(target.Destination), MirLocalKind.Temp, at, Role: role)));
             var deliver = this.body.AddBlock();
             this.body.Push(deliver, MirStatement.Assign(target.Destination, MirRvalue.Use(this.body.AddOperand(MirOperand.Move(result))), at));
             this.body.Terminate(deliver, MirTerminator.Goto(target.Break, at));
@@ -133,7 +155,7 @@ internal sealed partial class MirBuilder
             // construction holding a Never part its other parts (MirMoveData's Never parts), into the join's own Destination (Into),
             // before the Scope Exit, which no cleanup there can observe (DECISIONS R4-M175).
             (var at, this.current) = (this.current, runtime);
-            this.Set(place, MirRvalue.Use(this.body.AddOperand(value)), jump);
+            this.Set(place, MirRvalue.Use(this.body.AddOperand(value)), node);
             this.current = at;
         }
         else if (secures)
@@ -181,13 +203,13 @@ internal sealed partial class MirBuilder
         }
 
         if (secures && value.Kind == MirOperandKind.Move && this.body.Locals[value.Place.Root] is var secured &&
-            MirTypes.MayNeedDrop(compilation.Types, secured.Type, this.walked))
+            this.MayNeedDrop(secured.Type))
         {
             // SPEC 14.10.3, 16.2.2: on the assumed path the transfer completes after its operand is evaluated and before any cleanup, so
             // the secured operand is delivered there too, not destroyed: where its Type may need drop (Created's rule), moved into a sink
             // that no cleanup destroys, with no storage of its own (as a result temp, DECISIONS R5-M50) and the operand's source, never
             // into the target's Destination, which the continuation would then hold initialized.
-            var sink = new MirPlace(this.body.AddLocal(new(secured.Type, MirLocalKind.Temp, secured.Source)));
+            var sink = new MirPlace(this.body.AddLocal(compilation.Types, new(secured.Type, MirLocalKind.Temp, secured.Source)));
             this.body.Push(this.current, MirStatement.Assign(sink, MirRvalue.Use(this.body.AddOperand(value)), inner));
         }
     }

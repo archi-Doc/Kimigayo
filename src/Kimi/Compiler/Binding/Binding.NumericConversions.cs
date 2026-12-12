@@ -13,10 +13,11 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 13.5.4: a direct literal converted at compile time. The literal, its sign and its parentheses take the target Type,
-    // and the conversion carries the folded constant that is produced instead of evaluating the literal.
+    // and the conversion carries the folded constant that is produced instead of evaluating the literal (its plan row's Folded: the
+    // sign-extended N-bit payload of the target Type).
     private static BoundType? CompleteFolded(ConversionKoto conversion, NumberLiteralKoto number, BoundType target, Int128 folded, ConversionBinding binding)
     {
-        conversion.FoldedConstant = folded;
+        HirTables.PlanFor(conversion, written: true).Folded = folded;
         for (var node = conversion.Left; ; node = ((UnaryKoto)node).Operand)
         {
             Complete(node, target);
@@ -26,7 +27,7 @@ public sealed partial class Binding
             }
         }
 
-        conversion.ConversionBinding = binding;
+        HirTables.WriteConversion(conversion, binding);
         return Complete(conversion, target);
     }
 
@@ -135,6 +136,21 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 13.5.4: E@wrap<U> and E@bits<U> take one Type argument; F.9.4's TypeArguments may write more (R9-M39). The operand and each
+    // written argument are bound for their own records (SPEC 23.1.2), and the count is the operation's own failure, unless the list's
+    // closer failed: its last argument is then a recovery, the parser's guess, and the conversion rests on it.
+    private BoundType? BindConversionArity(ConversionKoto conversion, BindingScope scope, IReadOnlyList<Koto> arguments, string operation)
+    {
+        _ = this.BindNode(conversion.Left, scope);
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            _ = this.BindConversionTarget(arguments[i], scope, this.TypeContext(arguments[i], scope));
+        }
+
+        return IsRecovery(arguments[^1], out _) ? Complete(conversion, null)
+            : this.Record(conversion, operation == Constants.WrapOperation ? BindingFailure.InvalidWrapConversion : BindingFailure.InvalidBitConversion, []);
+    }
+
     // SPEC 13.5.4: E@wrap<U> wraps an integer or wrapping integer value to the integer or wrapping integer Type U, concrete
     // or generic, without a check. A direct integer literal is wrapped at compile time from its exact value; it never fails.
     private BoundType? BindWrapConversion(ConversionKoto conversion, BindingScope scope, Koto argument, string operation)
@@ -169,17 +185,37 @@ public sealed partial class Binding
 
         if (ReferenceEquals(source, BoundType.Never))
         {
-            conversion.ConversionBinding = ConversionBinding.Abrupt;
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
             return Complete(conversion, BoundType.Never);
         }
 
         source = this.ReadReferent(conversion.Left, source)!; // SPEC 13.5.2: a read position.
-        if (!this.IsArithmeticInteger(source, scope, conversion) || !this.IsArithmeticInteger(target, scope, conversion))
+        // The channel is clear before the operand proofs, so a cause it holds after one is that proof's (ICheckCause). W1's clear also drops
+        // its own literal arm's cause (the target proof above, which the target's second proof below leaves again; F's G1141-32).
+        this.failedCause = null;
+        var sourceFails = !this.IsArithmeticInteger(source, scope, conversion);
+        var sourceCause = this.HoldCause(); // The source proof's cause, not rested: taken only where the source alone fails, else dropped.
+        if (sourceFails && sourceCause is null)
         {
             return this.Record(conversion, BindingFailure.InvalidWrapConversion, []);
         }
 
-        conversion.ConversionBinding = ConversionBinding.Wrap;
+        var targetFails = !this.IsArithmeticInteger(target, scope, conversion);
+        if (sourceFails || targetFails)
+        {
+            // SPEC 13.5.4, 23.1.2 (PLAN G1141): the wrap rests on a failed input only where each failing operand's proof settled as Error on one;
+            // an operand that fails without one is the wrap's own failure. A limit's record makes the wrap its dependent (SPEC 8.3.3).
+            if (targetFails && this.failedCause is null)
+            {
+                return this.Record(conversion, BindingFailure.InvalidWrapConversion, []);
+            }
+
+            this.failedCause = targetFails ? this.failedCause : sourceCause;
+            return this.ProofRestsOnLimit(conversion, ConstraintProof.Error) ? null
+                : this.Record(conversion, BindingFailure.InvalidWrapConversion, this.FailedInput(this.TakeFailedCause().Use) is { } input ? [input] : []);
+        }
+
+        HirTables.WriteConversion(conversion, ConversionBinding.Wrap);
         Complete(conversion.Right, target);
         return Complete(conversion, target);
     }
@@ -231,7 +267,7 @@ public sealed partial class Binding
 
         if (ReferenceEquals(source, BoundType.Never))
         {
-            conversion.ConversionBinding = ConversionBinding.Abrupt;
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
             return Complete(conversion, BoundType.Never);
         }
 
@@ -248,7 +284,7 @@ public sealed partial class Binding
             return this.Record(conversion, BindingFailure.InvalidBitConversion, []);
         }
 
-        conversion.ConversionBinding = ConversionBinding.Bits;
+        HirTables.WriteConversion(conversion, ConversionBinding.Bits);
         Complete(conversion.Right, target);
         return Complete(conversion, target);
     }

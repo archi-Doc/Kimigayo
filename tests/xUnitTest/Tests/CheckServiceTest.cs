@@ -17,6 +17,8 @@ public sealed partial class CheckServiceTest : IDisposable
 {
     private const string Valid = "func one() -> i32 => 1\n";
     private const string Broken = "func one() -> i32 => 1 +\n";
+    private const string Several = "Targets={\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"}";
+    private const string Unreadable = "<unreadable>"; // An OverlayInputSource text: the file exists and is listed, but its reads fail.
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-check-" + Guid.NewGuid().ToString("N"));
 
@@ -89,16 +91,19 @@ public sealed partial class CheckServiceTest : IDisposable
 
     // IMPL 20.1 (DECISIONS R5-M175): a source name not in NFC is a project preparation failure, checked before folding: a decomposed
     // letter, and U+037E (a non-identifier scalar whose canonical decomposition is ';'); a precomposed name and one whose marks are in
-    // canonical order are accepted.
+    // canonical order are accepted. A name that is not well-formed UTF-16 (<D800>, a lone surrogate) fails too, and its note names the
+    // source by its position, never the name (G1624, O-593 (a)): every note is well-formed.
     [Theory]
     [InlineData("e\u0301.kimi", false)]
     [InlineData("\u037E.kimi", false)]
     [InlineData("q\u0307\u0323.kimi", false)]
+    [InlineData("T<D800>.kimi", false)]
     [InlineData("\u00E9.kimi", true)]
     [InlineData("q\u0323\u0307.kimi", true)]
     public void SourceNamesAreInNfc(string file, bool normalized)
     {
         var project = this.WriteProject("App");
+        file = file.Replace("<D800>", "\uD800", StringComparison.Ordinal);
         var output = this.Run(project, inputs: new OverlayInputSource(new() { [Path.Combine(Path.GetDirectoryName(project)!, file)] = Valid }));
         if (normalized)
         {
@@ -111,24 +116,118 @@ public sealed partial class CheckServiceTest : IDisposable
         var failure = Assert.Single(output.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), failure.Code);
         Assert.Contains("Normalization Form C", failure.Note, StringComparison.Ordinal);
+        Assert.False(failure.Note!.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF'));
     }
 
     // SPEC 23.1.2, IMPL 20.1 (DECISIONS R5-M175): each independent failure of a module's names is its own record: a name not in NFC,
-    // and each group of names equal under simple case folding, three names in one group naming them all.
+    // and each group of names equal under simple case folding, three names in one group naming them all; each name that is not
+    // well-formed UTF-16, named by its position in logical declaration order (G1624: T and U after B and S), its own record.
     [Fact]
     public void EachIndependentNameFailureIsReported()
     {
         var project = this.WriteProject("App");
         var folder = Path.GetDirectoryName(project)!;
-        var files = new[] { "S.kimi", "s.kimi", "\u017F.kimi", "e\u0301.kimi", "B.kimi", "b.kimi" };
+        var files = new[] { "S.kimi", "s.kimi", "\u017F.kimi", "e\u0301.kimi", "B.kimi", "b.kimi", "T\uD800.kimi", "U\uD800.kimi" };
         var output = this.Run(project, inputs: new OverlayInputSource(files.ToDictionary(x => Path.Combine(folder, x), static _ => Valid)));
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.All(output.Diagnostics, static x => Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), x.Code));
         var notes = output.Diagnostics.Select(static x => x.Note!).ToArray();
-        Assert.Equal(3, notes.Length);
+        Assert.Equal(5, notes.Length);
+        Assert.Single(notes, static x => x.Contains("source 3 in logical declaration order is not well-formed UTF-16", StringComparison.Ordinal));
+        Assert.Single(notes, static x => x.Contains("source 4 in logical declaration order is not well-formed UTF-16", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("e\u0301.kimi", StringComparison.Ordinal) && x.Contains("Normalization", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("'S.kimi', 's.kimi', '\u017F.kimi'", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("'B.kimi', 'b.kimi'", StringComparison.Ordinal));
+    }
+
+    // SPEC 23.2.2, 23.1.2, IMPL 20.1 (DECISIONS R9-M27): a source whose name fails is not established, so its name failure is the only
+    // record naming it and no source table holds it (a name not in NFC, encodable or not well-formed, and a fold group, each over a
+    // syntax error), while z.kimi keeps its own records; a read failure hides no name failure (z.kimi's encoding failure beside a name
+    // not in NFC). Fail-before: each failing source was parsed (its syntax record, its path in Sources), and the encoding failure
+    // returned before the names were checked.
+    [Theory]
+    [InlineData("é.kimi", false)]
+    [InlineData("T<D800>.kimi", false)]
+    [InlineData("A.kimi a.kimi", false)]
+    [InlineData("é.kimi", true)]
+    public void ASourceWhoseNameFailsIsNotConsumed(string files, bool encoding)
+    {
+        var project = this.WriteProject("App");
+        var folder = Path.GetDirectoryName(project)!;
+        var z = Path.Combine(folder, "z.kimi");
+        var overlays = files.Replace("<D800>", "\uD800", StringComparison.Ordinal).Split(' ').ToDictionary(x => Path.Combine(folder, x), _ => encoding ? Valid : Broken);
+        if (encoding)
+        {
+            File.WriteAllBytes(z, [0xff]);
+        }
+        else
+        {
+            overlays.Add(z, Broken);
+        }
+
+        var output = this.Run(project, inputs: new OverlayInputSource(overlays));
+        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
+        Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), Assert.Single(output.Diagnostics, x => Location(output, x) != SourceIdentity.FromPath(z)).Code);
+        Assert.Contains(output.Diagnostics, x => Location(output, x) == SourceIdentity.FromPath(z));
+        Assert.Equal([SourceIdentity.FromPath(project), SourceIdentity.FromPath(z)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
+    }
+
+    // SPEC 23.1.2, 23.2.2, IMPL 20.1 (DECISIONS R9-M27, R9-M33): in a graph (a Test-mode unit) the resolution keeps each source's read,
+    // and the front end checks the module's names before it establishes any read, as outside a graph: a name not in NFC beside an
+    // unreadable z.kimi gives both records, a name in NFC beside it z.kimi's read record alone, and an unreadable name that is not
+    // well-formed only its name's record, which never echoes it. Fail-before: each row was one ProjectPreparationFailed_Kd at the
+    // project file, the read's note naming its path (U+D800 included), and no name was checked.
+    [Theory]
+    [InlineData("e\u0301.kimi", "z.kimi", "'e\u0301.kimi' is not in Unicode Normalization Form C", true)]
+    [InlineData("e.kimi", "z.kimi", null, true)]
+    [InlineData("", "T<D800>.kimi", "source 1 in logical declaration order is not well-formed UTF-16", false)]
+    public void AGraphChecksNamesBeforeItEstablishesItsReads(string readable, string unreadable, string? note, bool readRecord)
+    {
+        var project = this.WriteProject("App");
+        var folder = Path.GetDirectoryName(project)!;
+        var failing = Path.Combine(folder, unreadable.Replace("<D800>", "\uD800", StringComparison.Ordinal));
+        var overlays = new Dictionary<string, string> { [failing] = Unreadable };
+        if (readable.Length != 0)
+        {
+            overlays.Add(Path.Combine(folder, readable), Valid);
+        }
+
+        var output = this.Run(project, CheckMode.Test, inputs: new OverlayInputSource(overlays));
+        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
+        var names = output.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.ProjectPreparationFailed_Kd)).ToArray();
+        var reads = output.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.SourceReadFailed_Kd)).ToArray();
+        Assert.Equal(names.Length + reads.Length, output.Diagnostics.Length);
+        Assert.Equal(note is null ? 0 : 1, names.Length);
+        Assert.All(names, x => Assert.Contains(note!, x.Note, StringComparison.Ordinal));
+        Assert.All(output.Diagnostics, static x => Assert.False(x.Note!.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF')));
+        Assert.Equal(readRecord ? 1 : 0, reads.Length);
+        Assert.All(reads, x => Assert.Equal(SourceIdentity.FromPath(failing), Location(output, x)));
+    }
+
+    // SPEC 23.1.1, DIAGNOSTICS rule 3 and §4.1 (PLAN G1748): an implicit unit's own record about its whole input is at its input, the .kimi,
+    // as its load's records and its fault are (DECISIONS R9-M30): its target (IMPL 20.2.1), its language version (IMPL 20.2.2), the
+    // Unsupported test target (SPEC 22 ¶1) and its name (IMPL 20.1; the failing source is the input, which its unit names: DECISIONS
+    // R9-M27's amendment). The project file's twins stay at the project file (TextOnlyPreparationFailuresBecomeBlockedDiagnostics,
+    // ASourceWhoseNameFailsIsNotConsumed). Fail-before: each record had no source, and Sources was empty.
+    [Theory]
+    [InlineData("main.kimi", "unknown-none-elf", CheckMode.Product, null, nameof(DiagnosticCode.UnsupportedTarget_Kd))]
+    [InlineData("main.kimi", "x86_64-pc-windows-msvc", CheckMode.Product, "9.9.9", nameof(DiagnosticCode.UnsupportedLanguageVersion_Kd))]
+    [InlineData("main.kimi", "x86_64-unknown-linux-gnu", CheckMode.Test, null, nameof(DiagnosticCode.Unsupported_Kd))]
+    [InlineData("é.kimi", "x86_64-pc-windows-msvc", CheckMode.Product, null, nameof(DiagnosticCode.ProjectPreparationFailed_Kd))]
+    public void AnImplicitUnitsOwnRecordIsAtItsInput(string file, string target, CheckMode mode, string? languageVersion, string code)
+    {
+        var input = this.PathOf(file);
+        var inputs = new OverlayInputSource(new() { [input] = Valid });
+        Assert.Null(Project.Load(Kimigayo.CreateSilent(), null, input, inputs, target, out var project));
+        Assert.NotNull(project);
+        project.SolutionLanguageVersion = languageVersion;
+        var output = CheckService.Run(project, target, mode, false, inputs, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
+        var record = Assert.Single(output.Diagnostics);
+        Assert.Equal(code, record.Code);
+        Assert.Equal(SourceIdentity.FromPath(input), Location(output, record));
+        Assert.Equal([SourceIdentity.FromPath(input)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
     }
 
     // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its cycle) still binds its accessor
@@ -161,17 +260,21 @@ public sealed partial class CheckServiceTest : IDisposable
     }
 
     // SPEC 23.1.2, 23.2.2: each test setting and the test identity are independent records blocking test preparation; the product
-    // check, which reads none of them, is accepted.
+    // check, which reads none of them, is accepted. Environment names that differ only in case are one of them: the load compares names
+    // ordinally, as every map's, and keeps both (PLAN G1716; fail-before on Windows: the load's "Duplicate test environment name: x").
+    // A negative budget's note names its rule alone (PLAN G1731: Environment's kind is the load's).
     [Fact]
     public void EachTestSettingFailureIsReported()
     {
-        var project = this.WriteProject("App", ("main.kimi", Valid), settings: "TestProjectId=\" \" Test={Timeout=\"0s\" Environment={TMP=\"x\"}}");
+        var project = this.WriteProject("App", ("main.kimi", Valid), settings: "TestProjectId=\" \" Test={Timeout=\"0s\" DiagnosticCount=-1 Environment={TMP=\"x\" X=\"a\" x=\"b\"}}");
         var output = this.Run(project, CheckMode.Test);
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.All(output.Diagnostics, static x => Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), x.Code));
-        Assert.Equal(3, output.Diagnostics.Length);
+        Assert.Equal(5, output.Diagnostics.Length);
         Assert.Single(output.Diagnostics, static x => x.Note!.Contains("Test durations", StringComparison.Ordinal));
+        Assert.Single(output.Diagnostics, static x => x.Note == "Test retention budgets must be nonnegative.");
         Assert.Single(output.Diagnostics, static x => x.Note!.Contains("environment name: TMP", StringComparison.Ordinal));
+        Assert.Single(output.Diagnostics, static x => x.Note!.Contains("environment name: x", StringComparison.Ordinal));
         Assert.Single(output.Diagnostics, static x => x.Note!.Contains("TestProjectId", StringComparison.Ordinal));
         Assert.True(this.Run(project).Accepted);
     }
@@ -234,15 +337,13 @@ public sealed partial class CheckServiceTest : IDisposable
 
     // The Tatara plan's B7b8 (IMPL 20.3, SPEC 22 ¶1; design rows 1 and 3): artifact production takes the one selected target with a row.
     // linux-x64's pair is published under bin\x86_64-unknown-linux-musl\ (row 1's emit half); a target without a row is the location-only
-    // Unsupported_Kd at the project (row 3, D-1167 N6), and so is a staged row (none-x64, outside TargetProfile.Rows); several selected
-    // targets are their selection record; the check accepts each target but the freestanding one, where the Application without a
-    // platform is the located Unsupported_Kd at its startup form (SPEC 22.4.5). Fail-before: each is the gate's "Artifact production
-    // currently requires exactly one configured Windows x64 target.".
+    // Unsupported_Kd at the project (row 3, D-1167 N6); several configured targets without --Target are the selection's record (PLAN
+    // G1364); the check of each --Target accepts it. Fail-before: each is the gate's "Artifact production currently requires exactly one
+    // configured Windows x64 target."; G1364's: several were "Artifact production requires one selected target; select one with --Target.".
     [Theory]
     [InlineData("\"x86_64-unknown-linux-musl\"", "", "", null)]
     [InlineData("\"x86_64-unknown-linux-gnu\"", "", nameof(DiagnosticCode.Unsupported_Kd), null)]
-    [InlineData("\"x86_64-unknown-none\"", "Unsupported_Kd Hello.kimi 0", nameof(DiagnosticCode.Unsupported_Kd), null)]
-    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", "", nameof(DiagnosticCode.ProjectPreparationFailed_Kd), "Artifact production requires one selected target; select one with --Target.")]
+    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", "", nameof(DiagnosticCode.ProjectPreparationFailed_Kd), "One of the configured targets must be selected.")]
     public async Task ArtifactProductionTakesOneSelectedTargetWithARow(string targets, string check, string code, string? note)
     {
         var folder = this.PathOf("Hello");
@@ -276,6 +377,46 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(note is not null, console.Output.Contains("Note: ", StringComparison.Ordinal));
         Assert.DoesNotContain("Artifact production currently requires", console.Output, StringComparison.Ordinal);
         Assert.False(Directory.Exists(bin));
+    }
+
+    // The Tatara plan's B9g (SPEC 22 ¶1, IMPL 20.3.2; design §3.8, rows 1 and 3): x86_64-unknown-none is an artifact target. Kernel
+    // (Hello.kimi and its platform, Board.kimi) publishes its pair under bin\x86_64-unknown-none\; Hello alone has no platform, so its
+    // check and its generation record B9c1's located Unsupported_Kd at the startup form (SPEC 22.4.5) and publish nothing. Fail-before
+    // (B9b's membership line, removed with TargetProfile.Staged as planned): each generation was the location-only Unsupported_Kd at the
+    // project.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ArtifactProductionPublishesTheFreestandingPair(bool platform)
+    {
+        var folder = this.PathOf("Kernel");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Kernel.kimiproj");
+        File.WriteAllText(path, $"OutputKind=\"Application\" Targets={{\"{TargetProfile.None.Target}\"}}");
+        File.WriteAllText(Path.Combine(folder, "Hello.kimi"), KernelSources.Hello);
+        if (platform)
+        {
+            File.WriteAllText(Path.Combine(folder, "Board.kimi"), KernelSources.Board + KernelSources.BoardTerminate);
+        }
+
+        var output = this.Run(path, CheckMode.Product, TargetProfile.None.Target);
+        var errors = output.Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(platform ? string.Empty : "Unsupported_Kd Hello.kimi 0", string.Join(" | ", errors.Select(x => $"{x.Code} {Path.GetFileName(output.Sources[x.Source].Path)} {x.Span?.Start}")));
+        var console = new CapturingConsole();
+        Assert.True(Project.TryCreate(new Kimigayo(console), null, path, out var project));
+        Assert.Equal(platform, await project.Generate(TestContext.Current.CancellationToken));
+        var bin = Path.Combine(folder, "bin");
+        if (!platform)
+        {
+            Assert.Contains($" : {nameof(DiagnosticCode.Unsupported_Kd)}\n --> Hello.kimi:1:1", console.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("--> Kernel.kimiproj", console.Output, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(bin));
+            return;
+        }
+
+        Assert.Equal(TargetProfile.None.Target, Path.GetFileName(Assert.Single(Directory.GetDirectories(bin))));
+        Assert.True(File.Exists(Path.Combine(bin, TargetProfile.None.Target, "Kernel.ll")));
+        Assert.True(File.Exists(Path.Combine(bin, TargetProfile.None.Target, "Kernel.link.json")));
     }
 
     // SPEC 23.1.2: preparation reports each configuration failure beside the TestSources comparison; a duplicate of an entry that breaks
@@ -375,6 +516,21 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(["a.kimi", "a0.kimi", "b.kimi", "c.kimi", "\uFF21.kimi", "\U0001F600.kimi"], module.SourceDocuments.Select(module.LogicalName));
     }
 
+    // IMPL 20.2 and 20.3 (PLAN G1605): a project's settings are its file's, loaded once with the project, and the unit a command prepares
+    // reads that one configuration: dependency resolution takes it as the graph's root, so the test unit's compilation holds the project's
+    // own ProjectFile. Fail-before: BuildTarget passed the settings' serialization to the resolver, which loaded it again, and compiled a
+    // second Project over that copy, so the instances differ.
+    [Fact]
+    public void APreparedUnitReadsItsProjectsLoadedConfiguration()
+    {
+        var project = this.WriteProject("App", ("main.kimi", Valid));
+        Assert.True(
+            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
+            string.Join(", ", failures));
+        var compilation = Assert.IsType<Compilation>(loaded.PrepareTests(TestContext.Current.CancellationToken));
+        Assert.Same(loaded.ProjectFile, compilation.Project.ProjectFile);
+    }
+
     // IMPL 20.1 (DECISIONS R5-M175): a name used twice in one module (an in-memory source beside the listed one) is the same failure.
     [Fact]
     public void ATwinSourceNameIsAPreparationFailure()
@@ -399,6 +555,19 @@ public sealed partial class CheckServiceTest : IDisposable
         var failure = Assert.Single(output.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), failure.Code);
         Assert.Contains("TestProjectId", failure.Note, StringComparison.Ordinal);
+    }
+
+    // IMPL 20.6.2 (DECISIONS R9-M27): the project identity is TestProjectId's text as given, so a well-formed noncharacter (U+FFFE,
+    // which the host's normalization refuses) is an identity like any other. Fail-before: TryProjectIdOf normalized it with the host's
+    // data, which threw, and test preparation faulted (CheckFaulted_Kd).
+    [Fact]
+    public void ATestProjectIdIsTakenAsGiven()
+    {
+        var project = this.WriteProject("App", ("main.kimi", Valid), settings: "TestProjectId=\"A\uFFFE\"");
+        var output = this.Run(project, CheckMode.Test);
+        Assert.Equal(CheckOutcome.Completed, output.Outcome);
+        Assert.True(output.Accepted);
+        Assert.Empty(output.Diagnostics);
     }
 
     [Fact]
@@ -436,8 +605,13 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(this.Run(project).Accepted);
     }
 
-    [Fact]
-    public void EveryFailedSourceReadIsExplainedAtItsOwnInput()
+    // SPEC 23.1.2, 23.2.2: each failed read is its own record at its input, in a product check and in a graph (a Test-mode unit, whose
+    // resolution reads the sources; DECISIONS R9-M33). Fail-before: the Test row was one ProjectPreparationFailed_Kd at the project
+    // file, the first read's note.
+    [Theory]
+    [InlineData(CheckMode.Product)]
+    [InlineData(CheckMode.Test)]
+    public void EveryFailedSourceReadIsExplainedAtItsOwnInput(CheckMode mode)
     {
         var project = this.WriteProject("ReadFailures", ("a.kimi", Valid));
         var first = this.PathOf("ReadFailures", "a.kimi");
@@ -446,7 +620,7 @@ public sealed partial class CheckServiceTest : IDisposable
         using (new FileStream(first, FileMode.Open, FileAccess.Read, FileShare.None))
         using (new FileStream(second, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            var output = this.Run(project);
+            var output = this.Run(project, mode);
             Assert.Equal(CheckOutcome.Blocked, output.Outcome);
             Assert.False(output.Accepted);
             Assert.Equal([first, second], output.Diagnostics.Select(x => output.Sources[x.Source].Path));
@@ -459,7 +633,45 @@ public sealed partial class CheckServiceTest : IDisposable
             });
         }
 
-        Assert.True(this.Run(project).Accepted);
+        Assert.True(this.Run(project, mode).Accepted);
+    }
+
+    // SPEC 23.2.1, 23.2.2, DIAGNOSTICS rule 9 (DECISIONS R9-M12, R9-M33; PLAN G1746): a source read the front end establishes keeps
+    // only an I/O or access failure as its input's failure, in a product check and in a graph (a Test-mode unit, whose resolution
+    // reads the sources); any other exception is the caller's broken contract, the check's fault at the project file. Fail-before:
+    // the Test row was Blocked, one SourceReadFailed_Kd at main.kimi.
+    [Theory]
+    [InlineData(CheckMode.Product)]
+    [InlineData(CheckMode.Test)]
+    public void AnySourceReadExceptionButIOOrAccessIsTheChecksFault(CheckMode mode)
+    {
+        var project = this.WriteProject("ReadFault", ("main.kimi", Valid));
+        var main = this.PathOf("ReadFault", "main.kimi");
+        var output = this.Run(project, mode, inputs: new FailingInputSource(main, new ArgumentException("bad")));
+
+        Assert.Equal(CheckOutcome.Faulted, output.Outcome);
+        var fault = Assert.Single(output.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), fault.Code);
+        Assert.Equal("System.ArgumentException: bad", fault.Note);
+        Assert.Equal(SourceIdentity.FromPath(project), Location(output, fault));
+    }
+
+    // SPEC 23.1.2, 23.2.2 (DECISIONS R9-M33): a dependency's unreadable source leaves the graph resolved under a lock written while it
+    // was readable, and the check reports it at its own path beside the root's records (main.kimi's syntax error). Fail-before: one
+    // ProjectPreparationFailed_Kd at App.kimiproj, the read's note, and no syntax record.
+    [Fact]
+    public void ADependencysUnreadableSourceIsReportedAtItsPath()
+    {
+        this.WriteLibrary("Leaf", "leaf", Valid);
+        var project = this.WriteProject("App", ("main.kimi", Broken), dependencies: "Leaf={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../Leaf/Leaf.kimiproj\"}");
+        DependencyLock.Update(DependencyLock.PathForProject(project), DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        var leaf = this.PathOf("Leaf", "main.kimi");
+        var output = this.Run(project, inputs: new FailingInputSource(leaf, new IOException($"The process cannot access the file '{leaf}'.")));
+        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
+        var read = Assert.Single(output.Diagnostics, static x => x.Code == nameof(DiagnosticCode.SourceReadFailed_Kd));
+        Assert.Equal(SourceIdentity.FromPath(leaf), Location(output, read));
+        Assert.Contains(output.Diagnostics, x => x.Category == DiagnosticCategory.Language && Location(output, x) == SourceIdentity.FromPath(this.PathOf("App", "main.kimi")));
+        Assert.DoesNotContain(output.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ProjectPreparationFailed_Kd));
     }
 
     [Fact]
@@ -513,18 +725,44 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(this.Run(project, CheckMode.Test).Accepted);
     }
 
+    // SPEC 23.2.2, 23.4 (DECISIONS R9-M12, PLAN G1717): a failed product input does not swallow a later test read's pending input or the
+    // check's cancellation, which propagate; any other OperationCanceledException there is the check's fault, a Faulted check with one
+    // CheckFaulted_Kd at the project file. The cancelled row's token is cancelled at the read itself (a token cancelled earlier ends the
+    // check at its first token read, before any source). Fail-before: "not cancelled" propagated by its type, which the row expected as
+    // its cancelled row until G1717.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AFailedProductInputDoesNotSwallowPendingOrCancelledTestReads(bool cancelled)
+    [InlineData("pending")]
+    [InlineData("cancelled")]
+    [InlineData("not cancelled")]
+    public void ATestReadPassesOnlyAPendingInputOrTheChecksCancellation(string failure)
     {
         var project = this.WriteProject("PendingTest", ("main.kimi", Valid), settings: "TestSources={\"pending.kimi\"}");
         File.WriteAllBytes(this.PathOf("PendingTest", "main.kimi"), [0xff]);
         var path = this.PathOf("PendingTest", "pending.kimi");
-        Exception exception = cancelled ? new OperationCanceledException() : new PendingInputException(path);
-        var inputs = new FailingInputSource(path, exception);
-        var thrown = Record.Exception(() => this.Run(project, CheckMode.Test, inputs: inputs));
-        Assert.Same(exception, thrown);
+        using var cancellation = new CancellationTokenSource();
+        Exception exception = failure == "pending" ? new PendingInputException(path) : new OperationCanceledException();
+        CheckInputSource inputs = failure == "cancelled" ? new CancellingInputSource(path, cancellation) : new FailingInputSource(path, exception);
+        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, inputs, out var loaded, out _));
+        CheckOutput? output = null;
+        var thrown = Record.Exception(() => output = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Test, false, inputs, cancellation.Token));
+        if (failure == "pending")
+        {
+            Assert.Same(exception, thrown);
+            return;
+        }
+
+        if (failure == "cancelled")
+        {
+            Assert.Equal(cancellation.Token, Assert.IsType<OperationCanceledException>(thrown).CancellationToken);
+            return;
+        }
+
+        Assert.Null(thrown);
+        Assert.Equal(CheckOutcome.Faulted, output!.Outcome);
+        var fault = Assert.Single(output.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), fault.Code);
+        Assert.Equal("System.OperationCanceledException: " + exception.Message, fault.Note);
+        Assert.Equal(SourceIdentity.FromPath(project), Location(output, fault));
     }
 
     [Fact]
@@ -575,6 +813,19 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.NotNull(encoding.Span);
     }
 
+    // IMPL 21.3.2, SPEC 23.2.2 (G144x U3, design-u3 §5): a Compilation resting on a cut Condition's selection is Completed and
+    // rejected by the cut's record alone; its TestPresence is Unknown (a syntax Error, no marker), and hover over its unbound syntax,
+    // inside a function body, faults nothing. Fail-before: dev also published UnresolvedBinding_Kd at `missing`.
+    [Fact]
+    public void ACheckRestingOnASelectionIsCompletedWithItsCutAlone()
+    {
+        var source = $"#if {CompilationEntryTest.Ors(3000)}\nfunc f() -> i32 => missing\n\npublic func main() => ()\n";
+        var output = this.Run(this.WriteProject("App", ("main.kimi", source)), collectHover: true);
+
+        Assert.Equal((CheckOutcome.Completed, false, TestPresence.Unknown, (string?)null), (output.Outcome, output.Accepted, output.Presence, output.HoverFault));
+        Assert.Equal(nameof(DiagnosticCode.NestingLimit_Kd), Assert.Single(output.Diagnostics, static x => x.Severity == DiagnosticSeverity.Error).Code);
+    }
+
     [Theory]
     [InlineData(Valid, TestPresence.No)]
     [InlineData("#Test\nfunc check()\n    $expect(true)\n", TestPresence.Yes)]
@@ -599,12 +850,13 @@ public sealed partial class CheckServiceTest : IDisposable
     }
 
     // IMPL 20.6.1, SPEC 22 ¶1 (the Tatara plan's B7b8): the test target is one with a row in the target table; one without is the
-    // location-only Unsupported_Kd at the project (no note), as is a staged row's (none-x64, not an artifact target), and a linux-x64
-    // test unit is checked (front end only; whether this host runs it is the runner's rule). Fail-before: each is "Testing requires a
-    // configured Windows x64 target.".
+    // location-only Unsupported_Kd at the project (no note), and a linux-x64 or x86_64-unknown-none test unit is checked (front end only;
+    // whether this host runs it is the runner's rule). Fail-before: each is "Testing requires a configured Windows x64 target."; the
+    // x86_64-unknown-none row's (the Tatara plan's B9g; B9b's membership line, removed with TargetProfile.Staged as planned) was the
+    // location-only Unsupported_Kd at the project.
     [Theory]
     [InlineData("x86_64-unknown-linux-gnu", false)]
-    [InlineData("x86_64-unknown-none", false)]
+    [InlineData("x86_64-unknown-none", true)]
     [InlineData("x86_64-unknown-linux-musl", true)]
     public void TestModeRejectsAnUntestableTarget(string target, bool checkedUnit)
     {
@@ -616,29 +868,57 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(records, output.Diagnostics.Select(static x => (x.Code, x.Note)));
     }
 
-    // IMPL 20.2, 20.3 and 20.6.1, DIAGNOSTICS §6 (PLAN G1011): the test target is the project's own selection (no target, a --Target the
-    // project does not configure) and then one target; each failure is one ProjectPreparationFailed_Kd record through the preparation's
-    // owner and leaves no target to prepare: Blocked in the check entry, and rendered by a command, whose preparation fails without an
-    // exception.
+    // IMPL 20.2, 20.3 and 20.6.1, DIAGNOSTICS §6 (PLAN G1011, G1364): a unit's target is the project's one selection, in either mode: no
+    // target configured, a --Target the project does not configure, or several without --Target is one ProjectPreparationFailed_Kd
+    // record through the preparation's owner and leaves no target to prepare: Blocked in the check entry, and rendered by a command,
+    // whose check or preparation fails without an exception; the sole target is the unit's. The product's none is
+    // TextOnlyPreparationFailuresBecomeBlockedDiagnostics. Fail-before (G1364): several without --Target were each checked in Product
+    // mode, accepted, and Test mode's note was "Select --Target when a test project has more than one configured target.".
     [Theory]
-    [InlineData("Targets={}", "", "At least one compilation target must be configured.")]
-    [InlineData("Targets={\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-gnu\"}", "", "Select --Target when a test project has more than one configured target.")]
-    [InlineData("", "x86_64-unknown-linux-gnu", "The selected target is not configured in this project.")]
-    public void EachTestTargetFailureIsAPreparationRecord(string settings, string target, string note)
+    [InlineData("Targets={}", "", CheckMode.Test, "At least one compilation target must be configured.")]
+    [InlineData(Several, "", CheckMode.Product, "One of the configured targets must be selected.")]
+    [InlineData(Several, "", CheckMode.Test, "One of the configured targets must be selected.")]
+    [InlineData("", "x86_64-unknown-linux-gnu", CheckMode.Product, "The selected target is not configured in this project.")]
+    [InlineData("", "x86_64-unknown-linux-gnu", CheckMode.Test, "The selected target is not configured in this project.")]
+    [InlineData("", "", CheckMode.Product, null)]
+    [InlineData("", "", CheckMode.Test, null)]
+    public async Task EachTargetSelectionIsOneTargetOrOnePreparationRecord(string settings, string target, CheckMode mode, string? note)
     {
         var ct = TestContext.Current.CancellationToken;
         var project = this.WriteProject("App", ("main.kimi", Valid), settings: settings);
         Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out _));
-        var output = CheckService.Run(loaded, target, CheckMode.Test, false, CheckInputSource.Disk, ct);
-        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
-        Assert.Equal((nameof(DiagnosticCode.ProjectPreparationFailed_Kd), note), output.Diagnostics.Select(static x => (x.Code, x.Note)).Single());
+        var output = CheckService.Run(loaded, target, mode, false, CheckInputSource.Disk, ct);
+        (string Code, string? Note)[] records = note is null ? [] : [(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), note)];
+        Assert.Equal(note is null ? CheckOutcome.Completed : CheckOutcome.Blocked, output.Outcome);
+        Assert.Equal(records, output.Diagnostics.Select(static x => (x.Code, x.Note)));
 
         var console = new CapturingConsole();
         Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var command));
         command.KimiOptions = new Kimi.Command.KimiOptions { Target = target };
-        Assert.Null(command.PrepareTests(ct));
-        Assert.Contains(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), console.Output, StringComparison.Ordinal);
-        Assert.Contains(note, console.Output, StringComparison.Ordinal);
+        Assert.Equal(note is null, mode == CheckMode.Product ? await command.Check(ct) : command.PrepareTests(ct) is not null);
+        Assert.Equal(note is not null, console.Output.Contains(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), StringComparison.Ordinal));
+        Assert.Contains(note ?? string.Empty, console.Output, StringComparison.Ordinal);
+    }
+
+    // IMPL 20.3 (PLAN G1364): a check takes the one selected target, never each configured one. An Application without a startup body
+    // that configures two targets is the selection's record without --Target, and its one target's MissingStartupBody_Kd with it.
+    // Fail-before: without --Target, each target was checked and MissingStartupBody_Kd was reported twice.
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("x86_64-pc-windows-msvc", 1)]
+    public async Task ACheckTakesTheOneSelectedTarget(string target, int startup)
+    {
+        var folder = this.PathOf("App");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "App.kimiproj");
+        File.WriteAllText(path, $"OutputKind=\"Application\" {Several}");
+        File.WriteAllText(Path.Combine(folder, "main.kimi"), "group Example\n");
+        var console = new CapturingConsole();
+        Assert.True(Project.TryCreate(new Kimigayo(console), null, path, out var project));
+        project.KimiOptions = new Kimi.Command.KimiOptions { Target = target };
+        Assert.False(await project.Check(TestContext.Current.CancellationToken));
+        Assert.Equal(startup, console.Output.Split(nameof(DiagnosticCode.MissingStartupBody_Kd)).Length - 1);
+        Assert.Equal(startup == 0, console.Output.Contains("One of the configured targets must be selected.", StringComparison.Ordinal));
     }
 
     // SPEC 23.4: a pending input is the state owner's decision; loading a project never turns it into a load failure.
@@ -696,7 +976,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Exception exception = internalFailure ? new InvalidOperationException("outer", new FormatException("inner")) :
             listing ? new UnauthorizedAccessException("denied") : new IOException("held");
         var inputs = new FailingInputSource(listing ? Path.GetDirectoryName(project.Value)! : project.Value, exception);
-        var output = CheckService.Load(Kimigayo.CreateSilent(), project, inputs, out var loaded);
+        var output = Project.Load(Kimigayo.CreateSilent(), null, project.Value, inputs, null, out var loaded);
 
         Assert.Null(loaded);
         Assert.Equal(internalFailure ? CheckOutcome.Faulted : CheckOutcome.Blocked, output?.Outcome);
@@ -734,13 +1014,13 @@ public sealed partial class CheckServiceTest : IDisposable
     private static SourceIdentity Location(CheckOutput output, CheckDiagnostic diagnostic)
         => diagnostic.Source < 0 ? default : SourceIdentity.FromPath(output.Sources[diagnostic.Source].Path);
 
-    private CheckOutput Run(string projectPath, CheckMode mode = CheckMode.Product, string target = "", CheckInputSource? inputs = null)
+    private CheckOutput Run(string projectPath, CheckMode mode = CheckMode.Product, string target = "", CheckInputSource? inputs = null, bool collectHover = false)
     {
         inputs ??= CheckInputSource.Disk;
         Assert.True(
             Project.TryCreate(Kimigayo.CreateSilent(), null, projectPath, inputs, out var project, out var failures),
             string.Join(", ", failures));
-        return CheckService.Run(project, target.Length == 0 ? TargetProfile.Windows.Target : target, mode, false, inputs, TestContext.Current.CancellationToken);
+        return CheckService.Run(project, target.Length == 0 ? TargetProfile.Windows.Target : target, mode, false, inputs, TestContext.Current.CancellationToken, collectHover);
     }
 
     private string PathOf(params string[] parts)
@@ -781,15 +1061,40 @@ public sealed partial class CheckServiceTest : IDisposable
         return this.WriteProject("App", ("main.kimi", Valid), settings, "Use={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../Leaf/Leaf.kimiproj\"}");
     }
 
+    // The disk, but the read of one source cancels the check's token and throws its OperationCanceledException: a check cancelled at that
+    // read and not before it.
+    private sealed class CancellingInputSource(string cancelling, CancellationTokenSource cancellation) : CheckInputSource
+    {
+        public override bool Exists(string path) => Disk.Exists(path);
+
+        public override byte[] ReadAllBytes(string path) => Disk.ReadAllBytes(path);
+
+        public override SourceContent ReadSource(string path)
+        {
+            if (SourceIdentity.PathComparer.Equals(path, cancelling))
+            {
+                cancellation.Cancel();
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
+
+            return Disk.ReadSource(path);
+        }
+
+        public override string[] GetFiles(string directory, string pattern) => Disk.GetFiles(directory, pattern);
+    }
+
     private sealed class OverlayInputSource(Dictionary<string, string> overlays) : CheckInputSource
     {
         public List<string> Listed { get; } = [];
 
+        public override bool Exists(string path)
+            => overlays.ContainsKey(path) || Disk.Exists(path);
+
         public override byte[] ReadAllBytes(string path)
-            => overlays.TryGetValue(path, out var text) ? Encoding.UTF8.GetBytes(text) : Disk.ReadAllBytes(path);
+            => overlays.TryGetValue(path, out var text) ? Encoding.UTF8.GetBytes(Read(path, text)) : Disk.ReadAllBytes(path);
 
         public override SourceContent ReadSource(string path)
-            => overlays.TryGetValue(path, out var text) ? SourceContent.FromText(text, false) : Disk.ReadSource(path);
+            => overlays.TryGetValue(path, out var text) ? SourceContent.FromText(Read(path, text), false) : Disk.ReadSource(path);
 
         public override string[] GetFiles(string directory, string pattern)
         {
@@ -805,6 +1110,10 @@ public sealed partial class CheckServiceTest : IDisposable
             this.Listed.AddRange(files);
             return files.ToArray();
         }
+
+        // An Unreadable overlay's read fails as the disk's would, with a message naming its path.
+        private static string Read(string path, string text)
+            => text == Unreadable ? throw new IOException($"The process cannot access the file '{path}'.") : text;
     }
 
     private sealed class CapturingConsole : IConsoleService

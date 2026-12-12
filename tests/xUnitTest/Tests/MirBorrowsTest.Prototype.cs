@@ -4,7 +4,7 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>The MIR-expressible cases of prototype round 10 (draft/Sketches/A5 Step 0/prototype.md, 246 cases) that the rule tests do not already
+/// <summary>The MIR-expressible cases of prototype round 10 (docs/archive/Sketches/A5 Step 0/prototype.md, 246 cases) that the rule tests do not already
 /// spell, each function named by its case, with the verdicts of the adopted design (its PrefixKill mode, A3 E8; the listed losses as listed)
 /// but 75's, an error by SPEC's letter (the owner's decision of 2026-10-18; PLAN G147). An exclusive Loan that hits a reservation is
 /// reported once, by the reservation's formation, not again at its activation (R4-M68: c8a, c9g, c9h, c9m–c9o, c20b, c20f, c22a, c53, c63

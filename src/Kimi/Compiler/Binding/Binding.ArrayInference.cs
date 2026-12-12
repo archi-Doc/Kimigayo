@@ -44,6 +44,17 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 4.3.1, 10.2 (PLAN G1116, G1123 (a); R7-M221): whether a list literal without a fixed-array or Array expectation takes its own
+    // Type by the place rule now (BindIndependentArrayLiteral), the position's fit judging that Type as it judges a fill's or a Dictionary
+    // literal's; at a place decided later an empty one waits there, as one whose elements establish no Type does, and AwaitsFor publishes
+    // its wait (PartsAwait). One place decides its Type where no implemented rule does, and keeps the located Unsupported_Kd (the owner's
+    // O-449 (a)): an abstract expectation (BoundType.IsAbstract: a Type parameter, a projection or a pair term, a pair layer or a pair
+    // target, still abstract after the scope's identity premises are substituted), which has no form for SPEC 4.3.1 to take the literal's
+    // from (8.2.3: an abstract Type takes the form its binding, a completed projection or its admitted set fixes, which the fit does not
+    // resolve). PLAN G1123 (b) removes it: with a pair target's identity premises substituted before this dispatch as a Type parameter's
+    // are, only an expectation with no array form is left abstract, which the place rule and the fit then judge.
+    private static bool TypedByPlaceRule(BoundType? expected) => expected?.IsAbstract != true;
+
     // SPEC 4.3.1: a hole or dimension the initializer leaves undetermined or contradicts, with its closed reason, the syntax that supplies or
     // requires the evidence (Related) and, for a conflict, the sides it compared: a dimension's two lengths, or the Type found where the
     // annotation requires a fixed array.
@@ -66,12 +77,13 @@ public sealed partial class Binding
             shape = ArrayShapeSyntax(array.ElementType);
         }
 
-        return IsArrayHole(shape) && shape.BindingState == BindingState.Invalid ? shape : null;
+        return IsArrayHole(shape) && HirTables.State(shape) == BindingState.Invalid ? shape : null;
     }
 
     private BoundType? BindArrayFill(ArrayLiteralKoto fill, BindingScope scope, BoundType? expected)
     {
-        var length = fill.FillCount = this.BindLength(fill.FillLength!, scope);
+        var length = this.BindLength(fill.FillLength!, scope);
+        HirTables.WriteFillCount(fill, length);
         var element = this.BindNode(fill.Elements[0], scope, expected?.Kind == BoundTypeKind.FixedArray ? expected.Components[0] : null);
         if (length is not null && element is null && this.Deferred(fill.Elements[0]))
         {
@@ -82,8 +94,8 @@ public sealed partial class Binding
         {
             // A failed element or length explains the fill (SPEC 23.1.2); a length syntax that binds but is no length keeps
             // the formation failure.
-            var failed = element is null && fill.Elements[0].BindingState != BindingState.Resolved ? fill.Elements[0]
-                : length is null && fill.FillLength!.BindingState != BindingState.Resolved ? fill.FillLength : null;
+            var failed = element is null && HirTables.State(fill.Elements[0]) != BindingState.Resolved ? fill.Elements[0]
+                : length is null && HirTables.State(fill.FillLength!) != BindingState.Resolved ? fill.FillLength : null;
             return failed is not null ? this.CompleteDependent(fill, failed) : this.Fail(fill, BindingFailure.InvalidTypeFormation);
         }
 
@@ -123,9 +135,9 @@ public sealed partial class Binding
                 {
                     complete = false;
                 }
-                else if (!this.FitsStructuralPartAt(actual, expected.Components[0], literal.Elements[i]))
+                else if (!this.FitsStructuralPartAt(actual, expected.Components[0], literal.Elements[i], out var misfit, out _))
                 {
-                    this.FailMismatch(literal.Elements[i], literal.Elements[i], actual, expected.Components[0], ComparisonFailure.Shape);
+                    this.FailMismatch(literal.Elements[i], literal.Elements[i], actual, expected.Components[0], misfit);
                     complete = false;
                 }
                 else if (!ReferenceEquals(actual, BoundType.Never))
@@ -282,124 +294,107 @@ public sealed partial class Binding
         return this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], expected.Length < 0 ? actual.Length : expected.Length, lengthExpression: expected.Length < 0 ? actual.LengthExpression : expected.LengthExpression);
     }
 
-    // SPEC 4.3.1, 10.2 (PLAN G1116): whether a list literal without a fixed-array or Array expectation takes its own Type by the place
-    // rule now (BindIndependentArrayLiteral), the position's fit judging that Type as it judges a fill's or a Dictionary literal's.
-    // Two places decide its Type where no implemented rule does, and keep the located Unsupported_Kd (the owner's O-449 (a)): an abstract
-    // expectation (BoundType.IsAbstract: a Type parameter, a projection or a pair term, a pair layer or a pair target, still abstract
-    // after the scope's identity premises are substituted), which has no form for SPEC 4.3.1 to take the literal's from (8.2.3: an
-    // abstract Type takes the form its binding, a completed projection or its admitted set fixes, which the fit does not resolve); and,
-    // for an empty literal, a place decided later (SPEC 4.3.1 Places, 14.9.2 step 3), where only parts publish a literal as waiting
-    // (AwaitsFor), so an empty one would wait with nothing to bind it. PLAN G1123 removes both clauses: its (a) publishes an empty
-    // literal's wait; its (b), with a pair target's identity premises substituted before this dispatch as a Type parameter's are,
-    // leaves abstract only an expectation with no array form, which the place rule and the fit then judge.
-    private bool TypedByPlaceRule(ArrayLiteralKoto literal, BoundType? expected)
-        => expected?.IsAbstract != true && (literal.Elements.Count != 0 || !this.DecidedLater(literal));
-
-    // SPEC 4.3: without a fixed-array or Array expectation (none, or a constructed Type no array literal has, whose fit then fails at
-    // the position; TypedByPlaceRule) an independent literal constructs an Array whose element Type is the
-    // one complete Type its elements establish; unfitted numeric literals follow ordinary inference. Call arguments keep
-    // candidate-local fitting and never take this default. While it collects that evidence, its parts' literals wait for it. Every
-    // element is bound, also after a failed one (SPEC 23.1.2), as a Dictionary literal's parts are (IndependentDictionaryType).
+    // SPEC 4.3.1 Places: a literal no expected Type and no decider reaches (none, or a constructed Type no array literal has, whose fit
+    // then fails at the position; TypedByPlaceRule) is a whole's root: its places form its Type (RootType, Places' FormPlaces), an
+    // Array<T>, at which each waiting part is bound (14.9.2 step 3). Call arguments keep candidate-local fitting and never take it: at a
+    // classified position the literal waits whole (WaitsAsWhole). Every element is bound, also after a failed one (SPEC 23.1.2), as a
+    // Dictionary literal's parts are (RootType).
     private BoundType? BindIndependentArrayLiteral(ArrayLiteralKoto literal, BindingScope scope)
     {
-        // SPEC 10.5.1 ¶1-2, 14.9.2 step 3 (PLAN G924 B2): under a call's argument probe the literal waits for its position, its elements
-        // bound on their own: they meet at the call's places (WholeEvidence), never as an independent literal's elements.
-        if (this.UnderArgumentProbe(literal) && this.DecidedLater(literal))
+        // SPEC 10.5.1 ¶1-2, 14.9.2 step 3, 4.3.1 Places (PLAN G924 B2, G394/G443): at a classified position the literal waits whole
+        // (WaitsAsWhole), its elements bound on their own: they meet at its decider's places (WholeEvidence, JudgeOwn, RootType), never
+        // as an independent literal's elements.
+        if (this.WaitsAsWhole(literal, scope))
         {
-            foreach (var part in literal.Elements)
-            {
-                if (!IsUnfittedLiteral(KotoHelper.UnwrapParentheses(part)))
-                {
-                    _ = this.BindNode(part, scope);
-                }
-            }
-
-            return Complete(literal, null);
+            return null;
         }
 
-        BoundType? established = null;
-        BoundType? literalDefault = null;
-        var collecting = this.collectingElements;
-        this.collectingElements = literal;
-        var collected = true;
+        if (this.RootType(literal, scope) is not { } type)
+        {
+            return null;
+        }
+
+        var complete = true;
         for (var i = 0; i < literal.Elements.Count; i++)
         {
-            collected &= this.CollectLiteralElementEvidence(literal.Elements[i], scope, ref established, ref literalDefault);
+            complete &= this.RequireAtPosition(literal.Elements[i], scope, type.Components[0]) is not null;
+        }
+
+        // SPEC 23.1.2: an element that fails at the formed Type leaves the literal no Type, as a Dictionary literal's part and a
+        // contextual literal's element do (BindDictionaryLiteral, BindContextualArrayLiteral).
+        return Complete(literal, complete ? type : null);
+    }
+
+    // SPEC 4.3.1 Places, 14.9.2 steps 2-3, 23.1.2 (R7-I2 e1): a collecting literal's root, an array or Dictionary literal no expected Type
+    // and no decider reaches. Its parts are reached with the literal as their decider (collectingElements: its whole literals, unfitted
+    // literals, joins and nested calls wait for it, DecidedLater), then its places form its Type (FormRoot), its waiting nested calls,
+    // then its anonymous functions, taking their own Types where they form nothing (TakeOwnTypes), as at a join's root. Returns the
+    // formed Type, at which its caller binds each part (RequireAtPosition). A conflict among its places' typed parts or shapes, among
+    // their literal defaults or of a standing Type is the literal's own record (FailJoin), else a failed part is its cause
+    // (CompleteDependent); either way its waiting parts are bound as a failed join's are (BindWithoutType), and null is
+    // returned.
+    private BoundType? RootType(Koto literal, BindingScope scope)
+    {
+        var collecting = this.collectingElements;
+        this.collectingElements = literal;
+        var count = LiteralPartCount(literal);
+        for (var i = 0; i < count; i++)
+        {
+            _ = this.BindNode(LiteralPart(literal, i, out _), scope);
         }
 
         this.collectingElements = collecting;
-        // SPEC 14.9.2 step 3, 4.3: no element establishes a Type, so the literal waits for its position's.
-        if (collected && established is null && this.DecidedLater(literal))
+        var own = this.ownTypeParts.Count;
+        var kind = ComparisonFailureKind.None;
+        Koto? cause = null;
+        var type = this.FormRoot(literal, ref kind, ref cause);
+        if (this.TakeOwnTypes(own))
         {
-            return Complete(literal, null);
+            type = this.FormRoot(literal, ref kind, ref cause);
         }
 
-        // Without an established Type, or when an element failed (SPEC 23.1.2: the others are still bound), the waiting parts default.
-        for (var i = 0; (!collected || established is null) && i < literal.Elements.Count; i++)
+        this.CloseOwnTypes(own);
+        if (kind == ComparisonFailureKind.None && cause is null)
         {
-            this.DefaultWaitingPart(literal.Elements[i], ref literalDefault);
-        }
-
-        if (!collected)
-        {
-            return Complete(literal, null);
-        }
-
-        if ((established ?? literalDefault) is not { } element)
-        {
-            // Transitional, R7-E5 (FailUnselected's reason): an empty literal at a place decided later may already hold its located
-            // Unsupported_Kd (TypedByPlaceRule; NeverContinuationTest's failed part), so the miss keeps the slot's Fail; a Record would
+            // Transitional, R7-E5 (FailUnselected's reason): a part with no own Type (an empty literal or `null`, SPEC 4.3.1, 10.5.1:
+            // `[([], 1)]`) may leave a place formed by nothing; the parts stay unbound and the miss keeps the slot's Fail, a Record would
             // publish a dependent miss beside it.
-            return this.Fail(literal, BindingFailure.MissingType, true);
+            return type ?? this.Fail(literal, BindingFailure.MissingType, true);
         }
 
-        for (var i = 0; i < literal.Elements.Count; i++)
+        var failure = kind != ComparisonFailureKind.None ? literal : cause!;
+        for (var i = 0; i < count; i++)
         {
-            this.RequireAtPosition(literal.Elements[i], scope, element);
+            _ = this.BindWithoutType(LiteralPart(literal, i, out _), failure, out _);
         }
 
-        return Complete(literal, this.types.Intern(BoundTypeKind.Array, this.Library.DynamicArray, SemanticsKind.Owner, [element]));
+        return kind != ComparisonFailureKind.None ? this.FailJoin(literal, kind) : this.CompleteDependent(literal, cause!);
     }
 
-    // Arrays and Dictionary keys/values use the same bounded evidence rule: complete Types establish the expectation;
-    // unfitted literals supply only a default, and Never contributes no value Type. No temporary element list is needed.
-    private bool CollectLiteralElementEvidence(Koto source, BindingScope scope, ref BoundType? established, ref BoundType? literalDefault)
+    // SPEC 4.3.1 Places, 14.9.2 step 2 (DECISIONS BU-43): a collecting literal's root formation: the joins its parts hold are judged first
+    // (JudgeHeld, post-order, as a join's root's JudgeNested), then the literal's places form its Type (FormPlaces over the literal).
+    // `kind` is its own conflict's (its typed parts' or shapes', Shape for a conflict among literal defaults or of a standing Type,
+    // which no outer constraint changes at a root), `cause` its first failed part; the Type is null with either.
+    private BoundType? FormRoot(Koto literal, ref ComparisonFailureKind kind, ref Koto? cause)
     {
-        var unwrapped = KotoHelper.UnwrapParentheses(source);
-        if (IsUnfittedLiteral(unwrapped))
+        for (int i = 0, count = LiteralPartCount(literal); i < count; i++)
         {
-            literalDefault ??= this.LiteralDefault(unwrapped);
-            return true;
+            this.JudgeHeld(LiteralPart(literal, i, out _));
         }
 
-        var actual = this.BindNode(source, scope);
-        if (actual is null)
+        var start = this.positionParts.Count;
+        this.positionParts.Add(literal);
+        var conflict = PartsConflict.None;
+        kind = ComparisonFailureKind.None;
+        cause = null;
+        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, ref conflict, ref kind, ref cause);
+        this.ClosePosition(start);
+        if ((conflict & (PartsConflict.Defaults | PartsConflict.Standing)) != 0)
         {
-            return this.Deferred(source); // SPEC 4.3, 14.9.2 step 3: a part waiting for the element Type supplies none; it is bound at it.
+            kind = JoinFailure(kind, ComparisonFailureKind.Shape);
         }
 
-        if (ReferenceEquals(actual, BoundType.Never))
-        {
-            return true;
-        }
-
-        if (this.AwaitsPosition(source))
-        {
-            // SPEC 14.9.2 step 3, 4.3: it takes the established element Type; without one, the awaiting elements' own common Type.
-            literalDefault = literalDefault is null ? actual : this.PlaceCommonType(literalDefault, actual, source, out _) ?? literalDefault;
-            return true;
-        }
-
-        var failure = default(ComparisonFailure);
-        var common = established is null ? actual : this.PlaceCommonType(established, actual, source, out failure);
-        if (common is null)
-        {
-            this.FailMismatch(source, source, actual, established!, failure);
-            return false;
-        }
-
-        established = common;
-        return true;
+        return kind == ComparisonFailureKind.None && cause is null ? type : null;
     }
 
     private bool ArrayElementEvidence(Koto shape, Koto source, BindingScope scope, ref BoundType? established, ref BoundType? literalDefault, out Koto? failed)
@@ -445,7 +440,7 @@ public sealed partial class Binding
 
         var expectation = this.ArrayAnnotationExpectation(shape, scope);
         var target = source is LabeledKoto label ? label.Target : source;
-        if (expectation is null && shape is FixedArrayTypeKoto && target is not TryKoto && target is IfKoto or MatchKoto or DoKoto or LoopKoto)
+        if (expectation is null && shape is FixedArrayTypeKoto && target is IfKoto or MatchKoto or DoKoto or LoopKoto)
         {
             // Preserve written dimensions through result-producing syntax even when its leaf Type is a hole. Result
             // inference gathers the same array evidence after Pattern bindings exist, then fits the ordinary bodies.
@@ -519,7 +514,7 @@ public sealed partial class Binding
         internal bool TryGetValue(Koto hole, [NotNullWhen(true)] out BoundLength? length) => (length = this.GetValueOrDefault(hole)) is not null;
 
         internal BoundLength? GetValueOrDefault(Koto hole)
-            => hole.SyntaxOwner is { } table ? table.Hir.Families.InferredArrayLengths.Get(hole.SyntaxId, binding) : null;
+            => hole.SyntaxOwner is { } table ? HirTables.In(table).Families.InferredArrayLengths.Get(hole.SyntaxId, binding) : null;
     }
 
     /// <summary>The `arrayInferenceShapes` family's one accessor (DECISIONS BU-220): a pass family, the written fixed-array shape an empty
@@ -533,6 +528,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto target, [NotNullWhen(true)] out Koto? shape)
-            => (shape = target.SyntaxOwner is { } table ? table.Hir.Families.ArrayInferenceShapes.Get(target.SyntaxId, binding) : null) is not null;
+            => (shape = target.SyntaxOwner is { } table ? HirTables.In(table).Families.ArrayInferenceShapes.Get(target.SyntaxId, binding) : null) is not null;
     }
 }

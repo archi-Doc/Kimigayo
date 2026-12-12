@@ -73,22 +73,44 @@ public static partial class Parser
             return type;
         }
 
-        var arrowRange = reader.CurrentTokenRange;
-        if (!parameterList)
+        // A Function Type's result is a Type, so `->` nests to the right: the links are read in this loop and nested from the last, as
+        // a recursive read would build them, so a chain takes no recursion (PLAN G444 U2b).
+        (Koto Parameters, SourceSpan Arrow)? link = null;
+        Stack<(Koto Parameters, SourceSpan Arrow)>? outer = null;
+        do
         {
-            // A bare or Semantics-applied Type cannot replace the Function Parameter List: ref/(T) -> U is invalid (SPEC 3.2).
-            type.Expected(SyntaxForm.FunctionParameterList);
+            if (!parameterList)
+            {
+                // A bare or Semantics-applied Type cannot replace the Function Parameter List: ref/(T) -> U is invalid (SPEC 3.2).
+                type.Expected(SyntaxForm.FunctionParameterList);
+            }
+
+            if (link is { } enclosing)
+            {
+                (outer ??= new()).Push(enclosing);
+            }
+
+            link = (type, reader.CurrentTokenRange);
+            reader.Advance();
+            reader.Depth++; // The rest of the chain lies one level below its link (DECISIONS BU-112).
+            type = ParseAnnotatedType(ref reader, TypeContext.Type, out parameterList);
+        }
+        while (reader.CurrentTokenKind == TokenKind.MinusGreaterThan);
+
+        while (link is { } frame)
+        {
+            reader.Depth--;
+            var functionType = new FunctionTypeKoto(
+                ref reader,
+                SourceSpan.FromBounds(frame.Parameters.Span.Start, Math.Max(frame.Arrow.End, type.Span.End)),
+                frame.Parameters,
+                type);
+            reader.Hover(functionType, frame.Arrow);
+            type = functionType;
+            link = outer is { Count: > 0 } ? outer.Pop() : null;
         }
 
-        reader.Advance();
-        var returnType = ParseType(ref reader, TypeContext.Type);
-        var functionType = new FunctionTypeKoto(
-            ref reader,
-            SourceSpan.FromBounds(type.Span.Start, Math.Max(arrowRange.End, returnType.Span.End)),
-            type,
-            returnType);
-        reader.Hover(functionType, arrowRange);
-        return functionType;
+        return type;
     }
 
     // SPEC F.5: AnnotatedType := SemanticsType "?"* BorrowOrigin?, with the parts its context admits; parameterList reports a bare group,
@@ -286,10 +308,11 @@ public static partial class Parser
         var typeList = default(TemporaryKotoList);
         var end = reader.CurrentTokenRange.End;
         Koto type;
+        reader.Depth++; // The Type arguments lie one level below their generic node (DECISIONS BU-112).
         while (true)
         {
             // A line boundary ends an unrecognized list: the tokenizer joins the lines of a recognized one (SPEC F.4.1).
-            type = ParseType(ref reader, TypeContext.Argument);
+            type = reader.PastLimit ? reader.SkipPastLimit(typeArguments: true) : ParseType(ref reader, TypeContext.Argument);
             typeList.Add(type);
             end = type.Span.End;
             if (!reader.TryConsume(TokenKind.Comma) || IsTypeClose(reader.CurrentTokenKind))
@@ -297,6 +320,8 @@ public static partial class Parser
                 break;
             }
         }
+
+        reader.Depth--;
 
         // The closer is checked only after a complete last argument; a failed argument explains an absent closer (DIAGNOSTICS.md §4.3).
         if (reader.TryConsumeTypeClose(out var range, report: type is not ErrorKoto))
@@ -327,6 +352,9 @@ public static partial class Parser
     /// </summary>
     private static Koto ParseBareParenthesizedType(ref TokenReader reader)
     {
+        // Each element is a delimiter region of its own, as an element in parentheses is (SPEC F.4.4), so an enclosing if body's
+        // else ends none of them; the nesting levels are unchanged.
+        var region = reader.EnterRegion();
         var openRange = reader.CurrentTokenRange;
         reader.Advance();
 
@@ -334,9 +362,10 @@ public static partial class Parser
         Koto? firstElement = null;
         var lastEnd = openRange.End;
         var hasComma = false;
+        reader.Depth++; // The elements lie one level below their group (DECISIONS BU-112).
         while (reader.CanRead && reader.CurrentTokenKind is not (TokenKind.CloseParenthesis or TokenKind.Separator or TokenKind.EndBlock))
         {
-            var element = ParseType(ref reader, TypeContext.Element);
+            var element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Element);
             firstElement ??= element;
             lastEnd = element.Span.End;
             elements.Add(element);
@@ -356,7 +385,9 @@ public static partial class Parser
             }
         }
 
+        reader.Depth--;
         reader.ExpectCloser(TokenKind.CloseParenthesis, out var closeRange);
+        reader.RestoreRegion(region);
         var end = Math.Max(Math.Max(openRange.End, lastEnd), closeRange.End);
 
         var range = SourceSpan.FromBounds(openRange.Start, end);

@@ -51,18 +51,88 @@ public partial class OptionalTryDiscardTest
     }
 
     [Theory]
-    [InlineData("func source() -> i32? => .None\nfunc run() -> i32 => try source()")]
-    [InlineData("func source() -> i32? => .None\nlet x = try source()")]
     [InlineData("func run() -> i32? => .Some(try 1)")]
     [InlineData("func run() -> i32? => .Some(try .None)")]
     [InlineData("func source() -> Result<(), i32> => .Ok(())\nfunc run() -> Result<(), i32> => try source()")]
-    [InlineData("func source() -> Result<i32, string> => .Err(\"bad\")\nfunc run() -> Result<i32, i32> => .Ok(try source())")]
-    [InlineData("func source() -> i32? => .Some(1)\nfunc run() -> Result<i32, i32> => .Ok(try source())")]
-    [InlineData("func source() -> i32? => .Some(1)\nfunc run() -> i32?\n    defer => _ = try source()\n    return .None")]
     public void RejectsInvalidPropagation(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
+    }
+
+    // SPEC 17.3, 23.1.2 (DECISIONS R7-M227; R7-P11e's twins, artifacts/units/r7p11/p11e-twins*): one record per failed check of the
+    // try plan, at the try's span: the target's Type (InvalidTryReturn_Kd), the error's fit (TypeMismatch_Kd), the payload's use
+    // (TryPayloadMismatch_Kd), a missing target the lint walk's InvalidJumpTarget_Kd as for a written `return` there, an erasure of the
+    // error its own record, where the error and the value are one Type too; a check reading a failed input of the same try records
+    // nothing (rule W). A valid form has none.
+    [Theory]
+    [InlineData("ret-i", "Library", "func source() -> i32? => .None\nfunc run() -> i32 => try source()", "InvalidTryReturn_Kd@2:22")]
+    [InlineData("both-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> bool => try source()", "InvalidTryReturn_Kd@2:23|TryPayloadMismatch_Kd@2:23")]
+    [InlineData("optres-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> Result<i32, i32> => .Ok(try source())", "InvalidTryReturn_Kd@2:39")]
+    [InlineData("lambda-i", "Library", "func getOpt() -> Option<i32> => .Some(1)\nfunc run()\n    let f = func () => try getOpt()", "InvalidTryReturn_Kd@3:24")]
+    [InlineData("t7-i", "Library", "func mo() -> Option<i64> => .None\nfunc run(x: i64)\n    let g = func (q: bool)\n        let v = try mo()\n        if q => return x\n        return \"s\"", "TypeMismatch_Kd@3:13")]
+    [InlineData("t8-i", "Library", "func mo() -> Option<i64> => .None\nfunc run()\n    let g = func ()\n        let v = try mo()\n        return zz", "UnresolvedBinding_Kd@5:16")]
+    [InlineData("t9-i", "Library", "func mo() -> Option<i64> => .None\nfunc pk(v: i64) => ()\nfunc pk(v: bool) => ()\nfunc run()\n    pk(func (q: bool) => try mo())", "NoApplicableOverload_Kd@5:5|InvalidTryReturn_Kd@5:26")] // The early step-2 Type i64 judges the try, until R7-I2 g-3 deletes it.
+    [InlineData("t9n-i", "Library", "func mo() -> Option<i64> => .None\nfunc pk(v: i64) => ()\nfunc pk(v: bool) => ()\nfunc run()\n    pk(func (q: bool) => try nosuch())", "NoApplicableOverload_Kd@5:5|UnresolvedBinding_Kd@5:30")]
+    [InlineData("td1-i", "Library", "func mo() -> Option<i64> => .None\nfunc rn(a: (bool) -> Option<i64>, b: i32) => ()\nfunc run()\n    rn(func (q: bool) => .Some(try mo()), zz)", "UnresolvedBinding_Kd@4:43")]
+    [InlineData("ra4-i", "Library", "func mo() -> Option<i64> => .None\nfunc run(x: i64)\n    let g = func () -> Zz\n        let v = try mo()\n        return x", "UnresolvedBinding_Kd@3:24")]
+    [InlineData("ra4b-i", "Library", "func mo() -> Option<i64> => .None\nfunc run()\n    let g = func () -> Zz\n        let v = try mo()\n        return 1", "UnresolvedBinding_Kd@3:24")]
+    [InlineData("ra10-i", "Library", "func mo() -> Option<i64> => .None\nfunc ro() -> Result<i64, string> => .Err(\"a\")\nfunc run(t: (Option<i64>, i32))\n    let g = func ()\n        let v = try mo()\n        let k = try ro()\n        return t.0", "InvalidTryReturn_Kd@6:17")]
+    [InlineData("ra16-i", "Library", "func ro() -> Result<i64, string> => .Err(\"a\")\nfunc run(t: (Result<i64, i32>, i32))\n    let g = func ()\n        let v = try ro()\n        return t.0", "TypeMismatch_Kd@4:17")]
+    [InlineData("t10i-i", "Library", "func me(v: ref/i64 during a) -> Result<i64, ref/i64 during a> => .Err(v)\nfunc run(n: ref/i64)\n    let g = func [n] ()\n        let l: i64 = 1\n        let v = try me(l@ref)\n        return me(n)", "ComparisonLoanConflict_Kd@4:9|UnsatisfiedOriginRelation_Kd@5:17")]
+    [InlineData("sc1-i", "Library", "func me(v: ref/i64 during a) -> Result<i64, ref/i64 during a> => .Err(v)\nfunc run(n: ref/i64)\n    let g = func [n] ()\n        let l: i64 = 1\n        var a = me(n)\n        let v = try me(l@ref)\n        return a", "ComparisonLoanConflict_Kd@4:9|UnsatisfiedOriginRelation_Kd@7:16")]
+    // w1: the error's Origin reaches the published result although the try is no source, so the caller's write conflicts with its Loan.
+    [InlineData("w1-i", "Library", "func me(v: ref/i64 during a) -> Result<i64, ref/i64 during a> => .Err(v)\nfunc f(c: bool) -> ()\n    var p: i64 = 1\n    let s: i64 = 2\n    let n = s@ref\n    let m = p@ref\n    let g = func [n, m] (q: bool)\n        var a = me(n)\n        let v = try me(m)\n        return a\n    let r = g(c)\n    p = 3\n    let z = r", "ComparisonLoanConflict_Kd@12:5")]
+    [InlineData("w3-i", "Library", "func id<T>(v: T) -> T => v@move\nfunc fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc f(text: string) -> ()\n    let g = func [text@ref] (r: Result<i64, () -> ()>)\n        let k = func [text] () => ()\n        let v = try fail(k@move)\n        return id(r@move)\n    let w: Result<i64, () -> ()> = g(.Ok(1))", "UnprovenConstraint_Kd@6:17")]
+    [InlineData("w2-v", "Library", "func id<T>(v: T) -> T => v@move\nfunc fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc f(c: bool) -> ()\n    let g = func (r: Result<i64, () -> ()>)\n        let k = func () => ()\n        let v = try fail(k@move)\n        return id(r@move)\n    let w: Result<i64, () -> ()> = g(.Ok(1))", "")]
+    [InlineData("defer-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> i32?\n    defer => _ = try source()\n    return .None", "InvalidJumpTarget_Kd@3:18")]
+    [InlineData("main-i", "Application", "func source() -> i32? => .Some(1)\nlet x = try source()", "InvalidJumpTarget_Kd@2:9")]
+    [InlineData("errfit-i", "Library", "func source() -> Result<i32, string> => .Err(\"bad\")\nfunc run() -> Result<i32, i32> => .Ok(try source())", "TypeMismatch_Kd@2:39")]
+    [InlineData("mainfn-i", "Application", "func source() -> i32? => .Some(1)\npublic func main()\n    let x = try source()", "InvalidTryReturn_Kd@3:13")]
+    [InlineData("deflt-i", "Library", "func source() -> i32? => .Some(1)\nfunc run(x: i32 = try source()) -> i32? => .Some(x)", "InvalidJumpTarget_Kd@2:19")]
+    [InlineData("resopt-i", "Library", "func source() -> Result<i32, i32> => .Ok(1)\nfunc run() -> i32? => .Some(try source())", "InvalidTryReturn_Kd@2:29")]
+    [InlineData("unreach-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> i32\n    return 1\n    let x = try source()", "InvalidTryReturn_Kd@4:13")]
+    [InlineData("errfit2-i", "Library", "func source() -> Result<bool, string> => .Ok(true)\nfunc run() -> Result<i32, i32>\n    let b = try source()\n    return .Ok(1)", "TypeMismatch_Kd@3:13")]
+    [InlineData("rv-nest-i", "Library", "func source() -> Result<Option<i32>, string> => .Ok(.Some(1))\nfunc run() -> Result<i32, string> => .Ok(try try source())", "InvalidTryReturn_Kd@2:42")]
+    [InlineData("rv-badret-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> Missing => try source()", "UnresolvedBinding_Kd@2:15")]
+    [InlineData("rv-clolit-i", "Library", "func getOpt() -> Option<i32> => .Some(1)\nfunc run()\n    let f = func ()\n        let x = try getOpt()\n        return 1", "InvalidTryReturn_Kd@4:17")]
+    [InlineData("errborrow-i", "Library", "func fail() -> Result<i32, string> => .Err(\"e\")\nfunc run() -> Result<i32, ref/string> => .Ok(try fail())", "TypeMismatch_Kd@2:46")]
+    [InlineData("errerase-both-i", "Library", "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run(text: string) -> Result<string, () -> ()>\n    let c = func [text@ref] () => ()\n    return .Ok(try fail(c@move))", "TypeMismatch_Kd@4:12|UnsatisfiedConstraint_Kd@4:16")]
+    [InlineData("errcond-both-i", "Library", "func leak1(q: ref/i32) -> Option<ref/(ref/i32 during q) during static>\n    return .None\nfunc fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<string, (ref/i32) -> Option<ref/(ref/i32 during static) during static>> => .Ok(try fail(leak1))", "TypeMismatch_Kd@4:97|UnprovenOriginContract_Kd@4:101")]
+    [InlineData("same-def-i", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref/i32 during static) -> Result<i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let f = try same(c@move)\n    r = n@ref\n    return .Ok(f())", "UnsatisfiedConstraint_Kd@6:13")]
+    [InlineData("same-ret-def-i", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref/i32 during static) -> Result<() -> i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let v: Result<() -> i32, () -> i32> = .Ok(try same(c@move))\n    r = n@ref\n    return v@move", "UnsatisfiedConstraint_Kd@6:47|UnsatisfiedConstraint_Kd@6:47")]
+    [InlineData("toplam-v", "Application", "func getOpt() -> Option<i32> => .Some(1)\nlet f = func () -> Option<i32> => .Some(try getOpt())", "")]
+    [InlineData("errsame-v", "Library", "func source() -> Result<i32, string> => .Ok(1)\nfunc run() -> Result<bool, string>\n    let n = try source()\n    return .Ok(n == 1)", "")]
+    [InlineData("closure-v", "Library", "func getOpt() -> Option<i32> => .Some(1)\nfunc run() -> i32\n    let g = func () -> Option<bool> => .Some((try getOpt()) == 1)\n    return 0", "")]
+    [InlineData("errerase-v", "Library", "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<i32, () -> ()>\n    let c = func () => ()\n    return .Ok(try fail(c@move))", "")]
+    [InlineData("same-v", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run() -> Result<i32, () -> ()>\n    let c = func () => ()\n    let f = try same(c@move)\n    f()\n    return .Ok(1)", "")]
+    [InlineData("same-ret-v", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run() -> Result<() -> (), () -> ()>\n    let c = func () => ()\n    return .Ok(try same(c@move))", "")]
+    [InlineData("same-def-v", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref/i32 during static) -> Result<i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let f = try same(c@move)\n    r = p\n    return .Ok(f())", "")]
+    [InlineData("rv-defclo-v", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> i32?\n    defer\n        let g = func () -> i32? => .Some((try source()) + 1)\n        _ = g()\n    return .None", "")]
+    public void RecordsEachFailedCheckOfThePlanOnce(string name, string kind, string source, string records)
+    {
+        var actual = LocalOriginClauseTest.Records(source, kind);
+        Assert.True(records == actual, $"{name}: {actual}");
+    }
+
+    // SPEC 17.3 Inference, 23.1.2 (PLAN G1761; R7-I2 g's twins, artifacts/units/r7-i2g): in an anonymous function that infers its result, a
+    // try's failure return supplies no candidate and is checked against the result the body decides, as a written `return .None` is (t1c),
+    // an error that is a captured borrow (t10v) or enters a region of the body (sc3, sc5) included.
+    [Theory]
+    [InlineData("t1k", "func mo() -> Option<i64> => .None\nfunc so(v: i64) -> Option<i64> => .Some(v)\nfunc f(c: bool, t: (Option<i64>, i32))\n    let g = func [t] (q: bool)\n        let v = try mo()\n        return if q => so(v) else => t.0\n    let w: Option<i64> = g(c)\nf(true, (.Some(2), 0))")]
+    [InlineData("t1b", "func mo() -> Option<i64> => .None\nfunc f(c: bool, t: (Option<i64>, i32))\n    let g = func [t] (q: bool)\n        let v = try mo()\n        return t.0\n    let w: Option<i64> = g(c)\nf(true, (.Some(2), 0))")]
+    [InlineData("t1c", "func f(c: bool, t: (Option<i64>, i32))\n    let g = func [t] (q: bool)\n        if q => return .None\n        return t.0\n    let w: Option<i64> = g(c)\nf(true, (.Some(2), 0))")]
+    [InlineData("t6", "func mo() -> Option<i64> => .None\nlet g = func ()\n    let v = try mo()\n    return Option.Some(v)\nlet w: Option<i64> = g()")]
+    [InlineData("ra6", "func mo() -> Option<i64> => .None\nfunc f(c: bool, t: (Option<i64>, i32))\n    let g = func [t] (q: bool)\n        loop\n            let v = try mo()\n            if q => return t.0\n    let w: Option<i64> = g(c)\nf(true, (.Some(2), 0))")]
+    [InlineData("ra12", "func mo() -> Option<i64> => .None\nfunc id<T>(v: T) -> T => v@move\nfunc f(c: bool, t: (Option<i64>, i32))\n    let g = func [t] (q: bool)\n        let v = id(try mo())\n        return t.0\n    let w: Option<i64> = g(c)\nf(true, (.Some(2), 0))")]
+    [InlineData("t10v", "func me(v: ref/i64 during a) -> Result<i64, ref/i64 during a> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64)\n    let g = func [n, m] (q: bool)\n        let v = try me(n)\n        return me(n)\n    let r = g(c)\nlet x: i64 = 1\nlet y: i64 = 2\nf(true, x@ref, y@ref)")]
+    [InlineData("sc3", "func me(v: ref/i64 during a) -> Result<i64, ref/i64 during a> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64)\n    let g = func [n, m] (q: bool)\n        var a = me(n)\n        let v = try me(m)\n        return a\n    let r = g(c)\nlet x: i64 = 1\nlet y: i64 = 2\nf(true, x@ref, y@ref)")]
+    [InlineData("sc5", "func me(v: ref/i64 during a) -> Result<i64, ref/i64 during a> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64)\n    let g = func [n, m] (q: bool)\n        var a = me(n)\n        var b = me(m)\n        if q => return a\n        let v = try me(n)\n        return b\n    let r = g(c)\nlet x: i64 = 1\nlet y: i64 = 2\nf(true, x@ref, y@ref)")]
+    public void AFailureReturnWaitsForTheInferredResult(string name, string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, name + ": " + Describe(c));
+        Assert.NotEmpty(CompilationTestHelper.WriteIr(c));
     }
 
     [Theory]
@@ -190,7 +260,6 @@ public partial class OptionalTryDiscardTest
     [InlineData("func run(x: ref/(i32?)) -> i32? => .Some(try x)", false)]
     [InlineData("func run<T>(x: T) -> i32? => .Some(try x)", false)]
     [InlineData("func run() -> i32?\n    return .Some(1)\n    _ = try 1", false)]
-    [InlineData("func source() -> i32? => .Some(1)\nfunc run(x: i32 = try source()) -> i32? => .Some(x)", false)]
     [InlineData("let value: i32? = null", false)]
     [InlineData("let x = 1\n_ = x@i32?", false)]
     [InlineData("func run(x: i32?) -> i32? => .Some(try (x))", true)]

@@ -25,18 +25,14 @@ public enum OriginKind : byte
     Projection,
     Unbound,
 
-    // SPEC 5.2.2: the fresh anchor of a raw Place borrow; Binder is the borrow. It has no upper bound, so it fits every
-    // destination like static, while ownership analysis checks the borrow's Loan and those derived from it under the anchor.
+    // SPEC 5.2.2: the fresh anchor of a raw Place borrow; Binder is the borrow. A shared one has no upper bound, so it fits every
+    // destination like static; an exclusive one's bound excludes only static (SPEC 15.2.3, 15.6.5; BoundOrigin.Exclusive). Ownership
+    // analysis checks the borrow's Loan and those derived from it under the anchor.
     Anchor,
 
     // SPEC 5.7 (DECISIONS BU-24): `self` on a raw layer in inline storage, the holding value; only in declared Field and payload
     // Types, never in an instance's stored Types; every read replaces it (Binding.ReadHolder).
     Holder,
-
-    // SPEC 5.7 (DECISIONS BU-24, BU-46): the Origin a raw layer without `during` counts as stating, which every Origin outlives; in
-    // relations and their records (Binding.UnstatedRelation), and on a kept part's raw layer its declaration writes without `during`
-    // (Binding.WithUnstatedOrigins), never in any other Type.
-    Unstated,
 
     // SPEC 15.3.4 (DECISIONS BU-100): the Origin of a slot of a binding set that a Constraint names, that its declaration holds and that
     // no relation fixes; Binder is the set occurrence, Slot the set Type's aggregate slot, Name the set's (shown `set.slot`). A fixed
@@ -62,23 +58,32 @@ public enum LoanRequirement : byte
 
 /// <summary>A declared slot's Loan requirement over the Semantics cases of its declaration's pair binders (SPEC 15.3.5; DECISIONS BU-44):
 /// <see cref="Unconditional"/> in every case, joined in one case with the class of each binder in <see cref="Binders"/> that the case
-/// gives a borrow Semantics (`ref` for ref and objref, `uniq` for uniq and objuniq). A member is a pair binder's ordinal among the pair
-/// slots of the schema listing the slot (own then inherited; Type slots take none), for a binder admitting a borrow. Binding.RequirementAt
-/// reads it at an instance.</summary>
+/// gives a borrow Semantics (`ref` for ref and objref, `uniq` for uniq and objuniq), and with the use of each row in
+/// <see cref="Projections"/> (SPEC 15.3.5 stored projections). A binder member is a pair binder's ordinal among the pair slots of the
+/// schema listing the slot (own then inherited; Type slots take none), for a binder admitting a borrow; a projection member is a row of
+/// that schema's <see cref="DeclarationSchema.StoredProjections"/> naming the slot. Binding.RequirementAt reads it at an instance.</summary>
 /// <param name="Unconditional">The requirement in every case.</param>
 /// <param name="Binders">The pair binders whose borrow cases use the slot.</param>
-public readonly record struct SlotRequirement(LoanRequirement Unconditional, BinderSet Binders);
+/// <param name="Projections">The stored-projection rows naming the slot; none is recorded until G1466 part 2's I2.</param>
+public readonly record struct SlotRequirement(LoanRequirement Unconditional, OrdinalSet Binders, OrdinalSet Projections);
 
-/// <summary>A set of pair-slot ordinals, the binders of a <see cref="SlotRequirement"/> (DECISIONS BU-44), with no width limit: ordinals
-/// below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by their members.
-/// Every operation on binders goes through these members; only the requirement fixed point builds a set beyond 64 into a buffer, its
-/// slot's or a reused scratch one (<see cref="Union"/>).</summary>
-public readonly struct BinderSet : IEquatable<BinderSet>
+/// <summary>A row of a declaration's stored-projection table (SPEC 15.3.5 stored projections; G1466 part 2): a projection the
+/// declaration's storage holds, in the declaration's formals, or with no projection the cut, a row with no decided value (Q3 (A)).
+/// A slot's <see cref="SlotRequirement.Projections"/> numbers the rows naming it.</summary>
+/// <param name="Projection">The projection, an AssociatedProjection or RestedProjection; null for the cut.</param>
+/// <param name="Site">Where the declaration's storage holds it, or where the cut is.</param>
+public readonly record struct StoredProjection(BoundType? Projection, Koto Site);
+
+/// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotRequirement"/>'s binders (DECISIONS BU-44), with no width
+/// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
+/// their members. Every operation on a set goes through these members; only the requirement fixed point builds a set beyond 64 into a
+/// buffer, its slot's or a reused scratch one (<see cref="Union"/>).</summary>
+public readonly struct OrdinalSet : IEquatable<OrdinalSet>
 {
     private readonly ulong low;
     private readonly ulong[]? high;
 
-    internal BinderSet(ulong low, ulong[]? high) => (this.low, this.high) = (low, high);
+    internal OrdinalSet(ulong low, ulong[]? high) => (this.low, this.high) = (low, high);
 
     /// <summary>Gets a value indicating whether the set has no member.</summary>
     public bool IsEmpty => this.Next(0) < 0;
@@ -90,13 +95,13 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     /// <param name="left">A set.</param>
     /// <param name="right">Another set.</param>
     /// <returns>Whether their members are equal.</returns>
-    public static bool operator ==(BinderSet left, BinderSet right) => left.Equals(right);
+    public static bool operator ==(OrdinalSet left, OrdinalSet right) => left.Equals(right);
 
     /// <summary>Tests two sets for different members.</summary>
     /// <param name="left">A set.</param>
     /// <param name="right">Another set.</param>
     /// <returns>Whether their members differ.</returns>
-    public static bool operator !=(BinderSet left, BinderSet right) => !left.Equals(right);
+    public static bool operator !=(OrdinalSet left, OrdinalSet right) => !left.Equals(right);
 
     /// <summary>Gets the least member at or after an ordinal, for iteration without allocation.</summary>
     /// <param name="ordinal">The least ordinal to consider, 0 or more.</param>
@@ -121,7 +126,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     }
 
     /// <inheritdoc/>
-    public bool Equals(BinderSet other)
+    public bool Equals(OrdinalSet other)
     {
         for (var i = 0; i < Math.Max(this.high?.Length ?? 0, other.high?.Length ?? 0); i++)
         {
@@ -135,7 +140,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is BinderSet other && this.Equals(other);
+    public override bool Equals(object? obj) => obj is OrdinalSet other && this.Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -151,7 +156,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
 
     // The set of one ordinal; one beyond 63 in `words`, the caller's array for it (a Binding keeps one per ordinal, so a warm pass
     // allocates nothing).
-    internal static BinderSet Of(int ordinal, ulong[]? words)
+    internal static OrdinalSet Of(int ordinal, ulong[]? words)
     {
         if (words is null)
         {
@@ -163,7 +168,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     }
 
     // The empty set over this set's words, cleared and kept for a new pass of the fixed point (OriginParameter.ResetRequirement).
-    internal BinderSet Cleared()
+    internal OrdinalSet Cleared()
     {
         if (this.high is not null)
         {
@@ -176,7 +181,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     // The union with `other`, whether `other` added a member; beyond 64 built into `buffer`, the caller's (a slot's own words, a scratch
     // one), reused and grown only when an ordinal needs a word it lacks. Each word is read before it is written, so either set may live
     // there; a set another holds is never written.
-    internal BinderSet Union(BinderSet other, ref ulong[]? buffer, out bool added)
+    internal OrdinalSet Union(OrdinalSet other, ref ulong[]? buffer, out bool added)
     {
         added = (other.low & ~this.low) != 0;
         for (var i = 0; !added && other.high is not null && i < other.high.Length; i++)
@@ -253,16 +258,23 @@ public enum OriginDischarge : byte
     HeldResult,
 }
 
-/// <summary>The requirement fixed point's walk state at a part of a declaration's stored Type (RequirementPart; PLAN G1456): it changes
-/// at a Function Type's components, as polarity does.</summary>
+/// <summary>The requirement fixed point's walk state at a part of a declaration's stored Type (RequirementPart; PLAN G1456, G1466),
+/// ordered by strength: a chain passes through a part only where a chain of the part's declaration does (SPEC 15.3.5), so the walk
+/// takes the weaker of its own position and the part's, as it composes polarity there, and a slot publishes the strongest
+/// (GenericSlot.Position).</summary>
 public enum StoragePosition : byte
 {
+    /// <summary>No chain of the declaration reaches the part (SPEC 15.3.5): a variance position only, with no use and no
+    /// mark. Such a part is invariant (Phantom with no chain in a stored signature), so the walk meets it at sign 0 only.</summary>
+    Unstored,
+
+    /// <summary>A stored Function Type's signature, its parameters and result, or (at polarity 0, R7-P7b-3) a stored Closure's or Item's
+    /// held part no signature names: a variance position and no use, since a callable signature alone stores nothing (SPEC 15.2.4) and an
+    /// unnamed held slot is no use (03:102), so a slot reached there is marked (OriginParameter.InStoredSignature).</summary>
+    Signature,
+
     /// <summary>Stored content: a borrow, pair or nested layer there is a use of its slot (SPEC 15.3.5).</summary>
     Stored,
-
-    /// <summary>A stored Function Type's signature, its parameters and result: a variance position and no use, since a callable signature
-    /// alone stores nothing (SPEC 15.2.4), so a slot reached there is marked (OriginParameter.InStoredSignature).</summary>
-    Signature,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>
@@ -275,6 +287,19 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     public BindingSymbol? Semantics { get; } = semantics;
 
     public OriginVariance OriginVariance { get; internal set; }
+
+    // SPEC 15.3.5 (O-541 (i); DECISIONS BU-272): the strongest position at which a chain of the declaration reaches the parameter, an
+    // occurrence of it being the whole Parameter or a pair's bare target; an argument bound to the slot is walked there. Only the
+    // strongest is kept: an argument Origin a Stored chain reaches only through a raw layer, beside a signature chain, closes as
+    // invariant in phase 1 though 15.3.5's signature exemption would keep its variance (pre-existing, PLAN G1670). The fixed point's,
+    // reset with OriginVariance.
+    public StoragePosition Position { get; internal set; }
+
+    // SPEC 8.1.1, 8.1.2, 15.3.5 (G1466b): the strongest position at which a chain of the declaration reaches a pair argument's outer
+    // Origin, never above Position: an occurrence without its own Origin (a Type slot's `T`, the unannotated original `s/T`) stores it,
+    // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
+    // The fixed point's, reset with Position.
+    public StoragePosition OuterPosition { get; internal set; }
 }
 
 /// <summary>Declaration-bound Origin identity and inferred declaration requirements.</summary>
@@ -292,28 +317,48 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
 
     public SlotRequirement Requirement { get; internal set; }
 
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): where the slot is named in its declaration's storage, at every position
+    // Variance reads (stored, in a stored signature, or unstored), as Requirement's representation: Unconditional above none where an
+    // occurrence exists in every case, and each pair binder whose slot an occurrence is; for a slot no position reaches, which the fixed
+    // point's last phase closes as Invariant, Unconditional, as an Unused slot is read (OriginRequirements; DECISIONS R7-M280). The fixed
+    // point's, reset with Requirement; read by OriginDeclarations' OriginArgumentOccurrence, so a published position reads the cases an
+    // instance's arguments select.
+    public SlotRequirement Occurrence { get; internal set; }
+
     // SPEC 15.3.5: a chain reaches the slot in a stored Function Type's signature, directly or through a nested Type's slot bound to it,
     // so a slot Phantom in every admitted case keeps its variance from storage (StoragePosition.Signature); the fixed point's, reset with
     // Variance.
     public bool InStoredSignature { get; internal set; }
 
-    // Joins a use into Requirement (SPEC 15.3.5: the stronger unconditional part, every binder), the requirement fixed point being its one
-    // writer; whether it changed.
+    // Joins a use into Requirement (SPEC 15.3.5: the stronger unconditional part, every binder and every stored-projection row), the
+    // requirement fixed point being its one writer; whether it changed.
     internal bool Absorb(SlotRequirement use)
     {
-        var words = this.Requirement.Binders.Words;
-        var binders = this.Requirement.Binders.Union(use.Binders, ref words, out var added);
-        if (!added && use.Unconditional <= this.Requirement.Unconditional)
-        {
-            return false;
-        }
-
-        this.Requirement = new(use.Unconditional > this.Requirement.Unconditional ? use.Unconditional : this.Requirement.Unconditional, binders);
-        return true;
+        this.Requirement = Joined(this.Requirement, use, out var changed);
+        return changed;
     }
 
-    // Starts a pass of the requirement fixed point: no requirement, its binders' words cleared and kept (BinderSet.Cleared).
-    internal void ResetRequirement() => this.Requirement = new(LoanRequirement.None, this.Requirement.Binders.Cleared());
+    // Joins an occurrence into Occurrence as Absorb joins a use; whether it changed.
+    internal bool AbsorbOccurrence(SlotRequirement occurrence)
+    {
+        this.Occurrence = Joined(this.Occurrence, occurrence, out var changed);
+        return changed;
+    }
+
+    // Starts a pass of the requirement fixed point: no requirement and no occurrence, both sets' words cleared and kept
+    // (OrdinalSet.Cleared).
+    internal void ResetRequirement() => (this.Requirement, this.Occurrence) = (Cleared(this.Requirement), Cleared(this.Occurrence));
+
+    private static SlotRequirement Cleared(SlotRequirement requirement) => new(LoanRequirement.None, requirement.Binders.Cleared(), requirement.Projections.Cleared());
+
+    private static SlotRequirement Joined(SlotRequirement into, SlotRequirement use, out bool changed)
+    {
+        var (binderWords, projectionWords) = (into.Binders.Words, into.Projections.Words);
+        var binders = into.Binders.Union(use.Binders, ref binderWords, out var addedBinder);
+        var projections = into.Projections.Union(use.Projections, ref projectionWords, out var addedProjection);
+        changed = addedBinder || addedProjection || use.Unconditional > into.Unconditional;
+        return changed ? new(use.Unconditional > into.Unconditional ? use.Unconditional : into.Unconditional, binders, projections) : into;
+    }
 }
 
 /// <summary>Shared ordered generic and Origin binders for one declaration.</summary>
@@ -322,9 +367,14 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
     public IReadOnlyList<GenericSlot> GenericSlots { get; } = slots;
 
     public IReadOnlyList<OriginParameter> Origins { get; } = origins;
+
+    // SPEC 15.3.5 stored projections (G1466 part 2): the rows its slots' SlotRequirement.Projections number, the requirement fixed point's;
+    // empty until part 2's I2 records them.
+    public IReadOnlyList<StoredProjection> StoredProjections => [];
 }
 
-/// <summary>Immutable Origin expression. Identity belongs to its binder, never its spelling.</summary>
+/// <summary>Immutable Origin expression. Identity belongs to its binder, or to the root occurrence of the Borrow it names
+/// (<see cref="BorrowRoot"/>), never its spelling.</summary>
 public sealed class BoundOrigin
 {
     internal BoundOrigin(OriginKind kind, Koto? binder = null, int slot = 0, string? name = null, BoundOrigin[]? operands = null)
@@ -336,6 +386,9 @@ public sealed class BoundOrigin
         this.Operands = operands ?? [];
         this.InputIndex = slot;
     }
+
+    /// <summary>The slot of a raw anchor whose borrow is exclusive (Exclusive); a shared one's is 0.</summary>
+    internal const int ExclusiveAnchorSlot = 1;
 
     public static BoundOrigin Static { get; } = new(OriginKind.Static, name: "static");
 
@@ -354,10 +407,11 @@ public sealed class BoundOrigin
 
     internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
 
-    // Displayed as an omitted Origin (SPEC 23.1).
-    internal static BoundOrigin Unstated { get; } = new(OriginKind.Unstated, name: "a raw pointer without `during`");
-
     internal Koto? Occurrence { get; init; }
+
+    // SPEC 15.6.5: the root occurrence of the one Borrow a Place atom names (Binding.PlaceAtom), its identity beside its binder, which
+    // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. Null for every other atom.
+    internal Koto? BorrowRoot { get; init; }
 
     internal int TargetSlot { get; init; }
 
@@ -370,9 +424,11 @@ public sealed class BoundOrigin
 
     // An open stand-in, which later evidence or the body's solve fills (a call's region, an argument's per-call stand-in): Open and
     // not a local input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display
-    // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the fill of open positions
-    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. `HasOpenOrigin` and Fill's `supplied.Open` ask about
-    // any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
+    // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, the fill of open positions
+    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in, and the each-bound reading of a call's open region
+    // (the body oracle's source arm, UniversalRelations.Outlives, and SolvedStatic; PLAN G1756), which a local input, a region
+    // variable (Binding.LocalRegions' RegionVariable), never takes. `HasOpenOrigin` and Fill's `supplied.Open` ask
+    // about any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }
@@ -380,6 +436,14 @@ public sealed class BoundOrigin
     // The body whose binding first formed the atom (Binding.ExecutableBodies.cs; DECISIONS R4-M101 E5): defined for a non-declaration
     // binder, which one body binds; a declaration binder's atom is read by its slot's role instead.
     internal ExecutableBody Body { get; init; }
+
+    // A raw anchor's stated Origin (SPEC 5.2.2): the Origin of the pointer its raw Place is reached through, null when the pointer
+    // states none. RawAnchor writes it as the atom is formed, and the premise graph reads it (OriginPremiseClosure.Node).
+    internal BoundOrigin? Within { get; init; }
+
+    // Whether a raw anchor's borrow is exclusive (SPEC 5.2.2, 15.2.3), part of its identity as its slot: a raw Place lent in both modes has
+    // two atoms. Binding.LentOrigin alone forms the exclusive one.
+    internal bool Exclusive => this is { Kind: OriginKind.Anchor, Slot: ExclusiveAnchorSlot };
 }
 
 /// <summary>A retained semantic requirement, independent of successful name resolution. An <see cref="BindingObligationKind.OriginOutlives"/>
@@ -412,6 +476,9 @@ internal enum TypePosition : byte
     Local,
     InstanceStorage,
     StaticStorage,
+
+    // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
+    AdaptationTarget,
 }
 
 // SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request
@@ -450,6 +517,11 @@ internal readonly struct CallableInstance
 
     internal BoundType? Actual => this.actual;
 
+    // The binders of the two signatures' generic parameters (SignatureEquals' slots); null where the comparison has no such signature.
+    internal Koto? ActualBinder => this.actualBinder;
+
+    internal Koto? ExpectedBinder => this.expectedBinder;
+
     // The required signature whose own well-formedness the comparison's proofs assume; null outside a comparison.
     internal BoundType? Expected => this.expected;
 
@@ -469,6 +541,12 @@ internal readonly struct CallableInstance
     // The comparison with its sides exchanged, nested in the same comparisons and judged in the same scope: the second half of an
     // invariant position's two-way relation (SPEC 3.8, 15.3.5; RelationWalk.Fits).
     internal CallableInstance Exchanged => new(this.expected, this.expectedBinder, this.actual, this.actualBinder, this.outer) { Scope = this.Scope, Rows = this.Rows };
+
+    // Whether `other` is this comparison: the same signatures, binders, enclosing comparisons, scope and row sink (without a boxing Equals).
+    internal bool Same(in CallableInstance other)
+        => ReferenceEquals(this.actual, other.actual) && ReferenceEquals(this.actualBinder, other.actualBinder) && ReferenceEquals(this.expected, other.expected) &&
+            ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
+            ReferenceEquals(this.Rows, other.Rows);
 
     // A direct input whose outer Origin the implementation binds at that input's own position.
     internal bool IsQuantifiedInput(BoundType input, int position)
@@ -496,11 +574,11 @@ internal readonly struct CallableInstance
     // SPEC 10.7, 15.3.6: a universal Origin of the implementation that none of its inputs mentions, such as the result-only `s` of
     // `constant() -> ref/i32 during s`, is a call-time Origin that each call instantiates; it is instantiated to an open region of the
     // call, a local region that holds no Loans and is solved by its uses.
-    internal bool IsResultOnlyOrigin(BoundOrigin origin)
+    internal bool IsResultOnlyOrigin(BoundOrigin origin, Binding owner)
         => this.actual is not null && this.actualBinder is FunctionKoto && origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, this.actualBinder) &&
-            !Mentions(this.actual.Components[0], origin);
+            !Mentions(owner, this.actual.Components[0], origin);
 
-    private static bool Mentions(BoundType type, BoundOrigin origin)
+    private static bool Mentions(Binding owner, BoundType type, BoundOrigin origin)
     {
         if (!type.CarriesOrigin)
         {
@@ -512,17 +590,18 @@ internal readonly struct CallableInstance
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = owner.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (Names(type.OriginArguments[i], origin))
+            if (Names(parts.Origins[i], origin))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (Mentions(type.Components[i], origin))
+            if (Mentions(owner, parts.Types[i], origin))
             {
                 return true;
             }
@@ -570,8 +649,8 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   inference, a function's inherited contract), made only through `Forming` in the formation's files (ArchitectureRulesTest). An
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
-//   contract copies its original's); `Completed`, `Relations` and `Body`; `PendingCause`; `Set`;
-//   `InferredVariance`. Each is the state as the formation left it, with no judgment.
+//   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`;
+//   `Set`. Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
 //   declaration's other clauses. A failed clause's bound Origins (the formation's FailedClauses)
 //   are no premise or obligation anywhere and name only the slots it leaves Unbound (RestsOnFailedClause). Every other
@@ -609,10 +688,6 @@ public sealed partial class Binding
         // the inference variables they name (RestsOnFailedClause; DECISIONS BU-68). Kept across binds.
         private List<(BoundOrigin? Left, BoundOrigin? Right)>? failedClauses;
 
-        // A local's omitted Origins inferred from its initializer (SPEC 15.4.4), with the variance of their positions in its Type;
-        // allocated only for a local that has such Origins and kept across binds.
-        private Dictionary<BoundOrigin, OriginVariance>? inferred;
-
         internal Koto Owner { get; } = owner;
 
         // A local's (a FieldKoto, the parser's local declaration), whose clauses are checks that assume nothing (SPEC 15.3.3); every
@@ -633,7 +708,8 @@ public sealed partial class Binding
         // The number of substitutions, ResolveOrigin's bound on a chain.
         internal int Substitutions => this.replacements.Count;
 
-        // Each substitution, an Origin and what replaces it: what a function's inherited contract copies from its original's.
+        // Each substitution, an Origin and what replaces it: what a function's inherited contract copies from its original's, and the
+        // region slots a local's declaration fixes (FixDeclaredRegions).
         internal SubstitutionList SubstitutionPairs => new(this.replacements);
 
         // The clauses that bound, in order, each failed one aside: empty before completion, which adds them one by one.
@@ -648,10 +724,6 @@ public sealed partial class Binding
         // The binding set the declaration holds under `label` (SPEC 15.3.4), whatever its completion's outcome.
         internal TypeSemanticsKoto? Set(string label) => this.sets.GetValueOrDefault(label);
 
-        // The variance of an Origin a local's Type omits and its initializer supplies, or null for any other Origin.
-        internal OriginVariance? InferredVariance(BoundOrigin origin)
-            => this.inferred is { } slots && slots.TryGetValue(origin, out var position) ? position : null;
-
         internal void Reset()
         {
             this.state = 0;
@@ -663,7 +735,6 @@ public sealed partial class Binding
             this.replacements.Clear();
             this.pending.Clear();
             this.relations.Clear();
-            this.inferred?.Clear();
         }
 
         internal readonly struct Formation(OriginDeclaration declaration)
@@ -677,8 +748,6 @@ public sealed partial class Binding
             internal ref Koto? PendingFailure => ref declaration.pendingFailure;
 
             internal ref List<(BoundOrigin? Left, BoundOrigin? Right)>? FailedClauses => ref declaration.failedClauses;
-
-            internal ref Dictionary<BoundOrigin, OriginVariance>? Inferred => ref declaration.inferred;
 
             internal Dictionary<string, TypeSemanticsKoto> Sets => declaration.sets;
 

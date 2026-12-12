@@ -19,9 +19,15 @@ namespace Kimi.Compiler.Mir;
 //     HirAcquire.Failed at the acquired node (DECISIONS Z16), Opaque;
 //   - a write whose target designates an Error (DerivedWrite): HirOp.Error at the Place the target designates (Z16), Derived over its
 //     target's parts (TargetUses), and its right side's undecided take, a site at its node (DECISIONS Z27), Derived;
+//   - an update's computed value whose route rests over a typed target (Update): the write's undecided placement, a failure fact
+//     (HirTables.UndecidedPlacement, its plan row's Mode; DECISIONS R5-M195, R7-M190), Derived over the old value and the secured
+//     operand, the write kept (SPEC 13.7.2 steps 1, 2 and 4); Update's `derived` stays the one entry to that step, so a typeless stored
+//     Field's update (PLAN G1340) adds its slot fact as a second published fact under this row;
 //   - a static use and a Field initializer's step (Places, Constructors): the declaration fact, not published Body (Z16), Opaque;
 //   - a jump whose published target row is null (Transfer): lint row 9 or 10 at the jump (BU-101), Opaque, its operand located (none
 //     for a constant);
+//   - a try whose failure path is rejected (Try): its plan's FailureType null (the record of Binding.CheckFailurePath, of the error's
+//     erasure or of the failed written result it rests on, or lint row 9 at the try), Derived over its Subject, a part built already;
 //   - a Field of no stored Type or a receiver of no Type (Field) and an accessor's failed self (Body): the selected slot's, the
 //     receiver's or the self slot's Type is null (PLAN G1073, D-834), or the layer walk ends at a base part its instance does not store
 //     (AdtDef.BaseNotStored, FieldOwner's Index none; PLAN G651 a2), Derived;
@@ -116,19 +122,18 @@ internal sealed partial class MirBuilder
     // naming its Place (a Place whose bare Move rests on an Error Copy proof is published Failed without an Error node), so every take of
     // step 1 precedes step 2. Step 2: its target's kept operands are evaluated, the in-place ones enclosing (TargetUses), and the write's
     // site names them. The write's own taking, securing the value at the destination Type (its acquisition and adaptation), rests on the
-    // failure (rule W) and is not built: the failed target gives no Type, and Binding decides no taking for a consumer with failure causes
-    // but a bare one (DECISIONS R4-M145 C2, BU-27), so a Closure's receiver counts none of a capture's.
-    private void DerivedWrite(Koto node, MirPlace destination)
+    // failure (rule W) and is not built, whether or not the failed target has a Type (an access-refused stored destination keeps its
+    // Types, R7-M151): Binding decides no taking for a consumer with failure causes but a bare one (DECISIONS R4-M145 C2, BU-27), so a
+    // Closure's receiver counts none of a capture's takes there; the write's own operation still counts, by its form (Binding.UseOf).
+    private void DerivedWrite(BinaryKoto node, MirPlace destination)
     {
-        if (node is BinaryKoto { Right: { } right })
+        var right = node.Right;
+        var place = HirTables.AdjustOf(right).Acquire == HirAcquire.Temporary ? this.Value(right) : this.Place(right);
+        this.ClearUses();
+        this.Part(right, place);
+        if (this.uses.Count > 0)
         {
-            var place = HirTables.AdjustOf(right).Acquire == HirAcquire.Temporary ? this.Value(right) : this.Place(right);
-            this.ClearUses();
-            this.Part(right, place);
-            if (this.uses.Count > 0)
-            {
-                this.Derived(right, this.OpaqueTemp(this.body.TypeOf(place), right), Completes(right));
-            }
+            this.Derived(right, this.OpaqueTemp(this.body.TypeOf(place), right), Completes(right));
         }
 
         this.TargetUses(node, Designated(Child(node)));

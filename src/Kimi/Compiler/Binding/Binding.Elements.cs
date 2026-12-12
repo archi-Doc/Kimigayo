@@ -6,48 +6,15 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // SPEC 4.7: a fixed array, Slice or Array, directly or through a reference: the receivers whose keys are positions.
-    private static bool IsSequence(BoundType? type)
-        => (type?.SafeReferent ?? type)?.Kind
-            is BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array;
+    // SPEC 4.7: a fixed array, Slice or Array, the receivers whose keys are positions (a Type below its layers: CollectionBelowLayers,
+    // OperandTerminal).
+    private static bool IsSequence(BoundType? type) => type?.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array;
 
     private BoundType? BindElement(BinaryKoto source, BindingScope scope)
     {
         var receiver = this.BindNode(source.Left, scope);
         if (source is IndexKoto)
         {
-            var dictionary = receiver?.SafeReferent is { Kind: BoundTypeKind.Dictionary } referent ? referent : receiver;
-            if (dictionary?.Kind == BoundTypeKind.Dictionary)
-            {
-                var key = dictionary.Components[0];
-                var actual = this.BindNode(source.Right, scope, key);
-                // A lookup borrows K itself, including when K is a reference value. A key whose layers reach K is the index call's
-                // ref/K argument (KeyBelowLayers); it is never read into a key snapshot.
-                if (this.KeyBelowLayers(source.Right.BoundType, key, scope) is { } reached)
-                {
-                    this.adaptations.Remove(source.Right);
-                    actual = reached;
-                }
-
-                if (actual is null)
-                {
-                    return this.CompleteDependent(source, source.Right); // The key's own failure explains the lookup.
-                }
-
-                if (!this.CheckTypeUse(actual, key, source.Right, out var failure))
-                {
-                    return this.FailMismatch(source, source.Right, actual, key, failure);
-                }
-
-                return this.TryBindIndexer((IndexKoto)source, scope, receiver, out var indexedDictionary)
-                    ? indexedDictionary : this.Fail(source, BindingFailure.Internal);
-            }
-
-            if (this.TryBindViewSelection((IndexKoto)source, scope, receiver, out var view))
-            {
-                return view;
-            }
-
             if (receiver is { IsPointer: true })
             {
                 // SPEC 5.3: p[n] is *(p + n), with a signed offset and no range/from-end form; a zero stride makes it *p.
@@ -58,28 +25,58 @@ public sealed partial class Binding
                     ? Complete(source, receiver!.Components[0]) : this.CompleteDependent(source, source.Right);
             }
 
-            if (receiver is not null && this.TryBindKeyedSelection((IndexKoto)source, scope, receiver, out var keyed))
+            // SPEC 3.4.3, 4.7: the sequence selected from, the receiver itself or the collection below every layer of its own Type.
+            var sequence = IsSequence(receiver) ? receiver : this.CollectionBelowLayers(source.Left, receiver);
+            if (receiver is not null && this.TryBindKeyedSelection((IndexKoto)source, scope, receiver, sequence, out var keyed))
             {
                 return keyed; // SPEC 4.7: a range, ResolvedRange or resolved position key.
             }
 
             // SPEC 4.7.1: the key of a sequence below is an integer of any Type or a written `^x`, already bound; ownership
-            // converts it to an isize element position within the element access's bounds check.
-            if (receiver?.SafeReferent is { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Array } && source.Right is not RangeKoto)
+            // converts it to an isize element position within the element access's bounds check. The element Place keeps its stored
+            // complete Type (SPEC 4.8.2: a Slice's is shared); an owned fixed array's element is an inline part (TryType, below).
+            if (IsSequence(sequence) && receiver?.Kind != BoundTypeKind.FixedArray && source.Right is not RangeKoto)
             {
-                // SPEC 4.7.1: the element Place keeps its stored complete Type.
-                return Complete(source, receiver!.Components[0].Components[0]);
+                return Complete(source, sequence!.Components[0]);
             }
 
-            if (receiver?.Kind is BoundTypeKind.Slice or BoundTypeKind.Array && source.Right is not RangeKoto)
+            // SPEC 3.4.3: the receiver's terminal below every ref, uniq and qualifying pair layer (LayersTerminal after the operand's
+            // premises), decided once for the selections below.
+            var terminal = receiver is null ? null : this.OperandTerminal(source.Left, receiver);
+            if (terminal?.Kind == BoundTypeKind.Dictionary)
             {
-                return Complete(source, receiver.Components[0]); // SPEC 4.8.2: the shared element Place.
+                var key = terminal.Components[0];
+                var actual = this.BindNode(source.Right, scope, key);
+                // A lookup borrows K itself, including when K is a reference value. A key whose layers reach K is the index call's
+                // ref/K argument (KeyBelowLayers); it is never read into a key snapshot.
+                if (this.KeyBelowLayers(HirTables.TypeOf(source.Right), key, scope) is { } reached)
+                {
+                    this.adaptations.Remove(source.Right);
+                    actual = reached;
+                }
+
+                if (actual is null)
+                {
+                    return this.CompleteDependent(source, source.Right); // The key's own failure explains the lookup.
+                }
+
+                if (!this.CheckTypeUse(actual, key, source.Right, OriginVariance.Covariant, out var failure))
+                {
+                    return this.FailMismatch(source, source.Right, actual, key, failure);
+                }
+
+                return this.TryBindIndexer((IndexKoto)source, scope, terminal, out var indexedDictionary)
+                    ? indexedDictionary : this.Fail(source, BindingFailure.Internal);
+            }
+
+            if (this.TryBindViewSelection((IndexKoto)source, scope, terminal, out var view))
+            {
+                return view;
             }
 
             // SPEC 3.4.3, 4.7.1: a concrete sequence, through every layer, is indexed by position and never through an Indexable
             // conformance (Array states one for generic use); one these arms do not reach yet is the limit below.
-            var terminal = receiver is null ? null : this.OperandTerminal(source.Left, receiver);
-            if (!IsSequence(terminal) && this.TryBindIndexer((IndexKoto)source, scope, receiver, out var indexed))
+            if (!IsSequence(terminal) && this.TryBindIndexer((IndexKoto)source, scope, terminal, out var indexed))
             {
                 return indexed; // SPEC 4.7.1: a user Indexable conformance.
             }
@@ -92,10 +89,11 @@ public sealed partial class Binding
                     return this.CompleteDependent(source, source.Left); // The receiver's own failure explains the access.
                 }
 
-                // SPEC 3.4.3, 4.7.1: a sequence reached here, such as through reference or pair layers, is an implementation limit;
-                // any other receiver, including a range key on an Indexable Type, cannot be indexed by the key.
-                var sequence = IsSequence(terminal) || terminal!.Kind == BoundTypeKind.Dictionary;
-                return this.Fail(source, sequence ? BindingFailure.Unsupported : BindingFailure.NotIndexable);
+                // SPEC 3.4.3, 4.7.1: a sequence reached here is one an identity premise alone gives (OperandTerminal; the receiver's own
+                // Type reaches none: CollectionBelowLayers), an implementation limit, as MIR's Place keeps the receiver's own Type; any
+                // other receiver, including a range key on an Indexable Type, cannot be indexed by the key. A Dictionary terminal never
+                // reaches here (its arm above).
+                return this.Fail(source, IsSequence(terminal) ? BindingFailure.Unsupported : BindingFailure.NotIndexable);
             }
 
             if (ReferenceEquals(receiver, BoundType.Never))

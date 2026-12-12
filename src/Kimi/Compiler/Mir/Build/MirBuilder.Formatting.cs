@@ -25,12 +25,12 @@ internal sealed partial class MirBuilder
     }
 
     // SPEC 22.10.3, 22.10.4: the writes of a formatting plan in order (CallPlan.Of), each through an exclusive borrow of its adapter, a failed
-    // one leaving them: a $tryWrite's adapter is its writer operand, acquired once and Reborrowed, its status tested before a first segment
-    // that is an embedded expression, and a failure goes to its result, the writer's status; a writer of Type Never is the Never value, which
-    // the status and each write take as it is (Acquire), so they and the embedded expressions are built in their order where only the checks
-    // continue (SPEC 14.10.3; DECISIONS R4-M62). An owning interpolation's is the internal adapter (its second call, Adapt) over an exclusive
-    // borrow of the private buffer (its first call, Heap), its writes Writes' positions, and its end Finish: the adapter's finish, then the
-    // moved buffer's string.
+    // one leaving them: a $tryWrite's adapter is its writer operand, secured once and Reborrowed at each call's prepared position (Writer),
+    // its status tested before a first segment that is an embedded expression, and a failure goes to its result, the writer's status; a
+    // writer of Type Never is the Never value, which the status and each write take as it is (Acquire's rule), so they and the embedded
+    // expressions are built in their order where only the checks continue (SPEC 14.10.3; DECISIONS R4-M62). An owning interpolation's is
+    // the internal adapter (its second call, Adapt) over an exclusive borrow of the private buffer (its first call, Heap), its writes
+    // Writes' positions, and its end Finish: the adapter's finish, then the moved buffer's string.
     private void Format(MirPlace destination, Koto node)
     {
         var mark = this.located.Count;
@@ -51,28 +51,31 @@ internal sealed partial class MirBuilder
         }
         else
         {
-            var storage = CallPlan.Of(compilation.Binding, node, 0)!.ArgumentOperations[0].Source!;
             var operand = ((InvocationKoto)((MacroKoto)node).Operand).ArgumentNodes[0];
             var input = CallPlan.Of(compilation.Binding, HirTables.PlanOf(node).Formatting!.Acquisition!)!.ArgumentOperations[0]; // The writer's, a Reborrow (BU-27).
             var secured = this.Secure(this.Operand(operand, expected: input.AdaptedType ?? input.ParameterType), operand).Place;
-            this.located.Add((storage, secured));
             if (!Binding.WritesText(CallPlan.Of(compilation.Binding, node, 0)!))
             {
                 // SPEC 22.10.4: an embedded expression is evaluated only after a test that the adapter is healthy, the previous write's Ok
                 // result or, before the first segment, the adapter's status (the plan's last call); a text's write returns the recorded
                 // failure itself (SPEC 22.10.1).
-                this.Tested(CallPlan.Of(compilation.Binding, node, HirTables.PlanOf(node).Formatting!.Writes.Count)!, this.Done(ref done), node, storage: null, default);
+                var status = CallPlan.Of(compilation.Binding, node, HirTables.PlanOf(node).Formatting!.Writes.Count)!;
+                var result = this.Hold(status.ReturnType, node);
+                this.Tested(status, result, this.Writer(status, secured, node), this.Done(ref done), node);
             }
 
             var last = 0;
             for (; CallPlan.Of(compilation.Binding, node, last + 1) is not null; last++)
             {
-                this.Tested(CallPlan.Of(compilation.Binding, node, last)!, this.Done(ref done), node, storage: null, default); // Its writes; the last call, its status, left.
+                var write = CallPlan.Of(compilation.Binding, node, last)!; // Its writes; the last call, its status, left.
+                var result = this.Hold(write.ReturnType, node);
+                this.Tested(write, result, this.Writer(write, secured, node), this.Done(ref done), node);
             }
 
             this.body.Terminate(this.current, MirTerminator.Goto(this.Done(ref done), this.Info(node)));
             this.current = done;
-            this.Call(destination, CallPlan.Of(compilation.Binding, node, last)!, node, first: null);
+            var outcome = CallPlan.Of(compilation.Binding, node, last)!;
+            this.Call(destination, outcome, node, first: null, this.Writer(outcome, secured, node));
         }
 
         CollectionsMarshal.SetCount(this.located, mark);
@@ -147,7 +150,7 @@ internal sealed partial class MirBuilder
             var scope = this.OpenScope(block: false);
             var line = this.Temp(BoundType.String, text);
             this.Finish(line, writer, buffer, this.Done(ref done), text);
-            this.Call(destination, call, node, first: null, (text, this.Borrow(SemanticsKind.Ref, line, text)));
+            this.Call(destination, call, node, first: null, prepared: null, (text, this.Borrow(SemanticsKind.Ref, line, text)));
             this.CloseScope(scope);
         }
 
@@ -278,20 +281,20 @@ internal sealed partial class MirBuilder
         return bytes;
     }
 
-    // An owning interpolation's private buffer (its first call, Text.heap) of capacity 0, the constant at the plan's Capacity argument: it
+    // An owning interpolation's private buffer (its first call, Text.heap) of capacity 0, the constant at its prepared position: it
     // allocates nothing, and the adapter's first reservation grows it once by its bytes, a deferred literal and its hint (SPEC 22.10.5).
     private void Heap(Koto node, MirPlace buffer)
     {
         var heap = CallPlan.Of(compilation.Binding, node)!;
         var empty = MirOperand.Const(this.body.Const(new(MirConstKind.Integer, BoundType.ISize)));
-        this.Call(buffer, heap, node, null, (heap.ArgumentOperations[0].Source, empty));
+        this.Call(buffer, heap, node, null, empty);
     }
 
     // An owning interpolation's internal adapter (its second call) into the writer over an exclusive borrow of its buffer.
     private void Adapt(Koto node, MirPlace buffer, MirPlace writer)
     {
         var adapter = CallPlan.Of(compilation.Binding, node, 1)!;
-        this.Call(writer, adapter, node, null, (adapter.ArgumentOperations[0].Source, this.Borrow(SemanticsKind.Uniq, buffer, node)));
+        this.Call(writer, adapter, node, null, this.Borrow(SemanticsKind.Uniq, buffer, node));
     }
 
     // An owning interpolation's write positions (SPEC 22.10.3), each after the adapter's hint (SPEC 22.10.5; R3-10): Utf8Writer.hint's
@@ -302,7 +305,6 @@ internal sealed partial class MirBuilder
     // written (a constant has no effect, and string's built-in formatting writes its bytes with the same failure).
     private void Writes(Koto node, MirPlace writer, long bytes, int start, ref int done)
     {
-        var storage = CallPlan.Of(compilation.Binding, node, 2)!.ArgumentOperations[0].Source!;
         var hint = this.body.Project(compilation.Types, writer, MirProjectionKind.Field, AdtDef.IndexOf(this.body.TypeOf(writer)!, "hint"));
         var (later, values) = (bytes, start);
         for (var k = 2; CallPlan.Of(compilation.Binding, node, k) is { } write; k++)
@@ -313,7 +315,8 @@ internal sealed partial class MirBuilder
             this.Use(hint, this.LengthOperand(term), node);
             if (count < 0)
             {
-                this.Tested(write, this.Done(ref done), node, storage, writer);
+                var result = this.Hold(write.ReturnType, node);
+                this.Tested(write, result, this.Borrow(SemanticsKind.Uniq, writer, node), this.Done(ref done), node);
             }
             else
             {
@@ -381,12 +384,29 @@ internal sealed partial class MirBuilder
         return this.Made(result);
     }
 
-    // A write's or a $tryWrite's status call (SPEC 22.10.1, 22.10.4), its Result tested: Ok continues, a failure goes to done. An owning
-    // interpolation's write takes its adapter, an exclusive borrow of the internal adapter at its storage's argument.
-    private void Tested(CallPlan call, int done, Koto node, Koto? storage, MirPlace adapter)
+    // A write's or a $tryWrite's status call (SPEC 22.10.1, 22.10.4) into its held result, its Result tested: Ok continues, a failure goes
+    // to done. Its prepared input is its writer: an owning interpolation's, an exclusive borrow of the internal adapter; a $tryWrite's,
+    // the secured writer operand Reborrowed (Writer).
+    private void Tested(CallPlan call, MirPlace result, MirOperand prepared, int done, Koto node)
     {
-        var result = this.Hold(call.ReturnType, node);
-        this.Call(result, call, node, null, (storage, storage is null ? default : this.Borrow(SemanticsKind.Uniq, adapter, node)));
+        this.Call(result, call, node, null, prepared);
         this.CaseTest(this.Made(result), 0, done, node);
+    }
+
+    // SPEC 22.10.4 (DECISIONS R9-M37): a $tryWrite call's writer, its prepared input (CallPlan.Prepared 0): the secured writer operand
+    // Reborrowed as the call's operation names it (a write's uniq/Self exclusive and two-phase, Reborrowed's one path and its contract
+    // check; the status's ref/Self shared, as Acquired's ReferenceRead forms it), the referent its stored reference lends (Lent); the
+    // Never value as it is (SPEC 3.8, 14.10.3; Acquire's rule).
+    private MirOperand Writer(CallPlan call, MirPlace secured, Koto node)
+    {
+        ref readonly var operation = ref call.ArgumentOperations[call.Prepared];
+        var expected = operation.AdaptedType ?? operation.ParameterType;
+        if (this.IsNeverValue(secured))
+        {
+            return MirOperand.Move(secured);
+        }
+
+        return expected is { Semantics: SemanticsKind.Ref } ? this.Temporary(expected, this.Ref(secured, expected, input: true), node)
+            : this.Reborrowed(secured, this.body.TypeOf(secured), expected, input: true, node, into: null);
     }
 }

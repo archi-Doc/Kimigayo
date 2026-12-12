@@ -96,7 +96,7 @@ public class ArrayBindingTest
     // element's own failure is reported: a second unresolved Name, and a second element that does not fit the established Type.
     [Theory]
     [InlineData("let a = [missing, missing2]\n", "UnresolvedBinding_Kd missing; UnresolvedBinding_Kd missing2")]
-    [InlineData("var k: i32 = 1\nlet a = [k, true, false]\n", "TypeMismatch_Kd true; TypeMismatch_Kd false")]
+    [InlineData("var k: i32 = 1\nlet a = [k, true, false]\n", "TypeMismatch_Kd [k, true, false]")] // R7-I2 e1 (I2D2-50 item 5, class 2): the place's typed parts conflict once, the root's record at the literal.
     public void AnIndependentLiteralBindsEveryElementAfterAFailedOne(string source, string records)
         => Assert.Equal(records, Records(source));
 
@@ -104,8 +104,11 @@ public class ArrayBindingTest
     // takes its own Type by the place rule, as a fill and a Dictionary literal do, and the position's fit reports the mismatch; an empty
     // one has no element Type. An expected ref/U still reaches the literal through U. At an abstract expectation (SPEC 8.2.3: a Type
     // parameter, a projection, a pair layer or a pair target, still abstract after the identity premises), which has no form to take the
-    // literal's from, and, empty, at a place decided later (SPEC 4.3.1 Places, 14.9.2), no implemented rule types it yet: the located
-    // limit stays, for valid and invalid programs alike (the owner's O-449 (a); PLAN G1123).
+    // literal's from, no implemented rule types it yet: the located limit stays, for valid and invalid programs alike (the owner's
+    // O-449 (a); PLAN G1123 (b)). An empty literal at a place decided later (SPEC 4.3.1 Places, 14.9.2 step 3; PLAN G1123 (a)) waits
+    // and takes the Type its siblings or its join form, in either order and as a Dictionary's value; through a join a collecting
+    // literal's root holds too (R7-I2 e1); with no Type formed there it has its own record, and a Dictionary literal at an element place
+    // a list literal formed is a mismatch.
     [Theory]
     [InlineData("let s: Slice<i32> = [1, 2]\n", "TypeMismatch_Kd [1, 2]")]
     [InlineData("let n: i32 = [1]\n", "TypeMismatch_Kd [1]")]
@@ -131,9 +134,70 @@ public class ArrayBindingTest
     [InlineData("func h<s/T>(value: s/T) -> i32\n    T is [2 of i32]\n    let y: T = [1, 2, 3]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd [1, 2, 3]")]
     [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    T is Array<i32>\n    let y: T = [true]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd true")]
     [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    let y: T = [1, 2]\n    return 0\nlet done = 0\n", "Unsupported_Kd [1, 2]")]
-    [InlineData("let w = [[1], []]\n", "Unsupported_Kd []")]
-    [InlineData("let ready = true\nlet x = if ready => [1] else => []\n", "Unsupported_Kd []")]
-    [InlineData("let x = [[]]\n", "Unsupported_Kd []")]
+    [InlineData("let w = [[1], []]\n", "")]
+    [InlineData("let w = [[], [1]]\n", "")]
+    [InlineData("let w = [1: [2], 2: []]\n", "")]
+    [InlineData("let w = [\"a\": [:], \"b\": [\"c\": 1]]\n", "")]
+    [InlineData("let ready = true\nlet x = if ready => [1] else => []\n", "")]
+    [InlineData("let x = [[]]\n", "UnresolvedBinding_Kd [[]]")]
+    [InlineData("let x = [([], 1)]\n", "UnresolvedBinding_Kd [([], 1)]")] // R7-I2 e1 (I2D2-50 item 5, class 2): the collecting literal is its places' root, so the hole no Type fills is its record.
+    [InlineData("let w = [[1], [:]]\n", "TypeMismatch_Kd [[1], [:]]")] // R7-I2 e1 (I2D2-50 item 5, class 2): a list and a Dictionary literal at one place are the root's conflict, at the literal.
+    [InlineData("func k(c: bool) -> i32\n    let y = if c => [] else => []\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd []; UnresolvedBinding_Kd []")]
+    [InlineData("func k(c: bool) -> i32\n    let y = if c => [:] else => [:]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [:]; UnresolvedBinding_Kd [:]")]
+    [InlineData("func k(c: bool, x: i64) -> i32\n    let y = if c => ([], x) else => ([], x)\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd []; UnresolvedBinding_Kd []")]
+    // PLAN G1937 (SPEC 14.9.2 step 2, 4.3.1 Places, 23.1.2): a root join whose formation found a cause rests on it before it binds its
+    // waited sources, so a source that supplies no Type (`[[]]`, `[]`, through a held join or under a fill) rests too: the failed
+    // name's record alone, and an independent failure in a held join keeps its own.
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => [[]] else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [] else => [[]]) else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [[]] else => [missing]) else => [[]]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = [2 of (if c => [[]] else => [missing])]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [] else => [other]) else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
+    // F's review C1, C2 (SPEC 23.1.2): under a failed root (Dependent or Conflict) a source holding a part that awaits its call (an
+    // anonymous function at a place another part types) is bound with no Type, so the name in its body keeps its record.
+    [InlineData("func k(c: bool, g: (i32) -> i32) -> i32\n    let r = if c => ([[]], func (v) => other) else => ([missing], g)\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [[]]; UnresolvedBinding_Kd v; UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool, g: (i32) -> i32) -> i32\n    let r = if c => ([[]], func (v) => other) else => ([true], g)\n    return 0\nlet done = 0\n", "TypeMismatch_Kd if c => ([[]], func (v) => other) else => ([true], g); UnresolvedBinding_Kd [[]]; UnresolvedBinding_Kd v; UnresolvedBinding_Kd other")]
+    [InlineData("func k(c: bool, g: (i32) -> i32) -> i32\n    let r = [\"k\": (if c => ([[]], func (v) => other) else => ([missing], g@move))]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [[]]; UnresolvedBinding_Kd v; UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool, b: i32, g: (i32) -> i32) -> i32\n    let r = if c => ([[]], func (v) => v) else => ([[b]], g@move)\n    return 0\nlet done = 0\n", "")]
+    // F's re-review N1: a failed collecting literal root (a name, a conflict) binds such a source with no Type too (RootType), so a call
+    // at a place another part types reports its own unbound T.
+    [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([missing], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "PrerequisiteUnavailable_Kd let r = [([[]], keep([])), ([missing], [b])]; UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([]); UnresolvedBinding_Kd missing")]
+    [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([true], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "TypeMismatch_Kd [([[]], keep([])), ([true], [b])]; UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([])")]
+    [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([[b]], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [] else => []), [a]]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [] else => []), [1]]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let x = [(if c => (a, []) else => (a, [])), (a, [a])]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [[(if c => [] else => [])], [[a]]]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [\"j\": (if c => [:] else => [:]), \"k\": [\"m\": a]]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let x = [((if c => [] else => []), a), ([a], a)]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let x = [(if c => (if c => [] else => []) else => []), [a]]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [(return 1)] else => []), [a]]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let x = [(if c => (a, [(return 1)]) else => (a, [])), (a, [a])]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [\"j\": (if c => [\"m\": (return 1)] else => [:]), \"k\": [\"m\": a]]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [a] else => [])]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [] else => [])]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [(if c => [] else => [])]")]
+    // SPEC 4.3.1 Places, 14.9.2 steps 2-3 (R7-I2 e1; PLAN G1737, G1858, G1859, G858): a collecting literal no expected Type reaches is
+    // its whole's root: its places form its Type over every part there, the joins and whole literals it holds waiting for it, and a
+    // place only Never parts reach is Never; a conflict there is the literal's own record, at the literal.
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => (a, (return 1)) else => (1, a)), (2, 3)]\n    return 0\nlet done = 0\n", "")] // u3f-l1: Array<(i64, i64)>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => (n, (return 1)) else => (1, n)), (2, 3)]\n    return 0\nlet done = 0\n", "")] // u3f-l3: Array<(i32, i32)>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => (a, 1) else => (a, 2)), (2, 3)]\n    return 0\nlet done = 0\n", "")] // u3f-d1: Array<(i64, i32)>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => ([], a) else => ([], a)), (if c => ([a], (return 1)) else => ([a], (return 2)))]\n    return 0\nlet done = 0\n", "")] // u3f-x1 (G1859): Array<(Array<i64>, i64)>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => [(return 1)] else => [])]\n    return 0\nlet done = 0\n", "")] // u3f-r0: Array<Array<Never>>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(return 1)]\n    return 0\nlet done = 0\n", "")] // r4-pn1 (G1737): Array<Never>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [[(return 1)]]\n    return 0\nlet done = 0\n", "")] // r4-pnn (G1737): Array<Array<Never>>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [n, 1]\n    return 0\nlet done = 0\n", "")] // e1-n1 (G858): Array<i32>, `n` value-read
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [n, b]\n    return 0\nlet done = 0\n", "")] // e1-n2: Array<i32>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [[n, 1], [n]]\n    return 0\nlet done = 0\n", "")] // e1-n3: Array<Array<i32>>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(1, n), (2, 3)]\n    return 0\nlet done = 0\n", "")] // e1-t1: Array<(i32, i32)>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [1: n, 2: 3]\n    return 0\nlet done = 0\n", "")] // e1-d1: Dictionary<i32, i32>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [a, b]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd [a, b]")] // e1-c1 (I): the root's own record (E1-site (i))
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => (a, (return 1)) else => (1, a)), (b, b)]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd [(if c => (a, (return 1)) else => (1, a)), (b, b)]")] // u3f-l2 (I, G1858): i64 and i32 at .0
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => (if c => (1, a) else => (2, a)) else => (3, a)), (true, a)]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd 1; TypeMismatch_Kd 2; TypeMismatch_Kd 3")] // u3f-o2 (I, G1858): `true` forms .0 bool, and 1, 2, 3 misfit it
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [[2 of 1], [3, 4]]\n    return 0\nlet done = 0\n", "")] // e1-fl1 (E8b): the fill fixes its place's list literal, Array<[2 of i32]>
+    [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = if c => [2 of 1] else => [3, 4]\n    return 0\nlet done = 0\n", "")] // e1-fl2 (E8b): [2 of i32]
+    [InlineData("func k(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let a = [(u@ref, u@ref), (if c => (y, 1) else => (y, 2))]\n    return 0\nlet done = 0\n", "")] // arr-v0 (G1838): the Tuple waits whole, its parts meet at i32
+    [InlineData("func g<T>(x: T) -> i32 => 0\nfunc k(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let a = [(u@ref, u@ref), (if c => (y, 1) else => (y, 2))]\n    return g(a)\nlet done = 0\n", "TransferRequired_Kd a")] // arr-u (G1838): g(a)'s own record only
     public void ALiteralWithoutAnArrayExpectationTakesItsOwnType(string source, string records)
         => Assert.Equal(records, Records(source));
 
@@ -154,6 +218,14 @@ public class ArrayBindingTest
             "ArrayEmptyHandle",
             "var values: Array<i32> = []\nlet empty: Array<bool> = []\nrequire values.length == 0 and values.capacity == 0 and empty.indices.length == 0 else => $abort(\"empty\")\nConsole.writeLine(\"ok\")",
             "ok\n");
+
+    // SPEC 4.3.1, 14.9.2 step 3 (PLAN G1123 (a)): an empty literal at a place decided later waits and takes the Type its join or its
+    // siblings form, and the program runs: at a join (`if c => [1, 2] else => []`) and as a nested array's element (`[[1], []]`).
+    [Theory]
+    [InlineData("ArrayEmptyAtJoin", "func pick(c: bool) -> isize\n    let y = if c => [1, 2] else => []\n    return y.length\nrequire pick(true) == 2 and pick(false) == 0 else => $abort(\"join\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("ArrayEmptyNested", "let w = [[1], []]\nrequire w.length == 2 and w[0].length == 1 and w[1].length == 0 else => $abort(\"nested\")\nConsole.writeLine(\"ok\")")]
+    public void AWaitingEmptyLiteralRunsNatively(string name, string source)
+        => ScalarEmissionTest.EmitFixture(name, source, "ok\n");
 
     [Fact]
     public void EmptyHandleIsZeroedAndReleasedThroughTheRuntime()

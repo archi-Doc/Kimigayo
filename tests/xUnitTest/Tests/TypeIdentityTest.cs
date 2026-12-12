@@ -94,8 +94,9 @@ public partial class TypeIdentityTest
     // programs. A mate of a prefix three links below the query (up3*), two projection mates with different clauses (two*), discovery
     // across a mate (amb, ambf: AmbiguousBinding_Kd, accepted on c2-3), a generic Contract and an Origin-applied projection behind the
     // identity (genm, ori), c2-3b's kd2 and ebd2 behind it (kdi, ebi), mutual two-link identities (mu; hmu, hmuu accepted on c2-3) and
-    // a projection node keyed by a parameter (keyw*: the request's key walk). The invalid twins keep their records. A cycle through a
-    // projection is ACycleThroughAProjectionHasItsLeastFixpointRows (PLAN G881b).
+    // a projection node keyed by a parameter (keyw*: the request's key walk). The invalid twins keep their records. hmu and hmuu hand a
+    // raw value, which carries no Loan (SPEC 5, S1-h18; S2-h5), so `y = 5` is valid in each (FIRST A3a; it conflicted until then by 15.6
+    // Addresses). A cycle through a projection is ACycleThroughAProjectionHasItsLeastFixpointRows (PLAN G881b).
     [Theory]
     [InlineData("up3r", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\ncontract A3\ncontract A2\n    associate N is A3\ncontract A1\n    associate N is A2\ncontract InnerD\n    associate N is A1\ncontract InnerD0\n    associate N\ncontract Mid2\n    associate Next is InnerD\ncontract Mid20\n    associate Next is InnerD0\ncontract Outer32\n    associate Next is Mid2\ncontract Outer320\n    associate Next is Mid20\nfunc needA3<X>(x: ref/X)\n    X is A3\n    return\nfunc f<T, U>(x: ref/U.(InnerD).N.(A1).N.(A2).N)\n    T is Outer32\n    T.(Outer32).Next.(Mid2).Next is U\n    needA3(x)\npublic func main() => ()\n", "")]
     [InlineData("up3f", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\ncontract A3\ncontract A2\n    associate N is A3\ncontract A1\n    associate N is A2\ncontract InnerD\n    associate N is A1\ncontract InnerD0\n    associate N\ncontract Mid2\n    associate Next is InnerD\ncontract Mid20\n    associate Next is InnerD0\ncontract Outer32\n    associate Next is Mid2\ncontract Outer320\n    associate Next is Mid20\nfunc needA3<X>(x: ref/X)\n    X is A3\n    return\nfunc f<T, U>(x: ref/U.(InnerD).N.(A1).N.(A2).N)\n    T is Outer32\n    U is T.(Outer32).Next.(Mid2).Next\n    needA3(x)\npublic func main() => ()\n", "")]
@@ -118,8 +119,8 @@ public partial class TypeIdentityTest
     [InlineData("ebin", "contract Quiet\n    func ping(self: ref/Self) -> i32\n        effect confined\ncontract Loud\n    func ping(self: ref/Self) -> i32\ncontract Node\n    associate Next is Node\n    associate Item is Quiet\n    func deep(self: ref/Self) -> ref/Self.(Node).Next.(Node).Item\n        effect confined\ncontract NodeL\n    associate Next is NodeL\n    associate Item is Loud\n    func deep(self: ref/Self) -> ref/Self.(NodeL).Next.(NodeL).Item\n        effect confined\ncontract MidN\n    associate Next is Node\ncontract MidNL\n    associate Next is NodeL\ncontract OuterN\n    associate Next is MidN\ncontract OuterNL\n    associate Next is MidNL\ncontract Report\n    func report(self: ref/Self) -> i32\n        effect confined\nstruct Meter<T, U>\n    T is OuterNL\n    T.(OuterNL).Next.(MidNL).Next is U\n    Self is Report\n    var reading: U\n    public func report(self: ref/Self) -> i32\n        return self.reading.deep().ping()\npublic func main() => ()\n", "IncompatibleContractImplementation_Kd")]
     [InlineData("mu", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\ncontract Ca\n    associate X is Mid\ncontract Cb\n    associate Y is MidO\ncontract Cb0\n    associate Y is MidO0\nfunc f<T, U>(t: ref/T, u: ref/U)\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    need(u)\n    needO(t)\npublic func main() => ()\n", "")]
     [InlineData("mun", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\ncontract Ca\n    associate X is Mid\ncontract Cb\n    associate Y is MidO\ncontract Cb0\n    associate Y is MidO0\nfunc f<T, U>(t: ref/T, u: ref/U)\n    T is Ca\n    U is Cb0\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb0).Y.(MidO0).Next is T\n    need(u)\n    needO(t)\npublic func main() => ()\n", "UnprovenConstraint_Kd")]
-    [InlineData("hmu", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\ncontract Ca\n    associate X is Mid\ncontract Cb\n    associate Y is MidO\ncontract Cb0\n    associate Y is MidO0\nfunc fjm<T, U>(dst: uniq/U, p: raw/u8)\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    return\nfunc fjmBad<T, U>(x: U) -> ()\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjm<T, U>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\npublic func main() => ()\n", "ComparisonLoanConflict_Kd")]
-    [InlineData("hmuu", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\ncontract Ca\n    associate X is Mid\ncontract Cb\n    associate Y is MidO\ncontract Cb0\n    associate Y is MidO0\nfunc fjm<T, U>(dst: uniq/U, p: raw/u8)\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    return\nfunc fjmBad<T, U>(x: T.(Ca).X.(Mid).Next) -> ()\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjm<T, T.(Ca).X.(Mid).Next>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\npublic func main() => ()\n", "ComparisonLoanConflict_Kd")]
+    [InlineData("hmu", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\ncontract Ca\n    associate X is Mid\ncontract Cb\n    associate Y is MidO\ncontract Cb0\n    associate Y is MidO0\nfunc fjm<T, U>(dst: uniq/U, p: raw/u8)\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    return\nfunc fjmBad<T, U>(x: U) -> ()\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjm<T, U>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\npublic func main() => ()\n", "")] // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
+    [InlineData("hmuu", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\ncontract Ca\n    associate X is Mid\ncontract Cb\n    associate Y is MidO\ncontract Cb0\n    associate Y is MidO0\nfunc fjm<T, U>(dst: uniq/U, p: raw/u8)\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    return\nfunc fjmBad<T, U>(x: T.(Ca).X.(Mid).Next) -> ()\n    T is Ca\n    U is Cb\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjm<T, T.(Ca).X.(Mid).Next>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\npublic func main() => ()\n", "")] // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
     [InlineData("keyw", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\nfunc f<T, U>(x: ref/T.(Outer30).Next.(Mid0).Next)\n    T is Outer30\n    U is Inner\n    T.(Outer30).Next.(Mid0).Next is U\n    need(x)\npublic func main() => ()\n", "")]
     [InlineData("keywf", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\nfunc f<T, U>(x: ref/T.(Outer30).Next.(Mid0).Next)\n    T is Outer30\n    U is Inner\n    U is T.(Outer30).Next.(Mid0).Next\n    need(x)\npublic func main() => ()\n", "")]
     [InlineData("keywd", "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\ncontract Mid\n    associate Next is Inner\ncontract Mid0\n    associate Next is Inner0\ncontract Outer3\n    associate Next is Mid\ncontract Outer30\n    associate Next is Mid0\ncontract Other\n    associate G\n    func put(self: ref/Self) -> i32\ncontract Other0\n    associate G\ncontract MidO\n    associate Next is Other\ncontract MidO0\n    associate Next is Other0\ncontract OuterO\n    associate Next is MidO\ncontract OuterO0\n    associate Next is MidO0\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc needO<X>(x: ref/X)\n    X is Other\n    return\nfunc f<T, U>(x: ref/T.(Outer30).Next.(Mid0).Next.(Other).G)\n    T is Outer30\n    U is Other\n    T.(Outer30).Next.(Mid0).Next is U\n    return\npublic func main() => ()\n", "")]
@@ -147,6 +148,23 @@ public partial class TypeIdentityTest
     [InlineData("contract HasItem\n    associate Item\ncontract Iter<T>\n    associate Tag\nfunc f<T, U>(x: ref/T, t: T.Tag) -> ()\n    U is HasItem\n    U.(HasItem).Item is i32\n    T is Iter<i32>\n    T is Iter<U.(HasItem).Item>\n    ()", "")]
     [InlineData("contract HasItem\n    associate Item\nfunc f<T, U>(a: T, b: i32) -> T.Output\n    U is HasItem\n    U.(HasItem).Item is i32\n    T is Addable<i32>\n    T is Addable<U.(HasItem).Item>\n    return a + b", "")]
     public void IdenticalContractReferencesNameOneCandidate(string source, string codes)
+    {
+        var c = MinimalEmissionTest.Check(source + "\n()");
+        Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
+    }
+
+    // SPEC 8.2.3, 14.9.2 step 2 (PLAN G1226): a join's sources meet in their classes' form in the join's view, so under `T is i32` a
+    // selection's or a loop's exit sources T (or ref/T, value-read by 3.5.3) and i32 have the common Type i32 (g.sel, g.selrp, g.loop);
+    // without the premise, or under `T is i64`, they have none (g.sel-x, g.sel-d, g.selrp-x, g.loop-x).
+    [Theory]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    T is i32\n    let r = if c => a else => b\n    return r", "")]
+    [InlineData("func f<T>(c: bool, a: ref/T, b: i32) -> i32\n    T is i32\n    let r = if c => a else => b\n    return r", "")]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    T is i32\n    let r = loop\n        if c => exit a\n        exit b\n    return r", "")]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    let r = if c => a else => b\n    return r", "TypeMismatch_Kd")]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    T is i64\n    let r = if c => a else => b\n    return r", "TypeMismatch_Kd")]
+    [InlineData("func f<T>(c: bool, a: ref/T, b: i32) -> i32\n    let r = if c => a else => b\n    return r", "TypeMismatch_Kd")]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    let r = loop\n        if c => exit a\n        exit b\n    return r", "TypeMismatch_Kd")]
+    public void AJoinsSourcesMeetInTheirClassesForm(string source, string codes)
     {
         var c = MinimalEmissionTest.Check(source + "\n()");
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
@@ -203,55 +221,66 @@ public partial class TypeIdentityTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
 
-    // SPEC 8.2.3, DECISIONS BU-72: a member or element access whose receiver's Type, through its Semantics layers, is a Type parameter
-    // that the premises make a complete Type publishes that identity, which a warm rebind publishes again; an access without an identity
-    // premise, or whose receiver's Type has the parameter only inside it, publishes none.
+    // SPEC 8.2, 8.2.3 (DECISIONS R7-M157): a member or element access whose receiver's Type, through its Semantics layers, is a Type
+    // parameter that the premises make a complete Type, directly or through a chain, a parenthesized receiver included, has that complete
+    // Type as its receiver's published Type (BindAndAdaptNode's class form).
     [Theory]
     [InlineData("func f<T>(s: ref/T) -> i32\n    T is Pair\n    return s.a", "s.a", BoundTypeKind.Nominal)]
     [InlineData("func f<T>(s: T) -> i32\n    T is Pair\n    return (s).a", "(s).a", BoundTypeKind.Nominal)]
     [InlineData("func f<T, U>(s: ref/T) -> i32\n    T is U\n    U is Pair\n    return s.a", "s.a", BoundTypeKind.Nominal)]
     [InlineData("func f<T>(s: ref/T, i: isize) -> i32\n    T is Array<Pair>\n    return s[i].a", "s[i]", BoundTypeKind.Array)]
     [InlineData("func f<T>(s: ref/T) -> i32\n    T is (Pair, i32)\n    return s.0.a", "s.0", BoundTypeKind.Tuple)]
-    [InlineData("func f(s: ref/Pair) -> i32\n    return s.a", "s.a", null)]
-    [InlineData("contract Pick\n    func pick(self: ref/Self) -> bool\nfunc f<T>(s: ref/T) -> bool\n    T is Pick\n    return s.pick()", "s.pick", null)]
-    [InlineData("func f<T>(xs: ref/Array<T>, i: isize) -> i32\n    T is Pair\n    return xs[i].a", "xs[i]", null)]
-    [InlineData("func f<T>(xs: ref/Array<T>, i: isize) -> i32\n    T is Pair\n    return xs[i].a", "xs[i].a", null)]
-    public void AnAccessPublishesTheIdentityItsReceiverWasResolvedThrough(string source, string access, BoundTypeKind? identical)
+    public void AnAccessReceiverHasTheCompleteTypeItsIdentityPremisesMake(string source, string access, BoundTypeKind identical)
     {
         var c = CompilationTestHelper.BindSuccess("struct Pair\n    public var a: i32 = 1\n    public init() => ()\n" + source + "\n()");
         var node = (BinaryKoto)KotoTree.Walk(c.Kotonoha.RootKoto).Single(x => x is MemberAccessKoto or IndexKoto && x.ToString() == access);
-        var premise = HirTables.IdentityPremise(node);
-        if (identical is null)
-        {
-            Assert.Null(premise);
-            return;
-        }
-
         var receiver = HirTables.TypeOf(KotoHelper.UnwrapParentheses(node.Left));
         while (receiver is { Kind: BoundTypeKind.Semantics, Components.Count: 1 })
         {
             receiver = receiver.Components[0];
         }
 
-        Assert.Equal(ConstraintKind.TypeIdentity, premise?.Kind);
-        Assert.Equal((BoundTypeKind.Parameter, "T"), (premise!.Subject!.Kind, premise.Subject.Name));
-        Assert.Equal(identical, premise.RequiredType!.Kind);
-        Assert.Same(receiver, premise.RequiredType);
-        Assert.True(c.Binding.Bind(BindingMode.Final).IsComplete);
-        Assert.Same(premise, HirTables.IdentityPremise(node));
+        Assert.Equal(identical, receiver?.Kind);
     }
 
-    // DECISIONS BU-72: a warm rebind publishes an access's identity premise again without allocating, a chain's derived one included.
+    // SPEC 8.2.3 (DECISIONS R7-M157): a warm rebind of an access whose receiver's Type an identity chain makes a complete Type allocates
+    // nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
-    public void AWarmRebindRepublishesAnAccesssIdentityWithoutAllocating()
+    public void AWarmRebindOfAnAccessThroughAnIdentityChainAllocatesNothing()
     {
         var c = CompilationTestHelper.BindSuccess(
             "struct Pair\n    public var a: i32 = 1\n    public init() => ()\n" +
             "func f<T, U>(s: ref/T, i: isize) -> i32\n    T is U\n    U is Array<Pair>\n    return s[i].a\n()");
-        var node = KotoTree.Walk(c.Kotonoha.RootKoto).Single(x => x is IndexKoto && x.ToString() == "s[i]");
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
-        Assert.Equal(BoundTypeKind.Array, HirTables.IdentityPremise(node)?.RequiredType?.Kind);
+    }
+
+    // SPEC 15.3.5's second case (G1466 part 2, DECISIONS draft D2): ClassOmits reads whether a projection, its Origin arguments as
+    // written, is identical in the function's view with a Type in which an Origin does not occur, by class membership. N-8 (c-nmo and
+    // c-idp's pair): under the ground `J.(Fam).P(b) is i32` the projection at `static` is identical with itself alone, so `static`
+    // occurs (no premise names its class); under `J.(Fam).P(static) is i32` it is identical with `i32`. Iterator's `LentItem(step) is
+    // Item` gives the family's class `J.Item`, which `b` does not occur in; with no identity premise (`J is LendingIterator`) a
+    // projection is itself alone (`J is Owned` forms `uniq/J during b`, LentItem's formation); a premise error's class answers its
+    // state, never a member. A family bound at a fixed Origin (`SFam`) lists `J.P(a)`, read at the projection's arguments as
+    // `J.P(static)` (the substitution), never as the formal listing.
+    [Theory]
+    [InlineData("J is Fam\n    J.(Fam).P(b) is i32", "J.(Fam).P(static)", "static", false, Binding.IdentityClasses.One, "")]
+    [InlineData("J is Fam\n    J.(Fam).P(static) is i32", "J.(Fam).P(static)", "static", true, Binding.IdentityClasses.One, "")]
+    [InlineData("J is Iterator\n    J is Owned", "J.(LendingIterator).LentItem(b)", "b", true, Binding.IdentityClasses.One, "")]
+    [InlineData("J is LendingIterator\n    J is Owned", "J.(LendingIterator).LentItem(b)", "b", false, Binding.IdentityClasses.One, "")]
+    [InlineData("J is Fam\n    J.(Fam).P(b) is i32\n    J.(Fam).P(b) is bool", "J.(Fam).P(b)", "b", false, Binding.IdentityClasses.Conflict, "InvalidConstraint_Kd")]
+    [InlineData("J is SFam", "J.(Fam).P(static)", "static", false, Binding.IdentityClasses.One, "")]
+    public void AProjectionsClassOmitsAnOriginWhereAMemberDoesNotNameIt(string premises, string projection, string origin, bool omits, byte state, string records)
+    {
+        var c = CompilationTestHelper.Parse($"contract Fam\n    associate P(a)\ncontract SFam: Fam\n    associate Fam.P(a) is ref/i32 during static\nfunc f<J>(y: {projection}, r: ref/i32 during b)\n    {premises}\n    return\n");
+        c.Bind();
+        var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == "f");
+        var type = function.Parameters[0].Type.TypeOf()!;
+        var atom = origin == "static" ? BoundOrigin.Static : function.Parameters[1].Type.TypeOf()!.Origin!;
+        var answer = c.Binding.ClassOmits(type, atom, c.Binding.ConstraintScope(function), out var found);
+        Assert.Equal(
+            (BoundTypeKind.AssociatedProjection, omits, state, records),
+            (type.Kind, answer, found, string.Join(' ', c.Binding.Issues.Select(static x => x.Code.ToString()))));
     }
 
     [Fact]

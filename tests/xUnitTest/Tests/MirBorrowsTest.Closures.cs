@@ -269,19 +269,20 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.8.2, 15.6.4: a Closure call's result follows its contract's rows: a parameter's (resultArgumentOk, where the dev MIR's
     // temporary rule carried the whole environment into the result and erred at `n = 5`), the receiver's content for a capture's Origin
-    // (localBad, byRefBad, fixedBad, the raw forms, which the temporary rule alone rejected), and a fixed signature Origin through the
+    // (localBad, byRefBad, fixedBad, which the temporary rule alone rejected), and a fixed signature Origin through the
     // argument (signatureResultBad) or a capture the Origin or a premise relates to it (signatureCaptureBad, signaturePremiseBad): the
     // receiver's atoms are its environment's parts, and a Loan a fixed signature Origin carries reaches the result through those rows
     // (DECISIONS R4-M148; the Closure Type's fixed signature Origins, SPEC 15.2.3, are F1's); a Closure captured into another, from a `var`
     // local whose Type names its initializer's inferred Origins, is read as its body sees it (nestedVarResultBad, which the dev MIR's
     // temporary rule rejected and 5c5d47ff2 accepted, BU's review B1), also through a Consuming receiver, by value (nestedConsumingBad,
-    // likewise). A Function value keeps C8's contract, with no receiver input (functionBad, functionOk).
+    // likewise). A Function value keeps C8's contract, with no receiver input (functionBad, functionOk). V from B1a (S2-h2: a raw layer is
+    // no borrow in what may retain it): rawBad's and rawTupleBad's results hold nothing through p's raw layer, so `y = 5` is valid.
     [Fact]
     public void AClosureCallsResultFollowsItsRows()
         => Assert.Equal(
-            ["localBad: n = 5", "byRefBad: n = 5", "fixedBad: x@follow = 5", "rawBad: y = 5", "rawTupleBad: y = 5",
-                "signatureResultBad: z@follow = 42", "signatureCaptureBad: z@follow = 42", "signaturePremiseBad: z@follow = 42",
-                "functionBad: n = 5", "nestedVarResultBad: z@follow = 42", "nestedConsumingBad: z@follow = 42"],
+            ["localBad: n = 5", "byRefBad: n = 5", "fixedBad: x@follow = 5", "signatureResultBad: z@follow = 42",
+                "signatureCaptureBad: z@follow = 42", "signaturePremiseBad: z@follow = 42", "functionBad: n = 5",
+                "nestedVarResultBad: z@follow = 42", "nestedConsumingBad: z@follow = 42"],
             Problems("""
                 func usep2<T>(p: raw/T) => ()
                 func resultArgumentOk() -> i32
@@ -773,13 +774,18 @@ public sealed partial class MirBorrowsTest
     // as its candidate s (the owner's O-443 (a)). ViewProblems lists Loan codes and Unsupported_Kd only, so that record was never listed
     // here. The *Read twins (pairStoreRead is the corpus's A3-closure-ok) and t3letref are therefore valid, rejected only by these limit
     // records; the *Bad rows, t3letrefBad and t6 stay invalid by their listed records (the holder used after `v@follow = x`; t6's write
-    // into the caller's storage).
+    // into the caller's storage). pairCellOk (pairCellBad without `v@follow = x` and the later read) and pairCellKeep (with the read) are
+    // valid (SPEC 15.8.2, 15.6.4, 8.15.2): nothing writes `v` after the call. Their records at the captured `cell` are PLAN G148 (2)'s
+    // false records. A Closure Type's key holds the view's cases of every binder (PLAN G1514), so `set`'s write Types are read in each
+    // view, as pairCellBad's `cell.item@follow` and `v@follow = x` need.
     [Fact]
     public void RuleGsSelfStoreReachesAClosureReceiver()
         => Assert.Equal(
             ["holderReadBad: holder@follow 1", "holderReadBad: var holder: ref/i32 during x = x 1", "methodAbstract: slot 1",
                 "methodAbstract: var slot = other 1",
                 "pairCellBad: cell.item@follow 3", "pairCellBad: v@follow = x 2", "pairCellBad: var cell = Cell2c3.init(item: other@move) 3",
+                "pairCellKeep: cell.item@follow 3", "pairCellKeep: var cell = Cell2c3.init(item: other@move) 3",
+                "pairCellOk: var cell = Cell2c3.init(item: other@move) 3",
                 "pairCellRead: cell.item@follow 3", "pairCellRead: v@follow = x 2", "pairCellRead: var cell = Cell2c3.init(item: other@move) 3",
                 "pairStoreBad: slot@follow 3", "pairStoreBad: v@follow = x 2", "pairStoreBad: var slot = other@move 3",
                 "pairStoreRead: slot@follow 3", "pairStoreRead: v@follow = x 2", "pairStoreRead: var slot = other@move 3",
@@ -848,6 +854,25 @@ public sealed partial class MirBorrowsTest
                     set(child@move)
                     _ = cell.item@follow
                     v@follow = x
+                func pairCellOk<s/T>(value: s/T, other: s/T, x: T) -> ()
+                    s is owner or uniq
+                    T is Copy
+                    var v = value@move
+                    var cell = Cell2c3.init(item: other@move)
+                    var set = func [cell@uniq] (y: s/T) -> ()
+                        cell@follow.item = y@move
+                    let child = v
+                    set(child@move)
+                func pairCellKeep<s/T>(value: s/T, other: s/T, x: T) -> ()
+                    s is owner or uniq
+                    T is Copy
+                    var v = value@move
+                    var cell = Cell2c3.init(item: other@move)
+                    var set = func [cell@uniq] (y: s/T) -> ()
+                        cell@follow.item = y@move
+                    let child = v
+                    set(child@move)
+                    _ = cell.item@follow
                 func selfPair<s/T>(other: s/T) -> ()
                     s is owner or uniq
                     T is Copy
@@ -1037,17 +1062,14 @@ public sealed partial class MirBorrowsTest
             """).Select(static x => x.Replace(" ComparisonLoanConflict_Kd views", string.Empty, StringComparison.Ordinal)).ToArray());
 
     // SPEC 5.7 Calls, 15.8.2 (DECISIONS R4-M148; PLAN G148 (1), R7 plan Z6): a Closure holds its environment's parts, so a stored raw layer
-    // over w's exclusive borrow (Wrap2c3<raw/u8 during O>, O's member `ref/i32`, exclusive) lets a call writing the Closure store z's
-    // borrow into w, as its Tuple twin does (limitTuple and limitClosure: `z = 5`, `inspect(w)`; R5.2's referents in the caller's terms
-    // give limitClosure's `z = 5`, Revision 0's F2). Over a shared borrow the call stores nothing (sharedClosure, valid). FAIL-FIRST: each
-    // was the located Unsupported_Kd at the call. Labels: Z6's design (p06, p06b).
+    // over w's exclusive borrow (Wrap2c3<raw/u8 during O>, O's member `ref/i32`, exclusive) let a call writing the Closure store z's borrow
+    // into w, as its Tuple twin did (limitTuple and limitClosure: `z = 5`, `inspect(w)`), until raw C A3a: the stored pointer
+    // `r@follow@raw@raw/u8` carries no Loan and reaches no holder, and a write through it makes no storage retain anything (SPEC 5,
+    // S1-h18; S2-h5), so both are valid (FIRST A3a), as sharedClosure (over a shared borrow) is. FAIL-FIRST: each was the located
+    // Unsupported_Kd at the call before Z6. Labels: Z6's design (p06, p06b).
     [Fact]
     public void AStoreThroughARawLayerPastAClosureReadsItsOriginsBorrows()
-        => Assert.Equal(
-            [
-                "limitClosure: inspect(w) ComparisonLoanConflict_Kd", "limitClosure: z = 5 ComparisonLoanConflict_Kd",
-                "limitTuple: inspect(w) ComparisonLoanConflict_Kd", "limitTuple: z = 5 ComparisonLoanConflict_Kd",
-            ],
+        => Assert.Empty(
             ViewProblems("""
                 struct Wrap2c3<E>
                     var value: E

@@ -36,7 +36,7 @@ public sealed partial class Binding
                 var type = this.BindType(syntax, scope);
                 if (mode is { } bindingMode && type is not null)
                 {
-                    this.RequireConstraint(syntax, this.CheckTypeConstraints(type, scope, syntax), bindingMode);
+                    this.RequireBaseClauseConstraints(syntax, type, scope, bindingMode);
                 }
             }
         }
@@ -52,9 +52,28 @@ public sealed partial class Binding
         }
     }
 
+    // The base clause's own check, Validity's for one struct (R7-D2 R-a): a Type its base clause names, the clause's own or a retained
+    // projection's qualifier, has its constraints proven in the struct's scope (`scope`), recorded at the clause (`clause`, the struct's
+    // BaseClause) in `mode`. ValidateBaseDeclarations and ValidateBaseProjections call it in their walks' order; the SPEC 9.5 base rule
+    // (ValidateBaseDeclaration) is not this check.
+    private void RequireBaseClauseConstraints(Koto clause, BoundType type, BindingScope scope, BindingMode mode)
+        => this.RequireConstraint(clause, this.CheckTypeConstraints(type, scope, clause), mode);
+
+    // SPEC 6.2.2, 9.5, 23.1.2 (PLAN G1141, G1141-in B1): the base rule of a struct, by the walk's state of each declaration (1 in progress,
+    // 2 available, 3 failed). The clause's own requirements (an open accessible struct whose access covers the heir) record at the clause
+    // with no input, the base declaration it judged its Related fact, which the record shows (ReportProblem's role 0, "declaration"); a
+    // clause whose binding formed no Type or failed rests on its own record and records nothing. The parent's base rule is read whatever
+    // the clause's own requirements gave, since an inheritance cycle is a failure of its own: a parent in progress closes the cycle at this
+    // clause (rule C: one record per cycle, no input, numbered beside the clause's own, at the clause that closes the walk in logical
+    // declaration order); a failed parent is this clause's input (Cause), where the clause's own requirements held. A struct whose clause
+    // failed keeps its own failure, which names the clause as its input (Cause), so it is derived; its other readers, such as a use judged
+    // against it, read that failure (G1141-13). A clause whose recorded failure is a reached limit's record (ResourceFailed: an inherited
+    // conformance path's AnalysisLimit at its use, the clause) fails no base rule: the base rule holds with the limited judgment pending
+    // (SPEC 8.3.3 Finality), and a limit's record at a declaration is no failed context (8.3.3 Limits, 23.1.2; OE-200, as RefusedAt), so
+    // the struct keeps its context and its heirs, and the clause keeps the limit's one record (O-639 (e) A4-2, DECISIONS R7-M275).
     private bool ValidateBaseDeclaration(StructKoto structure)
     {
-        var symbol = structure.BoundSymbol!;
+        var symbol = HirTables.Symbol(structure)!;
         if (this.inheritanceStates.TryGetValue(symbol, out var state))
         {
             return state == 2;
@@ -66,44 +85,44 @@ public sealed partial class Binding
         if (structure.BaseClause is { } syntax)
         {
             var type = this.BindType(syntax, scope);
-            if (syntax.BindingState == BindingState.Invalid ||
-                type is not { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto parent } ||
-                (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(parent.BoundSymbol!, scope) || !this.TypeAccessCovers(type, symbol, symbol) ||
-                !this.ValidateBaseDeclaration(parent))
+            var parent = type is { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto declaration } ? declaration : null;
+            valid = type is not null && ((HirTables.State(syntax) != BindingState.Invalid && this.RecordedFailure(syntax) == BindingFailure.None) || this.ResourceFailed(syntax));
+            if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(HirTables.Symbol(parent)!, scope) || !this.TypeAccessCovers(type!, symbol, symbol)))
             {
-                this.FailBaseRule(syntax, type?.Symbol?.Declaration as StructKoto);
+                this.Record(syntax, BindingFailure.InvalidTypeFormation, parent is null ? [] : [new(ProblemFactKind.Related, this.FactSite(parent), 0)]);
                 valid = false;
             }
-            else if (structure.BindingState != BindingState.Invalid && !this.ValidateInheritedNames(structure, type, scope))
+
+            if (parent is not null && !this.ValidateBaseDeclaration(parent))
+            {
+                if (this.inheritanceStates[HirTables.Symbol(parent)!] == 1)
+                {
+                    this.RecordNumbered(syntax, BindingFailure.InvalidTypeFormation, []);
+                }
+                else if (valid)
+                {
+                    this.ReadForFailure(syntax, parent); // The clause's read, which its readers' Node-row walks follow (R7-E5 c2-rw).
+                    this.Record(syntax, BindingFailure.InvalidTypeFormation, this.FailedInput(parent) is { } input ? [input] : []);
+                }
+
+                valid = false;
+            }
+
+            if (!valid)
+            {
+                this.ReadForFailure(structure, syntax); // The struct's read, which its readers' Node-row walks follow (R7-E5 c2-rw).
+                this.Record(structure, BindingFailure.InvalidTypeFormation, this.FailedInput(syntax) is { } input ? [input] : []);
+            }
+            else if (HirTables.State(structure) != BindingState.Invalid && !this.ValidateInheritedNames(structure, type!, scope))
             {
                 valid = false;
             }
         }
 
         // An earlier rejection prevents use of the declaration; it does not fail a base rule.
-        var available = valid && structure.BindingState != BindingState.Invalid;
+        var available = valid && HirTables.State(structure) != BindingState.Invalid;
         this.inheritanceStates[symbol] = available ? (byte)2 : (byte)3;
-        if (!valid)
-        {
-            this.FailBaseRule(structure, structure.BaseClause);
-        }
-
         return available;
-    }
-
-    // SPEC 23.1.2, DIAGNOSTICS 4.3 (G651 a2-1): a base rule's failure this check writes records the part it read (a clause its base
-    // declaration, a struct its base clause) as the check's one read (RecordRead), so publication derives it from that part's recovery or
-    // limit record (RestsOnRecoveryOrLimit); never as the node's resting part (AddPrerequisite), which InvalidDeclarationCause reads first,
-    // over a kept signature or premise-error context (G651 a2-1b, C8 ruling 21's B2). A node an earlier check failed keeps that check's
-    // record and gains no read: its failure did not read this one.
-    private void FailBaseRule(Koto node, Koto? read)
-    {
-        if (read is not null && this.RecordedFailure(node) == BindingFailure.None && this.IsUnresolvedPrerequisite(read))
-        {
-            this.RecordRead(node, read);
-        }
-
-        this.Fail(node, BindingFailure.InvalidTypeFormation);
     }
 
     // SPEC 9.5 (PLAN G602): a projection T.(C).X in a struct's base clause is an unresolvable dependency cycle when T is the struct or
@@ -111,7 +130,7 @@ public sealed partial class Binding
     // Decided at the projection from its subject's declaration chain, which stops at the struct, so never from the clause's progress.
     private bool ProjectsThroughItsOwnClause(Koto projection, BoundType subject, BindingScope scope)
     {
-        if (scope.Owner is not StructKoto { BaseClause: { } clause, BoundSymbol: { } own } || !IsWithin(projection, clause) || subject.Symbol is not { } start)
+        if (scope.Owner is not StructKoto { BaseClause: { } clause } structure || HirTables.Symbol(structure) is not { } own || !IsWithin(projection, clause) || subject.Symbol is not { } start)
         {
             return false;
         }
@@ -165,7 +184,7 @@ public sealed partial class Binding
             // Names reserve the declaration layer regardless of signatures or conditions.
             // The original derived receiver supplies protected access, including Properties.
             // SPEC 6.2.2: the later is the member, related to the inherited one; the struct's failure as above.
-            if (this.LookupMember(baseType, entry.Key, scope, LookupRole.Value, this.SelfType(structure.BoundSymbol!)).Member is { } inherited)
+            if (this.LookupMember(baseType, entry.Key, scope, LookupRole.Value, this.SelfType(HirTables.Symbol(structure)!)).Member is { } inherited)
             {
                 this.RecordNumbered(member.Declaration, BindingFailure.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
                 this.Fail(structure, BindingFailure.Duplicate);
@@ -176,16 +195,20 @@ public sealed partial class Binding
         return true;
     }
 
-    private BindingSymbol? Member(MemberAccessKoto member, BindingScope scope, BoundType? expected = null)
+    // SPEC 9.6: the member of a member access, selected and published. Where it selects none, `recorded` says where the failure is
+    // recorded, which the miss reads (FailUnselected; DECISIONS R7-M231): the access itself, another node it rests on (the left, the
+    // head's conflict, a projection, a failed clause, an emptied set), or none (null: the miss records).
+    private BindingSymbol? Member(MemberAccessKoto member, BindingScope scope, out Koto? recorded, BoundType? expected = null)
     {
+        recorded = null;
         if (member.Left is BaseReferenceKoto baseReference)
         {
-            return this.BaseMember(member, baseReference, scope);
+            return this.BaseMember(member, baseReference, scope, out recorded);
         }
 
         if (member.Right.Akind == KotoKind.ConstructorReference)
         {
-            return this.ConstructorMember(member, scope);
+            return this.ConstructorMember(member, scope, out recorded);
         }
 
         if (member.Right is not IdentifierNameKoto right)
@@ -198,39 +221,61 @@ public sealed partial class Binding
         switch (this.ReadLeft(member, name, scope, out var qualifierPath))
         {
             case LeftReading.Value:
-                return this.ValueSideMember(member, name, scope) is { } valueSide ? this.SelectMember(member, null, default, valueSide, scope) : null;
+                if (this.ValueSideMember(member, name, scope) is not { } valueSide)
+                {
+                    recorded = this.EmptyingEnvironment(scope)?.Use; // The access rests on the emptied set's record (RestOnEmptiedSet).
+                    return null;
+                }
+
+                return this.SelectMember(member, null, default, valueSide, scope, out recorded);
             case LeftReading.Unsupported:
                 // A member-access left of both readings: its value is its own access's selection, which publishes as it selects, so the
                 // value path is not evaluated first (BU-117's remainder, PLAN's row: until a member access's value Type is evaluated
                 // before publication).
                 this.Fail(member.Left, BindingFailure.Unsupported);
                 this.Fail(member, BindingFailure.Unsupported);
+                recorded = member;
                 return null;
             case LeftReading.Ambiguous:
-                this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // ReadLeft keeps the reading, not both members.
+                this.RecordPending(member, BindingFailure.Ambiguous, []); // ReadLeft keeps the reading, not both members.
+                recorded = member;
                 return null;
             case LeftReading.ValueFailure:
+                recorded = qualifierPath.Recorded; // The head's conflict; its stop records nothing (the miss's QualificationRequired).
                 return null;
         }
 
+        // SPEC 23.1.2 (G144-8): the Type path reads its left as the value path does (ValueSideMember), so a left that did not resolve
+        // is the access's prerequisite (Consulted's filter).
+        this.Consulted(UseNode(member.Left));
         var qualifier = qualifierPath.Symbol;
-        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope) is { } projected)
+        Koto? projectionRecorded = null;
+        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, out projectionRecorded) is { } projected)
         {
             // SPEC 8.5.2, 9.6 (PLAN G724 (a)): a projection qualifier is a Type whose members are its normal form's and its Constraints'
             // requirements: the Type path over the formed projection; construction (`.init`) is ConstructorMember's. A member missing
             // through a projection that stays one rests on the projection's use (SPEC 23.1.2; as ConstructorMember, DECISIONS BU-184):
             // an unsatisfied conformance is that use's record, a pending prerequisite here.
             this.PublishType(member.Left, projected);
-            var selected = this.SelectMember(member, null, this.QualifierSelection(member, null, name, scope, projected), default, scope);
+            var selected = this.SelectMember(member, null, this.QualifierSelection(member, null, name, scope, projected), default, scope, out recorded);
             if (selected is null && projected.Kind == BoundTypeKind.AssociatedProjection)
             {
                 this.AddPendingPrerequisite(member, projection);
+                recorded ??= projection;
             }
 
             return selected;
         }
 
-        return this.TypeSideMember(member, qualifier, name, scope, expected) is { } typeSide ? this.SelectMember(member, qualifier, typeSide, default, scope) : null;
+        if (this.TypeSideMember(member, qualifier, name, scope, expected) is not { } typeSide)
+        {
+            recorded = member.Left; // The qualifier's formation failed at the left.
+            return null;
+        }
+
+        var found = this.SelectMember(member, qualifier, typeSide, default, scope, out recorded);
+        recorded = found is null ? recorded ?? projectionRecorded : null; // A projection left that formed nothing: the miss rests on its record.
+        return found;
     }
 
     // SPEC 9.6: the Type path of `qualifier.name`: a requirement member of the qualifier's Type, a member of the Type or group the
@@ -358,14 +403,15 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6: selects the member of `qualifier.name` from the left's one reading and publishes it through PublishPath (a MemberAccess
-    // step): the member, its selection, its side and, for a Type-side member, the qualifier.
-    private BindingSymbol? SelectMember(MemberAccessKoto member, BindingSymbol? qualifier, SideSelection typeSide, SideSelection valueSide, BindingScope scope)
+    // step): the member, its selection, its side and, for a Type-side member, the qualifier. With none, `recorded` is Member's.
+    private BindingSymbol? SelectMember(MemberAccessKoto member, BindingSymbol? qualifier, SideSelection typeSide, SideSelection valueSide, BindingScope scope, out Koto? recorded)
     {
+        recorded = member;
         var typeMember = typeSide.Member;
         var valueMember = valueSide.Member;
         if (typeSide.Selection.Ambiguous || valueSide.Selection.Ambiguous)
         {
-            this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // A side's selection keeps a flag, not the candidates.
+            this.RecordPending(member, BindingFailure.Ambiguous, []); // A side's selection keeps a flag, not the candidates.
             return null;
         }
 
@@ -383,6 +429,13 @@ public sealed partial class Binding
             else if (restsOn is not null)
             {
                 this.CompleteDependent(member, restsOn); // A failed clause of the bound's supply might give it: the use rests on it.
+                recorded = restsOn;
+            }
+            else
+            {
+                // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse); the miss records.
+                this.ReadForFailure(member, qualifier?.Declaration);
+                recorded = null;
             }
 
             return null;
@@ -395,6 +448,7 @@ public sealed partial class Binding
             var qualifiedType = this.BindTypeStructure(member.Left, scope, this.TypeContext(member.Left, scope));
             if (qualifiedType is null || this.CompleteOrigins(qualifiedType, member.Left as TypeSemanticsKoto, member.Left, scope, this.TypeContext(member.Left, scope)) is not { } completeType)
             {
+                recorded = member.Left;
                 return null;
             }
 
@@ -402,16 +456,21 @@ public sealed partial class Binding
             this.PublishType(member.Left, completeType);
         }
 
-        // The Type side's verdict is TypePathFailure's, which PickReading reads too; the value side's access is checked against its receiver.
-        var failure = typeMember is not null ? this.TypePathFailure(typeSide, scope, out _)
-            : selected.Kind != BindingSymbolKind.Function && !this.Accessible(selected, scope, receiverType: member.Left.BoundType) ? BindingFailure.Access : BindingFailure.None;
+        // Each side's verdict is its path's (TypePathFailure, ValuePathFailure), which PickReading reads too.
+        var failure = typeMember is not null ? this.TypePathFailure(typeSide, scope, out _) : this.ValuePathFailure(valueSide, member, HirTables.TypeOf(member.Left), scope);
         if (failure == BindingFailure.QualificationRequired)
         {
-            // SPEC 9.6 (F's N1c rulings 38, 41, 44): an instance member a Type path reaches has no receiver: QualificationRequired_Kd at the
-            // access with its own cause, TypePath, its Container the Type declaring the member, with no qualifying repair (the use is qualified).
-            this.qualificationFailures[member] = new(selected.Scope, scope, selected, selected.Name, LookupRole.Value, 0, member, Cause: QualificationCause.TypePath);
+            // SPEC 9.6 ¶2 (F's N1c rulings 38, 41, 44; O-569 (a)): a member its path cannot use, an instance member a Type path reaches (no
+            // receiver) or a Type function group a value path reaches (a receiver none takes): QualificationRequired_Kd at the access with its
+            // path's cause, TypePath or ValuePath, its Container the scope declaring the member, with no repair (the use is qualified, and a
+            // value path's receiver is evaluated): one record in QualificationRequired's layout, Related 0-2 and the cause (R7-M239).
+            var at = SourceRef.Of(member);
+            var cause = typeMember is not null ? QualificationCause.TypePath : QualificationCause.ValuePath;
+            this.Record(member, failure, [new(ProblemFactKind.Related, at, 0), new(ProblemFactKind.Related, this.FactSite(selected.Declaration), 1), new(ProblemFactKind.Related, this.FactSite(selected.Scope.Owner), 2), new(ProblemFactKind.Reason, at, (long)cause)]);
+            return null;
         }
-        else if (failure == BindingFailure.Access)
+
+        if (failure == BindingFailure.Access)
         {
             this.RecordAccess(member, selected, null); // SPEC 9.4: the use located, the selected member related.
             return null;
@@ -428,6 +487,7 @@ public sealed partial class Binding
             return null;
         }
 
+        recorded = null;
         return typeMember is not null
             ? this.PublishMemberAccess(member, selected, qualifier, LookupRole.Qualifier, typeSelection)
             : this.PublishMemberAccess(member, selected, null, LookupRole.Value, valueSide.Selection);
@@ -449,6 +509,19 @@ public sealed partial class Binding
             : BindingFailure.None;
     }
 
+    // SPEC 9.6 ¶2, 7.3.2 (O-569 (a)): a value path's verdict at a member step over `receiver`, the Type of the step's left (published or
+    // declared), the one rule ValueStepMember (PickReading's, LeftValue's and ValueWalk's evaluation) and SelectMember's value branch
+    // read: the failure the path stops at, else None. An ambiguous member (Ambiguous), none (MissingName), a function group with no
+    // receiver shape (its static use through a receiver, which none of its candidates takes, called or not: QualificationRequired; the
+    // group the use's call measures, never its head alone), an inaccessible member that is no function (Access, against the receiver).
+    // A group with a receiver shape passes uncalled too: SPEC 7.3.4's bound method is ValueStepMember's arm and FunctionItems' record.
+    private BindingFailure ValuePathFailure(SideSelection side, MemberAccessKoto step, BoundType? receiver, BindingScope scope)
+        => side.Selection.Ambiguous ? BindingFailure.Ambiguous
+            : side.Member is not { } found ? BindingFailure.MissingName
+            : found.Kind == BindingSymbolKind.Function && this.GroupOf(step, found).ReceiverShape is null ? BindingFailure.QualificationRequired
+            : found.Kind != BindingSymbolKind.Function && !this.Accessible(found, scope, receiverType: receiver) ? BindingFailure.Access
+            : BindingFailure.None;
+
     // SPEC 8.3.2, 8.4, 8.5.3 (O-441 (a)'s L1 class; F's N1c rulings 42-44): whether a Type path's receiver is a projection `S.(Q).X` still
     // in its class form whose identity a declared Contract bound of its subject may give but this use's evaluation does not read: S is an
     // associated Type whose declaring Contract bounds it by a Contract B (`associate Item is B`) that strictly refines Q, and B's supply
@@ -465,13 +538,13 @@ public sealed partial class Binding
             return false;
         }
 
-        var qualifier = written.Declaration.BoundSymbol ?? written;
+        var qualifier = HirTables.Symbol(written.Declaration) ?? written;
         var bounds = declaring.ConstraintNodes;
         for (var i = 0; i < bounds.Count; i++)
         {
             this.unreadIdentityWork++;
-            if (bounds[i].BoundConstraint is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
-                ReferenceEquals(boundSubject, subject) && refined.Declaration.BoundSymbol is { } child && !ReferenceEquals(child, qualifier) &&
+            if (HirTables.Constraint(bounds[i]) is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
+                ReferenceEquals(boundSubject, subject) && HirTables.Symbol(refined.Declaration) is { } child && !ReferenceEquals(child, qualifier) &&
                 IsRefinement(child, qualifier) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
             {
                 restsOn = null;
@@ -561,10 +634,10 @@ public sealed partial class Binding
 
             // A clause not ready is not bound here; the walk reaching a clause under binding is the cycle BindType reports (SPEC 9.5).
             var next = this.DirectBase(structure);
-            var baseType = syntax.BoundType ?? (next is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(syntax, scope) : this.resolvingTypes.Contains(syntax) ? this.BindType(syntax, scope) : null);
-            if (baseType is null || this.PartType(baseType, layer) is not { } substituted)
+            var baseType = HirTables.TypeOf(syntax) ?? (next is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(syntax, scope) : this.resolvingTypes.Contains(syntax) ? this.BindType(syntax, scope) : null);
+            if (baseType is null || this.KeptType(baseType, layer) is not { } substituted)
             {
-                if (syntax.BindingState != BindingState.Unvisited)
+                if (HirTables.State(syntax) != BindingState.Unvisited)
                 {
                     this.Consulted(syntax); // A clause not read yet has no failure to rest on.
                 }
@@ -670,6 +743,6 @@ public sealed partial class Binding
         }
 
         private (MemberSide? Side, MemberSelection? Selection) Row(MemberAccessKoto member)
-            => member.SyntaxOwner?.Hir.Families.MemberSelections.Get(member.SyntaxId, binding) is > 0 and var slot ? this.rows[slot - 1] : default;
+            => (member.SyntaxOwner is { } table ? HirTables.In(table).Families.MemberSelections.Get(member.SyntaxId, binding) : 0) is > 0 and var slot ? this.rows[slot - 1] : default;
     }
 }

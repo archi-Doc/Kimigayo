@@ -37,13 +37,31 @@ public sealed partial class DiagnosticOwnerTest
         Assert.Equal(new DiagnosticExcerptLine(1, "abc def", 4, 3), Assert.Single(result.Diagnostics[1].Display!.Excerpt));
     }
 
+    // The owner's O-714 (A) (DIAGNOSTICS rule 6; DECISIONS R7-M284): at one location a location-keyed record comes first, then the
+    // records of different subjects by the subject's number (SourceRef.Order), whatever their code names and report order.
+    [Theory]
+    [InlineData(2, 5, "SemicolonNotAllowed_Kd MissingStartupBody_Kd UnresolvedBinding_Kd")]
+    [InlineData(5, 2, "SemicolonNotAllowed_Kd UnresolvedBinding_Kd MissingStartupBody_Kd")]
+    public void AtOneLocationALocationKeyComesFirstThenSubjectsByNumber(int startup, int binding, string expected)
+    {
+        var owner = new DiagnosticOwner();
+        var document = new SourceDocument("main.kimi", "abc");
+        var target = owner.GetOrAddCollection("main.kimi").For(document);
+        target.Add(new(0, 3), DiagnosticCode.SemicolonNotAllowed_Kd);
+        var bound = target.KeyOf(new SourceRef(0, binding), new(0, 3), document, DiagnosticRequirement.Binding(BindingFailure.MissingName));
+        target.Report(DiagnosticPartition.Binding, bound, new(0, 3), DiagnosticCode.UnresolvedBinding_Kd, null, null, null, null, document);
+        var started = target.KeyOf(new SourceRef(0, startup), new(0, 3), document, DiagnosticRequirement.Startup);
+        target.Report(DiagnosticPartition.Startup, started, new(0, 3), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, document);
+        Assert.Equal(expected, string.Join(" ", owner.Finalize().Diagnostics.Select(static x => x.Code)));
+    }
+
     [Fact]
     public void InvalidationDiscardsOnlyItsPartitions()
     {
         var c = Compilation.CreateForTest();
         var document = new SourceDocument("main.kimi", "value");
         var target = c.Kotonoha.DiagnosticCollection;
-        var key = target.KeyOf(document, new(0, 5), document, DiagnosticRequirement.Binding(BindingFailure.MissingName));
+        var key = target.KeyOf(new SourceRef(0, 1), new(0, 5), document, DiagnosticRequirement.Binding(BindingFailure.MissingName));
         target.Report(DiagnosticPartition.Binding, key, new(0, 5), DiagnosticCode.UnresolvedBinding_Kd, null, null, null, null, document);
         c.Kotonoha.DiagnosticCollection.Add(new(0, 5), DiagnosticCode.IndentationLevelMismatch_Kd, sourceDocument: document);
         c.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.ProjectPreparationFailed_Kd, "App.kimiproj", note: "kept");
@@ -71,6 +89,43 @@ public sealed partial class DiagnosticOwnerTest
         var failure = Assert.Throws<InvalidOperationException>(() => TestDiagnostics.Of(c));
         Assert.StartsWith("Two snapshots of 'main.kimi' are registered", failure.Message, StringComparison.Ordinal);
         Assert.Equal("value", Assert.Single(TestDiagnostics.Of(c, later)).Text);
+    }
+
+    // SPEC 23.2.3, 23.3, DIAGNOSTICS §4.1 (PLAN G1748): a result's source table has one entry per input path, so a whole-input record and
+    // the first document registered at its path share one entry, whichever comes first, in the place of its first registration, and the
+    // whole-input record orders before the document's located record. The entry is the document's: a text document is no read input.
+    // Fail-before: the path and the document were two entries, [main.kimi, other.kimi, main.kimi], in either order. A later snapshot
+    // keeps its own entry (ReadingTextByAPathWithTwoSnapshotsFailsExplicitly).
+    [Theory]
+    [InlineData("path first")]
+    [InlineData("document first")]
+    public void AWholeInputRecordSharesItsDocumentsEntry(string order)
+    {
+        var owner = new DiagnosticOwner();
+        var main = new SourceDocument("main.kimi", "abc");
+        var other = new SourceDocument("other.kimi", "xyz");
+        if (order == "path first")
+        {
+            Whole();
+            Located(other);
+            Located(main);
+        }
+        else
+        {
+            Located(main);
+            Located(other);
+            Whole();
+        }
+
+        var result = owner.Finalize();
+        Assert.Equal([("main.kimi", false), ("other.kimi", false)], result.Sources.Select(static x => (x.Path, x.IsInput)));
+        Assert.Equal(
+            [("ProjectPreparationFailed_Kd", 0, (SourceSpan?)null), ("IndentationLevelMismatch_Kd", 0, new SourceSpan(0, 1)), ("IndentationLevelMismatch_Kd", 1, new SourceSpan(0, 1))],
+            result.Diagnostics.Select(static x => (x.Code, x.Source, x.Span)));
+
+        void Whole() => owner.Report(DiagnosticPartition.Input, DiagnosticCode.ProjectPreparationFailed_Kd, "main.kimi", note: "whole input");
+
+        void Located(SourceDocument document) => owner.GetOrAddCollection(document.Path).For(document).Add(new(0, 1), DiagnosticCode.IndentationLevelMismatch_Kd);
     }
 
     [Fact]
@@ -224,7 +279,7 @@ public sealed partial class DiagnosticOwnerTest
         var owner = new DiagnosticOwner();
         var document = new SourceDocument("main.kimi", "consume(resource)\n");
         var target = owner.GetOrAddCollection("main.kimi").For(document);
-        var key = new DiagnosticKey(null, 0, 8, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
+        var key = new DiagnosticKey(default, 0, 8, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
         target.Report(DiagnosticPartition.Binding, key, new(8, 8), DiagnosticCode.TransferRequired_Kd, null, null, null, null, document, repairs:
             [new(RepairKind.Transfer, ["resource", "consume(value: Resource)"], [target.Edit(new(16, 0), "@move")], RepairConditionSet.Take, RepairConditionSet.UsageLegality)]);
         var result = owner.Finalize();
@@ -243,6 +298,13 @@ public sealed partial class DiagnosticOwnerTest
     {
         Assert.Empty(DiagnosticRequirements.Anomalies);
         Assert.All(DiagnosticRequirements.All, static x => Assert.True(DiagnosticRequirements.TryGetDescription(x, out _), x.Name));
+
+        // PLAN G1141 (G1141-in; 88 at R0, 86 since B1 turned InvalidTypeFormation and InvalidInlineLayout Stated, 84 since B2 turned
+        // MissingImplementation and ArithmeticConformance Stated, 82 since B4b turned InvalidWrapConversion and NonCopyOperand Stated, 81 since
+        // B4a turned Ambiguous Stated, 80 since B3 turned UnprovenOverrideCondition Stated, 78 since B5a turned UnsatisfiedConstraint and
+        // UnprovenConstraint Stated, 77 since R7-I2 g-1a's correction turned NonExhaustiveMatch Stated): the Node rows only fall, each commit by
+        // the rows it turns Stated; a new Binding row is Stated or Declared.
+        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 77);
         var text = """
               + Name="Syntax"
                 Description="a"
@@ -252,10 +314,19 @@ public sealed partial class DiagnosticOwnerTest
 
               + Name="Nope"
                 Description="c"
+
+              + Name="Binding.Duplicate"
+                Description="d"
+
+              + Name="Input"
+                Description="e"
+                Inputs="Node"
             """;
         var (_, anomalies) = DiagnosticRequirements.Load(System.Text.Encoding.UTF8.GetBytes(text));
         Assert.Contains("Syntax: the entry is duplicated.", anomalies);
         Assert.Contains("Nope: no requirement has this name.", anomalies);
+        Assert.Contains("Input: only a Binding requirement has Inputs.", anomalies);
+        Assert.Contains("Binding.Duplicate: the Binding requirement has no Inputs.", anomalies);
         Assert.Contains("Input: the requirement has no entry.", anomalies);
     }
 
@@ -269,7 +340,7 @@ public sealed partial class DiagnosticOwnerTest
         var record = Assert.Single(owner.Finalize().Diagnostics);
         Assert.Equal("a note", record.Note);
 
-        var key = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Startup);
+        var key = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Startup);
         target.Report(DiagnosticPartition.Startup, key, new(0, 1), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, null);
         var exception = Assert.Throws<DiagnosticContractException>(() => { target.Report(DiagnosticPartition.Startup, key, new(1, 1), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, null); });
         Assert.Equal(DiagnosticFault.ConflictingProblem, exception.Fault);
@@ -282,14 +353,14 @@ public sealed partial class DiagnosticOwnerTest
     {
         var owner = new DiagnosticOwner();
         var target = owner.GetOrAddCollection("main.kimi").For(new SourceDocument("main.kimi", "a b c d e"));
-        var cause = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Syntax, 0, "a");
+        var cause = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Syntax, 0, "a");
         target.Add(new(0, 1), DiagnosticCode.InvalidCharacter_Kd, "a");
         var chained = Key(2);
         Derive(chained, [cause]);
         Derive(Key(4), [chained]);
         Derive(Key(6), [DiagnosticKey.Unresolved]);
         var first = Key(8);
-        var second = new DiagnosticKey(null, 0, 8, 1, DiagnosticRequirement.Emission);
+        var second = new DiagnosticKey(default, 0, 8, 1, DiagnosticRequirement.Emission);
         Derive(first, [second]);
         target.Report(DiagnosticPartition.Emission, second, new(8, 1), DiagnosticCode.PrerequisiteUnavailable_Kd, null, null, null, [first], null);
 
@@ -304,19 +375,20 @@ public sealed partial class DiagnosticOwnerTest
         var cyclic = result.Diagnostics[2];
         Assert.Equal(new DiagnosticRelated("prerequisite", 0, new(8, 1), new SourceRange(new(0, 8), new(0, 9)), "generation succeeds"), Assert.Single(cyclic.Related!));
 
-        DiagnosticKey Key(int start) => new(null, 0, start, 1, DiagnosticRequirement.Startup);
+        DiagnosticKey Key(int start) => new(default, 0, start, 1, DiagnosticRequirement.Startup);
 
         void Derive(DiagnosticKey key, DiagnosticKey[] prerequisites)
             => target.Report(DiagnosticPartition.Startup, key, new(key.Start, 1), DiagnosticCode.PrerequisiteUnavailable_Kd, null, null, null, prerequisites, null);
     }
 
+    // Two subjects SourceRef.Order cannot tell apart are one node; its two checks of one requirement differ only by a context one lacks.
     [Fact]
     public void DistinctProblemsWithoutADefinedOrderAreAContractViolation()
     {
         var owner = new DiagnosticOwner();
         var target = owner.GetOrAddCollection("main.kimi").For(new SourceDocument("main.kimi", "abc"));
-        var first = new DiagnosticKey(new object(), 0, 0, 1, DiagnosticRequirement.Startup);
-        var second = new DiagnosticKey(new object(), 0, 0, 1, DiagnosticRequirement.Startup);
+        var first = new DiagnosticKey(new SourceRef(0, 1), 0, 0, 1, DiagnosticRequirement.Startup);
+        var second = new DiagnosticKey(new SourceRef(0, 1), 0, 0, 1, DiagnosticRequirement.Startup, 0, "other");
         target.Report(DiagnosticPartition.Startup, first, new(0, 1), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, null);
         target.Report(DiagnosticPartition.Startup, second, new(0, 1), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, null);
         Assert.Equal(DiagnosticFault.UndefinedOrder, Assert.Throws<DiagnosticContractException>(() => owner.Finalize()).Fault);
@@ -350,12 +422,12 @@ public sealed partial class DiagnosticOwnerTest
         var document = new SourceDocument("main.kimi", text);
         var target = owner.GetOrAddCollection("main.kimi").For(document);
         var common = new string('A', 120);
-        var mismatch = target.KeyOf(document, new(0, 5), document, DiagnosticRequirement.Binding(BindingFailure.TypeMismatch));
+        var mismatch = target.KeyOf(new SourceRef(0, 1), new(0, 5), document, DiagnosticRequirement.Binding(BindingFailure.TypeMismatch));
         target.Report(DiagnosticPartition.Binding, mismatch, new(0, 5), DiagnosticCode.TypeMismatch_Kd, null, null, null, null, document, [$"Pair<{common}, i32>", $"Pair<{common}, bool>"]);
 
         // A derived problem spanning many lines with more prerequisites than the limit.
-        var prerequisites = Enumerable.Range(0, 10).Select(i => new DiagnosticKey(null, 0, i * 6, 5, DiagnosticRequirement.Syntax)).ToArray();
-        var derived = target.KeyOf(document, new(6, 60), document, DiagnosticRequirement.Startup);
+        var prerequisites = Enumerable.Range(0, 10).Select(i => new DiagnosticKey(default, 0, i * 6, 5, DiagnosticRequirement.Syntax)).ToArray();
+        var derived = target.KeyOf(new SourceRef(0, 1), new(6, 60), document, DiagnosticRequirement.Startup);
         target.Report(DiagnosticPartition.Startup, derived, new(6, 60), DiagnosticCode.PrerequisiteUnavailable_Kd, null, null, null, prerequisites, document);
         owner.Report(DiagnosticPartition.Input, DiagnosticCode.ProjectPreparationFailed_Kd, "App.kimiproj", note: new string('x', 1000));
 

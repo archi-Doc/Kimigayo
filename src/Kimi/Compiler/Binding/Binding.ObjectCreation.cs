@@ -9,7 +9,7 @@ public sealed partial class Binding
     // The creation call of a conversion bound as an object creation (BindObjectCreationCall below) of the current pass (IsCurrent); null
     // for any other conversion.
     internal InvocationKoto? CreationOf(ConversionKoto conversion)
-        => this.IsCurrent(conversion) && conversion.ConversionBinding == ConversionBinding.ObjectCreation ? conversion.CreationStorage : null;
+        => this.IsCurrent(conversion) && HirTables.Conversion(conversion) == ConversionBinding.ObjectCreation ? HirTables.CreationStorage(conversion) : null;
 
     private static KimiDeclarationId ObjectFactoryId(SemanticsKind mode)
         => mode switch
@@ -24,10 +24,16 @@ public sealed partial class Binding
     private BoundType? BindObjectAdaptation(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
         Complete(conversion.Right, target);
-        var operation = ExplicitAdaptationPlan.Select(source, target);
+        var operation = ExplicitAdaptationPlan.Select(this, source, target, out var failure);
         if (operation == ConversionBinding.Identity)
         {
-            return this.CompleteIdentity(conversion, target);
+            return this.CompleteIdentity(conversion, source, target);
+        }
+
+        if (operation == ConversionBinding.None)
+        {
+            this.FailMismatch(conversion, conversion, source, target, failure); // The identity walk's failure (OE-417), as CheckAdaptationCase's None.
+            return Complete(conversion, null);
         }
 
         if (operation == ConversionBinding.ObjectUpcast)
@@ -52,25 +58,27 @@ public sealed partial class Binding
             return this.Fail(conversion, BindingFailure.Internal);
         }
 
-        var call = conversion.CreationStorage;
+        var call = HirTables.CreationStorage(conversion);
         if (call is null || !call.Span.Equals(conversion.Span))
         {
-            var callee = new SyntheticKoto(conversion) { Parent = conversion };
-            call = new InvocationKoto(conversion, new GenericsKoto(conversion, callee, [new SyntheticKoto(conversion)]), new Koto[1]);
-            conversion.CreationStorage = call;
+            call = new InvocationKoto(conversion, new Koto[1]);
+            HirTables.WriteCreationStorage(conversion, call);
         }
 
-        var generic = (GenericsKoto)call.Method;
-        ((SyntheticKoto)generic.Identifier!).Resolve(factory, null, null);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, source, null);
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new());
+        }
+
+        plan.Pin = new(factory, null, null, Unrestricted: true, plan.PinnedTypes([source]), null);
         ((Koto[])call.ArgumentNodes)[0] = conversion.Left;
-        this.ResetSynthetic(generic);
         this.ResetSynthetic(call);
         if (selectedCase)
         {
             // Every row already proved the exact payload and acquisition. The written operand remains symbolic;
             // checking it again against one representative row would apply that row to the other cases.
-            call.BoundSymbol = this.ResolveObjectCreation(conversion, source, target, call.CallStorage ??= new()).Target;
+            HirTables.WriteSymbol(call, this.ResolveObjectCreation(conversion, source, target, plan).Target);
             Complete(call, target);
         }
         else if (this.BindSynthesizedCall(conversion, call, scope) is null)
@@ -79,7 +87,7 @@ public sealed partial class Binding
         }
 
         Complete(conversion.Right, target);
-        conversion.ConversionBinding = ConversionBinding.ObjectCreation;
+        HirTables.WriteConversion(conversion, ConversionBinding.ObjectCreation);
         return Complete(conversion, target);
     }
 }

@@ -31,9 +31,6 @@ public class ClosureEnvironmentOriginTest
         "        var g = func [arr@uniq] (y: ref/i32) -> i32\n            arr@follow.append(y)\n            return 0\n        return g@uniq(x)\n" +
         "    let local: i32 = 1\n    return f@uniq(local@ref)\npublic func main() => ()\n";
 
-    private const string RawStore = "func leak(x: ref/i32) -> i32\n    var arr: Array<ref/i32> = []\n    let q = arr[0]@follow@raw\n" +
-        "    var f = func [var q@move] (y: ref/i32) -> i32\n        q = y@follow@raw\n        return 0\n    return f@uniq(x)\npublic func main() => ()\n";
-
     private const string LocalStore = "func leak() -> i32\n    var arr: Array<ref/i32> = []\n    var f = func [var arr@move] () -> i32\n" +
         "        let local: i32 = 1\n        arr.append(local@ref)\n        return 0\n    let first = f@uniq()\n    return first + f@uniq()\n" +
         "public func main() => ()\n";
@@ -79,6 +76,8 @@ public class ClosureEnvironmentOriginTest
     // A local clause in a Closure body relating the local's slot to a capture's Origin (the final review's k06, k07, k09).
     private const string Holder = "struct H {s}\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n";
 
+    private const string CallHolder = "    public func call(self: ref/Self, y: ref/i32 during s) -> ref/i32 during s => y\n";
+
     private const string ClauseOverParameter = Holder + "func g(p: ref/i32) -> i32\n    let a: i32 = 1\n    let r = a@ref\n    let f = func [r, p] () -> i32\n" +
         "        let h: H{x} = H.init(r)\n            origin x.s outlives p\n        return h.item@follow\n    return f()\npublic func main() => ()\n";
 
@@ -121,6 +120,9 @@ public class ClosureEnvironmentOriginTest
 
     private const string GetterLocal = "struct M\n    var n: i32 = 0\n    public computed v: i32\n        get() -> i32\n            let y: i32 = 1\n" +
         "            let r = y@ref\n";
+
+    // A Property initializer's Closure literal's local `r` (SPEC 7.7), which the functions declared there name.
+    private const string PropertyLocal = "group K\n    public let v: i32 = run(func [] () -> i32\n        let y: i32 = 1\n        let r = y@ref\n";
 
     // T1's and T2's reborrow of a `during r` input passed to `read`.
     private const string Peek = "func peek(v: ref/i32 during r) -> i32 => read(v@follow@ref)\nlet k = peek(r)\n";
@@ -432,22 +434,22 @@ public class ClosureEnvironmentOriginTest
 
     // On the MIR the same record is one (DECISIONS R4-M152): the returned value's row, A5's only record since R7-O1 H, and no validator
     // finding. The returned value is no longer an opaque node, so its Loan is built and the end of the call-local storage it borrows is a
-    // Loan conflict that rule W derives from the Refuted relation (SPEC 15.6.5's comment; R4-M132): the MIR side lists it (`end`, none
-    // for a parameter's storage) and the published records stay one. The MIR had the conflict beside the Closure's record (t7d, e3) or
-    // two validator findings (an indented body).
+    // Loan conflict that rule W derives from the Refuted relation (SPEC 15.6.5's comment; R4-M132): the MIR side lists it (`end`, at a
+    // parameter's written Type since its storage ends with the body, G1549) and the published records stay one. The MIR had the
+    // conflict beside the Closure's record (t7d, e3) or two validator findings (an indented body).
     [Theory]
-    [InlineData(Main + "    let f = func (x: i32)\n        return x@ref\n    let r = f(1)\n", "x@ref", null)]
+    [InlineData(Main + "    let f = func (x: i32)\n        return x@ref\n    let r = f(1)\n", "x@ref", "i32")]
     [InlineData(Inspect + Main + "    let c = func ()\n        let l: i32 = 1\n        return l@ref\n    inspect(c())\n", "l@ref", "let l: i32 = 1")]
     [InlineData(Inspect + Main + "    let n: i32 = 4\n    let c = func [n] () => (1 + n)@ref\n    inspect(c())\n", "(1 + n)@ref", "(1 + n)")]
     [InlineData(Main + "    let f = func (x: i32)\n        let y = x\n        return y@ref\n", "y@ref", "let y = x")]
-    public void AResultOverCallLocalStorageIsOneRecordOnTheMir(string source, string text, string? end)
+    public void AResultOverCallLocalStorageIsOneRecordOnTheMir(string source, string text, string end)
     {
         var c = MirBuildTest.Compile(source);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var errors = MirTargetSide.MirSide(c).Where(static x => DiagnosticEntries.TryGet(x.Code, out var entry) && entry.Severity == DiagnosticSeverity.Error)
             .Select(static x => (x.Code, x.Node.ToString()!.Split('\n')[0].Trim())).ToArray();
-        Assert.Equal(end is null ? [(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text)] : [(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text), (DiagnosticCode.ComparisonLoanConflict_Kd, end)], errors);
+        Assert.Equal([(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text), (DiagnosticCode.ComparisonLoanConflict_Kd, end)], errors);
         Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -489,7 +491,8 @@ public class ClosureEnvironmentOriginTest
     // them. Storing the call's own input or another capture's Origin into the environment is Unknown, and storing a borrow local to the call
     // is Refuted. dev accepted the first rows and read the dead argument natively (`leak 41`); the class S rows (TwoRegions
     // to StaticDirect) are memory-safe and rejected because SPEC 15.6.5 stays (the owner, 2026-10-23), their rewrites over a written Origin
-    // being PLAN's open issue (a). A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
+    // are valid (the G229 rows of AnEnvironmentReadOrItsOwnOriginStaysValid), and a written element Origin alone does not admit an input
+    // of another Origin. A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
     // parameter's (the final review's B1; ClauseOverCaptureFromInput); where the initializer's capture is a `let` local, its Origin is
     // that local's region, an enclosing region of the Closure, so the relation is A5's row and its one record is at the clause (PLAN
     // G492-a (ii), superseding BU-28 in part; BU-127: ClauseOverParameter and ClauseOverCapture, at the initializer before). The body is bound, so its own errors stay (BodyError, BU's N15). Since the MIR decides (R6-check
@@ -504,12 +507,15 @@ public class ClosureEnvironmentOriginTest
     [InlineData(StoreHead + "var arr = Array<ref/i32>.init(capacity: 0)" + StoreTail, Unproven, "x)")]
     [InlineData(Generic, Unproven, "x)")]
     [InlineData(Nested, Unproven, "y)")]
-    [InlineData(RawStore, Unproven, "y@follow@raw")]
+
     [InlineData(LocalStore, Unsatisfied, "local@ref")]
     [InlineData(CopyStore, Unsatisfied, "local@ref", "let local: i32 = n")]
     [InlineData(MovedStore, Unsatisfied, "inner@move", "let local: i32 = 1")]
     [InlineData(TwoRegions, Unproven, "a1[0]")]
     [InlineData(CapturedParameter, Unproven, "p)")]
+    [InlineData("func g(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\npublic func main() => ()\n", Unproven, "x)")]
+    [InlineData("func g(p: ref/i32, q: ref/i32) -> isize\n    var arr: Array<ref/i32 during q> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\npublic func main() => ()\n", Unproven, "p)")]
+    [InlineData(Holder + CallHolder + "func g(p: ref/i32) -> i32\n    var h: H{x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32) -> ref/i32 during x.s => h.call(y)\n    return f(p)@follow\npublic func main() => ()\n", Unproven, "y)")]
     [InlineData(CopiedOption, Unproven, "p)")]
     [InlineData(EntryBorrow, Unproven, "outer)")]
     [InlineData(CapturedBorrow, Unproven, "r)")]
@@ -547,6 +553,222 @@ public class ClosureEnvironmentOriginTest
     public void AStoreIntoACarriedRegionReadsItsValue(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 15.6.5, 15.1.6 (PLAN G922 tms; labels from SPEC before the runs, probes\tms-rev1, review-tms-rev1 and tms-impl): each Borrow
+    // anchored in a local or parameter root, a constructor's or destructor's `self` among them, has its own finite Origin, a match
+    // Subject's implicit one too, so a Closure relating two such Borrows' carried regions relates two fixed Origins: Unknown at C's `x`
+    // (class 1, accepted before) for two Borrows of one local, of its parts or of one part, either way round, exclusive ones, in a loop, of
+    // a generic local or a parameter, of an owned receiver (in2, dr2, wrecv and the one-Field forms), two Subjects (tms) or one beside a
+    // written Borrow (wmix), and a Borrow beside a capture entry of its Place (rent, wrentr); a Type's clause relating two such captured
+    // Borrows in the Closure is unproven at the formation (cl2, S's `a outlives b`; O-548 (A), ruling G922-37). Valid: one Borrow
+    // reached twice (rloopv, rgenv, rparv, in2v, dr2v), the referent of a reference (rgenf) or of the receiver (sti), the environment
+    // (om1s), `static` (stlv), one meet in either order (wmeet), `during self`, the receiver's one atom (win2d), and a comparison reading
+    // a parameter or a local through beside, or as, a Borrow of it (rrp, rrl, rrs; ruling G922-19: the atoms stay apart). Pinned at their records:
+    // inw, drw, the static rows (sfm, sfl) and a mutable static's `storage` (stv, stv32, stv1). Two environment bindings' Borrows under a
+    // borrowed receiver are both its receiver Origin (om1sd, valid; PLAN G922 envr, class 2).
+    [Theory]
+    [InlineData("tml", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t@ref\n    let b = t@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("ml7", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t.0@ref\n    let b = t.1@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("tms", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    match t\n        (let a, _)\n            match t\n                (_, let b)\n                    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n                    return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("cl2", "struct S {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n\nfunc m() -> i32\n    let k = 1\n    let a = k@ref\n    let b = k@ref\n    let g = func [a, b] () -> i32\n        let p = S.init(a, b)\n        return 0\n    return g()\nConsole.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: let p = S.init(a, b)")]
+    [InlineData("rparts", "func outer(p: ref/i64) -> i32\n    let t = (p, (p, p))\n    let a = t.1.0@ref\n    let b = t.1.1@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("runiq", "func outer(p: ref/i64) -> i32\n    var t = (p, p)\n    let a = t.0@uniq\n    let b = t.1@uniq\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("rloop", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t@ref\n    var i: i32 = 0\n    while i < 2\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        i += 1\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("rloopm", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var prev = t@ref\n    var i: i32 = 0\n    while i < 2\n        let cur = t@ref\n        let g = func [prev, cur] (x: ref/(ref/i64, ref/i64) during prev) -> ref/(ref/i64, ref/i64) during cur => x\n        prev = cur\n        i += 1\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [prev, cur] (x: ref/(ref/i64, ref/i64) during prev) -> ref/(ref/i64, ref/i64) during cur => x")]
+    [InlineData("rgen", "func outer<T>(u: T) -> i32\n    let a = u@ref\n    let b = u@ref\n    let g = func [a, b] (x: ref/T during a) -> ref/T during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/T during a) -> ref/T during b => x")]
+    [InlineData("rpar", "func outer(u: (ref/i64 during e, ref/i64 during e)) -> i32\n    let a = u@ref\n    let b = u@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("in2", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n        let a = self.m@ref\n        let b = self.n@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("dr2", "struct D\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n    drop\n        let a = self.m@ref\n        let b = self.n@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("rent", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t@ref\n    let h = func [t@ref, a] () -> i32\n        let g = func [a, t] (x: ref/(ref/i64, ref/i64) during a) -> ref/(ref/i64, ref/i64) during t => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, t] (x: ref/(ref/i64, ref/i64) during a) -> ref/(ref/i64, ref/i64) during t => x")]
+    [InlineData("wsame", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t.0@ref\n    let b = t.0@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wdeep", "func outer(p: ref/i64) -> i32\n    let t = ((p, p), (p, p))\n    let a = t.0.1@ref\n    let b = t.1.0@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wrev", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t.0@ref\n    let b = t.1@ref\n    let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x")]
+    [InlineData("wuniqr", "func outer(p: ref/i64) -> i32\n    var t = (p, p)\n    let a = t.0@uniq\n    let b = t.1@uniq\n    let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x")]
+    [InlineData("wuniqd", "func outer(p: ref/i64) -> i32\n    var t = ((p, p), (p, p))\n    let a = t.0.0@uniq\n    let b = t.1.1@uniq\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wloop2", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var i: i32 = 0\n    while i < 2\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/(ref/i64, ref/i64) during a) -> ref/(ref/i64, ref/i64) during b => x\n        i += 1\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/(ref/i64, ref/i64) during a) -> ref/(ref/i64, ref/i64) during b => x")]
+    [InlineData("wmix", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t.0@ref\n    match t\n        (let b, _)\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wpars", "func outer(p: ref/i64, q: i64) -> i32\n    let a = q@ref\n    let b = q@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wgenp", "func outer<T>(u: (T, T)) -> i32\n    let a = u.0@ref\n    let b = u.1@ref\n    let g = func [a, b] (x: ref/T during a) -> ref/T during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/T during a) -> ref/T during b => x")]
+    [InlineData("wrecv", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n    func take(self: Self) -> i32\n        let a = self.m@ref\n        let b = self.n@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("win2s", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n        let a = self.m@ref\n        let b = self.m@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wdr2s", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n    drop\n        let a = self.n@ref\n        let b = self.n@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wrentr", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t@ref\n    let h = func [t@ref, a] () -> i32\n        let g = func [a, t] (x: ref/(ref/i64, ref/i64) during t) -> ref/(ref/i64, ref/i64) during a => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, t] (x: ref/(ref/i64, ref/i64) during t) -> ref/(ref/i64, ref/i64) during a => x")]
+    [InlineData("rloopv", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var prev = t@ref\n    var i: i32 = 0\n    while i < 2\n        let cur = t@ref\n        let g = func [prev, cur] (x: ref/(ref/i64, ref/i64) during cur) -> ref/(ref/i64, ref/i64) during prev => x\n        prev = cur\n        i += 1\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rgenv", "func outer<T>(u: T) -> i32\n    let a = u@ref\n    let b = a\n    let g = func [a, b] (x: ref/T during a) -> ref/T during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rgenf", "func outer<T>(u: ref/(T, T)) -> i32\n    let a = u@follow@ref\n    let b = u@follow@ref\n    let g = func [a, b] (x: ref/(T, T) during a) -> ref/(T, T) during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rparv", "func outer(u: (ref/i64 during e, ref/i64 during e)) -> i32\n    let a = u@ref\n    let b = a\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("in2v", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n        let a = self.m@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("dr2v", "struct D\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n    drop\n        let a = self.m@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("stlv", "group Api\n    public let item: i64 = 0\n        get() -> i64\n            let a: ref/i64 during static = storage@ref\n            let b: ref/i64 during static = storage@ref\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sti", "struct Box\n    public var item: i64 = 0\n        get() -> i64\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\n        set(value: i64) -> () => storage = value\n    public init() => ()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("om1s", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("wmeet", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let x = t@ref\n    let y = t@ref\n    var u = x\n    u = y\n    var v = y\n    v = x\n    let g = func [u, v] (z: ref/(ref/i64, ref/i64) during u) -> ref/(ref/i64, ref/i64) during v => z\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("win2d", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n        let a: ref/i64 during self = self.m@ref\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rrp", "func f(r: ref/i64) -> bool => r == r@ref@follow\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rrl", "func f(p: ref/i64) -> bool\n    let r = p\n    return r == r@ref@follow\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rrs", "func f(r: ref/i64, s: i64) -> bool => r == s\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("om1sd", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let a = t@ref\n        let b = s@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("inw", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n        let a = self@ref\n        let b = self@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "InvalidAssignment_Kd: let a = self@ref | InvalidAssignment_Kd: let b = self@ref | InvalidOriginBinding_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("drw", "struct D\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n    drop\n        let a = self@ref\n        let b = self@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "InvalidCaptureBinding_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("sfm", "group G\n    public var m: i64 = 0\nfunc outer() -> i32\n    let a = G.m@ref\n    let b = G.m@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: public var m: i64 = 0 | Unsupported_Kd: let a = G.m@ref | Unsupported_Kd: let b = G.m@ref | InvalidOriginBinding_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("sfl", "group G\n    public let c: i64 = 0\nfunc outer() -> i32\n    let a = G.c@ref\n    let b = G.c@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: let a = G.c@ref | Unsupported_Kd: let b = G.c@ref | InvalidOriginBinding_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("stv", "group Api\n    public var item: i64 = 0\n        get() -> i64\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\n        set(value: i64) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: public var item: i64 = 0")]
+    [InlineData("stv32", "group Api\n    public var item: i32 = 0\n        get() -> i32\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref/i32 during a) -> ref/i32 during b => x\n            return 0\n        set(value: i32) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: public var item: i32 = 0")]
+    [InlineData("stv1", "group Api\n    public var item: i32 = 0\n        get() -> i32\n            let c = storage@ref\n            let f = func [c] () -> i32 => c@follow\n            return f()\n        set(value: i32) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: public var item: i32 = 0")]
+    public void EachBorrowOfALocalOrParameterRootHasItsOwnOrigin(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 15:914, 05:96, 15:913 (PLAN G1526 P2a; labels from SPEC b3ed3d884 before the runs, temp\g1526): a raw Borrow's anchor
+    // outlives every Origin only in the body that forms it. A Closure body that carries it reads it as a fixed Origin equal to its
+    // pointer's stated Origin, with no premise when the pointer states none, so the carried relation is Unknown (class 1, accepted
+    // before): the anchor beside a later `static` bound (pd2), alone (rws), and a `var` an assignment bounds by an anchor beside `a` (rwm),
+    // beside `static` (rwm-s) or by `a` beside a parameter's Origin (rwm-q; G1526-20: an assignment's fit is the row). Valid: the anchor's
+    // own body (ow1), no anchor (t5; t10 keeps dev's records, the located Unsupported_Kd of a group Field's Borrow and the open issue's
+    // InvalidOriginBinding_Kd), and one atom at both ends (rw1, rwl, rwlb, rwlb-c, rwc, sv1, sv2). A pointer stating `static` (rw2s, carried
+    // twice in rw2s2; rw2, one atom at both ends) or a parameter's Origin (rw2q) is I from raw C C1b-2b (S1-h44: a raw layer states no
+    // Origin but the owning mark): one InvalidOriginBinding_Kd at the layer, the Closure's resting on it in rw2 dependent (SPEC 23.1.2).
+    // A Borrow past a stored borrow lies within the borrow's Origin, with no Origin stated
+    // on the pointer, so `b` reads as `a` (SPEC 5.2.2, 15.6.5's last two sentences; G1526-27, labels before the runs, temp\g1526-p2a-ra):
+    // a Tuple element's is raw-rooted, an anchor whose Within is `a` (rwsb-t, which keeps the premise graph's Within edges guarded after
+    // C1b), and a Member step's past a `ref` receiver is an ordinary reborrow (rwsb).
+    [Theory]
+    [InlineData("pd2", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let h: ref/i64 during a = s\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a] () -> ref/i64 during static => a")]
+    [InlineData("rws", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a] () -> ref/i64 during static => a")]
+    [InlineData("rwm", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x")]
+    [InlineData("rwm-s", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = s\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x")]
+    [InlineData("rwm-q", "func f(p: raw/i64, q: ref/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = q\n        b = a\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during q => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during q => x")]
+    [InlineData("rw2s", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "InvalidOriginBinding_Kd: func f(p: raw/i64 during static) -> i64")]
+    [InlineData("rw2s2", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> i64\n            let h = func [a] () -> ref/i64 during static => a\n            return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "InvalidOriginBinding_Kd: func f(p: raw/i64 during static) -> i64")]
+    [InlineData("rw2q", "func f(x: ref/i64, p: raw/i64 during x) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during x => a\n    return 0\nConsole.writeLine(\"ok\")\n", "InvalidOriginBinding_Kd: func f(x: ref/i64, p: raw/i64 during x) -> i64")]
+    [InlineData("rwsb", "struct Y\n    public let x: i64\n    public init(x: i64) => self.x = x\nstruct X {s}\n    public let r: ref/Y during s\n    public init(r: ref/Y during s) => self.r = r\nfunc f(p: raw/(X during a)) -> i64\n    unsafe\n        let b = (*p).r.x@ref\n        let g = func [b] () -> ref/i64 during a => b\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwsb-t", "struct X {s}\n    public let r: ref/(i64, i64) during s\n    public init(r: ref/(i64, i64) during s) => self.r = r\nfunc f(p: raw/(X during a)) -> i64\n    unsafe\n        let b = (*p).r.0@ref\n        let g = func [b] () -> ref/i64 during a => b\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("ow1", "func f(p: raw/i64, x: ref/i64) -> ref/i64 during x\n    unsafe\n        var v = (*p)@ref\n        return v\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("t5", "group Api\n    public let item: i64 = 0\n        get() -> i64\n            let b = storage@ref\n            let a = b\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("t10", "group Api\n    public let item: i64 = 0\nfunc f(p: ref/i64) -> i64\n    var v = Api.item@ref\n    let a = v\n    v = p\n    let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: var v = Api.item@ref | InvalidOriginBinding_Kd: let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x")]
+    [InlineData("rw1", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw2", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "InvalidOriginBinding_Kd: func f(p: raw/i64 during static) -> i64 | InvalidOriginBinding_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("rwl", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwlb", "func f(p: raw/i64) -> i64\n    unsafe\n        var v = (*p)@ref\n        let a = v\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwlb-c", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        var v = (*p)@ref\n        v = s\n        let a = v\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwc", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let c: ref/i64 during a = a\n        let g = func [a, c] (x: ref/i64 during a) -> ref/i64 during c => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sv1", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        var v = (*p)@ref\n        let a = v\n        v = s\n        let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sv2", "func f(p: raw/i64) -> i64\n    unsafe\n        let r = (*p)@ref\n        let q = r@follow@raw\n        let a = (*q)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    public void ACarriedRawBorrowsAnchorIsItsStatedOrigin(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 15:442, 15:913-914, 23.1 (PLAN G1526 P2a, ruling G1526-20; label from SPEC b3ed3d884 before the runs, temp\g1526\rwm-st):
+    // rwm's `b` fitted to `static` is rejected either way, since neither anchor outlives `static`; an assignment's anchor bounds `b` as an
+    // initializer's does, so `x` has a record for each raw Borrow, each relating its Borrow as the origin (before P2a's fit rule: the
+    // first alone).
+    [Fact]
+    public void AnAssignedAnchorIsAnOriginOfTheCarriedVariablesRecord()
+    {
+        const string Source = "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x\n    return 0\nConsole.writeLine(\"ok\")\n";
+        var records = DiagnosticCorpus.Check(Source).Diagnostics.Select(static x => $"{x.Code} {At(x.Span)} <- {string.Join(", ", (x.Related ?? []).Select(static r => $"{r.Role} {At(r.Span)}"))}");
+        Assert.Equal($"{Unproven} 6:79 <- origin 3:17 | {Unproven} 6:79 <- origin 5:13", string.Join(" | ", records));
+
+        static string At(SourceSpan? span)
+        {
+            if (span is not { } at)
+            {
+                return "?";
+            }
+
+            var line = Source.AsSpan(0, at.Start).Count('\n') + 1;
+            return $"{line}:{at.Start - Source.LastIndexOf('\n', at.Start - 1)}";
+        }
+    }
+
+    // SPEC 3.6, 7.7.3, 15.6.5, 15.8.2 (PLAN G922 envr Revision 2; DECISIONS BU-17's pattern; labels from SPEC before the runs,
+    // design-envr-r2 and review-envr-r2): a Closure literal's own temporary is a Place of the body that evaluates it, apart from its
+    // call receiver ρ, so a Borrow of the literal, a literal argument's implicit Borrow and a Shared call's receiver Borrow are
+    // body-local. Unsatisfied where such a Borrow reaches the returned value, directly, through a projection's result (rc3, rc4, rc3s;
+    // a Tuple temporary alike, rc3t), from a named Closure (rcl), in a nested body (rcn, rcns, nt), through one shared Origin (ar1) or
+    // into `during static` (st2, where the environment holds no Origin; st1 beside its `p`'s Unproven record, ruling G922-42's N2); a
+    // Loan conflict where it outlives the statement (rck, and rcse and nt beside their Unsatisfied records; G922-42 as amended). Valid
+    // when the result does not depend on it (rcc) or it ends within the statement (rcsw, rcsi, sh1, cs1).
+    [Theory]
+    [InlineData("rc3", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    return proj((func [s@move] () => s@move)@ref, p)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return proj((func [s@move] () => s@move)@ref, p)")]
+    [InlineData("rc4", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    return proj(func [s@move] () => s@move, p)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return proj(func [s@move] () => s@move, p)")]
+    [InlineData("rc3s", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    return proj((func [s@move] () => 0)@ref, p)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return proj((func [s@move] () => 0)@ref, p)")]
+    [InlineData("rc3t", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    return proj((s, 0)@ref, p)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return proj((s, 0)@ref, p)")]
+    [InlineData("rcc", "func outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    let t = (func [s@move] () => s@move)()\n    return t.0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rcl", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    let k = func [s@move] () => s@move\n    return proj(k@ref, p)\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return proj(k@ref, p)")]
+    [InlineData("rcsw", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc use(x: ref/i64) -> i32\n    return 0\n\nfunc outer(p: ref/i64) -> i32\n    let s = (p, p)\n    return use(proj((func [s] () => 0)@ref, p))\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rcn", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> i32\n    let s = (p, p)\n    let h = func [s@move, p] () => proj((func [s@move] () => s@move)@ref, p)\n    return 0\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: let h = func [s@move, p] () => proj((func [s@move] () => s@move)@ref, p)")]
+    [InlineData("rcns", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> i32\n    let s = (p, p)\n    let h = func [s@move, p] () => proj((func [p] () => 0)@ref, p)\n    return 0\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: let h = func [s@move, p] () => proj((func [p] () => 0)@ref, p)")]
+    [InlineData("rcse", "func outer(p: ref/i64) -> ref/i64 during p\n    let s: i64 = 1\n    return (func [s] () => s@ref)()\nConsole.writeLine(\"ok\")\n", "ComparisonLoanConflict_Kd: return (func [s] () => s@ref)() | UnsatisfiedOriginRelation_Kd: return (func [s] () => s@ref)()")]
+    [InlineData("rcsi", "func use(x: ref/i64) -> i32\n    return 0\n\nfunc outer(p: ref/i64) -> i32\n    let s: i64 = 1\n    return use((func [s] () => s@ref)())\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rck", "func outer(p: ref/i64) -> i32\n    let r = (func [p] () => 0)@ref\n    return r()\nConsole.writeLine(\"ok\")\n", "ComparisonLoanConflict_Kd: let r = (func [p] () => 0)@ref")]
+    [InlineData("ar1", "func same<T>(x: ref/T during a, y: ref/i64 during a) -> ref/i64 during a\n    return y\n\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let s = (p, p)\n    return same(func [s@move] () => s@move, p)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return same(func [s@move] () => s@move, p)")]
+    [InlineData("st1", "func keep<T>(x: ref/T during static) -> i32\n    return 0\n\nfunc outer(p: ref/i64) -> i32\n    let s = (p, p)\n    return keep(func [s@move] () => s@move)\n\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: return keep(func [s@move] () => s@move) | UnsatisfiedOriginRelation_Kd: return keep(func [s@move] () => s@move)")]
+    [InlineData("st2", "func keep<T>(x: ref/T during static) -> i32\n    return 0\n\nfunc outer() -> i32\n    let s = (1, 2)\n    return keep(func [s@move] () => s@move)\n\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return keep(func [s@move] () => s@move)")]
+    [InlineData("nt", "func outer(p: ref/i64) -> i32\n    let s = (p, p)\n    let h = func [s@move] () => (func [s@move] () => s@move)@ref\n    return 0\n\nConsole.writeLine(\"ok\")\n", "ComparisonLoanConflict_Kd: let h = func [s@move] () => (func [s@move] () => s@move)@ref | UnsatisfiedOriginRelation_Kd: let h = func [s@move] () => (func [s@move] () => s@move)@ref")]
+    [InlineData("sh1", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> i64\n    let s = (p, p)\n    return proj((func [s@ref] () => 0)@ref, p)@follow\n\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("cs1", "func proj<T>(x: ref/T, y: ref/i64) -> ref/i64 during x\n    origin y outlives x\n    return y\n\nfunc outer(p: ref/i64) -> i64\n    let s = (p, p)\n    return proj((func [s@move] () => s@move)@ref, p)@follow\n\nConsole.writeLine(\"ok\")\n", "")]
+    public void AClosureLiteralsTemporaryIsAPlaceOfItsEvaluatingBody(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 15.8.2, 15.6.5 (PLAN G922 envr; DECISIONS R4-M126 P5; labels from SPEC before the runs, probes\envr, review-envr,
+    // review-tms-rev1 and rhoc): a Borrow of an environment binding, a capture entry's of a Capture source among them, has its own
+    // finite Origin, which reads as its Closure's receiver Origin ρ under a borrowed receiver and as itself under `owner/Self`, ρ there
+    // static, wherever the classified Closure's atoms are read (the receiver resolution's Closure row, after SuppliedAtUse; DECISIONS
+    // R4-M133), a body region's value or candidate included (RegionValue). Unproven at g's `x` (class 1, accepted before) where two
+    // such Borrows stay apart (om1c, envn2, envf2, envm1, envm2, wcons, cidx, cvar, clate, cap2c, capmx, edsamec, wcw, wci, wcc), a
+    // capture entry of a local source too (cap2l, capml); valid (class 2, Unproven before) where they meet at ρ (om1ed, envu2, sd3,
+    // sdf, edu, edf, and om1sd above). The guards keep their records: invalid om1cd, envu3, sd3c, sdfc, educ, edfc, sdur, wcapl,
+    // wcapl2; valid the others.
+    [Theory]
+    [InlineData("om1c", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("envn2", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let i = func [t@move, s@move] () -> i32\n            let a = t@ref\n            let b = t@ref\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            let z = s@move\n            return 0\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("envf2", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let a = t.0@ref\n        let b = t.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("envm1", "func outer(p: ref/i64, c: bool) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move, c] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        if c\n            let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("envm2", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let q = func [s@move] () -> i32 => 0\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("om1cd", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let w = (p, p)\n    let h = func [t@move, s@move, w@move] () -> i32\n        let a = t@ref\n        let b = s@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = w@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("envu3", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let w = (p, p)\n    let h = func [var t@move, var s@move, w@move] () -> i32\n        let a = t@uniq\n        let b = s@uniq\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = w@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("envn1", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let i = func [t@move] () -> i32\n            let a = t@ref\n            let b = t@ref\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\n        return i()\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("envu1", "func outer(p: ref/i64) -> i32\n    var v: i64 = 1\n    let u = v@uniq\n    let s = (p, p)\n    let h = func [u, s@move] () -> i32\n        let a = u@follow@ref\n        let b = u@follow@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("envf1", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let a = t.0@ref\n        let b = t.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("envf3", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let a = t.0@follow@ref\n        let b = t.1@follow@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("envm3", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let w: Array<i32> = [1, 2]\n        let y = w@move\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("om1ed", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let k: i32 = 0\n    let h = func [t@move, s@move, var k] () -> i32\n        let a = t@ref\n        let b = s@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        k += 1\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("envu2", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [var t@move, var s@move] () -> i32\n        let a = t@uniq\n        let b = s@uniq\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("cidx", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let a = t@ref\n        let b = t.0@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("cvar", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [var t@move, s@move] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("clate", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = t@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("cap2c", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let i1 = func [t@ref] () => t\n        let i2 = func [t@ref] () => t\n        let a = i1()\n        let b = i2()\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("capmx", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let i2 = func [t@ref] () => t\n        let a = t@ref\n        let b = i2()\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("edsamec", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let k: i32 = 0\n    let h = func [t@move, s@move, var k] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        k += 1\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wcw", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var x: i64 = 1\n    let u = x@uniq\n    let h = func [t, u@move] () -> i32\n        let a = t.0@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let w = u@move\n        return 0\n    return h@move()\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wci", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var x: i64 = 1\n    let u = x@uniq\n    let h = func [t, u@move] () -> i32\n        let a = t.0@ref\n        let b = t.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let q = func [u@move] () -> i32 => 0\n        return 0\n    return h@move()\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wcc", "func outer(p: ref/i64, c: bool) -> i32\n    let t = (p, p)\n    var x: i64 = 1\n    let u = x@uniq\n    let h = func [t, u@move, c] () -> i32\n        let a = t.0@ref\n        let b = t.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        if c\n            let w = u@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("sd3c", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let w = (p, p)\n    let r = (p, p)\n    let h = func [t@move, s@move, r@move, w@move] () -> i32\n        let a = t@ref\n        let b = s@ref\n        let d = r@ref\n        let g = func [a, b, d] (x: ref/i64 during a, y: ref/i64 during d) -> ref/i64 during b => x\n        let z = w@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b, d] (x: ref/i64 during a, y: ref/i64 during d) -> ref/i64 during b => x")]
+    [InlineData("sdfc", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let w = (p, p)\n    let h = func [t@move, s@move, w@move] () -> i32\n        let a = t.0@ref\n        let b = s.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = w@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("educ", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let w = (p, p)\n    var v: i64 = 1\n    let r = v@uniq\n    let h = func [t@move, s@move, r, w@move] () -> i32\n        let a = t@ref\n        let b = s@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        r@follow += 1\n        let z = w@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("edfc", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let w = (p, p)\n    let k: i32 = 0\n    let h = func [t@move, s@move, w@move, var k] () -> i32\n        let a = t.0@ref\n        let b = s.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        k += 1\n        let z = w@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("sdur", "func outer(p: ref/i64) -> i32\n    let u = p\n    let t = (p, p)\n    let h = func [u, t@move] () -> i32\n        let a = u@follow@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x")]
+    [InlineData("cidxv", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let a = t@ref\n        let b = t.0@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("cvarv", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let k: i32 = 0\n    let h = func [var t@move, var k] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        k += 1\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("clatev", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let a = t@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = t@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("cap2s", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let i1 = func [t@ref] () => t\n        let i2 = func [t@ref] () => t\n        let a = i1()\n        let b = i2()\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("capmxv", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let i2 = func [t@ref] () => t\n        let a = t@ref\n        let b = i2()\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sd3", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let r = (p, p)\n    let h = func [t@move, s@move, r@move] () -> i32\n        let a = t@ref\n        let b = s@ref\n        let d = r@ref\n        let g = func [a, b, d] (x: ref/i64 during a, y: ref/i64 during d) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sdf", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let h = func [t@move, s@move] () -> i32\n        let a = t.0@ref\n        let b = s.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sdu", "func outer(p: ref/i64) -> i32\n    let u = p\n    let t = (p, p)\n    let h = func [u, t@move] () -> i32\n        let a = u@follow@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("edu", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    var v: i64 = 1\n    let r = v@uniq\n    let h = func [t@move, s@move, r] () -> i32\n        let a = t@ref\n        let b = s@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        r@follow += 1\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("edsame", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let k: i32 = 0\n    let h = func [t@move, var k] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        k += 1\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("edf", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let s = (p, p)\n    let k: i32 = 0\n    let h = func [t@move, s@move, var k] () -> i32\n        let a = t.0@ref\n        let b = s.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        k += 1\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("wcwv", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var x: i64 = 1\n    let u = x@uniq\n    let h = func [t, u@move] () -> i32\n        let a = t.0@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("wciv", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var x: i64 = 1\n    let u = x@uniq\n    let h = func [t, u@move] () -> i32\n        let a = t.0@ref\n        let b = t.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let q = func [u] () -> i32 => 0\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("wccv", "func outer(p: ref/i64, c: bool) -> i32\n    let t = (p, p)\n    var x: i64 = 1\n    let u = x@uniq\n    let h = func [t, u@move, c] () -> i32\n        let a = t.0@ref\n        let b = t.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        if c\n            let w = u@follow@ref\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("wcons", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var x: i64 = 1\n    let u = x@uniq\n    let h = func [t, u@move] () -> i32\n        let a = t.0@ref\n        let b = t.1@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let w = u@move\n        return 0\n    return h@move()\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wconsv", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    var x: i64 = 1\n    let u = x@uniq\n    let h = func [t, u@move] () -> i32\n        let a = t.0@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let w = u@move\n        return 0\n    return h@move()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("wcapl", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move, p] () -> i32\n        let s = (p, p)\n        let a = t.0@ref\n        let b = s.0@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("wcapl2", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move, p] () -> i32\n        let s = (p, p)\n        let a = s.0@ref\n        let b = t.0@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("cap2l", "func outer(p: ref/i64) -> i32\n    let s = (p, p)\n    let h = func [s@move] () -> i32\n        let t = (1, 2)\n        let i1 = func [t@ref] () => t\n        let i2 = func [t@ref] () => t\n        let a = i1()\n        let b = i2()\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    [InlineData("capml", "func outer(p: ref/i64) -> i32\n    let s = (p, p)\n    let h = func [s@move] () -> i32\n        let t = (1, 2)\n        let i2 = func [t@ref] () => t\n        let a = t@ref\n        let b = i2()\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        let z = s@move\n        return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
+    public void EachBorrowOfAnEnvironmentBindingReadsByTheReceiver(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
     // SPEC 23.1 (DECISIONS BU-28): an enclosing local's region is shown as that local's omitted Origin, never by its atom's kind.
     [Fact]
     public void AnEnclosingRegionIsNamedByItsLocal()
@@ -557,7 +779,7 @@ public class ClosureEnvironmentOriginTest
 
     // The valid twins: reading the environment, also into an inferred result or a body local, storing the environment's own Origin back,
     // an outer store after a Copy capture, two levels of Closures, a raw pointer over a `var` region kept unused and an element written
-    // `during static` are accepted.
+    // `during static`, over a parameter (p3, p3d), a local (r4), a set slot (k5) or an enclosing premise (r6; PLAN G229) are accepted.
     [Theory]
     [InlineData("func ok() -> isize\n    let arr: Array<ref/i32> = []\n    var f = func [var arr@move] () -> isize => arr.length\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    let a: Option<ref/i32> = .None\n    var f = func [var a] (n: i32) -> i32 => n\n    return f@uniq(2)\n")]
@@ -572,6 +794,11 @@ public class ClosureEnvironmentOriginTest
     [InlineData("func ok(p: ref/i32) -> i32\n    var o: Option<ref/i32> = .None\n    var f = func [var o] (n: i32) -> i32\n        match o\n            .Some(let r) => return r@follow\n            _ => return n\n    o = .Some(p)\n    return f@uniq(1)\n")]
     [InlineData("func ok() -> i32\n    let n: i32 = 1\n    var v = n@ref\n    let q = v@follow@raw\n    var f = func [var q@move] () -> i32 => 0\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    var arr: Array<ref/i32 during static> = []\n    let f = func [arr@move] () -> ref/i32 => arr[0]\n    return f()@follow\n")]
+    [InlineData("func ok(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32 during p) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\n")]
+    [InlineData("func ok(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\n")]
+    [InlineData("func ok() -> isize\n    let y: i32 = 1\n    let r = y@ref\n    var arr: Array<ref/i32 during r> = []\n    var f = func [var arr@move] (x: ref/i32 during r) -> isize\n        arr.append(x)\n        return arr.length\n    return f(r)\n")]
+    [InlineData(Holder + CallHolder + "func ok(p: ref/i32) -> i32\n    var h: H{x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32 during x.s) -> ref/i32 during x.s => h.call(y)\n    return f(p)@follow\n")]
+    [InlineData("func ok(p: ref/i32, q: ref/i32) -> isize\n    origin p outlives q\n    var arr: Array<ref/i32 during q> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\n")]
     [InlineData(TwoEnv + "    let c = func [n, m] () -> i32 => second(n@ref, m@ref)@follow\n    return c()\n")]
     [InlineData(Pass + EnvBorrow + "    let c = func [n] () -> i32 => pass(n)@follow\n    return c()\n")]
     [InlineData(EnvBorrow + "    let c = func [n] () -> i32\n        let o: Option<ref/i32> = .Some(n@ref)\n        return 0\n    return c()\n")]
@@ -590,7 +817,9 @@ public class ClosureEnvironmentOriginTest
     // getter naming the getter's local (acc_inv) are d6's: the relation's record at the input alone, the root form's call storing no
     // borrow of `inner` since put's signature relates `v` to nothing (SPEC 15.4, 15.6.4). A root function passing its own input to one
     // that needs it `during r` (rv2_relay_inv) and one returning its own input as `during r` of a top-level `var` r (rv8_var_bound: no
-    // record in the module body, the relation bounding no top-level region there) are the relation's record at the input alone. A
+    // record in the module body, the relation bounding no top-level region there) are the relation's record at the input alone. Their
+    // valid twins (rf_ok, acc_ok, pi_ok3, T2b_group, T3) read r at MIR sites, where a broken contract throws since Z9 c2; pi3 is
+    // acc_inv's form in a Property initializer's literal, and x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 1). A
     // Reborrow through such an input passed on is valid (T1, T2b; SPEC 15.6.3, 15.6.4) and an independent error beside it is its own
     // record alone (T1x; T2, whose getter sees no document-local `read`, SPEC 6.1.1). The default template's edge (SPEC 7.2.3; F's O3-21
     // (4)): g, declared in a capture-free Closure literal that is f's default for `action`, has the Closure as its declaring body, whose
@@ -639,6 +868,14 @@ public class ClosureEnvironmentOriginTest
     [InlineData(
         "let y: i32 = 1\nvar r = y@ref\nfunc f(v: ref/i32 during r, w: ref/i32) -> ref/i32 during r => w\nlet k = f(r, y@ref)@follow\nr = y@ref\n",
         "UnprovenOriginRelation_Kd w\n")] // rv8_var_bound
+    [InlineData(RootLocal + "func put(slot: uniq/Array<ref/i32 during r>, v: ref/i32 during r) => slot@follow.append(v)\nput(arr@uniq, r)\nlet n = arr.length\n")] // rf_ok
+    [InlineData(GetterLocal + "            func h(x: ref/i32 during r) -> ref/i32 during r => x\n            return h(r)@follow\npublic func main() => ()\n")] // acc_ok
+    [InlineData(PropertyLocal + "        func h(x: ref/i32 during r) -> ref/i32 during r => x\n        return h(r)@follow\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n")] // pi_ok3
+    [InlineData(PropertyLocal + "        func h(x: ref/i32 during r, q: ref/i32) -> ref/i32 during q => x\n        return 0\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n", "UnprovenOriginRelation_Kd x\n")] // pi_inv3
+    [InlineData("group G\n    public func read(x: ref/i32) -> i32 => x@follow\n" + GetterLocal + "            func h(x: ref/i32 during r) -> i32 => G.read(x@follow@ref)\n            return h(r)\npublic func main() => ()\n")] // T2b_group
+    [InlineData(RootLocal + "func keep(x: ref/i32) -> i32 => x@follow\nfunc peek(v: ref/i32 during r) -> i32\n    let w = v\n    return keep(w)\nlet k = peek(r)\n")] // T3
+    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    func h(a: ref/i32 during r, b: ref/i32) -> ref/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n")] // x1_meet
+    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    func h(a: ref/i32 during r, b: ref/i32) -> ref/i32 during a => b\n    return h(r, p)@follow\npublic func main() => ()\n", "UnprovenOriginRelation_Kd b\n")] // x1i_meet
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref/i32 during r) -> i32\n        func inner(w: ref/i32 during r) -> ref/i32 during r => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_nest2
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref/i32 during r) -> i32\n        func inner(w: ref/i32 during r) -> ref/i32 during p => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd w\n")] // a_nf_lift_nest2
     [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r: ref/i32 = p\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    let w = pick(r)\n    return w@follow\n")] // a_ann_res
@@ -728,7 +965,9 @@ public class ClosureEnvironmentOriginTest
     // environment is asked (7.7.4; G230H-12 C-c). The literal's own header never selects an environment binding, in either order
     // (SPEC 15.8.2; G230H-12 C-a): a result Type naming the entry's source is the enclosing p's, so returning the binding is the
     // relation's record whether or not a body header formed the entries first (hdr_res_early, hdr_res_late), and a parameter Type
-    // naming it is p's too (hdr_par_early; its control hdr_par_late). That is a visibility row, not a scope (F's G230H-13): the
+    // naming it is p's too (hdr_par_early; its control hdr_par_late); with p's storage end, each result carries the capture's Loan by
+    // SPEC 15.6.4's per-argument retention (the receiver's referent names p's Origin), one record at p's end, as a local capture's is
+    // at the local's end (loc_ret; G1549, DECISIONS Q13). That is a visibility row, not a scope (F's G230H-13): the
     // parameters share the body's one space, so a body local repeating one is a duplicate (hdr_dup_par, SPEC 9.3), and an inner
     // literal in the body captures the environment binding (env_inner, SPEC 7.7.2), and an inner literal's own header names it
     // (hdr_outer_env, SPEC 7.7.2, 15.8.2; F's G230H-14 (ii)): returning the inner parameter's own Origin against it is Unknown
@@ -762,7 +1001,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData(
         "func f(p: ref/i32) -> i32\n    let c = func [zz] () -> i32\n        func h(v: ref/i32) -> i32\n            origin qq outlives v\n            return v@follow\n" +
             "        return 0\n    return c()\npublic func main() => ()\n",
-        "InvalidCaptureBinding_Kd func [zz]",
+        "InvalidCaptureBinding_Kd zz]",
         "MissingOriginBinding_Kd qq outlives")] // clo_bad_entry_hdr
     [InlineData(
         ApplyHead + "    return apply(func [p@ref] (k) -> i32\n        func h(v: ref/(ref/i32 during p) during p) -> i32 => 0\n" +
@@ -783,10 +1022,16 @@ public class ClosureEnvironmentOriginTest
         "UnprovenOriginRelation_Kd p\n    return c()")] // hdr_res_late
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let c = func [p@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        func h(w: ref/i32 during p) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_early
+            "        func h(w: ref/i32 during p) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd ref/i32) -> ref/i32 during p")] // hdr_par_early
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let c = func [p@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_late
+            "        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd ref/i32) -> ref/i32 during p")] // hdr_par_late
+    [InlineData(
+        "func f(p: ref/i32) -> ref/i32 during p\n    let y = p\n    let c = func [y@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
+            "        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd let y = p")] // loc_ret
     [InlineData(
         "func f() -> i32\n    let c = func (v: i32) -> i32\n        let v = 2\n        return v\n    return c(1)\npublic func main() => ()\n",
         "DuplicateBinding_Kd v = 2")] // hdr_dup_par
@@ -958,6 +1203,18 @@ public class ClosureEnvironmentOriginTest
         Assert.StartsWith(related, From(Assert.Single(error.Related!).Span), StringComparison.Ordinal);
 
         string From(SourceSpan? span) => span is { } value ? source[value.Start..] : string.Empty;
+    }
+
+    // SPEC 23.1, 3.6 (PLAN G922 envr Revision 2, ruling G922-42 C1): a call's receiver Borrow of a Closure literal's own temporary is
+    // shown by the literal's text and related at the call, since no Borrow node supplies it; it was the closure's call receiver,
+    // related at the literal (class 4).
+    [Fact]
+    public void ACallOfALiteralShowsItsReceiverBorrowByTheLiteral()
+    {
+        var source = "func outer(p: ref/i64) -> ref/i64 during p\n    let s: i64 = 1\n    return (func [s] () => s@ref)()\npublic func main() => ()\n";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Code == Unsatisfied);
+        Assert.Equal("requires the borrow func [s]() => s@ref outlives p, which is false", error.Label);
+        Assert.StartsWith("(func [s] () => s@ref)()", source[Assert.Single(error.Related!).Span!.Value.Start..], StringComparison.Ordinal);
     }
 
     // SPEC 23.1, 15.6.5 (DECISIONS R4-M133, the owner's revised rule): a record shows and relates the Borrow that supplied its end, found

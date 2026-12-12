@@ -159,8 +159,6 @@ public partial class SyntaxIdTest
     [InlineData("InitializerOrigins", "milestone:Milestone13")]
     [InlineData("PropertyCalls", "milestone:Milestone26")]
     [InlineData("StorageProjections", "milestone:Milestone26")]
-    [InlineData("PropertyUpdateStorage", "struct HY<S>\n    public var x: S\n        set(value: S) -> ()\n            storage = value@move\n    public init(x: S) => self.x = x@move\npublic func main()\n    var h = HY<i32>.init(x: 3)\n    h.x += 4\n")]
-    [InlineData("PropertyUpdateInputs", "struct HY<S>\n    public var x: S\n        set(value: S) -> ()\n            storage = value@move\n    public init(x: S) => self.x = x@move\npublic func main()\n    var h = HY<i32>.init(x: 3)\n    h.x += 4\n")]
     [InlineData("IndexerCalls", "milestone:Milestone27")]
     [InlineData("ViewRangeCalls", "var values: [2 of i32] = [1, 2]\nvar view = values.sliceUniq()\nlet part = view[1..]\nrequire part.length == 1 else => $abort(\"part\")\n")]
     [InlineData("RangeCalls", "milestone:Milestone23")]
@@ -187,7 +185,7 @@ public partial class SyntaxIdTest
         Assert.Same(before, Read<Array>(Column(), "arena"));
         Assert.Same(row, Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId]));
 
-        object Column() => field.GetValue(c.Kotonoha.Syntax.Hir.Families)!;
+        object Column() => field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!;
     }
 
     // G949 D2b-d's d10, per pass or edit family: an edit's renumbering hands the family's column over, stale, so the Bind after each
@@ -196,9 +194,9 @@ public partial class SyntaxIdTest
     // override's call through its receiver's erased view, VirtualEntryErasureTest's program; InheritedOriginTypes: Milestone11's omitted
     // inherited Origins; DeferredConstraints: Milestone10's clause decisions; Matches: Milestone10's match plans; Adaptations: Milestone10's
     // implicit adaptations; VirtualOverrides: that program's override; AliasTargets and ImportedContainers: an unnamed alias of a
-    // generic container's group whose struct a parameter names; FailingSteps: a path whose qualifier is missing (N1-13 B1); QualificationFailures: a member read without its `self.`, a failure
-    // family's program, which reports its failure at each Bind; R7-N5's: PairFollows, a `@follow` of a pair layer;
-    // ImplicitPairFollows, Milestone28's implicit follows; EffectBoundRejections, a misplaced effect item; InferredArrayLengths, a length hole's inferred length; ArrayInferenceShapes, an empty literal
+    // generic container's group whose struct a parameter names; FailingSteps: a path whose qualifier is missing (N1-13 B1);
+    // R7-N5's: PairFollows, a `@follow` of a pair layer;
+    // ImplicitPairFollows, Milestone28's implicit follows; EffectBoundRejections, a duplicate effect clause; InferredArrayLengths, a length hole's inferred length; ArrayInferenceShapes, an empty literal
     // under a holed annotation;
     // B2a-2's ReceiverOperations, a stored Field read and a method call, and ResultContexts, an `if`'s result; B2b-1's UniqIndexing, a
     // Dictionary's user index; B3-2's RequirementGroups, a requirement call through a Type parameter;
@@ -209,12 +207,13 @@ public partial class SyntaxIdTest
     // result; the guess rule's is written only after a Bind, by the lint report and MIR:
     // CurrentControlFlowTest.AGuessQueryAskedAgainAnswersTheSameNodes; D-932's
     // ReachedThroughBorrow, a member read below an owned Array's element; B5a's EarlyReads, j4's reads of a projected base not ready;
-    // B2b-2's ResolvedSlices, a slice selected by a range value; R7-N5 E's Prerequisites, the consultation range of `s == missing`,
-    // which read the missed Name; PartPrerequisites, a struct resting on its rejected attribute; PrerequisiteVisits, the walk of a
+    // B2b-2's ResolvedSlices, a slice selected by a range value; R7-N5 E's Prerequisites (R7-E5's rest row), the read rests of
+    // `s == missing`, which read the missed Name; PrerequisiteVisits, the walk of a
     // clause whose subject failed, which IsDerived takes in the Bind; DuplicateDeclarations, a repeated `let`; B1b-1's ResolvingTypes,
     // a written Type's BindType, whose rows are reset as it returns, so the column holds carved pages, not rows; SynthesizedCalls,
     // Milestone23's range calls; R7-O2 O2-F's DeferredDefaults, a Closure header's result default over an omitted list's own capture,
-    // judged at Final; R7-E3 E3e's JudgedOccurrences, a parameter's written `Box<i32>` judged once in each pass).
+    // judged at Final; R7-E3 E3e's JudgedOccurrences, a parameter's written `Box<i32>` judged once in each pass; P11d-3a's
+    // PropertyUpdateInputs, a custom set's update).
     // Checked after each edit (N5-5's review C1):
     // a kept family's two arenas alternate, so after an even number of edits a kept column's arena is again its first.
     [Trait("Purpose", "Allocation")]
@@ -233,10 +232,9 @@ public partial class SyntaxIdTest
     [InlineData("AliasTargets", "alias Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()\n")]
     [InlineData("ImportedContainers", "alias Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()\n")]
     [InlineData("FailingSteps", "func f(x: Missing.Inner) => ()\n", DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("QualificationFailures", "struct Item\n    var count: i32 = 1\n    func read(self: ref/Self) -> i32 => count\n", DiagnosticCode.QualificationRequired_Kd)]
     [InlineData("PairFollows", "struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nfunc view<s/T>(box: ref/Box<s/T>) -> ref/T during box\n    s is value or valueborrow\n    return box.item@follow@ref\n")]
     [InlineData("ImplicitPairFollows", "milestone:Milestone28")]
-    [InlineData("EffectBoundRejections", "enum E\n    A\n    effect confined\n    B\n", DiagnosticCode.InvalidEffectBound_Kd)]
+    [InlineData("EffectBoundRejections", "open struct B\n    public virtual func f(self: objref/Self) -> i32\n        effect confined\n        effect confined\n        return 1\n", DiagnosticCode.InvalidEffectBound_Kd)]
     [InlineData("ReceiverOperations", "struct S\n    public let value: i32 = 7\n    public init() => ()\n    public func get(self: ref/Self) -> i32 => self.value\nfunc f(s: ref/S) -> i32 => s.value + s.get()\n")]
     [InlineData("InferredArrayLengths", "let values: [_ of i64] = [1, 2, 3]\n")]
     [InlineData("ArrayInferenceShapes", "let values: [_ of i32] = []\n")]
@@ -250,7 +248,6 @@ public partial class SyntaxIdTest
     [InlineData("QualificationStops", "struct Item\n    var count: i32 = 1\n    func read(self: ref/Self) -> i32 => count\n", DiagnosticCode.QualificationRequired_Kd)]
     [InlineData("FormReads", "func f(s: string) -> bool\n    return s == missing\n", DiagnosticCode.UnresolvedBinding_Kd)]
     [InlineData("Prerequisites", "func f(s: string) -> bool\n    return s == missing\n", DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("PartPrerequisites", "#Layout(\"bad\")\nstruct S\n", DiagnosticCode.InvalidLayoutAttribute_Kd)]
     [InlineData("PrerequisiteVisits", "func f<U>(value: U)\n    value is D\n    U is Copy\n    ()\n", DiagnosticCode.UnresolvedBinding_Kd)]
     [InlineData("DuplicateDeclarations", "let x = 1\nlet x = 2\n", DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("ResultCompletions", "func f(n: i32) -> i32\n    var s = 0\n    while s < n => s = s + 1\n    return s\n")]
@@ -261,6 +258,7 @@ public partial class SyntaxIdTest
     [InlineData("ResolvingTypes", "let x: i32 = 1\n")]
     [InlineData("SynthesizedCalls", "milestone:Milestone23")]
     [InlineData("DeferredDefaults", "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\nfunc f(p: ref/i32 during static) -> i32\n    let r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    return 0\n")]
+    [InlineData("PropertyUpdateInputs", "struct HY<S>\n    public var x: S\n        set(value: S) -> ()\n            storage = value@move\n    public init(x: S) => self.x = x@move\npublic func main()\n    var h = HY<i32>.init(x: 3)\n    h.x += 4\n")]
     public void AStampedFamilyKeepsItsArenaAcrossEdits(string family, string program, DiagnosticCode? reported = null)
     {
         var source = program == "candidates" ? ConstructorInferenceWorkloads.Create(program, 4)
@@ -282,8 +280,8 @@ public partial class SyntaxIdTest
         // A valid program's Bind is complete; a failure family's program reports its failure at each Bind.
         bool Bound() => c.Bind() is var result && (reported is { } code ? c.Binding.Issues.Any(x => x.Code == code) : result.IsComplete);
 
-        Array? Arena() => Read<Array?>(Read<object>(field.GetValue(c.Kotonoha.Syntax.Hir.Families)!, "rows"), "arena");
-        int Used() => (int)field.FieldType.GetProperty("Used", Members)!.GetValue(field.GetValue(c.Kotonoha.Syntax.Hir.Families))!;
+        Array? Arena() => Read<Array?>(Read<object>(field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!, "rows"), "arena");
+        int Used() => (int)field.FieldType.GetProperty("Used", Members)!.GetValue(field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families))!;
     }
 
     // G949 N5-5's n15: an owner-keyed Origin interner's row (originAtoms, openOrigins) keeps its owner's atoms in key order, so a search
@@ -319,17 +317,37 @@ public partial class SyntaxIdTest
         var c = MinimalEmissionTest.Analyze("contract K\n    associate X\n    func x(self: ref/Self) -> Self.X\nstruct S\n    Self is K\n    public func x(self: ref/Self) -> i32 => 0\n()");
         Assert.True(c.Binding.Result.IsComplete);
         var s = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single();
-        var batch = c.Kotonoha.Syntax.Hir.Families.AssociatedInference.Get(s.SyntaxId);
+        var batch = HirTables.In(c.Kotonoha.Syntax).Families.AssociatedInference.Get(s.SyntaxId);
         Assert.NotNull(batch);
-        var before = Read<Array>(c.Kotonoha.Syntax.Hir.Families.AssociatedInference, "arena");
+        var before = Read<Array>(HirTables.In(c.Kotonoha.Syntax).Families.AssociatedInference, "arena");
         for (var i = 0; i < 2; i++)
         {
             c.Kotonoha.Syntax.Edit();
             Assert.True(c.Binding.Bind(BindingMode.Final).IsComplete);
         }
 
-        Assert.Same(before, Read<Array>(c.Kotonoha.Syntax.Hir.Families.AssociatedInference, "arena"));
-        Assert.Same(batch, c.Kotonoha.Syntax.Hir.Families.AssociatedInference.Get(s.SyntaxId));
+        Assert.Same(before, Read<Array>(HirTables.In(c.Kotonoha.Syntax).Families.AssociatedInference, "arena"));
+        Assert.Same(batch, HirTables.In(c.Kotonoha.Syntax).Families.AssociatedInference.Get(s.SyntaxId));
+    }
+
+    // SPEC 22.10.3, 22.10.4, 4.6.3 (DECISIONS R9-M37): a prepared input takes no SyntaxId, so no NodeColumns row: the nodes Binding
+    // synthesizes in a module for an owning interpolation, a $tryWrite and a resolved key are their calls (fail-before: 3 more per
+    // interpolation, its storage operands; 2 per $tryWrite, its writer and its acquisition's Unit; 3 per key, its length's receiver, access
+    // and name).
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void PreparedInputsTakeNoSyntaxId()
+    {
+        var c = CompilationTestHelper.BindSuccess(
+            "func f(w: uniq/Utf8Writer, values: ref/[4 of i32], x: i32) -> string\n    _ = $tryWrite(w, \"a\\(x)\")\n    _ = values[(^1)]\n    return \"b\\(x)\"\n");
+        var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
+        var owning = HirTables.PlanOf(nodes.OfType<InterpolatedStringKoto>().Last()).Formatting!;
+        var written = HirTables.PlanOf(nodes.OfType<MacroKoto>().Single()).Formatting!;
+        InvocationKoto[] calls = [owning.Heap, owning.Adapter, .. owning.Writes, written.Acquisition!, .. written.Writes, written.Outcome,
+            c.Binding.ResolvedKeyCall(nodes.OfType<IndexKoto>().Single())!];
+        var table = c.Kotonoha.Syntax;
+        Assert.All(calls, x => Assert.True(ReferenceEquals(x.SyntaxOwner, table) && x.SyntaxId > table.ParsedCount));
+        Assert.Equal(calls.Length + 1, table.Count - table.ParsedCount); // And the key's own call, `^1`'s construction.
     }
 
     private static bool IsKept(FieldInfo field) => field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(PagedColumn<>);

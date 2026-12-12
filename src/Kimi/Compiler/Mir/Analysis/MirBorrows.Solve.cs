@@ -2,18 +2,27 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view: its Loans, addresses, its holders' slots (Holders), endings,
+// A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view: its Loans, receiver entries, its holders' slots (Holders), endings,
 // touches, the copies' entries and the passed fact (MirBorrows.Passes), then holder liveness backward and carrying forward over the dataflow's
 // chains, each holder's set joined by node union, then the checks replay and R26-access's pass (MirBorrows.Defaults). A block's locations are
 // carried in order, each planned on the state before it (MirBorrows.Flow), checked in the replay, then committed; at a destruction in place
 // the Loans it ends are then removed from every holder (`step`: σ_out \ ended, so a call's transfer still reads its destroyed target), and
 // before a Call that moves pending slots their inspection Loans (R-a, MirBorrows.Endings); in the replay, a copy's Entry(B) is gathered
 // before its entry's plan.
+// E8's held-slot index: End walks only the slots that may hold an element an ending removes (Endable and above), so
+// an ending costs the held slots, not every holder; any other slot's sets lie Apart from every ended set, so its Remove is the identity
+// and the states are those of a walk over every holder. Invariants: every slot holding an element at or above Endable is in the index
+// (Commit, the only writer that adds elements, adds its slot: Hold); a flow slot stays from its first such Commit to the end of the Run,
+// the solve and the replay, since a Chain or Join refills it without a Commit; a chain-local slot leaves only when End finds it holding
+// none; the only reset is Initial.
 internal sealed partial class MirBorrows
 {
     private int chainHead = -1; // The checks replay's chain: its head and first block.
     private int chainFirst;
     private bool replaying; // Whether Carry runs the checks replay.
+    private int[] held = []; // The held-slot index's slots, heldCount of them (Hold, End).
+    private bool[] inHeld = []; // By slot: whether it is in the index.
+    private int heldCount;
 
     /// <summary>Checks a body under the selected view; view 0 of a body no view decides checks it for every view.</summary>
     /// <param name="program">The program, whose drop table it reads and whose problems it adds to.</param>
@@ -33,18 +42,13 @@ internal sealed partial class MirBorrows
         (this.loanBase, this.writableSet) = (Markers + body.Locals.Length, this.sets.Add(0, Writable));
         (this.escapedSet, this.readEscapedSet) = (this.sets.Add(this.writableSet, Escaped), this.sets.Add(0, Escaped));
         this.unformedSet = this.sets.Add(0, Unformed);
-        this.offgridSet = this.sets.Add(0, Offgrid);
-        (this.maybeSet, this.undecidedSet) = (this.sets.Add(this.escapedSet, Maybe), this.sets.Add(0, Undecided));
         this.builtSet = this.sets.Add(0, Built);
         this.Loans();
-        this.Addresses();
+        this.Droppings();
         this.Receivers();
-        this.BeginStoring();
-        this.producing |= this.owning; // The storing rule reads an own part formed without a Loan (MirBorrows.Storing; PLAN G581).
         if (!this.producing)
         {
-            // No input of a Loan-stratum producer, no problem (A3 6.1, D5; E7's γ, R3, a slot write, PQ-10, an own-step entry an access may
-            // depart and the storing rule's own part formed without a Loan need no Loan, R4-M141).
+            // No input of a Loan-stratum producer, no problem (A3 6.1, D5; E7's γ, R3 and a slot write need no Loan, R4-M141).
             return;
         }
 
@@ -68,6 +72,8 @@ internal sealed partial class MirBorrows
         }
 
         MirDataflow.Grow(ref this.eStores, body.Statements.Length + body.Blocks.Length);
+        MirDataflow.Grow(ref this.held, this.holderCount);
+        MirDataflow.Grow(ref this.inHeld, this.holderCount);
         var liveness = new Liveness(this, state);
         flow.Backward(ref liveness);
         liveness.Recording = true;
@@ -88,6 +94,8 @@ internal sealed partial class MirBorrows
     private void Initial(ulong[] state)
     {
         state.AsSpan(0, this.holderCount).Clear();
+        this.inHeld.AsSpan(0, this.holderCount).Clear();
+        this.heldCount = 0;
         state[Escaped] = State(this.escapedSet, 0);
         for (var i = 1; i < this.body.Locals.Length && this.body.Locals[i].Kind == MirLocalKind.Arg; i++)
         {
@@ -108,10 +116,6 @@ internal sealed partial class MirBorrows
         {
             (this.chainHead, this.chainFirst) = (flow.Head(block), block);
             this.Enter(this.chainHead);
-            if (this.contract is not null)
-            {
-                this.EnterStoring();
-            }
         }
 
         var count = this.body.Blocks[block].Count;
@@ -143,7 +147,8 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // Ended Loans removed from every holder (E8, R-a), with their indirect markers (rule W).
+    // Ended Loans removed from every holder (E8, R-a), with their indirect markers (rule W): from the held slots, a chain-local one left
+    // holding no element an ending removes leaving the index.
     private void End(ulong[] state, int ended)
     {
         if (ended == 0)
@@ -152,13 +157,28 @@ internal sealed partial class MirBorrows
         }
 
         ended = this.Indirect(ended);
-
-        for (var s = 0; s < this.holderCount; s++)
+        var kept = 0;
+        for (var i = 0; i < this.heldCount; i++)
         {
+            var s = this.held[i];
             state[s] = State(this.sets.Remove(Placed(state[s]), ended), this.sets.Remove(Shared(state[s]), ended));
+            this.inHeld[s] = s < this.flowCount || this.Ends(state[s]);
+            this.held[kept] = s;
+            kept += this.inHeld[s] ? 1 : 0;
         }
 
-        this.Work += this.holderCount;
+        this.Work += this.heldCount;
+        this.heldCount = kept;
+    }
+
+    // A slot a Commit gave an element an ending removes joins the held-slot index.
+    private void Hold(ulong[] state, int slot)
+    {
+        if (!this.inHeld[slot] && this.Ends(state[slot]))
+        {
+            this.inHeld[slot] = true;
+            this.held[this.heldCount++] = slot;
+        }
     }
 
     // The node-union join (R4-M34).
@@ -184,6 +204,8 @@ internal sealed partial class MirBorrows
         public readonly void Entry() => owner.Initial(state);
 
         public readonly void Block(int block) => owner.Carry(state, block, this.Checks);
+
+        public readonly bool Edge(int block, int edge, Span<ulong> into) => false;
 
         public readonly bool Join(Span<ulong> target, ReadOnlySpan<ulong> incoming) => owner.Join(target, incoming);
     }
