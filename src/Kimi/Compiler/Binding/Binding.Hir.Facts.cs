@@ -14,16 +14,17 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    /// <summary>Gets whether an Op is an operation (SPEC 3.1, 4.7, 6.2.2, 12.3, 13.2-13.6): a literal's constant, a Field, a Deref, a
-    /// built-in selection, a built-in operator, <c>and</c>/<c>or</c>, a borrow, a conversion or a runtime Type test, whose building forms the
-    /// node's value or Place from Binding's selection for the node, for which the node's Type stands (<see cref="HasFacts"/>; for a Field
-    /// Place over its Field's failed slot, that slot's fact, <see cref="FailedField"/>); one Binding left unresolved otherwise is an Error,
-    /// which keeps the operands its form evaluates on every path (DECISIONS R4-M88, Z16). A new HirOp member decides here whether it is
+    /// <summary>Gets whether an Op is an operation (SPEC 3.1, 4.6.3, 4.7, 6.2.2, 12.3, 13.2-13.6): a literal's constant, a Field, a Deref, a
+    /// built-in selection or a key it applies directly, a built-in operator, <c>and</c>/<c>or</c>, a borrow, a conversion or a runtime Type
+    /// test, whose building forms the node's value or Place from Binding's selection for the node, for which the node's Type stands
+    /// (<see cref="HasFacts"/>; for a Field Place over its Field's failed slot, that slot's fact, <see cref="FailedField"/>); one Binding
+    /// left unresolved otherwise is an Error, which keeps the operands its form evaluates on every path (DECISIONS R4-M88, Z16), such as a
+    /// range or <c>^x</c> resting on a boundary, which constructs no value (PLAN G1698). A new HirOp member decides here whether it is
     /// one.</summary>
     /// <param name="op">The Op a node's form calls for.</param>
     /// <returns>Whether it is an operation.</returns>
-    internal static bool Operation(HirOp op) => op is HirOp.Literal or HirOp.Field or HirOp.Deref or HirOp.Index or HirOp.PrimitiveOp or
-        HirOp.Logical or HirOp.Borrow or HirOp.Convert or HirOp.RuntimeTypeTest;
+    internal static bool Operation(HirOp op) => op is HirOp.Literal or HirOp.Field or HirOp.Deref or HirOp.Index or HirOp.Range or
+        HirOp.PrimitiveOp or HirOp.Logical or HirOp.Borrow or HirOp.Convert or HirOp.RuntimeTypeTest;
 
     /// <summary>Gets whether a published node is a failure fact, from which the MIR builder derives a value or a check (DECISIONS Z16):
     /// an <see cref="HirOp.Error"/>; a consumed Place or a Pattern binding whose acquisition failed (<see cref="HirAcquire.Failed"/>, at

@@ -166,6 +166,16 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq\n" +
         "func g(m: uniq/Meter) => m.bump()\nfunc f<T>(one: uniq/One<T>, w: ref/i32 during a) -> ";
 
+    // PLAN G2044's input Types, well formed only when `a outlives b`: a raw layer over the two Origins, alone, in a Tuple (also nested and
+    // second), in a fixed array, and its `Option` twin; and a join of two Tuples with `null` at that layer.
+    private const string NullRaw = "raw/(ref/(ref/i32 during a) during b)";
+
+    private const string NullTuple = "(" + NullRaw + ", i32)";
+
+    private const string NullArray = "[1 of " + NullRaw + "]";
+
+    private const string NullJoin = "if c => (null, 1) else => (null, 2)";
+
     // RS-F4's callees: `q` named by an argument that waits for the solve (`x`) and by a pair layer, so bounded there only where s2 is ref,
     // of an argument typed first (g5) or waiting too (g5w); their caller; the use that needs `n` to outlive the call's `t`; and a caller whose
     // Closure reads `t` (ReadT).
@@ -1026,6 +1036,53 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
         // A5's record relates the shared Origin's Borrow as `borrow` beside `origin` (R6-check H5; H3b T49, until A6).
         Assert.Equal([("borrow", "m@ref"), ("origin", "m@ref")], error.Related!.Select(x => (x.Role, Text(source, x.Span))));
+    }
+
+    // SPEC 5.7, 10.5.1, 15.6.1, 15.6.4 step 3 (PLAN G2044): a literal takes its position's Type and proves no relation of it, so the call
+    // proves its input's Type well formed wherever `null` stands (alone, in parentheses, in a Tuple or an array, in control flow whose
+    // results are such parts) and at every call form (a Closure, a function value, an Item, a named function, a method, a deferred
+    // generic call), as it does for `.None`. Before, the literal was read as typed evidence, and what the body returned or stored by that
+    // premise left without its Loan. A named call's and an Item's solve shortens the result, which fails at its destination; an exclusive
+    // input fixes b (m, h.m, d). The review's jtup-i, cftup-clo-i and app-join-i's `launder` are the row `k(x, NullJoin)`.
+    [Theory]
+    [InlineData(NullRaw, "k(x, null)", "null")]
+    [InlineData(NullRaw, "k(x, (null))", "(null)")]
+    [InlineData(NullRaw, "k(x, if c => null else => null)", "if c => null else => null")]
+    [InlineData(NullTuple, "k(x, (null, 1))", "(null, 1)")]
+    [InlineData("Option<ref/(ref/i32 during a) during b>", "k(x, .None)", ".None")]
+    [InlineData(NullRaw, "g(x, null)", "null")]
+    [InlineData(NullRaw, "i(x, null, y)", "i(x, null, y)", "null")]
+    [InlineData(NullRaw, "n(x, null, y)", "n(x, null, y)")]
+    [InlineData(NullRaw, "stored(m(x, null, u), y)", "null")]
+    [InlineData(NullRaw, "stored(h.m(x, null, u), y)", "null")]
+    [InlineData(NullRaw, "stored(take(d(x, null, u, .None)), y)", "null")]
+    [InlineData(NullArray, "k(x, [null])", "[null]")]
+    [InlineData(NullTuple, "k(x, " + NullJoin + ")", NullJoin)]
+    [InlineData(NullTuple, "k(x, if c => ((null), 1) else => return y)", "if c => ((null), 1) else => return y")]
+    [InlineData(NullArray, "k(x, if c => [null] else => [null])", "if c => [null] else => [null]")]
+    [InlineData("((" + NullRaw + ", i32), i32)", "k(x, ((" + NullJoin + "), 3))", "((" + NullJoin + "), 3)")]
+    [InlineData("(i32, " + NullRaw + ")", "k(x, if c => (1, null) else => (2, null))", "if c => (1, null) else => (2, null)")]
+    [InlineData(NullTuple, "g(x, " + NullJoin + ")", NullJoin)]
+    [InlineData(NullTuple, "i(x, " + NullJoin + ", y)", "i(x, " + NullJoin + ", y)", NullJoin)]
+    [InlineData(NullTuple, "r(x, " + NullJoin + ")", "r(x, " + NullJoin + ")")]
+    [InlineData(NullTuple, "stored(m(x, " + NullJoin + ", u), y)", NullJoin)]
+    [InlineData(NullArray, "stored(m(x, if c => [null] else => [null], u), y)", "if c => [null] else => [null]")]
+    [InlineData(NullTuple, "stored(h.m(x, " + NullJoin + ", u), y)", NullJoin)]
+    public void ANullArgumentsInputIsProvenAtTheCall(string input, string call, params string[] records)
+    {
+        string Source(string clause) =>
+            $"func n(z: ref/i32 during a, w: {input}, y: ref/i32 during b) -> ref/i32 during b => z\n" +
+            $"func r(z: ref/i32 during a, w: {input}) -> ref/i32 during b => z\n" +
+            $"func m(z: ref/i32 during a, w: {input}, u: uniq/(ref/i32 during b)) -> ()\n    u@follow = z\n" +
+            $"func d<T>(z: ref/i32 during a, w: {input}, u: uniq/(ref/i32 during b), e: Option<T>) -> Option<T>\n    u@follow = z\n    return e@move\n" +
+            $"struct H\n    public init() => ()\n    public func m(self: ref/Self, z: ref/i32 during a, w: {input}, u: uniq/(ref/i32 during b)) -> ()\n        u@follow = z\n" +
+            "func stored(done: (), y: ref/i32) -> ref/i32 => y\nfunc take(p: Option<i32>) -> () => ()\n" +
+            $"func f(x: ref/i32 during a, y: ref/i32 during b, c: bool, h: ref/H, u: uniq/(ref/i32 during b), g: (ref/i32 during a, {input}) -> ref/i32 during b) -> ref/i32 during b\n" + clause +
+            $"    let k = func [] (z: ref/i32 during a, w: {input}) -> ref/i32 during b => z\n    let i = n\n    return {call}\n" + Main;
+        var source = Source(string.Empty);
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal(records.Select(static x => (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), x)), errors.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n")).Diagnostics);
     }
 
     // SPEC 15.6.4 step 3: an Origin shared with an input's inner position bounds the call's solution, so the result over it is shortened
