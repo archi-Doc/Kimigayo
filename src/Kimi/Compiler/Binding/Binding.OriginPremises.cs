@@ -149,9 +149,13 @@ public sealed partial class Binding
     // `origin` `static` in every Semantics case (`origin t outlives static`, and what their closure derives). A fact of those premises,
     // published once per signature and BindDeclarations run where they are formed: one environment rented at the signature, the premises
     // a request there has (its frames outward, ExtractOriginPremises; the result premise never set aside), closed once from `static`, each
-    // declaration Origin it reaches kept. A read makes no proof request (DECISIONS R7-M120 F-1) and a signature's every read costs its one
-    // closure. A signature whose header is being bound (its Origin declaration not completed, a Closure's header) has no fact yet; a read
-    // inside the fact's own formation finds the signature formed and none of its Origins yet.
+    // declaration Origin it reaches kept; where no premise of every case ends at `static` (OriginPremiseClosure.Bounded), none can be
+    // proven `static`, and the fact is empty without a closure. A read makes no proof request (DECISIONS R7-M120 F-1) and a signature's
+    // every read costs at most its one closure. The environment's body is the declaration frame (`default`), where every anchor is top
+    // (AnchorsTopIn), as in a declaration's own requests; a body's request reads an enclosing body's anchor as fixed instead (BU-303), and
+    // a signature's premises name such an anchor only in a Closure's carried binding (AddReceiverPremises; DECISIONS R7-M310). A signature
+    // whose header is being bound (its Origin declaration not completed, a Closure's header) has no fact yet; a read inside the fact's own
+    // formation finds the signature formed and none of its Origins yet.
     private bool PremisesProveStatic(BoundOrigin origin, Koto use)
     {
         var signature = PremiseSignature(use);
@@ -172,7 +176,12 @@ public sealed partial class Binding
                 this.CollectOriginResolvers(environment);
                 this.ExtractOriginPremises(environment, signature);
                 this.OriginProofMetrics?.Construction(closure.EdgeCount, true);
-                closure.Close(closure.Node(BoundOrigin.Static, out _), -1, 0);
+                if (!closure.TryNode(BoundOrigin.Static, out var target) || !closure.Bounded(target))
+                {
+                    return false;
+                }
+
+                closure.Close(target, -1, 0);
                 this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
                 this.OriginProofMetrics?.StaticPremise(closure);
                 for (var i = 0; i < closure.LastWork.Insertions; i++)

@@ -487,8 +487,9 @@ public class OriginProofScalingTest(ITestOutputHelper output)
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): n declaration Origins t{i}, each `static` by its own premise, each met with a
     // `var` region u at a fit, `let m{i}: ref/i32 during (u and t{i}) = x`, where t{i} leaves the meet. Which Origins the premises prove
-    // `static` is their fact, formed as often at every size (once per signature and BindDeclarations run, not per meet read), so its
-    // closures' insertions grow linearly with n = 16 to 128 (asserted; the counts are printed). Each size is valid, by `x outlives static`.
+    // `static` is their fact, formed with a closure once per signature and BindDeclarations run whose premises end at `static`, not per
+    // meet read: at every size f's alone, the one such signature the program reads a meet in, so its closure's insertions grow linearly
+    // with n = 16 to 128 (asserted; the counts are printed). Each size is valid, by `x outlives static` (CarriedMetrics asserts no record).
     [Fact]
     public void TheOriginsPremisesProveStaticAreFormedOncePerSignature()
     {
@@ -496,7 +497,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(static n => CarriedMetrics(StaticMeets(n)).StaticPremises).ToArray();
         output.WriteLine($"static meets N {string.Join(", ", sizes)}: facts, insertions {string.Join(' ', rows)}");
         long[] work = [.. rows.Select(static x => x.Insertions)];
-        Assert.True(rows.All(x => x.Facts == rows[0].Facts && x.Facts != 0) && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        Assert.True(rows.All(static x => x.Facts == 1) && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
 
         static string StaticMeets(int n)
             => $"func f(x: ref/i32, s: ref/i32 during static, {string.Join(", ", Enumerable.Range(0, n).Select(static i => $"t{i}: ref/i32"))})\n" +
