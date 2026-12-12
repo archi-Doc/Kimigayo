@@ -404,6 +404,16 @@ public sealed partial class Binding
     // reading (BindAndAdaptNode's expected and bound Types, RestOf) and a transfer's fit (ResultTypeOf) as its rested form.
     private BoundType BodyForm(BoundType type, BindingScope scope) => this.formingBody.IsBody && type.HasAbstractPart ? this.ContractType(type, scope) : type;
 
+    // SPEC 10.2, 14.4: a group (parentheses, a label) delivers its operand, whose one adaptation is the group's row (AdaptationRows), which
+    // the group's consumer applies to the group (the Adjust rule's Group row). So the group's Type is the value it delivers before that
+    // adaptation: its operand's own where the operand delivered the adapted Type, else what the operand delivered; the consumer gets that.
+    private BoundType? CompleteGroup(Koto group, Koto operand, BoundType? delivered)
+    {
+        var adapted = delivered is not null && this.adaptations.TryGetValue(operand, out var adaptation) && ReferenceEquals(adaptation.Type, delivered);
+        Complete(group, adapted ? HirTables.TypeOf(operand) : delivered);
+        return delivered;
+    }
+
     private BoundType? BindNodeCore(Koto node, BindingScope scope, BoundType? expected)
     {
         if (this.indexedPatterns[node].Pattern)
@@ -597,7 +607,7 @@ public sealed partial class Binding
 
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
             case ParenthesizedKoto parent:
-                return Complete(node, this.BindNode(parent.Operand, scope, expected));
+                return this.CompleteGroup(node, parent.Operand, this.BindNode(parent.Operand, scope, expected));
             case AttributeKoto unread: // IndexAttribute's fall-through: the attributes no kind's row took.
                 return this.BindUnreadAttribute(unread, scope);
             case UnaryKoto unary:
@@ -669,7 +679,7 @@ public sealed partial class Binding
             case TestVerificationKoto verification:
                 return this.BindVerification(verification, scope);
             case LabeledKoto labeled:
-                return Complete(node, this.BindNode(labeled.Target, scope, expected));
+                return this.CompleteGroup(node, labeled.Target, this.BindNode(labeled.Target, scope, expected));
             case TupleLiteralKoto tuple:
                 return this.BindTuple(tuple, scope, expected);
             case DictionaryLiteralKoto dictionary:
