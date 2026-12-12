@@ -101,11 +101,9 @@ public sealed partial class Binding
         }
 
         // SPEC 8.1.2: a pair layer's active slot is a conditional borrow layer whose target's Origins outlive it in its binder's borrow
-        // cases; a static slot under an admitted exclusive borrow is the occurrence's own formation failure (TypeRoleCauses). Formation
-        // is judged at its use, in no comparison (default).
+        // cases. Formation is judged at its use, in no comparison (default).
         if (this.WellFormedLayer(type, ref at, default) is { } layer &&
-            ((layer.Outer.Kind == OriginKind.Static && IsExclusive(type.Semantics)) ||
-            !this.AssociatedOriginsOutlive(layer.Target, layer.Outer, use, RequiredCondition(layer.Condition))))
+            !this.AssociatedOriginsOutlive(layer.Target, layer.Outer, use, RequiredCondition(layer.Condition)))
         {
             return false;
         }

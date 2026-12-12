@@ -262,7 +262,7 @@ public sealed class BindingReportTest
     [Theory]
     [InlineData("func f() -> i32\n    let x: i32 = true\n    return x\n", "TypeMismatch_Kd")]
     [InlineData(Import, "Unsupported_Kd")]
-    [InlineData("struct Holder<s/T> {a}\n    s is owner or uniq\n    public let item: s/T during static\n", "InvalidOriginBinding_Kd")]
+    [InlineData("struct Holder<s/T, U>\n    s is owner or uniq\n    let value: s/T\n    let other: s/U\n", "MissingOriginBinding_Kd")]
     public void CheckBoundKeepsAProblemsFacts(string source, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);

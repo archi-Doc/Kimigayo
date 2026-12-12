@@ -183,40 +183,37 @@ public partial class PairAnnotationBindingTest
         Assert.Equal([DiagnosticCode.MissingOriginBinding_Kd], c.Binding.Issues.Select(static x => x.Code));
     }
 
-    // A static Origin admits no exclusive borrow, so an admitted `uniq` cannot form the Type: a Language cause (SPEC 8.1.2).
+    // SPEC 15.2.3: a pair layer is valid during `static` whatever its binder admits, no value of it existing where that is exclusive.
     [Theory]
     [InlineData("s/T during static", "uniq")]
     [InlineData("s/U during static", "owner or uniq")]
-    public void AStaticOuterOriginRejectsExclusiveBindings(string type, string semantics)
+    public void AStaticOuterOriginIsValidWhateverItsBinderAdmits(string type, string semantics)
     {
         var c = Parse($"func f<s/T, U>(value: {type})\n    s is {semantics}\n    ()");
-        Assert.False(c.Bind().IsComplete);
-        Assert.Equal([DiagnosticCode.InvalidOriginBinding_Kd], c.Binding.Issues.Select(static x => x.Code));
+        Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
-    // SPEC 8.1.2 (R7-E4 E4c): a pair occurrence's formation cause shows the admitted cases FailTypeRole's Reason recorded, under a static
-    // outer Origin the exclusive ones and without an outer-Origin slot the borrow ones; no scope is read when it is shown.
-    [Theory]
-    [InlineData("struct Holder<s/T> {a}\n    s is owner or uniq\n    public let item: s/T during static\n", "InvalidOriginBinding_Kd", "s/T during static", "s admits uniq, which a static Origin never admits")]
-    [InlineData("struct Holder<s/T, U>\n    s is ref\n    let value: s/T\n    let other: s/U\n", "MissingOriginBinding_Kd", "s/U", "s admits ref, and a borrow needs an outer-Origin slot")]
-    public void AFormationCauseShowsTheAdmittedCasesItNames(string source, string code, string text, string label)
+    // SPEC 8.1.2 (R7-E4 E4c): a pair occurrence's formation cause shows the admitted borrow cases FailTypeRole's Reason recorded; no scope
+    // is read when it is shown.
+    [Fact]
+    public void AFormationCauseShowsTheAdmittedCasesItNames()
     {
-        var c = MinimalEmissionTest.Analyze(source + "public func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze("struct Holder<s/T, U>\n    s is ref\n    let value: s/T\n    let other: s/U\npublic func main() => ()\n");
         c.Binding.ReportDiagnostics();
         var record = Assert.Single(TestDiagnostics.Of(c));
-        Assert.Equal((code, text, label), (record.Code, record.Text, record.Label));
+        Assert.Equal(("MissingOriginBinding_Kd", "s/U", "s admits ref, and a borrow needs an outer-Origin slot"), (record.Code, record.Text, record.Label));
     }
 
-    // SPEC 8.1.2, 23.1.2 (R7-N5 B3-2, C1's F8): nested static occurrences of one Field are two formation causes, the outer and the inner
+    // SPEC 8.1.2, 23.1.2 (R7-N5 B3-2, C1's F8): nested occurrences of one Field without a slot are two formation causes, the outer and the inner
     // one, each its own record; a read of the Field, a fit and an interpolated call, rests on the Field's formation and adds none.
     [Fact]
-    public void NestedStaticOccurrencesAreBothTheFieldsFormationCauses()
+    public void NestedOccurrencesWithoutASlotAreBothTheFieldsFormationCauses()
     {
-        var c = Parse("struct Holder<s/T> {a}\n    s is owner or uniq\n    public let item: s/Option<s/T during static> during static\n" +
-            "func read(h: ref/Holder<i32>) -> string => h.item\nfunc show(h: ref/Holder<i32>) => Console.writeLine(\"\\(h.item)\")\n");
+        var c = Parse("struct Holder<s/T, U>\n    s is owner or uniq\n    public let item: s/Option<s/U>\n" +
+            "func read(h: ref/Holder<i32, i32>) -> string => h.item\nfunc show(h: ref/Holder<i32, i32>) => Console.writeLine(\"\\(h.item)\")\n");
         Assert.False(c.Bind().IsComplete);
         Assert.Equal(
-            [(DiagnosticCode.InvalidOriginBinding_Kd, "s/Option<s/T during static> during static"), (DiagnosticCode.InvalidOriginBinding_Kd, "s/T during static")],
+            [(DiagnosticCode.MissingOriginBinding_Kd, "s/Option<s/U>"), (DiagnosticCode.MissingOriginBinding_Kd, "s/U")],
             c.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())));
         Assert.Collection(
             c.Binding.DerivedIssues,
@@ -230,12 +227,12 @@ public partial class PairAnnotationBindingTest
     [Fact]
     public void AnEditThatFormsAFieldLeavesItsReadNoFormationCause()
     {
-        const string Source = "struct Holder<s/T> {a}\n    s is owner or uniq\n    public let both: (s/T during static, s/T during static)\n" +
-            "func read(h: ref/Holder<i32>) -> string => h.both\n";
+        const string Source = "struct Holder<s/T, U>\n    s is owner or uniq\n    public let both: (s/U, s/U)\n" +
+            "func read(h: ref/Holder<i32, i32>) -> string => h.both\n";
         var edited = Source.Replace("s is owner or uniq", "s is owner", StringComparison.Ordinal);
         var c = Parse(Source);
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal([DiagnosticCode.InvalidOriginBinding_Kd, DiagnosticCode.InvalidOriginBinding_Kd], c.Binding.Issues.Select(static x => x.Code));
+        Assert.Equal([DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.MissingOriginBinding_Kd], c.Binding.Issues.Select(static x => x.Code));
         var clause = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IsKoto>().Single(static x => x.ToString() == "s is owner or uniq");
         var replacement = KotoTree.Walk(ParseTestHelper.ParseSuccess(edited).RootKoto).OfType<IsKoto>().Single(static x => x.ToString() == "s is owner");
         var reader = new TokenReader(replacement.CodeContext, string.Empty, []);

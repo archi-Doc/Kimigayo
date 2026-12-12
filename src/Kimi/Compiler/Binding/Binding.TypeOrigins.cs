@@ -104,6 +104,10 @@ public sealed partial class Binding
     // kind test of the Origin branch (CompleteOrigins) and of a layer's rows (RetainLayerOutlives).
     private static bool IsOriginLayer(BoundType type) => IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication;
 
+    // Whether a written Origin atom is the spelling `static`, parentheses aside (SPEC 15.2.3), never a name whose Origin is `static`.
+    private static bool SpellsStatic(TypeSemanticsKoto annotation)
+        => (annotation.OriginExpression is { } expression ? (KotoHelper.UnwrapParentheses(expression) as IdentifierNameKoto)?.IdentifierName : annotation.OriginName) == "static";
+
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
@@ -170,7 +174,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (origin?.Kind == OriginKind.Static && IsExclusive(type.Semantics))
+            // SPEC 15.2.3: the one check on an Origin `static` in a Type: an exclusive layer whose own annotation spells `during static`, at
+            // its own node. A pair layer, and a layer whose Origin is `static` by a name, a rule or a substitution, is valid: no value of
+            // it exists.
+            if (written && IsExclusive(type.Semantics) && SpellsStatic(annotation!))
             {
                 return this.Record(use, BindingFailure.InvalidOrigin, []);
             }

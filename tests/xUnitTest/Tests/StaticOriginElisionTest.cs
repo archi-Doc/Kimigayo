@@ -59,6 +59,23 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         Assert.Equal([code, "MissingSyntax_Kd"], TestDiagnostics.Of(c).Select(static x => x.Code));
     }
 
+    // SPEC 15.2.3 (the owner's O-724): no value of an exclusive layer at `static` exists, and its Type is an error only where the layer
+    // itself spells `during static`, parentheses aside, at whatever place the Type is written; not where a name, a substitution or SPEC
+    // 15.4.3 rule 1 gives it `static`.
+    [Theory]
+    [InlineData("func f(x: uniq/i32 during (static)) => ()", "InvalidOriginBinding_Kd: uniq/i32 during (static)")]
+    [InlineData("func f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    ()", "InvalidConstraint_Kd: f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    () | InvalidConstraint_Kd: Callable<(uniq/i32 during static) -> i32> | InvalidOriginBinding_Kd: uniq/i32 during static")]
+    [InlineData("struct S\n    public let n: i32\n    public func f(self: uniq/Self during static) => ()", "InvalidTypeFormation_Kd: f(self: uniq/Self during static) => () | InvalidOriginBinding_Kd: uniq/Self during static")]
+    [InlineData("func g<T>(x: i32) -> i32 => 0\nspecialize func g<uniq/i32 during static>(x: i32) -> i32 => 1", "InvalidOriginBinding_Kd: uniq/i32 during static")]
+    [InlineData("struct S\n    let x: Option<Loan<uniq/i32 during static>>", "InvalidOriginBinding_Kd: uniq/i32 during static")]
+    [InlineData("func f(v: ref/i32 during static, x: uniq/i32 during v) -> i32 => 0", "")]
+    [InlineData("struct S {o}\n    public let r: ref/i32 during o\nfunc f(c: S during static, x: uniq/i32 during c.o) -> i32 => 0", "")]
+    [InlineData("func f(x: ref/i32 during static) -> uniq/i32 => $abort(\"u\")", "")]
+    [InlineData("contract Fam\n    associate P(a)\nstruct S\n    Self is Fam\n    associate Fam.P(a) is uniq/i32 during a\nfunc f(x: S.(Fam).P(static)) => ()", "")]
+    [InlineData("contract Len\n    associate Item(step) for uniq/Self during step\nfunc f<J>(x: J, y: J.(Len).Item(static))\n    J is Len\n    J is Owned\n    ()", "")]
+    public void AnExclusiveLayerAtStaticIsRejectedByItsSpellingAlone(string declarations, string records)
+        => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
+
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("ref", false)]
