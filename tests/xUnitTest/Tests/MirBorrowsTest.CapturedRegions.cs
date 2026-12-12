@@ -279,13 +279,13 @@ public sealed partial class MirBorrowsTest
     public void AnOwnedRegionWithALaterSourceIsUnproven(string source, string context)
         => MirTargetSide.Check(source, (DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At(context, null)));
 
-    // A recorded limit (the owner's O-57, verbatim 「両方とも(a)でお願いします。」, amended by O-59, verbatim 「すべて (a)」): a struct's clause at its
-    // constructor over an enclosing region (t31, n21; G572 U2c) stays this record until its unit turns it accepted. Its bound and constructor
-    // forms (s1, s4) left the class with G572 U2a (AStaticOnlyRegionIsOwnedOnceEveryBodyIsBound); the erasure (s2) is G572 U2b's.
+    // SPEC 15.6.4 step 3: a struct's clause at its constructor over an enclosing region (t31) bounds the construction's own Origin, so it is
+    // accepted (PLAN G966). It was a recorded limit (the owner's O-57, verbatim 「両方とも(a)でお願いします。」, amended by O-59, verbatim
+    // 「すべて (a)」; G572 U2c). Its bound and constructor forms (s1, s4) left the class with G572 U2a
+    // (AStaticOnlyRegionIsOwnedOnceEveryBodyIsBound); the erasure (s2) is G572 U2b's.
     [Theory]
-    [InlineData(See + "struct P {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\nfunc f(p: ref/i32)\n    var r = p\n    let c = func [r] () => r\n    let b = P.init(c(), p)\n    see(b.x)\n" + Main, DiagnosticCode.UnprovenConstraint_Kd, "P.init(c(), p)", null)]
-    public void AConstraintOverAnEnclosingRegionIsARecordedLimit(string source, DiagnosticCode code, string context, string? subject)
-        => MirTargetSide.Check(source, (code, MirTargetSide.At(context, subject)));
+    [InlineData(See + "struct P {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\nfunc f(p: ref/i32)\n    var r = p\n    let c = func [r] () => r\n    let b = P.init(c(), p)\n    see(b.x)\n" + Main)]
+    public void AConstructionOverAnEnclosingRegionTakesItsTypesClause(string source) => MirTargetSide.Check(source);
 
     // SPEC 10.7, 7.7.4, 15.6.1 (the owner's O-61, verbatim 「O-61 a」; DECISIONS: G570): a comparison with a Function Type is judged by the
     // contract alone: a Callable bound over a `var`'s region (c12) keeps its record. The conversion's Owned condition reads a local `var`
