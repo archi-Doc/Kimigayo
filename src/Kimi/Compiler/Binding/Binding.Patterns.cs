@@ -231,9 +231,11 @@ public sealed partial class Binding
         // are their joins (FinishResult; PublishVerdict withholds the Type of one that is not exhaustive). A failed Subject, a failed Pattern
         // position, a failed guard and a failed arm body are those parts' own failures, each with its record or resting on one: the join
         // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it. A
-        // Pending plan's guards and bodies are not bound.
+        // Pending plan's guards and bodies are not bound, but their sources are sources all the same (SPEC 14.9.1): their forms reach
+        // their joins unbound (AddUncollectedSources).
         if (plan.Pending)
         {
+            this.AddUncollectedSources(match, scope);
             return this.Fail(match, BindingFailure.Unsupported, true);
         }
 

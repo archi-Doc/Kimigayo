@@ -257,12 +257,12 @@ public sealed partial class Binding
         var item = body is CodeBlockKoto { IsExpressionBody: true } block ? block.Items[0] : body;
         if (KotoHelper.IsBodyExpression(item) && IsValueContext(item))
         {
-            context.Add(body, this.SuppliedType(item));
+            this.AddSource(context, body, this.SuppliedType(item));
         }
         else if (structural.CanComplete(body))
         {
             // DIAGNOSTICS §4.4: the completion of a body the parser supplied is a guess, which decides no inferred Target Result Type.
-            context.Add(null, context.Target is null && IsRecovery(body, out _) ? null : BoundType.Unit);
+            this.AddSource(context, null, context.Target is null && IsRecovery(body, out _) ? null : BoundType.Unit);
         }
     }
 
@@ -337,7 +337,7 @@ public sealed partial class Binding
             (node is WhileKoto loop && structural.CanComplete(loop.Condition)) ||
             (node is ForKoto iteration && structural.CanComplete(iteration.Iterable)))
         {
-            context.Add(null, BoundType.Unit);
+            this.AddSource(context, null, BoundType.Unit);
         }
 
         context.Collecting = false;

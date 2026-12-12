@@ -4,15 +4,16 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// The result survey (SPEC 14.9.1): the form walk of a control-flow expression's or a function's result sources, which finds them and reads
-// their syntax forms.
-// - Responsibility: the start of an inferring result target's collection (BeginSources), with what its sources' forms give its join;
-//   whether an unbound control-flow expression is one value (SPEC 14.9.2 step 3; Materialization) or all literals (SPEC 12.3.3,
-//   13.3.4; an arithmetic operand) (SurveyResult); a source's result target (ResultTarget), the walk's inverse.
+// The result survey (SPEC 14.9.1): the form walk of unbound result sources, which finds them and reads their syntax forms.
+// - Responsibility: whether an unbound control-flow expression is one value (SPEC 14.9.2 step 3; Materialization) or all literals (SPEC
+//   12.3.3, 13.3.4; an arithmetic operand) (SurveyResult); what the sources in a subtree no join collects give their joins, which Join
+//   formation writes (SurveyWithin; AddUncollectedSources); the start of an inferring result target's collection (BeginSources); a
+//   source's result target (ResultTarget), the walk's inverse.
 // - Inputs: the syntax, its scopes, and a written array shape (SPEC 4.3.1).
 // - Outputs: ResultSurvey, which decides nothing; a written array shape's Type (InferArrayResult), the join's Target Result Type.
-// - Prohibitions: the walk binds nothing and forms no Type of an unbound source: step 2 of SPEC 14.9.2 is decided once, over the bound
-//   sources (DecideResult). The one exception is a written array shape's elements (ArrayElementEvidence), until R7-I2 e2.
+// - Prohibitions: no fact of a bound join here: what its sources give it is Join formation's (AddSource). The walk binds nothing and forms
+//   no Type of an unbound source: step 2 of SPEC 14.9.2 is decided once, over the bound sources (DecideResult). The one exception is a
+//   written array shape's elements (ArrayElementEvidence), until R7-I2 e2.
 public sealed partial class Binding
 {
     private readonly List<Koto> resultChildren = new();
@@ -55,26 +56,37 @@ public sealed partial class Binding
         };
     }
 
-    // SPEC 14.9.1: the survey of a control-flow expression's or a function's result sources, for a reader that needs it before they bind.
-    private ResultSurvey SurveyResult(Koto target, BindingScope scope)
+    // SPEC 14.9.1: the survey of a control-flow expression's result sources, for a reader that needs it before they bind.
+    private ResultSurvey SurveyResult(Koto target, BindingScope scope) => this.SurveyWithin(target, target, scope);
+
+    // SPEC 14.9.1: what the walk reads of `target`'s sources inside `node`, node being target or below it: all of them where node is the
+    // target; else node itself where it is one of them, through a label as SourceEvidence reads one, and every transfer to target in it.
+    private ResultSurvey SurveyWithin(Koto node, Koto target, BindingScope scope)
     {
         var survey = default(ResultSurvey);
-        this.FindResultEvidence(target, scope, null, ref survey);
+        if (ReferenceEquals(node, target))
+        {
+            this.FindResultEvidence(target, scope, null, ref survey);
+            return survey;
+        }
+
+        var source = node.Parent is LabeledKoto label ? label : node;
+        if (ReferenceEquals(ResultTarget(source), target))
+        {
+            this.SourceEvidence(source, scope, null, ref survey);
+        }
+
+        this.TransferEvidence(node, target, scope, null, ref survey);
         return survey;
     }
 
     // SPEC 14.9.1, 14.9.2: begins the collection of a result target with no expected Type: its Target Result Type is a written array shape's
-    // (step 1, 4.3.1), else none until its sources are bound (step 2), and what their forms give its join is read here.
+    // (step 1, 4.3.1), else none until its sources are bound (step 2).
     private void BeginSources(Koto target, BindingScope scope, ResultContext context)
     {
         if (this.arrayInferenceShapes.TryGetValue(target, out var shape))
         {
             this.InferArrayResult(target, scope, context, shape);
-        }
-        else
-        {
-            var survey = this.SurveyResult(target, scope);
-            (context.HasLiteral, context.HasValue, context.Whole) = (survey.Literal, survey.Value, survey.Whole);
         }
 
         context.Collecting = true;
@@ -87,7 +99,6 @@ public sealed partial class Binding
         var survey = default(ResultSurvey);
         context.ArrayShape = shape;
         this.FindResultEvidence(target, scope, context, ref survey);
-        context.ArrayShape = null;
         context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
         if (context.Target is null && context.ArrayFailure is null)
         {
@@ -110,12 +121,6 @@ public sealed partial class Binding
     {
         switch (target)
         {
-            case FunctionKoto function:
-                // SPEC 14.9.1: a single-item body's value and every self-targeted return operand; an indented body supplies no value.
-                var body = (function.Body ?? function.ExpressionBody)!;
-                this.BodyEvidence(body, scope, array, ref survey);
-                this.TransferEvidence(body, target, scope, array, ref survey);
-                return;
             case IfKoto conditional:
                 for (var i = 0; i < conditional.Branches.Count; i++)
                 {
@@ -183,10 +188,10 @@ public sealed partial class Binding
             return;
         }
 
-        var literal = IsUnfittedLiteral(expression);
+        var (literal, value, whole) = SourceFormOf(expression);
         survey.Literal |= literal;
-        survey.Value |= IsAggregateArgument(expression);
-        survey.Whole |= LiteralPartCount(PartCore(expression)) >= 0;
+        survey.Value |= value;
+        survey.Whole |= whole;
         survey.Other |= !literal;
         survey.Default ??= literal ? this.LiteralDefault(expression) : null;
     }
@@ -222,10 +227,10 @@ public sealed partial class Binding
     }
 
     // What the forms of a target's result sources give, at any depth of nested control flow (SPEC 14.9.1): whether one is an untyped
-    // literal (Literal), an owner value of a literal form (Value, ResultContext.HasValue's forms), a whole (ResultContext.Whole's forms) or
-    // anything but an untyped literal, a Never source included (Other), and the first literal's default. OneValue is ResultContext's:
-    // Materialization's join row. AllLiteral, an arithmetic operand's Literal control flow (SPEC 12.3.3, 13.3.4; the owner's decision
-    // (1) of DECISIONS BU-2), is every source an untyped literal; a call argument's is decided by its bound tree (ClassifiedByCall).
+    // literal (Literal), an owner value of a literal form (Value), a whole (Whole) (SourceFormOf) or anything but an untyped literal, a
+    // Never source included (Other), and the first literal's default. OneValue is ResultContext's rule: Materialization's join row.
+    // AllLiteral, an arithmetic operand's Literal control flow (SPEC 12.3.3, 13.3.4; the owner's decision (1) of DECISIONS BU-2), is every
+    // source an untyped literal; a call argument's is decided by its bound tree (ClassifiedByCall).
     private struct ResultSurvey
     {
         internal bool Literal;
@@ -234,7 +239,9 @@ public sealed partial class Binding
         internal bool Other;
         internal BoundType? Default;
 
-        internal readonly bool OneValue => this.Literal || this.Value;
+        internal readonly (bool Literal, bool Value, bool Whole) Forms => (this.Literal, this.Value, this.Whole);
+
+        internal readonly bool OneValue => ResultContext.IsOneValue(this.Literal, this.Value);
 
         internal readonly bool AllLiteral => this.Literal && !this.Other;
     }

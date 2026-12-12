@@ -58,6 +58,8 @@ public partial class OriginRelationDiagnosticTest
 
     private const string GCounts = "func g<T>(x: T, y: Option<i64>) -> i32 => 0\nfunc g(x: i64, y: Option<bool>) -> i32 => 1\n";
 
+    private const string PendingArm = "func same<T>(a: T, b: T) -> () => ()\nfunc keepu<T>(v: uniq/T) -> () => ()\nstruct Bx<T>\n    T is i32\n";
+
     private const string GSelectorA = "func g<s/T, U>(x: (U, T), y: Option<i64>) -> i32 => 0\n";
 
     private const string GNameCall = KHead + "    return g(if c => undefinedName else => identity(3), .None)\n";
@@ -377,4 +379,28 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("P11", "func f(c: bool) -> Option<i32>\n    let v: i32 = try missing()\n    return .Some(v)\n", "UnresolvedBinding_Kd missing")]
     public void ADependentJoinWithACandidateIsTypedByTheTypeItFormed(string form, string body, string records)
         => AssertRecords($"{form} [G103 C]", body, records, null);
+
+    // SPEC 14.9.1, 14.9.2 step 2 (R7-I2 g-3): a source no join collects is its join's source all the same, by its form. A Pending plan's
+    // arms (here for an Unknown Subject proof: UnprovenConstraint_Kd at `Bx<U>`, Unsupported_Kd at the arm) are not bound. The literal
+    // beside `r` makes the enclosing join i32 (step 2's read Type), so `return v` does not fit ref/i32 (pa1), `same(v, x)` applies (pa2) and
+    // `keepu(v@move)` does not (pa3); so does a literal join in the arm (pa5). A transfer in the arm is its target's source: `return 1`
+    // its anonymous function's (pa4), `exit 1` its loop's (pa6). A recovery is bound without its meaning (DIAGNOSTICS §4.3): a misplaced
+    // nested `if` (MisplacedSyntax_Kd) as a body value (ra1-ra3) or a `return` operand (ra6), and a transfer the parser kept with its
+    // operand (TransferOperandExpected_Kd), `return : 1` (ra4) and `exit : 1` (ra5). A recovery's program does not parse clean, so the
+    // records are positions.
+    [Theory]
+    [InlineData("pa1", "func f1<U>(d: i32, value: Bx<U>, r: ref/i32) -> ref/i32\n    let v = match d\n        0 => match value\n            _ => 1\n        _ => r\n    return v\n", "UnprovenConstraint@5:27 ComparisonLoanConflict@6:5 Unsupported@8:18 UnsatisfiedOriginRelation@10:12")]
+    [InlineData("pa2", "func f2<U>(d: i32, value: Bx<U>, r: ref/i32, x: i32) -> ()\n    let v = match d\n        0 => match value\n            _ => 1\n        _ => r\n    same(v, x)\n", "UnprovenConstraint@5:27 Unsupported@8:18")]
+    [InlineData("pa3", "func f3<U>(d: i32, value: Bx<U>, r: uniq/i32) -> ()\n    let v = match d\n        0 => match value\n            _ => 1\n        _ => r@move\n    keepu(v@move)\n", "UnprovenConstraint@5:27 Unsupported@8:18 NoApplicableOverload@10:5")]
+    [InlineData("pa4", "func f4<U>(value: Bx<U>, r: ref/i32, x: i32) -> ()\n    let g = func ()\n        match value\n            _ => return 1\n        return r\n    same(g(), x)\n", "UnprovenConstraint@5:19 TransferRequired@6:13 Unsupported@8:18")]
+    [InlineData("pa5", "func f5<U>(c: bool, d: i32, value: Bx<U>, r: ref/i32, x: i32) -> ()\n    let v = match d\n        0 => match value\n            _ => if c => 1 else => 2\n        _ => r\n    same(v, x)\n", "UnprovenConstraint@5:36 Unsupported@8:18")]
+    [InlineData("pa6", "func f6<U>(c: bool, value: Bx<U>, r: ref/i32, x: i32) -> ()\n    let v = loop\n        if c => exit r\n        match value\n            _ => exit 1\n    same(v, x)\n", "UnprovenConstraint@5:28 Unsupported@9:18")]
+    [InlineData("ra1", "func r1(c: bool, q: bool, r: ref/i32) -> ref/i32\n    let v = if c => r else => if q => 1 else => 2\n    return v\n", "ComparisonLoanConflict@6:5 MisplacedSyntax@6:31 UnsatisfiedOriginRelation@7:12")]
+    [InlineData("ra2", "func r1k(c: bool, q: bool, r: uniq/i32) -> ()\n    let v = if c => r@move else => if q => 1 else => 2\n    keepu(v@move)\n", "MisplacedSyntax@6:36 NoApplicableOverload@7:5")]
+    [InlineData("ra3", "func m1(c: bool, q: bool, r: ref/i32, x: i32) -> ()\n    let v = if c => r else => if q => 1 else => 2\n    same(v, x)\n", "MisplacedSyntax@6:31")]
+    [InlineData("ra4", "func r2s(c: bool, r: ref/i32, x: i32) -> ()\n    let g = func ()\n        if c => return : 1\n        return r\n    same(g(), x)\n", "TransferOperandExpected@7:24")]
+    [InlineData("ra5", "func r4(c: bool, r: ref/i32, x: i32) -> ()\n    let v = loop\n        if c => exit r\n        exit : 1\n    same(v, x)\n", "TransferOperandExpected@8:14")]
+    [InlineData("ra6", "func r3(c: bool, q: bool, r: ref/i32, x: i32) -> ()\n    let g = func ()\n        if c => return if q => 1 else => 2\n        return r\n    same(g(), x)\n", "MisplacedSyntax@7:24")]
+    public void ASourceNoJoinCollectsIsItsJoinsSourceByItsForm(string form, string body, string records)
+        => AssertPositions($"{form} [R7-I2 g-3]", PendingArm + body, records);
 }

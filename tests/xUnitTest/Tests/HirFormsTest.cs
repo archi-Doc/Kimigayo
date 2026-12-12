@@ -1178,9 +1178,9 @@ public sealed partial class HirFormsTest
     // (no Closure Type), and a callee that supplies no Exclusive call (`ref/F`: rl3, hm4; a `let` Closure: Binding's InvalidAssignment_Kd)
     // publishes no call. The labels are SPEC's (C-487's labels.md): every row but cw1f, rl2, po2, cc2 and the Callable-bound `F` is invalid
     // in its uniq cases only, which the MIR's per-case analysis decides. The last three rows (a result naming ρ, inferred, through an
-    // owned, a reference and a payload callee; the Z4-F review's x4-x6) are valid by SPEC 15.8.2 (PLAN G1319: no early Type fixes the
-    // result at the binder's Origin since R7-I2 g-3); the by-case call publishes its Shared acquisition at the Exclusive one's Origin, which
-    // the result's receiver image rests on.
+    // owned, a reference and a payload callee; the Z4-F review's x4-x6) are valid by SPEC 15.8.2 (PLAN G1319: no Type of a source exists
+    // before it binds, so none fixes the result at the binder's Origin); the by-case call publishes its Shared acquisition at the Exclusive
+    // one's Origin, which the result's receiver image rests on.
     [Theory]
     [InlineData(ByCaseOwnerOrUniq + "    let x = w\n    _ = x\n    var h = func [value@move] () -> ()\n" + ByCaseBody + ByCaseLive, true, "h owned SharedBorrow,False/ExclusiveBorrow,False")]
     [InlineData(ByCaseOwnerOrUniq + "    let x = w\n    _ = x\n    var h = func [value@move] () -> ()\n        var inner = func [value] () -> ()\n            let local = value\n            _ = local\n        inner()\n" + ByCaseLive, true, "inner owned SharedBorrow,False/ExclusiveBorrow,False | h owned SharedBorrow,False/ExclusiveBorrow,False")]
