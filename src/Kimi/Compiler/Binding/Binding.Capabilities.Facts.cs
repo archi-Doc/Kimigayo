@@ -95,22 +95,20 @@ public sealed partial class Binding
             var use = JudgedAt(scope);
             var body = scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
             var leaf = new StaticLeaf(this, use, body, scope.Function);
-            for (var cases = varying; ; cases = (cases - 1) & varying)
+            var borrows = 0UL;
+            do
             {
+                var cases = varying & ~borrows; // the pattern's non-borrows, the read's request
                 this.limitedRead = null;
                 var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
                 limit ??= this.limitedRead; // RS-F1b: a limited pattern is not judged; it is the limit where every other pattern holds
-                if (proven && this.limitedRead is null && !leaf.Holds(read, BoundOrigin.Static, varying & ~cases))
+                if (proven && this.limitedRead is null && !leaf.Holds(read, BoundOrigin.Static, borrows))
                 {
-                    proven = this.HoldsResting(read, BoundOrigin.Static, varying & ~cases, leaf);
+                    proven = this.HoldsResting(read, BoundOrigin.Static, borrows, leaf);
                     rests ??= proven ? this.RestingPart(read) : null;
                 }
-
-                if (cases == 0)
-                {
-                    break;
-                }
             }
+            while ((borrows = NextPattern(borrows, varying)) != 0);
         }
 
         this.limitedRead = outer;

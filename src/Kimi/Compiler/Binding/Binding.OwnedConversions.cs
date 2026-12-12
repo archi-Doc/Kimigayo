@@ -197,7 +197,7 @@ public sealed partial class Binding
     // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned,
     // recorded by ErasesToFunction and RequireObjectErasure when the proof read a region with no answer yet while a body is bound), judged
     // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
-    // (RegionValue, CarriedRegion's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
+    // (RegionValue, CarriedIn's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
     // erasure's expected Type is each erasure the use published of it, a try's failure value's first, judged as the failure path's own
     // check (FailureType withheld, ErasingFailurePath; JudgeDeferredErasure), then the use's own (its HirTables.ErasedType over its Type),
     // an object view's its objectErasures row over its Source, and an obligation whose Type is not that subject (a trial's, or a use that

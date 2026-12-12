@@ -2,7 +2,7 @@
 
 // Capture formation (SPEC 7.7.2): which binding a capture entry or a use in an omitted-list Closure captures, the environment binding
 // it initializes and how (CaptureAcquisition), the enclosing regions its entries name (BoundClosure.Carried, its own entries' regions;
-// CarryRegions, SPEC 15.6.5, R7-O2 A1; read by Binding.CarriedRegion, which admits them and reads what is carried in turn), and the
+// CarryRegions, SPEC 15.6.5, R7-O2 A1; read by Binding.CarriedIn, which admits them and reads what is carried in turn), and the
 // repeated names of a written list. A literal's written header is bound only in the scope ClosureHeaderScope gives (R7-O2 O2-H), which
 // records first the literal's evaluating body and the regions its written entries name, in its Carried and in each enclosing omitted
 // list's that forwards the entry (ForwardsThrough, the one statement of forwarding); it forms no capture. An omitted list's own entries
@@ -129,7 +129,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 7.7.2, 15.4.4 (R7-O2 O2-H; the owner's O-487 (a)): the scope in which every binding of a literal's written header is
     // bound (BindClosureHeader, the header probe ClosureSignatureFits, FailClosureHeader and the call-signature evidence InferClosureHeader
-    // each take it here, the one way to it), with what the header's Owned proofs read recorded first, so CarriedRegion reads a complete
+    // each take it here, the one way to it), with what the header's Owned proofs read recorded first, so CarriedIn reads a complete
     // set at any of them: the literal's plan (created when absent; its evaluating body is the index walk's, DECISIONS BU-258's rule);
     // and the regions its written list's entries name, each entry's binding's Type fixed by its declaration, in the literal's
     // Carried and in that of each enclosing omitted list that forwards the entry (ForwardsThrough). It forms no environment binding: the
@@ -317,8 +317,8 @@ public sealed partial class Binding
         }
     }
 
-    // Each region slot `origin` names, kept once: the Closure's own entries' regions alone, with no test of whether one is carried; the
-    // walk admits them, and reads what is carried in turn through their values, once no body is being bound (CarriedRegions; R7-O2
+    // Each region slot `origin` names, kept minimal (MergeEntry): the Closure's own entries' regions alone, with no test of whether one is
+    // carried; the walk admits them, and reads what is carried in turn through their values, once no body is being bound (CarriedRegions; R7-O2
     // A1+A2: the capture formation reads no candidate).
     private void CarryOrigin(BoundClosure plan, BoundOrigin? origin)
     {
@@ -327,9 +327,9 @@ public sealed partial class Binding
             return;
         }
 
-        if (RegionVariable(origin) && !plan.Carried.Contains(origin))
+        if (RegionVariable(origin))
         {
-            plan.Carried.Add(origin);
+            MergeEntry(null, plan.Carried, new RegionEntry(origin, 0));
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
