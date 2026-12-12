@@ -115,4 +115,17 @@ public partial class LocalOriginClauseTest
     [MemberData(nameof(ConstructionRows))]
     public void AConstructionsOriginsAreBoundedByItsTypesClauses(string name, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, body + Main, records);
+
+    // A warm rebind of a construction whose Type's clauses bound its Origins, a chain of three slots too, allocates nothing.
+    [Theory]
+    [InlineData(Rel + "func f(x: ref/i32, t: ref/i32) -> i32 => Rel.init(v: x, w: t).n()\n")]
+    [InlineData(ChainOfThree + "func f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (x and t and z) => Th.init(v: x, w: t, u: z).pick(z)\n")]
+    [Trait("Purpose", "Allocation")]
+    public void WarmConstructionClauseBindingAllocatesNothing(string body)
+    {
+        var c = CompilationTestHelper.Parse(body + Main);
+        var valid = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid);
+    }
 }

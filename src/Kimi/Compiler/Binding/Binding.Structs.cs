@@ -638,37 +638,45 @@ public sealed partial class Binding
             return;
         }
 
-        var bounds = new BoundOrigin[origins.Length];
-        for (var i = 0; i < bounds.Length; i++)
+        var rented = this.originScratch.Rent(origins.Length);
+        try
         {
-            bounds[i] = origins[i] ?? (i < supplied?.Count ? supplied[i] : null) ?? BoundOrigin.Static;
-        }
-
-        // A chain of n slots settles in n - 1 passes.
-        for (var pass = 1; pass < bounds.Length; pass++)
-        {
-            cursor = ClausesOf(self);
-            while (this.NextClause(self, ref cursor, out var clause))
+            var bounds = rented.AsSpan(0, origins.Length);
+            for (var i = 0; i < bounds.Length; i++)
             {
-                for (var i = 0; i < bounds.Length; i++)
+                bounds[i] = origins[i] ?? (i < supplied?.Count ? supplied[i] : null) ?? BoundOrigin.Static;
+            }
+
+            // A chain of n slots settles in n - 1 passes.
+            for (var pass = 1; pass < bounds.Length; pass++)
+            {
+                cursor = ClausesOf(self);
+                while (this.NextClause(self, ref cursor, out var clause))
                 {
-                    var slot = owner.Schema!.Origins[i].Origin;
-                    var longer = ReferenceEquals(clause.Shorter, slot) ? clause.Longer : clause.Equality && ReferenceEquals(clause.Longer, slot) ? clause.Shorter : null;
-                    if (longer is not null && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
-                        (HasAnchor(this.OriginAtUse(bound, call)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
+                    for (var i = 0; i < bounds.Length; i++)
                     {
-                        bounds[i] = this.Meet(bounds[i], bound);
+                        var slot = owner.Schema!.Origins[i].Origin;
+                        var longer = ReferenceEquals(clause.Shorter, slot) ? clause.Longer : clause.Equality && ReferenceEquals(clause.Longer, slot) ? clause.Shorter : null;
+                        if (longer is not null && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
+                            (HasAnchor(this.OriginAtUse(bound, call)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
+                        {
+                            bounds[i] = this.Meet(bounds[i], bound);
+                        }
                     }
                 }
             }
-        }
 
-        for (var i = 0; i < bounds.Length; i++)
-        {
-            if (origins[i] is not null && (i >= type.OriginArguments.Count || type.OriginArguments[i] is null))
+            for (var i = 0; i < bounds.Length; i++)
             {
-                origins[i] = bounds[i];
+                if (origins[i] is not null && (i >= type.OriginArguments.Count || type.OriginArguments[i] is null))
+                {
+                    origins[i] = bounds[i];
+                }
             }
+        }
+        finally
+        {
+            this.originScratch.Return(rented, clearArray: true);
         }
     }
 
