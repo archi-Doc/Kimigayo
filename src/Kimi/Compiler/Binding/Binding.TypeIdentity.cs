@@ -21,8 +21,8 @@ namespace Kimi.Compiler;
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
-//   C3c); whether two Types are one with every Origin set aside (OneButForOrigins, retention's question, which proves nothing;
-//   DECISIONS R7-M306); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
+//   C3c); whether some body of the view can make two Types one, read over its whole premises with every Origin set aside
+//   (OneButForOrigins, retention's question, which proves nothing; DECISIONS R7-M306); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
 //   (HeadIdentityReading), both over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a
 //   view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
@@ -105,6 +105,8 @@ public sealed partial class Binding
     private readonly List<BoundType> identityParts = new(); // CloseAsked's parts of X, a stack of ranges
     private readonly List<BoundType?> identitySides = new(); // OwnClasses' X, the own premises' sides, a stack of ranges
     private readonly List<BoundType> omitMembers = new(); // ClassOmits' members, a stack of ranges
+    private readonly List<BoundConstraint> suppliedPremises = new(); // AddSuppliedPremises' worklist, the Contract premises in the order met
+    private readonly HashSet<BoundConstraint> suppliedMet = new(ReferenceEqualityComparer.Instance); // the same, each once
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
     // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps, the class members
@@ -859,14 +861,124 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 ("Storage of an abstract Type can hold such a value only where the premises make it one"; DECISIONS R7-M306): whether
-    // the view makes `a` and `b`, read as declared, one Type with every Origin set aside (IdentityClasses.OriginsAside): true wherever
-    // `a is b` is Proven, and wherever only an agreement of Origins is missing, which retention judges per argument, never per Origin. A
-    // view whose table is being built answers true ("an unproven absence of retention never permits access"); what a Limited reading
-    // lacks is HandedSignatures' subject (Deep). It proves nothing and records nothing. Its one reader is Identical
-    // (Binding.Retention.Rows.cs).
+    // some body of the view's declaration can make `a` and `b` one Type, their Origins set aside: one class of the view's whole premises
+    // (IdentityClasses.OriginsAside). A body may go through any spelling of its scope, so no reading chosen by the two Types answers no. A
+    // view whose table is being built, and one cut at the bound, answer true ("an unproven absence of retention never permits access"). It proves
+    // nothing and records nothing. Its one reader is Identical (Binding.Retention.Rows.cs).
     private bool OneButForOrigins(BoundType a, BoundType b, BindingScope scope)
-        => HasTypeIdentity(scope) &&
-            (this.ClassesOf(scope, [a, b], out _) is not { } classes || classes.OriginsAside().Same(this.types.Erase(a), this.types.Erase(b)));
+    {
+        if (!HasTypeIdentity(scope))
+        {
+            return false;
+        }
+
+        if (this.ClassesOf(scope, [], out _) is not { } view || !this.identityBuilding.Add(scope))
+        {
+            return true;
+        }
+
+        try
+        {
+            var (left, right) = (this.types.Erase(a), this.types.Erase(b));
+            var classes = view.OriginsAside(left, right);
+            return classes.Limited || classes.Same(left, right);
+        }
+        finally
+        {
+            this.identityBuilding.Remove(scope);
+        }
+    }
+
+    // SPEC 8.3.2: each identity that a Contract premise of the view's chain supplies, directly or through the Contract premises so
+    // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
+    // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
+    // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
+    // join the levels past the first, the price). False past `bound` premises (an expanding supply, SPEC 8.3.3, or too many associates).
+    private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into, int bound)
+    {
+        this.suppliedPremises.Clear();
+        this.suppliedMet.Clear();
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is not { } environment)
+            {
+                continue;
+            }
+
+            foreach (var fact in environment.Facts)
+            {
+                if (fact.Kind == ConstraintKind.Contract && this.AvailableConstraintFact(environment, fact, out _) && this.suppliedMet.Add(fact))
+                {
+                    this.suppliedPremises.Add(fact);
+                }
+            }
+        }
+
+        for (var i = 0; i < this.suppliedPremises.Count; i++)
+        {
+            if (i == bound)
+            {
+                return false;
+            }
+
+            if (this.suppliedPremises[i] is not { Subject: { } holder, Contract: { Contract: { } shape } contract })
+            {
+                continue;
+            }
+
+            var available = this.AvailableContractPremise(contract, out var read);
+            into.Read(read);
+            foreach (var (_, _, item, _) in new ContractSupply(this, shape, holder, scope))
+            {
+                if (!available || item is null)
+                {
+                    continue;
+                }
+
+                var first = this.conjuncts.Count;
+                AddConjuncts(this.conjuncts, item);
+                for (var c = first; c < this.conjuncts.Count; c++)
+                {
+                    var conjunct = this.conjuncts[c];
+                    if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
+                    {
+                        into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
+                    }
+                    else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
+                    {
+                        if (EarlierOnChain(supplied) is { } earlier)
+                        {
+                            into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
+                            conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
+                        }
+
+                        if (this.suppliedMet.Add(conjunct))
+                        {
+                            this.suppliedPremises.Add(conjunct);
+                        }
+                    }
+                }
+
+                this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
+            }
+        }
+
+        return true;
+
+        // The nearest projection of `type`'s associated Type on its own subject's chain, else none.
+        static BoundType? EarlierOnChain(BoundType type)
+        {
+            for (var link = type; link.Kind == BoundTypeKind.AssociatedProjection; link = link.Components[0])
+            {
+                if (!ReferenceEquals(link, type) && ReferenceEquals(link.Symbol, type.Symbol))
+                {
+                    return link;
+                }
+            }
+
+            return null;
+        }
+    }
 
     // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);
     // where they leave it unproven, the premise error's read and the reading for the limit (IdentityRead). Each caller answers a

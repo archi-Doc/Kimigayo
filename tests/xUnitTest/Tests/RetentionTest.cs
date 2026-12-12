@@ -37,6 +37,17 @@ public sealed partial class RetentionTest
     // A Contract whose Type argument can name an Origin, for `X.(K<..>).Y` (PLAN G1985).
     internal const string KeyedY = "contract K<B>\n    associate Y\n";
 
+    // Contracts that supply an identity two steps down (PLAN G1985): `R1<B>` gives `Self.(Q1).N is R0<B>`, `R0<B>` gives `Self.(Q0).W is
+    // B`; SL and SM are two abstract chains of four steps.
+    internal const string SuppliedTwoDeep = "contract Q0\n    associate W\ncontract Q1\n    associate N is Q0\ncontract R0<B>: Q0\n    Self.(Q0).W is B\n" +
+        "contract R1<B>: Q1\n    Self.(Q1).N is R0<B>\ncontract Q2\n    associate Y is Q1\ncontract J0\n    associate V\ncontract J1\n    associate C is J0\n" +
+        "contract J2\n    associate C is J1\ncontract J3\n    associate C is J2\ncontract M0\n    associate V\ncontract M1\n    associate C is M0\n" +
+        "contract M2\n    associate C is M1\ncontract M3\n    associate C is M2\n";
+
+    internal const string SL = "X.(J3).C.(J2).C.(J1).C.(J0).V";
+
+    internal const string SM = "X.(M3).C.(M2).C.(M1).C.(M0).V";
+
     // A holder of a borrow by its Origin argument (C-352's C9 rows: a chain of reads through a struct Field).
     internal const string ChainHolder = "struct Hd {s}\n    public var r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
 
@@ -1000,6 +1011,9 @@ public sealed partial class RetentionTest
     // another spelling (`X.(J).W`), under a pair layer and through a supplied Constraint; y's part, its content, the result, and a handed
     // callable's result and write. Fail-before: none kept y. The last row is the kept cost: with nothing relating o and p the two Types
     // are apart by their Origins alone, which both spellings count as one ("decided per argument, never per Origin").
+    // PLAN G1985's groups (DECISIONS R7-M306; artifacts/units/g1985/attack.md), one row each past the first above: 2, the Origins one by
+    // `outlives` both ways (l1p); 3, an identity supplied two steps down beside them (r1i); 4, the same with no Origin anywhere (x1i).
+    // Fail-before on dev d18f230c8: none kept y.
     [Theory]
     [InlineData("func f<T, V>(slot: uniq/T, y: V) -> ()\n    T is V\n    return", "func f<T>(slot: uniq/T, y: T) -> ()\n    return", "1 Value")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    T is U\n    return", "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> T) -> ()\n    return", "1 Value, 2 Value")]
@@ -1026,6 +1040,9 @@ public sealed partial class RetentionTest
     [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<V>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value, 2 Value")]
     [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<ref/i32 during o>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<V>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value, 2 Value")]
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during o>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    origin o outlives p\n    origin p outlives o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during p>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    origin o outlives p\n    origin p outlives o\n    return", "1 Value")]
+    [InlineData(SuppliedTwoDeep + KeyedY + "func f<X>(slot: uniq/" + SL + ", w: ref/X, u: ref/i32 during o, t: ref/i32 during p, y: X.(K<ref/i32 during o>).Y.(Q1).N.(Q0).W) -> ()\n    X is J3\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    X.(K<ref/i32 during o>).Y is Q1\n    X.(K<ref/i32 during p>).Y is R1<" + SL + ">\n    origin o outlives p\n    origin p outlives o\n    return", SuppliedTwoDeep + KeyedY + "func f<X>(slot: uniq/X.(K<ref/i32 during o>).Y.(Q1).N.(Q0).W, w: ref/X, u: ref/i32 during o, t: ref/i32 during p, y: X.(K<ref/i32 during o>).Y.(Q1).N.(Q0).W) -> ()\n    X is J3\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    X.(K<ref/i32 during o>).Y is Q1\n    X.(K<ref/i32 during p>).Y is R1<" + SL + ">\n    origin o outlives p\n    origin p outlives o\n    return", "4 Value")]
+    [InlineData(SuppliedTwoDeep + "func f<X>(slot: uniq/" + SL + ", w: ref/X, y: " + SM + ") -> ()\n    X is J3 and M3 and Q2\n    X.(Q2).Y is R1<" + SL + ">\n    X.(Q2).Y is R1<" + SM + ">\n    return", SuppliedTwoDeep + "func f<X>(slot: uniq/" + SM + ", w: ref/X, y: " + SM + ") -> ()\n    X is J3 and M3 and Q2\n    X.(Q2).Y is R1<" + SL + ">\n    X.(Q2).Y is R1<" + SM + ">\n    return", "2 Value")]
     public void AFunctionsDeclaredRecordReadsItsOwnTypesUnderItsPremises(string premised, string spelled, string kept)
     {
         var record = Declared(Bind(premised + "\n"), "f");

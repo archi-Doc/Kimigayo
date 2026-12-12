@@ -625,39 +625,57 @@ public sealed partial class Binding
             this.closed = true;
         }
 
-        // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): this closed table's classes with every Origin set aside, the least relation on erased
-        // Types (TyCtxt.Erase) that joins what this table joins and is closed under replacement and decomposition (JoinPending,
-        // MeetClasses; this table's nodes hold its grounds' instances already). So two Types this table, or a body's relation over its
-        // forms, makes one for some agreement of their Origins are Same in it. It proves nothing, so no state is kept: a class in conflict
-        // holds in no instance, and any other error or limit, recorded where its premises stand, leaves its Types possibly one. Its one
-        // reader is Binding.OneButForOrigins. Built at its first read after Close, once per table, linear in this table's nodes per round.
-        internal IdentityClasses OriginsAside()
+        // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): the classes of the view's whole premises with every Origin set aside: the least relation on
+        // erased Types (TyCtxt.Erase) that holds this base table's classes and every identity the view's Contract premises supply at any
+        // depth (Binding.AddSuppliedPremises), closed under replacement, decomposition and the binding grounds. Each step of a body is a
+        // consequence of those rows, so two Types a body can make one, through any spelling of its scope, are Same in it. It proves nothing,
+        // so no state is kept: a class in conflict holds in no instance, and any other error or limit, recorded where its premises stand,
+        // leaves its Types possibly one. Limited where the supply or a ground passed its bound. The premises once per table (Open clears it);
+        // `a` and `b` (erased) are added as nodes where they hold an abstract part (a node joins no two others) and the rounds run again
+        // where one is new, each linear in the nodes plus the class sizes' squares. Its one reader is Binding.OneButForOrigins.
+        internal IdentityClasses OriginsAside(BoundType a, BoundType b)
         {
-            this.aside ??= new IdentityClasses(binding);
-            if (this.setAside)
+            var classes = this.aside ??= new IdentityClasses(binding);
+            var counted = this.setAside ? classes.Work : 0;
+            if (!this.setAside)
             {
-                return this.aside;
+                classes.Open(this.scope!);
+                classes.Limited = !binding.AddSuppliedPremises(this.scope!, classes, PremiseClosureLimit * (this.types.Count + 1));
+                for (var n = 0; n < this.types.Count; n++)
+                {
+                    classes.Premise(binding.types.Erase(this.types[n]), binding.types.Erase(this.types[this.Find(n)]), this.Completion);
+                }
             }
 
-            this.aside.Open(this.scope!);
-            for (var n = 0; n < this.types.Count; n++)
+            foreach (var type in (ReadOnlySpan<BoundType>)[a, b])
             {
-                this.aside.Premise(binding.types.Erase(this.types[n]), binding.types.Erase(this.types[this.Find(n)]), this.Completion);
+                if (type.HasAbstractPart)
+                {
+                    classes.Add(type);
+                }
             }
 
-            do
+            if (classes.state.Count != classes.types.Count)
             {
-                this.aside.JoinPending();
-                this.aside.MeetClasses();
-            }
-            while (this.aside.pending.Count != 0);
+                classes.closed = false;
+                classes.congruent.Clear();
+                do
+                {
+                    classes.JoinPending();
+                    classes.BindingGrounds();
+                    classes.MeetClasses();
+                }
+                while (classes.pending.Count != 0);
 
-            CollectionsMarshal.AsSpan(this.aside.state).Fill(One);
-            CollectionsMarshal.AsSpan(this.aside.incompleteClass).Fill(false);
-            this.aside.closed = true;
-            this.setAside = true;
-            binding.IdentityClassWork += this.aside.Work;
-            return this.aside;
+                CollectionsMarshal.AsSpan(classes.state).Fill(One);
+                CollectionsMarshal.AsSpan(classes.incompleteClass).Fill(false);
+                classes.Limited |= classes.Cut;
+                classes.closed = true;
+                binding.IdentityClassWork += classes.Work - counted;
+            }
+
+            this.setAside = classes.Final;
+            return classes;
         }
 
         // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem(step) is
