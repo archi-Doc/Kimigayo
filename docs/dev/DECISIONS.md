@@ -31413,6 +31413,22 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     reads the set while a body is bound); a Closure Type's own argument by its occurrences (`OriginArgumentOccurrence`'s `Pairs` reads a
     declared Type's slot as a use: clo-nom0-v, V, was rejected).
 
+- **R7-M319 A refusal asks one Semantics case, where a carried region is its value there; a proof asks every case above** (Front, 2026-12-12; PLAN
+  G2013, class 1; Major, an acceptance mover; Q-1191, D-1836; `artifacts/units/g2013/`: review.md, f-ruling.md) SPEC 5.2.2, 8.15.2, 15.3.6, 15.6.5.
+  Amends R7-M300's rule ("A5 asks the same cases view by view"): the question was each view's, its reading of a carried region was not.
+  - **The rule.** `UniversalRelations.Close(target, case, oneCase)`: A5's question "is this node at `static` in this view" (`MirOrigins.AtStatic`, the one refusal) asks the
+    borrows' case alone. There a region that the Closure carries in that case is its value there (`CarriedIn` at `PatternAt`), and its value is the meet of the entries present
+    there: an entry of another case is none of its value's. Every other Close is a proof: the region is carried in every case above, and each entry is asked under the condition
+    joined with its own.
+  - **Reason.** Asked as a proof, the owner case of `owner or ref` lost a region carried there alone (y.s) and met the borrow case's bound of one carried everywhere (z.s: `static` where t owns,
+    a where t is ref), so an exclusive raw borrow was accepted at a region that is `static` in that case, while `t is owner` alone refused the same program.
+  - **No value edge is formed for one case:** an edge stays in the Open's graph, where a later proof of the same body follows it, so an edge true in one case alone would prove a relation for
+    every case above it. The flag is in the two readings, not in `Carried`, which the edges ask too.
+  - **`owners` of the Close is gone:** it was the complement of the case exactly for this caller, so the closure takes it from `oneCase`.
+  - **Moves.** No valid program moves, none is newly accepted.
+  - **Rejected:** `ValueIn(origin, function, request)`, Owned's one-case reader, called from A5 (its side facts would have to be saved and turned into `Limits`); the flag in `Carried`.
+
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
