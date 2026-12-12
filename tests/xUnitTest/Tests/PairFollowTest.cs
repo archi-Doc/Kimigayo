@@ -838,7 +838,7 @@ public class PairFollowTest
     [InlineData("a: s/Node", "s is obj or objuniq", "    var y = a@move\n    let v = y.claim()\n", nameof(DiagnosticCode.Unsupported_Kd))]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = takeU(y)\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
     [InlineData("a: s/Node", "s is obj or objuniq", "    var y = a@move\n    let v = takeU(y)\n", nameof(DiagnosticCode.ExclusiveBorrowRequired_Kd))]
-    [InlineData("y: s/Node", "s is objref or objuniq", "    let v = take(y@move)\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("y: s/Node", "s is objref or objuniq", "    let v = take(y@move)\n", nameof(DiagnosticCode.Unsupported_Kd))] // R7-M308, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData("y: s/Node", "s is objref", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let g = func [y] () -> i32\n        y.n = 1\n        return 0\n    let v = g()\n", nameof(DiagnosticCode.InvalidAssignment_Kd) + "," + nameof(DiagnosticCode.SharedPathAccess_Kd))]
