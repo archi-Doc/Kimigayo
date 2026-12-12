@@ -211,6 +211,28 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G1985 (DECISIONS R7-M306): retention asks each of f's n inputs against slot's Type in one view, whose n + 1 identities are a chain
+    // of nested Types over `ref/i32 during o`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
+    // the nodes added are linear in n (19 at 8, 35 at 16; built at each read, 209 and 665).
+    [Fact]
+    public void TheOriginsAsideClassesAreBuiltOncePerTable()
+    {
+        var (small, large) = (Work(8), Work(16));
+        Assert.True(large <= 2 * small, $"{small} at 8, {large} at 16");
+
+        static int Work(int n)
+        {
+            static string Each(int n, Func<int, string> part) => string.Concat(Enumerable.Range(1, n).Select(part));
+            var c = MinimalEmissionTest.Analyze(RetentionTest.KeyedY + $"func f<X, V0{Each(n, static i => $", V{i}")}>(slot: uniq/X.(K<V{n}>).Y, u: ref/i32 during o" +
+                Each(n, static i => $", y{i}: X.(K<Option<V{i - 1}>>).Y") + ") -> ()\n    V0 is ref/i32 during o\n" + Each(n, static i => $"    V{i} is Option<V{i - 1}>\n    X is K<V{i}>\n") +
+                "    return\npublic func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            var bound = c.Binding.IdentityClassWork;
+            Assert.StartsWith($"store 0: own {{0 Content, {n + 1} Value}}", RetentionTest.Declared(c, "f"), StringComparison.Ordinal);
+            return c.Binding.IdentityClassWork - bound;
+        }
+    }
+
     // R7-C2e2-2 (implementation review N3): a closure validator's read forms its view's entry over the scope's whole chain, once per
     // read. The agreement (SPEC 8.9.2) reads each scope with a projection identity premise: a struct with m Contract premises and n
     // methods, each with `T.(C).E is i32`, forms n + 1 entries of about m pairs, linear in n and in m (173, 333, 653 at n = 8, 16, 32;

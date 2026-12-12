@@ -71,6 +71,8 @@ public sealed partial class Binding
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
         private int reading; // Same's meets in progress: they ask the attribute domains, which read no identity, so nothing reopens the table
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
+        private IdentityClasses? aside; // OriginsAside's table, reused
+        private bool setAside; // whether it is this closed table's (Open clears it)
 
         internal byte Worst { get; private set; }
 
@@ -214,6 +216,7 @@ public sealed partial class Binding
             this.familyMembers.Clear();
             this.applied.Clear();
             this.closed = false;
+            this.setAside = false;
             this.order.Clear();
             this.low.Clear();
             this.component.Clear();
@@ -622,6 +625,41 @@ public sealed partial class Binding
             this.closed = true;
         }
 
+        // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): this closed table's classes with every Origin set aside, the least relation on erased
+        // Types (TyCtxt.Erase) that joins what this table joins and is closed under replacement and decomposition (JoinPending,
+        // MeetClasses; this table's nodes hold its grounds' instances already). So two Types this table, or a body's relation over its
+        // forms, makes one for some agreement of their Origins are Same in it. It proves nothing, so no state is kept: a class in conflict
+        // holds in no instance, and any other error or limit, recorded where its premises stand, leaves its Types possibly one. Its one
+        // reader is Binding.OneButForOrigins. Built at its first read after Close, once per table, linear in this table's nodes per round.
+        internal IdentityClasses OriginsAside()
+        {
+            this.aside ??= new IdentityClasses(binding);
+            if (this.setAside)
+            {
+                return this.aside;
+            }
+
+            this.aside.Open(this.scope!);
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                this.aside.Premise(binding.types.Erase(this.types[n]), binding.types.Erase(this.types[this.Find(n)]), this.Completion);
+            }
+
+            do
+            {
+                this.aside.JoinPending();
+                this.aside.MeetClasses();
+            }
+            while (this.aside.pending.Count != 0);
+
+            CollectionsMarshal.AsSpan(this.aside.state).Fill(One);
+            CollectionsMarshal.AsSpan(this.aside.incompleteClass).Fill(false);
+            this.aside.closed = true;
+            this.setAside = true;
+            binding.IdentityClassWork += this.aside.Work;
+            return this.aside;
+        }
+
         // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem(step) is
         // Item`). Close publishes each family node at its own binder parameters (the clause a `T is C` premise supplies; IsFamily) by its
         // FamilyKey (the head and its components' classes, no Origin arguments). Once closed, an application with Origin arguments of no
@@ -925,7 +963,7 @@ public sealed partial class Binding
             return false;
         }
 
-        // A round's joins (Close): every pending pair, then the congruent nodes; then each class's members.
+        // A round's joins (Close, OriginsAside): every pending pair, then the congruent nodes; then each class's members.
         private void JoinPending()
         {
             for (var i = 0; i < this.pending.Count; i++)

@@ -615,17 +615,16 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 ("identity is closed under replacement inside any Type"), 15.6.4 ("only where the premises make it one"): whether a Type
-    // is the Type `hidden`: one Type with Origins erased (Fits, a pair layer by one of its admitted cases), or one by Binding.TypeIdentity's
-    // judge (IdentityProven: the view's classes, decomposition and replacement included) over the erased Types, in `view`, the body the
-    // comparison stands in (retentionViews): the callee's in its kept reading, whose own premises hold there also for Types naming an
-    // enclosing function's parameters (nestIdBad: `(T, E)` and `(T, D)` under g's `E is D`, T outer's), the calling definition's in the
-    // instantiated one; rvPremBad `T is V`, structIdBad `Bx<E>` and `Bx<D>` under `E is D`. The one Type test of the walks that judge a
-    // kept Type: HiddenKind's, the write test's (WrittenThrough: Filled, Handed) and Occurs' (Filled's Takes and Returns). View
-    // keeps two own abstract Types of one class distinct, so erased reference identity alone does not decide it; a view without an
-    // identity premise is decided by Fits alone (IdentityProven's own guard, read first).
+    // is the Type `hidden`, whatever their Origins: one Type with Origins erased (Fits, a pair layer by one of its admitted cases), or one
+    // by Binding.TypeIdentity's judge with every Origin set aside (OneButForOrigins, asked of the Types as declared, whose Origins the
+    // view's premises name), in `view`, the body the comparison stands in (retentionViews): the callee's in its kept reading, whose own
+    // premises hold there also for Types naming an enclosing function's parameters (nestIdBad: `(T, E)` and `(T, D)` under g's `E is D`,
+    // T outer's), the calling definition's in the instantiated one; rvPremBad `T is V`, structIdBad `Bx<E>` and `Bx<D>` under `E is D`.
+    // The one Type test of the walks that judge a kept Type: HiddenKind's, the write test's (WrittenThrough: Filled, Handed) and Occurs'
+    // (Filled's Takes and Returns). View keeps two own abstract Types of one class distinct, so erased reference identity alone does not
+    // decide it; a view without an identity premise is decided by Fits alone (OneButForOrigins' own guard).
     private bool Identical(BoundType declared, BoundType hidden, RetentionView view)
-        => this.Fits(declared, hidden) ||
-            (view.Premises is { } premises && HasTypeIdentity(premises) && this.IdentityProven(this.types.Erase(declared), this.types.Erase(hidden), premises, out _));
+        => this.Fits(declared, hidden) || (view.Premises is { } premises && this.OneButForOrigins(declared, hidden, premises));
 
     // SPEC 15.6.4 ("or where a callable the instantiated contract hands the callee's body ... may retain the argument there by this section
     // applied to that callable's signature, through its result or its writes"; Revision 1's R1.3, per input): how a callable the contract

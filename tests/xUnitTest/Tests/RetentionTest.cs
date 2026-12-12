@@ -34,6 +34,9 @@ public sealed partial class RetentionTest
 
     internal const string Phantom = "struct Ph<T>\n";
 
+    // A Contract whose Type argument can name an Origin, for `X.(K<..>).Y` (PLAN G1985).
+    internal const string KeyedY = "contract K<B>\n    associate Y\n";
+
     // A holder of a borrow by its Origin argument (C-352's C9 rows: a chain of reads through a struct Field).
     internal const string ChainHolder = "struct Hd {s}\n    public var r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
 
@@ -991,7 +994,12 @@ public sealed partial class RetentionTest
     // the raw row `own {0 Content}, reached {0 Content}`).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     // PLAN G1976 (class 1; R7-E5 `same`): `X.(K<V>).Y` and `X.(K<i32>).Y` are one Type under `V is i32`, though no premise names either, so
-    // slot and the result keep y (the last two rows; fail-before: neither did).
+    // slot and the result keep y (t5, t6; fail-before: neither did).
+    // PLAN G1985 (class 1; DECISIONS R7-M306): the same where a Contract argument names an Origin (the KeyedY rows): `X.(K<V>).Y` and
+    // `X.(K<ref/i32 during o>).Y` under `V is ref/i32 during o`, also inside a Tuple, beside `origin o == p`, through a premise that names
+    // another spelling (`X.(J).W`), under a pair layer and through a supplied Constraint; y's part, its content, the result, and a handed
+    // callable's result and write. Fail-before: none kept y. The last row is the kept cost: with nothing relating o and p the two Types
+    // are apart by their Origins alone, which both spellings count as one ("decided per argument, never per Origin").
     [Theory]
     [InlineData("func f<T, V>(slot: uniq/T, y: V) -> ()\n    T is V\n    return", "func f<T>(slot: uniq/T, y: T) -> ()\n    return", "1 Value")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    T is U\n    return", "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> T) -> ()\n    return", "1 Value, 2 Value")]
@@ -1006,28 +1014,76 @@ public sealed partial class RetentionTest
     [InlineData("contract K<B>\n    associate Y\nfunc f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<i32>).Y) -> ()\n    X is K<V>\n    X is K<i32>\n    V is i32\n    return", "contract K<B>\n    associate Y\nfunc f<X>(slot: uniq/X.(K<i32>).Y, y: X.(K<i32>).Y) -> ()\n    X is K<i32>\n    return", "1 Value")]
     [InlineData("contract K<B>\n    associate Y\nfunc f<X, V>(y: X.(K<i32>).Y) -> X.(K<V>).Y\n    X is K<V>\n    X is K<i32>\n    V is i32\n    return y@move", "contract K<B>\n    associate Y\nfunc f<X>(y: X.(K<i32>).Y) -> X.(K<i32>).Y\n    X is K<i32>\n    return y@move", "result {0 Value}")]
     [InlineData("contract K1<B>\n    associate A is B\ncontract W<B>\n    associate C is K1<B>\nfunc f<L, V>(slot: uniq/L.(W<V>).C.(K1<V>).A, y: V) -> ()\n    L is W<V>\n    return", "contract K1<B>\n    associate A is B\ncontract W<B>\n    associate C is K1<B>\nfunc f<L, V>(slot: uniq/V, y: V) -> ()\n    L is W<V>\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during o>).Y, y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<(V, ref/i32 during p)>).Y, y: X.(K<(ref/i32 during o, ref/i32 during p)>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<(V, ref/i32 during p)>\n    X is K<(ref/i32 during o, ref/i32 during p)>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<(ref/i32 during o, ref/i32 during p)>).Y, y: X.(K<(ref/i32 during o, ref/i32 during p)>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<(V, ref/i32 during p)>\n    X is K<(ref/i32 during o, ref/i32 during p)>\n    V is ref/i32 during o\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    origin o == p\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during p>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    origin o == p\n    return", "1 Value")]
+    [InlineData(KeyedY + "contract J\n    associate W\nfunc f<X>(slot: uniq/X.(J).W, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    X is J\n    origin o == p\n    X.(K<ref/i32 during o>).Y is X.(J).W\n    return", KeyedY + "contract J\n    associate W\nfunc f<X>(slot: uniq/X.(K<ref/i32 during p>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    X is J\n    origin o == p\n    X.(K<ref/i32 during o>).Y is X.(J).W\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, s/U, V>(slot: uniq/X.(K<s/V during o>).Y, y: X.(K<s/(ref/i32 during o) during o>).Y, c: s/U, u: ref/i32 during o) -> ()\n    s is owner or ref\n    X is K<s/V during o>\n    X is K<s/(ref/i32 during o) during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, s/U, V>(slot: uniq/X.(K<s/(ref/i32 during o) during o>).Y, y: X.(K<s/(ref/i32 during o) during o>).Y, c: s/U, u: ref/i32 during o) -> ()\n    s is owner or ref\n    X is K<s/V during o>\n    X is K<s/(ref/i32 during o) during o>\n    V is ref/i32 during o\n    return", "1 Value")]
+    [InlineData(KeyedY + "contract HoldsV<B>\n    associate Item is B\nfunc f<X, I>(slot: uniq/X.(K<I.(HoldsV<ref/i32 during o>).Item>).Y, y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    I is HoldsV<ref/i32 during o>\n    X is K<I.(HoldsV<ref/i32 during o>).Item>\n    X is K<ref/i32 during o>\n    return", KeyedY + "contract HoldsV<B>\n    associate Item is B\nfunc f<X, I>(slot: uniq/X.(K<ref/i32 during o>).Y, y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    I is HoldsV<ref/i32 during o>\n    X is K<I.(HoldsV<ref/i32 during o>).Item>\n    X is K<ref/i32 during o>\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: (X.(K<ref/i32 during o>).Y, i32), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during o>).Y, y: (X.(K<ref/i32 during o>).Y, i32), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: ref/(X.(K<ref/i32 during o>).Y), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during o>).Y, y: ref/(X.(K<ref/i32 during o>).Y), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Content")]
+    [InlineData(KeyedY + "func f<X, V>(y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> X.(K<V>).Y\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return y@move", KeyedY + "func f<X, V>(y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> X.(K<ref/i32 during o>).Y\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return y@move", "result {0 Value}")]
+    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<V>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value, 2 Value")]
+    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<ref/i32 during o>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<V>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value, 2 Value")]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during o>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    return", "1 Value")]
     public void AFunctionsDeclaredRecordReadsItsOwnTypesUnderItsPremises(string premised, string spelled, string kept)
     {
         var record = Declared(Bind(premised + "\n"), "f");
         Assert.Equal((Declared(Bind(spelled + "\n"), "f"), true), (record, record.Contains(kept, StringComparison.Ordinal)));
     }
 
+    // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): setting Origins aside makes no other Types one: an argument `ref/u8 during o` beside
+    // `V is ref/i32 during o`, another associated Type and another subject keep slot free of y, as do a handed callable's result and write.
+    [Theory]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/u8 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return")]
+    [InlineData("contract K<B>\n    associate Y\n    associate Q\nfunc f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during o>).Q, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return")]
+    [InlineData(KeyedY + "func f<X, Z, V>(slot: uniq/X.(K<V>).Y, y: Z.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    Z is K<ref/i32 during o>\n    return")]
+    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<ref/u8 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return")]
+    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<ref/u8 during o>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return")]
+    public void SettingOriginsAsideJoinsNoOtherTypes(string function)
+        => Assert.StartsWith("store 0: own {0 Content}, reached", Declared(Bind(function + "\n"), "f"), StringComparison.Ordinal);
+
+    // DECISIONS R7-M306 (F's ruling 1, item 4): the states the Origins-aside classes drop add no record of their own: a program answers as
+    // its twin with slot spelled as y (`spelled`). A conflicting class, of f's premises or only with Origins set aside (two applications of
+    // one family bound apart, true in no instance), leaves f uncallable. A class Unproven by its Origins keeps its one record, and the
+    // write conflicts as in the twin. Past the closure limit (Z's clause grows) the write conflicts under the premise (fail-before: not)
+    // and is free without it.
+    [Theory]
+    [InlineData("conflict", "struct SK {a}\n    Self is K<ref/i32 during static>\n    associate K<ref/i32 during static>.Y is ref/i32 during a\n    let q: ref/i32 during a\n    public init(q: ref/i32 during a) => self.q = q\n", "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref/i32 during o, y: X.(K<ref/i32 during o>).Y)\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    V is i32\n    ()\n", "func g()\n", "let w = SK.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), y@ref)", "K<ref/i32 during o>", "InvalidConstraint_Kd V is i32; NoApplicableOverload_Kd f(h@uniq, w@ref, st(), st(), y@ref)")]
+    [InlineData("aside-conflict", "contract C\n    associate A(c)\nstruct SK {a}\n    Self is C\n    associate C.A(c) is i32\n    Self is K<i32>\n    associate K<i32>.Y is ref/i32 during a\n    Self is K<string>\n    associate K<string>.Y is ref/i32 during a\n    let q: ref/i32 during a\n    public init(q: ref/i32 during a) => self.q = q\n", "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref/i32 during o, t: ref/i32 during p, y: X.(K<i32>).Y)\n    X is C\n    X.(C).A(o) is i32\n    X.(C).A(p) is V\n    X is K<i32>\n    X is K<V>\n    V is string\n    ()\n", "func g()\n", "let w = SK.init(z@ref)\n    f(h@uniq, w@ref, \"s\", st(), st(), y@ref)", "K<string>", "NoApplicableOverload_Kd f(h@uniq, w@ref, \"s\", st(), st(), y@ref)")]
+    [InlineData("unproven", "struct SK {a}\n    Self is K<ref/i32 during static>\n    associate K<ref/i32 during static>.Y is ref/i32 during a\n    let q: ref/i32 during a\n    public init(q: ref/i32 during a) => self.q = q\n", "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref/i32 during o, t: ref/i32 during p, y: X.(K<ref/i32 during o>).Y)\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    V is ref/i32 during p\n    ()\n", "func g()\n", "let w = SK.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), st(), y@ref)", "K<ref/i32 during o>", "UnprovenConstraint_Kd V is ref/i32 during p; ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("limit", "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct SK<Q> {a}\n    Self is K<(ref/i32 during static, Q)>\n    associate K<(ref/i32 during static, Q)>.Y is ref/i32 during a\n    let q: ref/i32 during a\n    public init(q: ref/i32 during a) => self.q = q\n", "func f<X, V, Z>(slot: uniq/X.(K<(V, Z.(Pq).Up)>).Y, w: ref/X, v: V, u: ref/i32 during o, n: ref/Z, up: ref/Z.(Pq).Up, y: X.(K<(ref/i32 during o, Z.(Pq).Up)>).Y)\n    Z is Pq\n    X is K<(V, Z.(Pq).Up)>\n    X is K<(ref/i32 during o, Z.(Pq).Up)>\n    V is ref/i32 during o\n    slot@follow = y@move\n", "func g<Z>(n: ref/Z, up: ref/Z.(Pq).Up)\n    Z is Pq\n", "let w = SK<Z.(Pq).Up>.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), n, up, y@ref)", "K<(ref/i32 during o, Z.(Pq).Up)>", "OwnershipDepthLimit_Kd f(h@uniq, w@ref, st(), st(), n, up, y@ref); ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("limit-n", "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct SK<Q> {a}\n    Self is K<(ref/i32 during static, Q)>\n    associate K<(ref/i32 during static, Q)>.Y is ref/i32 during a\n    let q: ref/i32 during a\n    public init(q: ref/i32 during a) => self.q = q\n", "func f<X, V, Z>(slot: uniq/X.(K<(V, Z.(Pq).Up)>).Y, w: ref/X, v: V, u: ref/i32 during o, n: ref/Z, up: ref/Z.(Pq).Up, y: X.(K<(ref/i32 during o, Z.(Pq).Up)>).Y)\n    Z is Pq\n    X is K<(V, Z.(Pq).Up)>\n    X is K<(ref/i32 during o, Z.(Pq).Up)>\n    ()\n", "func g<Z>(n: ref/Z, up: ref/Z.(Pq).Up)\n    Z is Pq\n", "let w = SK<Z.(Pq).Up>.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), n, up, y@ref)", "K<(V, Z.(Pq).Up)>", "OwnershipDepthLimit_Kd f(h@uniq, w@ref, st(), st(), n, up, y@ref)")]
+    public void AStateTheOriginsAsideClassesDropAddsNoRecord(string name, string holder, string function, string caller, string call, string spelled, string records)
+    {
+        _ = name;
+        var source = KeyedY + holder + "func st() -> ref/i32 during static => $abort(\"x\")\n" + function + caller +
+            $"    var x = 1\n    var y = 2\n    let z = 4\n    var h = x@ref\n    {call}\n    y = 3\n    let k = h@follow\npublic func main() => ()\n";
+        var slot = source.IndexOf("K<", source.IndexOf("slot: ", StringComparison.Ordinal), StringComparison.Ordinal);
+        var twin = string.Concat(source.AsSpan(0, slot), spelled, source.AsSpan(source.IndexOf(">).Y, w:", slot, StringComparison.Ordinal) + 1));
+        Assert.Equal((records, records), (MirBorrowsTest.Records(source), MirBorrowsTest.Records(twin)));
+    }
+
     // SPEC 8.2.3 (equal projections of identical subjects and Contract arguments are identical), 15.6.4 (PLAN G1976, class 1; R7-E5 `same`):
     // a handed `set` that takes `X.(K<i32>).Y` takes f's `y: X.(K<V>).Y` under `V is i32` (t3), and one that takes `B.(K<i32>).Y` takes
     // `y: A.(K<i32>).Y` under `A is B` (t4): no premise names either projection. So h keeps y's Loan, as with one spelling (t3s), and
     // `y = 3` conflicts while h is used. Without the premise `set` cannot take y (t3n, t4n: valid). Fail-before: t3 and t4 were accepted.
+    // PLAN G1985 (class 1): ci1 is t3 with an argument that names an Origin (`V is ref/i32 during o`; fail-before: accepted), ci1n t3n.
     [Theory]
     [InlineData("t3", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, y: X.(K<V>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<V>\n    X is K<i32>\n    V is i32\n    set(slot, y@move)\n", "7", "ComparisonLoanConflict_Kd y = 3")]
     [InlineData("t3n", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, y: X.(K<V>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<V>\n    X is K<i32>\n    ()\n", "7", "")]
     [InlineData("t3s", "<T, X>(slot: uniq/T, x: ref/X, v: i32, y: X.(K<i32>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<i32>\n    set(slot, y@move)\n", "7", "ComparisonLoanConflict_Kd y = 3")]
     [InlineData("t4", "<T, A, B>(slot: uniq/T, a: ref/A, b: ref/B, y: A.(K<i32>).Y, set: (uniq/T, B.(K<i32>).Y) -> ())\n    A is K<i32>\n    B is K<i32>\n    A is B\n    set(slot, y@move)\n", "k@ref", "ComparisonLoanConflict_Kd y = 3")]
     [InlineData("t4n", "<T, A, B>(slot: uniq/T, a: ref/A, b: ref/B, y: A.(K<i32>).Y, set: (uniq/T, B.(K<i32>).Y) -> ())\n    A is K<i32>\n    B is K<i32>\n    ()\n", "k@ref", "")]
+    [InlineData("ci1", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, u: ref/i32 during o, y: X.(K<V>).Y, set: (uniq/T, X.(K<ref/i32 during o>).Y) -> ())\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    set(slot, y@move)\n", "st(), st()", "ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("ci1n", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, u: ref/i32 during o, y: X.(K<V>).Y, set: (uniq/T, X.(K<ref/i32 during o>).Y) -> ())\n    X is K<V>\n    X is K<ref/i32 during o>\n    ()\n", "st(), st()", "")]
     public void AHandedCallableTakesAnInputOfAnIdenticalProjection(string name, string function, string second, string records)
     {
         _ = name;
         Assert.Equal(records, MirBorrowsTest.Records(
-            "contract K<B>\n    associate Y\nstruct SK {a}\n    Self is K<i32>\n    associate K<i32>.Y is ref/i32 during a\n    let q: ref/i32 during a\n" +
-            "    public init(q: ref/i32 during a) => self.q = q\n" + ChainHolder + "func store(h: uniq/(Hd during o), v: ref/i32 during o) => h.r = v\nfunc f" + function +
+            KeyedY + "struct SK {a}\n    Self is K<i32>\n    associate K<i32>.Y is ref/i32 during a\n    Self is K<ref/i32 during static>\n" +
+            "    associate K<ref/i32 during static>.Y is ref/i32 during a\n    let q: ref/i32 during a\n    public init(q: ref/i32 during a) => self.q = q\n" +
+            "func st() -> ref/i32 during static => $abort(\"x\")\n" + ChainHolder + "func store(h: uniq/(Hd during o), v: ref/i32 during o) => h.r = v\nfunc f" + function +
             $"func g()\n    var x = 1\n    var y = 2\n    let z = 4\n    var h = Hd.init(x@ref)\n    let k = SK.init(z@ref)\n    f(h@uniq, k@ref, {second}, y@ref, store)\n" +
             "    y = 3\n    let r = h.r@follow\npublic func main() => ()\n"));
     }
@@ -2284,14 +2340,19 @@ public sealed partial class RetentionTest
 
     // A warm rebind that reads every call's retention again, C1 (also under a calling definition's premises) and C8, and a destruction's,
     // a drop's at its instance and an erased one's in a generic body (DECISIONS BU-47) with OwnLayers at its erased receiver key and past
-    // its borrow, allocates nothing: an unchanged pass reuses the rows and interns an instance and a destruction receiver again.
+    // its borrow, allocates nothing: an unchanged pass reuses the rows and interns an instance and a destruction receiver again. So does a
+    // record its view's identity premise decides with the Origins set aside (kept; DECISIONS R7-M306).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmRebindReusesRetentions()
     {
         var c = Bind(Erased + "func use(h: ref/H{s}, q: uniq/i32 during s.a) -> i32\n    let x = q@follow@ref\n    let r = apply(h.k@ref, x)\n    return h.k(r)@follow\n" +
             "func first<T>(x: ref/T, y: ref/T) -> ref/T during x => x\nfunc both<T>(v: ref/T) -> ref/T => first(v, v)\n" +
-            "var a = 1\nlet p = first(a@ref, a@ref)\n" + Writer + "func gen<T>(x: uniq/T) => ()\n");
+            "var a = 1\nlet p = first(a@ref, a@ref)\n" + Writer + "func gen<T>(x: uniq/T) => ()\n" + KeyedY +
+            "func kept<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n" +
+            "    V is ref/i32 during o\n    return\n");
+        Assert.Equal("store 0: own {0 Content, 1 Value}, reached {}", Declared(c, "kept"));
+        var kept = Function(c, "kept").SymbolOf()!;
         var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Definition: Definition(c.Binding, x))).ToArray();
         Assert.True(calls.Length >= 4);
         var destructor = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsDestructor);
@@ -2313,6 +2374,7 @@ public sealed partial class RetentionTest
 
             _ = c.Types.Retains(drop, c.Types.Synthesized(drop, writer, [], []), null, []);
             _ = c.Types.RetainsErasedDestruction(part, gen, []);
+            _ = c.Types.Retains(kept, null, null, []);
             layers.Clear();
             _ = c.Types.OwnLayers(c.Types.ErasedReceiverKey(part), [], layers);
             _ = c.Types.OwnLayers(layers[0].Past, [], layers);
