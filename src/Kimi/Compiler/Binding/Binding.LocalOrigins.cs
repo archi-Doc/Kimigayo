@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 // - Responsibility: ResolveInitializerOrigins closes the initializer's acquisition (initializerOrigins, whose bounds the fits record in
 //   Binding.OriginProof.cs) and rewrites the initializer's Type; InferLocalOrigins matches the annotation against that Type, giving the
 //   local's omitted slots regions (LocalRegionSlot, each row its slot's variance in the Type), `let` or `var` alike, whose bounds the
-//   declaration records and whose `let` values FixDeclaredRegions fixes (Binding.LocalRegions.cs).
+//   declaration records and whose `let` values FixDeclaredRegions fixes (Binding.LocalRegions.cs); once every omitted slot has its
+//   region, HandOmittedBounds hands each omitted Origin's own bounds to its slot's region, their ends as the declaration resolves them.
 // - Inputs: the local's declared and initializer Types, the bounds its initializer's fits recorded.
 // - Outputs: the replacements of the local's two Origin declarations, the local's rewritten Types and annotation nodes, the discharged
 //   inference obligations of resolved Origins, and the region bounds that publish their resolutions.

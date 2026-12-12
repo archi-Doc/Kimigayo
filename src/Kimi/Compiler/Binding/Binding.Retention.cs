@@ -805,7 +805,8 @@ public sealed partial class Binding
     // it, the value's regions read the same way (each step one body outward or down its body's definitions, as RegionValue says), so a
     // Closure's contract naming an enclosing region retains what its value holds (a capture and a result over one value). Any other
     // (a call's open region) reaches the meet of its sources, read here in the tense of Binding's fit (JudgeLocalRegion): a position
-    // reaching that meet may hold a value of the region, and one naming a source of several cannot. Retention's own edges: its
+    // reaching that meet may hold a value of the region, and one naming a source of several cannot. A region that reads its lower bounds
+    // outlives each of its ends (EveryEnds; the owner's O-730 (A)), also with no candidate. Retention's own edges: its
     // environment is per computation, so no proof reads them.
     private void AddRegionMeet(OriginPremiseEnvironment environment, BoundOrigin? origin)
     {
@@ -819,7 +820,6 @@ public sealed partial class Binding
             return; // A region is read once per retention computation (the owner's O-426 (a); the Front's C1).
         }
 
-        // SPEC 15.3.6, 15.6.5 (the owner's O-730 (A)): a region that reads its lower bounds outlives each of its ends, also with no candidate.
         var ends = new List<RegionEntry>();
         if (this.EveryEnds(origin, ends))
         {

@@ -25,7 +25,8 @@ namespace Kimi.Compiler;
 // (PublishRegionValue: an unwritten slot's, the initializer's Origin there, LocalBorrowType; a slot its written Type omits, the
 // candidate of SPEC 15.3.6's table over the bounds its declaration recorded, FixDeclaredRegions), also recorded as a bound of
 // the region, an inclusion (the value outlives the region), or none where those bounds reach nothing (Reaches): the region is then fixed
-// with no candidate (FixedWithNoCandidate), whatever bound a later use records on it, and its own body reads the region itself;
+// with no candidate (FixedWithNoCandidate), whatever bound a later use records on it, and its own body reads the region itself; a
+// published value's regions take the bounds recorded on the region before (HandBounds; O-725 (a)), as InferLocalOrigins hands them on;
 // a slot that the local's equality fixes, `let` or `var`, is a region whose
 // value is the equality's other end as the body reads it, an equality, or an inclusion where that end holds a region published as one
 // (FixedRegion, LocalRegion.Equality; SPEC 15.3.6 "Unless fixed by equality", PLAN G1369). Its
@@ -36,10 +37,12 @@ namespace Kimi.Compiler;
 // any other `var` region's its own candidate
 // (SPEC 15.3.6: its row's candidate over its recorded bounds and what they lead to, VarCandidate); a body that carries the region
 // (CarriedIn) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
-// second reader: it gives the body's oracle the same candidate as entries. PositionValue reads a region of a Closure's body, or a meet of
+// second reader: it gives the body's oracle the same candidate as entries, and the meet of every upper entry, present or not, is one
+// member (EveryEntry). PositionValue reads a region of a Closure's body, or a meet of
 // regions (its operands' meet in each case, one above where each region operand is; R7-M254), at the Closure's published position
 // (LocalRegions.Types' Resolve; DECISIONS R7-M249, R7-M251, R7-M254): at a contravariant or invariant position, its values at its
-// occurrences' weakest cases (WeakestCases), as (Value, Exact, Differs): Exact where they are one Origin that is its value in every case
+// occurrences' weakest cases (WeakestCases), at a covariant one an Origin it outlives in every case from each on (PublishedEnd; the
+// owner's O-726 (A)), as (Value, Exact, Differs): Exact where they are one Origin that is its value in every case
 // containing them, Differs where its values over fixed atoms provably differ by case or one has no end the position can name (ValueAt),
 // and dev's reading (RegionValue for a region variable,
 // SourcesValue over every source for a call's open region) elsewhere (any other position, Many, an unresolved comparison). Output also
@@ -844,8 +847,8 @@ public sealed partial class Binding
     // appended to `into` (the caller's list: each reader reads its own range by index and removes it, as readers nest). Returns `Reading`,
     // the candidate's polarity in the request's least case (CaseLowers, as VarCandidate reads it), and `Opposite`, its other end in every
     // case (r4.1). A published value (`let`, or fixed by equality): [(value, 0)], Covariant, `Opposite` the value. A row reading its upper
-    // bounds: its upper entries (UpperEntries), `Opposite` their meet, value(0), formed in the same walk, only where some entry is present
-    // in the request's least case; none otherwise. A row reading its lower bounds (SPEC
+    // bounds: its upper entries (UpperEntries), `Opposite` their meet (EveryEntry), value(0), only where some entry is present in the
+    // request's least case; none otherwise. A row reading its lower bounds (SPEC
     // 15.6.5; the owner's O-730 (A)): what the region is told to outlive there, each entry alone (ToldEnds, with the request's
     // value where that is a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. Read only
     // where RegionValue answers or HasLowerEnds does (the oracle's Reads).
@@ -899,18 +902,18 @@ public sealed partial class Binding
             // `Opposite` is the meet of every entry, present in `cases` or not: in each larger case that reads upper bounds the value is the
             // meet of some of them, a fellow that joined the variable there being the region itself; and a variable with an upper bound present
             // and a covariant or invariant position has both in every larger case too.
-            var (start, meet, some) = (into.Count, BoundOrigin.Static, false);
+            var (start, some) = (into.Count, false);
             this.UpperEntries(origin, variable, body, ~cases, into);
+            var meet = this.EveryEntry(into, start);
             for (var i = start; i < into.Count; i++)
             {
-                meet = this.Meet(meet, into[i].Origin);
                 some |= RegionEntry.PresentIn(into[i].Condition, ~cases);
                 into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), into[i].Condition);
             }
 
             // Na: with no entry present in every case, value(0) is not the region's value in the case with every pair owner, so no edge
             // claims it there.
-            return (OriginVariance.Covariant, some ? this.ResolveReceiver(this.CompletedOrigin(meet)) : null);
+            return (OriginVariance.Covariant, some ? this.ResolveReceiver(this.CompletedOrigin(meet!)) : null);
         }
         finally
         {
@@ -936,7 +939,7 @@ public sealed partial class Binding
     // SPEC 15.3.4, 15.3.6 (PLAN G1756 B): whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue
     // owns: a region slot (SlotRegion) or a local input (BoundOrigin.IsLocalInput: a body inference variable of a local's initialized Type or
     // of an anonymous function's parameter, fixed once). The one test of the candidate role: OwnVarRegion, CandidateRegion,
-    // LocalRegions.Types' Resolve, CarriedIn, CarriedRegions, CarryOrigin and the oracle's Value.
+    // LocalRegions.Types' Resolve, CarriedIn, CarriedRegions, CarryOrigin and the oracle's Reads.
     private static bool RegionVariable(BoundOrigin origin) => origin.IsLocalInput || SlotRegion(origin);
 
     // SPEC 15.3.6, 15.4.4: whether a region variable takes RegionValue's `var` path, its candidate over all its recorded bounds, rather than
@@ -1195,8 +1198,7 @@ public sealed partial class Binding
         if (!this.VariableOf(region).Lowers || this.Region(region) is { Value: not null })
         {
             var whole = this.RegionValue(region);
-            return whole is { Kind: not OriginKind.Intersection } && RegionIn(whole, body) && !this.ReadsSources(whole) && this.PublishedEnd(whole, borrows, body) is (_, true) read
-                ? read : (whole, false);
+            return this.RegionInTurn(whole, body) is { } turn && this.PublishedEnd(turn, borrows, body) is (_, true) read ? read : (whole, false);
         }
 
         var cases = this.PairBinderMask(region.Binder!) & ~borrows;
@@ -1205,12 +1207,7 @@ public sealed partial class Binding
         {
             var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
             _ = this.CandidateEntries(region, cases, entries);
-            value = entries.Count == start ? null : BoundOrigin.Static;
-            for (var i = start; i < entries.Count; i++)
-            {
-                value = this.Meet(value!, entries[i].Origin);
-            }
-
+            value = this.EveryEntry(entries, start);
             entries.RemoveRange(start, entries.Count - start);
         }
 
@@ -1225,7 +1222,7 @@ public sealed partial class Binding
         for (var i = 0; i < count; i++)
         {
             var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
-            var (end, differs) = RegionIn(atom, body) && !this.ReadsSources(atom) ? this.PublishedEnd(atom, borrows, body) : (null, false);
+            var (end, differs) = this.RegionInTurn(atom, body) is { } turn ? this.PublishedEnd(turn, borrows, body) : (null, false);
             if (differs && count == 1)
             {
                 return (null, true);
@@ -1412,12 +1409,15 @@ public sealed partial class Binding
     // to publish, and completing the slot as `static` would ask nothing of it; a contravariant one so completed asks more of a caller,
     // never less.
     private bool LowerWithoutCandidate(BoundOrigin region, ulong borrows, ExecutableBody body)
-        => RegionIn(region, body) && !this.ReadsSources(region) && this.RegionValue(region, this.PairBinderMask(region.Binder!) & ~borrows).Value switch
-        {
-            null => this.HasLowerEnds(region, borrows),
-            { Kind: OriginKind.Intersection } => false,
-            var whole => this.LowerWithoutCandidate(whole, borrows, body),
-        };
+        => this.RegionInTurn(region, body) is { } turn && (this.RegionValue(turn, this.PairBinderMask(turn.Binder!) & ~borrows).Value is { } whole
+            ? this.LowerWithoutCandidate(whole, borrows, body) : this.HasLowerEnds(turn, borrows));
+
+    // SPEC 15.8.2, 15.3.6 ("whose own candidate is read in turn"): `origin` where it is one region of `body` whose value a reader reads
+    // in turn, a region variable with a candidate (not a meet, a call's open region or one fixed with no candidate, which reads its
+    // sources, ReadsSources); else null. A region that is a value whole answers for it (`let q = o`, `return q` as `return o`): the one
+    // test of PublishedEnd's reading (ReadPublishedEnd, the whole value and each operand) and of LowerWithoutCandidate.
+    private BoundOrigin? RegionInTurn(BoundOrigin? origin, ExecutableBody body)
+        => origin is { Kind: not OriginKind.Intersection } && RegionIn(origin, body) && !this.ReadsSources(origin) ? origin : null;
 
     // LocalRegionSources' visit test (r2.4): false iff a reached Condition of `node` is present in `condition`; otherwise `condition`
     // replaces every reached one it lies within (left equal, which the test reads as one), or is added, and the node is expanded again.
@@ -1571,7 +1571,11 @@ public sealed partial class Binding
             var fellow = request is null && !ends.Lowers && this.NamesFellow(variable, body);
             if (fellow && !this.CaseLowers(this.CaseSet(origin, variable, body, owners), variable, body))
             {
-                ends.Value = ends.Every = this.EveryEntry(origin, variable, body, owners);
+                // SPEC 15.6.5 (D1): the meet of every entry read with no borrow (UpperEntries), present there or not.
+                var start = this.valueAtoms.Count;
+                this.UpperEntries(origin, variable, body, owners, this.valueAtoms);
+                ends.Value = ends.Every = this.EveryEntry(this.valueAtoms, start);
+                this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
             }
 
             if (request is null && region.Version != FrozenRegion)
@@ -1665,19 +1669,17 @@ public sealed partial class Binding
         return names;
     }
 
-    // SPEC 15.6.5 (D1): the case-free value of `member`, a `var` region of `variable` that reads its upper bounds with no borrow and with
-    // every one, where it may name a fellow (NamesFellow): the meet of every entry read with no borrow (UpperEntries), present there or
-    // not.
-    private BoundOrigin? EveryEntry(BoundOrigin member, int variable, Koto? body, ulong owners)
+    // SPEC 15.6.5 (D1), 15.8.2: the meet of every upper entry of a region read in one request, from `start` in `entries`, present in
+    // that request's case or not; null with none. The one meet of RegionValue's case-free value where a variable may name a fellow
+    // (NamesFellow), of CandidateEntries' `Opposite` and of PublishedEnd's value at a covariant position (ReadPublishedEnd).
+    private BoundOrigin? EveryEntry(List<RegionEntry> entries, int start)
     {
-        var (entries, start, meet) = (this.valueAtoms, this.valueAtoms.Count, default(BoundOrigin));
-        this.UpperEntries(member, variable, body, owners, entries);
+        BoundOrigin? meet = null;
         for (var i = start; i < entries.Count; i++)
         {
             meet = this.Meet(meet ?? BoundOrigin.Static, entries[i].Origin);
         }
 
-        entries.RemoveRange(start, entries.Count - start);
         return meet;
     }
 
