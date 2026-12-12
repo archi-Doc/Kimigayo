@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 //   frame, the Types' in the use's frame; PLAN G651 a2, B4). An instantiated input is not one of them (SPEC 15.6.4 step 3; PLAN G464):
 //   its Origin part is RequireInputPremises', its Contract part follows from this conjunction and the judgment of each Type where it
 //   is written (R7-V1c, SPEC 8.6.3). Step 5's slot formation is no second judge of a slot-typed input: it is the binding's formation
-//   (10.1 step 5), whose Origin part skips call-region relations (CallRowRelation), and the positions a fit replaces are
+//   (10.1 step 5), whose Origin part skips the body's relations (RequireClause), and the positions a fit replaces are
 //   RequireInputPremises'.
 // - Inputs: the trial's solution (SlotSolution.Prove), whose DeclaringType is a requirement candidate's Contract reference, or the
 //   selected call's plan (CallPlan's columns, DeclaringType among them); the scope whose premises apply.
@@ -350,7 +350,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 8.15.2, 15.6.5 (R7-M256's definition; the owner's O-675 (A), O-706): a region fixed at its call, in the case whose
     // borrows are `borrows`; null where it has no candidate there, so it stays a variable (CaseOrigin keeps it). After selection it is the
     // meet of its recorded sources (LocalRegionSources, in the body's numbering, BodyCaseMask): E's, the entries of every case, with each
-    // case limit present there that Limited keeps, which RecordOpening records from the trial's openings. At the trial it is the case's
+    // case limit present there that Limited keeps, which RecordOpening records from the trial's openings, and the bounds the call's
+    // relations recorded on it after selection (RecordRegionBound). At the trial it is the case's
     // CaseValues entry at the region's first opening.
     private BoundOrigin? CaseValue(BoundOrigin region, ulong borrows, in CandidateBindings bindings, BoundOrigin[] values)
     {
@@ -400,7 +401,9 @@ public sealed partial class Binding
     //   of reading and no partial value is kept. A set is one variable (SPEC 15.3.6: an outlives cycle), bounded by its members' E
     //   operands and present case limits:
     //   - an edge inside the set adds nothing;
-    //   - an Origin no opening stands for (a fixed or finite Origin, `static` included) joins the meet and reaches a fixed Origin;
+    //   - an Origin no opening stands for (a fixed or finite Origin, `static` included) joins the meet and reaches a fixed Origin; so does the
+    //     region of a waited variable each limit of which only some cases require, which has no E and no opening (WriteOpenings), though it
+    //     is neither: that variable is Folded with every reader of it, so no column reads a value that holds it;
     //   - an edge to another set joins that set's value and reaches one; where that set has none, its representative (the member of least
     //     opening) joins and reaches none. So does a region opened without a case limit (J2's), whose waiting part is not known yet;
     //   - a present case limit joins where Limited keeps it, and reaches one.
@@ -563,8 +566,8 @@ public sealed partial class Binding
     //   (Function.IsRequirement): SPEC 10.1 step 5, 7.5, 8.4.2, 9.7.1; 8.1.3, a Contract is not a Type argument; InfersOwner holds while
     //   a constructor's trial infers its owner's slots (10.8.1), never in a plan. G944: Call is the call node whose regions it may hold
     //   (none for a non-call judgment and for a trial that opened nothing, SlotSolution.Kept); Opened its trial's openings
-    //   (OriginInference.Opened), null in a plan, whose regions' values are their records (the trial and the plan supply the same
-    //   entries: SolveOriginInference writes them, RecordOpening records them); Folded its solve's folded variables
+    //   (OriginInference.Opened), null in a plan, whose regions' values are their records (SolveOriginInference writes the trial's
+    //   entries, RecordOpening records them, and the selected call's relations may bound them further); Folded its solve's folded variables
     //   (OriginInference.Folded), null in a plan.
     // - Prohibitions: no judgment but step 5's conjunction reads it; it holds no verdict.
     private readonly ref struct CandidateBindings

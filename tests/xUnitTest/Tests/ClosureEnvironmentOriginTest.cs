@@ -243,6 +243,10 @@ public class ClosureEnvironmentOriginTest
     private const string LocalAnnotatedConsuming = Consume + EnvBorrow + "    let t = \"a\"\n    let c = func [n, t@move] () -> i32\n        consumeText(t@move)\n" +
         "        let r: ref/i32 during p = n@ref\n        return 0\n    return 0\n";
 
+    // AJoinOfCapturesIsBorrowedInTheCallReceiver's callees and the body whose Closure joins its captures n and m.
+    private const string CapturedJoin = "func rr32(v: ref/i32) -> i32 => v\nfunc kst32(v: ref/i32 during static) -> ref/i32 during static => v\n" +
+        "func kf32(v: ref/i32 during x) -> ref/i32 during x => v\nfunc use(b: bool) -> i32\n    let n: i32 = 1\n    let m: i32 = 2\n";
+
     private const string SpecInvalid = "func makeText() -> string => \"a\"\nfunc use() -> i32\n    let other = makeText()\n" +
         "    let invalid = func [other@move] () -> ref/string => other@ref\n    return 0\n";
 
@@ -558,9 +562,9 @@ public class ClosureEnvironmentOriginTest
     // Subject's implicit one too, so a Closure relating two such Borrows' carried regions relates two fixed Origins: Unknown at C's `x`
     // (class 1, accepted before) for two Borrows of one local, of its parts or of one part, either way round, exclusive ones, in a loop, of
     // a generic local or a parameter, of an owned receiver (in2, dr2, wrecv and the one-Field forms), two Subjects (tms) or one beside a
-    // written Borrow (wmix), and a Borrow beside a capture entry of its Place (rent, wrentr); a Type's clause relating two such captured
-    // Borrows in the Closure is unproven at the formation (cl2, S's `a outlives b`; O-548 (A), ruling G922-37). Valid: one Borrow
-    // reached twice (rloopv, rgenv, rparv, in2v, dr2v), the referent of a reference (rgenf) or of the receiver (sti), the environment
+    // written Borrow (wmix), and a Borrow beside a capture entry of its Place (rent, wrentr). Valid: a construction over two such captured
+    // Borrows, whose clause `a outlives b` bounds its own `b` to the meet of both, which leaves nowhere (cl2, SPEC 15.6.4 step 3; PLAN G966
+    // supersedes ruling G922-37, which read the argument's Origin as the slot's), one Borrow reached twice (rloopv, rgenv, rparv, in2v, dr2v), the referent of a reference (rgenf) or of the receiver (sti), the environment
     // (om1s), `static` (stlv), one meet in either order (wmeet), `during self`, the receiver's one atom (win2d), and a comparison reading
     // a parameter or a local through beside, or as, a Borrow of it (rrp, rrl, rrs; ruling G922-19: the atoms stay apart). Pinned at their records:
     // inw, drw, the static rows (sfm, sfl) and a mutable static's `storage` (stv, stv32, stv1). Two environment bindings' Borrows under a
@@ -569,7 +573,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData("tml", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t@ref\n    let b = t@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
     [InlineData("ml7", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t.0@ref\n    let b = t.1@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
     [InlineData("tms", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    match t\n        (let a, _)\n            match t\n                (_, let b)\n                    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n                    return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
-    [InlineData("cl2", "struct S {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n\nfunc m() -> i32\n    let k = 1\n    let a = k@ref\n    let b = k@ref\n    let g = func [a, b] () -> i32\n        let p = S.init(a, b)\n        return 0\n    return g()\nConsole.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: let p = S.init(a, b)")]
+    [InlineData("cl2", "struct S {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n\nfunc m() -> i32\n    let k = 1\n    let a = k@ref\n    let b = k@ref\n    let g = func [a, b] () -> i32\n        let p = S.init(a, b)\n        return 0\n    return g()\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("rparts", "func outer(p: ref/i64) -> i32\n    let t = (p, (p, p))\n    let a = t.1.0@ref\n    let b = t.1.1@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
     [InlineData("runiq", "func outer(p: ref/i64) -> i32\n    var t = (p, p)\n    let a = t.0@uniq\n    let b = t.1@uniq\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
     [InlineData("rloop", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t@ref\n    var i: i32 = 0\n    while i < 2\n        let b = t@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n        i += 1\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
@@ -1178,6 +1182,15 @@ public class ClosureEnvironmentOriginTest
             Assert.Equal((beside ? 2 : 1) + (conflict is null ? 0 : 1), records.Length);
         }
     }
+
+    // SPEC 14.9.2 step 3, 15.8.2, 15.6.1 (PLAN G2058): a join of captured Places at a call is no one value: each source is borrowed at
+    // the parameter, a Borrow of an environment binding in the call receiver as `n@ref` above, so `during static` needs the receiver to
+    // outlive static (a9c); a parameter `during x` is the call's own (a9cv).
+    [Theory]
+    [InlineData("a9c", "kst32", "UnprovenOriginRelation_Kd: let c = func [n, m, b] () -> i32 => rr32(kst32(if b => n else => m))")]
+    [InlineData("a9cv", "kf32", "")]
+    public void AJoinOfCapturesIsBorrowedInTheCallReceiver(string form, string callee, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, CapturedJoin + $"    let c = func [n, m, b] () -> i32 => rr32({callee}(if b => n else => m))\n    return 0\npublic func main() => ()\n", records);
 
     // SPEC 23.1 (DECISIONS R4-M126 §8; 2c-3B reviews B2, F1): a record's end ρ shows as the closure's call receiver, related at the
     // Closure literal; a Borrow of an environment binding, whose Origin resolves to ρ at its use, stays the shown and related borrow (g65a,

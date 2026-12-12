@@ -783,7 +783,7 @@ public sealed partial class Binding
     // acquisition's Origin, and one naming its call result atom (P8's per-call result Origin, SPEC 15.8.2) takes this call's own call
     // result region in the calling body (CallResultRegion, B1; the region of a callee Origin no evidence supplies, 15.6.4, BU-104), each
     // image built only where the result names its atom; one naming another Closure's atom is a broken contract (F1's residue, R7-M53).
-    // That region's relations are the call's rows (CallRowRelation), so a result naming it is proven well formed here, as a named
+    // That region's relations are the call's rows (RequireClause), so a result naming it is proven well formed here, as a named
     // callee's is (FormResultPremises; 15.6.4 step 3, R7-M307).
     private BoundType? ValueCallResult(
         InvocationKoto call,

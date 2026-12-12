@@ -598,6 +598,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool carriesOrigin;
     private readonly bool carriesRawOrigin;
     private readonly bool storesOrigin;
+    private readonly bool formsRelation;
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
     private readonly BindingSymbol[] pairLayerBinders = [];
@@ -643,6 +644,8 @@ public sealed class BoundType : IEquatable<BoundType?>
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
         BindingSymbol[] pair = [];
         var stores = found || original;
+        var layer = (origin is not null && !raw) || original || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
+        var relation = originArguments is { Length: > 0 };
         var abstractPart = this.IsAbstract;
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
         var open = kind == BoundTypeKind.Open;
@@ -654,6 +657,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             found |= components[i].carriesOrigin;
             raw |= components[i].carriesRawOrigin;
             stores |= components[i].storesOrigin;
+            relation |= components[i].formsRelation || (layer && components[i].storesOrigin);
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
             pair = MergeBinders(pair, components[i].pairLayerBinders);
@@ -704,6 +708,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.carriesOrigin = found;
         this.carriesRawOrigin = raw;
         this.storesOrigin = stores;
+        this.formsRelation = relation;
         this.carriesOriginOrSlot = slot;
         foreach (var argument in this.LengthArguments)
         {
@@ -858,6 +863,12 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// Type writes (<see cref="Binding.OuterOrigin"/>).</summary>
     /// <remarks>Gates the well-formedness walks, premises and obligations; inference, fits and Loans read only written Origins.</remarks>
     internal bool StoresOrigin => this.storesOrigin;
+
+    /// <summary>Gets a value indicating whether the well-formedness of this Type or a nested component may relate two Origins (SPEC
+    /// 15.6.1): it has an Origin argument, which its declaration's clauses may relate (15.3.3), or a layer with an outer Origin over a
+    /// component that stores one (<see cref="StoresOrigin"/>).</summary>
+    /// <remarks>Gates the walk of a body's inferred Types: <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
+    internal bool FormsRelation => this.formsRelation;
 
     /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores one (SPEC 8.1.1,
     /// <see cref="StoresOrigin"/>) or carries a written one (<see cref="CarriesOrigin"/>). The one gate of a local's regions (SPEC

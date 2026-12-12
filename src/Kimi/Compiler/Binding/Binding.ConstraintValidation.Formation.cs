@@ -155,7 +155,7 @@ public sealed partial class Binding
         // pass-level validator forming it in its container's or an accessor's scope (a base, a Property Type's or an enum Case's
         // projection, an accessor's circular proof of its Field's Type). Removal condition: R7-E5 or G491 D1's owner decision, whichever
         // comes first; this part then judges only a Type with no written occurrence (PLAN G1459).
-        return CombineProof(proof, this.CheckTypeOriginRelations(type, scope.Owner), true);
+        return CombineProof(proof, this.CheckTypeOriginRelations(type, scope.Owner, this.JudgedBody(scope)), true);
     }
 
     // The step's closing judgment, after the walk's components: a constructed part's clauses and every enclosing container's under its

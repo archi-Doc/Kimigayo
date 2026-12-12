@@ -93,6 +93,7 @@ public sealed partial class Binding
     // implementation may retain any input at any abstract part (Binding.Retention.Rows.cs, Filled); every other fill is per input.
     private bool retentionErased;
     private bool retentionLimit; // Whether a walk of the computation was incomplete (CallRetention.Limit).
+    private bool retentionUnsupported; // Whether the computation read a Limited premise table (PremiseClassesOf; CallRetention.Unsupported).
 
     // Whether the walked declaration's premises identify Types (HasTypeIdentity over its constraint scope): then its declared inputs,
     // result and handed signatures are taken in its view (Viewed; DeclareSignature, RetentionPremises).
@@ -125,14 +126,18 @@ public sealed partial class Binding
     // and the catalog's walk from its binder's parent outward. An output retains an input when the premises entail that an atom of the
     // input outlives an atom of the output, or when both name one carrier. Its Callable bounds (HandedSignatures), instantiated as its
     // inputs, are erased callables its body may call. `types`: the call's Subst (null: a Value callee's declared signature), whose Type
-    // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). `view`: the
-    // instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under and the view's cases; the kept reading's cases:
-    // KeptCases.
+    // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). Each local
+    // region its premises name is read at its value (AddRegionMeet), for every callee. `held`: the instance that holds a Value callee
+    // (TyCtxt.HeldType; null on the declared path), read by ExtractHeldPremises, which enters its premises as an input's and reads the
+    // walk under it; never one of `inputs`, the declaring Type (types?.Declaring) or its Origins
+    // (Instantiation). `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under and the view's cases;
+    // the kept reading's cases: KeptCases.
     internal CallRetention Retains(
         FunctionKoto callee,
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         Subst? types,
+        BoundType? held,
         ReadOnlySpan<ErasedSignature> bounds,
         RetentionView view)
     {
@@ -161,7 +166,15 @@ public sealed partial class Binding
             }
 
             var nodes = this.RetentionNodes(environment);
-            this.ExtractOriginPremises(environment, use.Parent);
+            this.ExtractHeldPremises(environment, use.Parent, held);
+            for (var node = 0; node < environment.Closure.NodeCount; node++)
+            {
+                // Each local region the premises name, below a raw layer or under a held instance included, is read at its value or
+                // sources (SPEC 15.3.6: a local `s = H.init(t: t, ...)` is an H<Eq{..}>{..} over its own regions, whose Eq `==` relates
+                // the contract's Origins only through their values; PLAN G2045).
+                this.AddRegionMeet(environment, environment.Closure.Origin(node));
+            }
+
             return this.RetentionRows(environment, nodes, inputs, result, callee);
         }
         finally
@@ -383,7 +396,7 @@ public sealed partial class Binding
         this.retentionErased = false;
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
-        this.retentionLimit = false;
+        (this.retentionLimit, this.retentionUnsupported) = (false, false);
         for (var i = 0; i < inputs.Length; i++)
         {
             this.RetentionInput(inputs[i], i, this.SignatureInput(i));
@@ -510,7 +523,7 @@ public sealed partial class Binding
     }
 
     // The contract's own premises (SPEC 15.6.4 step 3): each input's well-formedness and Types' relations (R2; a Closure's call receiver
-    // as its body reads it, AddEnvironmentPremises, each region those premises name at its value or sources), the declaring Type's
+    // as its body reads it, AddEnvironmentPremises; Retains reads each region its premises name at its value or sources), the declaring Type's
     // relations, the result's well-formedness (R3) and the callee's declared relations (R1) under its declaring Type, its own Origins
     // kept as the call's fresh regions; then the relations of each erased callable it may call, its Callable bounds and the callables its
     // inputs and result hand it (TyCtxt.HandedCallables, nested ones included). The enclosing declarations' premises follow from the
@@ -529,10 +542,6 @@ public sealed partial class Binding
             if (i == 0 && callee is not null && BoundClosure.Of(callee) is not null)
             {
                 this.AddEnvironmentPremises(environment, inputs[i], -1); // The call receiver (TyCtxt.HasReceiverInput).
-                for (var node = 0; node < environment.Closure.NodeCount; node++)
-                {
-                    this.AddRegionMeet(environment, environment.Closure.Origin(node));
-                }
             }
             else
             {
@@ -599,13 +608,20 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.6.1, 15.6.4 (DECISIONS R7-M324): what a Closure contract's call receiver gives its body, so its retention: the
     // environment as that body sees it (ClosureEnvironment, whose Origins the signature names; never the Closure Type a local opened into
     // its own regions) is well formed below the receiver's layer (AddEnclosedPremises), and so is, in turn, the environment of each Closure
-    // it holds at any depth, below the nearest borrow layer: a call the body makes of that one carries what its own body proves. No other
-    // callee's input reads one: its body sees the Closure as an abstract Type, whose calls its bounds relate (AddErasedSignature).
+    // it holds at any depth, below the nearest borrow layer; a held one, and a held Item of a nested function, also brings the premises of
+    // its enclosing declarations (ExtractHeldPremises; the callee's in Retains): a call the body makes of it carries what its body proves.
+    // No other callee's input reads one: its body sees the Closure as an abstract Type, whose calls its bounds relate (AddErasedSignature).
     private void AddEnvironmentPremises(OriginPremiseEnvironment environment, BoundType type, int above)
     {
         if (!type.ContainsNested || !this.retentionEnvironments.Add((type, above)))
         {
             return;
+        }
+
+        if (type is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, Symbol.Declaration: { } definition } &&
+            !ReferenceEquals(definition, environment.Use))
+        {
+            this.ExtractHeldPremises(environment, definition.Parent, TyCtxt.HeldType(type));
         }
 
         if (type.Kind == BoundTypeKind.Closure)
@@ -622,6 +638,23 @@ public sealed partial class Binding
         {
             this.AddEnvironmentPremises(environment, type.Components[i], above);
         }
+    }
+
+    // SPEC 6.1.3, 15.6.4, 15.3.6 (PLAN G2045): the walk of a nested definition's enclosing declarations from `from` (ExtractOriginPremises)
+    // read under `held`, the Type instance that holds it (TyCtxt.HeldType; null: as written): the frames inside that Type state their
+    // premises over its Origin slots (an enclosing Type's too, SlotImage), while the contract names the instance's Origin arguments. The
+    // instance itself is well formed, as an input is, which brings what no frame states: its Type arguments' clauses (`H<T>` with
+    // T := `Eq{t.a, t.b}` makes t.a and t.b one).
+    private void ExtractHeldPremises(OriginPremiseEnvironment environment, Koto? from, BoundType? held)
+    {
+        if (held is not null)
+        {
+            this.AddTypePremises(environment, held, OriginPremiseRule.Input);
+        }
+
+        environment.Instance = held;
+        this.ExtractOriginPremises(environment, from);
+        environment.Instance = null;
     }
 
     // The callables a contract's Type hands its body (TyCtxt.HandedCallables) into a list of the computation's erased callables

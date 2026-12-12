@@ -292,7 +292,8 @@ public sealed partial class Binding
     {
         foreach (var relation in declaration.Relations)
         {
-            if (!this.ProvesOriginOutlives(relation.Longer, relation.Shorter, relation.Syntax, this.formingBody) ||
+            if ((declaration.IsLocal && Chains(relation)) ||
+                !this.ProvesOriginOutlives(relation.Longer, relation.Shorter, relation.Syntax, this.formingBody) ||
                 (relation.Equality && !this.ProvesOriginOutlives(relation.Shorter, relation.Longer, relation.Syntax, this.formingBody)))
             {
                 if (declaration.IsLocal)
@@ -304,6 +305,14 @@ public sealed partial class Binding
                     this.JudgeDeclaredRelation(relation);
                 }
             }
+        }
+
+        // A local's clause over an Origin of its body is the body's relation whatever the premises prove of an end alone, as a fit's is
+        // (FormBodyRelation's rule (3)): an anchor is above every Origin of the body (DECISIONS R7-M318, PLAN G2002).
+        bool Chains(OriginRelation relation)
+        {
+            var (longer, shorter) = (this.OriginAtUse(relation.Longer, relation.Syntax), this.OriginAtUse(relation.Shorter, relation.Syntax));
+            return !ReferenceEquals(longer, shorter) && ConstrainsRegions(longer, shorter, this.formingBody);
         }
     }
 
@@ -353,7 +362,7 @@ public sealed partial class Binding
     }
 
     // The local part (SPEC 15.3.6, 15.6.5; R7-O1): a local's clause in a body is a relation of the body, a row A5 judges, never Binding's
-    // record. The caller found it unproven by the premises, the proof a clause takes (SPEC 15.3.3: it assumes no new facts, so it bounds
+    // record. The caller found it a chain, or unproven by the premises, the proof a clause takes (SPEC 15.3.3: it assumes no new facts, so it bounds
     // no open initializer as a fit's answer does, FormBodyRelation's step 2), so the row forms directly (LocalClauseRow).
     private void FormLocalClause(OriginDeclaration local, OriginRelation relation) => this.AddObligation(this.LocalClauseRow(local, relation));
 

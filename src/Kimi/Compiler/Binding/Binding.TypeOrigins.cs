@@ -90,6 +90,21 @@ public sealed partial class Binding
     private static bool SpellsStatic(TypeSemanticsKoto annotation)
         => (annotation.OriginExpression is { } expression ? (KotoHelper.UnwrapParentheses(expression) as IdentifierNameKoto)?.IdentifierName : annotation.OriginName) == "static";
 
+    // Whether the written Type `use`, through its parentheses, qualifies a longer path.
+    private static bool QualifiesPath(Koto use)
+    {
+        while (use.Parent is ParenthesizedTypeKoto outer)
+        {
+            use = outer;
+        }
+
+        return use.Parent is MemberAccessKoto path && ReferenceEquals(path.Left, use);
+    }
+
+    // The local whose annotation, not its initializer, holds the written Type `use`.
+    private static VariableKoto? AnnotatedLocal(in TypeBindingContext context, Koto use)
+        => context is { Position: TypePosition.Local, Owner: VariableKoto { TypeKoto: { } annotation } local } && IsWithin(use, annotation) ? local : null;
+
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
@@ -190,7 +205,7 @@ public sealed partial class Binding
                     origin is { Kind: OriginKind.Input } && ReferenceEquals(origin.Binder, function) && origin.Slot == context.Slot &&
                     (AdtDef.IsStruct(type.SafeReferent) || TryPairLayer(type, out _, out _)) ? OriginDischarge.CallBorrows
                     : context.Position == TypePosition.Result && AssumesResult(context.Owner) ? OriginDischarge.AssumedResult : OriginDischarge.Judgment;
-                if (context is { Position: TypePosition.Local, Owner: VariableKoto { TypeKoto: { } local } variable } && IsWithin(use, local))
+                if (AnnotatedLocal(context, use) is { } variable)
                 {
                     this.localLayerSites.Add((variable, use)); // A Local layer's rows are Judgment rows (RetainLocalWellFormedness).
                 }
@@ -232,7 +247,8 @@ public sealed partial class Binding
                 return this.Record(use, BindingFailure.InvalidOrigin, []);
             }
 
-            if (count != 0 && (written || (!context.SuppressOuter && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!)))))
+            var completes = count != 0 && (written || (!context.SuppressOuter && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!))));
+            if (completes)
             {
                 var arguments = this.originScratch.Rent(count);
                 Array.Clear(arguments, 0, count);
@@ -277,6 +293,18 @@ public sealed partial class Binding
                 {
                     this.originScratch.Return(arguments, clearArray: true);
                 }
+            }
+
+            // SPEC 6.1.3, 15.3.3, 15.6.1: a written Type in a body's expression (a Type argument, a conversion's or a test's target) is
+            // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
+            // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
+            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A local's annotation
+            // and a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), and a signature's input
+            // is its premise.
+            if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
+                context.Position is not (TypePosition.Parameter or TypePosition.Result) && AnnotatedLocal(context, use) is null)
+            {
+                this.FormWrittenClauses(target, use);
             }
         }
 
@@ -355,7 +383,7 @@ public sealed partial class Binding
         inner = this.StoredSignature(inner);
 
         // A written Type's retention at its use, in no comparison (default).
-        if (this.StoredSlot(inner, ref use, out var slot, default) is { } origin && !OriginOutlives(origin, outer))
+        if (this.StoredSlot(inner, ref use, out var slot, default) is { } origin && !HeldAlone(origin, outer))
         {
             this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(slot)));
         }
@@ -363,7 +391,7 @@ public sealed partial class Binding
         for (var i = 0; i < inner.OriginArguments.Count; i++)
         {
             var argument = inner.OriginArguments[i];
-            if (!OriginOutlives(argument, outer))
+            if (!HeldAlone(argument, outer))
             {
                 this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, argument, outer, WellFormed: true, Discharge: row, Condition: condition));
             }

@@ -4,8 +4,9 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// A join's parts (SPEC 14.9.2 step 2; DECISIONS R4-M134, BU-43): where no source supplies a candidate, the common Type is formed part
-// by part over the sources other than Never, by Places' formation.
+// A join's parts (SPEC 14.9.2 step 2; DECISIONS R4-M134, BU-43, R7-M309): where no source supplies a candidate, the join holds a whole
+// or a nested join that still waits holds a typed part (HoldsTypedJoin), the common Type is formed part by part over the sources other
+// than Never, by Places' formation: a join's tree is one search.
 // - Responsibility: the parts at one position of a join, a range of positionParts (Binding.ArgumentKinds.Positions.cs): its sources
 //   other than Never, through the forms that deliver them and the selections, `do` and `loop` none of whose sources supplies a
 //   candidate (AddResultPart); a join's judgement by Places' formation (JudgeOwn, FormPlaces), its root's judgement of its tree
@@ -142,6 +143,30 @@ public sealed partial class Binding
                 this.JudgeHeld(source);
             }
         }
+    }
+
+    // SPEC 14.9.2 step 2 (DECISIONS R7-M309): whether a nested join that still waits (WaitingResult), for a leaf or with its conflict for
+    // its call, holds a typed part (TypedPositionPart) at any depth. Nested results propagate the same way, so the join's own typed
+    // sources are then not all the independently typable ones, and its Type is its tree's (DecideResult, AwaitsByParts).
+    private bool HoldsTypedJoin(ResultContext context)
+    {
+        var start = this.positionParts.Count;
+        for (var i = 0; i < context.Sources.Count; i++)
+        {
+            if (context.Sources[i] is null && context.SourceNodes[i] is { } source && this.WaitingResult(PartCore(source)) is not null)
+            {
+                this.AddResultPart(source);
+            }
+        }
+
+        var holds = false;
+        for (var i = start; i < this.positionParts.Count && !holds; i++)
+        {
+            holds = this.TypedPositionPart(this.positionParts[i].Node!) is not null;
+        }
+
+        this.ClosePosition(start);
+        return holds;
     }
 
     // Rule W (DECISIONS BU-79; SPEC 23.1.2, 14.9.2): an unselected call's waiting join reports what its tree judged on its own. A held
