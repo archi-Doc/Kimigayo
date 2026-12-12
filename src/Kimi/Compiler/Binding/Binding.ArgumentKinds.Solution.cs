@@ -415,6 +415,7 @@ public sealed partial class Binding
             }
 
             var opened = this.KeptInference();
+            opened.Reopens = !this.FirstSolve;
             if (this.FirstSolve)
             {
                 opened.Opened.Clear();
