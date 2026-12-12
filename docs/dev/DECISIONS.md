@@ -16232,8 +16232,9 @@ Closure row of `MirCases.Branch`).
     supplied a candidate to), its value its failed sources' Opaques.
   - Applied to a stored exclusive reference (R7-I2, Q-1182; consent: Middle): `MirBuilder.Reborrowed` takes the stored Type where its consumer has none, as a by-case take and every
     other borrow do. Such a delivery into a failed slot had an `InternalInvariant_Kd` beside the slot's record (`func f(u: uniq/i64) -> Missing => u`; PLAN G2012's captured Place).
-  - Amended (Middle, 2026-12-12; PLAN G2012; R7-I2, Q-1182): `Bounded` also admits the Move of a whole temp of no Type into a whole temp of no Type, a transfer's result in transit (SPEC 16.2.2,
-    R5-M50); into a variable or a Field of no Type only a write's value in transit (`Assigned`, R7-M88), as before.
+  - Amended (Middle, 2026-12-12; PLAN G2012; R7-I2, Q-1182): `Bounded` also admits the Move of a whole Place of no Type into a whole temp of no Type, a transfer's result in
+    transit (SPEC 16.2.2, R5-M50), with the width of the delivery into `_0`; so the Move of a failed variable, Arg or static into such a temp, which the builder never forms
+    (its read is `HirAcquire.Failed`), is no finding there any more. Into a variable or a Field of no Type only a write's value in transit (`Assigned`, R7-M88), as before.
 - **R7-M65 The cause contract of derived values and the one `Keeps` rule** (Front with the Middle's builder half, 2026-11-21; R7
   plan stream Z, Z16 (PLAN G396 (4)), Q-583; Major; Z15 2g-D Revision 2 D1-D3; the owner's O-447 (a) and (i); F's G147 rulings 2, 5
   and 27) SPEC 3.4, 12, 13.4, 14, 23.1.2. Amends R4-M88, R5-M63 and BU-106 (their keep rules become cases of `Keeps`); supersedes the
