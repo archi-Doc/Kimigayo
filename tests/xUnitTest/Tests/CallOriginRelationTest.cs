@@ -1442,10 +1442,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // -i: q unrelated to m; -v and -r, its valid twins: `q outlives m`, or T only read in its own body. The joined value as two arguments,
     // a waiting argument, a struct's Origin, a constructor's, a Case's, a pair slot's and a raw borrow's; fnres-v, its T a Function Type
     // with the meet at its result, was the located limit. The guards cov2-v to pc2-v join two regions of one value, at a covariant, an
-    // invariant and a contravariant T, the last two through the parameter's own Type too. The Explicit rows state SPEC's records in forms
-    // that stay accepted, as the failing relation itself passes through the free r (PLAN G2006): an invariant or contravariant T (inv-i,
-    // conc-i, red3-i), a Case construction's waiting payload (enuw-i; PLAN G2007), a T that the receiver fixes (recv-i), one that a written
-    // callback header binds too (key-i) and a waiting argument beside a Constraint that reads T (copy-i).
+    // invariant and a contravariant T, the last two through the parameter's own Type too. An invariant T whose two bindings differ
+    // (inv-i, PLAN G2006) fails at the second one, as r is read as its candidate p (DECISIONS R7-M302); inv-v, its twin: `origin q == n`.
+    // The Explicit rows state SPEC's records in forms rejected at the argument that does not fit the T kept at one argument (PLAN G1921,
+    // G2006): a contravariant or invariant T (conc-i, red3-i), a Case construction's waiting payload (enuw-i; PLAN G2007), a T that the
+    // receiver fixes (recv-i), one that a written callback header binds too (key-i) and a waiting argument beside a Constraint that reads T
+    // (copy-i).
     [Theory]
     // g2000-two-i
     [InlineData(JoinCall + JoinRegion + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
@@ -1490,7 +1492,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g2000-pc2-v
     [InlineData(JoinCv + "func pickc<T>(x: Cv<T>, y: Cv<T>) -> Cv<T> => y@move\n" + JoinCall + JoinRegion + "    let u = j1(p, .None)\n    let k = pickc(Cv.init(t), Cv.init(u))\n    let g = func [k@move] (y: ref/i32 during p) -> i32 => k.give(y)\n    let v = g(p)\n    return m\n", "")]
     // g2000-inv-i (PLAN G2006)
-    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "UnprovenOriginRelation_Kd@Iv.init(both(t, q)))|UnprovenOriginRelation_Kd@Iv.init(both(t, q)))", Explicit = true)]
+    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "UnprovenOriginRelation_Kd@Iv.init(both(t, q)))|UnprovenOriginRelation_Kd@Iv.init(both(t, q)))")]
+    // g2000-inv-v
+    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + "    origin q == n\n" + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "")]
     // g2000-conc-i (PLAN G2006)
     [InlineData(JoinCv + JoinCall + JoinRegion + "    let k = pick(Cv.init(both(t, n)), Cv.init(both(t, q)))\n    let g = func [k@move] (y: ref/i32 during n) -> i32 => k.give(y)\n    let v = g(n)\n    return m\n", "UnprovenOriginRelation_Kd@y)", Explicit = true)]
     // g2000-red3-i (PLAN G2006)

@@ -115,8 +115,11 @@ public sealed partial class MirOriginsTest
     // lower bound names (the rows on Lower, the last of them over two such regions, and `inner`'s, whose header reads k.s before its
     // variance is known; PLAN G1973). A region that a candidate names gives its own candidate and not its ends g and h besides (sib).
     // A holder's region equal to such a call's region, read by a Closure, gives that call's bounds: a `var` holder's region at the owner
-    // argument (G2033's a-lm-w-i; a-lm-v its twin), and a call's open region met with q there (a-cr3-i; a-cr2-v's premise). A Closure
-    // whose inferred result is the value (`return u`) also has the record at `u` (`at`: the records' sites, split at `|`).
+    // argument (G2033's a-lm-w-i; a-lm-v its twin), and a call's open region met with q there (a-cr3-i; a-cr2-v's premise). A `var`
+    // holder's region read by a Closure whose written result is a meet gives its candidate k too (cap, PLAN G2034: n outlives (k and q),
+    // O-728 (A)); beside a region with no candidate, whose ends well-formedness gives, the choice is (those ends, the other's candidate)
+    // (mix-clo: a outlives (g and p)). A Closure whose inferred result is the value (`return u`) also has the record at `u` (`at`: the
+    // records' sites, split at `|`).
     [Theory]
     [InlineData(Inferred + Carried + "    return d(a)\n", "a", "origin a outlives q")]
     [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32) -> ref/i32 during q\n    origin p outlives q\n    origin p outlives g\n    origin a outlives g\n#    var c: D{x} = D.init(v: p)\n    let e: ref/i32 during g = c.v\n" + Carried + "    return d(a)\n", "a", "origin a outlives q")]
@@ -168,6 +171,8 @@ public sealed partial class MirOriginsTest
     [InlineData("func f(p: ref/i32, q: ref/i32, b: ref/i32, g: ref/i32, h: ref/i32, a: ref/i32) -> ref/i32 during g\n    origin b outlives g\n    origin b outlives h\n#    var s = b\n    var r = p\n    r = s\n    let e: ref/i32 during h = s\n    let u: ref/i32 during (r and q) = a\n    return s\n", "a", "origin a outlives q", "origin a outlives b")]
     [InlineData(EqualMk + "func f<t/U>(p: ref/i32, q: ref/i32, m: ref/i32) -> ref/i32 during q\n    t is owner\n    origin p outlives q\n#    var h: D{y} = D.init(p)\n    let x: Option<t/i32 during y.s> = .None\n    let c: D{z} = mk(p, x@move)\n    let w: ref/i32 during z.s = m\n    let g = func [w] () -> ref/i32 during q => w\n    return g()\n", "m", "origin m outlives p")]
     [InlineData(EqualMk + First + "func mn(a: ref/i32 during q, b: ref/i32 during q) -> ref/i32 during q => a\nfunc f<t/U>(p: ref/i32, q: ref/i32, m: ref/i32) -> ref/i32 during q\n    t is owner\n    origin p outlives q\n#    let k = j1(p, .None)\n    let w2 = mn(k, q)\n    let x: Option<t/i32 during w2> = .None\n    let c: D{z} = mk(p, x@move)\n    let w: ref/i32 during z.s = m\n    let g = func [w] () -> ref/i32 during q => w\n    return g()\n", "m", "origin m outlives p")]
+    [InlineData("struct H {a}\n    public var x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc f(n: ref/i32, k: ref/i32, q: ref/i32) -> ref/i32 during (k and q)\n#    var t = H.init(k)\n    let u: ref/i32 during (t.a and q) = n\n    let g = func [u] () -> ref/i32 during (k and q) => u\n    return g()\n", "n", "origin n outlives k")]
+    [InlineData("struct D {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct E {s}\n    public var o: Option<ref/i32 during s>\n    public init() => self.o = .None\nfunc f(p: ref/i32, g: ref/i32, a: ref/i32) -> ref/i32 during g\n    origin p outlives g\n#    var y = D.init(v: p)\n    var x = E.init()\n    let e: Option<ref/(ref/i32 during x.s) during g> = .None\n    let d = func [x@move, y@move] (w: ref/i32 during (x.s and y.s)) -> ref/i32 during (x.s and g) => w\n    return d(a)\n", "a", "origin a outlives g")]
     public void AMeetsInferredOperandReachesItsCandidate(string source, string at, params string[] twins)
     {
         Assert.Equal([.. at.Split('|').Select(static x => $"UnprovenOriginRelation_Kd {x}")], Origins(MirBuildTest.Compile(source.Replace("#", string.Empty, StringComparison.Ordinal) + Main)));
