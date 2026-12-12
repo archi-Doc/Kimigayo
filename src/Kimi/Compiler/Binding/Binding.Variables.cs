@@ -157,7 +157,7 @@ public sealed partial class Binding
 
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is null && declared is null && inferred is not null)
         {
-            declared = this.LocalBorrowType(inferred, variable, variable.InitializerKoto!, slot);
+            declared = this.FormInferredType(this.LocalBorrowType(inferred, variable, variable.InitializerKoto!, slot), variable, variable.InitializerKoto!);
         }
 
         // An unavailable written Type cannot be replaced by the initializer's Type.

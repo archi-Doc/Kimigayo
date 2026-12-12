@@ -7,11 +7,12 @@ namespace Kimi.Compiler;
 // The one enumeration of a signature part's well-formedness premises (WellFormedPremises; SPEC 8.1.1, 15.3.3, 15.3.7, 15.6.1, 15.6.4
 // step 3; R7-O1 d, which replaced the six-valued visit).
 // Responsibility: each relation a well-formed part assumes and each use proves: every Origin a borrow layer stores below it outlives that
-// layer's Origin (a pair layer's slot in its binder's borrow cases: WellFormedLayer, StoredSlot), and, for an input or a selected call's
-// result, each declared clause of its Types, substituted with the Origins of its occurrence, in the order the walk meets them. A
-// signature part is walked as the premise is formed: never into a nested Function Type (AddResultPremises; below a borrow layer too,
-// EnterStored); beside an Evidence position's own Type, which is well formed, only where the fit replaced an Origin; a slot of the
-// pattern only beside such a Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99).
+// layer's Origin (a pair layer's slot in its binder's borrow cases: WellFormedLayer, StoredSlot), and, for every subject but a named
+// function's result, each declared clause of its Types, substituted with the Origins of its occurrence, in the order the walk meets them. A
+// signature part is walked as the premise is formed: never into a nested Function Type (AddResultPremises; below a borrow layer too, but
+// for a body's inferred Type, EnterStored); beside an Evidence position's own Type, which is well formed, only where the fit replaced an
+// Origin, or below a raw Borrow's own layer, which its formation does not state (EndsAtAnchor); a slot of the pattern only beside such a
+// Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99).
 // Input: the pattern part, the Type it stands for at the use (the pattern itself or its substitution), the argument's own Type beside it,
 // the subject (WellFormedSubject, with the named function for a result), the use, and the Callable comparison whose scope gives a pair
 // layer's cases (RelationScope; default outside one).
@@ -41,13 +42,15 @@ public sealed partial class Binding
     private Koto? resultPremiseExcluded;
 
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own
-    // clauses included); a named function's result, which its definition may prove without the premise; or a selected call's result,
-    // those premises and its Types' own clauses, which are the call's where they are over its region (RequireResultClause).
+    // clauses included); a named function's result, which its definition may prove without the premise; a selected call's result,
+    // those premises and its Types' own clauses, which are the call's where they are over its region (RequireResultClause); or the Type that
+    // a body's binding takes without a written one, or a Closure carries (FormInferredType, RelateCarriedAnchors), as pattern and Type alike.
     private enum WellFormedSubject : byte
     {
         Input,
         NamedResult,
         CallResult,
+        InferredType,
     }
 
     private static bool SameLayer(BoundType actual, BoundType result)
@@ -82,6 +85,8 @@ public sealed partial class Binding
     private record struct WellFormedFrame(BoundType Pattern, BoundType Type, BoundType? Argument, bool Stored)
     {
         internal int Step { get; set; }
+
+        internal bool Signature { get; init; } // Below a layer, whether the part lies in a held Function Type's signature.
 
         internal OriginDeclaration? Clauses { get; init; }
     }
@@ -204,11 +209,14 @@ public sealed partial class Binding
         // Until the comparison solves such an obligation (PLAN's O3-B2 issue, F's rulings O3-15, O3-24), a call's instantiated result does
         // not oblige a held Function Type's fixed Origins either (SPEC 15.6.4 step 3), so the definition proves them without that part of
         // its result premise (OriginPremiseRule.HeldResult) or is the located limit (OriginDischarge.HeldResult; ResultPremiseTest call_bad).
-        private void EnterStored(BoundType pattern, BoundType type, BoundType? argument)
+        // A body's inferred Type is in no comparison, so its held signature is read (StoredSignature), as a written Type's is.
+        private void EnterStored(BoundType pattern, BoundType type, BoundType? argument, bool signature)
         {
             this.binding.OriginProofMetrics?.WellFormedPart();
-            pattern = pattern.Kind == BoundTypeKind.Parameter ? type : pattern;
-            if (!type.StoresOrigin || pattern.Kind == BoundTypeKind.Function || (!Shaped(pattern, type) && !TryPairLayer(pattern, out _, out _)))
+            var inferred = this.subject == WellFormedSubject.InferredType;
+            type = inferred ? this.binding.StoredSignature(type) : type;
+            pattern = inferred || pattern.Kind == BoundTypeKind.Parameter ? type : pattern;
+            if (!type.StoresOrigin || (pattern.Kind == BoundTypeKind.Function && !inferred) || (!Shaped(pattern, type) && !TryPairLayer(pattern, out _, out _)))
             {
                 return;
             }
@@ -218,7 +226,7 @@ public sealed partial class Binding
                 argument = null;
             }
 
-            this.Push(new(pattern, type, argument, Stored: true));
+            this.Push(new(pattern, type, argument, Stored: true) { Signature = signature || type.Kind == BoundTypeKind.Function });
         }
 
         // The declaration whose clauses a part's Type adds (SPEC 15.3.3): an input's or a selected call's result's, completed, with Origin
@@ -236,6 +244,9 @@ public sealed partial class Binding
         // One step of a part above a borrow layer: its Type's next clause, then the stored walk of the layer it forms at the use, then its
         // components; whether the step formed an item. The layer is the one the substituted part forms (WellFormedLayer), its pair layer's
         // slot in the borrow cases its binder has in the enumeration's relation (its comparison's scope, else the use's: RelationScope).
+        // What an argument stores below a raw Borrow's own layer is no evidence, whatever layer the parameter has: nobody stated that it
+        // outlives the anchor (EndsAtAnchor), so the call states what its parameter needs. The same holds of a comparison's required input
+        // over an anchor, whose relations the comparison then proves.
         private bool NextPart(ref WellFormedFrame frame)
         {
             var clauses = frame.Clauses is { } declaration ? declaration.Relations.Length : 0;
@@ -262,7 +273,13 @@ public sealed partial class Binding
                     }
 
                     this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
-                    this.EnterStored(pattern.Components[0], formed.Target, frame.Argument?.Components[0]); // The frame moves.
+                    var evidence = frame.Argument;
+                    if (evidence is not null && this.binding.OuterOrigin(evidence) is { } own && this.binding.EndsAtAnchor(own, this.use))
+                    {
+                        evidence = null;
+                    }
+
+                    this.EnterStored(pattern.Components[0], formed.Target, evidence?.Components[0], signature: false); // The frame moves.
                 }
 
                 return false;
@@ -287,7 +304,9 @@ public sealed partial class Binding
         // One step of a part below a borrow layer: the Origin it stores itself, then, beside the pattern's shape, its Origin arguments and
         // its components; whether the step formed an item. A pair layer's slot, the implicit `o` of an original `s/T` included, is stored
         // only in its binder's borrow cases; at a use it is the slot its substitution stores: a borrow's Origin, a caller's pair slot in
-        // that pair's borrow cases, and none for a value binding, which leaves the relation vacuous (SPEC 8.1.1, 8.1.2, 15.6.5).
+        // that pair's borrow cases, and none for a value binding, which leaves the relation vacuous (SPEC 8.1.1, 8.1.2, 15.6.5). An inferred
+        // Type's part that is a layer in every case ends the walk below it: its own walk (NextPart) relates what it stores to it, so a chain
+        // of n borrows has one relation per layer, not n of them.
         private bool NextStored(ref WellFormedFrame frame)
         {
             var pattern = frame.Pattern;
@@ -299,6 +318,11 @@ public sealed partial class Binding
             if (step == 0)
             {
                 var at = new UseScope(this.use);
+                if (this.subject == WellFormedSubject.InferredType && !frame.Signature && this.binding.WellFormedLayer(type, ref at, this.comparison) is { Condition: 0 })
+                {
+                    this.depth--;
+                }
+
                 return this.binding.OuterOrigin(pattern) is { } origin && this.binding.StoredSlot(type, ref at, out var slot, this.comparison) is { } value &&
                     this.Premise(origin, type, value, argument is null ? null : this.binding.OuterOrigin(argument), RequiredCondition(slot));
             }
@@ -314,7 +338,7 @@ public sealed partial class Binding
                 var child = argument?.Components[i];
                 if (FirstMet(this.binding.wellFormedParts, pattern.Components[i], type.Components[i], child, this.layer.Query))
                 {
-                    this.EnterStored(pattern.Components[i], type.Components[i], child); // The frame moves.
+                    this.EnterStored(pattern.Components[i], type.Components[i], child, frame.Signature); // The frame moves.
                 }
 
                 return false;
