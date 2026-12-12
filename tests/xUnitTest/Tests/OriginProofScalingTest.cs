@@ -247,11 +247,13 @@ public class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at
     // an Origin or another local's region (Reaches): calls, one `let` over n nested calls, each waiting for the next, whose innermost
-    // region nothing bounds, and lets, n `let` locals each a waiting call over the last, the first with no candidate. The regions read
-    // (CandidateSteps) grow linearly with n (asserted; the counts and time are printed).
+    // region nothing bounds, lets, n `let` locals each a waiting call over the last, the first with no candidate, and slots, one `let` whose
+    // n slots are one call region of n waiting inputs, none bounded (one region: ValuedRegion). The regions read (CandidateSteps) grow
+    // linearly with n (asserted; the counts and time are printed).
     [Theory]
     [InlineData("calls", new[] { 2, 4, 8, 16 })]
     [InlineData("lets", new[] { 8, 16, 32, 64 })]
+    [InlineData("slots", new[] { 8, 16, 32 })]
     public void ALetOverNestedCallsIsFollowedOnce(string form, int[] sizes)
     {
         var rows = sizes.Select(n =>
@@ -1384,6 +1386,14 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // ALetOverNestedCallsIsFollowedOnce's program at n.
     private static string NoCandidate(string form, int n)
     {
+        if (form == "slots")
+        {
+            string Each(string separator, Func<int, string> at) => string.Join(separator, Enumerable.Range(0, n).Select(at));
+            return "func nn() -> ref/i32 during q => $abort(\"no\")\nstruct S {" + Each(", ", static i => $"a{i}") + "}\n" + Each(string.Empty, static i => $"    public let v{i}: Option<ref/i32 during a{i}>\n") +
+                "    public init()\n" + Each(string.Empty, static i => $"        self.v{i} = .None\n") + "func mk(" + Each(", ", static i => $"x{i}: Option<ref/i32 during s>") + ") -> S{d}\n" +
+                Each(string.Empty, static i => $"    origin d.a{i} == s\n") + "    return $abort(\"no\")\nfunc f() -> i32\n    let t = mk(" + Each(", ", static _ => ".Some(nn())") + ")\n    return 0\npublic func main() => ()\n";
+        }
+
         var source = new StringBuilder("func nn() -> ref/i32 during q => $abort(\"no\")\nfunc wait(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f() -> i32\n    let t0 = ");
         source = form == "calls" ? source.Insert(source.Length, "wait(.Some(", n).Append("nn()").Insert(source.Length, "))", n).Append('\n')
             : source.Append("nn()\n").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $"    let t{i} = wait(.Some(t{i - 1}))\n"));

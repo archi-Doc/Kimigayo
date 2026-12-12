@@ -2402,11 +2402,11 @@ public sealed partial class Binding
     // candidate"), 15.4.4: whether `value`, the bounds of `region` as its declaration reads them, reaches an Origin. A call's open region,
     // whose bounds are its call's, complete before the declaration publishes (R7-M170, R7-M278), an Origin the initializer omitted and a
     // region of the same declaration not fixed yet are followed through the Origins recorded to outlive them, and one that a waiting input
-    // bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's,
-    // another region of the body (a `let` one with no candidate counts as reached; a `var` one's bounds are its body's to complete, PLAN
-    // G1526 P2b), one written before the declaration, so an earlier local's (a Pattern binding or a `for` slot takes its Subject's call
-    // region unchanged, BindingTypeOf), and so is the value of a region published already, whose own declaration followed it, so a chain of
-    // `let` locals is followed once. Nearest first, each atom once, counted (CandidateSteps).
+    // bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's, a
+    // raw one's anchor too, another region of the body (a `let` one with no candidate counts as reached; a `var` one's bounds are its
+    // body's to complete, PLAN G1526 P2b), one written before the declaration, so an earlier local's (a Pattern binding or a `for` slot
+    // takes its Subject's call region unchanged, BindingTypeOf), and so is the value of a region published already, whose own declaration
+    // followed it, so a chain of `let` locals is followed once. Nearest first, each atom once, counted (CandidateSteps).
     private bool Reaches(BoundOrigin region, BoundOrigin value)
     {
         var work = this.regionWork;
@@ -2430,7 +2430,7 @@ public sealed partial class Binding
 
             var row = this.Region(origin);
             var waits = SlotRegion(origin) && ReferenceEquals(origin.Binder, region.Binder) && row is { FixedBy: RegionFixing.None };
-            if (!FollowedIn(origin, region.Body) || (RegionVariable(origin) && !waits) || origin.Binder!.Span.Start < region.Binder!.Span.Start)
+            if (origin.Kind != OriginKind.Inference || EnclosingAtom(origin, region.Body) || (RegionVariable(origin) && !waits) || origin.Binder!.Span.Start < region.Binder!.Span.Start)
             {
                 return true;
             }
@@ -2461,9 +2461,23 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.4.4, 15.6.5: the region at `slot` of `owner`'s Type (LocalRegionSlot, at `row`) whose value its declaration fixes,
     // `value` published as that value (PublishRegionValue): a `let` local's slot (LocalBorrowType, InferLocalOrigins) and the layer a
     // `let` Pattern binding's or for slot's reach adds (BindingTypeOf, PLAN G922), and a Subject borrowed in place (SubjectRegion, PLAN
-    // G922 tws). The one mint and publish of such a region.
+    // G922 tws). The one mint and publish of such a region. Where `value` reaches nothing, the region an earlier slot of `owner` has over it
+    // is this slot's too, at both rows (RegionRow): one Origin with no candidate is one variable of its declaration (DECISIONS R7-M305).
     private BoundOrigin ValuedRegion(Koto owner, int slot, OriginVariance row, BoundOrigin value, Koto evidence)
     {
+        var meet = value.Kind == OriginKind.Intersection;
+        var bounded = this.Region(meet ? value.Operands[0] : value);
+        var slots = meet ? bounded?.MeetTargets : bounded?.Targets;
+        for (var i = 0; i < slots?.Count; i++)
+        {
+            var earlier = slots[i].Origin;
+            if (ReferenceEquals(earlier.Binder, owner) && earlier.Slot > slot && this.FixedWithNoCandidate(earlier) && ReferenceEquals(this.Region(earlier)!.Parents[0].Origin, value))
+            {
+                this.RegionRow(earlier, row);
+                return earlier;
+            }
+        }
+
         var region = this.LocalRegionSlot(owner, slot, row);
         this.PublishRegionValue(region, value, evidence);
         return region;
