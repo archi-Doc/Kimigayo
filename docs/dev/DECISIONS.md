@@ -31215,8 +31215,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     of a class and one of none are never identical, and no ground of the view reaches two Types of none. It is asked of a closed table only.
   - **Replaces** the early "no" for any abstract Type without a class, which read "no node of the table" as "not identical": sound for a check
     that needs a proof, wrong for a reader that tells Types or records apart.
-  - **Closes PLAN G1976 (class 1).** Retention's `Identical` is this judge's, so its "no" dropped a Loan: f's storage or result whose Type one
-    premise identifies with y's (`X.(K<V>).Y` and `X.(K<i32>).Y` under `V is i32`; `A.(C).Y` and `B.(C).Y` under `A is B`) kept no Loan of
+  - **Closes PLAN G1976 (class 1)** for Types whose Contract arguments name no Origin; the rest is PLAN G1985. Retention's `Identical` is this
+    judge's, so its "no" dropped a Loan: f's storage or result whose Type one premise identifies with y's (`X.(K<V>).Y` and `X.(K<i32>).Y` under `V is i32`; `A.(C).Y` and `B.(C).Y` under `A is B`) kept no Loan of
     y, by a store (t5), a return (t6), a handed callable's input (t3, t4) or its result (t8), and the caller could write y while it was held.
   - **Moves (Q13).** Class 1, invalid programs accepted before: t3, t4, t5, t6 and t8 to `ComparisonLoanConflict_Kd` at the write. Class 3,
     valid programs rejected before: `TypeIdentityTest`'s s1, s5c and s6 (two implementations determine one associated Type, 8.5.5:
@@ -31227,7 +31227,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     two TypeDag rows); one `ClassKey` for both (O-639 (e) U5's U8, which this replaces: a closed argument keeps its own key, so `K<V>` and
     `K<i32>` under `V is i32` would stay two); a congruence rule in a reader (a second copy of the identity rule).
   - **Limits kept:** a projection whose binding only a supply would give (U5); a Type of a class against a congruent one whose Origins differ by
-    reference and agree by `origin a == b` (the table's congruence compares Origins by reference); a class past the closure limit.
+    reference and agree by `origin a == b` (the table's congruence compares Origins by reference; retention meets it through its erased Types:
+    class 1, PLAN G1985); a class past the closure limit. The set of compared pairs is cleared per query, as the class's `decided` is: only a
+    comparison by replacement fills it, so it is no `TypeMemo` (BU-19).
 
 
 ## Tatara (adopted 2026-11-19)
