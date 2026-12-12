@@ -63,7 +63,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
 
     // SPEC 15.2.3 (the owner's O-724): no value of an exclusive layer at `static` exists, and its Type is an error only where the layer
     // itself spells `during static`, parentheses aside, at whatever place the Type is written; not where a name, a substitution or SPEC
-    // 15.4.3 rule 1 gives it `static`.
+    // 15.4.3 rule 1 gives it `static`: there a value's fit is the guard (an exclusive borrow of a parameter or a local named at `static`).
     [Theory]
     [InlineData("func f(x: uniq/i32 during (static)) => ()", "InvalidOriginBinding_Kd: uniq/i32 during (static)")]
     [InlineData("func f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    ()", "InvalidConstraint_Kd: f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    () | InvalidConstraint_Kd: Callable<(uniq/i32 during static) -> i32> | InvalidOriginBinding_Kd: uniq/i32 during static")]
@@ -71,6 +71,8 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData("func g<T>(x: i32) -> i32 => 0\nspecialize func g<uniq/i32 during static>(x: i32) -> i32 => 1", "InvalidOriginBinding_Kd: uniq/i32 during static")]
     [InlineData("struct S\n    let x: Option<Loan<uniq/i32 during static>>", "InvalidOriginBinding_Kd: uniq/i32 during static")]
     [InlineData("func f(v: ref/i32 during static, x: uniq/i32 during v) -> i32 => 0", "")]
+    [InlineData("func f(v: ref/i32 during static, x: uniq/i32) -> uniq/i32 during v => x@move", "UnprovenOriginRelation_Kd: x@move")]
+    [InlineData("func f(v: ref/i32 during static)\n    var n = 1\n    let r: uniq/i32 during v = n@uniq", "UnsatisfiedOriginRelation_Kd: n@uniq")]
     [InlineData("struct S {o}\n    public let r: ref/i32 during o\nfunc f(c: S during static, x: uniq/i32 during c.o) -> i32 => 0", "")]
     [InlineData("func f(x: ref/i32 during static) -> uniq/i32 => $abort(\"u\")", "")]
     [InlineData("contract Fam\n    associate P(a)\nstruct S\n    Self is Fam\n    associate Fam.P(a) is uniq/i32 during a\nfunc f(x: S.(Fam).P(static)) => ()", "")]
