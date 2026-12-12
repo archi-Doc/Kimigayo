@@ -55,6 +55,11 @@ public sealed partial class Binding
         return null;
     }
 
+    // The body a judgment in `scope` is made in, the one that forms the scope's Origins (EnterBody), whoever asks and when: no body for a
+    // declaration's scope and a Field initializer's, where a region or a Borrow's Origin is fixed in none.
+    private ExecutableBody JudgedBody(BindingScope scope)
+        => scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
+
     // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
     // judgment's cases, from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the judgment's body reads
     // as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, one fixed at its call,
@@ -95,7 +100,7 @@ public sealed partial class Binding
         if (proven)
         {
             var use = JudgedAt(scope);
-            var body = scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
+            var body = this.JudgedBody(scope);
             var leaf = new StaticLeaf(this, use, body, scope.Function);
             var borrows = 0UL;
             do

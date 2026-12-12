@@ -281,16 +281,19 @@ public partial class CallOriginRelationTest
     [InlineData("struct T3 {a}\n    origin a outlives static\n    public let o: Option<ref/i32 during a>\n    public init(o: Option<ref/i32 during a>) => self.o = o\n\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    let t = T3.init(o: .Some(p))\n    return 0\n", "UnprovenOriginRelation_Kd@T3.init(o: .Some(p))")]
     // rc3i
     [InlineData("struct T4 {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public let o: Option<ref/i32 during a>\n    public init(x: ref/i32 during a, o: Option<ref/i32 during a>)\n        self.x = x\n        self.o = o\n\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc k() -> i32\n    let v: i32 = 5\n    let t = T4.init(x: st(), o: .Some(v@ref))\n    return 0\n", "UnsatisfiedOriginRelation_Kd@v@ref))")] // One record (R7-O1 H: the twin went with Binding's).
+    // rf1, rf2, rf8, ec1i: the Type's clause over a local's Borrow or a `var`'s region is the construction's row, judged by A5 with the
+    // body's rows (SPEC 15.6.1, 15.6.5; DECISIONS R7-M318): its record replaces the formation proof's UnprovenConstraint_Kd, once (rf8).
+    // rf3's ends are fixed in the body, so the proof keeps it.
     // rf1
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc k() -> i32\n    let v: i32 = 5\n    let t = T.init(x: v@ref)\n    return 0\n", "UnprovenConstraint_Kd@T.init(x: v@ref)")]
+    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc k() -> i32\n    let v: i32 = 5\n    let t = T.init(x: v@ref)\n    return 0\n", "UnsatisfiedOriginRelation_Kd@T.init(x: v@ref)")]
     // rf2
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc k(p: ref/i32) -> i32\n    var a = p\n    let t = T.init(x: a)\n    return 0\n", "UnprovenConstraint_Kd@T.init(x: a)")]
+    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc k(p: ref/i32) -> i32\n    var a = p\n    let t = T.init(x: a)\n    return 0\n", "UnprovenOriginRelation_Kd@T.init(x: a)")]
     // rf3
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc k(p: ref/i32) -> i32\n    let t = T.init(x: p)\n    return 0\n", "UnprovenConstraint_Kd@T.init(x: p)")]
     // rf8
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc k(p: ref/i32) -> i32\n    var a = p\n    let o = Option.Some(T.init(x: a))\n    return 0\n", "UnprovenConstraint_Kd@Option.Some(T.init(x|UnprovenConstraint_Kd@T.init(x: a))")]
+    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc k(p: ref/i32) -> i32\n    var a = p\n    let o = Option.Some(T.init(x: a))\n    return 0\n", "UnprovenOriginRelation_Kd@T.init(x: a))")]
     // ec1i
-    [InlineData("enum E2 {a}\n    origin a outlives static\n    One(ref/i32 during a)\n\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc k() -> i32\n    let v: i32 = 5\n    let e = E2.One(v@ref)\n    return 0\n", "UnprovenConstraint_Kd@E2.One(v@ref)")]
+    [InlineData("enum E2 {a}\n    origin a outlives static\n    One(ref/i32 during a)\n\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc k() -> i32\n    let v: i32 = 5\n    let e = E2.One(v@ref)\n    return 0\n", "UnsatisfiedOriginRelation_Kd@E2.One(v@ref)")]
     // ec2i
     [InlineData("enum E3 {a}\n    origin a outlives static\n    Two(Option<ref/i32 during a>)\n\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc k() -> i32\n    let v: i32 = 5\n    let e = E3.Two(.Some(v@ref))\n    return 0\n", "UnsatisfiedOriginRelation_Kd@v@ref))")] // One record (R7-O1 H: the twin went with Binding's).
     // The solve of the callee's other variables (D1's Origin half): a clause that bounds another variable through the waited one (reading RF7), an invariant end, an equality, an associate.
@@ -391,8 +394,10 @@ public partial class CallOriginRelationTest
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc mk(x: Option<ref/i32 during q>, y: ref/i32 during q) -> T during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    let t = mk(.None, p)\n    return 0\n", "UnprovenOriginRelation_Kd@mk(.None, p)")]
     // c3e4
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc keep<V>(x: Option<V>, y: V) -> V => y@move\nfunc mk(x: Option<ref/i32 during q>, y: ref/i32 during q) -> T during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    let t = mk(.None, keep(.None, p))\n    return 0\n", "UnprovenOriginRelation_Kd@mk(.None, keep(.None")]
+    // c3b3: the result's clause bounds the call's solve (SPEC 15.3.6, 15.6.4 step 3; PLAN G990's D2, DECISIONS R7-M318), so the call is
+    // well formed and the argument `p`, which must outlive `static`, has the record.
     // c3b3
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc mk3(x: Option<ref/i32 during q>) -> T during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    let t = mk3(.Some(p))\n    return 0\n", "UnprovenOriginRelation_Kd@mk3(.Some(p))")]
+    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc mk3(x: Option<ref/i32 during q>) -> T during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    let t = mk3(.Some(p))\n    return 0\n", "UnprovenOriginRelation_Kd@p))")]
     // c3t1
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc mkt<U>(x: Option<ref/U during q>, y: ref/U during q) -> T during q => $abort(\"no\")\nfunc k() -> i32\n    let v: i32 = 5\n    let t = mkt(.None, v@ref)\n    return 0\n", "UnsatisfiedOriginRelation_Kd@mkt(.None, v@ref)")]
     // c3p1
