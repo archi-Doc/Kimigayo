@@ -31744,6 +31744,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (`CompleteGroup` by `IsBarePlace`, the fact the late path reads; no Type comparison): a Place group is the Place, a value group keeps its operand's Type, the
     value MIR builds before the consumer's row borrows or reads it (the Middle's S2: `gr(label l9: do` / `exit to l9 p` / `exit to l9 rq` / `)` at a function
     value taking `ref/i64` was `InternalInvariant_Kd`).
+  - Amended (G2058, Back, 2026-12-13): the rule is one predicate, `ThroughSources` (ResultPropagation): a clean bound join that is no one value
+    (`HoldsOwnerValue`, Materialization; G814-L's `PlacesOrBorrows`, H1) is taken through its sources wherever its own Type misfits its
+    position's structural part. At a call it fits as each source does there and ranks by their least favourable fit (`FitsJoin`'s `least`,
+    G814-L's H3 rule; FitTyped its first reader). Where the late Type is applied, each adapted source takes its use-site fit at the position's
+    Type (`AdaptAtPosition`: `FitsValueAt`, R7-O1, as `DecideResult`'s step 4). Readers: FitTyped, LateType and PropagateBound (call, Tuple,
+    array, Dictionary, payload). `rr(loop` / `defer => n += 10` / `if a => exit n` / `exit m` / `)` borrows `n` (PlacementActivationConflict_Kd
+    at the cleanup); `rr(kst(if a => n else => m))` at `ref/i64 during static` relates each Loan to static (UnsatisfiedOriginRelation_Kd). One
+    with an owner value (`mk()`, a literal) stays one value and one temporary. A function value's call is not covered (PLAN G2058).
+    A source its located limits fail (`JudgeSelectedInput`) delivers no Type (`ExpectedAdaptation`, as a refused acquisition does) and takes
+    no use-site fit (rule W, SPEC 23.1.2, as `JudgeCallFit` and step 4 read no failed source): a static Place source records P42's located
+    Unsupported_Kd alone, also at `ref/U` (`rr(if a => G.s1 else => n)`, accepted before as one value's temporary; STATUS Static members).
   - `DecideResult` rests a typed join that waits for its call on its failed source (BU-78 as amended, G368 (1)), so the call adds no dependent `UnresolvedBinding_Kd`;
     6 programs keep one, PLAN G1839's kind.
   - S4 (BU-84 as amended by G1566) judges no Place that stores an exclusive reference, a pair layer included: undecided, it requires no Move; decided and
