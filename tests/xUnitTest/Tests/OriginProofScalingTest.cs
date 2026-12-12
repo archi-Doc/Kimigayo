@@ -273,6 +273,27 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[^1] >= sizes[^1] && work[^1] <= 2.5 * work[^2] && work[^2] <= 2.5 * work[^3], string.Join(' ', rows));
     }
 
+    // DECISIONS R7-M305 (SPEC 15.3.6): n `let` locals over one `let` region with no candidate, each publish reading that region's Targets
+    // for an earlier slot of its own declaration (PublishRegionValue). The Type walks (OccurrenceWork) and the regions and Targets read
+    // (CandidateSteps) grow linearly with n = 8 to 64 (asserted; the counts and time are printed).
+    [Fact]
+    public void ALetsTargetsAreReadLinearly()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = Carried(LetFan(n));
+            var metrics = CarriedMetrics(c);
+            return (Lets: n, Walks: (long)c.Binding.OccurrenceWork, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"let fan: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Steps).ToArray() })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        }
+    }
+
     // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} during raw{i} = m{i-1}, the last returned at t. Each borrow adds
     // two rows to the body, its own at raw{i} and m{i}'s fit, so A5's work grows linearly with n = 8 to 64 (asserted; the counts are
     // printed). Each size is valid, by `x outlives t`.
@@ -1507,6 +1528,11 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             : source.Append("nn()\n").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $"    let t{i} = wait(.Some(t{i - 1}))\n"));
         return source.Append("    return 0\npublic func main() => ()\n").ToString();
     }
+
+    // ALetsTargetsAreReadLinearly's program at n.
+    private static string LetFan(int n)
+        => "func nn() -> ref/i32 during q => $abort(\"no\")\nfunc f() -> i32\n    let r = nn()\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i} = r\n")) + "    return 0\npublic func main() => ()\n";
 
     // AChainOfRawBorrowsHasItsRowsOnce's program at n.
     private static string RawChain(int n)
