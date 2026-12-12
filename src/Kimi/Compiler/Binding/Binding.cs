@@ -274,7 +274,6 @@ public sealed partial class Binding
         this.PrepareCases();
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            this.LimitPairBinders(this.nodes[i]);
             if (HirTables.Symbol(this.nodes[i]) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]))
             {
                 this.BindHeader(symbol);

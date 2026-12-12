@@ -210,8 +210,9 @@ public class PairCaseTypeTest
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
     // SPEC 8.15.2, 15.6.5 (PLAN G1943): a pair binder beyond the 64th has no bit in a Condition, so where its slot exists only in its
-    // borrow cases the program is the located limit at that binder (LimitPairBinders), whatever the bodies ask; without it a bound under
-    // the slot held in every case and an invalid program was accepted. A binder that admits one Semantics never takes it, at any index.
+    // borrow cases a body in its scope is the located limit at that binder (CheckCaseBound), whatever the body asks; without it a bound
+    // of a local region under the slot held in every case and an invalid program was accepted. A declaration with no body in the
+    // binder's scope has no such bound and no limit. A binder that admits one Semantics never takes it, at any index.
     // Nor does A5 read such a binder as an earlier one (MirCases.Borrows; wrap-*: s is the first).
     // `{z}`, or `{z1}` after s, and `{is}` stand for `count` pair binders that each admit only `ref` (one Semantics case, 8.3.4) and
     // their clauses.
@@ -234,10 +235,16 @@ public class PairCaseTypeTest
     [InlineData(64, "func f<s/T{z1}>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{is}    s is owner or ref\n    return x\n", "UnprovenOriginRelation_Kd 67:12")] // wrap-i-64: I, fail-first: accepted, the 65th binder's `ref` read as s's
     [InlineData(63, "func f<s/T{z1}>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{is}    s is owner or ref\n    origin a outlives c\n    return x\n", "")] // wrap-v-63: V, guard
     [InlineData(64, "func f<s/T{z1}>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{is}    s is owner or ref\n    origin a outlives c\n    return x\n", "")] // wrap-v-64: V, guard: the 65th binder does not mix, so no limit
-    [InlineData(64, "struct S<{z}s/T>\n{is}    s is owner or ref\n", "Unsupported_Kd 1:566")] // lim-struct: a struct's binder
+    [InlineData(64, Need + "func f<{z}U>(q0: ref/i32) -> i32\n{is}    if true\n        func g<s/T>(q: ref/i32) -> i32\n            s is owner or ref\n            origin q outlives static\n            let b: (Option<D{y}>, Option<s/(ref/i32 during q) during y.s>) = (.None, .None)\n            need(b@move)\n            return 0\n        return 1\n    return 0\n", "Unsupported_Kd 72:16")] // nest2-i-64: I, accepted before: a nested function's own binder
+    [InlineData(64, "func f<{z}s/T>(p: ref/i32, q: ref/i32) -> ref/i32 during q\n{is}    s is owner or ref\n    let u: i32 = true\n    return p\n", "Unsupported_Kd 1:564 | TypeMismatch_Kd 67:18 | UnprovenOriginRelation_Kd 68:12")] // ind-i-64: I: the body's independent records stay beside the limit
+    [InlineData(63, Need + "struct N\n    public func need<T>(t: T) -> ()\n        T is Owned\nstruct H<{z}s/S> {q}\n{is}    s is owner or ref\n    origin q outlives static\n    public var n: i32 = if true\n        let b: (Option<D{y}>, Option<s/(ref/i32 during q) during y.s>) = (.None, .None)\n        N.need(b@move)\n        yield 0\n    else => 0\n", "Unsupported_Kd 76:9")] // init-i-63: I, guard: as q3c-i-63 in a Field's initializer
+    [InlineData(64, Need + "struct N\n    public func need<T>(t: T) -> ()\n        T is Owned\nstruct H<{z}s/S> {q}\n{is}    s is owner or ref\n    origin q outlives static\n    public var n: i32 = if true\n        let b: (Option<D{y}>, Option<s/(ref/i32 during q) during y.s>) = (.None, .None)\n        N.need(b@move)\n        yield 0\n    else => 0\n", "Unsupported_Kd 9:566")] // init-i-64: I, fail-first: accepted
+    [InlineData(64, "struct H<{z}s/S>\n{is}    s is owner or ref\n    public var n: i32\n", "")] // init-v-64: V, guard: no body in the binder's scope, so no limit (DECISIONS BU-44)
+    [InlineData(64, "open struct B\n    public var n: i32 = 0\nstruct S<{z}s/T> : B\n{is}    s is owner or ref\n", "Unsupported_Kd 3:566")] // lim-base: an implicit constructor's base call
+    [InlineData(64, "struct S<{z}s/T>\n{is}    s is owner or ref\n", "")] // lim-struct: V, guard: the implicit constructor without a base has no code of its own
     [InlineData(64, "struct S<{z}U>\n{is}    public func m<s/T>(x: s/T) -> i32\n        s is owner or ref\n        return 0\n", "Unsupported_Kd 66:19")] // lim-method: a method's list continues its struct's
     [InlineData(64, "struct S<{z}s/T>\n{is}    s is owner or ref\n    public func m(x: ref/i32) -> i32\n        s is ref\n        return 0\n", "Unsupported_Kd 1:566")] // lim-method-narrow: once, at the struct, where the method narrows it
-    [InlineData(64, "contract C<{z}U>\n{is}    func m<s/T>(self: ref/Self, x: s/T) -> i32\n        s is owner or ref\n", "Unsupported_Kd 66:12")] // lim-requirement: a definition without parts
+    [InlineData(64, "contract C<{z}U>\n{is}    func m<s/T>(self: ref/Self, x: s/T) -> i32\n        s is owner or ref\n", "")] // lim-requirement: V, guard: a definition without parts
     public void APairBinderWithoutABitIsTheLocatedLimit(int count, string source, string records)
         => Assert.Equal(records, Records(source
             .Replace("{z}", string.Concat(Enumerable.Range(0, count).Select(static i => $"z{i}/Z{i}, ")), StringComparison.Ordinal)
