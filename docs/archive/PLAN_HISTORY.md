@@ -387,6 +387,11 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   are now read per case, and a judgment that holds only by a limited case records the located `Unsupported_Kd` at the region's binder
   (O-678 (A)'s narrowings named in STATUS). Closed by `77adb6296`.
 - **G1632 (Back):** a labeled `do`, `loop`, `if` or `match` as a call argument with an anonymous-function source is accepted, as is a taken join beside a reference at a value position (`kf(if c => (func (k) => k, y) else => stop())`) or beside a call that a default step bound; the cause was the join's decision as a root after the call's take, not the `do`; closed by R7-M296 (Q-1170, D-1811).
+- **G1761 (Back):** a `try` in an anonymous function that infers its result is checked against the decided result, as the written `return .None` / `return .Err(error)` there is: `let f = func ()` with `let x = try getOpt()` and `return Option.Some(x)` is accepted; closed by R7-M297 (Q-1171, D-1812).
+- **G1961 (Middle):** a contravariant region's candidate was read as an upper end too, so a function could return a reference to its own local. Closed by 8f50ca724 (R7-M298).
+- **G1962 (Middle):** a partner off the reading cycle (rc-mem-i). Closed by 8f50ca724 (R7-M298).
+- **G1963 (Middle):** a published position whose two ends differ by case (lo-pub-i). Closed by 8f50ca724 (R7-M298).
+- **G1976 (Front):** two spellings of one Type that no premise names were no one Type to the identity judge, so a call's storage or result kept no Loan of its input (Contract arguments without an Origin; the rest is G1985). Closed by R7-E5 `same` (2bd7e0443; DECISIONS R7-M301).
 
 ## Retired audit records
 
