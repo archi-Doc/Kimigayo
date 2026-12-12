@@ -31398,10 +31398,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** reading the anchor as top only while nothing is recorded above it (the answer then depends on the order, late-i); a change of the meet's
     choices only (c1 has no meet); `HasLocalRegion` counting an anchor (it turns definite answers of `NamesOperand` and `SameAt` into undecided ones).
   - **Moves.** Newly rejected, each invalid, each valid twin accepted: the programs of `artifacts/units/g1997` (48 in both modes, coverage.md), the reader's `review-probes` (keepc, keepm, callmeet, joinlet, eqcall, gen2, cc1 to
-    cc4, cinv, cjoin1 to cjoin3, the joins with jarg, jarg2 and jarr2, and others; keepcvar, rejected before, is a guard), rawPlain-i, rawVar-i; by SPEC's letter also cinfmr (a Closure's inferred result met with t, only read by its caller; accepted before) and, with R7-M300, stclos-u-v (a Closure publishes x, which outlives
+    cc4, cinv, cjoin1 to cjoin3, the joins with jarg, jarg2 and jarr2, and others; keepcvar, rejected before, is a guard), rawPlain-i, rawVar-i; by SPEC's letter also cinfmr (a Closure's inferred result met with t, only read by its caller; accepted before) and, with R7-M300, stclos-u-v and cinfs-u-v (a Closure publishes x, which outlives
     `static`, held during an exclusive raw borrow: the borrow reaches the published x, at `static`; invalid by the owner's A4, accepted by each unit alone). Q13: loc and cown, a Refuted relation for the Loan
-    conflict at the local's end; two records on m1, mv, mn, mm, meet3, cinfm, callmeet, joinlet and the joins, as their `var` twins. Whole suite on the merge with dev 65e58f468: 53,739 tests, 0 failed; diagnostic snapshot 0 differences.
-
+    conflict at the local's end; two records on m1, mv, mn, mm, meet3, cinfm, callmeet, joinlet and the joins, as their `var` twins. Whole suite on the merge with dev 65e58f468: 53,739 tests, 0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
 - **R7-M315 Where every binding of a slot is covariant, a meet that holds another call's region is opened (PLAN G2000)** (Middle; 2026-12-12; Major, an acceptance mover (class 1); Q-1187,
   D-1832; F's agreement for its component, board 12-12 13:56; `artifacts/units/g2000/`: design.md, coverage.md, labels.md, M's m-ruling.md, review/review.md (384 programs, ACCEPT WITH CONDITIONS)) SPEC 10.8, 15.3.6, 15.6.4
   step 1.
@@ -31418,13 +31417,13 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     SPEC, give no candidate and a valid program is rejected (conc2-v, conc2m-v, pc2-v; measured with the rule at every polarity). **Removal condition:** PLAN G1921: once
     an opened region is fixed when its `let` has fixed it, both read as p, and the polarity goes from the predicate.
   - **What it does not close (PLAN G2006, class 1; RS-F11's unit).** The rule reaches the positions that the slot step or J2 opens. Where neither does, T keeps the first
-    argument's Origin and the failing relation passes through the free region in its own body, with T at a covariant position too: a method whose receiver fixes the
-    generic struct's T; T also at a callback's written header (that binding is not covariant, though it bounds nothing); a waiting argument beside a Constraint that
+    argument's Origin and the failing relation passes through the free region in its own body, with T at a covariant position too: a method of a generic struct,
+    whose T the compiler takes from the receiver alone (`FixedSlot`; SPEC 10.8 collects from the receiver and the arguments together); T also at a callback's written header (that binding is not covariant, though it bounds nothing); a waiting argument beside a Constraint that
     reads T (O-368 (a)); a waiting pair slot `s/T`; a waiting T that is a Function Type (G942's slot form) or holds one; a Case construction's waiting payload (G943);
     T invariant or contravariant. Not closed form by form at the slot step (M's ruling 2.2: one more case of an open family); RS-F11's newest build rejects all 22 programs.
-  - **Moves** (labels from SPEC first; on dev e0b8753bb, `impl/cells-own.tsv`, `impl/cells-all.tsv`). Design's 168 programs: 25 invalid ones newly rejected; no valid one lost or gained. The reviewer's 384: 31 invalid ones newly rejected, none newly accepted; no valid one lost, three gained (b17-v, b17b-v, c01c-v: T a Function Type with the meet at its result or a doubly contravariant position, the located limit before). Records only: dir-i and dirin-i lose the
+  - **Moves** (labels from SPEC first; on dev e0b8753bb, `impl/cells-own.tsv`, `impl/cells-all.tsv`). Design's 168 programs: 25 invalid ones newly rejected; no valid one lost or gained. A waiting `.Some(b)` with b an earlier call's region, an ordinary form, is gained (bd-v, bt-v; the implementation review's 85 programs: 9 closed, none lost). The reviewer's 384: 31 invalid ones newly rejected, none newly accepted; no valid one lost, three gained (b17-v, b17b-v, c01c-v: T a Function Type with the meet at its result or a doubly contravariant position, the located limit before). Records only: dir-i and dirin-i lose the
     record at the second argument (q is in T now, so that fit holds); openonly-i, raw-i, req-i, reqz-i gain SPEC's record for q; ib-i's names q. Of 3,220 programs of earlier units one
-    moves: jn-leak-i (I), now rejected. waitraw-i, newly rejected, also has a record at its waiting part that SPEC does not give (Q13). Records on programs
+    moves: jn-leak-i (I), now rejected. waitraw-i, newly rejected, also has a record at its waiting part that SPEC does not give (Q13); wait-i, b30-i, b30c-i, g04c-i carry two records and b30b-i three for one failure. Records on programs
     already rejected (the reviewer's): b20-i, b30d-i, b30e-i one more, g05b-i two more (the same failure read through each call's own region, as dev reports one such call); b12b-i,
     b12c-i one less, as dir-i.
   - **Scaling.** n bindings over one region take one slot variable and linear walks (`ASlotsBindingsOverAnotherCallsRegionTakeOneVariable`). A chain
