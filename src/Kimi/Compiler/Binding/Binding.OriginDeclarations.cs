@@ -218,8 +218,8 @@ public sealed partial class Binding
             : new(OriginVariance.Invariant, new(true, null));
 
     // A declared slot's occurrences (OriginParameter.Occurrence) in `instance`: its unconditional part, and each pair binder's as the
-    // instance's argument selects it (Selected). A slot without Occurrence binders returns at once, as RequirementAt reads Requirement.
-    // Cost: per read, ListingSchema and, per Occurrence binder, Selecting (O(GenericSlots)) and ClassRange or one PairLayer. For
+    // instance's argument selects it (Selected). A slot without Occurrence binders returns at once.
+    // Cost: per read, ListingSchema and, per Occurrence binder, Selecting (O(GenericSlots)) and TakesBorrow or one PairLayer. For
     // HeldOccurrence, one PairLayer per layer of the held walk (SelectedLayers). Paid by every reader of OriginArgumentOccurrence,
     // including the variance readers that read only Every.At: OriginArgumentVariance's (Relate, TypeRelations.Walk; PlaceCandidate,
     // TypeRelations.Origins; OriginInference; OpenOrigins; Retention.Atoms; LocalRegions.Types) and OccurrenceOf's (OccurrenceVariance:
@@ -229,11 +229,11 @@ public sealed partial class Binding
     {
         if (slot.Occurrence.Binders.IsEmpty)
         {
-            return new(slot.Occurrence.Unconditional != LoanRequirement.None, null);
+            return new(slot.Occurrence.Unconditional, null);
         }
 
         var schema = ListingSchema(slot, instance);
-        var pairs = new PairOccurrences(slot.Occurrence.Unconditional != LoanRequirement.None, null);
+        var pairs = new PairOccurrences(slot.Occurrence.Unconditional, null);
         for (var ordinal = slot.Occurrence.Binders.Next(0); ordinal >= 0; ordinal = slot.Occurrence.Binders.Next(ordinal + 1))
         {
             pairs = this.Selected(pairs, schema, ordinal, instance);
@@ -257,13 +257,13 @@ public sealed partial class Binding
     }
 
     // `pairs` with an occurrence at the outer slot of `schema`'s pair binder `ordinal` in `instance` (SPEC 15.3.5, 8.15.2): at the slot of
-    // the argument's binder where the argument is a pair layer, in every case where it takes a borrow in some case (ClassRange), and
+    // the argument's binder where the argument is a pair layer, in every case where it takes a borrow in some case (TakesBorrow), and
     // nowhere where it takes none.
     private PairOccurrences Selected(PairOccurrences pairs, DeclarationSchema schema, int ordinal, BoundType instance)
     {
         var argument = Selecting(schema, ordinal, instance);
         return TryPairLayer(argument, out _, out _) ? pairs.With(argument)
-            : this.ClassRange(argument).Strongest == LoanRequirement.None ? pairs : pairs with { Unconditional = true };
+            : this.TakesBorrow(argument) ? pairs with { Unconditional = true } : pairs;
     }
 
     // The parts OccurrenceOf's walk visited in the latest pass: one per Occurrences call, its root or a part FirstVisit admits.

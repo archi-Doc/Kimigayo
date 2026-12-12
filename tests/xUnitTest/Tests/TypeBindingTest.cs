@@ -53,10 +53,10 @@ public partial class TypeBindingTest
         var c = Parse("struct View {source}\n    let count: i32");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var view = c.Kotonoha.RootKoto.NestedContainers.Single();
-        Assert.Equal((OriginVariance.Invariant, default), (Slot().Variance, Slot().Requirement)); // Phantom.
+        Assert.Equal((OriginVariance.Invariant, default), (Slot().Variance, Slot().Stored)); // Phantom.
         c.Kotonoha.CreateCodeContext().Parse(view, "let shared: ref/i32 during source");
         Assert.True(c.Bind().IsComplete, Describe(c));
-        Assert.Equal((OriginVariance.Covariant, new SlotRequirement(LoanRequirement.Ref, default, default)), (Slot().Variance, Slot().Requirement));
+        Assert.Equal((OriginVariance.Covariant, new SlotCases(true, default)), (Slot().Variance, Slot().Stored));
 
         OriginParameter Slot() => view.SymbolOf()!.Schema!.Origins[0];
     }
@@ -210,7 +210,7 @@ public partial class TypeBindingTest
         var c = Parse("struct A {a}\n    let b: B{bb}\n        origin bb.b == a\nstruct B {b}\n    let a: raw/(A{aa})\n        origin aa.a == b\n    let value: uniq/i32 during b");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var a = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "A");
-        Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default, default), a.SymbolOf()!.Schema!.Origins[0].Requirement);
+        Assert.Equal(new SlotCases(true, default), a.SymbolOf()!.Schema!.Origins[0].Stored);
     }
 
     // PLAN G1553 (SPEC 15.3.5, 15.8.1, 3.8): `obj` is invariant in its target, as `uniq`, `objuniq` and `raw` are, at a value fit and in

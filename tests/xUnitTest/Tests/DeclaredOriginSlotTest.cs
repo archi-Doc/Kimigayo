@@ -220,19 +220,18 @@ public class DeclaredOriginSlotTest
     }
 
     // SPEC 15.3.5 stored projections ("never toward its variance") and R7-M265's Occurrence (PLAN G1466 part 2, C round 1's R10; G1883's
-    // c3): the columns of a slot only stored projections reach, read from its declaration's schema as "Variance, Requirement not default,
-    // Occurrence's unconditional part, its first binder". The cell is dev 75a9ae0db's: c3 (DECISIONS R7-M280) gives a slot no
-    // position reaches an occurrence in every case; I2 sets Requirement and holds "Invariant True Ref -1" on both rows (I2's guard,
-    // artifacts/units/g1466p2r/twins/b1r/LABELS.md).
+    // c3): the columns of a slot only stored projections reach, read from its declaration's schema as "Variance, whether it is stored in some
+    // case, Occurrence's unconditional part, its first binder": a slot no position reaches has an occurrence in every case (DECISIONS
+    // R7-M280).
     [Theory]
-    [InlineData("c2c/g-i", "Lent", "Invariant False Ref -1", "struct Lent<I> {k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem(k)>\n")]
-    [InlineData("c2c/hold", "User", "Invariant False Ref -1", "struct Tag {at}\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during at\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq/i32 during at> => .None\n\nstruct Keep<I>\n    I is Iterator\n    let item: Option<I.(Iterator).Item>\n\nstruct User {a}\n    let keep: Keep<Tag during a>\n")]
+    [InlineData("c2c/g-i", "Lent", "Invariant False True -1", "struct Lent<I> {k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem(k)>\n")]
+    [InlineData("c2c/hold", "User", "Invariant False True -1", "struct Tag {at}\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during at\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq/i32 during at> => .None\n\nstruct Keep<I>\n    I is Iterator\n    let item: Option<I.(Iterator).Item>\n\nstruct User {a}\n    let keep: Keep<Tag during a>\n")]
     public void StoredProjectionSlotKeepsItsColumns(string row, string declaration, string cell, string source)
     {
         var c = CompilationTestHelper.BindSuccess(source);
         var slot = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<StructKoto>().Single(x => x.Name == declaration).SymbolOf()!.Schema!.Origins[0];
         Assert.True(row.Length > 0);
-        Assert.Equal(cell, $"{slot.Variance} {slot.Requirement != default} {slot.Occurrence.Unconditional} {slot.Occurrence.Binders.Next(0)}");
+        Assert.Equal(cell, $"{slot.Variance} {!slot.Stored.IsNone} {slot.Occurrence.Unconditional} {slot.Occurrence.Binders.Next(0)}");
     }
 
     // A record's 1-based line:column, as the corpus cells write it.

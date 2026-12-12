@@ -379,8 +379,7 @@ public sealed partial class Binding
     // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
-    // The walk's one entry, a Type at Stored into any schema whose slots it joins (a declaration's, or a kept scratch schema whose one Origin
-    // parameter a reader reads, G1466 part 2): whether a join changed the schema.
+    // Whether a join changed the schema.
     private bool AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity)
     {
         var changed = false;
@@ -451,9 +450,7 @@ public sealed partial class Binding
             // toward variance. Only stored content is a use; an outer Origin is stored where the edge stores it (G1466b), another
             // layer's Origin (a Slice's) where its part is.
             var at = HasOuterOrigin(type) ? outer : position;
-            var conditional = TryPairLayer(type, out var whole, out _);
-            var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
-            var occurrence = conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default, default);
+            var occurrence = TryPairLayer(type, out var whole, out _) ? this.ConditionalUse(schema, whole) : new SlotCases(true, default);
             this.AccumulateOrigin(origin, schema, polarity, at != StoragePosition.Stored ? default : occurrence, occurrence, at, ref changed);
         }
     }
@@ -486,7 +483,7 @@ public sealed partial class Binding
             var sign = source.Variance == OriginVariance.Invariant ? 0 : source.Variance == OriginVariance.Contravariant ? -polarity : polarity;
             // NestedUse's binders live in binderScratch until the next NestedUse, so the use and the occurrence are joined one by one.
             var at = source.InStoredSignature ? inSignature : position;
-            var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Requirement, type, schema);
+            var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Stored, type, schema);
             this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, default, at, ref changed);
             this.AccumulateOrigin(type.OriginArguments[i], schema, sign, default, this.NestedUse(source.Occurrence, type, schema), at, ref changed);
         }
@@ -500,7 +497,7 @@ public sealed partial class Binding
         {
             if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
-                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotRequirement(LoanRequirement.Ref, default, default), inSignature, ref changed);
+                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotCases(true, default), inSignature, ref changed);
             }
         }
 
@@ -575,10 +572,10 @@ public sealed partial class Binding
             => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }
 
-    // Joins an Origin's occurrence into each slot it names: its variance, a stored signature's reach, its stored use (Requirement) and the
+    // Joins an Origin's occurrence into each slot it names: its variance, a stored signature's reach, its stored use (Stored) and the
     // occurrence itself (Occurrence, every position; DECISIONS R7-M265).
     private void AccumulateOrigin(
-        BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, SlotRequirement occurrence, StoragePosition position, ref bool changed)
+        BoundOrigin origin, DeclarationSchema schema, int polarity, SlotCases use, SlotCases occurrence, StoragePosition position, ref bool changed)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
@@ -612,7 +609,7 @@ public sealed partial class Binding
                 changed = true;
             }
 
-            changed |= parameter.Absorb(use);
+            changed |= parameter.AbsorbStored(use);
             changed |= parameter.AbsorbOccurrence(occurrence);
         }
     }

@@ -1338,7 +1338,7 @@ internal enum ObjectCountingStep : byte
 // obj, rc or arc handle (BoundType.HandleMode).
 internal readonly record struct ObjectHandleMode(SemanticsKind Semantics)
 {
-    internal LoanRequirement PayloadAuthority => this.Semantics == SemanticsKind.Obj ? LoanRequirement.Uniq : LoanRequirement.Ref;
+    internal bool ExclusivePayload => this.Semantics == SemanticsKind.Obj;
 
     internal ObjectCountingStep Counting => this.Semantics == SemanticsKind.Obj ? ObjectCountingStep.None : this.Semantics == SemanticsKind.Rc ? ObjectCountingStep.NonAtomic : ObjectCountingStep.Atomic;
 }

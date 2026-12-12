@@ -255,34 +255,6 @@ public partial class TypeIdentityTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
 
-    // SPEC 15.3.5's second case (G1466 part 2, DECISIONS draft D2): ClassOmits reads whether a projection, its Origin arguments as
-    // written, is identical in the function's view with a Type in which an Origin does not occur, by class membership. N-8 (c-nmo and
-    // c-idp's pair): under the ground `J.(Fam).P(b) is i32` the projection at `static` is identical with itself alone, so `static`
-    // occurs (no premise names its class); under `J.(Fam).P(static) is i32` it is identical with `i32`. Iterator's `LentItem(step) is
-    // Item` gives the family's class `J.Item`, which `b` does not occur in; with no identity premise (`J is LendingIterator`) a
-    // projection is itself alone (`J is Owned` forms `uniq/J during b`, LentItem's formation); a premise error's class answers its
-    // state, never a member. A family bound at a fixed Origin (`SFam`) lists `J.P(a)`, read at the projection's arguments as
-    // `J.P(static)` (the substitution), never as the formal listing.
-    [Theory]
-    [InlineData("J is Fam\n    J.(Fam).P(b) is i32", "J.(Fam).P(static)", "static", false, Binding.IdentityClasses.One, "")]
-    [InlineData("J is Fam\n    J.(Fam).P(static) is i32", "J.(Fam).P(static)", "static", true, Binding.IdentityClasses.One, "")]
-    [InlineData("J is Iterator\n    J is Owned", "J.(LendingIterator).LentItem(b)", "b", true, Binding.IdentityClasses.One, "")]
-    [InlineData("J is LendingIterator\n    J is Owned", "J.(LendingIterator).LentItem(b)", "b", false, Binding.IdentityClasses.One, "")]
-    [InlineData("J is Fam\n    J.(Fam).P(b) is i32\n    J.(Fam).P(b) is bool", "J.(Fam).P(b)", "b", false, Binding.IdentityClasses.Conflict, "InvalidConstraint_Kd")]
-    [InlineData("J is SFam", "J.(Fam).P(static)", "static", false, Binding.IdentityClasses.One, "")]
-    public void AProjectionsClassOmitsAnOriginWhereAMemberDoesNotNameIt(string premises, string projection, string origin, bool omits, byte state, string records)
-    {
-        var c = CompilationTestHelper.Parse($"contract Fam\n    associate P(a)\ncontract SFam: Fam\n    associate Fam.P(a) is ref/i32 during static\nfunc f<J>(y: {projection}, r: ref/i32 during b)\n    {premises}\n    return\n");
-        c.Bind();
-        var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == "f");
-        var type = function.Parameters[0].Type.TypeOf()!;
-        var atom = origin == "static" ? BoundOrigin.Static : function.Parameters[1].Type.TypeOf()!.Origin!;
-        var answer = c.Binding.ClassOmits(type, atom, c.Binding.ConstraintScope(function), out var found);
-        Assert.Equal(
-            (BoundTypeKind.AssociatedProjection, omits, state, records),
-            (type.Kind, answer, found, string.Join(' ', c.Binding.Issues.Select(static x => x.Code.ToString()))));
-    }
-
     [Fact]
     public void RefutedIdentityLeavesTheMemberInapplicable()
     {

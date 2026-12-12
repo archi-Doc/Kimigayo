@@ -683,7 +683,7 @@ public sealed partial class Binding
             kind = ArgumentOperationKind.Reborrow;
             quality = exclusive ? ArgumentAdaptation.SameSemanticsReborrow : ArgumentAdaptation.CrossSemanticsBorrow;
         }
-        else if (actual.HandleMode is { } mode && (!exclusive || mode.PayloadAuthority == LoanRequirement.Uniq) &&
+        else if (actual.HandleMode is { } mode && (!exclusive || mode.ExclusivePayload) &&
             this.OwnedLending(source, scope, exclusive, explicitOwner, receiver, fixedExpectation) is { } lending)
         {
             // SPEC 13.5.5, 13.5.6: a handle lends its object from a Place or a Temporary Value (OwnedLending); an owned handle is lent

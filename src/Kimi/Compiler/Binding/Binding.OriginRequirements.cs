@@ -17,12 +17,12 @@ public sealed partial class Binding
     private ulong[]?[] binderSingles = [];
     private ulong[]? binderScratch;
 
-    // The schema whose pair slots a slot's binders number (SlotRequirement): the one listing it, its declaring schema for its own slot and
+    // The schema whose pair slots a slot's binders number (SlotCases): the one listing it, its declaring schema for its own slot and
     // the instance's for an inherited copy, which records the nested declaration's own uses (SPEC 6.1.3).
-    private static DeclarationSchema ListingSchema(OriginParameter slot, BoundType? instance)
+    private static DeclarationSchema ListingSchema(OriginParameter slot, BoundType instance)
     {
         var declaring = HirTables.Symbol(slot.Origin.Binder!)!.Schema!;
-        return ReferenceEquals(declaring.Origins[slot.Slot], slot) || instance?.Symbol?.Schema is not { } listing ? declaring : listing;
+        return ReferenceEquals(declaring.Origins[slot.Slot], slot) || instance.Symbol?.Schema is not { } listing ? declaring : listing;
     }
 
     // A pair binder's ordinal among the schema's pair slots, own then inherited (Type slots take none); -1 when the schema lists no such
@@ -48,9 +48,9 @@ public sealed partial class Binding
     }
 
     // The argument selecting the cases of the pair binder at `ordinal` of `schema` (PairOrdinal): the instance's, in its own-then-inherited
-    // order, where an enclosing declaration's slots follow a nested declaration's own (SPEC 6.1.3), or with no instance (or before a Type
-    // is complete) the binder's own pair W, which selects every admitted case.
-    private static BoundType Selecting(DeclarationSchema schema, int ordinal, BoundType? instance)
+    // order, where an enclosing declaration's slots follow a nested declaration's own (SPEC 6.1.3), or before a Type is complete the
+    // binder's own pair W, which selects every admitted case.
+    private static BoundType Selecting(DeclarationSchema schema, int ordinal, BoundType instance)
     {
         var k = -1;
         for (var seen = -1; seen < ordinal;)
@@ -58,28 +58,31 @@ public sealed partial class Binding
             seen += schema.GenericSlots[++k].Semantics is null ? 0 : 1;
         }
 
-        var at = (instance?.Symbol?.Schema?.GenericSlots.Count ?? 0) - schema.GenericSlots.Count + k;
-        return instance is not null && (uint)at < (uint)instance.Components.Count ? instance.Components[at] : schema.GenericSlots[k].Symbol.WholeType!;
+        var at = (instance.Symbol?.Schema?.GenericSlots.Count ?? 0) - schema.GenericSlots.Count + k;
+        return (uint)at < (uint)instance.Components.Count ? instance.Components[at] : schema.GenericSlots[k].Symbol.WholeType!;
     }
 
-    // The Semantics a case Type takes, a layer's or owner.
-    private static SemanticsMask CaseSemantics(BoundType type) => type.Kind == BoundTypeKind.Semantics ? type.Semantics.ToMask() : SemanticsMask.Owner;
-
-    // The Semantics an argument takes in its case `mode` (SelectedCases): a family's case Type's, any other's the case's own.
-    private static SemanticsMask Taken(BoundType argument, SemanticsKind mode)
-        => argument.Kind == BoundTypeKind.SemanticsAdaptation && FamilyCase(argument, mode) is { } child ? CaseSemantics(child) : mode.ToMask();
-
-    // The Loan class of a Semantics (SPEC 15.3.5): `uniq` for uniq and objuniq, `ref` for ref and objref, `none` otherwise.
-    private static LoanRequirement ClassOf(SemanticsMask semantics) => semantics switch
+    // Whether an argument of a pair slot takes a borrow in some Semantics case it selects (SPEC 8.15.2): a pair layer in its binder's
+    // admitted set, a family in a case Type, a concrete Type by its own Semantics; a Type parameter or projection, which never passes
+    // formation, selects no case.
+    private bool TakesBorrow(BoundType argument)
     {
-        SemanticsMask.Uniq or SemanticsMask.ObjUniq => LoanRequirement.Uniq,
-        SemanticsMask.Ref or SemanticsMask.ObjRef => LoanRequirement.Ref,
-        _ => LoanRequirement.None,
-    };
+        if (argument.Kind != BoundTypeKind.SemanticsAdaptation)
+        {
+            return TryPairLayer(argument, out _, out _) ? (this.LayerAdmitted(argument) & SemanticsMask.Borrow) != 0
+                : argument.Kind == BoundTypeKind.Semantics && IsBorrow(argument.Semantics);
+        }
 
-    private static LoanRequirement Max(LoanRequirement a, LoanRequirement b) => a < b ? b : a;
+        for (var i = 0; i < argument.Components.Count; i++)
+        {
+            if (argument.Components[i] is { Kind: BoundTypeKind.Semantics } child && IsBorrow(child.Semantics))
+            {
+                return true;
+            }
+        }
 
-    private static LoanRequirement Min(LoanRequirement a, LoanRequirement b) => a < b ? a : b;
+        return false;
+    }
 
     // The call's scratch, emptied on every exit (PLAN G949 S1-e), so a Bind that throws leaves the next none: the active works and their
     // Dependents (the edges to their consumers, read only inside the call). Only an active work gains an edge (CollectRequirementEdges
@@ -129,7 +132,7 @@ public sealed partial class Binding
                 // The validated intrinsic has compiler-managed shared storage, not a
                 // user Phantom Origin; preserve its published dependency metadata.
                 schema.Origins[0].Variance = OriginVariance.Covariant;
-                schema.Origins[0].Requirement = new(LoanRequirement.Ref, default, default);
+                schema.Origins[0].Stored = new(true, default);
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
                 schema.GenericSlots[0].Position = StoragePosition.Stored;
                 schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
@@ -176,7 +179,7 @@ public sealed partial class Binding
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Requirement == default && !origin.InStoredSignature)
+                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Stored.IsNone && !origin.InStoredSignature)
                         {
                             origin.Variance = OriginVariance.Invariant;
                         }
@@ -211,7 +214,7 @@ public sealed partial class Binding
                         if (origin.Variance == OriginVariance.Unused)
                         {
                             origin.Variance = OriginVariance.Invariant;
-                            _ = origin.AbsorbOccurrence(new SlotRequirement(LoanRequirement.Ref, default, default));
+                            _ = origin.AbsorbOccurrence(new SlotCases(true, default));
                             closed = true;
                         }
                     }
@@ -346,14 +349,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.5 (DECISIONS BU-44): a conditional slot, the outer Origin of a pair layer of `whole`'s binder, is a use only in that
-    // binder's borrow cases: that binder when it admits a borrow and `schema` lists it, its strongest class in every case where the schema
-    // lists no such binder (a function's or accessor's use of its Container's), and no use where it admits no borrow.
-    private SlotRequirement ConditionalUse(DeclarationSchema schema, BoundType whole)
-    {
-        var strongest = this.ClassRange(whole).Strongest;
-        var ordinal = strongest == LoanRequirement.None ? -1 : PairOrdinal(schema, whole);
-        return ordinal < 0 ? new(strongest, default, default) : new(LoanRequirement.None, this.SingleBinder(ordinal), default);
-    }
+    // binder's borrow cases: that binder when it admits a borrow and `schema` lists it, every case where the schema lists no such binder (a
+    // function's or accessor's use of its Container's), and no use where it admits no borrow.
+    private SlotCases ConditionalUse(DeclarationSchema schema, BoundType whole)
+        => !this.TakesBorrow(whole) ? default : PairOrdinal(schema, whole) is >= 0 and var ordinal ? new(false, this.SingleBinder(ordinal)) : new(true, default);
 
     // The binder set of one ordinal (OrdinalSet.Of), its words beyond 63 one array per ordinal for this Binding.
     private OrdinalSet SingleBinder(int ordinal)
@@ -367,59 +366,19 @@ public sealed partial class Binding
         return OrdinalSet.Of(ordinal, index < 0 ? null : (this.binderSingles[index] ??= new ulong[(index / 64) + 1]));
     }
 
-    // A nested slot's requirement as a use in `outer` (SPEC 15.3.5): its unconditional part, and per binder of it the instance's argument:
-    // a pair layer is a conditional use of its own binder (ConditionalUse), any other its strongest class (none for a Type parameter or
-    // projection, which selects no case). Its stored-projection rows are not mapped through it (G1466 part 2: one path per row).
-    private SlotRequirement NestedUse(SlotRequirement nested, BoundType instance, DeclarationSchema outer)
+    // A nested slot's cases as a use in `outer` (SPEC 15.3.5): every case it has, and per binder of it the instance's argument: a pair layer
+    // is a conditional use of its own binder (ConditionalUse), any other a use in every case where it takes a borrow (TakesBorrow).
+    private SlotCases NestedUse(SlotCases nested, BoundType instance, DeclarationSchema outer)
     {
-        var use = new SlotRequirement(nested.Unconditional, default, default);
+        var use = new SlotCases(nested.Unconditional, default);
         for (var ordinal = nested.Binders.Next(0); ordinal >= 0; ordinal = nested.Binders.Next(ordinal + 1))
         {
             var argument = Selecting(instance.Symbol!.Schema!, ordinal, instance);
-            var part = TryPairLayer(argument, out var whole, out _) ? this.ConditionalUse(outer, whole) : new(this.ClassRange(argument).Strongest, default, default);
-            use = new(Max(use.Unconditional, part.Unconditional), use.Binders.Union(part.Binders, ref this.binderScratch, out _), default);
+            var part = TryPairLayer(argument, out var whole, out _) ? this.ConditionalUse(outer, whole) : new(this.TakesBorrow(argument), default);
+            use = new(use.Unconditional || part.Unconditional, use.Binders.Union(part.Binders, ref this.binderScratch, out _));
         }
 
         return use; // Its binders may live in binderScratch until the next NestedUse: AccumulateRequirements reads them first.
-    }
-
-    // The Semantics cases an argument of a pair slot selects (SPEC 8.15.2), by the Semantics of the binder naming each (`binder`): a pair
-    // layer's admitted set and a family's, by their pair binder; a concrete Type's own Semantics, by none; no case for a Type parameter or
-    // projection, which never passes formation. Each case takes the Semantics Taken gives.
-    private SemanticsMask SelectedCases(BoundType argument, out BindingSymbol? binder)
-    {
-        binder = argument.Symbol;
-        if (argument.Kind == BoundTypeKind.SemanticsAdaptation)
-        {
-            return (SemanticsMask)argument.Length;
-        }
-
-        if (TryPairLayer(argument, out _, out _))
-        {
-            return this.LayerAdmitted(argument);
-        }
-
-        binder = null;
-        return argument.IsAbstractType
-            ? SemanticsMask.None : CaseSemantics(argument);
-    }
-
-    // The weakest and strongest Loan class over the cases an argument selects (SelectedCases, Taken); over no case (uniq, none).
-    private (LoanRequirement Weakest, LoanRequirement Strongest) ClassRange(BoundType argument)
-    {
-        var cases = this.SelectedCases(argument, out _);
-        var weakest = LoanRequirement.Uniq;
-        var strongest = LoanRequirement.None;
-        foreach (var mode in SemanticsOrder)
-        {
-            if ((cases & mode.ToMask()) != 0)
-            {
-                var loan = ClassOf(Taken(argument, mode));
-                (weakest, strongest) = (Min(weakest, loan), Max(strongest, loan));
-            }
-        }
-
-        return (weakest, strongest);
     }
 
     internal sealed class OriginRequirementWork(Koto owner, DeclarationSchema schema)

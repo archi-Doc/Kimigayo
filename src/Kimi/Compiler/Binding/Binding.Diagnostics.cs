@@ -159,7 +159,7 @@ public sealed partial class Binding
             ? InputType(binder, origin.InputIndex) is ParenthesizedTypeKoto { Type: { } inner } ? inner : InputType(binder, origin.InputIndex) : null;
 
     private static bool SharedObjectAuthorityMismatch(BoundType actual, BoundType expected)
-        => actual.HandleMode is { PayloadAuthority: LoanRequirement.Ref } &&
+        => actual.HandleMode is { ExclusivePayload: false } &&
             expected is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq or SemanticsKind.ObjUniq, Components.Count: 1 } &&
             ReferenceEquals(actual.Components[0], expected.Components[0]);
 
@@ -640,7 +640,7 @@ public sealed partial class Binding
         if (code != DiagnosticCode.InvalidAssignment_Kd)
         {
             var handle = KotoHelper.UnwrapParentheses(target) is ConversionKoto followed && HirTables.Conversion(followed) == ConversionBinding.PayloadFollow ? HirTables.TypeOf(followed.Left) : HirTables.TypeOf(target);
-            var authority = handle?.HandleMode is { PayloadAuthority: LoanRequirement.Ref } ? SharedObjectAuthorityNote : null;
+            var authority = handle?.HandleMode is { ExclusivePayload: false } ? SharedObjectAuthorityNote : null;
             var note = code != DiagnosticCode.SharedPathAccess_Kd ? null : objectCallee ? authority is null ? callNote : $"{callNote}. {authority}" : authority ?? this.SharedIndexNote(target);
             node.ReportIn(store, requirement, code, note: note, at: target, evidence: code == DiagnosticCode.SharedPathAccess_Kd ? [target.ToString()] : null, condition: condition);
             return;

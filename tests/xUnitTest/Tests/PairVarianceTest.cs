@@ -112,7 +112,7 @@ public sealed class PairVarianceTest
         string Pair(string referent) => string.Format(CultureInfo.InvariantCulture, layer, $"s/({referent}) during o");
     }
 
-    // SPEC 15.3.5 (DECISIONS BU-44): a slot only a conditional pair slot uses publishes no unconditional requirement and its binder; a
+    // SPEC 15.3.5 (DECISIONS BU-44): a slot only a conditional pair slot uses is stored in no unconditional case and in its binder's; a
     // binder admitting no borrow is no member.
     [Theory]
     [InlineData("uniq", 0)]
@@ -123,12 +123,12 @@ public sealed class PairVarianceTest
     {
         var c = CompilationTestHelper.BindSuccess($"struct H<s/T> {{a}}\n    s is {semantics}\n    let item: s/T during a\n");
         var declaration = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single();
-        var requirement = declaration.SymbolOf()!.Schema!.Origins[0].Requirement;
-        Assert.Equal((LoanRequirement.None, binder, -1), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1)));
+        var stored = declaration.SymbolOf()!.Schema!.Origins[0].Stored;
+        Assert.Equal((false, binder, -1), (stored.Unconditional, stored.Binders.Next(0), stored.Binders.Next(1)));
     }
 
     // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): a slot's Occurrence names where its declaration's storage names it, at
-    // every position Variance reads, a stored signature's included, where Requirement reads stored uses only: in every case where the
+    // every position Variance reads, a stored signature's included, where Stored reads stored uses only: in every case where the
     // position is at no pair slot (the first row), at the binder's slot where it is (the second); a slot no position reaches, closed as
     // Invariant by the requirement fixed point's last phase, in every case, as an Unused slot is read (the third; DECISIONS R7-M280; PLAN
     // G1801 (12): none before R7-M280, fail-first).
@@ -141,8 +141,8 @@ public sealed class PairVarianceTest
         var c = CompilationTestHelper.BindSuccess(declaration);
         var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single().SymbolOf()!.Schema!.Origins[0];
         Assert.Equal(
-            (LoanRequirement.None, everyCase, binder, -1),
-            (slot.Requirement.Unconditional, slot.Occurrence.Unconditional != LoanRequirement.None, slot.Occurrence.Binders.Next(0), slot.Occurrence.Binders.Next(binder + 1)));
+            (false, everyCase, binder, -1),
+            (slot.Stored.Unconditional, slot.Occurrence.Unconditional, slot.Occurrence.Binders.Next(0), slot.Occurrence.Binders.Next(binder + 1)));
     }
 
     // SPEC 15.3.5 (DECISIONS BU-44): variance stays one per declaration, so every leaf and nested position counts toward it whatever

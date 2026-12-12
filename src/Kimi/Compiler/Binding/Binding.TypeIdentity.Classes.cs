@@ -246,11 +246,8 @@ public sealed partial class Binding
 
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an
         // unrentable premise environment.
-        internal bool Failed(BoundType type) => this.FinalState(type) != One;
-
-        // The state of a Type's final class; One for a Type in no class or in a provisional one (read by Failed and ClassOmits).
-        internal byte FinalState(BoundType type)
-            => this.ClassOf(type) is var root && root >= 0 && !this.incompleteClass[root] ? this.state[root] : One;
+        internal bool Failed(BoundType type)
+            => this.ClassOf(type) is var root && root >= 0 && this.state[root] != One && !this.incompleteClass[root];
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and One (Same's condition: an
         // erroneous or provisional class fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).

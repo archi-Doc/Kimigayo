@@ -504,7 +504,7 @@ public sealed partial class Binding
                 this.RecordOwningLayerBorrow(conversion.Left, conversion);
             }
 
-            if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { PayloadAuthority: LoanRequirement.Ref })
+            if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { ExclusivePayload: false })
             {
                 return this.FailObjectAuthority(conversion, conversion.Left);
             }
@@ -624,7 +624,7 @@ public sealed partial class Binding
 
             if (semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq && IsObjectSemantics(operandType.Semantics))
             {
-                if (semantics == SemanticsKind.ObjUniq && operandType.HandleMode is { PayloadAuthority: LoanRequirement.Ref })
+                if (semantics == SemanticsKind.ObjUniq && operandType.HandleMode is { ExclusivePayload: false })
                 {
                     return this.FailObjectAuthority(conversion, conversion.Left);
                 }
