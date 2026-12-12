@@ -31248,6 +31248,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     applicability (SPEC 15.6.1, second paragraph of "Origin relations"); no fit's relation does. Also newly accepted, valid: a call that
     takes an exclusive raw borrow beside an Array whose elements are at `static` keeps no Loan of it (o12retg-v, q1eq-v;
     `ComparisonLoanConflict_Kd` before), since the Array cannot hold it.
+    Newly rejected though valid, PLAN G834's limit (one solve for every case, as a local's borrow has it there already): a call in a generic body
+    that fills a pair slot inside a container with the borrow's region and returns at `static` where the binder owns (E-ret-v and ten more).
   - **Prohibitions:** no reader tests `static` by itself for this rule; no mode read back from a binder's syntax or plan.
   - **Rejected:** the mode read from the binder's conversion (wrong for an implicit receiver, a from-end or Dictionary element, an
     `objuniq` borrow and a pair's); one place that replaces in recorded Types (a Type is read before it is recorded, at four places; the
