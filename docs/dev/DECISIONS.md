@@ -31373,6 +31373,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (`match Option.Some(D.init(p: .None, q: n@ref))`, `.Some(let t)`; fclause-patlet, fclause-forlet): the binding has no slot of its own to narrow
     (`InfersStoredType` is true of a variable or a mutable declaration alone). A borrow layer that is not the item's own outermost one too
     (`.Some(let r)` of `(t@ref, 1)`, `for r in [(t@ref, 1)]`; nest-pat, nest-for).
+  - **Left, pre-existing (PLAN G2022):** an equality between two open slots of a captured `let` (`origin a == b`, `let t = D.init(p: .None, q: .None)`,
+    `func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z`; eqm-cap, eq-two-ab, eqq-cyc): the relation is stated, and the argument's Loan is
+    lost at the Closure's call, where the two regions are a cycle without a candidate. `var t` is closed.
 
 - **R7-M312 A proven fit over a body chain leaves the chain's row; a raw anchor is an inner node** (Front, 2026-12-12; PLAN G1997, class 1, a leak;
   Major, an acceptance mover; Q-1185, D-1830; commit 1bd72a8ae; `artifacts/units/g1997/`: design.md, coverage.md, f-ruling.md) SPEC 15.6.5, 5.2.2, 15.3.6.
