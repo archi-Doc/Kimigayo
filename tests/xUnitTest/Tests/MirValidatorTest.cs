@@ -2238,6 +2238,26 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(broken is null ? [] : [MirViolation.Local], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
     }
 
+    // PLAN G2012 (SPEC 16.2.2, 23.1.2): a transfer's result of no Type in transit, a whole temp, is moved into a temp of no Type, which judges
+    // nothing of it; into a variable of no Type it is a Local finding, as a write's value there is in transit as Assigned alone.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AResultOfNoTypeInTransitIsMovedIntoATempAlone(bool temp)
+    {
+        var c = MirBuildTest.Compile("func f() => ()\n");
+        var body = new MirBody();
+        body.Reset(new(null, MirBodyKind.Fn), default);
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
+        var held = new MirPlace(body.AddLocal(c.Types, new(null, MirLocalKind.Temp, At)));
+        var result = new MirPlace(body.AddLocal(c.Types, new(null, temp ? MirLocalKind.Temp : MirLocalKind.Var, At)));
+        var block = body.AddBlock();
+        body.Push(block, MirStatement.Assign(held, MirRvalue.Use(AddOperands(body, [MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, 5)))])), At));
+        body.Push(block, MirStatement.Assign(result, MirRvalue.Use(AddOperands(body, [MirOperand.Move(held)])), Broken));
+        body.Terminate(block, MirTerminator.Return(At));
+        Assert.Equal(temp ? [] : [MirViolation.Local], Validate(body, c.Types).Select(static x => x.Rule));
+    }
+
     // PLAN G1184 (SPEC 23.1.2, rule W; the Z28 design's C1 and D1): a Field step over a stored Field whose slot failed is admitted, of no
     // Type (MirBody.Selects), and only written: an Assign's destination, also of a write's value in transit, an Assigned
     // temp of no Type its Use places (the builder's Replace). Its FakeRead, Copy, Ref, Drop, Move into _0 and a propagating read of it (the
