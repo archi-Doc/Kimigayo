@@ -43,7 +43,7 @@ public sealed partial class Binding
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own
     // clauses included); a named function's result, which its definition may prove without the premise; a selected call's result,
     // those premises and its Types' own clauses, which are the call's where they are over its region (RequireResultClause); or the Type that
-    // a body's binding takes without a written one (FormInferredType), as pattern and Type alike.
+    // a body's binding takes without a written one, or a Closure carries (FormInferredType, RelateCarriedAnchors), as pattern and Type alike.
     private enum WellFormedSubject : byte
     {
         Input,
@@ -341,13 +341,14 @@ public sealed partial class Binding
         // Forms the premise that `longer`, stored in `type`, outlives the layer's Origin (`value`, the layer's at the use), unless it is
         // held: it holds by itself; `kept`, the argument's Origin at the same position, satisfies it, since the argument's Type is well
         // formed and the fit, judged on its own, makes its outer Origin outlive the substituted one (the two compared as the fit reads
-        // them at the use: OriginAtUse, a `let` region of the use's body as its value; PLAN G492-a (ii)); or the named function's
+        // them at the use: OriginAtUse, a `let` region of the use's body as its value; PLAN G492-a (ii)), unless the layer is a raw Borrow's
+        // own, which its formation does not state (EndsAtAnchor), so the call that hands it to a callee does; or the named function's
         // definition proves it without its result premise.
         private bool Premise(BoundOrigin longer, BoundType type, BoundOrigin value, BoundOrigin? kept, ulong condition)
         {
             condition |= this.layer.Condition;
             if (OriginOutlives(longer, this.layer.Outer) || OriginOutlives(value, this.layer.Substituted) ||
-                (kept is not null && ReferenceEquals(this.binding.OriginAtUse(value, this.use, this.comparison), this.binding.OriginAtUse(kept, this.use, this.comparison))) ||
+                (kept is not null && !this.binding.EndsAtAnchor(this.layer.Substituted, this.use) && ReferenceEquals(this.binding.OriginAtUse(value, this.use, this.comparison), this.binding.OriginAtUse(kept, this.use, this.comparison))) ||
                 this.DefinitionProves(longer, condition))
             {
                 return false;
