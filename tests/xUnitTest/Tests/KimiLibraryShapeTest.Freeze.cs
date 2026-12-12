@@ -34,6 +34,7 @@ public partial class KimiLibraryShapeTest
         ["ObligationKey.Condition"] = "the obligation's condition mask in its dedup key (R7-N5 B8), selected by its width",
         ["RegionBound.Condition"] = "a region bound's condition mask (t4d-j3 R1), selected by its width",
         ["RegionEntry.Condition"] = "a region target's condition mask (t4d-j3 R1), selected by its width",
+        ["PositionCases.Bits"] = "a region row's pair binders (RS-F5a), selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",

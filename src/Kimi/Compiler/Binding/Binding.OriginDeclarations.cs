@@ -123,8 +123,7 @@ public sealed partial class Binding
             : outer == OriginVariance.Covariant ? OriginVariance.Contravariant : OriginVariance.Covariant;
 
     // SPEC 15.3.5, 15.3.6: the row of one variable's positions joined, in either order: equal positions keep their variance, different
-    // ones are invariant, and no position (Unused) adds none. Read by an atom's occurrences (OccurrenceVariance) and a slot recorded again
-    // (JoinRow).
+    // ones are invariant, and no position (Unused) adds none. Read by an atom's occurrences (OccurrenceVariance).
     private static OriginVariance JoinVariance(OriginVariance a, OriginVariance b)
         => a == OriginVariance.Unused || a == b ? b : b == OriginVariance.Unused ? a : OriginVariance.Invariant;
 
@@ -390,8 +389,8 @@ public sealed partial class Binding
     // outer slot, or one whose binder admits only borrows: Zero), its binder's bit for a pair layer's slot (SPEC 8.1.1, 15.3.6; Bits), none
     // for a slot that never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never
     // merged; every one is returned (no Bits and no Zero: no occurrence exists in any case). Each layer's weakest case is 0 or one
-    // binder's bit (SlotCondition: one layer, one binder), so Bits and Zero name them all. Read by LocalRegions' PositionValue.
-    private (ulong Bits, bool Zero) WeakestCases(PairOccurrences pairs, ExecutableBody body)
+    // binder's bit (SlotCondition: one layer, one binder), so Bits and Zero name them all. Read by LocalRegions' PositionValue and by RowOf.
+    private PositionCases WeakestCases(PairOccurrences pairs, ExecutableBody body)
     {
         var (bits, zero) = (0UL, pairs.Unconditional);
         for (var at = pairs.Layers; at is not null; at = at.Next)
@@ -402,27 +401,16 @@ public sealed partial class Binding
             }
         }
 
-        return (bits, zero);
+        return new(bits, zero);
     }
 
     // SPEC 15.3.6, 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M<n>): a region's row in `type`, its declaration's Type, from OccurrenceOf's
-    // one walk: its positions of each polarity with the cases that have them (RegionPosition's Covariant and Contravariant), numbered by the
-    // body the region is formed in, as SlotCases numbers them. Positions of one polarity are that variance in every case; with both, one
-    // polarity has a position in every case (only a binding set names an Origin of a local's Type twice, and its slot is a declared Type's,
-    // SPEC 15.3.1), to which each pair layer of the other adds in its binder's borrow cases. A layer that is a borrow in no admitted case is
-    // no position; where neither polarity, or each, has a position in every case, the row is invariant in every case.
+    // one walk: its positions of each polarity (RegionPosition's Covariant and Contravariant) with the cases that have them, numbered by the
+    // body the region is formed in, as SlotCases numbers them. A pair layer that is a borrow in no admitted case is no position.
     private RegionRow RowOf(BoundType type, BoundOrigin atom)
     {
-        var position = this.OccurrenceOf(type, atom, null, this).Every;
-        if (position.At != OriginVariance.Invariant)
-        {
-            return new(position.At);
-        }
-
-        var (covariant, everyCovariant) = this.WeakestCases(position.Covariant, this.formingBody);
-        var (contravariant, everyContravariant) = this.WeakestCases(position.Contravariant, this.formingBody);
-        return everyCovariant == everyContravariant ? new(OriginVariance.Invariant)
-            : everyCovariant ? new(OriginVariance.Covariant, contravariant) : new(OriginVariance.Contravariant, covariant);
+        var position = this.OccurrenceOf(type, atom, null, this);
+        return new(this.WeakestCases(position.Covariant, this.formingBody), this.WeakestCases(position.Contravariant, this.formingBody));
     }
 
     // A pair occurrence's weakest case (WeakestCases): its layer's outer slot exists in its binder's borrow cases (PairSlotCondition,
@@ -907,7 +895,7 @@ public sealed partial class Binding
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)
     {
         var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.RowOf(type, pending) : default;
-        var region = this.LocalRegionSlot(local, slot, row.Always == OriginVariance.Unused ? new(OriginVariance.Invariant) : row);
+        var region = this.LocalRegionSlot(local, slot, row == default ? RegionRow.Of(OriginVariance.Invariant) : row);
         var published = this.PublishRegionValue(region, value, local);
         published.Equality = !this.ReadsLetValue(value, local);
         return region;
@@ -1061,6 +1049,16 @@ public sealed partial class Binding
 
             return joined;
         }
+    }
+
+    // A group of occurrences' weakest cases (WeakestCases): whether one exists in every case (Zero), and the binder of each that exists only
+    // in its binder's borrow cases (Bits, a body's numbering).
+    internal readonly record struct PositionCases(ulong Bits, bool Zero)
+    {
+        // Whether an occurrence exists in the case whose borrows are `borrows`.
+        internal bool In(ulong borrows) => this.Zero || (this.Bits & borrows) != 0;
+
+        internal PositionCases Join(PositionCases other) => new(this.Bits | other.Bits, this.Zero || other.Zero);
     }
 
     // A pair layer of a group of occurrences (PairOccurrences.Layers), one per binder, then the next: a short list, made only where a pair
