@@ -161,8 +161,9 @@ public sealed partial class Binding
             }
         }
 
-        // An omitted slot's region, its row the slot's positions in the local's Type (RowOf); a slot matched again, or fixed
-        // by an equality (FixedRegion), keeps its region.
+        // An omitted slot's region, its row the slot's positions in the local's Type (RowOf), with the bounds that a fit within the
+        // initializer recorded on the slot (an `if`'s branch or an enum Case's payload takes the local's Type as its expected one), which no
+        // walk from the region reaches there; a slot matched again, or fixed by an equality (FixedRegion), keeps its region.
         void Bind(BoundOrigin pending)
         {
             if (pending.Kind == OriginKind.Inference && !IsLocalRegion(pending))
@@ -170,8 +171,13 @@ public sealed partial class Binding
                 declaration ??= this.OriginDeclarationFor(owner);
                 if (!declaration.Forming.Replacements.TryGetValue(pending, out var previous) || !IsLocalRegion(previous))
                 {
-                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
+                    var region = this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
+                    declaration.Forming.Replacements[pending] = region;
                     this.originStateVersion++;
+                    if (this.Region(pending) is { } record)
+                    {
+                        this.HandBounds(pending, record, region); // what the initializer bound the slot to through its expected Type
+                    }
                 }
             }
         }
