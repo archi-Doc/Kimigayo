@@ -399,7 +399,6 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2000 (Middle):** a generic call whose bindings all hold another call's region kept the first argument's Origin and lost the others', so safe code returned a borrow of ended storage. Closed by a4b466cb7 (R7-M315).
 - **G2022 (Front):** a Closure's call kept no argument whose Origin only the captured values relate to its result's (a holder's `origin a == b`, a borrow capture's layer), because retention read the receiver's Type as the holding local had opened it, so safe code read ended storage; it reads the environment as the body sees it; closed by R7-M324 (Q-1196, D-1841).
 - **G2021 (Front):** the same leak over an owned item of a `let` Pattern binding or a `for` slot; no slot of its own was needed; closed by R7-M324 (its rows are G2022's tests).
-- **G2037 (Front):** a Closure's call kept no Loan that only a held Closure's enclosing declarations relate (`let k = make()`, `func [k] (z) => k(z)`), nor one through a region that only a later input below a raw layer names; both read ended storage; closed by R7-M324's second commit (Q-1199).
 
 ## Retired audit records
 
