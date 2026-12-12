@@ -342,6 +342,30 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 4.5) && MirBorrowsTest.Grows(work[1..], 4.5), string.Join(' ', rows));
     }
 
+    // SPEC 15.3.6, 15.6.5, 8.15.2 (RS-F4; DECISIONS R7-M278 as amended): n calls of g5w, each q bounded in every case by `.Some(v)` and where
+    // s is ref by a finite Origin too (`pr_i`, which holds a's borrow), so each region is fixed only where s is owner and its rows there are
+    // judged at that value (FixedCallValue, AddCallValueRow); `h_i(n)` needs p there (valid). With v the one `p` the walk's steps grow
+    // linearly; with v the call before's result (a chain) the value of call i's region reaches i regions, so they grow at most 4.5x per
+    // doubling, R7-M256's bound for such a chain, n = 16 to 128 (asserted; the time is printed).
+    [Theory]
+    [InlineData(false, 2.5)]
+    [InlineData(true, 4.5)]
+    public void ARegionFixedAtItsCallInSomeCasesIsWalkedOncePerRead(bool chain, double growth)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(CallValueCalls(n, chain));
+            return (Steps: metrics.CallValueSteps, Insertions: metrics.Insertions, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"call values ({(chain ? "chain" : "calls")}) N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
+        {
+            Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], growth) && MirBorrowsTest.Grows(work[1..], growth), string.Join(' ', rows));
+        }
+    }
+
     // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M266's Cost): a chain of n J2 calls of a clause reader
     // (`t_i = f7(.Some(w), t_{i-1}, d)`, `origin q outlives c`), so call i's `c` reads its waited `q`, `(E and region_i)`, in turn, and
     // its value names i regions; `u` needs `d` (valid). The stated bound is quadratic on both heads (before R7-M266 the last run read
@@ -808,6 +832,22 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         var source = new StringBuilder("public func main() => ()\n")
             .Append(CultureInfo.InvariantCulture, $"func {callee}<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during {result}\n    s2 is owner or ref\n{clause}    return $abort(\"no\")\n");
         return source.Append("func k<s/T>(p: ref/i32 during static").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $", x{i}: s/T during o")).Append(") -> i32\n    s is owner or ref\n");
+    }
+
+    // ARegionFixedAtItsCallInSomeCasesIsWalkedOncePerRead's program with `n` calls, each given the value of the one before (`chain`) or p.
+    private static string CallValueCalls(int n, bool chain)
+    {
+        var source = new StringBuilder("public func main() => ()\nfunc g5w<s2/U>(x: Option<ref/i32 during q>, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n");
+        source.Append("func mk2<s2/U>(y: s2/U during q, b: ref/i32 during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\n");
+        source.Append("func k<s/T>(p: ref/i32, n: ref/i32").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $", z{i}: s/i32 during m")).Append(") -> i32\n    s is owner or ref\n    origin n outlives p\n    let a: i32 = 1\n");
+        for (var i = 1; i <= n; i++)
+        {
+            var bound = chain && i > 1 ? $"t{i - 1}" : "p";
+            source.Append(CultureInfo.InvariantCulture, $"    let pr{i} = mk2<s/i32>(z{i}@move, a@ref)\n    let t{i} = g5w<s/i32>(.Some({bound}), .Some(pr{i}@move))\n");
+            source.Append(CultureInfo.InvariantCulture, $"    let h{i}: (ref/i32 during t{i}) -> i32 = use1\n    let u{i} = h{i}(n)\n");
+        }
+
+        return source.Append("    return 0\n").ToString();
     }
 
     // AJ2ChainOfClauseReaderCallsGrowsAtMostQuadratically's program with `n` calls.

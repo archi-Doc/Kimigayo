@@ -767,6 +767,55 @@ public sealed partial class Binding
         return meet;
     }
 
+    // SPEC 15.3.6, 15.4.4, 15.6.5 (DECISIONS R7-M278 as amended; RS-F4): the value of `region`, a region fixed at its call (FixedAtCall), in
+    // the cases whose borrows include `borrows` (SourcesValue), where that value is a fixed Origin of the region's body: every bound its call
+    // recorded that is present there is, each operand of a meet: one fixed in the body (FixedIn), a `let` region whose value is, or a region
+    // fixed at its call for which the same holds. Null otherwise: a bound that is a finite Origin, a `var`'s region or a free region of the
+    // body stays that variable in the candidate, so a relation over the region constrains it (15.6.5), whatever Origins its sources reach.
+    // Each region once (two opened regions can name each other).
+    internal BoundOrigin? FixedCallValue(BoundOrigin region, ulong borrows)
+    {
+        this.regionWork.Clear();
+        this.regionVisited.Clear();
+        this.regionWork.Add(region);
+        while (this.regionWork.Count != 0)
+        {
+            var current = this.regionWork[^1];
+            this.regionWork.RemoveAt(this.regionWork.Count - 1);
+            if (FixedIn(current, region.Body) || !this.regionVisited.Add(current))
+            {
+                continue;
+            }
+
+            this.OriginProofMetrics?.CallValueStep();
+            var row = this.Region(current);
+            if (current.Kind == OriginKind.Intersection)
+            {
+                this.regionWork.AddRange(current.Operands);
+            }
+            else if (row is { Value: { } value })
+            {
+                this.regionWork.Add(this.ResolveReceiver(this.CompletedOrigin(value)));
+            }
+            else if (row is { FixedBy: RegionFixing.Call })
+            {
+                foreach (var bound in row.Parents)
+                {
+                    if (RegionEntry.PresentIn(bound.Condition, borrows))
+                    {
+                        this.regionWork.Add(this.ResolveReceiver(this.CompletedOrigin(bound.Origin)));
+                    }
+                }
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return this.SourcesValue(region, borrows);
+    }
+
     // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
     // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears with positionReads at its root's query); a body
     // with no pair binder has one case, so its position reads dev's reading and no walk runs.

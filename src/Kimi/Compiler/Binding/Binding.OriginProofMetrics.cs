@@ -81,6 +81,10 @@ internal sealed class OriginProofMetrics
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
 
+    /// <summary>Gets the regions <c>Binding.FixedCallValue</c> walked: each region the value of a region fixed at its call reaches through
+    /// recorded bounds, once per read (RS-F4).</summary>
+    internal long CallValueSteps { get; private set; }
+
     /// <summary>Gets the declaration judge's chain work (<c>TyCtxt.OriginChains.Work</c> of its graphs, PLAN G318): the core's only, as
     /// the minimal-condition rule at a last edge is quadratic in its key's conditions by design (at most 64 binders), as the copy's was.</summary>
     internal long ChainWork { get; private set; }
@@ -134,6 +138,7 @@ internal sealed class OriginProofMetrics
         this.CarriedAdmissions = 0;
         this.ValueInReads = 0;
         this.CandidateSteps = 0;
+        this.CallValueSteps = 0;
         (this.toReceiver, this.toStatic, this.unchanged) = (0, 0, 0);
         this.ClassifyMoves = 0;
         Array.Clear(this.edges);
@@ -148,6 +153,8 @@ internal sealed class OriginProofMetrics
     internal void ValueInRead() => this.ValueInReads++;
 
     internal void CandidateStep() => this.CandidateSteps++;
+
+    internal void CallValueStep() => this.CallValueSteps++;
 
     internal void ClosureRow(BoundOrigin atom, BoundOrigin read)
     {

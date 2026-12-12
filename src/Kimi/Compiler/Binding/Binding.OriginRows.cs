@@ -143,9 +143,15 @@ public sealed partial class Binding
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;
                 var mask = this.BodyCaseMask(obligation.Condition, obligation.Use, obligation.Body);
                 var unit = this.OriginUnit(obligation.Body);
-                unit.Add(new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, mask, obligation.FixedBy, supplier));
+                OriginRowDraft row = new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, mask, obligation.FixedBy, supplier);
+                unit.Add(row);
                 this.AddRegionValueRows(unit, longer, obligation, mask);
                 this.AddRegionValueRows(unit, shorter, obligation, mask);
+                this.AddCallValueRows(unit, row, obligation.Body);
+                if (obligation.Equality)
+                {
+                    this.AddCallValueRows(unit, row with { Longer = shorter, Shorter = longer, Supplier = obligation.Shorter }, obligation.Body);
+                }
             }
         }
 
@@ -170,6 +176,70 @@ public sealed partial class Binding
                 unit.Add(new(obligation.Site ?? obligation.Use, this.CanonicalOrigin(this.RegionValue(region)!), region, false, OriginRowSource.Fit, null, null, mask, null, value));
             }
         }
+    }
+
+    // RS-F4 (SPEC 8.15.2, 15.3.6, 15.6.5): a row whose shorter end names a region fixed at its call that is a fixed Origin in the row's least
+    // case (the row's own binders alone borrows), not in every one: a bound only some cases have is a finite Origin or an inferred region, so
+    // the region's one class is Inferred (ClassifyAtom) and A5 judges no case's value. Beside it stands, for each fixed or finite Origin the
+    // longer end reaches (itself, or a region's sources, each in its cases: LocalRegionSources), the row `origin outlives value` in the least
+    // case that has both, with the end's value there. Together they judge what the cases require: a case with more borrows only adds
+    // operands to the value's meet, which the Origin then outlives too (15.3.6), and a case without a fixed value has none above it. The
+    // longer end itself is no such Origin where it is a region: its own value differs by case too (a chain of such calls). A value holding
+    // the Origin is proven by the meet's law and adds no row. A temporary structure: removed when RS-6 reads the region's value per class.
+    private void AddCallValueRows(List<OriginRowDraft> unit, in OriginRowDraft row, ExecutableBody body)
+    {
+        if (this.FixedEnd(row.Shorter, ulong.MaxValue, body) is not null || this.FixedEnd(row.Shorter, row.CaseMask, body) is null)
+        {
+            return;
+        }
+
+        var parts = row.Longer.Kind == OriginKind.Intersection ? row.Longer.Operands.Count : 1;
+        for (var i = 0; i < parts; i++)
+        {
+            var longer = parts == 1 ? row.Longer : row.Longer.Operands[i];
+            RegionEntry own = new(longer, 0);
+            scoped var reached = this.LocalRegionSources(longer);
+            if (reached.IsEmpty && !IsLocalRegion(longer))
+            {
+                reached = new(in own);
+            }
+
+            foreach (var (origin, condition) in reached)
+            {
+                if (this.FixedEnd(row.Shorter, row.CaseMask | condition, body) is { } value && !HoldsOrigin(value, origin))
+                {
+                    unit.Add(row with { Longer = origin, Shorter = value, Equality = false, CaseMask = row.CaseMask | condition, Supplier = ReferenceEquals(origin, row.Longer) ? row.Supplier : origin });
+                }
+            }
+        }
+    }
+
+    // The fixed Origin a row's end is in `body` in the cases whose borrows include `borrows`, each region fixed at its call that it names read
+    // at its value there (FixedCallValue); null where an operand is none.
+    private BoundOrigin? FixedEnd(BoundOrigin end, ulong borrows, ExecutableBody body)
+    {
+        if (FixedIn(end, body))
+        {
+            return end;
+        }
+
+        if (end.Kind != OriginKind.Intersection)
+        {
+            return this.FixedAtCall(end) ? this.FixedCallValue(end, borrows) : null;
+        }
+
+        var result = BoundOrigin.Static;
+        for (var i = 0; i < end.Operands.Count; i++)
+        {
+            if (this.FixedEnd(end.Operands[i], borrows, body) is not { } operand)
+            {
+                return null;
+            }
+
+            result = this.Meet(result, operand);
+        }
+
+        return result;
     }
 
     private List<OriginRowDraft> OriginUnit(ExecutableBody body)

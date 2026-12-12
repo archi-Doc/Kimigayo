@@ -153,6 +153,21 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq\n" +
         "func g(m: uniq/Meter) => m.bump()\nfunc f<T>(one: uniq/One<T>, w: ref/i32 during a) -> ";
 
+    // RS-F4's callees: `q` named by an argument that waits for the solve (`x`) and by a pair layer, so bounded there only where s2 is ref,
+    // of an argument typed first (g5) or waiting too (g5w); mk2, whose result holds a local's borrow beside y's Origin; their caller; and the
+    // use that needs `n` to outlive the call's `t`.
+    private const string G5 = "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n";
+
+    private const string G5W = "func g5w<s2/U>(x: Option<ref/i32 during q>, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n";
+
+    private const string Mk2 = "func mk2<s2/U>(y: s2/U during q, b: ref/i32 during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\n";
+
+    private const string Use1 = "func use1(y: ref/i32) -> i32 => 0\n";
+
+    private const string CallG5 = Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n";
+
+    private const string NeedsT = "    let h: (ref/i32 during t) -> i32 = use1\n    return h(n)\n";
+
     [Theory]
     [InlineData(NeedsStatic + "func caller(p: ref/i32) -> i32 => needsStatic(p)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires p outlives static, which is not proven", null)]
     [InlineData(NeedsStatic + "func caller() -> i32\n    let local = 3\n    return needsStatic(local)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "local", "requires the borrow local outlives static, which is false", "local")]
@@ -429,6 +444,30 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // tw-g944-dep-over-n-v (G944): dep-over-v under a `not` clause, Refuted where t is ref, so the second pickr is selected: accepted,
     // a widening from dev's UnprovenConstraint_Kd (F's FC7)
     [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickr<U, t2/W>(a: U, b: ref/i32 during m, c: t2/W during r) -> ref/i32 during p\n    t2 is owner or ref\n    origin p outlives r\n    origin p outlives m\n    U is not Eats<ref/i32 during r>\n    return $abort(\"no\")\n\nfunc pickr<U, t2/W>(a: U, b: ref/i32 during m, c: t2/W during r, tag: i32 = 0) -> ref/i32 during p\n    t2 is owner or ref\n    origin p outlives r\n    origin p outlives m\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref/i32 during g, x: T, w: t/V during l) -> i32\n    t is owner or ref\n    T is Eats<ref/i32 during (g and l)>\n    let z = pickr<T, t/V>(x@move, h, w@move)\n    return 0\n\n", "")]
+    // RS-F4 (SPEC 15.3.6, 15.6.5, 8.15.2; DECISIONS R7-M278 as amended): a region fixed at its call is a fixed Origin only where each bound
+    // its call recorded is one, so one bounded by a `var`'s region is an inferred region that a use constrains, as the same call with that
+    // bound typed first reads it (s-wait-v, r-varw-v: UnprovenOriginRelation_Kd at `n` before, fail-first; s-ev-v); and where its bounds are
+    // fixed only where s is owner (p there, a finite Origin beside it where s is ref), a relation that needs that case's value is judged
+    // (f4-kind-i, f4-kvar-i, f4-kchain-i: accepted before, fail-first). Programs: `artifacts/units/rs-f4/`, its `review-probes/`.
+    // s-wait-v, s-ev-v, r-varw-v
+    [InlineData("func id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\n" + Use1 + "func k(p: ref/i32, n: ref/i32) -> i32\n    var b = p\n    let t = id2(.Some(b))\n" + NeedsT, "")]
+    [InlineData("func id1(x: ref/i32 during q) -> ref/i32 during q => $abort(\"no\")\n" + Use1 + "func k(p: ref/i32, n: ref/i32) -> i32\n    var b = p\n    let t = id1(b)\n" + NeedsT, "")]
+    [InlineData("func g(x: Option<ref/i32 during q>, y: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\n" + Use1 + "func k(p: ref/i32, m0: ref/i32, n: ref/i32) -> i32\n    var lv = m0\n    let t = g(.Some(p), .Some(lv))\n" + NeedsT, "")]
+    // f4-kind-i, f4-kind-v: both arguments wait
+    [InlineData(G5W + Mk2 + CallG5 + "    origin n outlives m\n    let a: i32 = 1\n    let pr = mk2<s/i32>(z@move, a@ref)\n    let t = g5w<s/i32>(.Some(p), .Some(pr@move))\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(G5W + Mk2 + CallG5 + "    origin n outlives p\n    let a: i32 = 1\n    let pr = mk2<s/i32>(z@move, a@ref)\n    let t = g5w<s/i32>(.Some(p), .Some(pr@move))\n" + NeedsT, "")]
+    // f4-kvar-i, f4-kvar-v: the argument a `var`'s region, judged through its source d; f4-kchain-i, f4-kchain-v: t bounded by the region of
+    // such a call, whose own value differs by case too
+    [InlineData(G5W + Mk2 + CallG5 + "    origin n outlives m\n    let a: i32 = 1\n    let pr = mk2<s/i32>(z@move, a@ref)\n    let t = g5w<s/i32>(.Some(p), .Some(pr@move))\n    var v = n\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n", "UnprovenOriginRelation_Kd@v)")]
+    [InlineData(G5W + Mk2 + CallG5 + "    origin n outlives p\n    let a: i32 = 1\n    let pr = mk2<s/i32>(z@move, a@ref)\n    let t = g5w<s/i32>(.Some(p), .Some(pr@move))\n    var v = n\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n", "")]
+    [InlineData(G5W + Mk2 + CallG5 + "    origin n outlives m\n    let a: i32 = 1\n    let pr = mk2<s/i32>(z@move, a@ref)\n    let t1 = g5w<s/i32>(.Some(p), .Some(pr@move))\n    let t = g5w<s/i32>(.Some(t1), .None)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(G5W + Mk2 + CallG5 + "    origin n outlives p\n    let a: i32 = 1\n    let pr = mk2<s/i32>(z@move, a@ref)\n    let t1 = g5w<s/i32>(.Some(p), .Some(pr@move))\n    let t = g5w<s/i32>(.Some(t1), .None)\n" + NeedsT, "")]
+    // guards: r-vars-v (the waiting part a `var`), r-free-v and f4-kfree3-v (a call's region with no bound, a finite Origin of k by its `let`),
+    // r-vcw-v (a row only where s is ref requires, where the case limit is a `var`'s region)
+    [InlineData(G5 + CallG5 + "    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n" + NeedsT, "")]
+    [InlineData("func nn() -> ref/i32 during q => $abort(\"no\")\n" + G5 + CallG5 + "    let t = g5<s/i32>(.Some(nn()), z@move)\n" + NeedsT, "")]
+    [InlineData("func nn() -> ref/i32 during q => $abort(\"no\")\nfunc g3<s2/U>(x: Option<ref/i32 during q>, y: Option<s2/U during q>, e: Option<ref/i32 during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Mk2 + CallG5 + "    origin n outlives m\n    let e = nn()\n    let a: i32 = 1\n    let pr = mk2<s/i32>(z@move, a@ref)\n    let t = g3<s/i32>(.Some(p), .Some(pr@move), .Some(e))\n" + NeedsT, "")]
+    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, nz: s/i32 during nn) -> i32\n    s is owner or ref\n    var lv: s/i32 = z@move\n    let t = g5<s/i32>(.Some(p), lv@move)\n    var e: Option<s/i32 during t> = .None\n    e = .Some(nz@move)\n    return 0\n", "")]
     public void ACallsOriginWithLimitsOnlySomeCasesRequireIsReadPerCase(string body, string records)
     {
         var source = body + Main;
