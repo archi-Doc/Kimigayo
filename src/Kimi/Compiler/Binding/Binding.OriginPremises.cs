@@ -573,11 +573,19 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.AddTypePremises(environment, binding, OriginPremiseRule.Input);
-            if (receiver >= 0)
-            {
-                this.AddStoredPremises(environment, binding, receiver, OriginPremiseRule.Input);
-            }
+            this.AddEnclosedPremises(environment, binding, receiver);
+        }
+    }
+
+    // SPEC 15.6.1, 15.8.2: what a Closure's environment gives, its bindings or the whole of it: it is well formed, and every Origin stored
+    // in it outlives the layer it lies below (`above`, that layer's outer Origin's node; -1 for none, an environment by value). The one
+    // step of a Closure body's premises (AddReceiverPremises) and of its contract's retention (AddEnvironmentPremises).
+    private void AddEnclosedPremises(OriginPremiseEnvironment environment, BoundType part, int above)
+    {
+        this.AddTypePremises(environment, part, OriginPremiseRule.Input);
+        if (above >= 0)
+        {
+            this.AddStoredPremises(environment, part, above, OriginPremiseRule.Input);
         }
     }
 

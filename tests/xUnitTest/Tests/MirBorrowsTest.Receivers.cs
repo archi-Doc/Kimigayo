@@ -1,0 +1,314 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>A Closure call keeps the Loans of every argument that its result or its environment may hold by the relations of what it
+/// captured (SPEC 15.6.4, 15.8.2, 15.6.1; PLAN G2022, G2021; DECISIONS R7-M324).</summary>
+public sealed partial class MirBorrowsTest
+{
+    // Holders of two related Origins (`==`, outlives, the converse) and one without a clause, whose methods return during the receiver.
+    private const string Receivers = """
+        struct Same {a, b}
+            Self is Copy
+            origin a == b
+            public let p: Option<ref/i32 during a>
+            public let q: Option<ref/i32 during b>
+            public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
+                self.p = p
+                self.q = q
+        struct Down {a, b}
+            Self is Copy
+            origin a outlives b
+            public let p: Option<ref/i32 during a>
+            public let q: ref/i32 during b
+            public init(p: Option<ref/i32 during a>, q: ref/i32 during b)
+                self.p = p
+                self.q = q
+        struct Up {a, b}
+            Self is Copy
+            origin b outlives a
+            public let p: Option<ref/i32 during a>
+            public let q: Option<ref/i32 during b>
+            public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
+                self.p = p
+                self.q = q
+        struct Held {a}
+            Self is Copy
+            public let r: ref/i32 during a
+            public let v: i32
+            public init(r: ref/i32 during a, v: i32)
+                self.r = r
+                self.v = v
+            public func pick(self: ref/Self during s, z: ref/i32 during a) -> ref/i32 during s => z
+            public func own(self: ref/Self during s, z: ref/i32 during a) -> ref/i32 during s => self.v@ref
+            public func get(self: ref/Self during s) -> ref/i32 during s => self.v@ref
+        struct Boxed<T>
+            public let f: T
+            public init(f: T) => self.f = f@move
+        func same<T>(g: T) -> T => g@move
+        func hold<T, A, B>(g: T, x: A, w: B) -> B => w@move
+
+        """;
+
+    // `own` is written while a value that may hold its borrow is read later. Each `...Bad` was accepted before G2022, as a local that holds
+    // the Closure had opened its Type: the first call's Loan (called twice), by a Tuple, a Field, a generic identity, an outer Closure (once
+    // over a borrow capture), with a by-case capture, with a written binding, through an exclusive argument, into a `var` binding, for a holder
+    // in a Tuple and below a raw layer, and for the binding of a Pattern and of `for` items, whose slots the value relates (PLAN G2021).
+    // ownBad's body never returns z, but the contract lets its result hold it (15.6.1: h.a outlives the receiver's Origin), as its method twin
+    // ownMethodBad's does.
+    [Fact]
+    public void AClosureCallKeepsWhatItsEnvironmentRelates()
+        => Assert.Equal(
+            ["equalBad: own = 8", "twiceBad: own = 8", "tupleBad: own = 8", "fieldBad: own = 8", "idBad: own = 8", "nestBad: own = 8", "layerBad: own = 8",
+                "layerNestBad: own = 8", "caseBad: own = 8", "writtenBad: own = 8", "uniqBad: own = 8", "storeBad: own = 8", "heldBad: own = 8",
+                "rawBad: own = 8", "patternBad: own = 8", "forBad: own = 8", "forRefBad: own = 8", "ownBad: own = 8", "ownMethodBad: own = 8"],
+            Problems(Receivers + """
+                func equalBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    return w@follow
+                func twiceBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    let u = k(y)
+                    own = 8
+                    return w@follow
+                func tupleBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let m = (k, 1)
+                    var own: i32 = 7
+                    let w = (m.0)(own@ref)
+                    own = 8
+                    return w@follow
+                func fieldBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let m = Boxed.init(f: k)
+                    var own: i32 = 7
+                    let w = (m.f)(own@ref)
+                    own = 8
+                    return w@follow
+                func idBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let m = same(k)
+                    var own: i32 = 7
+                    let w = m(own@ref)
+                    own = 8
+                    return w@follow
+                func nestBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let j = func [k] (z: ref/i32 during t.a) => k(z)
+                    var own: i32 = 7
+                    let w = j(own@ref)
+                    own = 8
+                    return w@follow
+                func layerBad(y: ref/i32) -> i32
+                    let c: i32 = 5
+                    let h = Held.init(r: c@ref, v: 3)
+                    let k = func [h@ref] (z: ref/i32 during h.a) => h.pick(z)
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    return w@follow
+                func layerNestBad(y: ref/i32) -> i32
+                    let c: i32 = 5
+                    let h = Held.init(r: c@ref, v: 3)
+                    let k = func [h@ref] (z: ref/i32 during h.a) => h.pick(z)
+                    let j = func [k] (z: ref/i32 during h.a) => k(z)
+                    var own: i32 = 7
+                    let w = j(own@ref)
+                    own = 8
+                    return w@follow
+                func caseBad<s/T>(e: s/T, y: ref/i32) -> i32
+                    s is owner or ref
+                    T is Copy
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t, e] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    return w@follow
+                func writtenBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let n: i32 = 0
+                    var k = func [t, var n] (z: ref/i32 during t.a) -> ref/i32 during t.b
+                        n += 1
+                        return z
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    return w@follow
+                func uniqBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: uniq/i32 during t.a) -> uniq/i32 during t.b => z
+                    var own: i32 = 7
+                    let w = k(own@uniq)
+                    own = 8
+                    w@follow = 9
+                    return own
+                func storeBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let s: ref/i32 during t.b = y
+                    var k = func [t, var s] (z: ref/i32 during t.a) -> i32
+                        let o = s@follow
+                        s = z
+                        return o
+                    var own: i32 = 7
+                    let r = k(own@ref)
+                    own = 8
+                    return k(y)
+                func heldBad(y: ref/i32) -> i32
+                    let c: i32 = 5
+                    var d = Down.init(p: .Some(c@ref), q: c@ref)
+                    let g = (d, 1)
+                    let k = func [g] (z: ref/i32 during d.a) -> ref/i32 during d.b => z
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    return w@follow
+                func rawBad(y: ref/i32) -> i32
+                    var t = Same.init(p: .None, q: .None)
+                    let g = t@raw
+                    let k = func [g] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    return w@follow
+                func patternBad(y: ref/i32) -> i32
+                    let n: i32 = 5
+                    match Option.Some((Down.init(p: .None, q: n@ref), 1))
+                        .None => return 0
+                        .Some((let t, _))
+                            let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                            var own: i32 = 7
+                            let w = k(own@ref)
+                            own = 8
+                            return w@follow
+                func forBad(y: ref/i32) -> i32
+                    let n: i32 = 5
+                    for (t, _) in [(Down.init(p: .None, q: n@ref), 1)]
+                        let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                        var own: i32 = 7
+                        let w = k(own@ref)
+                        own = 8
+                        return w@follow
+                    return 0
+                func forRefBad(y: ref/i32) -> i32
+                    let n: i32 = 5
+                    for t in [Down.init(p: .None, q: n@ref)]@ref
+                        let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                        var own: i32 = 7
+                        let w = k(own@ref)
+                        own = 8
+                        return w@follow
+                    return 0
+                func ownBad(y: ref/i32) -> i32
+                    let c: i32 = 5
+                    let h = Held.init(r: c@ref, v: 3)
+                    let v: i32 = 4
+                    let k = func [h, v] (z: ref/i32 during h.a) => v@ref
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    own = 8
+                    return w@follow
+                func ownMethodBad(y: ref/i32) -> i32
+                    let c: i32 = 5
+                    let h = Held.init(r: c@ref, v: 3)
+                    var own: i32 = 7
+                    let w = h.own(own@ref)
+                    own = 8
+                    return w@follow
+
+                """));
+
+    // The valid twins: the result read before the write, another argument's value, an environment whose Origins are unrelated to z's or related
+    // the other way (by a Closure in a Closure too), an argument of no captured Origin, and a generic callee, which sees the Closure as an
+    // abstract Type: it relates none of its other arguments.
+    [Fact]
+    public void AClosureCallKeepsNothingItsEnvironmentDoesNotRelate()
+        => Assert.Empty(
+            Problems(Receivers + """
+                func equalOk(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    var own: i32 = 7
+                    let n = k(own@ref)@follow
+                    own = 8
+                    let w = k(y)
+                    own = 9
+                    return w@follow + n
+                func otherOk(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a, m: ref/i32) -> ref/i32 during t.b => z
+                    var own: i32 = 7
+                    let w = k(y, own@ref)
+                    own = 8
+                    return w@follow
+                func nestOk(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let j = func [k] (z: ref/i32 during t.a) => k(z)
+                    var own: i32 = 7
+                    let n = j(own@ref)@follow
+                    own = 8
+                    return j(y)@follow + n
+                func layerOk(y: ref/i32) -> i32
+                    let c: i32 = 5
+                    let h = Held.init(r: c@ref, v: 3)
+                    let k = func [h@ref] (z: ref/i32 during h.a) => h.pick(z)
+                    var own: i32 = 7
+                    let n = k(own@ref)@follow
+                    own = 8
+                    return k(c@ref)@follow + n
+                func storeOk(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let s: ref/i32 during t.b = y
+                    var k = func [t, var s] (z: ref/i32 during t.a) -> i32
+                        let o = s@follow
+                        s = z
+                        return o
+                    var own: i32 = 7
+                    let r = k(own@ref)
+                    own = 8
+                    return own
+                func converseOk(y: ref/i32) -> i32
+                    let t = Up.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
+                    let j = func [k] (z: ref/i32 during t.a) => k(z)
+                    var own: i32 = 7
+                    let w = k(own@ref)
+                    let u = j(own@ref)
+                    own = 8
+                    let last = (w, u)
+                    return own
+                func genericOk(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    var own: i32 = 7
+                    let o: ref/i32 during t.b = y
+                    let w = hold(k, own@ref, o)
+                    own = 8
+                    return w@follow
+                func patternOk(y: ref/i32) -> i32
+                    let n: i32 = 5
+                    match Option.Some((Down.init(p: .None, q: n@ref), 1))
+                        .None => return 0
+                        .Some((let t, _))
+                            let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                            var own: i32 = 7
+                            let w = k(own@ref)@follow
+                            own = 8
+                            return w
+
+                """));
+}
