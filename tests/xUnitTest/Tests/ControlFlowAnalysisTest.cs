@@ -124,6 +124,28 @@ public class ControlFlowAnalysisTest
         Assert.Equal(["UnresolvedBinding_Kd value"], CompilationTestHelper.PublishedErrors(c).Select(static x => $"{x.Code} {x.Text}"));
     }
 
+    // SPEC 14.8.4, 14.9.2, 23.1.2: a match that is not exhaustive has its coverage's record and those of its exhaustive twin (its last
+    // Pattern `_`) that do not read its Type, which is withheld: its result sources are judged where its Type is decided before or after
+    // they bind, at a declaration or a call, and its join's own conflict is a second record at the match. The last three have sources
+    // that agree.
+    [Theory]
+    [InlineData("let j = match d\n        0 => 2.5\n        1 => t.0", "NonExhaustiveMatch_Kd: let j = match d | TypeMismatch_Kd: 0 => 2.5")]
+    [InlineData("let j = match x\n        5\n            yield match d\n                0 => 1\n                1 => 2.5\n        _ => t.0", "NonExhaustiveMatch_Kd: yield match d | TypeMismatch_Kd: 1 => 2.5")]
+    [InlineData("let j = match x\n        5\n            yield match d\n                0 => x\n                1 => b\n        _ => x", "TypeMismatch_Kd: let j = match x | NonExhaustiveMatch_Kd: yield match d | TypeMismatch_Kd: yield match d")]
+    [InlineData("pn(match d\n        0 => 1\n        1 => 2\n        2 => nv.0\n    )", "AmbiguousBinding_Kd: pn(match d | NonExhaustiveMatch_Kd: pn(match d")]
+    [InlineData("id(match d\n        0 => null\n        1 => nv.0\n    )", "UnboundTypeArgument_Kd: id(match d | NonExhaustiveMatch_Kd: id(match d")]
+    [InlineData("use(id(match d\n        0 => 2.5\n        1 => t.0\n    ))", "NonExhaustiveMatch_Kd: use(id(match d | TypeMismatch_Kd: 0 => 2.5")]
+    [InlineData("let j = if c => (match d\n        0 => 1\n        1 => 2\n    ) else => x", "NonExhaustiveMatch_Kd: let j = if c => (match d")]
+    [InlineData("let j = match d\n        0 => 1\n        1 => x", "NonExhaustiveMatch_Kd: let j = match d")]
+    [InlineData("let w = id(match d\n        0 => 1\n        1 => fail()\n    )", "NonExhaustiveMatch_Kd: let w = id(match d")]
+    public void AMatchThatIsNotExhaustiveJudgesItsResultSources(string body, string records)
+    {
+        const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc fail() -> Never => $abort(\"x\")\nfunc use(v: i64) -> () => ()\n" +
+            "func pn(v: i32) -> () => ()\nfunc pn(v: i64) -> () => ()\n" +
+            "func f(c: bool, b: bool, d: i32, x: i64, nv: (Never, i32), t: (i64, i32)) -> ()\n    ";
+        CompilationTestHelper.AssertRecordsAtLines(body, Prelude + body + "\npublic func main() => ()", records);
+    }
+
     [Fact]
     public void EnvironmentDirectivesAreSelectedBeforeControlFlowAnalysis()
     {

@@ -399,7 +399,7 @@ public sealed partial class Binding
     // SPEC 14.9.2 (DECISIONS BU-43): a result target that waited for its position is decided when its position binds it, honouring
     // the outcome it has: judged by its root as a Conflict, it binds its waited sources at the Type its position decided (none without
     // one) and fails at itself, its own record; as Dependent, it binds them so and rests on its cause (SPEC 23.1.2: their own records
-    // are independent of it).
+    // are independent of it), which a match that is not exhaustive withholds (Withheld).
     // Otherwise its sources take the Type the position supplies, as a Target Result Type fixed by an outer expectation, or, without
     // one, it decides as a root (DecideResult); a source bound meanwhile, whoever bound it, supplies the Type it took, and one holding
     // parts bound since is Deferred (BoundSince).
@@ -408,7 +408,7 @@ public sealed partial class Binding
         if (context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
             this.BindWaitedSources(node, context, ResultExpectation(node, expected));
-            return context.Outcome == JoinOutcome.Conflict ? this.FailJoin(node, context.ConflictKind) : this.CompleteDependent(node, context.Cause!);
+            return this.Withheld(node, context) ? null : context.Outcome == JoinOutcome.Conflict ? this.FailJoin(node, context.ConflictKind) : this.CompleteDependent(node, context.Cause!);
         }
 
         context.Outcome = JoinOutcome.Undecided;

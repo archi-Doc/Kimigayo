@@ -28,8 +28,8 @@ namespace Kimi.Compiler;
 //   next pass's reset (Pass), a Closure's being its latest binding's; a Waiting join's Awaiting is what its sources awaited when Wait
 //   or PublishAwaiting last wrote it. The conflict kind (ConflictKind, R7-M182) is folded by Conflict (JoinFailure) and reset by Clear,
 //   Wait and DecideWaiting.
-// - Prohibitions: no join decision here: the verdict writers (Conflict, RestOn, DecideRest) are members whose callers decide
-//   (DecideResult in Binding.ControlFlow.cs; AwaitsByParts, DecideWaiting and BindWaitedSources in
+// - Prohibitions: no join decision here: the verdict writers (Conflict, RestOn, DecideRest, Withhold) are members whose callers
+//   decide (DecideResult and Withheld in Binding.ControlFlow.cs; AwaitsByParts, DecideWaiting and BindWaitedSources in
 //   Binding.ResultPropagation.cs; JudgeOwn in Binding.ResultPropagation.Parts.cs); no republication from a query walk.
 public sealed partial class Binding
 {
@@ -252,6 +252,9 @@ public sealed partial class Binding
             this.ConflictKind = ComparisonFailureKind.None;
             this.Awaiting = awaiting;
         }
+
+        // The join publishes no Type and no rest (SPEC 14.8.4, 23.1.2: a match that is not exhaustive, Withheld): undecided for its readers.
+        internal void Withhold() => this.Outcome = JoinOutcome.Undecided;
 
         // Records the join's own conflict, whose record it writes, with its kind (SPEC 14.9.2 step 2, JoinFailure); it prevails over a
         // dependence (RestOn).
