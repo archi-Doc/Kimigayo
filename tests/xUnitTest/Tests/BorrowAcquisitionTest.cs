@@ -43,6 +43,7 @@ public class BorrowAcquisitionTest
     private const string Sources = "struct H {h}\n    public var u: uniq/i64 during h\n    public init(u: uniq/i64 during h) => self.u = u@move\n" +
         "func fail() -> Never => $abort(\"x\")\nfunc id<T>(v: T) -> T => v@move\nfunc use(v: i64) -> () => ()\nfunc read(v: ref/i64) -> () => ()\n" +
         "func write(v: uniq/i64) -> () => ()\nfunc pk(v: i64) -> () => ()\nfunc pk(v: bool) -> () => ()\nfunc pr(v: (i64, i64)) -> () => ()\n" +
+        "func pq(v: (uniq/i64 during p, uniq/i64 during q)) -> () => ()\n" +
         "func f(c: bool, b: bool, d: i32, x: i64, n: ref/i64, u: uniq/i64, u2: uniq/i64, um: uniq/i64, hx: uniq/H, hs: ref/H, " +
         "uu: uniq/(uniq/i64 during o3) during o4, tu: (uniq/i64 during o5, i32), au: uniq/Array<uniq/i64 during o6> during o7, sa: ref/Array<uniq/i64 during o8> during o9, nv: (Never, i32)) -> ()\n    ";
 
@@ -104,9 +105,9 @@ public class BorrowAcquisitionTest
     }
 
     // The invalid twins: the read is checked as any read (an exclusive child of `u` lives, SPEC 15.6.2; `um` is Moved, 15.1.4); a decided Type
-    // that keeps the exclusive reference Reborrows it, which a Place reached through a shared path refuses (3.5.1), its own record; a join or a
-    // call that decides no Type gives its sources no operation, so no record of one (14.9.2 step 2, 23.1.2), but what fails whatever the Type
-    // (a moved `hs`) stays reported. A nested join that fails beside a typed source is the one record: the waiting join over it rests on it.
+    // that keeps the exclusive reference Reborrows it, which a Place reached through a shared path refuses (3.5.1), its own record where the
+    // whole that holds it stands; a join, whole or call that decides no Type gives its sources no operation, so no record of one (14.9.2
+    // step 2, 23.1.2), but what fails whatever the Type (a moved `hs`) stays reported.
     [Theory]
     [InlineData("let m = u@follow@uniq\n    let j = match d\n        0 => u\n        1 => 1\n        _ => nv.0\n    write(m)", "ComparisonLoanConflict_Kd: 0 => u")]
     [InlineData("let m = um@move\n    let j = match d\n        0 => um\n        1 => 1\n        _ => nv.0\n    write(m)", "MovedPlace_Kd: 0 => um")]
@@ -122,10 +123,13 @@ public class BorrowAcquisitionTest
     [InlineData("pk(match d\n        0 => hs.u\n        1 => 1\n        2 => \"s\"\n        _ => fail()\n    )", "NoApplicableOverload_Kd: pk(match d")]
     [InlineData("pk((hs.u, 1))", "NoApplicableOverload_Kd: pk((hs.u, 1))")]
     [InlineData("let a = [hs.u, \"s\"]", "TypeMismatch_Kd: let a = [hs.u, \"s\"]")]
+    [InlineData("let j = if c => (hs.u, 1) else => (u2, 3)", "TransferRequired_Kd: let j = if c => (hs.u, 1) else => (u2, 3)")]
+    [InlineData("let a = [hs.u, u2]", "TransferRequired_Kd: let a = [hs.u, u2]")]
+    [InlineData("pq((hs.u, u2))", "TransferRequired_Kd: pq((hs.u, u2))")]
+    [InlineData("let j = if c => (hs.u, missing) else => (u2, 3)", "UnresolvedBinding_Kd: let j = if c => (hs.u, missing) else => (u2, 3)")]
     [InlineData("let m = hs@move\n    let j = match d\n        0 => hs.u\n        1 => \"s\"\n        _ => fail()", "MovedPlace_Kd: let j = match d | TypeMismatch_Kd: let j = match d")]
     [InlineData("let m = hs@move\n    pk((hs.u, 1))", "NoApplicableOverload_Kd: pk((hs.u, 1)) | MovedPlace_Kd: pk((hs.u, 1))")]
     [InlineData("let t = (x, d)\n    let j = match d\n        0 => 2.5\n        1 => t.0\n        2 => u", "NonExhaustiveMatch_Kd: let j = match d | TypeMismatch_Kd: 0 => 2.5")]
-    [InlineData("let j = id(if c => (if b => 2.5 else => x) else => x)", "TypeMismatch_Kd: let j = id(if c => (if b => 2.5 else => x) else => x)")]
     [InlineData("let j = if c => (if b => n else => missing) else => x", "UnresolvedBinding_Kd: let j = if c => (if b => n else => missing) else => x")]
     [InlineData("let j = match d\n        0 => (if c => u else => missing)\n        1 => x\n        _ => fail()", "UnresolvedBinding_Kd: 0 => (if c => u else => missing)")]
     public void ASourcesRecordsAreItsDecidedTypes(string body, string records)

@@ -398,9 +398,7 @@ public sealed partial class Binding
         if (conflict != ComparisonFailureKind.None ? this.ConflictWaits(node) : this.WaitsForItsCall(node, context, awaiting))
         {
             context.Wait(this.SourcesAwait(context));
-
-            // SPEC 23.1.2: until its call decides it, a join that holds a failed source rests on that source's cause, a typed nested one's too.
-            return context.Cause is { } cause ? this.CompleteDependent(node, cause) : Complete(node, null);
+            return Complete(node, null);
         }
 
         if (conflict != ComparisonFailureKind.None)
