@@ -9856,7 +9856,6 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (R4-M162). The A5 rows k3i, w1i, l1i, l2i stay rejected; none on the corpus (snapshot 0). `MirOriginsTest`'s source-region limit
     row is h9h (hole9_ok with `d` and `e` also named inside a Function Type); hole6_ok and hole9_ok are `CallOriginRelationTest`
     rows. cl2 (invalid, accepted on G913 and here; PLAN G962) is a row stating the SPEC verdict, marked `Explicit`.
-    Superseded by R7-M321: "cl2's verdict there ("invalid") was F's reading, not the owner's words, and is superseded by R7-M321: the construction's own `b` has two upper bounds, the argument's and the clause's `a`, so it is `(b and a)` and nothing leaves: valid. nf, loc and c3s are accepted since R7-M321; ort stays."
   - Cost (RP8 in its window): per opened Origin one interned meet, per opened slot one interned `Rebuild`; one range test per filled
     open Origin (D2), one class test per declared relation (D3a) and one walk of the owner's relations per constructor call;
     `OriginInference.Open`'s linear scan is O(k²) in a candidate's opened Origins (stated).
@@ -12546,6 +12545,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `build(x: ref/i32, w: ref/(ref/i64 during x) during x)`, and the field line runs in `field(p: ref/i32)`. Class 1, invalid
     programs newly rejected: outer (the `tms` row above) and cl2 (a Closure forming `S.init(a, b)` from two captured Borrows of one
     local, whose regions it reads as two fixed Origins: `UnprovenConstraint_Kd` at the call; ClosureEnvironmentOriginTest).
+    cl2's verdict there ("invalid") was F's reading, not the owner's words, and is superseded by R7-M321: the construction's own `b`
+    has two upper bounds, the argument's and the clause's `a`, so it is `(b and a)` and nothing leaves: valid. nf, loc and c3s are
+    accepted since R7-M321; ort stays.
   - **Cost.** OriginProofScalingTest+AllocationTests (n Borrows of one local met into one `var` read by a Closure, against n locals
     borrowed once each; k = 1 and 8) holds G922-15 C5's gate on first-Bind bytes: at each doubling the one-local form grows by no
     more than the baseline, it is at most the baseline at each n, and it is at most 3x per doubling (G922-25). Meet is already
