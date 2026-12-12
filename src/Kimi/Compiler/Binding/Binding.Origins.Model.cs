@@ -386,6 +386,9 @@ public sealed class BoundOrigin
         this.InputIndex = slot;
     }
 
+    /// <summary>The slot of a raw anchor whose borrow is exclusive (Exclusive); a shared one's is 0.</summary>
+    internal const int ExclusiveAnchorSlot = 1;
+
     public static BoundOrigin Static { get; } = new(OriginKind.Static, name: "static");
 
     public OriginKind Kind { get; }
@@ -436,6 +439,10 @@ public sealed class BoundOrigin
     // A raw anchor's stated Origin (SPEC 5.2.2): the Origin of the pointer its raw Place is reached through, null when the pointer
     // states none. RawAnchor writes it as the atom is formed, and the premise graph reads it (OriginPremiseClosure.Node).
     internal BoundOrigin? Within { get; init; }
+
+    // Whether a raw anchor's borrow is exclusive (SPEC 5.2.2, 15.2.3), part of its identity as its slot: a raw Place lent in both modes has
+    // two atoms. Binding.LentOrigin alone forms the exclusive one.
+    internal bool Exclusive => this is { Kind: OriginKind.Anchor, Slot: ExclusiveAnchorSlot };
 }
 
 /// <summary>A retained semantic requirement, independent of successful name resolution. An <see cref="BindingObligationKind.OriginOutlives"/>

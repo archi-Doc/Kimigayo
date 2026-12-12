@@ -9,7 +9,8 @@ namespace Kimi.Compiler;
 // Origin expressions (SPEC 15.3.1, 15.3.6): atoms interned per owner (a Borrow's root occurrence, else the binder) and AtomKey
 // (OriginAtom, kept in the owner's module's NodeColumns: OriginAtomRows, DECISIONS BU-220), meets interned in one canonical operand
 // order (Meet, CompareOrigins; over the library layer's frozen level and the compilation's, PassPart.Levels, PLAN G949 Stage 2 U4) and the
-// context-free outlives facts (OriginOutlives); an obligation's record is
+// context-free outlives facts (OriginOutlives), and the Type of a borrow a body forms, its raw anchors in the borrow's mode (BorrowType,
+// LentOrigin); an obligation's record is
 // Binding.Obligations.cs's. Declaration schemas are Binding.Origins.Schemas.cs's; a Type position's written and omitted Origins
 // Binding.Origins.Annotations.cs's.
 public sealed partial class Binding
@@ -171,6 +172,40 @@ public sealed partial class Binding
 
         return origin;
     }
+
+    // SPEC 5.2.2, 15.2.3: the Origin that a borrow this body forms, exclusive or shared, takes of a Place whose Origin is `origin`: an
+    // exclusive one takes each raw anchor the body formed, alone or as a meet's operand, in the exclusive mode (BoundOrigin.Exclusive), any
+    // other Origin as it is. A Place names its anchor in the shared mode (PlaceOrigin, a published element's included), so the mode is the
+    // former's: BorrowType's, or a former's whose Semantics is a pair's (one Origin in every case, exclusive where a case is:
+    // BindSemanticsAdaptation, AdaptationFamily, FitsResult), keeps the Semantics (Shortened) or states no Type (ReceiverImage).
+    [return: NotNullIfNotNull(nameof(origin))]
+    private BoundOrigin? LentOrigin(BoundOrigin? origin, bool exclusive)
+    {
+        if (!exclusive || origin is null || !HasAnchor(origin))
+        {
+            return origin;
+        }
+
+        if (origin.Kind == OriginKind.Anchor)
+        {
+            return origin.Exclusive || origin.Body != this.formingBody ? origin
+                : this.OriginAtom(origin.Binder!, OriginKind.Anchor, BoundOrigin.ExclusiveAnchorSlot, origin.Name, within: origin.Within);
+        }
+
+        var met = this.LentOrigin(origin.Operands[0], exclusive);
+        for (var i = 1; i < origin.Operands.Count; i++)
+        {
+            met = this.Meet(met, this.LentOrigin(origin.Operands[i], exclusive));
+        }
+
+        return met;
+    }
+
+    // SPEC 13.5.6, 5.2.2: the Type of the borrow of `referent` in `semantics` this body forms, at the Origin of the Place it lends
+    // (LentOrigin). Every former of a borrow layer whose mode may be exclusive takes it, and MirValidator checks that none is missed
+    // (LendsRawShared); a substituted or written layer, and the access a Place is read through (AccessType), keeps its Origin.
+    private BoundType BorrowType(SemanticsKind semantics, BoundType referent, BoundOrigin? origin)
+        => this.types.Reference(semantics, referent, this.LentOrigin(origin, IsExclusive(semantics)));
 
     private BoundOrigin Meet(BoundOrigin a, BoundOrigin b)
     {

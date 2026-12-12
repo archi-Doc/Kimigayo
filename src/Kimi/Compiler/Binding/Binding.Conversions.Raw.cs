@@ -97,7 +97,7 @@ public sealed partial class Binding
             return this.RecordWrite(conversion, this.AccessFailure(conversion.Left, out _), conversion.Left);
         }
 
-        var borrowed = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [referent], origin: this.RawAnchor(conversion, conversion.Left));
+        var borrowed = this.BorrowType(semantics, referent, this.RawAnchor(conversion, conversion.Left));
         Complete(conversion.Right, borrowed);
         HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
         return Complete(conversion, borrowed);

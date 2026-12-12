@@ -136,8 +136,9 @@ public sealed partial class Binding
     /// <param name="source">The complete input Type.</param>
     /// <param name="value">The operand, whose Borrow's Origin a borrow takes (BorrowOrigin).</param>
     /// <param name="scope">The adaptation's scope, whose premises give each binder's admitted cases (SPEC 8.3.4).</param>
+    /// <param name="exclusive">Whether another case of the adaptation is an exclusive borrow, whose Origin every case takes (LentOrigin).</param>
     /// <returns>The normalized ordinary Type or a finite family over an independent source selector.</returns>
-    internal BoundType AdaptedType(SemanticsKind semantics, BoundType source, Koto value, BindingScope scope)
+    internal BoundType AdaptedType(SemanticsKind semantics, BoundType source, Koto value, BindingScope scope, bool exclusive = false)
     {
         if (ReferenceEquals(source, BoundType.Never) || semantics == SemanticsKind.Owner)
         {
@@ -149,7 +150,7 @@ public sealed partial class Binding
         {
             if (TryAdaptationSelector(source, out var whole))
             {
-                return this.AdaptationFamily(whole.Symbol!, source, value, scope, semantics);
+                return this.AdaptationFamily(whole.Symbol!, source, value, scope, semantics, exclusive);
             }
 
             // SPEC 13.5.6: a Copy of an `objref` is its operand, with the Origin BorrowOrigin gives it.
@@ -165,7 +166,7 @@ public sealed partial class Binding
         }
 
         // Value borrows and addresses wrap the written slot; object targets select its View Target; a Borrow takes BorrowOrigin's Origin.
-        return this.Form(semantics, target, IsBorrow(semantics) ? this.BorrowOrigin(value, source, semantics) : null);
+        return this.Form(semantics, target, IsBorrow(semantics) ? this.LentOrigin(this.BorrowOrigin(value, source, semantics), exclusive || IsExclusive(semantics)) : null);
     }
 
     private static BoundType? FamilyCase(BoundType family, SemanticsKind mode)
@@ -617,10 +618,11 @@ public sealed partial class Binding
     // admitted set at the adaptation (SPEC 8.3.4, 8.15.2: a conditional member's or block's premises included), not at its declaration,
     // within a family source's own cases. A family never reaches a scope wider than where it was formed (result and parameter Types are
     // declared, SPEC 7.1, and a nested scope only adds premises), so the cases any reader selects lie within its mask.
-    private BoundType AdaptationFamily(BindingSymbol pair, BoundType source, Koto value, BindingScope scope, SemanticsKind? fixedMode = null)
+    private BoundType AdaptationFamily(BindingSymbol pair, BoundType source, Koto value, BindingScope scope, SemanticsKind? fixedMode = null, bool exclusive = false)
     {
         var admitted = this.AdmittedSemantics(pair.WholeType!, scope) &
             (source.Kind == BoundTypeKind.SemanticsAdaptation && ReferenceEquals(source.Symbol, pair) ? (SemanticsMask)source.Length : SemanticsMask.All);
+        exclusive |= fixedMode is null && (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0;
         var children = this.RentTypes(BitOperations.PopCount((uint)admitted));
         var cases = this.adaptationCaseScratch.Rent(1);
         try
@@ -631,7 +633,7 @@ public sealed partial class Binding
                 if (admitted.Contains(mode))
                 {
                     cases[0] = new(pair, mode);
-                    children[count++] = this.AdaptedType(fixedMode ?? mode, this.CaseType(source, cases.AsSpan(0, 1)), value, scope);
+                    children[count++] = this.AdaptedType(fixedMode ?? mode, this.CaseType(source, cases.AsSpan(0, 1)), value, scope, exclusive);
                 }
             }
 
