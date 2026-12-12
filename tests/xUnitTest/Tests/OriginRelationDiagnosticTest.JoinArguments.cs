@@ -48,6 +48,18 @@ public partial class OriginRelationDiagnosticTest
 
     private const string RunK = "func run(c: bool, k: ((i32) -> i32) -> i32) -> i32\n";
 
+    private const string Kf = "func kf(v: ref/i64 during x) -> ref/i64 during x => v\n";
+
+    private const string Rr = "func rr(v: ref/i64) -> i64 => v\n";
+
+    private const string FollowP = "func g(a: bool, p: ref/i64, q: ref/i64 during y) -> ref/i64 during y\n";
+
+    private const string Kst = "func kst(v: ref/i64 during static) -> ref/i64 during static => v\n";
+
+    private const string LocalN = "func f(a: bool, m: i64) -> i64\n    var n: i64 = 1\n";
+
+    private const string BothX = "func g(a: bool, m: i64, sr: ref/i64) -> i64\n    var n: i64 = 1\n";
+
     private static readonly string[] FaultCodes = ["CheckFaulted_Kd", "InternalInvariant_Kd", "Unsupported_Kd"];
 
     // R3-B1 (review 3): put's `v: T` is a position the call opens, so a contextual payload's relation inside a join argument, also inside a
@@ -171,6 +183,28 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("b6fn", ApFunc + RunHead + "    let a = ap(if c => func [] (x: i32) -> i32 => x else => func [] (x: i64) -> i32 => 0)\n    return a\n", "")]
     public void AFailingJoinArgumentIsALanguageError(string form, string body, string required)
         => AssertLanguageErrors(form, body, required);
+
+    // SPEC 14.9.2 steps 1 and 3, 15.6.1 (PLAN G2058): a join argument whose sources are all Places or borrow values is no one value; taken
+    // through its sources, each source is borrowed or passed at the position's Type and its Origin related there (R7-O1), so the join
+    // records as its twin with each source borrowed explicitly (a9x, p1x): at `during static` the Loans of `n` and `m` cannot outlive it,
+    // at a call (a9i), a Tuple's part (a9t) and a payload (a9o); p's referent is not proven to outlive y (p1); a body-owned `n` returned
+    // (p3). Each `v` row's call is `during x`, its own; kc2v relates the join and another argument to that one Origin. p1's
+    // UnsatisfiedOriginRelation_Kd beside its twin's record is PLAN <G-p>'s found class-3 form (a join of `@follow` borrows at a `during`
+    // parameter, its valid twin rejected too), not this rule's.
+    [Theory]
+    [InlineData("a9i", Rr + Kst + LocalN + "    return rr(kst(if a => n else => m))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n else => m))")]
+    [InlineData("a9x", Rr + Kst + LocalN + "    return rr(kst(if a => n@ref else => m@ref))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n@ref else => m@ref))")]
+    [InlineData("a9v", Rr + Kf + LocalN + "    return rr(kf(if a => n else => m))\n", "")]
+    [InlineData("a9t", Rr + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "UnsatisfiedOriginRelation_Kd: return rr(kt((if a => n else => m, 1)))")]
+    [InlineData("a9tv", Rr + "func kt(t: (ref/i64 during x, i32)) -> ref/i64 during x => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "")]
+    [InlineData("a9o", "func ko(o: Option<ref/i64 during static>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "UnsatisfiedOriginRelation_Kd: return ko(.Some(if a => n else => m))")]
+    [InlineData("a9ov", "func ko(o: Option<ref/i64 during x>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "")]
+    [InlineData("p1", Kf + FollowP + "    return kf(if a => p@follow else => q@follow)\n", "UnprovenOriginRelation_Kd: return kf(if a => p@follow else => q@follow) | UnsatisfiedOriginRelation_Kd: return kf(if a => p@follow else => q@follow)")]
+    [InlineData("p1x", Kf + FollowP + "    return kf(if a => p@follow@ref else => q@follow@ref)\n", "UnprovenOriginRelation_Kd: return kf(if a => p@follow@ref else => q@follow@ref)")]
+    [InlineData("p3", Kf + "func g3(a: bool, q: ref/i64 during y) -> ref/i64 during y\n    var n: i64 = 1\n    return kf(if a => n else => q@follow)\n", "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => q@follow)")]
+    [InlineData("kc2v", "func kc2(v: ref/i64 during x, w: ref/i64 during x) -> i64 => 0\n" + BothX + "    return kc2(if a => n else => m, sr)\n", "")]
+    public void AJoinTakenThroughItsSourcesRelatesEachSourceAtItsPosition(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // The SPEC 23.1.2 check of an invalid form: the program parses without a record, and its Error records include each of `required`
     // (each `Code text`, "; " between them; empty: any record), allow further dependent records, and never Unsupported_Kd or a fault of
