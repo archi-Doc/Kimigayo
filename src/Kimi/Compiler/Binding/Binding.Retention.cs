@@ -634,11 +634,18 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 6.1.3, 15.6.4 (PLAN G2045): the walk of a nested definition's enclosing declarations from `from` (ExtractOriginPremises) read
-    // under `held`, the Type instance that holds it (TyCtxt.HeldType; null: as written): the frames inside that Type state their premises
-    // over its Origin slots (an enclosing Type's too, SlotImage), while the contract names the instance's Origin arguments.
+    // SPEC 6.1.3, 15.6.4, 15.3.6 (PLAN G2045): the walk of a nested definition's enclosing declarations from `from` (ExtractOriginPremises)
+    // read under `held`, the Type instance that holds it (TyCtxt.HeldType; null: as written): the frames inside that Type state their
+    // premises over its Origin slots (an enclosing Type's too, SlotImage), while the contract names the instance's Origin arguments. The
+    // instance itself is well formed, as an input is, which brings what no frame states: its Type arguments' clauses (`H<T>` with
+    // T := `Eq{t.a, t.b}` makes t.a and t.b one).
     private void ExtractHeldPremises(OriginPremiseEnvironment environment, Koto? from, BoundType? held)
     {
+        if (held is not null)
+        {
+            this.AddTypePremises(environment, held, OriginPremiseRule.Input);
+        }
+
         environment.Instance = held;
         this.ExtractOriginPremises(environment, from);
         environment.Instance = null;
