@@ -121,7 +121,9 @@ public sealed partial class MirBorrowsTest
     // own well-formedness, a Type argument's clause that makes its two Origins one (argClauseBad, SPEC 15.3.6), for a held Item of a local's
     // instance too, whose Origins are the local's regions, one only by their values (argItemBad; after another instance, argItemFirstBad;
     // inside Boxed, argItemBoxBad), and an Item that a Closure made, neither a Closure nor held, whose maker's input relates the contract's
-    // regions only through a local's values (itemValueBad).
+    // regions only through a local's values (itemValueBad). The raw input of rawInputBad and rawMadeBad (and of their valid twins) names b0,
+    // not the `var` region b whose value b0 is: with `during b` the call's premise at `null` (PLAN G2044) bounds b, which then is no longer
+    // b0, and their Closures are refused (PLAN G2052, whose repair restores `during b`).
     [Fact]
     public void AClosureCallKeepsWhatItsEnvironmentRelates()
         => Assert.Equal(
@@ -321,7 +323,7 @@ public sealed partial class MirBorrowsTest
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
                     let text: Array<i32> = [1]
-                    let k = func [rp, text@move] (z: ref/i32 during t.a, w: raw/(ref/(ref/i32 during t.a) during b)) -> ref/i32 during b0
+                    let k = func [rp, text@move] (z: ref/i32 during t.a, w: raw/(ref/(ref/i32 during t.a) during b0)) -> ref/i32 during b0
                         let used = text@move
                         return z
                     var own: i32 = 7
@@ -334,7 +336,7 @@ public sealed partial class MirBorrowsTest
                     var b = b0
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
-                    let make = func [rp] (w: raw/(ref/(ref/i32 during t.a) during b))
+                    let make = func [rp] (w: raw/(ref/(ref/i32 during t.a) during b0))
                         let text: Array<i32> = [1]
                         return func [rp, text@move] (z: ref/i32 during t.a) -> ref/i32 during b0
                             let used = text@move
@@ -598,7 +600,7 @@ public sealed partial class MirBorrowsTest
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
                     let text: Array<i32> = [1]
-                    let k = func [rp, text@move] (z: ref/i32 during t.a, w: raw/(ref/(ref/i32 during t.a) during b)) -> ref/i32 during b0
+                    let k = func [rp, text@move] (z: ref/i32 during t.a, w: raw/(ref/(ref/i32 during t.a) during b0)) -> ref/i32 during b0
                         let used = text@move
                         return z
                     let w = k@move(b0, null)
@@ -609,7 +611,7 @@ public sealed partial class MirBorrowsTest
                     var b = b0
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
-                    let make = func [rp] (w: raw/(ref/(ref/i32 during t.a) during b))
+                    let make = func [rp] (w: raw/(ref/(ref/i32 during t.a) during b0))
                         let text: Array<i32> = [1]
                         return func [rp, text@move] (z: ref/i32 during t.a) -> ref/i32 during b0
                             let used = text@move
