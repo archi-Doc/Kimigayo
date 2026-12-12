@@ -394,6 +394,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1976 (Front):** two spellings of one Type that no premise names were no one Type to the identity judge, so a call's storage or result kept no Loan of its input (Contract arguments without an Origin; the rest is G1985). Closed by R7-E5 `same` (2bd7e0443; DECISIONS R7-M301).
 - **G1988 (Front):** a Closure whose inferred result leaves out a raw borrow gave its call's result the call's own region, and no one proved what the result Type needs of it, so a nested Closure returned any view at another Origin, the function's own local included; each call now proves it, as a named callee's does; opened and closed by R7-M307 (Q-1180, D-1825).
 - **G1951 (Middle):** a Closure carried a captured value's region in every Semantics case, though only some cases name it (q15-abs-i). Closed by b9c17d6bc (R7-M317).
+- **G1968 (Front):** an exclusive borrow of a raw Place outlived `static`, so a shared child of it could be kept in an erased value while the borrow still wrote; no exclusive reference has the Origin `static` (the owner's O-724, form V'), and a chain that carries one there is Refuted, in the case where a pair input's unnamed Origin is `static` too; closed by R7-M300 (Q-1173, D-1815).
 
 ## Retired audit records
 

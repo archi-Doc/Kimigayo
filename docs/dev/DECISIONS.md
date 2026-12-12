@@ -13568,6 +13568,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (a context-free reader that judges a nested body); (6) replacing anchors in a carried value (an unstated anchor inside a meet has
     no Origin form, and null loses the meet law `y outlives (anchor and y)`); (7) a Condition-0 gate on `RecordLocalRegionBound`
     (G1526-23, withdrawn by run in G1526-25: the case-free region graph can neither hold nor omit a proper-case bound soundly).
+  - Superseded in part by R7-M300 (PLAN G1968, 2026-12-12): "a raw anchor is never finite", "BodyLocalIn's Anchor arm goes" and "`Origins.OriginOutlives` stays the own-body fact" hold for a shared borrow's anchor alone.
 - **BU-304 A value join argument ranks as one value at every Type (PLAN G814-V)** (Front, 2026-12-03; Binding; Major, an
   acceptance mover both ways (Q17 class 1 and class 3); R7 plan revision 69 class 1; design `artifacts\units\g814v\design.md`, F's
   ruling G814V-1 (`artifacts\units\g814v\f-ruling.md`); commit 5ee80cafd7; closes PLAN G814-V and G814-J) SPEC 10.4 step 1, 14.9.2
@@ -31208,6 +31209,46 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Operand without a name.** A pair layer's own outer Origin (SPEC 8.1.1) is an operand in the borrow cases and absent in the owner case,
     where the result is the meet of the others.
   - **Rejected.** (B), a result Origin per case (`artifacts/units/rs-f7/design.md`): about 48 lines and four valid programs at the located limit.
+
+- **R7-M300 An exclusive borrow of a raw Place never outlives `static`: its anchor states its mode, and one question of the premise
+  graph, "is this Origin at `static`", bars it** (Front, 2026-12-12; PLAN G1968, class 1; Major; F's rulings 1 and 2 of
+  `g1968/f-ruling.md`; commits ee9de9c8c (behaviour unchanged) and 2f403949d) SPEC 5.2.2, 15.2.3, 15.6.5 (the owner's O-724, Set 1).
+  **Supersedes three sentences of BU-303:** "a raw anchor is never finite", "BodyLocalIn's Anchor arm goes" and
+  "`Origins.OriginOutlives` stays the own-body fact". They hold for a shared borrow's anchor alone. The rest of BU-303 stands: Within,
+  AnchorsTopIn, a request names its body, an anchor in a body that carries it is a fixed Origin equal to Within.
+  - **The mode.** `BoundOrigin.Exclusive` is the Anchor's slot (`ExclusiveAnchorSlot`), so part of its identity: a raw Place lent in
+    both modes has two atoms, and a trial's mode never reaches another's. It is no second anchor class (BU-303's rejected option (4)):
+    kind, binder, Within, Body and every rule but one are the same, and no reader asks the class of an atom by it, only its bound.
+  - **The former states it.** A Place names its anchor in the shared mode. `Binding.LentOrigin` is the one function that makes the
+    exclusive atom, and every former of an exclusive borrow layer takes it, through `BorrowType` where its Semantics is fixed. A
+    pair's borrow has one Origin in every case, exclusive where an admitted case is: a body must hold in that case, and a row's
+    CaseMask tells borrow from owner only.
+  - **The closing check.** `MirValidator.LendsRawShared`: an exclusive Ref of a raw Place (an Adapt's in a view) whose Type names the
+    body's raw anchors in the shared mode alone is an Operation finding (`InternalInvariant_Kd`).
+  - **The rule** (commit 2). `OriginPremiseClosure.AtStatic` is the one answer to "is this Origin at `static`", asked in the cases the relation
+    is required in; `Close` seeds an exclusive anchor of the body only for a target that is not; the context-free `OriginOutlives` gives
+    none. A5 reads the atom as Finite and asks in each view's own case: a refusal (`MirOrigins.AtStatic`, once per class, part and node)
+    whether the Origin is at `static` in some view's, call retention (`MirOrigins.Outlives`) whether it is in every view's: a missed
+    refusal accepts a leak, and a wrong `Fails` drops a Loan.
+  - **A pair input's owner case** (F's ruling 5; SPEC 15.4.3, 8.1.1). An input's unnamed pair Origin (the pair's `o`, or an application's input
+    atom) is `static` where its binder is no borrow, as its call reads it. The premise graph states it as one edge of its own rule
+    (`OriginPremiseRule.OwnerCase`, under the binder's bit, from `AddOwnerCase`), which only `AtStatic`'s closure follows, and only in a case
+    where the binder is no borrow. One binder is never taken both ways: what a layer stores outlives the layer's Origin in the borrow case,
+    and that Origin is `static` in the other, so a closure over both refused the valid m37-mix-v and m38-two-v. A named Origin (`x: s/T during a`) and a binder that admits borrows alone have none.
+  - **The judge.** `BodyLocalIn` reads the anchor as a Borrow's atom, also as a meet's operand: every judge splits a meet before it asks
+    (`JudgeOriginRelation`; `LocalRegionSources` holds operands), so no program needs an exception there (ruling 3.3).
+  - **Moves.** Newly rejected, each invalid: a chain to `static` (or to an Origin equal to it, also in one case of the body) from a raw
+    `uniq` or `objuniq` borrow, through a local, a join in either order, a loop, a call, an object payload, an implicit receiver, a
+    `match`, a `for`, a store (`UnsatisfiedOriginRelation_Kd` at the fit); `Owned` of a value that holds one, erasure to an object view
+    included (`UnprovenConstraint_Kd`); a callback that binds it (`UnprovenOriginContract_Kd`). Newly accepted, each valid: an overload whose
+    candidate needs the closure's erasure is now inapplicable, as with a local's borrow, so the other candidate is taken
+    (`AmbiguousBinding_Kd`, or the located limit for a `var`, before). Selection moves by the Constraint `Owned` alone, which takes part in
+    applicability (SPEC 15.6.1, second paragraph of "Origin relations"); no fit's relation does.
+  - **Prohibitions:** no reader tests `static` by itself for this rule; no mode read back from a binder's syntax or plan.
+  - **Rejected:** the mode read from the binder's conversion (wrong for an implicit receiver, a from-end or Dictionary element, an
+    `objuniq` borrow and a pair's); one place that replaces in recorded Types (a Type is read before it is recorded, at four places; the
+    Type interner would also change substituted and written Types); the question under the intersection of a class's borrows (an Origin
+    that is `static` in one case would be missed) or under their union (a case no view has).
 
 - **R7-M301 Two Types of no identity class are one exactly by replacement: `IdentityClasses.Same`** (Front, 2026-12-12; R7-E5 `same`, c2-ard's
   prerequisite; PLAN G1976; Q-1174, D-1819; an acceptance mover with M's RP17 consent; F's E5-84 and E5-85, design `artifacts/units/r7-e5/read-same.md`)
