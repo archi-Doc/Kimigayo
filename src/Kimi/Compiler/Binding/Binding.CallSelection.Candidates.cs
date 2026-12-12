@@ -182,7 +182,7 @@ public sealed partial class Binding
 
         var part = PartAt(solution.Call, i);
         if (this.KindOf(part) == PartKind.Literal
-            ? this.PartDefault(part, solution.Scope) is { } shape && !solution.FitsLiteralShape(type, shape, part.Node!, out _)
+            ? this.PartDefault(part) is { } shape && !solution.FitsLiteralShape(type, shape, part.Node!, out _)
             : this.TypedPartFails(ref solution, type, part))
         {
             return false;
@@ -678,7 +678,7 @@ public sealed partial class Binding
 
                         // SPEC 10.2.1, 10.5.1: a Literal is no evidence; its default is, once applied to the selected candidate (DefaultArguments),
                         // and before that only checks the slot-free shape of the fit. All established inputs were processed above.
-                        if (this.PartDefault(argument, scope) is not { } shape)
+                        if (this.PartDefault(argument) is not { } shape)
                         {
                             BoundType? openType = null;
                             if (this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&

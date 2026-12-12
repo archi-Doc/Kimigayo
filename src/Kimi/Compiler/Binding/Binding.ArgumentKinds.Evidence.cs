@@ -34,7 +34,8 @@ public sealed partial class Binding
     private BoundType? ArgumentTypeAt(in ArgumentPart part) => BoundTypeOf(part) is { } type ? this.RegionValuesAt(type, part.Location) : null;
 
     // The contribution of a part by its producer's record (RecordPart), which its completion keeps, unlike KindOf: a typed part is
-    // Evidence, and a part recorded as waiting (Case, Call, Function, Reference) or Literal a Signature position. An aggregate (by its
+    // Evidence, and a part recorded as waiting (Case, Call, Function, Reference) or a Literal that took its default a Signature
+    // position; a Literal that took none is Evidence, as a literal is before its default applies (no record). An aggregate (by its
     // form, ClassifyPart) is a Signature position whose child positions contribute each by its parts (G216 (a) U2.2 U2, the child
     // rows, ComposePositionRows; `[]` has none). A control-flow part is Evidence: one position with a Type of its own, read only where
     // its root has no child rows (R4', DECISIONS BU-104); a join whose results are positions is judged by its leaves. A receiver is
@@ -42,9 +43,9 @@ public sealed partial class Binding
     private Contribution PartContribution(Koto part)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        return ClassifyPart(core) == PartKind.Aggregate ? Contribution.Signature : this.RecordedPart(core).Kind switch
+        return ClassifyPart(core) == PartKind.Aggregate ? Contribution.Signature : this.RecordedPart(core) switch
         {
-            PartKind.Typed or PartKind.Aggregate or PartKind.Join => Contribution.Evidence,
+            { Kind: PartKind.Typed or PartKind.Aggregate or PartKind.Join } or { Kind: PartKind.Literal, Default: null } => Contribution.Evidence,
             _ => Contribution.Signature,
         };
     }
@@ -780,7 +781,7 @@ public sealed partial class Binding
                         return position == PartKind.Call ? null : throw new InvalidOperationException("A Literal position holds a literal (InternalInvariant).");
                     }
 
-                    var type = binding.PartDefault(first, this.Scope);
+                    var type = binding.LiteralDefault(first);
                     for (var i = start; i < end; i++)
                     {
                         if (position == PartKind.Literal || binding.KindOf(binding.positionParts[i]) == PartKind.Literal)
@@ -835,8 +836,9 @@ public sealed partial class Binding
         }
 
         // SPEC 10.2.1 (O-341 (a)): records the own Type a part takes after selection (OwnType) in its Default column, keeping its kind (a
-        // Literal does not await its call: RecordPart's row). A literal its default does not fit is bound at it for its own record, on
-        // which the call rests; a nested call is already resolved. A part without an own Type takes none: one whose own binding failed
+        // Literal does not await its call: RecordPart's row). Each literal its default does not fit, of a control-flow Literal its literal
+        // and not the flow (AddLiterals), is bound at it for its own record, on which the call rests (one of them is returned); a nested
+        // call is already resolved. A part without an own Type takes none: one whose own binding failed
         // (a failed resolution, a failed name beside a waiting part) keeps its own record and is no misfit, the slots at its position
         // resting on it (SPEC 23.1.2; FailUnboundSlots, RestSlots).
         private readonly Koto? Default(Koto part, BoundType? type, ref bool applied)
@@ -851,13 +853,24 @@ public sealed partial class Binding
             ref var record = ref binding.RecordPart(part, kind);
             record = record with { Default = type };
             applied = true;
-            if (kind == PartKind.Call || binding.FitsLiteralPart(part, type, this.Scope))
+            if (kind == PartKind.Call)
             {
                 return null;
             }
 
-            binding.RequireType(part, this.Scope, type);
-            return part;
+            Koto? misfit = null;
+            var start = binding.AddLiterals(part);
+            for (var i = start; i < binding.positionParts.Count; i++)
+            {
+                if (binding.positionParts[i].Node! is var literal && !binding.FitsInputLiteral(literal, type, this.Scope))
+                {
+                    binding.RequireType(literal, this.Scope, type);
+                    misfit = literal;
+                }
+            }
+
+            binding.ClosePosition(start);
+            return misfit;
         }
     }
 

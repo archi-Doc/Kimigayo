@@ -106,6 +106,29 @@ public class LiteralExpressionTest
         });
     }
 
+    // SPEC 10.5.1, 14.9.1 (DECISIONS R7-M314; the owner's O-732 (A)): a control-flow argument whose results other than Never are literals
+    // is a Literal once its tree is bound, whatever its Never sources are and wherever they stand, so it has the verdict its literals have
+    // as arguments of their own: at a range slot beside an overload, at one slot beside a borrow, and in one array beside it.
+    [Theory]
+    [InlineData("let j = start(", ")", "0..3", "1..2", "")]
+    [InlineData("pick(", ")", "0..3", "1..2", "AmbiguousBinding_Kd")]
+    [InlineData("same(", ", m)", "1", "2", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("let j = id([", ", m])", "1", "2", "")]
+    public void AControlFlowArgumentOfLiteralsIsDecidedByItsBoundTree(string call, string rest, string first, string second, string record)
+    {
+        const string Prelude = "func start<T>(range: Range<T, T>) -> T\n    T is PrimitiveInteger\n    return range.start\n" +
+            "func pick<T>(range: Range<T, T>) -> ()\n    T is PrimitiveInteger\n    return ()\nfunc pick(range: Range<i64, i64>) -> () => ()\n" +
+            "func same<T>(a: T, b: T) -> () => ()\nfunc id<T>(v: T) -> T => v@move\nfunc f(c: bool, d: bool, m: ref/i32, nv: (Never, i32)) -> ()\n    ";
+        string[] arguments = [first, $"if c => {first} else => {second}", $"if c => {first} else if d => {second} else => $abort(\"x\")",
+            $"if c => {first} else if d => {second} else => nv.0", $"if c => {first} else if d => {second} else => (return ())",
+            $"if c => (yield {first}) else => (yield {second})", $"loop => if c => (exit {first}) else => (exit {second})"];
+        Assert.All(arguments, argument =>
+        {
+            var line = call + argument + rest;
+            CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
+        });
+    }
+
     // SPEC 14.9.2 step 3, 4.3, 12.3: a literal source of a join, or a literal leaf of a Tuple, array or dictionary literal source or of an
     // array or dictionary literal's element, is not fixed before its position's Type: it waits for the Type the other sources or elements
     // supply, which no survey typed before binding them, nested too, is bound once at it and generates in it.

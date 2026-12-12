@@ -209,17 +209,13 @@ public sealed partial class Binding
 
         internal bool HasNever { get; set; }
 
-        // A survey's Type for the literal sources, whether one does not fit it, and the first literal's default.
-        internal BoundType? LiteralFit { get; set; }
-
-        internal bool LiteralMisfit { get; set; }
-
+        // A survey's default of the first literal source.
         internal BoundType? LiteralDefault { get; set; }
 
         internal void Clear()
         {
-            this.HasLiteral = this.HasValue = this.Whole = this.HasTyped = this.PartialEvidence = this.HasNever = this.LiteralMisfit = false;
-            this.LiteralFit = this.LiteralDefault = null;
+            this.HasLiteral = this.HasValue = this.Whole = this.HasTyped = this.PartialEvidence = this.HasNever = false;
+            this.LiteralDefault = null;
             this.SetTarget(null);
             this.Inferred = true;
             this.Pending = this.Collecting = false;

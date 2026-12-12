@@ -462,8 +462,8 @@ public sealed partial class Binding
         }
 
         var own = this.ownTypeParts.Count;
-        var common = this.JudgeOwn(node, context, out var shape, out var rooted);
-        if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, shape)))
+        var common = this.JudgeOwn(node, context, out var rooted);
+        if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, context)))
         {
             this.CloseOwnTypes(own);
             context.Wait(this.SourcesAwait(context));
@@ -481,7 +481,7 @@ public sealed partial class Binding
         if (this.TakeOwnTypes(own))
         {
             this.JudgeNested(node, context);
-            common = this.JudgeOwn(node, context, out _, out rooted);
+            common = this.JudgeOwn(node, context, out rooted);
         }
 
         this.CloseOwnTypes(own);
