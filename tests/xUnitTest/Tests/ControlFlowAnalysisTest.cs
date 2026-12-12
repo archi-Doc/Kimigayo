@@ -177,6 +177,50 @@ public class ControlFlowAnalysisTest
         Assert.Equal(code.Length == 0 ? [] : [$"{code} {at ?? body}"], PublishedErrors(Prelude + body + "\npublic func main() => ()"));
     }
 
+    // SPEC 14.9.2 step 2, 10.5.1, 7.7.4 (DECISIONS R7-M309; PLAN G539): nested results propagate the same way, so a join's tree is one search:
+    // its sources x, y and z nested in either arm are accepted exactly where they are as one join's, at any position. The nested join waits
+    // for a leaf that needs S or a nested call's result, or for its call with its own conflict; its typed sources still take part. The
+    // search never erases an Item beside a Function Type; a fixed Type erases each source; reference layers over one read Type unify.
+    [Theory]
+    [InlineData("let j = {0}", "func (v) => v", "g1", "mkf()", false)]
+    [InlineData("let j = {0}", "sh", "f1", "mkf()", false)]
+    [InlineData("let j = (1, {0})", "sh", "g1", "h1@move", false)]
+    [InlineData("let j = {0}(1)", "sh", "g1", "mkf()", false)]
+    [InlineData("id({0})", "g1", "g2", "mkf()", false)]
+    [InlineData("id({0})", "h1@move", "f1", "mkf()", false)]
+    [InlineData("rt({0})", "g1", "g2", "h1@move", false)]
+    [InlineData("cf({0})", "g1", "g2", "mkf()", false)]
+    [InlineData("apr({0})", "h1@move", "g1", "mkf()", false)]
+    [InlineData("let j = {0}", "func (v) => v", "h1@move", "mkf()", true)]
+    [InlineData("let j: (i64) -> i64 = {0}", "func (v) => v", "g1", "mkf()", true)]
+    [InlineData("let j = {0}", "id(1)", "x", "n", true)]
+    [InlineData("let j = (1, {0})", "id(1)", "n", "u", true)]
+    [InlineData("id({0})", "id(1)", "x", "n", true)]
+    [InlineData("ap({0})", "g1", "g2", "f1", true)]
+    [InlineData("ap({0})", "g1", "g2", "mkf()", true)]
+    [InlineData("ap({0})", "func (v) => v", "g1", "mkf()", true)]
+    [InlineData("apr({0})", "h1@move", "mkf()", "h2@move", true)]
+    public void ANestedJoinsSourcesAreItsTrees(string position, string x, string y, string z, bool valid)
+    {
+        const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc rt<T>(v: ref/T) -> () => ()\nfunc ap(v: (i64) -> i64) -> () => ()\n" +
+            "func apr(v: ref/((i64) -> i64)) -> () => ()\nfunc cf<F>(v: ref/F) -> i64\n    F is Callable<(i64) -> i64>\n    return v(1)\n" +
+            "func f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\nfunc sh(v: i64) -> i64 => v\nfunc sh(v: i32) -> i32 => v\nfunc mkf() -> (i64) -> i64 => f1\n" +
+            "func f(c: bool, b: bool, x: i64, n: ref/i64, u: uniq/i64, h1: (i64) -> i64, h2: (i64) -> i64) -> ()\n    let g1 = f1\n    let g2 = f2\n    ";
+        foreach (var join in (string[])[$"(if c => {x} else if b => {y} else => {z})", $"(if c => (if b => {x} else => {y}) else => {z})", $"(if c => {z} else => (if b => {x} else => {y}))"])
+        {
+            Assert.Equal(valid, PublishedErrors(Prelude + position.Replace("{0}", join, StringComparison.Ordinal) + "\npublic func main() => ()").Length == 0);
+        }
+    }
+
+    // SPEC 23.1.2: that conflict is the enclosing join's record, and it hides no failure inside the source that waited.
+    [Fact]
+    public void ATreesConflictHidesNoFailureOfAWaitingSource()
+    {
+        const string Join = "if c => (if c => func (v: i64) -> i64 => zz else => g1) else => h1@move";
+        Assert.Equal([$"TypeMismatch_Kd {Join}", "UnresolvedBinding_Kd zz"], PublishedErrors(
+            "func f1(v: i64) -> i64 => v\nfunc f(c: bool, h1: (i64) -> i64) -> ()\n    let g1 = f1\n    let j = " + Join + "\npublic func main() => ()"));
+    }
+
     // SPEC 14.9.2 step 2 (DECISIONS R7-M309): a join's common Type is its bound sources', also where a source's syntax alone reads otherwise: a
     // constructor whose Type argument is inferred, a call of a function value, an operator over a pair layer (3.5.3, 13.3.4).
     [Theory]
