@@ -193,10 +193,9 @@ public class ControlFlowAnalysisTest
         Assert.Equal(code.Length == 0 ? [] : [$"{code} {join}"], PublishedErrors(Prelude + join + "\npublic func main() => ()"));
     }
 
-    // SPEC 14.9.2 step 3, 10.2, 7.7.4: at ref/U a join is one value, borrowed once, where a source at any depth is an owner value. One of
-    // Places only fits source by source, so locals that hold two Items, which need an erasure and a borrow each, fit no
-    // `ref/((i64) -> i64)`; by value they need the erasure alone. Nor is a join such a value where a source is itself to be erased, whatever
-    // the others are (the owner's O-733 (A)): a function name, its @move and an anonymous function are errors there as when passed directly. A
+    // SPEC 14.9.2 step 3, 10.2, 7.7.4: at ref/U a join is one value, borrowed once, but no source is itself erased, as an erased value is not
+    // then borrowed (the owner's O-733 (A)). At any depth and whatever the other sources are, a function name, a local that holds an Item, its
+    // @move and an anonymous function are errors at `ref/((i64) -> i64)` as when passed directly; by value they need the erasure alone. A
     // source that has the Function Type, a Tuple's element and an Item at its own Type are not erased.
     [Theory]
     [InlineData("apr(if b => g1 else => g2)", false)]
