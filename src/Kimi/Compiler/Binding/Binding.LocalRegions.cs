@@ -2996,7 +2996,7 @@ public sealed partial class Binding
     // atom, the left-out source's judged end, whose relation to the image is read through it (PLAN G1920).
     // Binding's records are collected (CountStates) and published before A5 runs (Compilation.Check), so a Fail called from A5 is never
     // reported while its image changes the answer: the oracle must not call it.
-    // The after-pass rule, decided here once for every reader (RS-F1b, M's ruling 12; RefuseProof's): it records while the pass produces
+    // The after-pass rule, decided here once for every reader (M's ruling 12; RefuseProof's): it records while the pass produces
     // its failures (producing); a query after the pass (a lint, MIR, emission, the editor) fails no node (Binding.Check), so the image
     // rests as UnboundCause reads it: on the first failed part of the binder's Origin declaration where it has one, else on the binder's
     // record where the pass made one, else on nothing, and a judgment reading an image that rests on nothing answers Unknown, as without

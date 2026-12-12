@@ -200,12 +200,12 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), string.Join(' ', rows));
     }
 
-    // RS-F1b (PLAN G1904, Q3r; SPEC 15.3.6, 8.15.2; F's C1): a reading-cycle set of n lower readers, rc2's e2 shape as a ladder: y{i}.s
-    // over w{i} and y{i+1}.s over w{i} in every case and y0.s over w{n-1} where t is ref, so y{i}.s reads its lower bounds w{i}, w{i-1}
-    // and w{i} its upper bounds y{i}.s, y{i+1}.s (one set, no outlives cycle), read by d capturing yk0. Each y{i}.s waits at the set's
-    // close with its Targets in the set, so each reads its limited cases (Limited; none here: every case's ladder is one cycle). The set is
-    // walked once per close and case (ReadingCycle's partition, kept for the close), each member reading its own variable's set there, so
-    // the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and time are printed). Each size is valid.
+    // PLAN G1904 (SPEC 15.3.6, 8.15.2; F's C1): a reading-cycle set of n lower readers, rc2's e2 shape as a ladder: y{i}.s over w{i} and
+    // y{i+1}.s over w{i} in every case and y0.s over w{n-1} where t is ref, so y{i}.s reads its lower bounds w{i}, w{i-1} and w{i} its
+    // upper bounds y{i}.s, y{i+1}.s (one set, no outlives cycle), read by d capturing yk0. Each y{i}.s waits at the set's close with its
+    // Targets in the set. The set is walked once per close and case (ReadingCycle's partition, kept for the close), each member reading its
+    // own variable's set there, so the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and time are printed). Each
+    // size is valid.
     [Fact]
     public void AReadingCycleSetIsPartitionedOncePerCloseAndCase()
     {
@@ -227,8 +227,8 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), string.Join(' ', rows));
     }
 
-    // PLAN G1961 (SPEC 15.3.6, 15.6.5): z.s reads hz.s, and d, which carries it, reads its upper end checked against its chain ends
-    // (CheckedEnd): hops, n `var` regions from z.s to the one end t, and ends, n ends t{i} behind one. A request reads each region from z.s
+    // PLAN G1961 (SPEC 15.3.6, 15.6.5): z.s reads hz.s, and d, which carries it, reads its upper end against its chain ends (ChainsOf):
+    // hops, n `var` regions from z.s to the one end t, and ends, n ends t{i} behind one. A request reads each region from z.s
     // once (CandidateSteps) and proves each end once, so the steps and the proofs' requests grow linearly with n = 8 to 64 (asserted; the
     // counts and time are printed). Each size is valid.
     [Theory]
@@ -1445,7 +1445,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<{(partial ? 't' : 's')}/(ref/i32 during r{n - 1}) during r0> = .None\n    let d = func [r{reader}@move] (z: ref/i32 during x) -> ref/i32 during r{reader} => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
-    // AReadingCycleSetsLimitedCasesAreFoundLinearly's program at n: rc2-own-v with w as the chain w0 .. w{n-1}.
+    // AReadingCycleSetsChainsAreClosedOncePerCase's program at n: rc2-own-v with w as the chain w0 .. w{n-1}.
     private static string ReadingSet(int n)
     {
         var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
