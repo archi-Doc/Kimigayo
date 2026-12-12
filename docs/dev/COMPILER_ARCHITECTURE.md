@@ -332,6 +332,9 @@ is restricted to Parsing/Binding.
     the HIR publisher's Broken check for a published mark (`Binding.Hir`); a proof's split read (`ReadsSplitDecided`, `HoldsMark`)
     and the obligation's split fact (`CallPlan.PremiseReadsMark`, read before `RequireClauses`); the closure binder's open parts
     (`OpenParts.Of`) and `PublishClosure`'s typing of an open input's slot. BU-240 lists its other temporary members.
+  - RS-F8's (DECISIONS R7-M298): `LocalRegion.MeetTargets`, the lower bounds a region has as a meet's operand, apart from `Targets` because
+    LowerEnds compares a call's region as an atom; it joins `Targets` when LowerEnds reads a call's region in turn (PLAN G1589, RegionSolution
+    RS-4b).
 - **Performance and allocation.** Generated native code may not regress in O2 run time or allocation counts (plan §18
   P1, P2); O0 run time and compiler processing time may, when recorded (P1, P3). A timing regression exceeds the
   variation of repeated matched runs (P4). Compiler allocations follow the owner's decision of 2026-10-11 (DECISIONS
