@@ -169,13 +169,12 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // RS-F1b c1 (PLAN G1904, Q3r; SPEC 15.3.6, 8.15.2): rc2-own-v's reading-cycle set with w as a chain w0 .. w{n-1} (y.s over w0 in every
-    // case, w{i} under w{i-1}, x.s over w{n-1} where t is ref, y.s over x.s where s is ref), read by need(yk@move) in each borrow pattern:
-    // where s is ref and t owner x.s waits off y.s's cycle, the limited case (Owned's located limit, the same record at each size). Limited
-    // walks the set once per enumerated case of a request (2^u, u the set's Conditions in the request), each walk linear in the set's
-    // edges, so the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and time are printed).
+    // SPEC 15.3.6, 8.15.2 (the owner's O-730 (A)): rc2-own-v's reading-cycle set with w as a chain w0 .. w{n-1} (y.s over w0 in every case,
+    // w{i} under w{i-1}, x.s over w{n-1} where t is ref, y.s over x.s where s is ref), read by need(yk@move) in each borrow pattern. The walk
+    // closes the set's relations once per case (ChainsOf), so the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and
+    // time are printed). Each size is valid.
     [Fact]
-    public void AReadingCycleSetsLimitedCasesAreFoundLinearly()
+    public void AReadingCycleSetsChainsAreClosedOncePerCase()
     {
         int[] sizes = [16, 32, 64, 128];
         var rows = sizes.Select(n =>
@@ -190,7 +189,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             return (Slots: n, Steps: metrics.CandidateSteps, Records: records, Ms: watch.ElapsedMilliseconds);
         }).ToArray();
         output.WriteLine($"reading set {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
-        Assert.All(rows, static x => Assert.Equal("Unsupported_Kd", x.Records));
+        Assert.All(rows, static x => Assert.Equal(string.Empty, x.Records));
         long[] steps = [.. rows.Select(static x => x.Steps)];
         Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), string.Join(' ', rows));
     }
@@ -245,6 +244,15 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.6, 15.8.2: a published region's end is read in turn over a diamond: n pairs of sinks, each above the meet of the next pair
+    // (`origin x0.s outlives (x1.s and y1.s)`), x0.s published. Each region is read once, so 40 levels end at once. Valid.
+    [Fact(Timeout = 120000)]
+    public async Task APublishedDiamondOfRegionsIsReadOnce()
+    {
+        var records = await Task.Run(static () => CompilationTestHelper.RecordsAtLines(PublishedDiamond(40)), TestContext.Current.CancellationToken);
+        Assert.Empty(records);
+    }
+
     // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at
     // an Origin or another local's region (Reaches): calls, one `let` over n nested calls, each waiting for the next, whose innermost
     // region nothing bounds, and lets, n `let` locals each a waiting call over the last, the first with no candidate. The regions read
@@ -283,21 +291,18 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(rows.Select(static x => x.Work).ToArray(), 2.5), string.Join(' ', rows));
     }
 
-    // RS-F1b (PLAN G1904, Q3r; SPEC 15.3.6, 15.6.5; F's C2): rc2-v's d over a diamond ladder, b{i} and c{i} each pick(b{i-1}, c{i-1}) from
-    // z (y.s, carried, limited where s is ref and t owner), b{n} returned at t0. The oracle's memo answers each region once per Close and
-    // condition, and a λ entry that held is the Close's, named once (UniversalRelations.lambdaReads), never copied per path, so the region
-    // reads grow linearly with n = 16 to 128 and the check ends (asserted; the reads and time are printed). No answer here reads y.s
-    // through the carried arm (y.s is a closure node, reached through its λ edge; the reads are 3 at every size on 8a57419b7, where a memo
-    // hit copied its answer's λ reads): a guard. Each size is rc2-v's narrowing, the located limit at `var yk`.
+    // SPEC 15.3.6, 15.6.5: rc2-v's d over a diamond ladder, b{i} and c{i} each pick(b{i-1}, c{i-1}) from z (y.s, carried, which reads its
+    // lower bounds), b{n} returned at t0. The oracle's memo answers each region once per Close and condition, so the region reads grow at
+    // most linearly with n = 16 to 128 and the check ends (asserted; the reads and time are printed). Each size is valid.
     [Fact(Timeout = 120000)]
-    public async Task ADiamondLaddersLambdaReadsAreNamedOncePerClose()
+    public async Task ADiamondLadderOverACarriedLowerRegionIsReadOncePerClose()
     {
         int[] sizes = [16, 32, 64, 128];
         var rows = await Task.Run(
             () => sizes.Select(n =>
             {
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                var (c, metrics) = (Carried(LimitedLadder(n)), new OriginProofMetrics());
+                var (c, metrics) = (Carried(CarriedLadder(n)), new OriginProofMetrics());
                 c.Binding.OriginProofMetrics = metrics;
                 c.Bind();
                 c.Binding.CheckStartup(OutputKind.Application);
@@ -306,8 +311,8 @@ public class OriginProofScalingTest(ITestOutputHelper output)
                 return (Slots: n, Reads: metrics.RegionReads, Records: records, Ms: watch.ElapsedMilliseconds);
             }).ToArray(),
             TestContext.Current.CancellationToken);
-        output.WriteLine($"lambda ladder {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
-        Assert.All(rows, static x => Assert.Equal("Unsupported_Kd", x.Records));
+        output.WriteLine($"carried ladder {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.All(rows, static x => Assert.Equal(string.Empty, x.Records));
         long[] reads = [.. rows.Select(static x => x.Reads)];
         Assert.True(MirBorrowsTest.Grows(reads[..3], 2.5) && MirBorrowsTest.Grows(reads[1..], 2.5), string.Join(' ', rows));
     }
@@ -1381,6 +1386,20 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"    return r{(hops ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
     }
 
+    // APublishedDiamondOfRegionsIsReadOnce's program at n.
+    private static string PublishedDiamond(int n)
+    {
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func k(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    let f = func [h@move] ()\n");
+        for (var i = n; i >= 0; i--)
+        {
+            var below = i == n ? "h.s" : $"(x{i + 1}.s and y{i + 1}.s)";
+            source.Append(CultureInfo.InvariantCulture, $"        var k{i}: (Option<C{{x{i}}}>, Option<C{{y{i}}}>) = (.None, .None)\n            origin x{i}.s outlives {below}\n            origin y{i}.s outlives {below}\n");
+        }
+
+        return source.Append("        let o: Option<ref/i32 during x0.s> = .None\n        return o\n    let g = f@move()\n    let e: Option<ref/i32 during t> = g\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
     // ALetOverNestedCallsIsFollowedOnce's program at n.
     private static string NoCandidate(string form, int n)
     {
@@ -1397,7 +1416,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             .Append(CultureInfo.InvariantCulture, $"        return m{n}\npublic func main() => ()\n").ToString();
 
     // ADiamondLaddersLambdaReadsAreNamedOncePerClose's program at n: rc2-v with d returning a diamond ladder of n levels over z.
-    private static string LimitedLadder(int n)
+    private static string CarriedLadder(int n)
     {
         var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
             "func pick(a: ref/i32, b: ref/i32) -> ref/i32 during (a and b) => a\nfunc f<s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" +

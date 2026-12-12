@@ -172,6 +172,10 @@ public sealed partial class Binding
     // SourceRef (R7-N5 B8; DECISIONS BU-220: one run's memo, within one numbering; a module's top-level statements have no symbol).
     private readonly Dictionary<(BoundOrigin Origin, SourceRef Body), BoundOrigin> valueInReads = new();
 
+    // RegionValue's answers within its outermost open read (openReads), per region, request and endInTurn, which is all that a nested read
+    // depends on there; emptied with it. A diamond of meets read in turn costs its regions, not its paths.
+    private readonly Dictionary<(BoundOrigin Region, ulong? Request, bool InTurn), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> nestedReads = new();
+
     // The running pass's part of the rows (PassPart.Regions), which its steps write and reset; the driver hands it over (EnterPass),
     // Binding's own between Binds.
     private Dictionary<BoundOrigin, LocalRegion> localRegions;
@@ -192,6 +196,8 @@ public sealed partial class Binding
     // PLAN G1801, G1904: the first region whose value at a published position has no end the position can name (ValueAt), which PositionValue
     // takes and resets per weakest case and records as the located limit (RegionLimit).
     private BoundOrigin? limitedRead;
+
+    private int openReads;
 
     // A row's entry (RegionBound, RegionEntry) as R1's one merge (MergeEntry) reads and replaces it.
     private interface IRegionEntry<TEntry>
@@ -1548,8 +1554,14 @@ public sealed partial class Binding
             return Both(region.Solution is { } solved ? this.ResolveReceiver(this.CompletedOrigin(solved)) : null); // the memo: the case-free value
         }
 
+        var read = (origin, request, this.endInTurn);
+        if (this.nestedReads.TryGetValue(read, out var ends))
+        {
+            return ends;
+        }
+
         var (body, sets, (members, variables)) = (this.RegionBody(origin), this.caseSets.Count, this.BeginOutlivesRun());
-        (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) ends;
+        this.openReads++;
         try
         {
             this.OutlivesCycles(origin, body);
@@ -1559,19 +1571,25 @@ public sealed partial class Binding
             {
                 ends.Value = ends.Every = this.EveryEntry(origin, variable, body, owners);
             }
+
+            if (request is null && region.Version != FrozenRegion)
+            {
+                (region.Solution, region.SolutionVersion) = (ends.Value, this.regionVersion); // Contract C: a frozen library row is never written.
+            }
+
+            ends = (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
+            this.nestedReads[read] = ends;
+            return ends;
         }
         finally
         {
             this.EndCaseSets(sets);
             this.EndOutlivesRun(members, variables);
+            if (--this.openReads == 0)
+            {
+                this.nestedReads.Clear();
+            }
         }
-
-        if (request is null && region.Version != FrozenRegion)
-        {
-            (region.Solution, region.SolutionVersion) = (ends.Value, this.regionVersion); // Contract C: a frozen library row is never written.
-        }
-
-        return (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
 
         static (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) Both(BoundOrigin? value) => (value, value, false);
     }
