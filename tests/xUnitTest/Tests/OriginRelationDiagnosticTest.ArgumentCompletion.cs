@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 using Xunit;
 
@@ -392,8 +394,12 @@ public partial class OriginRelationDiagnosticTest
     // step 2 and its withdrawals (s2, s2n, s2r, s2f, s2v), literal-only joins (s3, s3n, s3t), Never (s4a, s4b), a call's waiting join
     // (w1; w1x, two anonymous functions with distinct Closure Types, SPEC 3.2.1 with 14.9.2 step 4; w2; w4 and w4j through a
     // Dictionary; q14_fix above is w3), a Case construction's take (g1; g1f failing), a failing take at the call (g1b), a root's step 3
-    // before its held join decides (g2) and a function's inferred result (t1, t1g). d1 moves no record on any of them (nor on w1_do and
-    // g1b_do, the next theory). R7-P3 a2-3's w1_p and w1x_p pass w1 and w1x in parentheses, the join the call's completion reads (R7-M197).
+    // before its held join decides (g2) and a function's inferred result (t1, t1g). d1 moves no record on any of them. R7-P3
+    // a2-3's w1_p and w1x_p pass w1 and w1x in parentheses, the join the call's completion reads (R7-M197).
+    // R7-I2 i-1 (SPEC 14.9.2 step 1, 10.5.1, 3.2.1): a join its call took is judged under its call's probe and takes its parameter Type,
+    // never decided as a root: beside a reference at `i64`, with a function (r2; r2v typed) or a call's default step (sd; sdk typed)
+    // before it, and under a label, whose node the call completes (lif, lif_p, lpl, w1_do, w1_do_p, g1b_do; PLAN G1632); at `ref/F` in
+    // parentheses (w1r_p). Two functions stay two Closure Types, the join's own record (lix, lix_p, lix_do, r2x).
     [Theory]
     [InlineData("s1", "    let a: i64 = if c => 1 else => x\n    return 0\n", "")]
     [InlineData("s1_arg", "    return kx(if c => 1 else => x)\n", "")]
@@ -447,27 +453,44 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g2_do", "    let t = label s: do\n        if c => exit to s (if e => (1, 2) else => (3, 4))\n        exit to s (x, y)\n    \n    return 0\n", "")]
     [InlineData("t1", "    let f = func () => if c => 1 else => 2\n    return 0\n", "")]
     [InlineData("t1g", "    return 0\n\nfunc g0() => do => ()\n", "")]
+    [InlineData("r2", "    return kf(if c => (func (k) => k, y@ref) else => stop())\n\nfunc kf<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("r2v", "    return kf(if c => (func (k) => k, y) else => stop())\n\nfunc kf<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("r2x", "    return kf(if c => (func (k) => k, y@ref) else => (func (k) => k * 2, y@ref))\n\nfunc kf<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "TypeMismatch_Kd if c => (func (k) => k, y@ref) else => (func (k) => k * 2, y@ref)")]
+    [InlineData("sd", "    return kq2(if c => (idf(1), y@ref) else => (idf(2), y@ref), func (k) => k)\n\nfunc kq2<T, F>(p: (T, i64), f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("sdk", "    return kq2(if c => (x, y@ref) else => (x, y@ref), func (k) => k)\n\nfunc kq2<T, F>(p: (T, i64), f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("lif", "    return apply(label s: if c => func (k) => k + 1 else => stop())\n", "")]
+    [InlineData("lif_p", "    return apply((label s: if c => func (k) => k + 1 else => stop()))\n", "")]
+    [InlineData("lpl", "    return apply(label s: loop\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    )\n", "")]
+    [InlineData("lix", "    return apply(label s: if c => func (k) => k + 1 else => func (k) => k * 2)\n", "TypeMismatch_Kd if c => func (k) => k + 1 else => func (k) => k * 2")]
+    [InlineData("lix_p", "    return apply((label s: if c => func (k) => k + 1 else => func (k) => k * 2))\n", "TypeMismatch_Kd if c => func (k) => k + 1 else => func (k) => k * 2")]
+    [InlineData("lix_do", "    return apply(label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s func (k) => k * 2\n    )\n", "TypeMismatch_Kd do")]
+    [InlineData("w1_do", "    return apply(label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    )\n", "")]
+    [InlineData("w1_do_p", "    return apply((label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    ))\n", "")]
+    [InlineData("g1b_do", "    return apply(label s: do\n        if c => exit to s func (k) => undefinedName\n        exit to s stop()\n    )\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("w1r_p", "    return applyR((if c => func (k) => k + 1 else => stop()))\n\nfunc applyR<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
     public void AJoinsTargetAndWhatItAwaitsAreFormedOnce(string form, string body, string records)
         => AssertRecords($"{form} [R7-I2 d1]", D1Decls + body, records, null);
 
-    // R7-I2 d1's labeled `do` twins of w1 and g1b (SPEC 10.5.1: each non-Never source is classified as the argument, 14.9.2 step 2):
-    // valid and one UnresolvedBinding_Kd at `undefinedName` by SPEC, they pin dev's records, an UnresolvedBinding_Kd at the call and an
-    // internal fault at `do`, read from the check (AssertRecords forbids an internal fault). d1 moves neither; the unit that fixes them
-    // makes these rows its fail-before rows. They are also the one public-layer observer of the call's republication (DECISIONS
-    // R7-M189): without it both rows move, which is G1632's suspect, not its fix. A Case construction's take, taken or failing, and a
-    // root's step 3 have none (their join is decided before Bind ends); the first unit that reads Awaiting between such a binder and
-    // the join's decision adds the row that tells them apart (I2D1-4, I2D1-8).
-    // open: PLAN G1632 (a labeled `do` argument with an anonymous-function source)
+    // R7-I2 i-1 (SPEC 10.5.4, 7.7.4; DECISIONS R7-M197): the slot a taken join's function decides is that function's own Closure Type, as
+    // with no join (r2d), and never the Function Type of its signature: no source is erased.
     [Theory]
-    [InlineData("w1_do", "    return apply(label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    )\n", "InternalInvariant_Kd do; UnresolvedBinding_Kd apply(label s: do")]
-    [InlineData("g1b_do", "    return apply(label s: do\n        if c => exit to s func (k) => undefinedName\n        exit to s stop()\n    )\n", "InternalInvariant_Kd do; UnresolvedBinding_Kd apply(label s: do; UnresolvedBinding_Kd undefinedName")]
-    public void ALabeledDoArgumentWithAnAnonymousFunctionSourceKeepsItsOpenRecords(string form, string body, string records)
+    [InlineData("r2d", "kf((func (k) => k, y@ref))", 0)]
+    [InlineData("r2", "kf(if c => (func (k) => k, y@ref) else => stop())", 0)]
+    [InlineData("s1", "kq2(if c => (idf(1), y@ref) else => (idf(2), y@ref), func (k) => k)", 1)]
+    [InlineData("lif", "apply(label s: if c => func (k) => k + 1 else => stop())", 0)]
+    [InlineData("w1_do", "apply(label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    )", 0)]
+    public void ATakenJoinBindsItsSlotToItsFunctionsClosureType(string form, string call, int slot)
     {
-        var source = D1Decls + body + Main;
-        var shown = string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error)
-            .Select(x => $"{x.Code} {(x.Span is { } span ? source.Substring(span.Start, span.Length).Split('\n')[0] : string.Empty)}")
-            .Order(StringComparer.Ordinal));
-        Assert.True(shown == records, $"{form}: expected [{records}], found [{shown}]");
+        var source = D1Decls + "    return " + call + "\n\nfunc kf<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" +
+            "func kq2<T, F>(p: (T, i64), f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" + Main;
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete, $"{form}: {MinimalEmissionTest.Describe(c)}");
+        var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
+        var invocation = Assert.Single(nodes.OfType<InvocationKoto>(), x => x.CallOf()?.Target.Name == call[..call.IndexOf('(')]);
+        var closure = Assert.Single(nodes.OfType<FunctionKoto>(), static x => x.IsAnonymous).ClosureOf()!.EnvironmentType;
+        Assert.Equal(BoundTypeKind.Closure, invocation.CallOf()!.TypeArguments[slot]!.Kind);
+        Assert.Same(closure, invocation.CallOf()!.TypeArguments[slot]);
+        Assert.DoesNotContain(nodes, static x => x.ErasedTypeOf() is not null);
     }
 
     // B4 (R4's design review): a join inside a Tuple inside a join, nested to depth 1 to 32, at a named call and a value call, is valid

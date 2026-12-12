@@ -739,7 +739,8 @@ public sealed partial class Binding
         }
     }
 
-    // The body and its result (SPEC 14.9, 15.3.4): the selected binding's check, the one that decides a literal's inferred result.
+    // The body and its result (SPEC 14.9, 15.3.4): the selected binding's check, the one that decides a literal's inferred result and
+    // then checks the failure returns that waited for it (CheckFailureReturns).
     private void BindClosureBody(FunctionKoto function, BindingScope scope)
     {
         var symbol = this.symbols[function];
@@ -751,6 +752,7 @@ public sealed partial class Binding
                 if (this.BindBodyIn(function, body, scope) is { } context)
                 {
                     symbol.Type = this.FinishResult(function, context);
+                    this.CheckFailureReturns(function, context);
                 }
             }
             finally
