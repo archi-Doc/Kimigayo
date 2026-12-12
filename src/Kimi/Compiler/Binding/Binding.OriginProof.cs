@@ -7,12 +7,13 @@ namespace Kimi.Compiler;
 // The Origin proof and the relation judge (SPEC 15.3.3, 15.3.6, 15.4.4, 15.6.1, 15.6.5; PLAN G74; DECISIONS R7-M66, R7-M120).
 // - Responsibility: the pure proof (ProvesOriginOutlives; Final's IsVerifiedOriginObligation) and an Origin's one resolution at its
 //   use (OriginAtUse); a fit's Origin part (FitOrigin, FitConjunct) and the bounds it gives an open initializer's omitted Origins
-//   (FitOriginOutlives, CollectInitializerBound) and a proven body chain's bound in the region graph (FitOrigin); a Type's clauses
-//   (NextClause), proven (CheckTypeOriginRelations) or obligations at an occurrence (AddTypeClauseObligations), a callee's in a comparison
-//   (CheckCallOriginRelations) and Type declarations' Origin contracts (BindTypeOriginContracts); a comparison's region rows
-//   (LeavesBodyRows, ComparedRegionLimit); and the relation judge (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4
-//   alone: the declaration frame (JudgeDeclarationPosition, FailedDeclaredRelation), Owned's static check (RefutedStatic) and a
-//   Callable comparison (PositionFits, ComparedRegionLimit, LeavesBodyRows).
+//   (FitOriginOutlives, CollectInitializerBound) and a proven body chain's bound in the region graph (FitOrigin); a Type's clauses,
+//   its containers' included (NextClause), proven (CheckTypeOriginRelations) or obligations at an occurrence
+//   (AddTypeClauseObligations), a callee's in a comparison (CheckCallOriginRelations) and Type declarations' Origin contracts
+//   (BindTypeOriginContracts); a comparison's region rows (LeavesBodyRows, ComparedRegionLimit); and the relation judge
+//   (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4 alone: the declaration frame (JudgeDeclarationPosition,
+//   FailedDeclaredRelation), Owned's static check (RefutedStatic) and a Callable comparison (PositionFits, ComparedRegionLimit,
+//   LeavesBodyRows).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
 // - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), an open
@@ -667,26 +668,35 @@ public sealed partial class Binding
         this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, bound, variable, Condition: condition));
     }
 
-    // SPEC 15.3.3: the one enumeration of the clauses that a use of `type` owes and that a well-formed `type` gives: the declared relations
-    // of its declaration, substituted with the Type's Origin arguments. The obligations and the premises read it here alike: a premise read
-    // without its obligation is a leak. Only the Type's own path head reads its declaration itself (HeadConditions, SPEC 8.2.3).
+    // SPEC 15.3.2, 15.3.3, 6.1.3, 6.1.4 (DECISIONS R7-M320, PLAN G2014): the one enumeration of the clauses that a use of `type` owes and
+    // that a well-formed `type` gives: the declared relations of its declaration and of each container enclosing it, innermost first,
+    // substituted with the Type's Origin arguments, which hold the slots it inherits. A container's clause is an input condition that
+    // the members of its nested Types assume (AddDeclarationPremises), so each use of a nested Type supplies it, as it does the
+    // containers' Constraints (EndTypeFormation). The obligations and the premises read it here alike: a premise read without its
+    // obligation is a leak. A Type without Origin arguments inherits no slot, and a symbol that is no container (an associated Type, a
+    // function's Item) has no container's clause; only the Type's own path head reads its declaration alone (HeadConditions, SPEC 8.2.3).
     private bool NextClause(BoundType type, ref (Koto? Declaration, int Next) cursor, out OriginRelation clause)
     {
-        if (cursor.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && stated.Completed &&
-            cursor.Next < stated.Relations.Length)
+        for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0))
         {
-            var relation = stated.Relations[cursor.Next++];
-            var (binder, arguments) = (type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments);
-            clause = relation with
+            if (this.originDeclarations.TryGetValue(declaration, out var stated) && stated.Completed && cursor.Next < stated.Relations.Length)
             {
-                Longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments),
-                Shorter = this.SubstituteStoredOrigin(relation.Shorter, binder, arguments),
-            };
-            return true;
+                var relation = stated.Relations[cursor.Next++];
+                var (binder, arguments) = (type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments);
+                clause = relation with
+                {
+                    Longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments),
+                    Shorter = this.SubstituteStoredOrigin(relation.Shorter, binder, arguments),
+                };
+                return true;
+            }
         }
 
         clause = default;
         return false;
+
+        Koto? Enclosing(Koto declaration)
+            => type.OriginArguments.Count != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
     }
 
     // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for
