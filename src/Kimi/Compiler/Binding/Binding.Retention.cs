@@ -125,19 +125,20 @@ public sealed partial class Binding
     // and the catalog's walk from its binder's parent outward. An output retains an input when the premises entail that an atom of the
     // input outlives an atom of the output, or when both name one carrier. Its Callable bounds (HandedSignatures), instantiated as its
     // inputs, are erased callables its body may call. `types`: the call's Subst (null: a Value callee's declared signature), whose Type
-    // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). `view`: the
-    // instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under and the view's cases; the kept reading's cases:
-    // KeptCases.
+    // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). `declaring`:
+    // that declaring Type, or the instance that holds a Value callee (TyCtxt.HeldType), which brings its premises as an input's
+    // (AddTypePremises), never its Origins (Instantiation). `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the
+    // instance under and the view's cases; the kept reading's cases: KeptCases.
     internal CallRetention Retains(
         FunctionKoto callee,
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         Subst? types,
+        BoundType? declaring,
         ReadOnlySpan<ErasedSignature> bounds,
         RetentionView view)
     {
         var use = OriginBinder(callee);
-        var declaring = types?.Declaring;
         var target = DeclaredTarget(callee, types);
         OriginPremiseEnvironment? environment = null;
         try
@@ -152,7 +153,7 @@ public sealed partial class Binding
             }
 
             this.Instantiation(types?.Self);
-            this.Instantiation(declaring);
+            this.Instantiation(types?.Declaring);
             this.CollectOriginResolvers(environment);
             this.RetentionPremises(environment, callee, inputs, result, declaring, bounds);
             if (this.retentionLimit)
@@ -608,6 +609,11 @@ public sealed partial class Binding
         if (!type.ContainsNested || !this.retentionEnvironments.Add((type, above)))
         {
             return;
+        }
+
+        if (TyCtxt.HeldType(type) is { } held)
+        {
+            this.AddTypePremises(environment, held, OriginPremiseRule.Input); // One of a Field initializer: its Type's instance, whose clauses its body assumes.
         }
 
         if (type is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, Symbol.Declaration: { } definition } &&
