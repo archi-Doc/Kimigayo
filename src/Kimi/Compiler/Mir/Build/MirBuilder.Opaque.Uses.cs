@@ -11,7 +11,8 @@ namespace Kimi.Compiler.Mir;
 //   site's kept uses (MirOpaque.Kept); for a derived write, its target Error's kept operands (TargetUses), the read or input ones kept,
 //   the others its enclosing uses (MirOpaque.Enclosing: the target designates a Place strictly within each, so A1 checks its
 //   construction, not its value; SPEC 13.7.1, 15.1.2); then the locals, parameters, environment bindings and statics the rest of the
-//   node's syntax names or a Closure in it captures (SyntaxUses), at their roots. A located part is taken as its consumer takes it
+//   node's syntax names or a Closure in it captures (SyntaxUses), at their Places, an environment binding's its Field of the environment
+//   (SPEC 7.7.2). A located part is taken as its consumer takes it
 //   (Part, DECISIONS Z17): read at its own node by a FakeRead of its Place where its consumer reads it (Reads), no use where it is a
 //   Temporary's built value, else an undecided use at its Place, as a part the builder's own failed step goes below is. A derived write's
 //   right side is taken at its own node before its target's parts are evaluated (SPEC 13.7.1), so it is none of its site's uses.
@@ -21,7 +22,7 @@ namespace Kimi.Compiler.Mir;
 //   (SiteUses(MirPlace?)); Defaults names a default's earlier slots and Unlent an Opaque temp, neither kept; the kept operands' MIR with a
 //   read part's Copy (Secure) and a located read part's FakeRead, right before the site.
 // - Invariants: each Place once, a Place both enclosing and read named as read (the stronger check); the kept and enclosing counts are
-//   cleared with the list (ClearUses); a kept operand is evaluated once, before the site, and its syntax's roots are not named again,
+//   cleared with the list (ClearUses); a kept operand is evaluated once, before the site, and its syntax's bindings are not named again,
 //   also where several consumers take an Error node an expansion located (R4-M109).
 // - Prohibitions: no record, no acquisition of a kept operand, no site formed here (the gate's, MirBuilder.Opaque.cs).
 internal sealed partial class MirBuilder
@@ -39,7 +40,7 @@ internal sealed partial class MirBuilder
 
     // The uses of the Opaque site formed for a node (Opaque). SPEC 23.1.2 (DECISIONS R5-M63): an Error node's kept operands are evaluated
     // first, in syntax order, each as its Place (a value in a temp) and never acquired, and the site names their Places instead of their
-    // syntax's roots, so a moved operand is not used again there; so does a part built already where it is located (Located: an
+    // syntax's bindings, so a moved operand is not used again there; so does a part built already where it is located (Located: an
     // expansion's operand or a failed jump's operand, Transfer). An Error node located already had its kept operands evaluated there,
     // once, so a consumer's own derived value of it takes only the located part (DECISIONS R4-M109), the Error's derived value, a
     // Temporary, which is no use (Part, Z17). The site names each kept operand's Place first, its kept uses, which it activates as a Call
@@ -217,8 +218,8 @@ internal sealed partial class MirBuilder
     }
 
     // The locals, parameters, environment bindings and statics a replaced node's syntax names (their Res) or a Closure in it captures,
-    // the roots of its Opaque site's undecided uses, but in the operands an Error node keeps, which are evaluated already, and in a part
-    // located already, which is taken as its consumer takes it (Part).
+    // its Opaque site's undecided uses, but in the operands an Error node keeps, which are evaluated already, and in a part located
+    // already, which is taken as its consumer takes it (Part).
     private sealed class SyntaxUses(MirBuilder builder) : KotoVisitor
     {
         private bool operands; // The nodes visited are an Error node's own children, whose kept ones its site names already.
@@ -251,7 +252,7 @@ internal sealed partial class MirBuilder
             this.operands = false;
         }
 
-        // Whether a part is built already where it is located, taken as its consumer takes it (Part) instead of naming its syntax's roots
+        // Whether a part is built already where it is located, taken as its consumer takes it (Part) instead of naming its syntax's bindings
         // (R5-M63).
         private bool Located(Koto node)
         {
@@ -264,7 +265,7 @@ internal sealed partial class MirBuilder
             return true;
         }
 
-        // The roots a node names, undecided (PLAN G121): its Res's binding or static, and a Closure's capture sources.
+        // The bindings and statics a node names, undecided (PLAN G121): its Res's binding or static, and a Closure's capture sources.
         private void Named(Koto node)
         {
             var symbol = HirTables.Symbol(node);
@@ -285,11 +286,14 @@ internal sealed partial class MirBuilder
             }
         }
 
+        // A binding named at its Place, as a kept or located part is (KeptParts, Part): an environment binding acts as a local of the call
+        // (SPEC 7.7.2) and a name, even one used as an Origin, denotes no storage beyond its binding (SPEC 15.2.1), so a capture's use is
+        // its Field of the environment, never the environment whole, whose other captures the node does not name.
         private void Add(BindingSymbol? symbol)
         {
             if (symbol is not null && builder.Bound(symbol) is { } place)
             {
-                builder.SiteUse(new(place.Root));
+                builder.SiteUse(place);
             }
         }
     }
