@@ -2,7 +2,8 @@
 
 // The C1-F4 view's atom table (2a0-D §3, D4, D7; DECISIONS R4-M101 E4, E5): an atom's identity (resolved at its use, a meet canonical),
 // its class in a body by §3's precedence, first match deciding, the part of a constructor's slice it belongs to (E4), and the index MIR
-// reads an atom by (OriginAtomIn, at a MIR site; MeetOperandIn, an operand of a table meet as the meet holds it).
+// reads an atom by (OriginAtomIn, at a MIR site; MeetOperandIn, an operand of a table meet as the meet holds it; ReadMeetIn, a table meet
+// with its regions read as their candidates).
 // Input: an atom, the slice it is interned in and the use or MIR site it is resolved at. Output: the atom's index in the slice's table and
 // its part (OriginRowSet.InLayer).
 // Invariants: an atom is classed once, on its first appearance in a slice, a carried region's value as an atom of the table too (row 6);
@@ -21,6 +22,8 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    private readonly Dictionary<BoundOrigin, BoundOrigin> readRegions = []; // ReadMeetIn's regions read in turn in one read, each once.
+
     // An atom MIR reads (a Ref's or a dereferenced layer's Origin) at a MIR site: resolved at the site's syntax, classed in the body's table,
     // named by its own part's unit, and returned as its index there.
     internal int OriginAtomIn(ExecutableBody body, BoundOrigin origin, SourceRef site)
@@ -54,6 +57,20 @@ public sealed partial class Binding
         var slice = this.OriginRows(body);
         var meet = this.Meet(slice.Atoms[a].Atom, slice.Atoms[b].Atom);
         return this.InternAtom(slice, meet, this.compilation.SyntaxOf(site), PartOf(meet, slice));
+    }
+
+    // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (the owner's O-728 (A)), 8.15.2 (PLAN
+    // G1975, G2006, G2034): the index of a table meet with each region of `body` it names read as its candidate in the Semantics case whose
+    // borrow binders are `borrows`, the value a reader outside the body's chains takes for it (a Closure body, a published result, `Owned`):
+    // a region variable's RegionValue, a call's open region's SourcesValue, read in turn; a region with none there stays. The meet itself
+    // where no operand has one. A5's meet law relates the meet's in-edge to it (MirOrigins.Meets.cs).
+    internal int ReadMeetIn(ExecutableBody body, int meet, ulong borrows, SourceRef site)
+    {
+        var slice = this.OriginRows(body);
+        var held = slice.Atoms[meet].Atom;
+        this.readRegions.Clear();
+        var read = this.ReadAt(held, borrows, body);
+        return ReferenceEquals(read, held) ? meet : this.HeldAtomIn(slice, read, site);
     }
 
     // The view's row 1 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its binder is B's contract (its or an
@@ -128,6 +145,50 @@ public sealed partial class Binding
         }
 
         return result;
+    }
+
+    // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), `origin` itself where nothing is read; each region
+    // once (readRegions), so a read is linear in the regions it reaches. A region variable's case-free value is read first: stored for the
+    // graph version, it lets a case request off a reading cycle read the region's own bounds alone (RegionValue). A value names no region
+    // whose value names it back, so the reads end.
+    private BoundOrigin ReadAt(BoundOrigin origin, ulong borrows, ExecutableBody body)
+    {
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            var (read, moved) = (BoundOrigin.Static, false);
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                var operand = this.ReadAt(origin.Operands[i], borrows, body);
+                (read, moved) = (this.Meet(read, operand), moved || !ReferenceEquals(operand, origin.Operands[i]));
+            }
+
+            return moved ? read : origin;
+        }
+
+        if (!RegionIn(origin, body))
+        {
+            return origin;
+        }
+
+        if (this.readRegions.TryGetValue(origin, out var known))
+        {
+            return known;
+        }
+
+        BoundOrigin? value;
+        if (RegionVariable(origin))
+        {
+            _ = this.RegionValue(origin);
+            value = this.RegionValue(origin, this.PairBinderMask(origin.Binder!) & ~borrows).Value;
+        }
+        else
+        {
+            value = this.SourcesValue(origin, borrows);
+        }
+
+        known = value is null ? origin : this.ReadAt(value, borrows, body);
+        this.readRegions[origin] = known;
+        return known;
     }
 
     // An atom's index in the slice's table, classed and given its part on its first appearance, as the unit of part `unit` names it (a
