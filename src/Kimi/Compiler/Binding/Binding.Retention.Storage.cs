@@ -800,16 +800,16 @@ public sealed partial class Binding
     // (TyCtxt.ClosureEnvironment), null where it does not substitute; any other Type itself. The storage walk (BodyRun) and OwnLayers read it.
     private BoundType? BodySees(BoundType type) => type.Kind == BoundTypeKind.Closure ? this.types.ClosureEnvironment(type) : type;
 
-    // Whether a value of a Type has an entry at its own address or past an own step: no dereference, raw step, or erased or abstract part.
-    // A Type argument has no address (SPEC 15.3.5), but a Loan<T>'s until U3a (G416 D4; row 10). The one by-value criterion, at any holder:
-    // the storage walk's parts (Parts) and the parts an input holds at its own address (OwnLayers) read it.
-    private bool ByValue(BoundType type, in Hold entry) => entry.Step switch
-    {
-        HoldStep.Loan => type.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan,
-        HoldStep.Own => (entry.Flags & (HoldFlags.Raw | HoldFlags.ReadOnly)) == 0,
-        HoldStep.Inline => true,
-        _ => false,
-    };
+    // SPEC 15.6.4 "a part it holds by value", read with 15.6's Holders (a value read from a part carries every Loan its holder carries; the
+    // storage an obj, rc or arc handle owns is part of the value) and 15.6.2 (a payload step is an own step): an entry that passes a holding
+    // walk on (Hold.PassesOn) and has an address (a Type argument has none, SPEC 15.3.5, but Loan<T>'s until U3a, G416 D4; row 10).
+    private bool HeldByValue(BoundType type, in Hold entry)
+        => entry.PassesOn && (entry.Step != HoldStep.Loan || type.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan);
+
+    // A part held by value that a write of the value writes: no rc or arc payload (HoldFlags.ReadOnly; SPEC 15.6.2: past a shared layer only
+    // reads). The one by-value criterion, at any holder: the storage walk's parts (Parts) and the parts an input holds at its own address
+    // (OwnLayers) read it.
+    private bool ByValue(BoundType type, in Hold entry) => this.HeldByValue(type, entry) && (entry.Flags & HoldFlags.ReadOnly) == 0;
 
     // A run of retentionHeld (HeldRun).
     private record struct HeldRange(int Start, int End);
