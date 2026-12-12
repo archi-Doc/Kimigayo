@@ -15,11 +15,13 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // The chain rows' View and Sink (LetChain; Sink is contravariant in input, SPEC 15.3.5's Callback).
     private const string ChainView = "struct View<T> {source}\n    public let data: ref/T during source\n";
 
+    // A Type whose clause relates its two Origins.
+    private const string ClauseType = "struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: ref/i32 during a\n    public let q: ref/i32 during b\n" +
+        "    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n";
+
     // AnInferredLocalStatesEachRelationOfItsTypeOnce's Types and the head of its body.
     private const string InferredTypes = "struct V {a}\n    Self is Copy\n    public let p: ref/i32 during a\n    public init(p: ref/i32 during a) => self.p = p\n" +
-        "struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: ref/i32 during a\n    public let q: ref/i32 during b\n" +
-        "    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n" +
-        "func f(y: ref/i32, v: ref/V, d: D, u: V) -> ()\n    var h = v\n    var g = u\n";
+        ClauseType + "func f(y: ref/i32, v: ref/V, d: D, u: V) -> ()\n    var h = v\n    var g = u\n";
 
     private const string SinkView = "struct Sink<T> {input}\n    public let call: (View<T> during input) -> ()\n";
 
@@ -818,6 +820,22 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         var visits = new[] { 16, 32, 64 }.Select(n => WellFormedParts(form == "shared" ? SharedBorrow(n) : OpenSlotChain(n)).Parts).ToArray();
         output.WriteLine($"{form}, n 16, 32, 64: well-formed parts {string.Join(", ", visits)}");
         Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"{form}: well-formed parts {string.Join(", ", visits)}");
+    }
+
+    // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2055; DECISIONS R7-M321): n `var`s built from t's parts in one loop, and t from each, of a Type whose
+    // clause bounds b by a, so the value of the cycle of b regions meets the n + 2 regions of a's cycle; each call's retention resolves it
+    // at its use (PremiseNode). The meets formed grow linearly with n = 16, 32, 64: no use meets such a value's operands again.
+    [Fact]
+    public void AValueOfMeetsIsResolvedWithoutMeetingItAgain()
+    {
+        var unions = new[] { 16, 32, 64 }.Select(static n => CarriedMetrics(ClauseLoop(n)).Unions).ToArray();
+        output.WriteLine($"n 16, 32, 64: meets formed {string.Join(", ", unions)}");
+        Assert.True(MirBorrowsTest.Grows(unions, 2), $"meets formed {string.Join(", ", unions)}");
+
+        static string ClauseLoop(int n)
+            => ClauseType + "func f(x: ref/i32, y: ref/i32) -> i32\n    var t = D.init(p: x, q: y)\n    var i = 0\n    while i < 3\n        i += 1\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"        var a{i} = D.init(p: t.p, q: t.q)\n        t = D.init(p: a{i}.p, q: a{i}.q)\n")) +
+                "    return x@follow\npublic func main() => ()\n";
     }
 
     // A chain of n borrows, each of the one before: each local's Type has as many layers as its place in the chain and each layer one relation,

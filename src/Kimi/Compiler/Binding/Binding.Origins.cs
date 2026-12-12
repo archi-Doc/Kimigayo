@@ -226,6 +226,7 @@ public sealed partial class Binding
             return a;
         }
 
+        this.OriginProofMetrics?.Union();
         var capacity = (a.Kind == OriginKind.Intersection ? a.Operands.Count : 1) + (b.Kind == OriginKind.Intersection ? b.Operands.Count : 1);
         var scratch = this.originScratch.Rent(capacity);
         try
