@@ -10,8 +10,9 @@ namespace Kimi.Compiler;
 // layer's Origin (a pair layer's slot in its binder's borrow cases: WellFormedLayer, StoredSlot), and, for every subject but a named
 // function's result, each declared clause of its Types, substituted with the Origins of its occurrence, in the order the walk meets them. A
 // signature part is walked as the premise is formed: never into a nested Function Type (AddResultPremises; below a borrow layer too, but
-// for a body's inferred Type, EnterStored); beside an Evidence position's own Type, which is well formed, only where the fit replaced an Origin; a slot of the
-// pattern only beside such a Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99).
+// for a body's inferred Type, EnterStored); beside an Evidence position's own Type, which is well formed, only where the fit replaced an
+// Origin, or below a raw Borrow's own layer, which its formation does not state (EndsAtAnchor); a slot of the pattern only beside such a
+// Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99).
 // Input: the pattern part, the Type it stands for at the use (the pattern itself or its substitution), the argument's own Type beside it,
 // the subject (WellFormedSubject, with the named function for a result), the use, and the Callable comparison whose scope gives a pair
 // layer's cases (RelationScope; default outside one).
@@ -243,6 +244,9 @@ public sealed partial class Binding
         // One step of a part above a borrow layer: its Type's next clause, then the stored walk of the layer it forms at the use, then its
         // components; whether the step formed an item. The layer is the one the substituted part forms (WellFormedLayer), its pair layer's
         // slot in the borrow cases its binder has in the enumeration's relation (its comparison's scope, else the use's: RelationScope).
+        // What an argument stores below a raw Borrow's own layer is no evidence, whatever layer the parameter has: nobody stated that it
+        // outlives the anchor (EndsAtAnchor), so the call states what its parameter needs. The same holds of a comparison's required input
+        // over an anchor, whose relations the comparison then proves.
         private bool NextPart(ref WellFormedFrame frame)
         {
             var clauses = frame.Clauses is { } declaration ? declaration.Relations.Length : 0;
@@ -269,7 +273,13 @@ public sealed partial class Binding
                     }
 
                     this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
-                    this.EnterStored(pattern.Components[0], formed.Target, frame.Argument?.Components[0], signature: false); // The frame moves.
+                    var evidence = frame.Argument;
+                    if (evidence is not null && this.binding.OuterOrigin(evidence) is { } own && this.binding.EndsAtAnchor(own, this.use))
+                    {
+                        evidence = null;
+                    }
+
+                    this.EnterStored(pattern.Components[0], formed.Target, evidence?.Components[0], signature: false); // The frame moves.
                 }
 
                 return false;
@@ -341,14 +351,13 @@ public sealed partial class Binding
         // Forms the premise that `longer`, stored in `type`, outlives the layer's Origin (`value`, the layer's at the use), unless it is
         // held: it holds by itself; `kept`, the argument's Origin at the same position, satisfies it, since the argument's Type is well
         // formed and the fit, judged on its own, makes its outer Origin outlive the substituted one (the two compared as the fit reads
-        // them at the use: OriginAtUse, a `let` region of the use's body as its value; PLAN G492-a (ii)), unless the layer is a raw Borrow's
-        // own, which its formation does not state (EndsAtAnchor), so the call that hands it to a callee does; or the named function's
+        // them at the use: OriginAtUse, a `let` region of the use's body as its value; PLAN G492-a (ii)); or the named function's
         // definition proves it without its result premise.
         private bool Premise(BoundOrigin longer, BoundType type, BoundOrigin value, BoundOrigin? kept, ulong condition)
         {
             condition |= this.layer.Condition;
             if (OriginOutlives(longer, this.layer.Outer) || OriginOutlives(value, this.layer.Substituted) ||
-                (kept is not null && !this.binding.EndsAtAnchor(this.layer.Substituted, this.use) && ReferenceEquals(this.binding.OriginAtUse(value, this.use, this.comparison), this.binding.OriginAtUse(kept, this.use, this.comparison))) ||
+                (kept is not null && ReferenceEquals(this.binding.OriginAtUse(value, this.use, this.comparison), this.binding.OriginAtUse(kept, this.use, this.comparison))) ||
                 this.DefinitionProves(longer, condition))
             {
                 return false;
