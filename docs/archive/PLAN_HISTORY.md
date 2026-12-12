@@ -391,6 +391,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1961 (Middle):** a contravariant region's candidate was read as an upper end too, so a function could return a reference to its own local. Closed by 8f50ca724 (R7-M298).
 - **G1962 (Middle):** a partner off the reading cycle (rc-mem-i). Closed by 8f50ca724 (R7-M298).
 - **G1963 (Middle):** a published position whose two ends differ by case (lo-pub-i). Closed by 8f50ca724 (R7-M298).
+- **G1976 (Front):** two spellings of one Type that no premise names were no one Type to the identity judge, so a call's storage or result kept no Loan of its input. Closed by R7-E5 `same` (2bd7e0443; DECISIONS R7-M301).
 
 ## Retired audit records
 

@@ -31206,6 +31206,29 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     where the result is the meet of the others.
   - **Rejected.** (B), a result Origin per case (`artifacts/units/rs-f7/design.md`): about 48 lines and four valid programs at the located limit.
 
+- **R7-M301 Two Types of no identity class are one exactly by replacement: `IdentityClasses.Same`** (Front, 2026-12-12; R7-E5 `same`, c2-ard's
+  prerequisite; PLAN G1976; Q-1174, D-1819; an acceptance mover with M's RP17 consent; F's E5-84 and E5-85, design `artifacts/units/r7-e5/read-same.md`)
+  SPEC 8.2.3 ("closed under replacing a Type by an identical one inside any Type"; equal projections of identical subjects, Contract
+  arguments and Origin arguments are identical).
+  - **Rule.** `Same` decides two abstract Types of no class by one head and agreeing compared attributes (`Meet`) over component pairs, as it
+    decides two constructors, each distinct pair once (BU-55's rule). A class holds every Type congruent with a member (`ClassOf`), so a Type
+    of a class and one of none are never identical, and no ground of the view reaches two Types of none. It is asked of a closed table only.
+  - **Replaces** the early "no" for any abstract Type without a class, which read "no node of the table" as "not identical": sound for a check
+    that needs a proof, wrong for a reader that tells Types or records apart.
+  - **Closes PLAN G1976 (class 1).** Retention's `Identical` is this judge's, so its "no" dropped a Loan: f's storage or result whose Type one
+    premise identifies with y's (`X.(K<V>).Y` and `X.(K<i32>).Y` under `V is i32`; `A.(C).Y` and `B.(C).Y` under `A is B`) kept no Loan of
+    y, by a store (t5), a return (t6), a handed callable's input (t3, t4) or its result (t8), and the caller could write y while it was held.
+  - **Moves (Q13).** Class 1, invalid programs accepted before: t3, t4, t5, t6 and t8 to `ComparisonLoanConflict_Kd` at the write. Class 3,
+    valid programs rejected before: `TypeIdentityTest`'s s1, s5c and s6 (two implementations determine one associated Type, 8.5.5:
+    `AssociatedTypeInferenceFailed_Kd`) and b2 (two identity Constraints bind one Type, 8.5.3: `InvalidAssociatedType_Kd`). Every twin without
+    the identity answers as before. One record on a rejected program: s7 (`s/U` and `U` as Contract arguments with s exactly owner, no
+    identity premise), `AssociatedTypeInferenceFailed_Kd` to `IncompatibleContractImplementation_Kd` at the same clause (PLAN G1970, on dev too).
+  - **Rejected.** The asked Types as nodes of the reading (the table would depend on its readers); supplied Types as seeds (R7-M248: quadratic in
+    two TypeDag rows); one `ClassKey` for both (O-639 (e) U5's U8, which this replaces: a closed argument keeps its own key, so `K<V>` and
+    `K<i32>` under `V is i32` would stay two); a congruence rule in a reader (a second copy of the identity rule).
+  - **Limits kept:** a projection whose binding only a supply would give (U5); a Type of a class against a congruent one whose Origins differ by
+    reference and agree by `origin a == b` (the table's congruence compares Origins by reference); a class past the closure limit.
+
 
 ## Tatara (adopted 2026-11-19)
 
