@@ -643,8 +643,9 @@ public sealed partial class Binding
         => this.Fits(declared, hidden) || (view.Premises is { } premises &&
             (this.OneButForOrigins(declared, hidden, premises) || (hidden.IsAbstractType && this.CanCarryLoan(declared) && this.InForm(declared, hidden, premises, view))));
 
-    // Whether a form of `whole` (FormRun) holds a value of `part`'s Type by value, at any depth of forms and parts, each Type entered once
-    // (retentionFormed); past StorageBound Types it may (SPEC 15.6.4: an unproven absence of retention never permits access).
+    // Whether a form of `whole` (FormRun) holds a value of `part`'s Type by value (HeldByValue, an rc or arc payload's included: SPEC
+    // 15.6.4's "a part it holds by value", PLAN G2082), at any depth of forms and parts, each Type entered once (retentionFormed); past
+    // StorageBound Types it may (SPEC 15.6.4: an unproven absence of retention never permits access).
     private bool InForm(BoundType part, BoundType whole, BindingScope premises, RetentionView view)
     {
         var found = Walk(whole);
@@ -663,7 +664,7 @@ public sealed partial class Binding
             var found = this.retentionFormed.Count > StorageBound;
             for (var i = run.Start; !found && i < run.End; i++)
             {
-                found = this.retentionHeld[i] is { Part: { } held } entry && this.ByValue(type, entry) &&
+                found = this.retentionHeld[i] is { Part: { } held } entry && this.HeldByValue(type, entry) &&
                     (this.Fits(part, held) || this.OneButForOrigins(part, held, premises) || Walk(held));
             }
 

@@ -35,8 +35,8 @@ namespace Kimi.Compiler;
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
 // The walk's two by-value criteria: a part held by value (HeldByValue, an rc or arc payload's included) for the input fold's parts, which
-// HiddenKind and the fits read too, and one a write of the value writes (ByValue) for the positions' leaves, which also serves the key
-// walk (OwnParts, Binding.Retention.PlaceKeys.cs); the walked signature's declared counterparts are paired by the one rule in
+// HiddenKind, InForm and the fits read too, and one a write of the value writes (ByValue) for the positions' leaves, which also serves the
+// key walk (OwnParts, Binding.Retention.PlaceKeys.cs); the walked signature's declared counterparts are paired by the one rule in
 // Binding.Retention.Declared.cs.
 
 public sealed partial class Binding
@@ -828,7 +828,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 "a part it holds by value", read with 15.6's Holders (a value read from a part carries every Loan its holder carries; the
     // storage an obj, rc or arc handle owns is part of the value) and 15.6.2 (a payload step is an own step): an entry that passes a holding
     // walk on (Hold.PassesOn) and has an address (a Type argument has none, SPEC 15.3.5, but Loan<T>'s until U3a, G416 D4; row 10). The
-    // retention readers' criterion (G2082): the input fold (Reach, Parts), HiddenKind and the fits (Holds, Borrows); it decides no write.
+    // retention readers' criterion (G2082): the input fold (Reach, Parts), HiddenKind, InForm and the fits (Holds, Borrows); it decides no
+    // write.
     private bool HeldByValue(BoundType type, in Hold entry)
         => entry.PassesOn && (entry.Step != HoldStep.Loan || type.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan);
 
