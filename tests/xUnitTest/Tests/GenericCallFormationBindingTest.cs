@@ -302,11 +302,12 @@ public class GenericCallFormationBindingTest
     // (FixedPattern.NamesOpenSlot) is never compared with a Type of the call's scope, so a self-call or an own construction takes its
     // non-self twin's path. Polymorphic recursion binds T' := ref/T from `rx: ref/(ref/T)`: it conflicts with `y: ref/Option<T>`'s
     // T' := T (mpoly, oconsp; I, accepted before), agrees with `o@ref: ref/Option<ref/T>` (mpolyv, oconspv; V) and gives the result
-    // `Option<ref/T>` (mres, V); the V rows were rejected before. A transferred reference at an open pattern is passed unadapted, its
-    // slots bound from it and the completed Type judged by the fit (mmoven, muniqn, mmovep, mmovepn; V, NoApplicableOverload_Kd before;
-    // Q13 acceptance moves). Guards, unchanged: the self-call transfers (mmove, muniq), a transfer that the completed Type does not take
-    // (gself, gnon; I, SPEC 10.2), formed pair layers (fposc, fposcs, fposi, fposin), a fixed slot whose binding is the open slot's
-    // symbol or the slot's own parameter (e6, e5) and the value-read row (mreadt).
+    // `Option<ref/T>` (mres, V); the V rows were rejected before. A transferred reference at an open pattern takes the row a call result of its
+    // Type takes there (DECISIONS R7-M308): its slots are bound from that row and the completed Type is judged by the fit (mmoven, muniqn,
+    // mmovep, mmovepn; V, NoApplicableOverload_Kd before; Q13 acceptance moves), and a `uniq/T` takes 10.2's shared-reference row at `ref/U`
+    // (gself, gnon; V, pinned I after a row that followed a 10.2 older than SPEC commit 46b55e3b4). Guards, unchanged: the self-call transfers (mmove,
+    // muniq), formed pair layers (fposc, fposcs, fposi, fposin), a fixed slot whose binding is the open slot's symbol or the slot's own
+    // parameter (e6, e5) and the value-read row (mreadt).
     [Theory]
     [InlineData("mpoly", "func g<T>(x: ref/T, y: ref/Option<T>, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return g(rx, y, n - 1)\n", "NoApplicableOverload_Kd: return g(rx, y, n - 1)")]
     [InlineData("mpolyv", "func g<T>(x: ref/T, y: ref/Option<T>, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    let o = Option.Some(x)\n    return g(rx, o@ref, n - 1)\n", "")]
@@ -319,8 +320,8 @@ public class GenericCallFormationBindingTest
     [InlineData("mmovepn", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    let rx = x@ref\n    return g(rx@move, n - 1)\n", "")]
     [InlineData("mmove", "func f<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let r = x\n    return f(r@move, n - 1)\n", "")]
     [InlineData("muniq", "func f<T>(x: uniq/T, n: i32) -> i32\n    if n == 0\n        return 0\n    return f(x@move, n - 1)\n", "")]
-    [InlineData("gself", "func f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    if n == 0\n        return 0\n    var t: T = x\n    let u = t@uniq\n    return f(u@move, n - 1)\n", "NoApplicableOverload_Kd: return f(u@move, n - 1)")]
-    [InlineData("gnon", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    var t: T = x\n    let u = t@uniq\n    return g(u@move, n - 1)\n", "NoApplicableOverload_Kd: return g(u@move, n - 1)")]
+    [InlineData("gself", "func f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    if n == 0\n        return 0\n    var t: T = x\n    let u = t@uniq\n    return f(u@move, n - 1)\n", "")]
+    [InlineData("gnon", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    var t: T = x\n    let u = t@uniq\n    return g(u@move, n - 1)\n", "")]
     [InlineData("fposc", "func g<t/U>(m: t/U, y: t/FromEnd<i32>, n: i32) -> i32\n    t is owner\n    return n\nfunc f<s/T>(m: s/T, y: s/FromEnd<i32>, n: i32) -> i32\n    s is owner\n    return g(m@move, y, n - 1)\n", "")]
     [InlineData("fposcs", "func f<s/T>(m: s/T, y: s/FromEnd<i32>, n: i32) -> i32\n    s is owner\n    if n == 0\n        return 0\n    return f(m@move, y, n - 1)\n", "")]
     [InlineData("fposi", "func f<s/T>(m: s/T, y: s/Option<s/FromEnd<i32>>, n: i32) -> i32\n    s is owner\n    if n == 0\n        return 0\n    return f(m@move, y@move, n - 1)\n", "")]
