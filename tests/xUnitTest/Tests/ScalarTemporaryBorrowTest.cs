@@ -33,6 +33,8 @@ public class ScalarTemporaryBorrowTest
 
     private const string Inspect = "func inspect<T>(value: ref/T) -> () => ()\nfunc makeValue() -> i64 => 1\n";
 
+    private const string Groups = "func rr(v: ref/i64) -> i64 => 1\nfunc t<s/T>(a: bool, rq: ref/i64, p: s/i64, x: s/T, v: i64) -> i32\n    s is owner or uniq\n";
+
     // SPEC 10.2: an owner scalar temporary is materialized once and shared-borrowed for a ref/T argument.
     [Theory]
     [InlineData("Call", Read + "require read(one()) else => $abort(\"value\")", "called\n")]
@@ -209,6 +211,21 @@ public class ScalarTemporaryBorrowTest
     [InlineData("tuple-ref", Fills + "    let r = ptr(if c => (n, 1) else => (n, 2))\n", "")]
     [InlineData("typed-call", Fills + "    let r = kf(if c => a else => a)\n", "")]
     public void AJoinAtTheReferentKeepsItsOneBorrow(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 10.2 row 2, 14.4, 14.9.2: a group (a label, parentheses) delivers the temporary its operand is, so the group's Type is that
+    // value, which the group's one borrow takes: a labelled `do` or `loop` whose join its call decides at `ref/U`, also in parentheses,
+    // and a value in parentheses at an annotated `ref/U` are built at U. Kept past its statement, the temporary is the Loan record; a
+    // missing source is its own record alone. A Place in parentheses is that Place, borrowed where it is, so its borrow outlives the let.
+    [Theory]
+    [InlineData("do", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 rq\n    )\n", "")]
+    [InlineData("loop", Groups + "    let r = rr(label l9: loop\n        if a => exit to l9 p\n        exit to l9 rq\n    )\n", "")]
+    [InlineData("paren-do", Groups + "    let r = rr((label l9: do\n        if a => exit to l9 p\n        exit to l9 rq\n    ))\n", "")]
+    [InlineData("paren-let", Groups + "    let y: ref/i64 = (v + 1)\n", "")]
+    [InlineData("paren-let-use", Groups + "    let y: ref/i64 = (v + 1)\n    let b: i64 = y\n", "ComparisonLoanConflict_Kd: let y: ref/i64 = (v + 1)")]
+    [InlineData("paren-place", Groups + "    let y: ref/i64 = (v)\n    let b: i64 = y\n", "")]
+    [InlineData("do-missing", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 missing\n    )\n", "UnresolvedBinding_Kd: exit to l9 missing")]
+    public void AGroupDeliversItsOperandsTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 10.2 row 2, 15.3.6 (PLAN G585): a function value's call takes the Place Origin of every borrowed temporary that waits for its

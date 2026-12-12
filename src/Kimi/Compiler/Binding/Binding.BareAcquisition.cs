@@ -1,24 +1,28 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
 // Bare acquisition (SPEC 3.5, 3.5.1, 10.2, 14.2.2): a position without a fixed expected Type acquires its operand by bare acquisition.
 // - Responsibility: the positions that do (IsBareAcquisitionPosition, a discarded node among them: Discards) and the Reborrow of a Place
-//   storing an exclusive reference there (StoredReborrow), recorded as the node's one adaptation, exactly as an annotation of the same
-//   complete Type would record it; the Reborrow by the Place's per-case plan, a pair layer's included, is ReborrowedType's, which a
-//   nested capture entry and G721's interim row (1) read too (Binding.Captures).
+//   storing an exclusive reference there, recorded as the node's one adaptation, exactly as an annotation of the same complete Type would
+//   record it: at once (StoredReborrow), or, at a position whose Type is decided later (AtClassifiedPosition), where the Place is only
+//   named (BareType), once its decider keeps the reference (RefusesReborrow); the Reborrow by the Place's per-case plan, a pair layer's
+//   included, is ReborrowedType's, which a nested capture entry and G721's interim row (1) read too (Binding.Captures).
 // - Inputs: the node, its bound Type, its Place (IsBarePlace), its position and Discard Context (IsValueContext), the common
 //   adaptation (ExpectedAdaptation), which names the Reborrow, and the reach of the Place (its containment walk under a case assignment).
 // - Outputs: the recorded adaptation and its Type, the Reborrow's Type or the stored Type, none where the acquisition is refused (a
-//   stored `uniq` or `objuniq` reached through a shared path, recorded at the Place at binding time by ExpectedAdaptation, so H1
-//   finds the node failed; R7-M95 E4a-4), and ReborrowLimit (no one Type carries the
+//   stored `uniq` or `objuniq` reached through a shared path, recorded at the Place when it is taken by ExpectedAdaptation, so H1
+//   finds the node failed; R7-M95 E4a-4); the Type a named Place supplies, with no record; and ReborrowLimit (no one Type carries the
 //   Reborrow: Possible by the Type and plan, Shortened by this reach), whose Shortened Reborrow at a selected input is that input's located
 //   limit (BareReborrowLimit, read by JudgeSelectedInput); the bare entries of pair layers per Semantics case are Binding.PairCases'; how a
 //   consumer takes each child is the Adjust rule's (Binding.Hir.Adjust.cs).
 // - Invariants: a position with a fixed expected Type adapts by the common adaptation instead, and Reborrows a fitting Place that stores
-//   an exclusive reference by the same predicate (StoresExclusiveReference). The plan is BareAcquisition's, evaluated again per owner
+//   an exclusive reference by the same predicate (StoresExclusiveReference). A named Place has one operation, its decided Type's: its
+//   decider takes the Reborrow here or the value read by its late adaptation (Binding.ResultPropagation; a whole's part is bound again
+//   with its whole), and none where no Type is decided for it. The plan is BareAcquisition's, evaluated again per owner
 //   case, with no second plan; the reach is the one containment walk, run only where a layer is named; no warm allocation. A pair layer's
 //   Reborrow Type is supplied by this rule alone, so a selected Reborrow that supplies one is this rule's, with no census of producers
 //   (any other Reborrow supplies a reference: a method receiver's `uniq/Self`, an accessor receiver's acquired reference). An accessor's
@@ -42,7 +46,7 @@ public sealed partial class Binding
     // assignment sources and results take their expected Type from the declaration and adapt there instead. A result source
     // (SPEC 14.9.1, 14.9.2) without a fixed Target Result Type is one: an anonymous function's expression body without a written or
     // expected result Type, a jump's operand, and a selection's or `do`'s body when its value is used (ResultTarget); the join's
-    // common Type is chosen from the Types its sources take here. A discarded node (Discards) is acquired as at a value position.
+    // common Type is chosen from the Types its sources supply here. A discarded node (Discards) is acquired as at a value position.
     private static bool IsBareAcquisitionPosition(Koto node)
     {
         var target = Grouped(node);
@@ -193,11 +197,36 @@ public sealed partial class Binding
     private BoundType Shortened(BoundType stored, BoundOrigin layer, BoundOrigin reach)
         => this.Meet(layer, reach) is var met && ReferenceEquals(met, layer) ? stored : this.WithOrigins(stored, this.LentOrigin(met, exclusive: true), (BoundOrigin[])stored.OriginArguments);
 
+    // SPEC 3.5.1, 10.2: whether the bare acquisition of a node storing `stored` may Reborrow it: a Place storing an exclusive reference at a
+    // position without a fixed expected Type.
+    private bool ReborrowsBare(Koto node, [NotNullWhen(true)] BoundType? stored)
+        => stored is not null && this.StoresExclusiveReference(node, stored) && IsBareAcquisitionPosition(node);
+
     // SPEC 3.5.1: the bare acquisition of a Place storing an exclusive reference Reborrows it in its own Semantics, exactly as an
-    // annotation of the same complete Type would; the Reborrow's Type is Binding's name for it (DECISIONS BU-27), which a join's common
-    // Type takes from each such source. Returns the Type the node delivers: that Type, none where its acquisition is refused (recorded at
-    // the Place), or its own where it is acquired otherwise.
+    // annotation of the same complete Type would. Returns the Type the node delivers: the Reborrow's, none where its acquisition is
+    // refused (recorded at the Place), or its own where it is acquired otherwise. SPEC 10.2, 14.9.2 steps 2-3: at a position whose Type is
+    // decided later (AtClassifiedPosition) the Place's one operation is its decided Type's, so it is only named (BareType).
     private BoundType? StoredReborrow(Koto node, BoundType? actual)
-        => actual is not null && this.StoresExclusiveReference(node, actual) && IsBareAcquisitionPosition(node) ? this.ExpectedAdaptation(node, actual, actual)
-            : HirTables.ErasedType(node) ?? actual;
+        => this.ReborrowsBare(node, actual) && !this.AtClassifiedPosition(node) ? this.ExpectedAdaptation(node, actual, actual) : this.BareType(node, actual);
+
+    // SPEC 14.9.2 step 2 (DECISIONS BU-27): the Type a node storing `stored` supplies before its operation is taken, with nothing recorded:
+    // an erased node's Function Type, the Reborrow's (its stored Type where that is refused), which a join's common Type takes from each
+    // such source, else the stored Type.
+    private BoundType? BareType(Koto node, BoundType? stored)
+        => this.ReborrowsBare(node, stored) ? this.ExpectedAdaptation(node, stored, stored, recordPair: false) : HirTables.ErasedType(node) ?? stored;
+
+    // SPEC 3.5.1, 10.2.2, 14.9.2 step 3: a named source at the Type decided for its position: where that Type keeps the exclusive reference
+    // its Place stores, the Reborrow is taken now. True where it is refused, the Place's own record, on which the forms that deliver it rest.
+    private bool RefusesReborrow(Koto source, BoundType type)
+    {
+        var place = PartCore(source);
+        if (HirTables.TypeOf(place) is not { } stored || !this.ReborrowsBare(place, stored) || this.adaptations.ContainsKey(place) ||
+            !this.SameStructuralPart(stored, type) || this.ExpectedAdaptation(place, stored, stored) is not null)
+        {
+            return false;
+        }
+
+        this.RestOnFailedCore(source);
+        return true;
+    }
 }

@@ -454,7 +454,8 @@ public sealed partial class Binding
         return guess;
     }
 
-    // SPEC 10.2: the Type a resolved expression supplies, its one adaptation's, else its own; null while Binding has not resolved it.
+    // SPEC 10.2, 14.9.2 step 2: the Type a resolved expression supplies, its one adaptation's, else the one it supplies before its operation
+    // is taken (BareType); null while Binding has not resolved it.
     private BoundType? SuppliedType(Koto node)
     {
         if (HirTables.State(node) != BindingState.Resolved)
@@ -462,7 +463,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : HirTables.ErasedType(node) ?? HirTables.TypeOf(node);
+        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : this.BareType(node, HirTables.TypeOf(node));
     }
 
     // The rows judged at one evaluated node: while true (SPEC 14.9.3), an owning write argument (SPEC 17.5, 22.10.4), a transfer's

@@ -404,6 +404,16 @@ public sealed partial class Binding
     // reading (BindAndAdaptNode's expected and bound Types, RestOf) and a transfer's fit (ResultTypeOf) as its rested form.
     private BoundType BodyForm(BoundType type, BindingScope scope) => this.formingBody.IsBody && type.HasAbstractPart ? this.ContractType(type, scope) : type;
 
+    // SPEC 10.2, 14.4, 3.5: a group (parentheses, a label) delivers its operand, whose one operation is the group's row (AdaptationRows),
+    // which the group's consumer applies (the Adjust rule's Group row), by the rule of a Type known late (LateType): a Place's operation is at
+    // the Place, so the group is that Place and has the Type the operation delivers (a bare Reborrow's, DECISIONS BU-27); a value's reads the
+    // value at its outermost group, which keeps the value's Type, its operand's own. The consumer gets what the operand delivered.
+    private BoundType? CompleteGroup(Koto group, Koto operand, BoundType? delivered)
+    {
+        Complete(group, delivered is not null && this.adaptations.ContainsKey(operand) && !this.IsBarePlace(group) ? HirTables.TypeOf(operand) : delivered);
+        return delivered;
+    }
+
     private BoundType? BindNodeCore(Koto node, BindingScope scope, BoundType? expected)
     {
         if (this.indexedPatterns[node].Pattern)
@@ -597,7 +607,7 @@ public sealed partial class Binding
 
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
             case ParenthesizedKoto parent:
-                return Complete(node, this.BindNode(parent.Operand, scope, expected));
+                return this.CompleteGroup(node, parent.Operand, this.BindNode(parent.Operand, scope, expected));
             case AttributeKoto unread: // IndexAttribute's fall-through: the attributes no kind's row took.
                 return this.BindUnreadAttribute(unread, scope);
             case UnaryKoto unary:
@@ -669,7 +679,7 @@ public sealed partial class Binding
             case TestVerificationKoto verification:
                 return this.BindVerification(verification, scope);
             case LabeledKoto labeled:
-                return Complete(node, this.BindNode(labeled.Target, scope, expected));
+                return this.CompleteGroup(node, labeled.Target, this.BindNode(labeled.Target, scope, expected));
             case TupleLiteralKoto tuple:
                 return this.BindTuple(tuple, scope, expected);
             case DictionaryLiteralKoto dictionary:

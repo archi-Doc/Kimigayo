@@ -2,6 +2,7 @@
 
 using Kimi;
 using Kimi.Compiler;
+using Kimi.Compiler.Mir;
 using Xunit;
 
 namespace XunitTest;
@@ -36,6 +37,16 @@ public class BorrowAcquisitionTest
     private const string Layer = "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func peek(self: objref/Self) -> i32 => self.n\n" +
         "func take(x: objref/Node) -> i32 => x.n\nfunc f<s/T>(m: s/T, y: s/Node) -> i32\n    s is objref or objuniq\n";
 
+    // The declarations of the result sources' rows, ending in the body of `f`: exclusive references held by a local, a Field through an
+    // exclusive path (`hx.u`) and a shared one (`hs.u`), two layers, a Tuple and an Array's element through either path (`au[0]`, `sa[0]`);
+    // `nv.0` is a Never part known only once it binds.
+    private const string Sources = "struct H {h}\n    public var u: uniq/i64 during h\n    public init(u: uniq/i64 during h) => self.u = u@move\n" +
+        "func fail() -> Never => $abort(\"x\")\nfunc id<T>(v: T) -> T => v@move\nfunc use(v: i64) -> () => ()\nfunc read(v: ref/i64) -> () => ()\n" +
+        "func write(v: uniq/i64) -> () => ()\nfunc pk(v: i64) -> () => ()\nfunc pk(v: bool) -> () => ()\nfunc pr(v: (i64, i64)) -> () => ()\n" +
+        "func pq(v: (uniq/i64 during p, uniq/i64 during q)) -> () => ()\n" +
+        "func f(c: bool, b: bool, d: i32, x: i64, n: ref/i64, u: uniq/i64, u2: uniq/i64, um: uniq/i64, hx: uniq/H, hs: ref/H, " +
+        "uu: uniq/(uniq/i64 during o3) during o4, tu: (uniq/i64 during o5, i32), au: uniq/Array<uniq/i64 during o6> during o7, sa: ref/Array<uniq/i64 during o8> during o9, nv: (Never, i32)) -> ()\n    ";
+
     // A group whose stored property is a static root (its own Unsupported_Kd stands in every row).
     private const string Totals = "group Totals\n    public var count: i32 = 0\n";
 
@@ -54,6 +65,91 @@ public class BorrowAcquisitionTest
     [InlineData("GenericPlan", "func count<s/T>(value: s/T) -> i32\n    s is owner or uniq\n    T is Copy\n    var total = 0\n    for i in 0..3\n        let local = value\n        _ = local\n        total += i\n    _ = value\n    return total\nfunc pass<s/T>(value: s/T) -> s/T\n    s is owner or uniq\n    T is Copy\n    let local = value\n    return local@move\nvar number: i32 = 1\nrequire count(number) == 3 and count(number@uniq) == 3 else => $abort(\"count\")\nlet copied = pass(number)\nlet reborrowed = pass(number@uniq)\nreborrowed@follow += 1\nrequire copied == 1 and number == 2 else => $abort(\"pass\")")]
     public void EmitsBareReborrows(string name, string source)
         => ScalarEmissionTest.EmitFixture("BorrowAcquisition" + name, source, string.Empty);
+
+    // SPEC 3.5.1, 3.5.3, 10.2, 14.9.2 steps 2-3: a result source, or a part of a whole, whose Type is decided after it binds is acquired once,
+    // at that Type: a read Type reads it (ReferentRead at the Place, no Reborrow), which needs no exclusive access and adds no Loan. The
+    // shared Loan `s` stays live across the join, `u` is written while its value `j` lives, and `hs.u` is reached through a shared path.
+    [Theory]
+    [InlineData("let s = u@follow@ref\n    let j = match d\n        0 => u\n        1 => 1\n        _ => nv.0\n    read(s)\n    let w: i64 = j", "u")]
+    [InlineData("let j = match d\n        0 => u\n        1 => 1\n        _ => nv.0\n    u@follow += 1\n    use(j)", "u")]
+    [InlineData("let s = u@follow@ref\n    let j = match d\n        0 => (u)\n        1 => 1\n        _ => nv.0\n    read(s)\n    let w: i64 = j", "u")]
+    [InlineData("let s = u@follow@ref\n    let j = if c => u else if b => nv.0 else => 1\n    read(s)\n    let w: i64 = j", "u")]
+    [InlineData("let s = u@follow@ref\n    let j = match d\n        0 => (if c => u else => fail())\n        1 => 1\n        _ => nv.0\n    read(s)\n    let w: i64 = j", "u")]
+    [InlineData("let s = u@follow@ref\n    let j = match d\n        0\n            yield loop\n                if c => exit u\n        1 => 1\n        _ => nv.0\n    read(s)\n    let w: i64 = j", "u")]
+    [InlineData("let s = u@follow@ref\n    use(match d\n        0 => u\n        1 => 1\n        _ => fail()\n    )\n    read(s)", "u")]
+    [InlineData("let j = match d\n        0 => hx.u\n        1 => 1\n        _ => nv.0\n    let w: i64 = j", "hx.u")]
+    [InlineData("let j = match d\n        0 => uu\n        1 => x\n        _ => nv.0\n    let w: i64 = j", "uu")]
+    [InlineData("let j = match d\n        0 => tu.0\n        1 => n\n        _ => nv.0\n    let w: i64 = j", "tu.0")]
+    [InlineData("let j = match d\n        0 => au[0]\n        1 => 1\n        _ => nv.0\n    let w: i64 = j", "au[0]")]
+    [InlineData("let j = match d\n        0 => sa[0]\n        1 => x\n        _ => fail()\n    let w: i64 = j", "sa[0]")]
+    [InlineData("let j = match d\n        0 => hs.u\n        1 => 1\n        _ => fail()\n    let w: i64 = j", "hs.u")]
+    [InlineData("let j = match d\n        0 => hs.u\n        1 => n\n        _ => fail()\n    let w: i64 = j", "hs.u")]
+    [InlineData("let j = match d\n        0\n            let k = x\n            yield hs.u\n        1 => 1\n        _ => nv.0\n    let w: i64 = j", "hs.u")]
+    [InlineData("let j = loop\n        if c => exit hs.u\n        exit 1\n    let w: i64 = j", "hs.u")]
+    [InlineData("let j = match d\n        0 => (if c => hs.u else => 1)\n        1 => x\n        _ => nv.0\n    let w: i64 = j", "hs.u")]
+    [InlineData("use(id(match d\n        0 => hs.u\n        1 => 1\n        _ => fail()\n    ))", "hs.u")]
+    [InlineData("let a = [hs.u, 1]\n    let w: i64 = a[0]", "hs.u")]
+    [InlineData("pr((hs.u, x))", "hs.u")]
+    [InlineData("let s = u@follow@ref\n    pr((((u)), 1))\n    read(s)", "u")]
+    [InlineData("pr(((hs.u), x))", "hs.u")]
+    [InlineData("let j = if c => (id(n)) else => x\n    let w: i64 = j", "id(n)")]
+    [InlineData("let j = loop\n        if c => exit ((id(u)))\n        exit 1\n    let w: i64 = j", "id(u)")]
+    [InlineData("let j = match d\n        0 => (hs.u, 1)\n        1 => (2, 3)\n        _ => fail()\n    let w: i64 = j.0", "hs.u")]
+    public void ASourceIsAcquiredOnceAtItsDecidedType(string body, string place)
+    {
+        var program = Sources + body + "\npublic func main() => ()";
+        CompilationTestHelper.AssertRecordsAtLines(body, program, string.Empty);
+        var c = MinimalEmissionTest.Analyze(program);
+        Assert.Equal([ExpectedAdaptationKind.ReferentRead], KotoTree.Walk(c.Kotonoha.RootKoto).Where(x => x.ToString() == place)
+            .Select(x => c.Binding.TryGetAdaptation(x, out var adaptation) ? adaptation.Kind : (ExpectedAdaptationKind?)null).OfType<ExpectedAdaptationKind>().Distinct());
+    }
+
+    // The invalid twins: the read is checked as any read (an exclusive child of `u` lives, SPEC 15.6.2; `um` is Moved, 15.1.4); a decided Type
+    // that keeps the exclusive reference Reborrows it, which a Place reached through a shared path refuses (3.5.1), its own record where the
+    // whole that holds it stands; a join, whole or call that decides no Type gives its sources no operation, so no record of one (14.9.2
+    // step 2, 23.1.2), but what fails whatever the Type (a moved `hs`) stays reported. A nested join that fails beside a typed source is the
+    // one record: the waiting join over it rests on it.
+    [Theory]
+    [InlineData("let m = u@follow@uniq\n    let j = match d\n        0 => u\n        1 => 1\n        _ => nv.0\n    write(m)", "ComparisonLoanConflict_Kd: 0 => u")]
+    [InlineData("let m = um@move\n    let j = match d\n        0 => um\n        1 => 1\n        _ => nv.0\n    write(m)", "MovedPlace_Kd: 0 => um")]
+    [InlineData("let m = hx.u@follow@uniq\n    let j = match d\n        0 => hx.u\n        1 => 1\n        _ => nv.0\n    write(m)", "ComparisonLoanConflict_Kd: 0 => hx.u")]
+    [InlineData("let m = tu.0@move\n    let j = match d\n        0 => tu.0\n        1 => 1\n        _ => nv.0\n    write(m)", "MovedPlace_Kd: 0 => tu.0")]
+    [InlineData("let j = match d\n        0 => u\n        1 => u2\n        _ => nv.0\n    u@follow += 1\n    j@follow += 1", "ComparisonLoanConflict_Kd: u@follow += 1")]
+    [InlineData("let j = match d\n        0 => hs.u\n        1 => u2\n        _ => nv.0", "TransferRequired_Kd: 0 => hs.u")]
+    [InlineData("let j = match d\n        0 => hs.u\n        _ => fail()", "TransferRequired_Kd: 0 => hs.u")]
+    [InlineData("let j = match d\n        0 => sa[0]\n        1 => u2\n        _ => nv.0", "TransferRequired_Kd: 0 => sa[0]")]
+    [InlineData("let j = match d\n        0 => hs.u\n        1 => \"s\"\n        _ => fail()", "TypeMismatch_Kd: let j = match d")]
+    [InlineData("let j = match d\n        0 => hs.u\n        1 => 1\n        2 => b\n        _ => fail()", "TypeMismatch_Kd: let j = match d")]
+    [InlineData("let j = match d\n        0 => hs.u\n        1 => b\n        _ => nv.0", "TypeMismatch_Kd: let j = match d")]
+    [InlineData("pk(match d\n        0 => hs.u\n        1 => 1\n        2 => \"s\"\n        _ => fail()\n    )", "NoApplicableOverload_Kd: pk(match d")]
+    [InlineData("pk((hs.u, 1))", "NoApplicableOverload_Kd: pk((hs.u, 1))")]
+    [InlineData("let a = [hs.u, \"s\"]", "TypeMismatch_Kd: let a = [hs.u, \"s\"]")]
+    [InlineData("let j = if c => (hs.u, 1) else => (u2, 3)", "TransferRequired_Kd: let j = if c => (hs.u, 1) else => (u2, 3)")]
+    [InlineData("let a = [hs.u, u2]", "TransferRequired_Kd: let a = [hs.u, u2]")]
+    [InlineData("pq((hs.u, u2))", "TransferRequired_Kd: pq((hs.u, u2))")]
+    [InlineData("let j = if c => (hs.u, missing) else => (u2, 3)", "UnresolvedBinding_Kd: let j = if c => (hs.u, missing) else => (u2, 3)")]
+    [InlineData("let m = hs@move\n    let j = match d\n        0 => hs.u\n        1 => \"s\"\n        _ => fail()", "MovedPlace_Kd: let j = match d | TypeMismatch_Kd: let j = match d")]
+    [InlineData("let m = hs@move\n    pk((hs.u, 1))", "NoApplicableOverload_Kd: pk((hs.u, 1)) | MovedPlace_Kd: pk((hs.u, 1))")]
+    [InlineData("let t = (x, d)\n    let j = match d\n        0 => 2.5\n        1 => t.0\n        2 => u", "NonExhaustiveMatch_Kd: let j = match d | TypeMismatch_Kd: 0 => 2.5")]
+    [InlineData("let j = id(if c => (if b => 2.5 else => x) else => x)", "TypeMismatch_Kd: let j = id(if c => (if b => 2.5 else => x) else => x)")]
+    [InlineData("let j = if c => (if b => n else => missing) else => x", "UnresolvedBinding_Kd: let j = if c => (if b => n else => missing) else => x")]
+    [InlineData("let j = match d\n        0 => (if c => u else => missing)\n        1 => x\n        _ => fail()", "UnresolvedBinding_Kd: 0 => (if c => u else => missing)")]
+    public void ASourcesRecordsAreItsDecidedTypes(string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(body, Sources + body + "\npublic func main() => ()", records);
+
+    // SPEC 14.9.2 step 3: a body whose join decides its Type after its sources bind is the body of a Type known first.
+    [Fact]
+    public void ASourceReadAtADecidedTypeHasTheBodyOfATypeKnownFirst()
+    {
+        static string Body(string head)
+        {
+            var program = MirBuildTest.Compile(Sources + $"let s = u@follow@ref\n    let j{head} = match d\n        0 => u\n        1 => 1\n        _ => nv.0\n    read(s)\n    use(j)\n").BuildMir();
+            Assert.Empty(program.Findings);
+            return MirDumpTest.Unsited(program, program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" }));
+        }
+
+        Assert.Equal(Body(": i64"), Body(string.Empty));
+    }
 
     [Theory]
     [InlineData("var number: i32 = 1\nlet r = number@uniq\nvar bump = func [r@uniq] () => r@follow@follow += 1\nbump()", nameof(BindingFailure.InvalidAssignment))]
