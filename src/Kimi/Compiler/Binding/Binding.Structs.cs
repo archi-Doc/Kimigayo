@@ -620,8 +620,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.3.6 (PLAN G966; DECISIONS R7-M321): the clauses of the constructed Type `type` as bounds of its Origins
-    // `origins`, as a function's and an Enum's solve take theirs (CollectDeclaredRelations). A slot that the arguments gave becomes the
+    // SPEC 15.6.4 step 3, 15.3.6 (PLAN G966; DECISIONS R7-M321): the clauses of the constructed Type `type` (NextClause) as bounds of its
+    // Origins `origins`, as a function's and an Enum's solve take theirs (CollectDeclaredRelations). A slot that the arguments gave becomes the
     // meet of all its upper bounds: a clause's longer end joins its shorter slot, read in turn through the other slots (`static`, the
     // meet's identity, for one without a bound). A longer end that the premises at `call` prove to outlive the slot's bound is no
     // operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let` region's value, outlives every
@@ -631,41 +631,52 @@ public sealed partial class Binding
     private void JoinOwnerClauses(InvocationKoto call, BoundType type, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)
     {
         var owner = type.Symbol!;
-        if (this.originDeclarations.GetValueOrDefault(owner.Declaration) is not { Completed: true, Relations.Length: > 0 } declaration)
+        var self = this.SelfType(owner); // Its Origin arguments are the slots themselves, so a clause of it reads as it is stated.
+        var cursor = ClausesOf(self);
+        if (!this.NextClause(self, ref cursor, out _))
         {
             return;
         }
 
-        var bounds = new BoundOrigin[origins.Length];
-        for (var i = 0; i < bounds.Length; i++)
+        var rented = this.originScratch.Rent(origins.Length);
+        try
         {
-            bounds[i] = origins[i] ?? (i < supplied?.Count ? supplied[i] : null) ?? BoundOrigin.Static;
-        }
-
-        // A chain of n slots settles in n - 1 passes.
-        for (var pass = 1; pass < bounds.Length; pass++)
-        {
-            foreach (var clause in declaration.Relations)
+            var bounds = rented.AsSpan(0, origins.Length);
+            for (var i = 0; i < bounds.Length; i++)
             {
-                for (var i = 0; i < bounds.Length; i++)
+                bounds[i] = origins[i] ?? (i < supplied?.Count ? supplied[i] : null) ?? BoundOrigin.Static;
+            }
+
+            // A chain of n slots settles in n - 1 passes.
+            for (var pass = 1; pass < bounds.Length; pass++)
+            {
+                cursor = ClausesOf(self);
+                while (this.NextClause(self, ref cursor, out var clause))
                 {
-                    var slot = owner.Schema!.Origins[i].Origin;
-                    var longer = ReferenceEquals(clause.Shorter, slot) ? clause.Longer : clause.Equality && ReferenceEquals(clause.Longer, slot) ? clause.Shorter : null;
-                    if (longer is not null && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
-                        (HasAnchor(this.OriginAtUse(bound, call)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
+                    for (var i = 0; i < bounds.Length; i++)
                     {
-                        bounds[i] = this.Meet(bounds[i], bound);
+                        var slot = owner.Schema!.Origins[i].Origin;
+                        var longer = ReferenceEquals(clause.Shorter, slot) ? clause.Longer : clause.Equality && ReferenceEquals(clause.Longer, slot) ? clause.Shorter : null;
+                        if (longer is not null && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
+                            (HasAnchor(this.OriginAtUse(bound, call)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
+                        {
+                            bounds[i] = this.Meet(bounds[i], bound);
+                        }
                     }
                 }
             }
-        }
 
-        for (var i = 0; i < bounds.Length; i++)
-        {
-            if (origins[i] is not null && (i >= type.OriginArguments.Count || type.OriginArguments[i] is null))
+            for (var i = 0; i < bounds.Length; i++)
             {
-                origins[i] = bounds[i];
+                if (origins[i] is not null && (i >= type.OriginArguments.Count || type.OriginArguments[i] is null))
+                {
+                    origins[i] = bounds[i];
+                }
             }
+        }
+        finally
+        {
+            this.originScratch.Return(rented, clearArray: true);
         }
     }
 
