@@ -674,11 +674,12 @@ public sealed partial class Binding
     // A value call instantiates the same nested input/signature Origins and result premises as an ordinary call.
     // The selected contract supplies structure; Origin relations are checked after solving, at their supplying values. A waiting part,
     // which has no actual yet, and a failed one (rule W, DECISIONS BU-79) are no evidence (SPEC 10.5.1). An argument is read by its rows
-    // (R3, DECISIONS BU-104; PLAN G504): a root without child rows by its Type, a waiting Typed one's own (PLAN G537); a Tuple or array
-    // literal or a join its call classifies, which waits, by each Evidence leaf whose Typed part adapts at the leaf's pattern as the named
-    // call's evidence walk adapts a typed part (InferAdapted; SPEC 10.5.1, 14.9.2), a waiting one only as its place's one part (IsOnePart:
-    // the meet of several is G537's rest). A selection's solve judges no Origin relation and always holds (SPEC 15.6.1;
-    // SolveOriginInference with `select`).
+    // (R3, DECISIONS BU-104; PLAN G504): a root without child rows by its Type, a waiting Typed one's adaptation (PLAN G537); a Tuple or
+    // array literal or a join its call classifies, which waits, by each Evidence leaf whose Typed part adapts at the leaf's pattern as the
+    // named call's evidence walk adapts a typed part (InferAdapted; SPEC 10.5.1, 14.9.2), whether or not it waits (WaitsForValueCallSolve
+    // is its completion, no evidence question; PLAN G2058), an erasure's pair (IsErasure) only as its place's one part (IsOnePart): the
+    // meet search never erases (SPEC 7.7.4, 10.5.1), so distinct callables give none, and the same callable's meet is G537's rest. A
+    // selection's solve judges no Origin relation and always holds (SPEC 15.6.1; SolveOriginInference with `select`).
     private void SolveValueCallOrigins(
         Koto binder,
         BoundType parameters,
@@ -717,7 +718,7 @@ public sealed partial class Binding
                 {
                     if (this.IsEvidenceLeaf(solution, j, end) && this.childRows[j] is { Pattern: { } pattern, Part: var part } &&
                         BoundTypeOf(Core(part)) is { } typed && !ReferenceEquals(typed, BoundType.Never) &&
-                        this.KindOf(part.Node!) == PartKind.Typed && (!this.WaitsForValueCallSolve(part.Node!, pattern) || this.IsOnePart(solution, j, start, end)) &&
+                        this.KindOf(part.Node!) == PartKind.Typed && (!IsErasure(typed, pattern) || this.IsOnePart(solution, j, start, end)) &&
                         this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                     {
                         CollectEvidence(pattern, adapted);

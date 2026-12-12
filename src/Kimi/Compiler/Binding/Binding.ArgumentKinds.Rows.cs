@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   composed once per candidate at its first solve (RetainChildRows, the probe's state) and retained, which every later solve of the
 //   candidate (CollectPositionPremises) and its selected call's judgment (JudgePositionRows) read, each leaf at its own sub-Type; both
 //   readers stay here until U5's shared relation judge. Its evidence leaves (IsEvidenceLeaf) are read by EvidenceNames and by a value
-//   call's solve (SolveValueCallOrigins, PLAN G504), a waiting callable's only where it is its place's one part (IsOnePart, PLAN G537); the
+//   call's solve (SolveValueCallOrigins, PLAN G504), an erasure pair's only where it is its place's one part (IsOnePart, PLAN G537); the
 //   variables its rows name, by CollectPositionNames (J2, PLAN G936), and whether a candidate has a position without evidence at all
 //   (HasWaitingPosition, the same rows).
 // - Inputs: the arguments, the candidate's parameter patterns, solution and contributions (SlotSolution.Contribute);
