@@ -2382,10 +2382,11 @@ public sealed partial class Binding
 
         var read = this.RegionValueIn(value, record.Body);
         var slots = read.Kind == OriginKind.Intersection ? this.Region(read.Operands[0])?.MeetTargets : this.Region(read)?.Targets;
-        for (var i = 0; i < slots?.Count; i++)
+        for (var i = (slots?.Count ?? 0) - 1; i >= 0 && ReferenceEquals(slots![i].Origin.Binder, region.Binder); i--)
         {
+            this.OriginProofMetrics?.CandidateStep();
             var earlier = slots[i].Origin;
-            if (!ReferenceEquals(earlier, region) && ReferenceEquals(earlier.Binder, region.Binder) && this.FixedWithNoCandidate(earlier) && ReferenceEquals(this.Region(earlier)!.Parents[0].Origin, read))
+            if (!ReferenceEquals(earlier, region) && this.FixedWithNoCandidate(earlier) && ReferenceEquals(this.Region(earlier)!.Parents[0].Origin, read))
             {
                 read = earlier;
                 break;
@@ -2981,8 +2982,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4: whether `origin` is a `let` region whose declaration reaches nothing (PublishRegionValue): it has no candidate,
     // and no later bound gives it one, so its own body reads the region itself, which counts as reached, and any other body a fixed Origin
-    // with no premise (15.6.5). A failed declaration fixes none.
-    private bool FixedWithNoCandidate(BoundOrigin origin) => SlotRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Value: null };
+    // with no premise (15.6.5). A `let` fact: a `var` slot that PublishRegionValue fixes with no value (FixedRegion's equality) stays a
+    // `var` region, whose candidate RegionValue reads over its recorded bounds. A failed declaration fixes none.
+    private bool FixedWithNoCandidate(BoundOrigin origin)
+        => SlotRegion(origin) && !IsMutableDeclaration(origin.Binder) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Value: null };
 
     // Whether `origin` is such a region of `body` itself, over which no premise of `body` decides a relation.
     private bool NoCandidateIn(BoundOrigin origin, ExecutableBody body) => this.FixedWithNoCandidate(origin) && !EnclosingAtom(origin, body);
@@ -2993,10 +2996,11 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: whether `region`, a region of the body met while following the bounds of `from`, a call's open region, ends that
     // following: a `let` region with no candidate counts as reached, whatever bound a later use records on it, so it is a source of `from`
-    // and the call's value names it (a `var` b = wait(.Some(t))). What such a source holds is read through its own sources (RegionContains,
-    // JudgeLocalRegion, ValueAt, Retention's AddRegionMeet).
+    // and the call's value names it (a `var` b = wait(.Some(t))), where `from` is formed outside the region's declaration; one its own
+    // initializer formed is a variable of that declaration, followed (15.3.6: its own fit at an invariant slot reaches nothing). What
+    // such a source holds is read through its own sources (RegionContains, JudgeLocalRegion, ValueAt, Retention's AddRegionMeet).
     private bool ReachedRegion(BoundOrigin region, BoundOrigin from)
-        => from.IsOpenStandIn && !EnclosingAtom(region, from.Body) && this.FixedWithNoCandidate(region);
+        => from.IsOpenStandIn && !EnclosingAtom(region, from.Body) && this.FixedWithNoCandidate(region) && !IsWithin(from.Binder!, region.Binder!);
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
