@@ -1186,8 +1186,10 @@ public sealed partial class Binding
         // Within the first solve, where `solved` holds the region, reading in turn came back to the variable (a reading cycle, one
         // variable by SPEC 15.3.6: the solve's Openings); there the region is read at the kept candidate, so E is the kept one met with the
         // other operands of `solved` (a meet, which Meet keeps flat; `binding` forms it). An Origin that reached the variable in the same
-        // stage as its region thus joins E (PLAN G1801 (13): through a variable not opened, nothing else reads it). E never holds the
-        // region and is never read back from the variable's solution.
+        // stage as its region thus joins E (PLAN G1801 (13): through a variable not opened, nothing else reads it). Without a kept one the
+        // solution is the region alone, as in a later run: the other operands are the call's clauses, which bound it there, and a meet
+        // spelling would hold no opening, so nothing recorded on its row would reach the region (a value call's one solve; PLAN G2059).
+        // E never holds the region and is never read back from the variable's solution.
         internal BoundOrigin Open(Binding binding, BoundOrigin region, BoundOrigin solved)
         {
             var kept = this.Opened.Count - 1;
@@ -1205,7 +1207,7 @@ public sealed partial class Binding
             {
                 if (kept < 0)
                 {
-                    return solved;
+                    return region;
                 }
 
                 var read = this.Opened[kept].Bound;

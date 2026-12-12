@@ -202,6 +202,26 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string JoinG5Region = "    let t = g5<s/i32>(.Some(p), z@move)\n";
 
+    // PLAN G2059 with G2043's cycle (artifacts/units/wait-i/impl/p/vc-wait-i_impl_p_cyc*): q and r1 opened without E, q bounded by r1 and
+    // equal to u; the solution of q must be its region alone in the value call's one solve, as in a later run.
+    private const string CycD = "struct D {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
+
+    private const string CycRest = "y: s2/U during q, x2: Option<ref/i32 during r1>, n: Option<ref/i32 during u>, y2: t2/W during r1) -> ref/i32 during q\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r1 outlives q\n    origin q outlives u\n    origin u outlives q\n    return $abort(\"no\")\n";
+
+    private const string CycKRest = "j: ref/i32, z: s/i32 during m, z2: s/i32 during m2, p: ref/i32) -> ref/i32 during p\n    s is owner or ref\n";
+
+    private const string Cyc = CycD + "func gc<s2/U, t2/W>(x: Option<ref/i32 during q>, " + CycRest + "func k<s/T>(h: ref/i32, " + CycKRest;
+
+    private const string CycRefD = CycD + "func gc<s2/U, t2/W>(x: Option<ref/D during q>, " + CycRest + "func k<s/T>(h: ref/D, " + CycKRest;
+
+    private const string CycOut = "    origin j outlives p\n    origin m outlives p\n    origin m2 outlives p\n";
+
+    private const string CycCall = "    let fv = gc<s/i32, s/i32>\n    let r = fv(.Some(h), z@move, .Some(j), .None, z2@move)\n";
+
+    private const string CycsCall = "    let fv = gc<s/i32, s/i32>\n    let r = fv(.Some(h), z@move, .Some(j), .Some(p), z2@move)\n";
+
+    private const string CycClo = "    let g = func [r] () -> ref/i32 during p => r\n    return g()\n";
+
     [Theory]
     [InlineData(NeedsStatic + "func caller(p: ref/i32) -> i32 => needsStatic(p)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires p outlives static, which is not proven", null)]
     [InlineData(NeedsStatic + "func caller() -> i32\n    let local = 3\n    return needsStatic(local)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "local", "requires the borrow local outlives static, which is false", "local")]
@@ -563,6 +583,23 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(G5T + CallBM + "    origin n outlives p\n    let fv = g5t<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n" + NeedsT, "")]
     [InlineData(GWT + CallBM + "    let fv = gwt<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n    return t(n)\n", "UnprovenOriginRelation_Kd@n)")]
     [InlineData(GWT + CallBM + "    origin n outlives p\n    let fv = gwt<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n    return t(n)\n", "")]
+    // the twelve value-call forms of G2043's cycle programs (cyc, cycs: n a .None or p; ref, refd: x of ref/D, h.s related or not), V; before,
+    // q's solution was `(q's region and r1's)`, a spelling with no opening, so the waiting part's fit at h never reached q's region (UOR at h)
+    [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycCall + CycClo, "")]
+    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycCall + CycClo, "")]
+    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycCall + CycClo, "")]
+    [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycCall + "    return r\n", "")]
+    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycCall + "    return r\n", "")]
+    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycCall + "    return r\n", "")]
+    [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycsCall + CycClo, "")]
+    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycsCall + CycClo, "")]
+    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycsCall + CycClo, "")]
+    [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
+    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycsCall + "    return r\n", "")]
+    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
+    // their I twins without `h outlives p`: one record, at the reading of r
+    [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r")]
+    [InlineData(Cyc + CycOut + CycCall + "    return r\n", "UnprovenOriginRelation_Kd@r")]
     public void ACallsOriginWithLimitsOnlySomeCasesRequireIsReadPerCase(string body, string records)
     {
         var source = body + Main;
