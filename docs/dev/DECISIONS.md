@@ -31109,6 +31109,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     component's header, `PublishAwaiting`, `Awaiting`), ResultPropagation.cs (header), ArgumentKinds.cs (`JudgedByDecider`) and
     ApplicabilityChainRegressionTest.ArgumentSources.cs (u2-ftw5's comment). R7-M189's removal condition stays for sites 2 and 3.
 
+- **R7-M299 A covariant Origin of an inferred result is one for every Semantics case (the owner's O-726 (A); PLAN G1923, G1801 (6))** (the owner with the Middle;
+  2026-12-12; SPEC 15.8.2; D-1814; no code)
+  - **Rule.** SPEC 15.8.2 says the sources at a covariant position are those of every admitted Semantics case, so the published Origin is the
+    meet of the returned region's values over the cases, as a written result Type is one for all cases. ResolveLocalResultOrigins already
+    publishes the case-free value there; only a region whose value is another Origin in one case differs (PLAN G1923, RS-F3's branch).
+  - **Effect.** R7-M249's and R7-M251's covariant position keeps its reading. R7-M291's sentence that the D1 readers' case-blindness is
+    RS-5's and RS-6's no longer names the covariant slot. The contravariant and invariant positions (O-653 (A), O-656 (A)) are unchanged.
+  - **Operand without a name.** A pair layer's own outer Origin (SPEC 8.1.1) is an operand in the borrow cases and absent in the owner case,
+    where the result is the meet of the others.
+  - **Rejected.** (B), a result Origin per case (`artifacts/units/rs-f7/design.md`): about 48 lines and four valid programs at the located limit.
+
 
 ## Tatara (adopted 2026-11-19)
 
