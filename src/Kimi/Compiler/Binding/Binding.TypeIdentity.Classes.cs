@@ -578,27 +578,10 @@ public sealed partial class Binding
         {
             do
             {
-                for (var i = 0; i < this.pending.Count; i++)
-                {
-                    this.Union(this.pending[i].A, this.pending[i].B);
-                }
-
-                this.pending.Clear();
-                this.Congruence();
-                this.Members();
+                this.JoinPending();
                 this.BindingGrounds();
                 this.FamilyGrounds();
-                this.state.Clear();
-                this.decomposition.Clear();
-                for (var n = 0; n < this.types.Count; n++)
-                {
-                    this.state.Add(One);
-                }
-
-                for (var root = 0; root < this.types.Count; root++)
-                {
-                    this.MeetMembers(root);
-                }
+                this.MeetClasses();
             }
             while (this.pending.Count != 0);
 
@@ -940,6 +923,35 @@ public sealed partial class Binding
             }
 
             return false;
+        }
+
+        // A round's joins (Close): every pending pair, then the congruent nodes; then each class's members.
+        private void JoinPending()
+        {
+            for (var i = 0; i < this.pending.Count; i++)
+            {
+                this.Union(this.pending[i].A, this.pending[i].B);
+            }
+
+            this.pending.Clear();
+            this.Congruence();
+            this.Members();
+        }
+
+        // A round's meets: every class's state, its constructor pairs' agreeing parts pending for the next round (MeetMembers).
+        private void MeetClasses()
+        {
+            this.state.Clear();
+            this.decomposition.Clear();
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                this.state.Add(One);
+            }
+
+            for (var root = 0; root < this.types.Count; root++)
+            {
+                this.MeetMembers(root);
+            }
         }
 
         // The class's constructor pairs (an owner-only pair application is no constructor): an agreeing pair's parts join, and the state
