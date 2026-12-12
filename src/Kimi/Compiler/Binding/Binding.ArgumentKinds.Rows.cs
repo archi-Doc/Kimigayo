@@ -72,6 +72,24 @@ public sealed partial class Binding
     private bool IsEvidenceLeaf(in SlotSolution solution, int j, int end)
         => this.IsLeaf(solution.ChildSlice[0], j, end) && this.childRows[j].Contribution == Contribution.Evidence;
 
+    // SPEC 4.3.1 Places, 10.5.1 ¶2 (PLAN G537): whether retained row `j` of the group [start, end) is the one part at its place, and each
+    // row enclosing it at its own: no other row under its parent stands there (ShapeChildren: a join's results and an array's elements
+    // stand at one place), so its own Type is the place's meet.
+    private bool IsOnePart(in SlotSolution solution, int j, int start, int end)
+    {
+        var (parent, index) = (this.childRows[j].Parent, this.childRows[j].Index);
+        var one = ShapeChildren(Core(parent < 0 ? solution.Rows[this.childRows[j].Argument].Part : this.childRows[solution.ChildSlice[0] + parent].Part).Node!) == 1;
+        for (var k = start; k < end; k++)
+        {
+            if (k != j && this.childRows[k].Parent == parent && (one || this.childRows[k].Index == index))
+            {
+                return false;
+            }
+        }
+
+        return parent < 0 || this.IsOnePart(solution, solution.ChildSlice[0] + parent, start, end);
+    }
+
     // The retained rows of `argument` in the candidate's slice, [start, end); empty when the argument's root has no child rows.
     private void ChildGroup(in SlotSolution solution, int argument, out int start, out int end)
     {
