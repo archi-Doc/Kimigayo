@@ -407,6 +407,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2043 (Middle):** a later run of a candidate wrote a second spelling of an opened variable, so a Closure over the result read its region without the payload's own borrow (`either(.Some(h), k)`, class 1); the first solve's spelling is now written again, and a region opened for its case limits takes its call's later relations as bounds until `FixCallRegions` closes it (R7-M327; Q-1200).
 - **G1995 (Front):** an unannotated local, Pattern binding or `for` slot whose Type relates its own Origins stated none of those relations, and nobody stated a raw Borrow's own layer, so a Closure, a callee or a destructor gave a view back at a longer Origin; the body states them now, the second at each call and Closure that takes the Borrow; closed by R7-M310 (Q-1183, D-1828).
 - **G966 (Front):** a construction's Origins bounded by its Type's clauses: closed by 852410c78, DECISIONS R7-M321.
+- **G1685 (Front):** `SyntaxNestingTest`'s prefix row short by one `Token[16384]` after the interpolations row (ArrayPool's shared stacks): closed by the landing of `claude/f-g650c` (G650 (C): each size of a series settles the stacks before its measured run; the owner's O-738 (A)).
 
 ## Retired audit records
 
