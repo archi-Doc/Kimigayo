@@ -245,6 +245,24 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} during raw{i} = m{i-1}, the last returned at t. Each borrow adds
+    // two rows to the body, its own at raw{i} and m{i}'s fit, so A5's work grows linearly with n = 8 to 64 (asserted; the counts are
+    // printed). Each size is valid, by `x outlives t`.
+    [Fact]
+    public void AChainOfRawBorrowsHasItsRowsOnce()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n =>
+        {
+            var c = Carried(RawChain(n));
+            _ = CarriedMetrics(c);
+            return (Borrows: n, Rows: c.Binding.Obligations.Count(static x => x.Kind == BindingObligationKind.OriginOutlives && x.Body.IsBody), Work: OriginWork(RawChain(n)));
+        }).ToArray();
+        output.WriteLine($"raw borrows {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.All(rows, x => Assert.Equal(2 * (x.Borrows - rows[0].Borrows), x.Rows - rows[0].Rows));
+        Assert.True(MirBorrowsTest.Grows(rows.Select(static x => x.Work).ToArray(), 2.5), string.Join(' ', rows));
+    }
+
     // RS-F1b (PLAN G1904, Q3r; SPEC 15.3.6, 15.6.5; F's C2): rc2-v's d over a diamond ladder, b{i} and c{i} each pick(b{i-1}, c{i-1}) from
     // z (y.s, carried, limited where s is ref and t owner), b{n} returned at t0. The oracle's memo answers each region once per Close and
     // condition, and a λ entry that held is the Close's, named once (UniversalRelations.lambdaReads), never copied per path, so the region
@@ -1316,6 +1334,12 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             .AppendJoin(string.Empty, all.Skip(1).Select(i => hops ? $"    var r{i} = r{i - 1}\n" : $"    let e{i}: Option<ref/(ref/i32 during r0) during t{i}> = .None\n"));
         return source.Append(CultureInfo.InvariantCulture, $"    return r{(hops ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
     }
+
+    // AChainOfRawBorrowsHasItsRowsOnce's program at n.
+    private static string RawChain(int n)
+        => new StringBuilder("func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n    origin x outlives t\n    unsafe\n        let m0 = x\n")
+            .AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $"        let raw{i} = (*p)@ref\n        let m{i}: ref/i32 during raw{i} = m{i - 1}\n"))
+            .Append(CultureInfo.InvariantCulture, $"        return m{n}\npublic func main() => ()\n").ToString();
 
     // ADiamondLaddersLambdaReadsAreNamedOncePerClose's program at n: rc2-v with d returning a diamond ladder of n levels over z.
     private static string LimitedLadder(int n)
