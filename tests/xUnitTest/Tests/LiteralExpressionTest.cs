@@ -91,14 +91,24 @@ public class LiteralExpressionTest
 
     // SPEC 3.1.1, 10.2.1 (the owner's O-737 (A)): an integer literal fits `Wrapping<T>` with T unbound, as it fits every `Wrapping<U>`, so
     // the call waits for its expected result there, and beside an overload of an integer Type it is ambiguous; a flow of literals alike.
+    // SPEC 3.1.1, 10.5.1 (the owner's O-739 (A)): it binds nothing there, in any argument order, so T comes from another argument or the
+    // expected result, else it is unbound.
     [Theory]
     [InlineData("same(mv(", "), x)", "1", "2", "")]
     [InlineData("let j = hw(", ")", "1", "2", "AmbiguousBinding_Kd")]
     [InlineData("let j = mv(", ")", "1.5", "2.5", "NoApplicableOverload_Kd")]
+    [InlineData("let j = qw(1, ", ")", "2", "3", "")]
+    [InlineData("let j = qr(", ", 1)", "2", "3", "")]
+    [InlineData("let j = qr(", ", x)", "2", "3", "")]
+    [InlineData("let j: i64 = mv(", ")", "1", "2", "")]
+    [InlineData("let j = mv(", ")", "1", "2", "UnboundTypeArgument_Kd")]
+    [InlineData("let j = hf(", ")", "1", "2", "UnboundTypeArgument_Kd")]
     public void AnIntegerLiteralFitsAnUnboundWrapping(string call, string rest, string first, string second, string record)
     {
         const string Prelude = "func mv<T>(v: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc hw(r: i64) -> i64 => 1\n" +
-            "func hw<T>(r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc same<T>(a: T, b: T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
+            "func hw<T>(r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc hf(r: f64) -> i64 => 1\n" +
+            "func hf<T>(r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc qw<T>(w: T, r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return w\n" +
+            "func qr<T>(r: Wrapping<T>, w: T) -> T\n    T is PrimitiveInteger\n    return w\nfunc same<T>(a: T, b: T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
         Assert.All([first, $"if c => {first} else => {second}"], argument =>
         {
             var line = call + argument + rest;

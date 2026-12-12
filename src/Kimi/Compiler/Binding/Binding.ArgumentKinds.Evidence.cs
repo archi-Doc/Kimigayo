@@ -262,9 +262,12 @@ public sealed partial class Binding
         // SPEC 3.1.1 (the owner's O-737 (A)): an integer literal fits Wrapping<U> for every integer U, so its default's integer shape meets
         // a Wrapping layer's argument (FitsLiteralShape): at Wrapping<T> with T unbound it holds, beside an overload of an integer Type
         // too, where it is ambiguous ("A literal argument that fits overloads for both is ambiguous"); any other shape meets the layer.
+        // IntegerAtWrapping decides that case, an integer shape at a Wrapping layer (InferLiteral reads it too: the owner's O-739 (A)).
         private static BoundType ShapeTarget(BoundType input, BoundType shape)
-            => shape.IsInteger && input is { Kind: BoundTypeKind.Constructed, Components: [var argument] } &&
-                input.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping ? argument : input;
+            => IntegerAtWrapping(input, shape) ? input.Components[0] : input;
+
+        private static bool IntegerAtWrapping(BoundType input, BoundType shape)
+            => shape.IsInteger && input is { Kind: BoundTypeKind.Constructed, Components: [_] } && input.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping;
 
         // SPEC 10.8: the evidence of the parts at a position (Binding.ArgumentKinds.Positions.cs) for the slots of its pattern.
         private bool InferPosition(BoundType pattern, int start, bool late)
@@ -515,7 +518,9 @@ public sealed partial class Binding
             BoundType? target = null;
             if (fixedType is null && this.DefaultBindsAt(pattern, out layer, out target))
             {
-                return this.InferOwnType(pattern, literal);
+                // SPEC 3.1.1, 10.5.1 (the owner's O-739 (A)): no default is a wrapping Type, so an integer literal binds nothing at an open
+                // Wrapping layer (IntegerAtWrapping), in any argument order: the checks run once more meet it there once another source binds it.
+                return (binding.DefaultOf(literal) is { } own && IntegerAtWrapping(binding.LiteralInputType(pattern), own)) || this.InferOwnType(pattern, literal);
             }
 
             if (layer is { Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
