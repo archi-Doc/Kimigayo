@@ -37,6 +37,11 @@ internal static class AllocationMeasurement
     // while compiling compiles an end marker and waits for it (at most MarkerWait; nothing is excused without it).
     private const int MaximumWindows = 3;
 
+    // MeasureSeries' unmeasured runs of one size: each takes a left buffer out of the pool's shared stacks, unless the operation leaves one.
+    private const int MaximumSettlingRuns = 64;
+
+    private const string PoolSource = "System.Buffers.ArrayPoolEventSource";
+
     private static readonly TimeSpan MarkerWait = TimeSpan.FromSeconds(10);
 
     private static readonly PoolEvents Pool = new();
@@ -115,21 +120,22 @@ internal static class AllocationMeasurement
 
     // The allocations of a cold scaling series, sizes in ascending order: for each index, fresh(index) makes that size's fresh state
     // outside any window and returns the run that MeasureOnce measures, the operation the series measures and nothing else (what that
-    // operation reads, such as a built body, belongs to the state). Before the series, one unmeasured run of one more
-    // fresh copy of the smallest size (fresh(0)), so that the process's one-time initialization of the operation (class constructors,
-    // the runtime's first instantiations) falls in no measured run and every size is measured in the same process state, alone or after
-    // other tests (R5-M172). That one-time cost stays measured and bounded on the check path by its owner,
+    // operation reads, such as a built body, belongs to the state). Before each measured run, unmeasured runs of fresh copies of its
+    // size, until one finds no pooled buffer that it did not allocate (Settle): the process's one-time initialization of the operation
+    // (class constructors, the runtime's first instantiations) falls in no measured run, and every size is measured in the same process
+    // state, alone or after other tests (R5-M172). That one-time cost stays measured and bounded on the check path by its owner,
     // MirBuildTest.AFreshProcessPaysLittleOnceForItsFirstBuild. A series has no warm-up of its own. Its runs compare only in one
     // process state (G650): the test process runs without tiered compilation (xUnitTest.csproj), the series runs in
     // AllocationIsolationCollection, where no other collection runs beside it, or it refuses before it makes any state, and each
-    // run, the unmeasured one too, has a new compiler thread, whose own pooled buffers are empty. A thread's pooled buffers are
+    // run, an unmeasured one too, has a new compiler thread, whose own pooled buffers are empty. A thread's pooled buffers are
     // process state that the series does not control: ArrayPool<T>.Shared empties them when it trims under High memory pressure,
     // and they hold what the thread ran before, so on one thread a run paid a buffer that its neighbours found pooled. On a new
     // thread a run pays the pooled buffers it rents, a constant or the size's own, as observed on every series; the rule
-    // guarantees only the thread's own buffers. Cost: one thread per run, and a run's buffers become garbage with it (a Bind's
-    // syntax numbering chain, about 0.69 MB of it on the large object heap). Left, neither observed: a High-pressure trim inside
-    // one run, between two rents of one length, adds that buffer to the run; and a run finds free a buffer that another thread
-    // left in the pool's shared stacks, by returning it while its own slot of that length was full (no series' path does). A
+    // guarantees the thread's own buffers. The pool's shared stacks hold what another thread returned while its own slot of that length
+    // was full: a size that found such a buffer free paid less than its neighbours (PLAN G650 (C)). An unmeasured run takes it out, and
+    // its thread's end drops it. Cost: one thread per run, and a run's buffers become garbage with it (a Bind's syntax numbering
+    // chain, about 0.69 MB of it on the large object heap). Left, not observed: a High-pressure trim inside one run, between two rents
+    // of one length, adds that buffer to the run. A
     // run has none of the runner's ExecutionContext, as Measure's windows have none. The states are still made on one pooled
     // worker, outside every run.
     internal static long[] MeasureSeries(int count, Func<int, Action> fresh)
@@ -146,16 +152,32 @@ internal static class AllocationMeasurement
             return CompilerThread.Run((count, fresh), static series => MeasureSeries(series.count, series.fresh));
         }
 
-        Run(fresh(0));
         var allocated = new long[count];
         for (var i = 0; i < count; i++)
         {
+            Settle(i);
             allocated[i] = Run(fresh(i));
         }
 
         return allocated;
 
         static long Run(Action run) => OnNewThread(() => MeasureOnce(run));
+
+        void Settle(int size)
+        {
+            using var rents = new RentEvents();
+            for (var run = 0; run < MaximumSettlingRuns; run++)
+            {
+                rents.Begin();
+                Run(fresh(size));
+                if (!rents.FoundBuffer)
+                {
+                    return;
+                }
+            }
+
+            throw new InvalidOperationException($"Size {size} found a pooled buffer in each of {MaximumSettlingRuns} runs: its own runs leave one.");
+        }
     }
 
     // The allocation of a warm hop (CompilerThread.Run), on its caller and on its worker, which no window on a compiler thread takes:
@@ -342,7 +364,7 @@ internal static class AllocationMeasurement
 
         protected override void OnEventSourceCreated(EventSource eventSource)
         {
-            if (eventSource.Name == "System.Buffers.ArrayPoolEventSource")
+            if (eventSource.Name == PoolSource)
             {
                 this.EnableEvents(eventSource, EventLevel.Informational);
             }
@@ -368,6 +390,37 @@ internal static class AllocationMeasurement
 
             // BufferAllocated and BufferTrimmed begin with the buffer's identity, its length and the pool's identity.
             static (int Pool, int Length) Key(EventWrittenEventArgs eventData) => ((int)eventData.Payload![2]!, (int)eventData.Payload[1]!);
+        }
+    }
+
+    // The rents of the one run in progress (MeasureSeries' collection runs nothing beside it), while the instance lives: the source
+    // raises BufferRented for every rent and BufferAllocated too for one that the pool held nothing for, both on the renting thread
+    // and with the buffer's identity. The run's thread begins with no buffers of its own, so a rented buffer that the run never
+    // allocated lay in the pool's shared stacks.
+    private sealed class RentEvents : EventListener
+    {
+        private readonly ConcurrentDictionary<(int Pool, int Buffer), bool> allocated = new(); // Each rented buffer, and whether it was.
+
+        internal bool FoundBuffer => this.allocated.Values.Contains(false);
+
+        internal void Begin() => this.allocated.Clear();
+
+        protected override void OnEventSourceCreated(EventSource eventSource)
+        {
+            if (eventSource.Name == PoolSource)
+            {
+                this.EnableEvents(eventSource, EventLevel.Verbose);
+            }
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs eventData)
+        {
+            // Both begin with the buffer's identity, its length and the pool's identity.
+            if (eventData.EventName is "BufferAllocated" or "BufferRented")
+            {
+                var made = eventData.EventName == "BufferAllocated";
+                this.allocated.AddOrUpdate(((int)eventData.Payload![2]!, (int)eventData.Payload[0]!), made, (_, before) => before || made);
+            }
         }
     }
 

@@ -286,7 +286,7 @@ public class AllocationMeasurementTest
     [Trait("Purpose", "Allocation")]
     public class AllocationTests
     {
-        // MeasureSeries makes a fresh state per index and one more of index 0, whose unmeasured run takes the process's one-time
+        // MeasureSeries makes two fresh states per index, the first for an unmeasured run; index 0's takes the process's one-time
         // initialization: OneTime's 4 KB table falls in no measured run, so every index, the first included, reads only its
         // run's byte[64 * size] (88 to 280 bytes). Without that run, index 0 would read the 4 KB.
         [Fact]
@@ -300,7 +300,32 @@ public class AllocationMeasurementTest
                 return () => GC.KeepAlive(OneTime.Run(size));
             });
             Assert.All(allocated.Select(static (x, i) => (x, i)), static x => Assert.InRange(x.x, 64 << x.i, 1024));
-            Assert.Equal([0, 0, 1, 2], made);
+            Assert.Equal([0, 0, 1, 1, 2, 2], made);
+        }
+
+        // G650 (C): a buffer that another thread left in a pool's shared stacks (it returned more of one length than its own slot
+        // holds) is process state too: the run that rents its length would find it and pay less than its neighbours. Every run pays
+        // whatever lengths were left, however many.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void ASeriesFindsNoBufferThatAnotherThreadLeft(int size)
+        {
+            const int Length = 1 << 12;
+            var thread = new Thread(() =>
+            {
+                var held = Enumerable.Range(0, 4).Select(_ => ArrayPool<LeftItem>.Shared.Rent(Length << size)).ToArray();
+                Array.ForEach(held, static x => ArrayPool<LeftItem>.Shared.Return(x));
+            });
+            thread.Start();
+            thread.Join();
+            var allocated = AllocationMeasurement.MeasureSeries(3, i =>
+            {
+                var length = Length << i;
+                return () => ArrayPool<LeftItem>.Shared.Return(ArrayPool<LeftItem>.Shared.Rent(length));
+            });
+            Assert.True(allocated.Select(static (x, i) => (Bytes: x, Buffer: (long)Length << i)).All(static x => x.Bytes >= x.Buffer && x.Bytes < 2 * x.Buffer), string.Join(" / ", allocated));
         }
 
         // G650 (B): a thread's pooled buffers are process state that a High-pressure trim, or whatever the thread ran before,
@@ -339,6 +364,8 @@ public class AllocationMeasurementTest
     }
 
     private readonly struct PoolItem;
+
+    private readonly struct LeftItem;
 
     private readonly struct OnceMarker;
 
