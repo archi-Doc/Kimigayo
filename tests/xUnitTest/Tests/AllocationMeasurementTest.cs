@@ -286,9 +286,10 @@ public class AllocationMeasurementTest
     [Trait("Purpose", "Allocation")]
     public class AllocationTests
     {
-        // MeasureSeries makes two fresh states per index, the first for an unmeasured run; index 0's takes the process's one-time
-        // initialization: OneTime's 4 KB table falls in no measured run, so every index, the first included, reads only its
-        // run's byte[64 * size] (88 to 280 bytes). Without that run, index 0 would read the 4 KB.
+        // MeasureSeries makes two fresh states per index here, the first for an unmeasured run (one settles: no run rents a pooled
+        // buffer); index 0's takes the process's one-time initialization: OneTime's 4 KB table falls in no measured run, so every
+        // index, the first included, reads only its run's byte[64 * size] (88 to 280 bytes). Without that run, index 0 would read
+        // the 4 KB.
         [Fact]
         public void MeasureSeriesMeasuresNoOneTimeInitialization()
         {
@@ -305,17 +306,18 @@ public class AllocationMeasurementTest
 
         // G650 (C): a buffer that another thread left in a pool's shared stacks (it returned more of one length than its own slot
         // holds) is process state too: the run that rents its length would find it and pay less than its neighbours. Every run pays
-        // whatever lengths were left, however many.
+        // whatever lengths were left, however many: 100 take more than the 64 settling runs that once bounded them.
         [Theory]
-        [InlineData(0)]
-        [InlineData(1)]
-        [InlineData(2)]
-        public void ASeriesFindsNoBufferThatAnotherThreadLeft(int size)
+        [InlineData(0, 3)]
+        [InlineData(1, 3)]
+        [InlineData(2, 3)]
+        [InlineData(0, 100)]
+        public void ASeriesFindsNoBufferThatAnotherThreadLeft(int size, int left)
         {
             const int Length = 1 << 12;
             var thread = new Thread(() =>
             {
-                var held = Enumerable.Range(0, 4).Select(_ => ArrayPool<LeftItem>.Shared.Rent(Length << size)).ToArray();
+                var held = Enumerable.Range(0, left + 1).Select(_ => ArrayPool<LeftItem>.Shared.Rent(Length << size)).ToArray();
                 Array.ForEach(held, static x => ArrayPool<LeftItem>.Shared.Return(x));
             });
             thread.Start();
@@ -325,7 +327,38 @@ public class AllocationMeasurementTest
                 var length = Length << i;
                 return () => ArrayPool<LeftItem>.Shared.Return(ArrayPool<LeftItem>.Shared.Rent(length));
             });
-            Assert.True(allocated.Select(static (x, i) => (Bytes: x, Buffer: (long)Length << i)).All(static x => x.Bytes >= x.Buffer && x.Bytes < 2 * x.Buffer), string.Join(" / ", allocated));
+            PaysOneBuffer(allocated, static i => Length << i);
+        }
+
+        // G650 (C): fresh makes each state on the series' worker, outside every run, so a buffer that it rents and returns there,
+        // into that worker's own slot, is no run's: counted as one, the second state's rent would find the first's buffer.
+        [Fact]
+        public void ASeriesCountsOnlyItsRunsRents()
+        {
+            const int Length = 1 << 12;
+            var allocated = AllocationMeasurement.MeasureSeries(3, i =>
+            {
+                ArrayPool<FreshItem>.Shared.Return(ArrayPool<FreshItem>.Shared.Rent(Length));
+                var length = Length << i;
+                return () => ArrayPool<FreshItem>.Shared.Return(ArrayPool<FreshItem>.Shared.Rent(length));
+            });
+            PaysOneBuffer(allocated, static i => Length << i);
+        }
+
+        // G650 (C): an operation that holds two buffers of one length at once returns the second while its own slot holds the first,
+        // which goes to the shared stacks, so every run leaves one there, and a run finds the one its predecessor left. A series
+        // measures one buffer of each length that a run rents, not how many of one length it holds at once: every size reads one.
+        [Fact]
+        public void ASeriesOfAnOperationHoldingTwoBuffersOfOneLengthPaysOne()
+        {
+            const int Length = 1 << 12;
+            var allocated = AllocationMeasurement.MeasureSeries(3, static _ => static () =>
+            {
+                var first = ArrayPool<HeldItem>.Shared.Rent(Length);
+                ArrayPool<HeldItem>.Shared.Return(ArrayPool<HeldItem>.Shared.Rent(Length));
+                ArrayPool<HeldItem>.Shared.Return(first);
+            });
+            PaysOneBuffer(allocated, static _ => Length);
         }
 
         // G650 (B): a thread's pooled buffers are process state that a High-pressure trim, or whatever the thread ran before,
@@ -353,19 +386,27 @@ public class AllocationMeasurementTest
                 return static () => ArrayPool<PoolItem>.Shared.Return(ArrayPool<PoolItem>.Shared.Rent(Length));
             });
             SkipUnlessHighPressure(nameof(AllocationTests.EveryRunOfASeriesPaysThePooledBuffersItRents));
-            Assert.True(same.All(static x => x is >= Length and < 2 * Length), string.Join(" / ", same));
+            PaysOneBuffer(same, static _ => Length);
             var growing = AllocationMeasurement.MeasureSeries(3, i =>
             {
                 var length = Length << i;
                 return () => ArrayPool<PoolItem>.Shared.Return(ArrayPool<PoolItem>.Shared.Rent(length));
             });
-            Assert.True(growing.Select(static (x, i) => (Bytes: x, Buffer: (long)Length << i)).All(static x => x.Bytes >= x.Buffer && x.Bytes < 2 * x.Buffer), string.Join(" / ", growing));
+            PaysOneBuffer(growing, static i => Length << i);
         }
+
+        // Each run paid exactly one buffer of its size's length: an item is one byte, and the rest of a run is less than a buffer.
+        private static void PaysOneBuffer(long[] allocated, Func<int, int> length)
+            => Assert.True(allocated.Select((x, i) => (Bytes: x, Buffer: (long)length(i))).All(static x => x.Bytes >= x.Buffer && x.Bytes < 2 * x.Buffer), string.Join(" / ", allocated));
     }
 
     private readonly struct PoolItem;
 
     private readonly struct LeftItem;
+
+    private readonly struct FreshItem;
+
+    private readonly struct HeldItem;
 
     private readonly struct OnceMarker;
 
