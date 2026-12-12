@@ -31278,6 +31278,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `match`, a Tuple part and a nested Closure's capture have none).
   - **Moves.** Newly rejected, each invalid: wr6-i, wr7-i, tup8-i, opt8-i, lay9-i, mak9-i, cb9-i, at the call. wra-i, lay8-i and mak8-i, rejected
     before, gain the record of the missing relation (Q13); no record is lost, no valid program moves (247 programs).
+    Where the result's Type makes the call's region the shorter end (`ref/(ref/i32 during x)` from a raw Borrow), the region is now fixed at `x`,
+    so a later use at an unrelated `y` is rejected (short-i, cell-i; invalid: `let t = mk()` has the one candidate `x`).
   - **Open:** wrw-i (the result in a `var`) stays accepted by another cause, which needs no Closure call: PLAN G1995.
 
 ## Tatara (adopted 2026-11-19)
