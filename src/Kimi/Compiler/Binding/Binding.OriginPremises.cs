@@ -626,20 +626,13 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.3: a well-formed Type's own clauses, substituted with its Origin arguments, are premises under `rule` (an input's, R2; a
-    // result's, R3).
+    // SPEC 15.3.3: a well-formed Type's clauses (NextClause) are premises under `rule` (an input's, R2; a result's, R3).
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
-        if (type.Symbol is not { } symbol || !this.originDeclarations.TryGetValue(symbol.Declaration, out var declaration) || !declaration.Completed)
+        var cursor = ClausesOf(type);
+        while (this.NextClause(type, ref cursor, out var clause))
         {
-            return;
-        }
-
-        foreach (var relation in declaration.Relations)
-        {
-            var a = this.SubstituteStoredOrigin(relation.Longer, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-            var b = this.SubstituteStoredOrigin(relation.Shorter, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-            this.AddPremise(environment, a, b, relation.Equality, rule);
+            this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, rule);
         }
     }
 

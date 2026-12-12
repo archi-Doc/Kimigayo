@@ -234,7 +234,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.7, 15.6.4 step 3: what a call's result, `result` for the callee's `pattern`, needs to be well formed, each relation as the
     // call's obligation; SPEC 15.3.3 (J2, PLAN G936): with them the declared relations over the call's region of the result's Types, down
-    // to its slots, as rows of the call (RequireResultClause), which A5 judges with the call's other rows (FormBodyRelation). Its callers:
+    // to its slots, as rows of the call (RequireClause), which A5 judges with the call's other rows (FormBodyRelation). Its callers:
     // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
     private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use)
     {
@@ -242,7 +242,7 @@ public sealed partial class Binding
         {
             if (premise.Clause is { } clause)
             {
-                this.RequireResultClause(use, premise.Longer, premise.Outer, premise.Equality, clause);
+                this.RequireClause(use, premise.Longer, premise.Outer, premise.Equality, clause);
             }
             else
             {
@@ -251,12 +251,23 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.3, 15.6.4 step 3: the clauses of `formed`, the Type that the construction `use` forms. A clause is a premise of its
+    // definition alone, so no callee states it.
+    private void FormOwnClauses(BoundType formed, Koto use)
+    {
+        var cursor = ClausesOf(formed);
+        while (this.NextClause(formed, ref cursor, out var clause))
+        {
+            this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax);
+        }
+    }
+
     // SPEC 15.3.3, 15.6.4 step 3: a clause of a selected call's result Type (a constructor's construction Type included,
-    // FormCallClauses) is a `declared` relation at the call when it is over the call's region (CallRowRelation: J2, PLAN G936,
+    // FormOwnClauses) is a `declared` relation at the call when it is over the call's region (CallRowRelation: J2, PLAN G936,
     // DECISIONS BU-104); every other one stays the formation proof's (CheckTypeOriginRelations). With an input Type's clauses
     // (RequireInputPremises) this is the one judge of such a relation: a Type derived from an input, a slot's solution or the result holds
     // the call's region only through them.
-    private void RequireResultClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause)
+    private void RequireClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause)
     {
         if (CallRowRelation(longer, shorter))
         {
