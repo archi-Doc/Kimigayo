@@ -821,7 +821,7 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 15.6.5 (the owner's O-730 (A)): a region that reads its lower bounds outlives each of its ends, also with no candidate.
         var ends = new List<RegionEntry>();
-        if (this.RegionEnds(origin, ulong.MaxValue, ends))
+        if (this.EveryEnds(origin, ends))
         {
             foreach (var end in ends)
             {
