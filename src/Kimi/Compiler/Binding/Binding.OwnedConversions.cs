@@ -483,9 +483,9 @@ public sealed partial class Binding
         this.ownedWalk.Clear();
         for (var p = 0; parts is not null && p < parts.Count; p++)
         {
-            var (member, written, type) = parts[p];
+            var (member, written, type, slot) = parts[p];
             var origin = written is null ? null : this.SuppliedAtUse(written, use);
-            var leaf = this.RefutedLeaf(type, origin, rest.Scope, use, body, ref final);
+            var leaf = this.RefutedLeaf(type, slot, origin, rest.Scope, use, body, ref final);
             if (first.Member < 0 || member < first.Member)
             {
                 first = new(cause, member, origin, false, false);
@@ -504,14 +504,14 @@ public sealed partial class Binding
     // work, at any depth; a Type without a work (a leaf the engine decided, or a limit) and a limit part keep the engine's verdict.
     // `final` collects a leaf decided only once the body is bound. `origin` arrives read at the use; a nested work's part is read here, as
     // OwnedMember reads a subject's part.
-    private BoundOrigin? RefutedLeaf(BoundType? type, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
+    private BoundOrigin? RefutedLeaf(BoundType? type, ulong slot, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
     {
         if (type is null)
         {
             return origin is not null && this.RefutedStatic(origin, use, body, ref final) ? origin : null;
         }
 
-        if (this.OwnedWork(type, scope) is not { Result: not ConstraintProof.Proven } work || !this.ownedWalk.Add(work))
+        if (this.OwnedWork(type, scope, slot) is not { Result: not ConstraintProof.Proven } work || !this.ownedWalk.Add(work))
         {
             return null; // A recursive Type's cycle adds no leaf (SPEC 15.3.5).
         }
@@ -519,7 +519,7 @@ public sealed partial class Binding
         for (var i = 0; work.Parts is { } parts && i < parts.Count; i++)
         {
             var supplied = parts[i].Origin is { } written ? this.SuppliedAtUse(written, use) : null;
-            if (this.RefutedLeaf(parts[i].Type, supplied, scope, use, body, ref final) is { } leaf)
+            if (this.RefutedLeaf(parts[i].Type, parts[i].Slot, supplied, scope, use, body, ref final) is { } leaf)
             {
                 return leaf;
             }
