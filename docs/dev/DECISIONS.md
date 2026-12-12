@@ -31212,7 +31212,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
 
 - **R7-M300 An exclusive borrow of a raw Place never outlives `static`: its anchor states its mode, and one question of the premise
   graph, "is this Origin at `static`", bars it** (Front, 2026-12-12; PLAN G1968, class 1; Major; F's rulings 1 and 2 of
-  `g1968/f-ruling.md`; commits ee9de9c8c (behaviour unchanged) and 2f403949d) SPEC 5.2.2, 15.2.3, 15.6.5 (the owner's O-724, Set 1).
+  `g1968/f-ruling.md`; commits ee9de9c8c (behaviour unchanged), 2f403949d and 521802e41) SPEC 5.2.2, 15.2.3, 15.6.5 (the owner's O-724, Set 1).
   **Supersedes three sentences of BU-303:** "a raw anchor is never finite", "BodyLocalIn's Anchor arm goes" and
   "`Origins.OriginOutlives` stays the own-body fact". They hold for a shared borrow's anchor alone. The rest of BU-303 stands: Within,
   AnchorsTopIn, a request names its body, an anchor in a body that carries it is a fixed Origin equal to Within.
@@ -31225,11 +31225,13 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     CaseMask tells borrow from owner only.
   - **The closing check.** `MirValidator.LendsRawShared`: an exclusive Ref of a raw Place (an Adapt's in a view) whose Type names the
     body's raw anchors in the shared mode alone is an Operation finding (`InternalInvariant_Kd`).
-  - **The rule** (commit 2). `OriginPremiseClosure.AtStatic` is the one answer to "is this Origin at `static`", asked in the cases the relation
-    is required in; `Close` seeds an exclusive anchor of the body only for a target that is not; the context-free `OriginOutlives` gives
-    none. A5 reads the atom as Finite and asks in each view's own case: a refusal (`MirOrigins.AtStatic`, once per class, part and node)
-    whether the Origin is at `static` in some view's, call retention (`MirOrigins.Outlives`) whether it is in every view's: a missed
-    refusal accepts a leak, and a wrong `Fails` drops a Loan.
+  - **The rule** (commits 2 and 3). `OriginPremiseClosure.AtStatic` is the premise graph's one answer to "is this Origin at `static`", in each
+    case the relation is required in: a binder that edges name on one side alone, as a borrow or as none, is taken on that side, since a
+    closure only grows with its edges, and one named on both is tried both ways (at most `PairBinder.CaseBound` cases); `Close` seeds an
+    exclusive anchor of the body only for a target that is not; the context-free `OriginOutlives` gives none. A5 reads the atom as Finite
+    and asks the same cases view by view: a refusal (`MirOrigins.AtStatic`, once per class, part and node) where some view has it. Call
+    retention (`MirOrigins.Outlives`) lets the pair go only where the premises every view has put the shorter end there: a missed refusal
+    accepts a leak, and a wrong `Fails` drops a Loan.
   - **A pair input's owner case** (F's ruling 5; SPEC 15.4.3, 8.1.1). An input's unnamed pair Origin (the pair's `o`, or an application's input
     atom) is `static` where its binder is no borrow, as its call reads it. The premise graph states it as one edge of its own rule
     (`OriginPremiseRule.OwnerCase`, under the binder's bit, from `AddOwnerCase`), which only `AtStatic`'s closure follows, and only in a case
@@ -31243,13 +31245,14 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     included (`UnprovenConstraint_Kd`); a callback that binds it (`UnprovenOriginContract_Kd`). Newly accepted, each valid: an overload whose
     candidate needs the closure's erasure is now inapplicable, as with a local's borrow, so the other candidate is taken
     (`AmbiguousBinding_Kd`, or the located limit for a `var`, before). Selection moves by the Constraint `Owned` alone, which takes part in
-    applicability (SPEC 15.6.1, second paragraph of "Origin relations"); no fit's relation does.
+    applicability (SPEC 15.6.1, second paragraph of "Origin relations"); no fit's relation does. Also newly accepted, valid: a call that
+    takes an exclusive raw borrow beside an Array whose elements are at `static` keeps no Loan of it (o12retg-v, q1eq-v;
+    `ComparisonLoanConflict_Kd` before), since the Array cannot hold it.
   - **Prohibitions:** no reader tests `static` by itself for this rule; no mode read back from a binder's syntax or plan.
   - **Rejected:** the mode read from the binder's conversion (wrong for an implicit receiver, a from-end or Dictionary element, an
     `objuniq` borrow and a pair's); one place that replaces in recorded Types (a Type is read before it is recorded, at four places; the
     Type interner would also change substituted and written Types); the question under the intersection of a class's borrows (an Origin
     that is `static` in one case would be missed) or under their union (a case no view has).
-
 - **R7-M301 Two Types of no identity class are one exactly by replacement: `IdentityClasses.Same`** (Front, 2026-12-12; R7-E5 `same`, c2-ard's
   prerequisite; PLAN G1976; Q-1174, D-1819; an acceptance mover with M's RP17 consent; F's E5-84 and E5-85, design `artifacts/units/r7-e5/read-same.md`)
   SPEC 8.2.3 ("closed under replacing a Type by an identical one inside any Type"; equal projections of identical subjects, Contract
