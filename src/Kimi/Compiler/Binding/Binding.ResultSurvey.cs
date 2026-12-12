@@ -88,24 +88,7 @@ public sealed partial class Binding
         this.resultLocalEvidence.Clear();
         if (this.arrayInferenceShapes.TryGetValue(target, out var shape))
         {
-            context.ArrayShape = shape;
-            this.FindResultEvidence(target, scope, context);
-            context.ArrayShape = null;
-            context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
-            if (context.Target is null && context.ArrayFailure is null)
-            {
-                var leaf = shape;
-                while (leaf is FixedArrayTypeKoto array)
-                {
-                    leaf = ArrayShapeSyntax(array.ElementType);
-                }
-
-                if (IsArrayHole(leaf))
-                {
-                    this.RecordArrayInference(leaf, ArrayInferenceProblem.Element, target, []);
-                }
-            }
-
+            this.InferArrayResult(target, scope, context, shape);
             context.Collecting = true;
             return;
         }
@@ -161,6 +144,29 @@ public sealed partial class Binding
         context.HasTyped = context.Evidence.Count > 0;
         context.Evidence.Clear();
         context.Collecting = true; // The survey binds what it reads at once; the sources bound after it collect.
+    }
+
+    // SPEC 4.3.1, 14.9.2 step 1: the Target Result Type a join takes from its declaration's written array `shape`, whose holes
+    // its result sources fill.
+    private void InferArrayResult(Koto target, BindingScope scope, ResultContext context, Koto shape)
+    {
+        context.ArrayShape = shape;
+        this.FindResultEvidence(target, scope, context);
+        context.ArrayShape = null;
+        context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
+        if (context.Target is null && context.ArrayFailure is null)
+        {
+            var leaf = shape;
+            while (leaf is FixedArrayTypeKoto array)
+            {
+                leaf = ArrayShapeSyntax(array.ElementType);
+            }
+
+            if (IsArrayHole(leaf))
+            {
+                this.RecordArrayInference(leaf, ArrayInferenceProblem.Element, target, []);
+            }
+        }
     }
 
     private BoundType? ResultEvidence(Koto source, BindingScope scope, bool readConversions = false)

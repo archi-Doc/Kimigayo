@@ -294,9 +294,18 @@ public sealed partial class Binding
         if (context.ArrayFailure is { } failedEvidence)
         {
             // The bodies have still been checked for independent errors. Their join needs the shape evidence that failed.
-            return this.Withheld(node, context) ? null : this.CompleteDependent(node, failedEvidence);
+            context.RestOn(failedEvidence);
+            return this.PublishVerdict(node, context, null);
         }
 
+        this.CollectResults(node, context);
+        return this.DecideResult(node, context);
+    }
+
+    // SPEC 14.9.1: ends a result target's collection with the sources its transfers did not add: each body's value, and the Unit of a
+    // structural end.
+    private void CollectResults(Koto node, ResultContext context)
+    {
         var structural = this.ResultStructure();
         switch (node)
         {
@@ -335,7 +344,6 @@ public sealed partial class Binding
         }
 
         context.Collecting = false;
-        return this.DecideResult(node, context);
     }
 
     // SPEC 14.9.2: the Target Result Type of the collected sources, each source checked against it, and the Expression Type.
@@ -418,53 +426,49 @@ public sealed partial class Binding
 
         types.Clear();
         values.Clear();
-        if (this.Withheld(node, context))
+        if (failed is not null && common is not null)
         {
-            return null;
-        }
-
-        if (context.Outcome == JoinOutcome.Conflict)
-        {
-            return failed is not null && common is not null ? this.FailMismatch(node, node, failed, common, failure)
-                : this.FailJoin(node, context.ConflictKind);
+            return this.FailMismatch(node, node, failed, common, failure); // A Conflict by a source's misfit, which explains it.
         }
 
         context.DecideRest();
+        BoundType? type = null; // None while a source waits for its call (Pending).
         if (context.Outcome == JoinOutcome.Dependent)
         {
             // SPEC 14.9.2, 23.1.2 (DECISIONS BU-79): a Dependent join keeps its Outcome and has no record; where a source supplied a
             // candidate and none pends, it completes with its formed Type, which its consumers check, unless that Type holds an open mark
             // (BU-240) or would make it a Never value (IsNeverValue: the Expression Type is Never only when every source is, which its
             // failed part is not known to be); otherwise it rests on its cause.
-            return suppliedValue && common is { ContainsOpen: false } && !this.IsNeverValue(node, common) && !context.Pending ? Complete(node, common)
-                : this.CompleteDependent(node, context.Cause!);
+            type = suppliedValue && common is { ContainsOpen: false } && !this.IsNeverValue(node, common) && !context.Pending ? common : null;
         }
-
-        if (context.Pending)
+        else if (context.Outcome != JoinOutcome.Conflict && !context.Pending)
         {
-            return Complete(node, null); // Its source waits for its call.
+            context.Outcome = JoinOutcome.Decided;
+            var completion = node is FunctionKoto function ? (function.Body ?? function.ExpressionBody)! : node;
+            type = !suppliedValue && !this.ResultStructure().CanComplete(completion) ? BoundType.Never : common;
         }
 
-        context.Outcome = JoinOutcome.Decided;
-
-        var completion = node is FunctionKoto function ? (function.Body ?? function.ExpressionBody)! : node;
-        return Complete(node, !suppliedValue && !this.ResultStructure().CanComplete(completion) ? BoundType.Never : common);
+        return this.PublishVerdict(node, context, type);
     }
 
-    // SPEC 14.8.4, 14.9.2, 23.1.2: a match that is not exhaustive judges its result sources as any join does, then publishes no Type, an
-    // enclosing join reading it as a source with none yet (Pending), and no rest: a join that rests has its sources bound again at its
-    // position's Type (DecideWaiting), and these were judged at the Type of their own join. Its join's own conflict is not withheld: the
-    // coverage reads the Patterns and the join the sources, two independent failures at one node.
-    private bool Withheld(Koto node, ResultContext context)
+    // SPEC 14.9.2, 23.1.2: publishes a join's verdict at its node: its own conflict's record, else the Type it formed (`type`), else its rest
+    // on its cause (RestOn), or no Type while it has none (Pending). SPEC 14.8.4: a match that is not exhaustive has judged its result
+    // sources as any join does and publishes no Type, an enclosing join reading it as a source with none yet (Pending), and no rest: a join
+    // that rests has its sources bound again at its position's Type (DecideWaiting), and these were judged at the Type of their own join.
+    // Its own conflict is not withheld: the coverage reads the Patterns and the join the sources, two independent failures at one node.
+    private BoundType? PublishVerdict(Koto node, ResultContext context, BoundType? type)
     {
-        if (context.Outcome == JoinOutcome.Conflict || node is not MatchKoto match ||
-            BoundMatch.Of(this, match) is not { Coverage.State: MatchCoverageState.NonExhaustive })
+        if (context.Outcome == JoinOutcome.Conflict)
         {
-            return false;
+            return this.FailJoin(node, context.ConflictKind);
         }
 
-        context.Withhold();
-        Complete(node, null);
-        return true;
+        if (node is MatchKoto match && BoundMatch.Of(this, match) is { Coverage.State: MatchCoverageState.NonExhaustive })
+        {
+            context.Withhold();
+            return Complete(node, null);
+        }
+
+        return type is null && context.Cause is { } cause ? this.CompleteDependent(node, cause) : Complete(node, type);
     }
 }
