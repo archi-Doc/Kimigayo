@@ -9,13 +9,15 @@ namespace Kimi.Compiler;
 // - Responsibility: the one rule of every position (an argument's fit, BindAndAdaptNode at any expected Type, the evidence walk, a value
 //   call's solve) deciding whether a part at `ref/U` is such a temporary, and of which Type: U, the part's expected Type there
 //   (ExpectedTypeOf).
-// - Inputs: the part, the position's Type and the part's scope (a join's survey).
+// - Inputs: the part, the position's Type and the part's scope (a join's survey); the sources of a join its call classifies (ResultContext).
 // - Outputs: Materialization, U, or null where the part is no such temporary; TemporaryBorrow, the Type of its one shared borrow.
 // - Invariants: a value is an owner value of a literal form: a Tuple literal with elements, an array literal or fill, a mixed range or
 //   a Dictionary literal (IsAggregateArgument), an untyped literal or a literal-only expression (12.3); or a value join, an unbound
 //   selection, `do` or `loop` with such a source at any depth (its survey's OneValue) or one its call classifies by its
 //   aggregate or waiting results (PartKind.Join), whose value is its selected source's, every source fitted to U (one temporary at the
-//   join's position; a temporary inside a source stays the source's, 14.2.1). A join of Places and references only is no value. The
+//   join's position; a temporary inside a source stays the source's, 14.2.1). At U a common Function Type, a join its call classifies is
+//   none where a source is itself to be erased (HoldsErasedSource): an erased value is not then borrowed (7.7.4). A join of Places and
+//   references only is no value; one its call classifies, with no source to be erased, is still taken as one (PLAN G1967). The
 //   part is fitted to U as at an expected U, so a misfit is its own record at U; a call's fit tests it (FitLiteral, FitComposite). A
 //   form that delivers its operand (a label, an expression body) passes the position to it. A call or a construction is no part of
 //   this list: its own binding lowers its expected result at `ref/U` (SPEC 10.2.2 item 2, 10.8.1: TryCandidateCore by OwnerResult,
@@ -47,7 +49,25 @@ public sealed partial class Binding
         }
 
         return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (ControlFlowExpression(core) is { } join &&
-            (this.KindOf(core) == PartKind.Join || (HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue)))
+            (this.KindOf(core) == PartKind.Join ? !this.HoldsErasedSource(join, referent) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
             ? referent : null;
+    }
+
+    // SPEC 14.9.2 step 3, 7.7.4: whether a part of a join its call classifies is to be erased at U (`referent`), a common Function Type: a
+    // Function Item or concrete Closure, typed or still waiting for its call, or, for a join, whether one of its sources other than Never is.
+    private bool HoldsErasedSource(Koto part, BoundType referent)
+    {
+        if (!DeliversResult(part) || !this.resultContexts.TryGetValue(part, out var context))
+        {
+            return HirTables.TypeOf(part) is { } type ? IsErasure(type, referent) : referent.Kind == BoundTypeKind.Function && this.IsWaitingCallable(part);
+        }
+
+        var holds = false;
+        for (var i = 0; !holds && i < context.Sources.Count; i++)
+        {
+            holds = DeliveredSource(context, i) is { } source && this.HoldsErasedSource(PartCore(source), referent);
+        }
+
+        return holds;
     }
 }

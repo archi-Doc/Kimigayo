@@ -270,6 +270,11 @@ public sealed partial class Binding
 
     private BoundType? BindClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open = default)
     {
+        if (this.resultContexts.TryGetValue(function, out var decided) && decided.Outcome == JoinOutcome.Conflict)
+        {
+            return null; // SPEC 10.5.4, 23.1.2: a body is never retried; a second binding has not the sources its transfers added.
+        }
+
         if (expected is { ContainsOpen: true })
         {
             // DECISIONS BU-240 (temporary with BoundTypeKind.Open): the expected signature's parts a split binding decides are open, read
@@ -863,6 +868,7 @@ public sealed partial class Binding
             this.FitResultSources(function, closureBody, symbol.Type!); // A returned value over the call's own storage is Refuted where it returns.
         }
 
+        this.RelateCarriedAnchors(plan, function);
         this.JudgeOmittedCaptures(function, plan);
         // SPEC 23.1.2 (R7-M150): a literal whose environment failed (the Environment query's answer) stays resting on its cause.
         return Complete(function, failed || this.FormEnvironment(function) == DeclState.Error ? null : plan.EnvironmentType);
