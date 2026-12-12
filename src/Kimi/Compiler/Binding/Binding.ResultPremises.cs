@@ -128,9 +128,9 @@ public sealed partial class Binding
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
     // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
-    // variable, also a result-only one. An input's relation shortens only Origins that the call already solves (OriginInference.WellFormed).
-    // A relation over an Origin that this inference does not solve is no bound.
-    private static void BoundOrigins(OriginInference inference, BoundOrigin longer, BoundOrigin shorter, bool result)
+    // variable, also a result-only one. An input's relation shortens only Origins that the call already solves (OriginInference.WellFormed),
+    // in the Semantics cases `condition` that require it. A relation over an Origin that this inference does not solve is no bound.
+    private static void BoundOrigins(OriginInference inference, BoundOrigin longer, BoundOrigin shorter, bool result, ulong condition = 0)
     {
         if (OriginOutlives(longer, shorter) || !KnownToInference(inference, longer, result) || !KnownToInference(inference, shorter, result))
         {
@@ -139,9 +139,10 @@ public sealed partial class Binding
 
         if (!result)
         {
-            if (!inference.WellFormed.Contains((longer, shorter)))
+            if (!inference.WellFormed.Contains((longer, shorter, condition)))
             {
-                inference.WellFormed.Add((longer, shorter));
+                inference.WellFormed.Add((longer, shorter, condition));
+                inference.Conditional |= condition != 0;
             }
 
             return;
@@ -347,10 +348,10 @@ public sealed partial class Binding
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
             }
 
-            BoundOrigins(inference, premise.Longer, premise.Outer, result: false);
+            BoundOrigins(inference, premise.Longer, premise.Outer, result: false, premise.Condition);
             if (premise.Equality)
             {
-                BoundOrigins(inference, premise.Outer, premise.Longer, result: false);
+                BoundOrigins(inference, premise.Outer, premise.Longer, result: false, premise.Condition);
             }
         }
 

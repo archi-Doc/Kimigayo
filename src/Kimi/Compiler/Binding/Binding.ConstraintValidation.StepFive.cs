@@ -400,7 +400,9 @@ public sealed partial class Binding
     //   of reading and no partial value is kept. A set is one variable (SPEC 15.3.6: an outlives cycle), bounded by its members' E
     //   operands and present case limits:
     //   - an edge inside the set adds nothing;
-    //   - an Origin no opening stands for (a fixed or finite Origin, `static` included) joins the meet and reaches a fixed Origin;
+    //   - an Origin no opening stands for (a fixed or finite Origin, `static` included) joins the meet and reaches a fixed Origin; so does the
+    //     region of a waited variable each limit of which only some cases require, which has no E and no opening (WriteOpenings), though it
+    //     is neither: that variable is Folded with every reader of it, so no column reads a value that holds it;
     //   - an edge to another set joins that set's value and reaches one; where that set has none, its representative (the member of least
     //     opening) joins and reaches none. So does a region opened without a case limit (J2's), whose waiting part is not known yet;
     //   - a present case limit joins where Limited keeps it, and reaches one.

@@ -321,6 +321,11 @@ public sealed partial class Binding
     // evidence by UnsolvedKey, parameters up and inputs down, all below UnsolvedKey / 2, so IsCallRegion holds for every one.
     private BoundOrigin CallRegion(Koto call, int index) => this.OpenOrigin(call, UnsolvedKey + index);
 
+    // The region of `call` for an opened variable (OriginInference.OpensRegion), an Origin parameter or a per-call input of the callee. By
+    // design it is BU-104's region for the call's unsolved Origins (OpenUnsolvedOrigins), so the call has one region per (call, Origin): an
+    // input that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
+    private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot);
+
     // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of construction `call` for its declaring Type's own slot `index` that
     // no argument and no expected owner Type fixes (ConstructorType), keyed by the call, so that the call is its binder as for every other
     // region of the call (CallRegionComplete, FixCallRegions); apart from the constructor's own Origin parameters'

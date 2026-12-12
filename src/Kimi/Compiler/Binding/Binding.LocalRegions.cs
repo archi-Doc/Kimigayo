@@ -2843,7 +2843,7 @@ public sealed partial class Binding
             region.Version = -1;
             (region.Value, region.Equality, region.Merged, region.FixedBy) = (null, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.Opened) = (null, false);
+            (region.Solved, region.Opened, region.Unevidenced) = (null, false, false);
             (region.Solution, region.SolutionVersion, region.SolutionSet) = (null, -1, null);
         }
 
@@ -3094,8 +3094,11 @@ public sealed partial class Binding
     // holding it, is judged against its value (FixedAtCall: RecordLocalRegionBound, RecordRegionBound's Solved), and its value is its 15.3.6
     // row's candidate over those bounds (RegionValue, CandidateEntries). Must not: fix a region with no bound recorded at its call (a local
     // region of the body, BU-104), one whose recorded upper bounds are all case-conditional (in a case without one it has no candidate,
-    // 15.3.6), another call's region (its binder is that call), an unformed call's, or one its call opened beside its evidence candidate
-    // (LocalRegion.Opened; PLAN G1921). A region fixed already (RecordOpening's case limits, a `let` declaration) keeps its fixing.
+    // 15.3.6), another call's region (its binder is that call), an unformed call's, one its call opened beside its evidence candidate
+    // (LocalRegion.Opened; PLAN G1921), or one its call opened without one (Unevidenced) while a bound recorded on it is not fixed
+    // (FixedLimit: a `var`'s region, a free call region or a finite Origin): the class of a region fixed at its call is that of its sources,
+    // which reads a `var`'s region as its own bounds and so would ask a use of them where the call typed first asks nothing (r-vars-v). A
+    // region fixed already (RecordOpening's case limits, a `let` declaration) keeps its fixing.
     private void FixCallRegions(InvocationKoto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
     {
         this.FixCallRegions(call, result);
@@ -3122,7 +3125,7 @@ public sealed partial class Binding
         foreach (var node in this.SummaryOf(type).Nodes)
         {
             if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && this.Region(node) is { FixedBy: RegionFixing.None, Opened: false } row &&
-                BoundedInEveryCase(row))
+                BoundedInEveryCase(row) && (!row.Unevidenced || row.Parents.TrueForAll(bound => this.FixedLimit(bound.Origin))))
             {
                 row.FixedBy = RegionFixing.Call;
             }
@@ -3238,6 +3241,11 @@ public sealed partial class Binding
         // (RecordOpening with no Condition, the one writer), which FixCallRegions, the one reader, leaves unfixed. Reset with Solved.
         // Removed by PLAN G1921's design, which fixes an opened region with every waiting fit in its value.
         internal bool Opened { get; set; }
+
+        // SPEC 8.15.2: whether this is a region its call opened without an evidence candidate (OriginInference.OpensRegion), each typed
+        // argument's bound on it a case limit (RecordOpenings, the one writer), which FixCallRegions, the one reader, fixes only where each
+        // recorded bound is fixed. Reset with Solved. Removed with RegionSolution's class of a region's value (PLAN RS-3).
+        internal bool Unevidenced { get; set; }
 
         // A `var` region's BU-127 solved value (RegionValue) and the graph version it was computed at (-1: none).
         internal BoundOrigin? Solution { get; set; }
