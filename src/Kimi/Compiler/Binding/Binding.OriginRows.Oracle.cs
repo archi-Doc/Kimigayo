@@ -420,8 +420,9 @@ public sealed partial class Binding
                 this.ValueEdge(node, end, !lowers, k);
             }
 
-            // A region named that the body carries in this case alone has no edge (Carried): what it outlives here stands for it.
-            if (!lowers && (end ?? opposite) is { } named && binding.LowerInTurn(named, k) is var read && !ReferenceEquals(read, named))
+            // A region named that the body carries in this case alone has no edge (Carried): what it outlives here stands for it, as it is read
+            // in turn. A call's region names its value's as the relation itself does (SplitValue), which are told nothing more.
+            if (!lowers && !this.OwnFixed(region) && (end ?? opposite) is { } named && binding.LowerInTurn(named, k) is var read && !ReferenceEquals(read, named))
             {
                 this.ValueEdge(node, read, true, k);
             }

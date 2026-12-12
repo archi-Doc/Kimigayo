@@ -141,6 +141,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("mk-nomp-v", CaseD + CaseH + CaseF + "    var c: D{x} = D.init(v: p)\n    let mk = func [] (q: ref/i32) => func [] (a: Option<H<s/i32 during q> during q>) -> i32 => 0\n    let d = mk(c.v)\n    let e = func [d@move] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "")]
     [InlineData("comp-s-v", CaseC + "func f<t/U, s/T>(hy: C, hz: C) -> i32\n    t is owner or ref\n    s is owner or ref\n    var cy: C{y} = hy@move\n    var b: Option<C{x}> = .None\n        origin x.s outlives y.s\n" + CaseAbove + "    var h: Option<s/i32 during y.s> = .None\n    let d = func [b@move, h@move] (w: Option<s/i32 during hy.s>) -> Option<s/i32 during y.s> => w@move\n" + CaseEnd, "")]
     [InlineData("fx-v", CaseD + CaseCall + CaseF + CaseSlot + "    let d = func [b@move, c@move] (w: ref/i32 during x.s) -> ref/i32 during p\n        let t = g4(.Some(w))\n        return t\n" + CaseEnd, "")]
+    [InlineData("lo-cover-v", CaseC + "func f<t/U>(hy: C, hz: C) -> i32\n    t is owner or ref\n    origin hz.s outlives hy.s\n    var cy: C{y} = hy@move\n    var cz: C{z} = hz@move\n    var b: Option<C{x}> = .None\n        origin x.s outlives y.s\n    var g: Option<t/(ref/i32 during x.s) during z.s> = .None\n    var h: Option<t/i32 during y.s> = .None\n    let d = func [b@move, h@move] (w: ref/i32 during hy.s) -> ref/i32 during y.s => w\n" + CaseEnd, "")]
     [InlineData("fxl-long-v", CaseC + CaseCall + "func f<t/U>(hy: C, hz: C) -> i32\n" + CaseLower + CaseAbove + "    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during hy.s\n        let t = g4(.Some(w))\n        return t\n" + CaseEnd, "")]
     public void AClosureCarriesARegionInTheCasesThatNameIt(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
@@ -166,12 +167,9 @@ public sealed partial class MirBorrowsTest
         => AssertCaseRecord(form, program, record);
 
     // SPEC 15.6.5, 8.15.2: valid programs these rows reject until RegionSolution reads each case by itself. lo2-prem-v (RS-6b's classes): the
-    // relation holds by y.s = hy.s where t is owner, and by the input's well-formedness where t is ref. lo-cover-v (RS-F3's c2, values per
-    // case; RS-6e for the walk): x.s names y.s where t is owner, which no read gives while x.s has no candidate where t is ref (its two
-    // lower bounds are unordered), and h names y.s where t is ref.
+    // relation holds by y.s = hy.s where t is owner, and by the input's well-formedness where t is ref.
     [Theory]
     [InlineData("lo2-prem-v", CaseC + "func f<t/U>(hy: C, hz: C) -> i32\n" + CaseLower + CaseAbove + "    let d = func [b@move] (w: ref/i32 during hy.s, z: Option<t/(ref/i32 during hy.s) during y.s>) -> ref/i32 during y.s => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@10")]
-    [InlineData("lo-cover-v", CaseC + "func f<t/U>(hy: C, hz: C) -> i32\n    t is owner or ref\n    origin hz.s outlives hy.s\n    var cy: C{y} = hy@move\n    var cz: C{z} = hz@move\n    var b: Option<C{x}> = .None\n        origin x.s outlives y.s\n    var g: Option<t/(ref/i32 during x.s) during z.s> = .None\n    var h: Option<t/i32 during y.s> = .None\n    let d = func [b@move, h@move] (w: ref/i32 during hy.s) -> ref/i32 during y.s => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@13")]
     public void ARelationThatEachCaseProvesItsOwnWayIsUnprovenPending(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
 
