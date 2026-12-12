@@ -413,11 +413,12 @@ public sealed partial class Binding
     // - to an Origin fixed in the body, from an end that is no region of `owner`: the value's own, whose failure has its one record there;
     // - from a fixed Origin to no region of `owner`: the value states it. A fixed Origin above a `var`'s own region, as a held Function Type's
     //   (LocalBorrowType keeps it), has its row: the region takes a raw Borrow's anchor too, which states nothing;
-    // - to a finite Origin, a local's Borrow or a meet with one: a chain past it to a fixed Origin is its own Refuted relation, and a Loan
-    //   follows the values, which a call keeps by the premises its callee's body was checked under (RetentionPremises);
-    // - to a raw anchor, an exclusive one too, as EndsAtAnchor reads the end: each call that takes the Borrow and a Closure's creation
-    //   state it (EndsAtAnchor's readers), so an end whose call's value meets an anchor that no reader states (a slot over an anchor read
-    //   through a clause of the call) is a row.
+    // - to a finite Origin with no raw anchor in it, a local's Borrow or a meet with one: a chain past it to a fixed Origin is its own
+    //   Refuted relation, and a Loan follows the values, which a call keeps by the premises its callee's body was checked under
+    //   (RetentionPremises);
+    // - to a raw anchor of either kind, which EndsAtAnchor alone reads (an exclusive one is finite, but a chain past it is not Refuted,
+    //   15.6.5): each call that takes the Borrow and a Closure's creation state it (EndsAtAnchor's readers), so an end whose call's value
+    //   meets an anchor that no reader states (a slot over an anchor read through a clause of the call) is a row.
     // A value that failed is no instance (SPEC 23.1.2), as for an input (RequireInputPremises). Each row, RelateCarriedAnchors' too, has a
     // region or an anchor of the body at an end, so it is a row whatever a fit says of it (FormBodyRelation (3)): AddObligation takes it, as
     // it takes a written Type's.
@@ -439,7 +440,7 @@ public sealed partial class Binding
         bool Held(BoundOrigin longer, BoundOrigin shorter)
         {
             var (read, end) = (Read(longer), Read(shorter));
-            return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
+            return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || (BodyLocalIn(end, this.formingBody) && !HasAnchor(end));
         }
 
         bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
