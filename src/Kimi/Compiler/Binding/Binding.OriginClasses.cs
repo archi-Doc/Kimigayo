@@ -226,7 +226,7 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544, G936): whether `origin` is, or has as a meet operand, a call's
     // region still forming, whose bounds the waiting part gives after selection: in a nested body only its own body's rows decide a
     // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit), no region is carried in turn through a value
-    // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Value), so that no premise proves
+    // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Reads), so that no premise proves
     // what the limit leaves open, until G936's late solve. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
     // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, and a
     // failing chain there is its own record. Read once no body is being
@@ -394,10 +394,8 @@ public sealed partial class Binding
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue), unless that value names a
     // call region still forming (FormingCallRegion); each region once, with the cases that carry it. Each borrow pattern is its own walk
     // (SPEC 8.15.2, 8.1.2): the regions own entries name there, under their Conditions, then those that each one's candidate in that case
-    // names; a lower row's candidate is replaced above a case, so a walk's cases are no up-set. A pattern follows only what the
-    // case-free value names too (`whole`): a candidate that only some case has reaches a region through a reading cycle that is solved
-    // only with every binder a borrow, so without the test lo-cyc-i would be accepted. Temporary: removed by RegionSolution's RS-F3 c2b,
-    // which reads that cycle in each case (with it lo4-v is accepted).
+    // names and those on the path to it there (PathRegions; the owner's O-730 (A)); a lower row's candidate is replaced above a case, so a
+    // walk's cases are no up-set.
     private void CarriedRegions(BoundClosure plan, Parsing.Koto function)
     {
         var (carried, evaluating, varying) = (plan.Walk, this.symbols[function].DeclaringBody, this.VaryingBinders(function) ?? 0);
@@ -409,25 +407,31 @@ public sealed partial class Binding
             Carry(carried, entry.Origin, PatternsAbove(varying, entry.Condition) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
         }
 
-        var (borrows, pattern) = (0UL, 1UL);
+        var (borrows, pattern, path) = (0UL, 1UL, new List<BoundOrigin>());
         do
         {
             for (at = 0; at < carried.Count; at++)
             {
                 var (region, cases) = carried[at];
-                if ((cases & pattern) == 0 || this.RegionValue(region) is not { } whole || this.FormingCallRegion(whole) ||
-                    (varying == 0 ? whole : this.RegionValue(region, varying & ~borrows).Value) is not { } value)
+                if ((cases & pattern) == 0 || (varying == 0 ? this.RegionValue(region) : this.RegionValue(region, varying & ~borrows).Value) is not { } value || this.FormingCallRegion(value))
                 {
                     continue;
                 }
 
+                path.Clear();
+                this.PathRegions(region, varying == 0 ? ulong.MaxValue : ~(varying & ~borrows), path);
                 for (var j = 0; j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
-                    if (RegionVariable(atom) && NamesRegion(whole, atom))
+                    if (RegionVariable(atom))
                     {
                         Carry(carried, atom, pattern, ref at);
                     }
+                }
+
+                foreach (var on in path)
+                {
+                    Carry(carried, on, pattern, ref at);
                 }
             }
 

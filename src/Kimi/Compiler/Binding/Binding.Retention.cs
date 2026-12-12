@@ -743,6 +743,17 @@ public sealed partial class Binding
             return; // A region is read once per retention computation (the owner's O-426 (a); the Front's C1).
         }
 
+        // SPEC 15.3.6, 15.6.5 (the owner's O-730 (A)): a region that reads its lower bounds outlives each of its ends, also with no candidate.
+        var ends = new List<RegionEntry>();
+        if (this.RegionEnds(origin, ulong.MaxValue, ends))
+        {
+            foreach (var end in ends)
+            {
+                AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, end.Origin), OriginPremiseRule.Input, 0);
+                this.AddRegionMeet(environment, end.Origin);
+            }
+        }
+
         // The value and the sources' meet below are case-free (RegionValue; SourcesValue over every source): their edges' explicit 0
         // is no contract claim that they hold in every Semantics case (PLAN G1801; R7-M185 Open).
         if (this.RegionValue(origin) is { } value)

@@ -69,11 +69,8 @@ public sealed partial class Binding
     // such Origin, the layer being its target there (8.1.2, 8.15.2), so it is not judged; a judgment that does not vary by case is one
     // whatever its slot is. SPEC 23.1.2 (DECISIONS Q13 rule W; the owner's O-708 (a)): a pattern whose read holds only through an end that rests
     // (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes the judgment, unless another
-    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order. A pattern whose read
-    // takes a limited case (ValueIn's limitedRead; PLAN G1904, RS-F1b) is not judged; where every other pattern holds, the judgment is the
-    // located limit at that region's binder (RegionLimit) and an Error resting on the part its image rests on (RestingPart), ahead of a
-    // resting part, or Unknown where that image rests on nothing (RegionLimit): an unproven pattern gives Unknown, else a limit its Error,
-    // else a resting part its Error, else Proven.
+    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order: an unproven pattern
+    // gives Unknown, else a resting part its Error, else Proven.
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
@@ -90,7 +87,7 @@ public sealed partial class Binding
             return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
         }
 
-        var (proven, limit, outer) = (resolved is not null, default(BoundOrigin), this.limitedRead);
+        var proven = resolved is not null;
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
         if (proven)
         {
@@ -106,25 +103,14 @@ public sealed partial class Binding
                 }
 
                 var cases = varying & ~borrows; // the pattern's non-borrows, the read's request
-                this.limitedRead = null;
                 var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
-                limit ??= this.limitedRead; // RS-F1b: a limited pattern is not judged; it is the limit where every other pattern holds
-                if (proven && this.limitedRead is null && !leaf.Holds(read, BoundOrigin.Static, borrows))
+                if (proven && !leaf.Holds(read, BoundOrigin.Static, borrows))
                 {
                     proven = this.HoldsResting(read, BoundOrigin.Static, borrows, leaf);
                     rests ??= proven ? this.RestingPart(read) : null;
                 }
             }
             while ((borrows = NextPattern(borrows, varying)) != 0);
-        }
-
-        this.limitedRead = outer;
-        if (proven && limit is not null)
-        {
-            // The located limit at its binder, ahead of a resting part: the judgment rests on the part its image rests on (rule W,
-            // RestingPart), or is Unknown where that image rests on nothing (RegionLimit).
-            rests = this.RestingPart(this.RegionLimit(limit));
-            proven = rests is not null;
         }
 
         if (proven)
@@ -158,22 +144,7 @@ public sealed partial class Binding
 
         using var relations = this.UniversalRelationsOf(region.Body);
         relations.Close(BoundOrigin.Static, 0);
-        if (!relations.Outlives(origin))
-        {
-            return false;
-        }
-
-        // RS-F1b: an answer held only by a limited case is the located limit at each region's binder (RegionLimit), a Binding judgment at
-        // Final, which rests on its image; it is unproven where that image rests on nothing (RegionLimit).
-        foreach (var limited in relations.Limits)
-        {
-            if (!this.Rests(this.RegionLimit(limited)))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return relations.Outlives(origin);
     }
 
     // An Owned query that also returns its subject's rest (R4-M161): the work that judged it, whose parts are those it found not Proven;

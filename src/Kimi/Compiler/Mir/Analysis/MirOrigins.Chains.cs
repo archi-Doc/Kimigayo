@@ -279,8 +279,7 @@ internal sealed partial class MirOrigins
 
     // Whether a Fixed node is at `static` in the case of some view of the judged class (SPEC 5.2.2, 15.2.3, 15.6.5), where an exclusive raw
     // borrow's atom does not outlive it; once per class, part and node. Each view's closure follows the edges of its borrow binders and the
-    // owner case of every other one (OriginPremiseRule.OwnerCase), unlike a proof, whose condition every view of the class has. An answer
-    // that holds only by a limited case is the located limit (Derives).
+    // owner case of every other one (OriginPremiseRule.OwnerCase), unlike a proof, whose condition every view of the class has.
     private bool AtStatic(int node, bool layer)
     {
         if (!this.atStatic.TryGetValue((node, layer), out var known))
@@ -408,28 +407,8 @@ internal sealed partial class MirOrigins
         return true;
     }
 
-    // RS-F1b (PLAN G1904; design-c2rec §1, §2): whether the oracle derives a fixed source; one it derives only by a limited case of a
-    // carried region's value (UniversalRelations.Limits) is the located limit at each such region's binder, never a Language record.
-    private bool Derives(Binding.UniversalRelations oracle, int node, bool inTurn = false)
-    {
-        if (!oracle.Outlives(this.slice.Atoms[node].Atom, inTurn))
-        {
-            return false;
-        }
-
-        this.Limits(oracle);
-        return true;
-    }
-
-    // The located limit at the binder of each region the oracle's last answer held only by (UniversalRelations.Limits): Derives' and the
-    // retention query's one writer loop.
-    private void Limits(Binding.UniversalRelations oracle)
-    {
-        foreach (var region in oracle.Limits)
-        {
-            this.Limit(types.RegionBinder(region));
-        }
-    }
+    // Whether the oracle derives a fixed source.
+    private bool Derives(Binding.UniversalRelations oracle, int node, bool inTurn = false) => oracle.Outlives(this.slice.Atoms[node].Atom, inTurn);
 
     // A5's one writer of its location-only row (MirOrigins' Outputs: Unsupported_Kd, Ownership.Unsupported): the located limit at `site`,
     // never a Language record.

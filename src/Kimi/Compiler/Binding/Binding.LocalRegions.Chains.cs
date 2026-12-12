@@ -1,0 +1,583 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler.Parsing;
+
+namespace Kimi.Compiler;
+
+// The one walk for lower bounds (SPEC 15.3.6, 15.6.5; the owner's O-730 (A)): the chain ends of a region solved from its lower bounds (a `var`
+// region reading them in a case, CaseLowers), and what each reader takes from them.
+// Inputs: the region graph (LocalRegion.Targets and MeetTargets, each with its Condition) and the premises of a case. Outputs: the kept ends
+// per (region, case) (ChainsOf), the strongest of them in a case (StrongestEnd) with the floor a Closure is told, the two ends of a request
+// (ChainCandidate), all of them for a reader of the region's own body (RegionEnds) and the regions on the path to the candidate
+// (PathRegions).
+// Invariants: a region outlives each of its ends in every case above the one it is read in, since a present relation stays present; an end is
+// a fixed Origin, a finite Origin of the body or a meet, each once; the ends hold for one graph version. A read ends: a meet's operand that
+// names the region asked in turn is read one step deep (LongerRead).
+// Must not: record, read the candidate of a region while its set is open (VisitChains forms no value but of an enclosing body's region), or
+// take a relation absent in the case. A `let` region's declaration keeps LowerEnds (15.3.6's exception).
+public sealed partial class Binding
+{
+    // The kept walk: each (region, the case's borrows) its set of regions that reach each other there, an index into endSets, complemented
+    // endStack position while open; each set's ends, one range of keptEnds; the graph it holds for.
+    private readonly Dictionary<(BoundOrigin Region, ulong Borrows), int> endIndex = new();
+    private readonly List<ChainSet> endSets = new();
+    private readonly List<BoundOrigin> keptEnds = new();
+    private readonly List<BoundOrigin> endStack = new();
+    private (int Version, int Values) endsAt = (-1, -1);
+    private bool endInTurn; // a ring's meet operand is being read in turn: no other ring operand is (LongerRead)
+
+    // Whether `region` reads its lower bounds in the case whose borrows are `borrows` and has some (RegionEnds).
+    internal bool HasLowerEnds(BoundOrigin region, ulong borrows)
+    {
+        var start = this.valueAtoms.Count;
+        var ends = this.RegionEnds(region, borrows, this.valueAtoms);
+        this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
+        return ends;
+    }
+
+    // SPEC 15.3.6, 15.6.5, 8.15.2: the ends of `region`, a region variable on the `var` path, in the case whose borrows are `borrows`, appended
+    // to `into`, completed as a judging reader reads them; whether there is one. None where the region has no answer yet or reads its upper
+    // bounds there.
+    internal bool RegionEnds(BoundOrigin region, ulong borrows, List<RegionEntry> into)
+    {
+        if (!CandidateRegion(region, this.Region(region)) || this.NoAnswerYet(region))
+        {
+            return false;
+        }
+
+        var (start, body, sets, (members, variables)) = (into.Count, this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
+        try
+        {
+            this.OutlivesCycles(region, body);
+            var variable = this.regionVariables[region];
+            if (this.CaseLowers(this.CaseSet(region, variable, body, borrows), variable, body))
+            {
+                this.EndsIn(region, body, borrows & this.PairBinderMask(region.Binder!), into);
+            }
+        }
+        finally
+        {
+            this.EndCaseSets(sets);
+            this.EndOutlivesRun(members, variables);
+        }
+
+        for (var i = start; i < into.Count; i++)
+        {
+            into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), 0);
+        }
+
+        return into.Count != start;
+    }
+
+    // SPEC 15.6.5 ("each region ... that lies on a path from the region to that candidate, is read in turn"), 8.15.2: the region variables of
+    // the body on a path from `region` to its candidate in the case whose borrows are `borrows`, appended to `into`: each inner node reached
+    // whose own ends there hold the candidate, or an end equal to it. None where the region reads its upper bounds there or has no candidate.
+    internal void PathRegions(BoundOrigin region, ulong borrows, List<BoundOrigin> into)
+    {
+        if (!CandidateRegion(region, this.Region(region)) || this.NoAnswerYet(region))
+        {
+            return;
+        }
+
+        var (body, sets, (members, variables)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
+        try
+        {
+            this.OutlivesCycles(region, body);
+            var (variable, k) = (this.regionVariables[region], borrows & this.PairBinderMask(region.Binder!));
+            if (!this.CaseLowers(this.CaseSet(region, variable, body, borrows), variable, body) || this.StrongestEnd(region, body, k) is not ({ } candidate, _))
+            {
+                return;
+            }
+
+            var work = this.regionWork;
+            work.Clear();
+            this.regionVisited.Clear();
+            this.regionVisited.Add(region);
+            work.Add(region);
+            for (var at = 0; at < work.Count; at++)
+            {
+                var row = this.Region(work[at]);
+                for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
+                {
+                    var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
+                    var next = RegionEntry.PresentIn(target.Condition, k) ? this.ReadTarget(target.Origin, body) : region;
+                    if (next.Kind != OriginKind.Intersection && InnerNodeIn(next, region.Body) && this.regionVisited.Add(next) && this.HoldsEnd(next, region, candidate, body, k))
+                    {
+                        work.Add(next);
+                        if (RegionVariable(next))
+                        {
+                            into.Add(next);
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            this.EndCaseSets(sets);
+            this.EndOutlivesRun(members, variables);
+        }
+    }
+
+    // SPEC 15.6.5: whether `origin` is an inner node of a chain of `body`: an inferred region or a raw anchor (FollowedIn), or a finite Origin
+    // formed there. Its users: what gets Targets (RecordRegionTarget) and what the walk follows.
+    private static bool InnerNodeIn(BoundOrigin origin, ExecutableBody body) => FollowedIn(origin, body) || FormedIn(origin, body);
+
+    // Whether `origin`, or an operand of it, is a region of `body`, whose value a comparison reads in turn.
+    private static bool NamesBodyRegion(BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; i < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); i++)
+        {
+            if (RegionIn(origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin, body))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether the kept ends of `node` in the case hold `candidate`, `region`'s, or one equal to it there.
+    private bool HoldsEnd(BoundOrigin node, BoundOrigin region, BoundOrigin candidate, Koto? body, ulong borrows)
+    {
+        var set = this.ChainsOf(node, region, body, borrows);
+        for (var i = set.Start; i < set.Start + set.Count; i++)
+        {
+            if (ReferenceEquals(this.keptEnds[i], candidate))
+            {
+                return true;
+            }
+        }
+
+        var (ends, start) = (this.valueAtoms, this.valueAtoms.Count);
+        for (var i = set.Start; i < set.Start + set.Count; i++)
+        {
+            ends.Add(new(this.keptEnds[i], 0));
+        }
+
+        var (held, count) = (false, ends.Count);
+        for (var i = start; !held && i < count; i++)
+        {
+            held = this.EndOutlives(this.ReadEnd(ends[i].Origin, region, body, borrows), this.ReadEnd(candidate, region, body, borrows), region, borrows);
+        }
+
+        ends.RemoveRange(start, ends.Count - start);
+        return held;
+    }
+
+    // SPEC 15.3.6, 15.6.5, 8.15.2 (the owner's O-730 (A)): the candidate of `member`, a `var` region of `variable` that reads its lower bounds in
+    // the case whose borrows are `borrows`, in the request of that case and each larger one: the cases k | s for each s within u, the other
+    // pair binders & the Conditions of the relations the walk meets and of what the variable's membership and direction depend on (no other
+    // bit changes a case). Value: the strongest end at k, where every case k | s has a candidate: its own strongest end, or, where the
+    // variable reads its upper bounds there, their meet, proven to outlive it. Every: an Origin that outlives the region in every case of the
+    // request, the one of k or of k | u proven to outlive each case's; null otherwise.
+    private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) ChainCandidate(BoundOrigin member, int variable, Koto? body, ulong borrows)
+    {
+        var (run, mask) = (this.outlivesVariables[variable], this.PairBinderMask(member.Binder!));
+        var k = borrows & mask;
+        var u = mask == k ? 0 : mask & ~k & (this.ChainsOf(member, member, body, mask).Conditions | (run.Uppers ? this.VariesBy(variable) : run.Split));
+        var least = this.StrongestEnd(member, body, k);
+        if (least.End is null)
+        {
+            return (null, null, true);
+        }
+
+        var top = u == 0 ? least : CaseEnd(u);
+        var (exact, dominates) = (true, true); // over each non-empty s within u, u first
+        for (var s = u; s != 0; s = (s - 1) & u)
+        {
+            var end = s == u ? top : CaseEnd(s);
+            if (end.End is null)
+            {
+                return (null, null, true);
+            }
+
+            exact = exact && this.EndOutlives(least, end, member, k | s);
+            dominates = dominates && (s == u || this.EndOutlives(top, end, member, k | s));
+        }
+
+        var value = this.FixedAtCall(least.End) ? least.Read! : least.End;
+        return (value, exact ? (value.Kind == OriginKind.Intersection ? least.Read : value) : dominates && this.EndOutlives(top, least, member, k) ? top.Read : null, true);
+
+        // The candidate of case k | s; none where it is a meet of upper bounds not proven to outlive the one at k there.
+        (BoundOrigin? End, BoundOrigin? Read) CaseEnd(ulong s)
+        {
+            var at = this.CaseSet(member, variable, body, borrows | s);
+            return this.CaseLowers(at, variable, body) ? this.StrongestEnd(member, body, k | s)
+                : this.CaseValue(at, variable, body) is { } meet && this.ProvesOriginOutlives(meet, least.Read!, member.Binder!, this.formingBody, k | s) ? this.ReadEnd(meet, member, body, k | s)
+                : default;
+        }
+    }
+
+    // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"), 15.6.5: the strongest of `region`'s ends in the case whose
+    // borrows are `borrows` (EndsIn), with what it is compared as (ReadEnd); none where no end is proven to outlive each other, or where the one
+    // that is is a meet naming the region in turn (NamesInTurn), so that no read of a value ends in itself. One pass leaves the only end that
+    // may be it, a second asks it: 2n proofs. `floor`: also what a nested body is told that the region outlives there (15.6.5): that end where
+    // it is fixed or finite, else, with none, each fixed or finite end; a call's region with the meet of all its sources, which it outlives
+    // in every case.
+    private (BoundOrigin? End, BoundOrigin? Read) StrongestEnd(BoundOrigin region, Koto? body, ulong borrows, List<RegionEntry>? floor = null)
+    {
+        var (ends, start) = (this.valueAtoms, this.valueAtoms.Count);
+        this.EndsIn(region, body, borrows, ends);
+        var count = ends.Count - start;
+        for (var i = 0; i < count; i++)
+        {
+            var read = this.LongerRead(ends[start + i].Origin, region, body, borrows);
+            ends.Add(new(read, 0));
+        }
+
+        var held = count == 0 ? -1 : 0;
+        for (var i = 1; i < count; i++)
+        {
+            held = this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : i;
+        }
+
+        for (var i = 0; held >= 0 && i < count; i++)
+        {
+            held = i == held || this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : -1;
+        }
+
+        var strongest = held < 0 ? default : Pair(held);
+        if (strongest.End is { Kind: OriginKind.Intersection } meet && this.NamesInTurn(meet, region, body, borrows))
+        {
+            strongest = default;
+        }
+
+        for (var i = 0; floor is not null && i < count; i++)
+        {
+            var end = ends[start + i].Origin;
+            if (end.Kind != OriginKind.Intersection && (strongest.End is null || ReferenceEquals(end, strongest.End)))
+            {
+                floor.Add(new(end, 0));
+                if (this.FixedAtCall(end) && this.SourcesValue(end, ulong.MaxValue) is { } sources)
+                {
+                    floor.Add(new(sources, 0));
+                }
+            }
+        }
+
+        ends.RemoveRange(start, ends.Count - start);
+        return strongest;
+
+        (BoundOrigin? End, BoundOrigin? Read) Pair(int i) => (ends[start + i].Origin, ends[start + count + i].Origin);
+    }
+
+    // `region`'s ends in the case (ChainsOf), appended to `into`: its set's kept ones but a meet, or a call's region, that lies within the
+    // region whatever its value is (LeadsUp); with none, the one that rests on a failure, so that no second record arises (23.1.2).
+    private void EndsIn(BoundOrigin region, Koto? body, ulong borrows, List<RegionEntry> into)
+    {
+        var (set, start) = (this.ChainsOf(region, region, body, borrows), into.Count);
+        for (var i = set.Start; i < set.Start + set.Count; i++)
+        {
+            if (!this.LeadsUp(this.keptEnds[i], region, body, borrows))
+            {
+                into.Add(new(this.keptEnds[i], 0));
+            }
+        }
+
+        if (into.Count == start && set.Resting is { } resting)
+        {
+            into.Add(new(resting, 0));
+        }
+    }
+
+    // SPEC 15.6.5 ("A fixed Origin contains every point of the body"): whether end `a` outlives end `b` in the case, each with its read
+    // (ReadEnd): `a` is fixed in the region's body and `b` is finite there or a meet with a finite operand, or the case's premises prove it. The
+    // one comparison of two ends.
+    private bool EndOutlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BoundOrigin region, ulong borrows)
+        => (BodyLocalIn(b.End!, region.Body) && FixedIn(a.End!, region.Body)) || this.ProvesOriginOutlives(a.Read!, b.Read!, region.Binder!, this.formingBody, borrows);
+
+    private (BoundOrigin? End, BoundOrigin? Read) ReadEnd(BoundOrigin end, BoundOrigin region, Koto? body, ulong borrows) => (end, this.LongerRead(end, region, body, borrows));
+
+    // An Origin that outlives `origin`, an end of `region`, in every case from `borrows` on (SPEC 15.3.6: "a bound that is another variable is
+    // that variable, whose own candidate is read in turn"): a region fixed in the body as its longer end in its own (ValueAt: a call's region
+    // fixed at its call as its value), a meet with each region of the body as its ceiling there where it reads its lower bounds
+    // (RegionValue's Every, so never its value in this case alone), else as the meet of its sources; itself where there is none. An operand
+    // that names `region` in turn is read so where no other such read is open, each region of its ring then staying itself, so the reads
+    // end.
+    private BoundOrigin LongerRead(BoundOrigin origin, BoundOrigin region, Koto? body, ulong borrows)
+    {
+        if (origin.Kind != OriginKind.Intersection)
+        {
+            if (!IsLocalRegion(origin))
+            {
+                return origin;
+            }
+
+            var limited = this.limitedRead;
+            this.limitedRead = null;
+            var value = this.ValueAt(origin, borrows, OriginVariance.Contravariant, origin.Body);
+            value = this.limitedRead is null ? value : null;
+            this.limitedRead = limited;
+            return value ?? origin;
+        }
+
+        var meet = BoundOrigin.Static;
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            var operand = origin.Operands[i];
+            meet = this.Meet(meet, FollowedIn(operand, region.Body) ? Ceiling(operand) ?? this.SourcesValue(operand, borrows) ?? operand : operand);
+        }
+
+        return meet;
+
+        BoundOrigin? Ceiling(BoundOrigin operand)
+        {
+            if (!CandidateRegion(operand, this.Region(operand)))
+            {
+                return null;
+            }
+
+            var (held, ring) = (this.endInTurn, this.NamesInTurn(operand, region, body, borrows));
+            if (ring && held)
+            {
+                return null;
+            }
+
+            this.endInTurn = held || ring;
+            var (_, every, lowers) = this.RegionValue(operand, this.PairBinderMask(operand.Binder!) & ~borrows);
+            this.endInTurn = held;
+            return lowers ? every : null;
+        }
+    }
+
+    // Whether `origin`, an end of `region` or an operand of one, names `region` in turn in the case: a region of the body it names leads to it
+    // through the upper bounds present, or through the meets among its own ends.
+    private bool NamesInTurn(BoundOrigin origin, BoundOrigin region, Koto? body, ulong borrows)
+    {
+        List<BoundOrigin>? work = null;
+        Add(origin);
+        for (var i = 0; work is not null && i < work.Count; i++)
+        {
+            if (ReferenceEquals(work[i], region))
+            {
+                return true;
+            }
+
+            var row = this.Region(work[i]);
+            for (var p = 0; row is not null && p < row.Parents.Count; p++)
+            {
+                if (RegionEntry.PresentIn(row.Parents[p].Condition, borrows))
+                {
+                    Add(this.ReadTarget(row.Parents[p].Origin, body));
+                }
+            }
+
+            if (CandidateRegion(work[i], row))
+            {
+                var set = this.ChainsOf(work[i], region, body, borrows);
+                for (var e = set.Start; e < set.Start + set.Count; e++)
+                {
+                    if (this.keptEnds[e] is { Kind: OriginKind.Intersection } meet && !this.LeadsUp(meet, work[i], body, borrows))
+                    {
+                        Add(meet);
+                    }
+                }
+            }
+        }
+
+        return false;
+
+        void Add(BoundOrigin named)
+        {
+            for (var k = 0; k < (named.Kind == OriginKind.Intersection ? named.Operands.Count : 1); k++)
+            {
+                var atom = named.Kind == OriginKind.Intersection ? named.Operands[k] : named;
+                if (FollowedIn(atom, region.Body) && !(work ??= new()).Contains(atom))
+                {
+                    work.Add(atom);
+                }
+            }
+        }
+    }
+
+    // SPEC 15.3.6 (`a outlives (a and b)`): whether `end`, a meet or a call's region, lies within `region` whatever its value is: an operand, or
+    // the call's region, leads up to the region by the upper bounds present in the case, so the relation to it follows from the others. A
+    // finite Origin alone never does, though the region is a bound of it.
+    private bool LeadsUp(BoundOrigin end, BoundOrigin region, Koto? body, ulong borrows)
+    {
+        if (end.Kind != OriginKind.Intersection && !this.FixedAtCall(end))
+        {
+            return false;
+        }
+
+        List<BoundOrigin>? work = null;
+        Add(end);
+        for (var i = 0; work is not null && i < work.Count; i++)
+        {
+            if (ReferenceEquals(work[i], region))
+            {
+                return true;
+            }
+
+            this.OriginProofMetrics?.CandidateStep();
+            var row = this.Region(work[i]);
+            for (var p = 0; row is not null && p < row.Parents.Count; p++)
+            {
+                if (RegionEntry.PresentIn(row.Parents[p].Condition, borrows))
+                {
+                    Add(this.ReadTarget(row.Parents[p].Origin, body));
+                }
+            }
+        }
+
+        return false;
+
+        void Add(BoundOrigin origin)
+        {
+            for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
+            {
+                var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[k] : origin;
+                if (InnerNodeIn(atom, region.Body) && !(work ??= new()).Contains(atom))
+                {
+                    work.Add(atom);
+                }
+            }
+        }
+    }
+
+    // An Origin recorded on a row as the region's own body reads it: its receivers resolved, a `let` region of `body` as its value.
+    private BoundOrigin ReadTarget(BoundOrigin origin, Koto? body) => this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(origin)), body);
+
+    // The kept set of `node`, an inner node of `asked`'s body, in the case whose borrows are `borrows` (within the pair binders), walked where it
+    // is not kept. While a body is being bound nothing is kept past a request, as its premises are still formed. Its ends are read before
+    // any other walk starts.
+    private ChainSet ChainsOf(BoundOrigin node, BoundOrigin asked, Koto? body, ulong borrows)
+    {
+        if (this.endStack.Count == 0 && (this.formingBody.IsBody || this.endsAt != (this.regionVersion, this.regionValues)))
+        {
+            this.endIndex.Clear();
+            this.endSets.Clear();
+            this.keptEnds.Clear();
+            this.endsAt = (this.regionVersion, this.regionValues);
+        }
+
+        if (!this.endIndex.TryGetValue((node, borrows), out var set))
+        {
+            this.VisitChains(node, asked, body, borrows);
+            set = this.endIndex[(node, borrows)];
+        }
+
+        return this.endSets[set];
+    }
+
+    // ChainsOf's walk: Tarjan's strongly connected sets from `node` over the relations present in the case between inner nodes, each closed as a
+    // set (CloseChains). Each region is visited once per case and graph, counted (CandidateSteps). Returns the low link, a endStack
+    // position.
+    private int VisitChains(BoundOrigin node, BoundOrigin asked, Koto? body, ulong borrows)
+    {
+        var own = this.endStack.Count;
+        var (low, row) = (own, this.Region(node));
+        this.endStack.Add(node);
+        this.endIndex[(node, borrows)] = ~own;
+        this.OriginProofMetrics?.CandidateStep();
+        for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
+        {
+            var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
+            if (RegionEntry.PresentIn(target.Condition, borrows) && this.ReadTarget(target.Origin, body) is { Kind: not OriginKind.Intersection } read && InnerNodeIn(read, asked.Body)
+                && this.endIndex.GetValueOrDefault((read, borrows), Unvisited) is < 0 and var entry)
+            {
+                low = Math.Min(low, entry == Unvisited ? this.VisitChains(read, asked, body, borrows) : ~entry);
+            }
+        }
+
+        if (low == own)
+        {
+            this.CloseChains(own, asked, body, borrows);
+        }
+
+        return low;
+    }
+
+    // Closes endStack's range from `own` as one set: the ends its members' relations present in the case lead to (SPEC 15.6.5): each Origin
+    // that is fixed in the body, finite there or a meet, and a region fixed at its call; those of each set reached. An inferred region, a
+    // `let` one with no value and a shared raw anchor are followed alone; one resting on a failure is no end (Resting). Where one end that names
+    // no region of the body outlives each other such one, it stands for them; one that names a region is compared where it is asked
+    // (StrongestEnd), as its region's set may be open here.
+    private void CloseChains(int own, BoundOrigin asked, Koto? body, ulong borrows)
+    {
+        var (ends, start, resting, conditions) = (this.valueAtoms, this.valueAtoms.Count, default(BoundOrigin), 0UL);
+        for (var m = own; m < this.endStack.Count; m++)
+        {
+            var row = this.Region(this.endStack[m]);
+            for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
+            {
+                var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
+                conditions |= target.Condition;
+                if (!RegionEntry.PresentIn(target.Condition, borrows))
+                {
+                    continue;
+                }
+
+                var read = this.ReadTarget(target.Origin, body);
+                var inner = read.Kind != OriginKind.Intersection && InnerNodeIn(read, asked.Body);
+                if (FixedIn(read, asked.Body) || BodyLocalIn(read, asked.Body) || this.FixedAtCall(read) || !(inner || this.Rests(read)))
+                {
+                    Add(read);
+                }
+                else if (!inner)
+                {
+                    resting ??= read;
+                }
+
+                if (inner && this.endIndex[(read, borrows)] is >= 0 and var closed)
+                {
+                    var set = this.endSets[closed];
+                    (resting, conditions) = (resting ?? set.Resting, conditions | set.Conditions);
+                    for (var k = set.Start; k < set.Start + set.Count; k++)
+                    {
+                        Add(this.keptEnds[k]);
+                    }
+                }
+            }
+        }
+
+        var (end, longest) = (ends.Count, -1);
+        for (var i = start; i < end; i++)
+        {
+            longest = NamesBodyRegion(ends[i].Origin, asked.Body) || (longest >= 0 && Outlives(longest, i)) ? longest : i;
+        }
+
+        for (var i = start; longest >= 0 && i < end; i++)
+        {
+            longest = i == longest || NamesBodyRegion(ends[i].Origin, asked.Body) || Outlives(longest, i) ? longest : -1;
+        }
+
+        var first = this.keptEnds.Count;
+        for (var i = start; i < end; i++)
+        {
+            if (longest < 0 || i == longest || NamesBodyRegion(ends[i].Origin, asked.Body))
+            {
+                this.keptEnds.Add(ends[i].Origin);
+            }
+        }
+
+        ends.RemoveRange(start, ends.Count - start);
+        for (var m = own; m < this.endStack.Count; m++)
+        {
+            this.endIndex[(this.endStack[m], borrows)] = this.endSets.Count;
+        }
+
+        this.endStack.RemoveRange(own, this.endStack.Count - own);
+        this.endSets.Add(new(first, this.keptEnds.Count - first, resting, conditions));
+
+        void Add(BoundOrigin origin)
+        {
+            for (var i = start; i < ends.Count; i++)
+            {
+                if (ReferenceEquals(ends[i].Origin, origin))
+                {
+                    return;
+                }
+            }
+
+            ends.Add(new(origin, 0));
+        }
+
+        bool Outlives(int a, int b) => this.EndOutlives(this.ReadEnd(ends[a].Origin, asked, body, borrows), this.ReadEnd(ends[b].Origin, asked, body, borrows), asked, borrows);
+    }
+
+    // A closed set of the walk (ChainsOf): its kept ends, the range of keptEnds from Start, the first end met that rests on a failure, and the
+    // Conditions of every relation met from it, present in its case or not.
+    private readonly record struct ChainSet(int Start, int Count, BoundOrigin? Resting, ulong Conditions);
+}
