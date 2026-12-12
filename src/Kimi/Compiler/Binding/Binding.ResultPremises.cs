@@ -415,7 +415,9 @@ public sealed partial class Binding
     //   (LocalBorrowType keeps it), has its row: the region takes a raw Borrow's anchor too, which states nothing;
     // - to a finite Origin, a local's Borrow or a meet with one: a chain past it to a fixed Origin is its own Refuted relation, and a Loan
     //   follows the values, which a call keeps by the premises its callee's body was checked under (RetentionPremises);
-    // - to a raw anchor, an exclusive one too: each call that takes the Borrow and a Closure's creation state it (EndsAtAnchor's readers).
+    // - to a raw anchor, an exclusive one too, as EndsAtAnchor reads the end: each call that takes the Borrow and a Closure's creation
+    //   state it (EndsAtAnchor's readers), so an end whose call's value meets an anchor that no reader states (a slot over an anchor read
+    //   through a clause of the call) is a row.
     // A value that failed is no instance (SPEC 23.1.2), as for an input (RequireInputPremises). Each row, RelateCarriedAnchors' too, has a
     // region or an anchor of the body at an end, so it is a row whatever a fit says of it (FormBodyRelation (3)): AddObligation takes it, as
     // it takes a written Type's.
@@ -437,7 +439,7 @@ public sealed partial class Binding
         bool Held(BoundOrigin longer, BoundOrigin shorter)
         {
             var (read, end) = (Read(longer), Read(shorter));
-            return FixedIn(end, this.formingBody) ? !Own(read) : HasAnchor(end) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
+            return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
         }
 
         bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
@@ -472,8 +474,9 @@ public sealed partial class Binding
     // SPEC 15.6.5, 5.2.2: whether `end`, read at `use`, is a raw anchor of the forming body. The Type of a raw Borrow is formed without a
     // statement of its layer (PLAN G1995: `let n = (*p)@ref`, `return n.key@ref` assumes none), so a relation that ends there is stated by
     // whoever hands the Borrow to a body that assumes it: a selected call, whatever layer its parameter has, since the argument's own layer is
-    // the one that nobody stated (WellFormedPremises.NextPart), and a Closure's creation (RelateCarriedAnchors). Removed with both readers
-    // when a raw Borrow is a region with a source (RegionSolution).
+    // the one that nobody stated (WellFormedPremises.NextPart), and a Closure's creation (RelateCarriedAnchors). The one owner of "a relation
+    // ends at a raw anchor": FormInferredType's Held asks it, so a binding's relation is held there exactly where a reader states it, and
+    // is a row where none does. Removed with both readers and Held's test when a raw Borrow is a region with a source (RegionSolution).
     private bool EndsAtAnchor(BoundOrigin end, Koto use) => this.RegionValueAtUse(end, use) is var read && HasAnchor(read) && !FixedIn(read, this.formingBody);
 
     // SPEC 15.3.7: a whole-contract comparison proves the implementation's instantiated input well formed from the premises at `use`

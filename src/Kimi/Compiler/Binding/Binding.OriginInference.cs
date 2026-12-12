@@ -352,7 +352,7 @@ public sealed partial class Binding
 
         // R7-M256 (amended): each case limit of a variable opened for its case limits (CaseOpened) is its region's, which the call's fit at
         // that limit's source bounds under its Condition, published beside E (WriteOpenings), so the region is fixed at its call
-        // (RecordOpening) and is the variable's value in each case (SPEC 8.15.2; PLAN G1801 (13)).
+        // (RecordOpening, FixCallRegions) and is the variable's value in each case (SPEC 8.15.2; PLAN G1801 (13)).
         foreach (var variable in inference.Variables)
         {
             for (var i = 0; CaseOpened(variable.Origin) && i < inference.Bounds.Count; i++)
@@ -594,10 +594,11 @@ public sealed partial class Binding
         // from the state reached (Limits), where every other variable is read in turn at its solution, an opened one at its
         // `(E and region)` (SPEC 15.3.6: a bound that is another variable stays that variable, whose candidate is read in turn; PLAN
         // G1801 (13)); in the first stage E alone, as the first rounds solve every variable without the waiting parts. E is kept beside
-        // the region (OriginInference.Open): where the candidate holds the variable's own region, reading in turn came back to the
-        // variable (a reading cycle, one variable by SPEC 15.3.6) or a later run's completed waiting part entered it, and the region is
-        // read there at the kept E, so an Origin that reached the variable in the same stage as its region joins E, and every later run
-        // writes the first run's spelling (SPEC 10.5.4). A variable opened for its case limits (CaseOpened) is written so too: its case
+        // the region (OriginInference.Open): where the first solve's candidate holds the variable's own region, reading in turn came back
+        // to the variable (a reading cycle, one variable by SPEC 15.3.6), and the region is read there at the kept E, so an Origin that
+        // reached the variable in the same stage as its region joins E. A later run writes the first solve's spelling again (SPEC
+        // 10.5.4): what its completed waiting part gives bounds the region, recorded on that spelling, never E (PLAN G2043; DECISIONS
+        // R7-M327). A variable opened for its case limits (CaseOpened) is written so too: its case
         // limits are its region's, not E's (Conditional). Every solution is read from the one state before any is written, so no order
         // of the variables decides one (as Hold's representatives). Each waited variable is held at its solution and every other
         // variable released, so the rounds that follow read the solutions in turn (a clause, an input's premise, a result premise). True
@@ -1084,6 +1085,10 @@ public sealed partial class Binding
         // CaseOpened; Limit): such a region's value is known at its call in each case, E with the limits present there (R7-M256).
         internal List<(BoundOrigin Region, BoundOrigin Bound, ulong Condition)> Opened { get; } = new();
 
+        // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
+        // the openings' reset (OpenWaited, the one writer).
+        internal bool Reopens { get; set; }
+
         // SPEC 15.3.4: the per-call binders (BoundType.Binder) of the Function Types the collection is inside, on either side
         // (CollectOriginInference, the one writer); empty between collections.
         internal List<Koto> Quantifiers { get; } = new();
@@ -1147,21 +1152,29 @@ public sealed partial class Binding
             return false;
         }
 
-        // The evidence candidate of `region`'s variable from `solved`, its candidate, kept beside the region. Where `solved` holds the
-        // region, reading in turn came back to the variable (a reading cycle, one variable by SPEC 15.3.6: the solve's Openings) or a
-        // later run's completed waiting part entered it; there the region is read at the kept candidate, the variable without its own
-        // waiting part, so E is the kept one met with the other operands of `solved` (a meet, which Meet keeps flat; `binding` forms
-        // it). An Origin that reached the variable in the same stage as its region thus joins E (PLAN G1801 (13): through a variable
-        // not opened, nothing else reads it), and a later run, whose other operands its first run's E already holds, writes that E
-        // again (SPEC 10.5.4). E never holds the region and is never read back from the variable's solution. Where such a value has no
-        // kept candidate, the variable had none at its opening (the first run wrote the region alone), so there is no E to read the
-        // region at: `solved` is that run's own solve over the region and is returned as it is.
+        // The evidence candidate E of `region`'s variable from `solved`, its candidate, kept beside the region; the region itself where the
+        // variable has none. The solution `(E and region)` has one spelling in the candidate's evaluation, its first solve's (SPEC 10.5.4):
+        // a later run (Reopens) writes it again. What its candidate holds beyond that E is what the completed waiting part gave (its fit,
+        // the well-formedness of an inner slot), which is the region's (SPEC 15.3.6): each is recorded on that spelling's row, which
+        // RecordOpening reads; an E that took one would name another row and lose the bounds recorded on the first (PLAN G2043). A later
+        // run may open a variable the first solve did not: no E is kept, so the region alone is written, and the call's fits and clauses
+        // bound it directly.
+        // Within the first solve, where `solved` holds the region, reading in turn came back to the variable (a reading cycle, one
+        // variable by SPEC 15.3.6: the solve's Openings); there the region is read at the kept candidate, so E is the kept one met with the
+        // other operands of `solved` (a meet, which Meet keeps flat; `binding` forms it). An Origin that reached the variable in the same
+        // stage as its region thus joins E (PLAN G1801 (13): through a variable not opened, nothing else reads it). E never holds the
+        // region and is never read back from the variable's solution.
         internal BoundOrigin Open(Binding binding, BoundOrigin region, BoundOrigin solved)
         {
             var kept = this.Opened.Count - 1;
             while (kept >= 0 && !(ReferenceEquals(this.Opened[kept].Region, region) && this.Opened[kept].Condition == 0))
             {
                 kept--;
+            }
+
+            if (this.Reopens)
+            {
+                return kept < 0 ? region : this.Opened[kept].Bound;
             }
 
             if (HoldsOrigin(solved, region))

@@ -60,6 +60,9 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the carried-region walks formed (<c>Binding.CarriedRegions</c>: one per Closure per region-graph version).</summary>
     internal long CarriedWalks { get; private set; }
 
+    /// <summary>Gets the meets formed as the union of their operands (<c>Binding.Meet</c> past its shortcuts).</summary>
+    internal long Unions { get; private set; }
+
     /// <summary>Gets the admissions of a Closure's own entry's region (<c>Binding.AdmittedEntry</c>: while a body is bound, one per
     /// enclosing Closure the region is carried through; at Final, one per entry per walk).</summary>
     internal long CarriedAdmissions { get; private set; }
@@ -77,7 +80,8 @@ internal sealed class OriginProofMetrics
     internal long ClassifyMoves { get; private set; }
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
-    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseValue); at most 2W per FixDeclaredRegions close of W waiting regions,
+    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseValue, Reaches follows, or whose Targets
+    /// PublishRegionValue reads, one per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
 
@@ -131,6 +135,7 @@ internal sealed class OriginProofMetrics
         this.ChainWork = 0;
         this.WellFormedParts = 0;
         this.CarriedWalks = 0;
+        this.Unions = 0;
         this.CarriedAdmissions = 0;
         this.ValueInReads = 0;
         this.CandidateSteps = 0;
@@ -142,6 +147,8 @@ internal sealed class OriginProofMetrics
     internal void RegionRead() => this.RegionReads++;
 
     internal void CarriedWalk() => this.CarriedWalks++;
+
+    internal void Union() => this.Unions++;
 
     internal void CarriedAdmission() => this.CarriedAdmissions++;
 
