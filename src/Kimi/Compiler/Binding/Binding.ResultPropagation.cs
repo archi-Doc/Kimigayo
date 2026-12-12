@@ -50,12 +50,16 @@ namespace Kimi.Compiler;
 //   target's element, key and value Types only when every part fits them, a bound part that does not await its own Type or the one
 //   adaptation a Tuple argument's part takes there (LateAdaptation); TryPropagate writes that Type into the expression and every
 //   awaiting part and wrapper the computation passed, and those adaptations, when it fits the target at the use, and writes nothing
-//   otherwise; a waiting part bound at its position's Type.
+//   otherwise; a waiting part bound at its position's Type; the one operation of a source that bare acquisition only named
+//   (Binding.BareAcquisition), at the Type its join decides: its Reborrow (RefusesReborrow) or its late adaptation, a value read.
 // - Invariants: a literal is bound once, unfitted until then; a bound literal is decided and never awaits, so no bound literal, and
-//   no node other than an awaiting aggregate, result target or wrapper, is written (SPEC 14.9.2: a typed binding is never reinferred);
-//   a bound expression holds no waiting part.
-// - Prohibitions: no inference here, and no record but these four: a bound part's own misfit at the part, its mismatch or its failed
-//   erasure (ErasePart), in BindWaitedSources, where its join rests on it, and in TryPropagate's adaptation (AdaptAtPosition); a waited
+//   no node other than an awaiting aggregate or result target, a nested join of references read at the read Type its join decides (its
+//   sources are read there, LateType) or a wrapper, is written (SPEC 14.9.2: a typed binding is never reinferred); a bound expression
+//   holds no waiting part; a part has one operation, formed from its own Type at the Place its forms deliver or at a value's outermost
+//   group, the last decision's.
+// - Prohibitions: no inference here, and no record but these five: a bound part's own misfit at the part, its mismatch or its failed
+//   erasure (ErasePart), in BindWaitedSources, where its join rests on it, and in TryPropagate's adaptation (AdaptAtPosition); a named
+//   source's refused Reborrow at its Place (RefusesReborrow), where its join rests on it; a waited
 //   join's own Conflict record (DecideWaiting); a broken contract's Internal record (BindWaitedSources: an erasure TryPropagate failed
 //   that ErasePart then accepts; BindStepThree: a waiting part at a typed position with no Type); and one interim, removed by R7-I2 d: a waited source whose Type at the join's Target Result Type fits its structural part and misfits by Origins alone is the
 //   located Unsupported_Kd at that source (DECISIONS BU-156, G443's unit). A waiting part is bound only by BindNode at its decided Type or default, which reports its own misfit at the
@@ -598,7 +602,9 @@ public sealed partial class Binding
     // position comes first when a Type is decided and the join has not failed (BindStepThree); the loop is that walk's Literal, Call and
     // whole-aggregate row, not a second binder: a source the walk bound is not bound again, and an aggregate source adapts the parts it
     // bound to its element Type. At `type`, the Target Result Type the join or its position decided (a failed join's too): a source that
-    // waited is bound at it unless bound already (step 3 above or its call), which checks its literals, and fits it whoever bound it
+    // waited is bound at it unless bound already (step 3 above or its call), which checks its literals, a bound one that bare acquisition
+    // only named takes its one operation, its Reborrow where `type` keeps its exclusive reference (RefusesReborrow; the join rests on a
+    // refused one), else its late adaptation, and a source fits `type` whoever bound it
     // (step 4), except that one whose Type there fits its structural part (SPEC 15.6.1) and misfits by Origins alone is the located
     // Unsupported_Kd at itself, the join resting on it, and no misfit: SPEC 14.9.2 step 2 makes it valid, but the step-2 Type keeps one
     // typed source's own Origins (PLAN G443). This interim is DECISIONS BU-156, removed by G443's unit (R7-I2 d), which forms the common
@@ -642,6 +648,13 @@ public sealed partial class Binding
             if (waited && !bound && !held && this.RestOnFailedCore(source))
             {
                 context.RestOn(source); // SPEC 23.1.2: a waited source over a failed core rests on it (rule W).
+                continue;
+            }
+
+            if (!waited && type is not null && this.RefusesReborrow(source, type))
+            {
+                context.Sources[i] = null; // SPEC 3.5.1, 23.1.2: a named source whose Reborrow at `type` is refused supplies nothing.
+                context.RestOn(this.RestInput(source));
                 continue;
             }
 
@@ -919,14 +932,22 @@ public sealed partial class Binding
             return target; // SPEC 3.8: a Never expression fits; the literal around it takes its position's Type.
         }
 
-        if (!this.AwaitsCall(node) && !this.AwaitsPosition(node) && !this.Deferred(node))
-        {
-            return this.LateAdaptation(node, target); // A bound part; one holding what its call completed is formed from its parts below.
-        }
-
-        if (DeliveredOperand(node) is { } operand)
+        // SPEC 14.9.2 step 3, "nested results propagate the same way": where `target` is the read Type that a clean nested join's reference
+        // Type ends in (`read`), each of the join's sources is read there, as at a Type known first, and the join is of that Type.
+        var bound = !this.AwaitsCall(node) && !this.AwaitsPosition(node) && !this.Deferred(node);
+        var read = bound && PartCore(node) is var core && DeliversResult(core) && !this.PartFailed(core) &&
+            this.ReadTypeReferent(HirTables.TypeOf(core), core) is { } end && this.FitsType(end, target);
+        if (DeliveredOperand(node) is { } operand && (!bound || read || !IsGroup(node) || this.IsBarePlace(node)))
         {
             return this.LateWrite(node, this.LateType(operand, target));
+        }
+
+        if (bound && !read)
+        {
+            // A bound part takes its one operation; one holding what its call completed is formed from its parts below. A Place's is at the
+            // Place, as at a Type known first; a value's is at its outermost group, which keeps the value's Type: the operation reads the
+            // value there, and its row is the group's (AdaptationRows).
+            return this.LateAdaptation(node, target);
         }
 
         var kind = this.KindOf(node);
@@ -949,14 +970,18 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 3, 10.2 (DECISIONS BU-43): a bound part that does not await keeps its own Type where that fits the target, and
     // otherwise takes the target as a Tuple argument's part does, by its erasure's structural part (ErasureSignatureFits, every
     // pre-selection fit's, read the same before selection and after it: SPEC 15.6.1, ArgFlow ruling 184) or its one implicit
-    // operation, written when the whole fits (AdaptAtPosition), where the erasure's conversion judges its Origin and Loan contract.
+    // operation, written when the whole fits (AdaptAtPosition), where the erasure's conversion judges its Origin and Loan contract. The
+    // operation is formed from the part's own Type, as AdaptAtPosition forms it, so it replaces one an inner join's decision took (SPEC
+    // 10.2: one row, never a chain).
     private BoundType? LateAdaptation(Koto node, BoundType target)
     {
-        if (this.SuppliedType(node) is not { } actual || HirTables.ErasedType(node) is not null || this.adaptations.ContainsKey(node) ||
-            this.FitsType(actual, target))
+        var supplied = this.SuppliedType(node);
+        if (supplied is null || HirTables.ErasedType(node) is not null || this.FitsType(supplied, target))
         {
-            return this.SuppliedType(node);
+            return supplied;
         }
+
+        var actual = HirTables.TypeOf(node)!;
 
         // AdmitsAt's formula, its terms in the other order so that the delivered Type is reused: AdaptedAt's null is no operation only where
         // the structural part misfits; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a

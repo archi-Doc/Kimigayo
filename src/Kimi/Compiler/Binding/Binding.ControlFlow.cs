@@ -258,8 +258,7 @@ public sealed partial class Binding
         var item = body is CodeBlockKoto { IsExpressionBody: true } block ? block.Items[0] : body;
         if (KotoHelper.IsBodyExpression(item) && IsValueContext(item))
         {
-            // SPEC 3.5.3, 10.2: an adapted source supplies the Type of its one adaptation.
-            context.Add(body, this.adaptations.TryGetValue(item, out var adaptation) ? adaptation.Type : HirTables.ErasedType(item) ?? HirTables.TypeOf(item));
+            context.Add(body, this.SuppliedType(item));
         }
         else if (structural.CanComplete(body))
         {
@@ -398,7 +397,9 @@ public sealed partial class Binding
         if (conflict != ComparisonFailureKind.None ? this.ConflictWaits(node) : this.WaitsForItsCall(node, context, awaiting))
         {
             context.Wait(this.SourcesAwait(context));
-            return Complete(node, null);
+
+            // SPEC 23.1.2: until its call decides it, a join that holds a failed source rests on that source's cause, a typed nested one's too.
+            return context.Cause is { } cause ? this.CompleteDependent(node, cause) : Complete(node, null);
         }
 
         if (conflict != ComparisonFailureKind.None)
