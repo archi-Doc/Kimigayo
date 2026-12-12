@@ -396,6 +396,8 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1951 (Middle):** a Closure carried a captured value's region in every Semantics case, though only some cases name it (q15-abs-i). Closed by b9c17d6bc (R7-M317).
 - **G1968 (Front):** an exclusive borrow of a raw Place outlived `static`, so a shared child of it could be kept in an erased value while the borrow still wrote; no exclusive reference has the Origin `static` (the owner's O-724, form V'), and a chain that carries one there is Refuted, in the case where a pair input's unnamed Origin is `static` too; closed by R7-M300 (Q-1173, D-1815).
 - **G2000 (Middle):** a generic call whose bindings all hold another call's region kept the first argument's Origin and lost the others', so safe code returned a borrow of ended storage. Closed by a4b466cb7 (R7-M315).
+- **G2022 (Front):** a Closure's call kept no argument whose Origin only the captured values relate to its result's (a holder's `origin a == b`, a borrow capture's layer), because retention read the receiver's Type as the holding local had opened it, so safe code read ended storage; it reads the environment as the body sees it; closed by R7-M324 (Q-1196, D-1841).
+- **G2021 (Front):** the same leak over an owned item of a `let` Pattern binding or a `for` slot; no slot of its own was needed; closed by R7-M324 (its rows are G2022's tests).
 
 ## Retired audit records
 
