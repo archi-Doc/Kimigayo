@@ -121,11 +121,12 @@ public sealed partial class Binding
             this.FindResultEvidence(target, scope, context);
         }
 
-        // SPEC 4.3.1 Places, 14.9.2 step 2: a join that holds a whole takes no step-2 Type or conflict from its typed sources here; its
-        // root forms it over its places (DecideResult, JudgeOwn), whose conflicts it owns (under a probe ConflictWaits).
+        // SPEC 4.3.1 Places, 14.9.2 step 2: a join that holds a whole takes no step-2 Type from its typed sources here; its root forms it
+        // over its places (DecideResult, JudgeOwn). Sources without a common Type give none either, and that is no verdict: they are the
+        // whole tree's, unbound yet, and the innermost join whose own parts conflict decides once they are bound (DecideResult, JudgeOwn).
         if (!context.Whole)
         {
-            context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out var conflict));
+            context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out _));
             if (context.PartialEvidence || (!context.HasLiteral && context.Target is { CarriesAnyOrigin: true }))
             {
                 // SPEC 14.9.2 step 2 with 10.5.1 (R7-M221): the survey's Type is step 2's only when it read every non-literal source;
@@ -145,11 +146,6 @@ public sealed partial class Binding
             if (context.HasLiteral)
             {
                 context.SetTarget(this.BesideLiterals(context.Target, scope, target));
-            }
-
-            if (conflict != ComparisonFailureKind.None)
-            {
-                context.Conflict(conflict);
             }
         }
 
@@ -265,8 +261,10 @@ public sealed partial class Binding
 
                 return null;
             case InvocationKoto { Method: IdentifierNameKoto callee }:
+                // A declaration's Type is its result; a parameter's or a capture's is the callee's own (its declaration is the function that
+                // holds it), so a call of a value supplies nothing here.
                 var function = this.Lookup(callee.IdentifierName, this.NodeScope(callee, scope), callee).Symbol;
-                return function is { Next: null, Declaration: FunctionKoto { GenericArguments.Count: 0 } } ? this.CallResultEvidence(function.Type, scope, source, readConversions) : null;
+                return function is { Next: null, Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { GenericArguments.Count: 0 } } ? this.CallResultEvidence(function.Type, scope, source, readConversions) : null;
             case InvocationKoto { Method: MemberAccessKoto member } when !this.MayBeValueQualifier(member.Left is GenericsKoto generic ? generic.Identifier : member.Left, this.NodeScope(member, scope)):
                 // A Type-qualified, fully formed container supplies its constructor/Case result without surveying arguments
                 // or evaluating a receiver. Unbound qualifiers and overloaded functions still wait for ordinary binding.

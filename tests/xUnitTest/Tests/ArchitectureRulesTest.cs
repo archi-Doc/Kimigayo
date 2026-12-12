@@ -240,6 +240,7 @@ public class ArchitectureRulesTest
         "Binding.Capabilities.cs:StructuralCapability=1 unchanged",
         "Binding.Capabilities.cs:TryLeafCapability=2 kind",
         "Binding.ClosureInstances.cs:ClosePartCore=1 unchanged",
+        "Binding.ClosureResults.cs:FittedPart=1 unchanged",
         "Binding.ClosureResults.cs:PublishedParts=1 unchanged",
         "Binding.Closures.cs:ClosureSignatureFits=1 kind",
         "Binding.Closures.cs:FailClosureHeader=1 kind",

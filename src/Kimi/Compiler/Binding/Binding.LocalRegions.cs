@@ -928,7 +928,7 @@ public sealed partial class Binding
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder, Slot: < 0 } && IsRegionOwner(binder);
 
     // SPEC 15.3.6, 15.4.4: whether the recorded relations of `body` are followed through `origin`, as LocalRegionSources follows them: a
-    // region of the body (RegionIn), a raw anchor of it (15.6.5: an inner node of a chain, never its end; PLAN G1997), or an Origin that a
+    // region of the body (RegionIn), a raw anchor of it (15.6.5: an inner node of a chain; PLAN G1997), or an Origin that a
     // local's annotation or initializer omitted, an alias of the bounds that solved it (ResolveInitializerOrigins), which a relation formed
     // before its solution names.
     private static bool FollowedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind is OriginKind.Inference or OriginKind.Anchor && !EnclosingAtom(origin, body);
@@ -2533,11 +2533,13 @@ public sealed partial class Binding
     // once per binding of it: the region's value (RegionValueAtUse), `value` read through the earlier regions of the same body, also the
     // region's one bound so far (the bounds its declaration recorded on it before are those of the regions it names too, HandBounds); or,
     // where `value` is null (a slot with no candidate, PublishWaiting, ResolveInitializerOrigins) or reaches nothing (Reaches), the region
-    // with no value, fixed so (FixedWithNoCandidate), `value` its bound alone. A failed declaration fixes none: its record stands alone. A
-    // re-binding publishes the same region again (the same slot) with its value read anew. Published as an inclusion; FixedRegion sets an
-    // equality-fixed slot's relation (LocalRegion.Equality). Each call region the value names, itself or a meet's operand, is marked fixed
-    // by this declaration (LocalRegion.FixedBy: Declaration, where its call did not fix it), so it is no call region still forming
-    // (OriginClasses' FormingCallRegion, read once no body is being bound).
+    // with no value, fixed so (FixedWithNoCandidate), `value` its bound alone. One call region, or one meet, that reaches nothing is one
+    // variable at each slot of the declaration (15.3.6: "equal and solved as one"; DECISIONS R7-M305): the first slot's region is the value
+    // of every later one. A failed declaration fixes none: its record stands alone. A re-binding publishes the same region again (the same
+    // slot) with its value read anew. Published as an inclusion; FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality).
+    // Each call region the value names, itself or a meet's operand, is marked fixed by this declaration (LocalRegion.FixedBy: Declaration,
+    // where its call did not fix it), so it is no call region still forming (OriginClasses' FormingCallRegion, read once no body is being
+    // bound).
     private LocalRegion PublishRegionValue(BoundOrigin region, BoundOrigin? value, Koto evidence)
     {
         var record = this.WrittenRegion(region);
@@ -2550,6 +2552,17 @@ public sealed partial class Binding
         }
 
         var read = this.RegionValueIn(value, record.Body);
+        var slots = read.Kind == OriginKind.Intersection ? this.Region(read.Operands[0])?.MeetTargets : this.Region(read)?.Targets;
+        for (var i = 0; i < slots?.Count; i++)
+        {
+            var earlier = slots[i].Origin;
+            if (!ReferenceEquals(earlier, region) && ReferenceEquals(earlier.Binder, region.Binder) && this.FixedWithNoCandidate(earlier) && ReferenceEquals(this.Region(earlier)!.Parents[0].Origin, read))
+            {
+                read = earlier;
+                break;
+            }
+        }
+
         if (this.Reaches(region, read))
         {
             record.Value = read;
@@ -2599,11 +2612,11 @@ public sealed partial class Binding
     // candidate"), 15.4.4: whether `value`, the bounds of `region` as its declaration reads them, reaches an Origin. A call's open region,
     // whose bounds are its call's, complete before the declaration publishes (R7-M170, R7-M278), an Origin the initializer omitted and a
     // region of the same declaration not fixed yet are followed through the Origins recorded to outlive them, and one that a waiting input
-    // bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's,
-    // another region of the body (a `let` one with no candidate counts as reached; a `var` one's bounds are its body's to complete, PLAN
-    // G1526 P2b), one written before the declaration, so an earlier local's (a Pattern binding or a `for` slot takes its Subject's call
-    // region unchanged, BindingTypeOf), and so is the value of a region published already, whose own declaration followed it, so a chain of
-    // `let` locals is followed once. Nearest first, each atom once, counted (CandidateSteps).
+    // bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's, a
+    // raw one's anchor too, another region of the body (a `let` one with no candidate counts as reached; a `var` one's bounds are its
+    // body's to complete, PLAN G1526 P2b), one written before the declaration, so an earlier local's (a Pattern binding or a `for` slot
+    // takes its Subject's call region unchanged, BindingTypeOf), and so is the value of a region published already, whose own declaration
+    // followed it, so a chain of `let` locals is followed once. Nearest first, each atom once, counted (CandidateSteps).
     private bool Reaches(BoundOrigin region, BoundOrigin value)
     {
         var work = this.regionWork;
@@ -2627,7 +2640,8 @@ public sealed partial class Binding
 
             var row = this.Region(origin);
             var waits = SlotRegion(origin) && ReferenceEquals(origin.Binder, region.Binder) && row is { FixedBy: RegionFixing.None };
-            if (!FollowedIn(origin, region.Body) || (RegionVariable(origin) && !waits) || origin.Binder!.Span.Start < region.Binder!.Span.Start)
+            if (origin.Kind != OriginKind.Inference || EnclosingAtom(origin, region.Body) || (RegionVariable(origin) && !waits) ||
+                origin.Binder!.Span.Start < region.Binder!.Span.Start)
             {
                 return true;
             }
@@ -3094,6 +3108,9 @@ public sealed partial class Binding
     // and no later bound gives it one, so its own body reads the region itself, which counts as reached, and any other body a fixed Origin
     // with no premise (15.6.5). A failed declaration fixes none.
     private bool FixedWithNoCandidate(BoundOrigin origin) => SlotRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Value: null };
+
+    // Whether `origin` is such a region of `body` itself, over which no premise of `body` decides a relation.
+    private bool NoCandidateIn(BoundOrigin origin, ExecutableBody body) => this.FixedWithNoCandidate(origin) && !EnclosingAtom(origin, body);
 
     // SPEC 15.8.2 ("outlived by every source of the returned values"): whether a region of a Closure's body reads, at a position the Closure
     // publishes, as the meet of its sources, all that its values may hold: a call's open region, and a `let` region with no candidate.

@@ -350,6 +350,19 @@ public sealed class FailedDeclarationUseTest
         { "recv", "func f() -> i32\n    var x = 1\n    let o = func [var x] () -> i32\n        let i = func [x@uniq] (v: Missing) -> i32 => 0\n        return 1\n    return o()\n", "InvalidAssignment_Kd: return o() | UnresolvedBinding_Kd: let i = func [x@uniq] (v: Missing) -> i32 => 0" },
         { "gen", "func g<T>(value: T) -> i32\n    T is Copy\n    let c = func [value] (v: Missing) -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n    return 0\nfunc f() -> i32 => g(1)\n", "ComparisonLoanConflict_Kd: let k = x | UnresolvedBinding_Kd: let c = func [value] (v: Missing) -> i32" },
         { "resInfW", "func f(b: bool) -> i32\n    let c = func [b] ()\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        if b\n            return 1\n        return \"a\"\n    return 0\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: return 1" },
+        // A stored exclusive reference delivered into a failed slot is Reborrowed at its own Type, its fit unjudged (DECISIONS R7-M64; PLAN
+        // G2012): a declared result, and a Closure's inferred result over a failed source or a nested join's conflict, beside the slot's
+        // record alone. Each has an InternalInvariant_Kd at `u` before.
+        { "reb.res", "func f(u: uniq/i64) -> Missing => u\n", "UnresolvedBinding_Kd: func f(u: uniq/i64) -> Missing => u" },
+        { "reb.cl", "func f(u: uniq/i64)\n    let c = func [u@move] (b: bool) => (if b => u else => missing)\n", "UnresolvedBinding_Kd: let c = func [u@move] (b: bool) => (if b => u else => missing)" },
+        { "reb.clJoin", "func f(x: i64, u: uniq/i64)\n    let c = func [x, u@move] (b: bool) => (if b => (if b => x else => b) else => u)\n", "TypeMismatch_Kd: let c = func [x, u@move] (b: bool) => (if b => (if b => x else => b) else => u)" },
+        // A transfer's result of no Type in transit (SPEC 16.2.2; PLAN G2012): a join that rests on its function's failed result, returned or
+        // exited from an inner scope, is moved into the result temp of no Type beside the function's record alone. Each has an
+        // InternalInvariant_Kd at its transfer before.
+        { "tr.join", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => x else => idt(1))\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
+        { "tr.both", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => x else => idt(1))\n        return (if b => w else => idt(2))\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
+        { "tr.whole", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => (x, 1) else => (2, 2))\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
+        { "tr.loop", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (loop\n                if b => exit x\n                exit idt(1)\n        )\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
         // PLAN G1073 with A5's write slots (MirBorrows.Holders' Whole): a failed result delivered after a Scope Exit (a match arm's
         // return) beside a write through `uniq`; with gate 1's exclusion deleted its delivery reads a whole Place of no Type, no
         // reference (MirCases.KnownTypeOf): a guard (CheckFaulted_Kd there before the dev merge's conversion).

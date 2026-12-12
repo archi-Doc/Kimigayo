@@ -4,9 +4,9 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.6.5, 5.2.2 (PLAN G1997; DECISIONS R7-M312): the Origin of a raw Place's borrow is an inner node of its body's chains, never
-// their end. The premises prove it above every Origin of the body, not the Origins that the body's own relations put above it, so
-// `x -> u -> t` is judged between x and t. Programs of `artifacts/units/g1997/`, labelled from SPEC before the runs (coverage.md).
+// SPEC 15.6.5, 5.2.2 (PLAN G1997; DECISIONS R7-M312): the Origin of a raw Place's borrow is an inner node of its body's chains. The
+// premises prove it above every Origin of the body, an exclusive one's but `static` (R7-M300), not the Origins that the body's own
+// relations put above it, so `x -> u -> t` is judged between x and t. Programs of `artifacts/units/g1997/`, labelled from SPEC before the runs (coverage.md).
 public partial class OriginRelationDiagnosticTest
 {
     private const string RawHead = "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n";
@@ -20,7 +20,8 @@ public partial class OriginRelationDiagnosticTest
     // borrow's two modes (c1), a Place below the pointer (pay, slot), a pointer in a Field (with), a pair layer (pair2), two raw borrows
     // in a row, a Reborrow, the value forms (store, arr, opt, ifx, jk4, meth), no written relation over the borrow (fnc6) and no local of it
     // (fnc9), a call that relates two borrows (eqcall, gen2), a join that decides their common Type itself (joinuniq; jcall and jtuple, a
-    // source that waited: the premises prove two raw borrows equal, and the join's fit leaves the relation), a use before the bound (late), `static` at the end, a meet with the borrow
+    // source that waited: the premises prove two shared raw borrows equal, and the join's fit leaves the relation; joinuniq-u, two exclusive
+    // ones, whose meet is the joined Type), a use before the bound (late), `static` at the end, a meet with the borrow
     // (m1, m1a, keepm), and the borrow itself leaving while x stays (keepc, keepm; keepcvar, its `var` twin).
     [Theory]
     [InlineData("c1-r", RawHead + RawHeld + "        return m\n", "x outlives t", "UnprovenOriginRelation@5:16")]
@@ -42,6 +43,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("eqcall", "func exch(a: uniq/(ref/i32 during k), b: uniq/(ref/i32 during k))\n    let h = a@follow\n    a@follow = b@follow\n    b@follow = h\n" + RawHead + "    unsafe\n        let a1 = (*p)@ref\n        let a2 = (*p)@ref\n        var r1: ref/i32 during a1 = x\n        var r2: ref/i32 during a2 = a2@follow@ref\n        exch(r1@uniq, r2@uniq)\n        return r2\n", "x outlives t", "UnprovenOriginRelation@12:16")]
     [InlineData("gen2", "func same<T>(a: T, b: T) -> T => b@move\n" + RawHead + "    unsafe\n        let a1 = (*p)@ref\n        let a2 = (*p)@ref\n        let m: ref/i32 during a1 = x\n        let j = same(a2@follow@ref, m)\n        return j\n", "x outlives t", "UnprovenOriginRelation@8:16")]
     [InlineData("joinuniq", RawHead + RawPair + "        let j = if t@follow > 0 => r1@uniq else => r2@uniq\n        j@follow = x\n        return r2\n", "x outlives t", "UnprovenOriginRelation@8:20 UnprovenOriginRelation@9:16")]
+    [InlineData("joinuniq-u", RawHead + "    unsafe\n        let a1 = (*p)@uniq\n        let a2 = (*p)@uniq\n        var r1: ref/i32 during a1 = a1@follow@ref\n        var r2: ref/i32 during a2 = a2@follow@ref\n        let j = if t@follow > 0 => r1@uniq else => r2@uniq\n        j@follow = x\n        return r2\n", "x outlives t", "UnprovenOriginRelation@8:20 UnprovenOriginRelation@9:16")]
     [InlineData("jcall", "func same<T>(a: T) -> T => a@move\n" + RawHead + RawPair + "        let j = if t@follow > 0 => r1@uniq else => same(r2@uniq)\n        j@follow = x\n        return r2\n", "x outlives t", "UnprovenOriginRelation@9:20 UnprovenOriginRelation@10:16")]
     [InlineData("jtuple", RawHead + RawPair + "        let j = if t@follow > 0 => (r1@uniq, 1) else => (r2@uniq, 2)\n        j.0@follow = x\n        return r2\n", "x outlives t", "UnprovenOriginRelation@8:22 UnprovenOriginRelation@9:16")]
     [InlineData("late", RawHead + "    unsafe\n        let u = (*p)@ref\n        var w: ref/i32 during t = t\n        var k: ref/i32 during u = u@follow@ref\n        var i = 0\n        while i < 2\n            w = k\n            k = x\n            i += 1\n        return w\n", "x outlives t", "UnprovenOriginRelation@8:17")]
@@ -77,11 +79,14 @@ public partial class OriginRelationDiagnosticTest
 
     // The same chain where its end asks nothing: the meet is never returned (nr), a local's own borrow held there (locn); returned, the
     // local's borrow is Refuted at both relations (loc), and at the return of a Closure's inferred result (cown). A join of two locals'
-    // borrows has one record for each (jloc).
+    // borrows has one record for each (jloc). An exclusive borrow is Refuted at `static` alone, so a chain through it there has that record
+    // (st1-v, x outlives static) and x's own beside it (st1-i): two independent failures.
     [Theory]
     [InlineData("nr", RawMeetHead + RawMeet + "        return t\n", "")]
     [InlineData("locn", RawMeetHead + "    unsafe\n        let u = (*p)@ref\n        let own: i32 = 7\n        let m: ref/i32 during (u and a) = own@ref\n        return t\n", "")]
     [InlineData("loc", RawMeetHead + "    unsafe\n        let u = (*p)@ref\n        let own: i32 = 7\n        let m: ref/i32 during (u and a) = own@ref\n        return m\n", "UnsatisfiedOriginRelation@6:43 UnsatisfiedOriginRelation@7:16")]
+    [InlineData("st1-i", "func f(x: ref/i32, p: raw/i32) -> ref/i32 during static\n    unsafe\n        let u = (*p)@uniq\n        let m: ref/i32 during u = x\n        return m\n", "UnprovenOriginRelation@5:16 UnsatisfiedOriginRelation@5:16")]
+    [InlineData("st1-v", "func f(x: ref/i32, p: raw/i32) -> ref/i32 during static\n    origin x outlives static\n    unsafe\n        let u = (*p)@uniq\n        let m: ref/i32 during u = x\n        return m\n", "UnsatisfiedOriginRelation@6:16")]
     [InlineData("jloc", "func f(t: ref/i32) -> ref/i32 during t\n    var a: i32 = 1\n    var b: i32 = 2\n    var r1 = a@ref\n    var r2 = b@ref\n    let j = if t@follow > 0 => r1@uniq else => r2@uniq\n    j@follow = t\n    return r2\n", "UnsatisfiedOriginRelation@8:12 UnsatisfiedOriginRelation@8:12")]
     [InlineData("cown", "func f(t: ref/i32, p: raw/i32) -> ref/i32 during t\n    let g = func [p] ()\n        let own: i32 = 7\n        unsafe\n            let u = (*p)@ref\n            let m: ref/i32 during u = own@ref\n            return m\n    return g()\n", "UnsatisfiedOriginRelation@7:20")]
     public void ARawBorrowsChainEndsOnlyWhereItLeads(string form, string program, string records)

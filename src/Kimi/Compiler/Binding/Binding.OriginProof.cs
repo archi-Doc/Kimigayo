@@ -679,7 +679,7 @@ public sealed partial class Binding
         {
             var a = this.SubstituteStoredOrigin(relation.Longer, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
             var b = this.SubstituteStoredOrigin(relation.Shorter, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-            if (!CallRowRelation(a, b) &&
+            if (!this.CallRowRelation(a, b) &&
                 (!this.ProvesOriginOutlives(a, b, at, this.formingBody) || (relation.Equality && !this.ProvesOriginOutlives(b, a, at, this.formingBody))))
             {
                 return ConstraintProof.Unknown;
