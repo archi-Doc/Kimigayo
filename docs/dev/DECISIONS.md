@@ -4214,6 +4214,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       `Gr<T> { f: rc/Bx<T> }`) is a raw source in a Tuple element and not in a Field. Both rows agree (`store 0: own {1 Value}`, from
       the handle); the atom walk's reading only adds rows (conservative).
   - Superseded in part by R7-M195 (B1a, 46b8dec161): its raw-input rows (rule A's and R′'s readers) go; the abstract-part fill for safe parts stays.
+  - Amended by R7-M329 (PLAN G1080, G2064): a handed callable also takes an input where its parameter holds a part that the input holds by value (`Takes` reads HiddenKind's walk).
 
 - **BU-70 A published row names the Callable input an operation calls: `PublishedRow.Calls`; `truncate` and `removeAll` have rows**
   (superseded in part by R7-M162: `Calls` no longer implies destruction, `Destroys` is the destroyed slots; its Open closed)
@@ -10392,6 +10393,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     Limit makes the contract the Limit".
   - Superseded in part by BU-257 (C-527, Q-747; the owner's C-527 Q1 (a)): `HiddenKinds`' reads (Content, Chain) are bounded by
     the Type the call binds (`CanCarryLoan`); the Value row and the fills stay in the callee's terms.
+  - Amended by R7-M329 (PLAN G1080, G2064): a handed callable also takes an input where its parameter holds a part that the input holds by value (`Takes` reads HiddenKind's walk).
 - **BU-232** (2026-11-19; Front, Binding; Q17 class 3; Major, an acceptance mover; F's G964 rulings 1-12, the owner's O-398 (a); reviews in Q-517's cells; D-742;
   Q-517 folded into Q-539, landing with the A5 one-tree landing; PLAN G964) Past the holder a kept binding's hidden raw layer addresses, a declaration's `Holds Any`
   applies only where the declaring code acts: superseded by R7-M195 (B1a, 46b8dec161); full text: 9f63e36c9.
@@ -31725,6 +31727,37 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Held for RS-3, accepted as before, no leak found** (`artifacts/units/g1957/attack.md`): q13-r5u-i (the limit a `var`'s region), f4-kind-i, f4-kvar-i, f4-kchain-i, f4-kfit-i, G1948's, G1957's and G1958's programs. The valid s-wait-v, r-varw-v, c-vcww-v, f4-free3-v and f4-pvcall-v stay rejected (class 3).
   - **Rejected.** Fixing every region without E: the V of "Without E" and r-vcw-v. Leaving a limit that is not fixed to the region as well (r-vcw-v stays accepted through the open region): a Closure then reads the region without the `var`'s, so b2-vc-i (I, rejected before) is accepted until RS-F11. The region's value per case as A5's reading (commits 3 and 5 of `claude/f-rs-f4`): correct, but it is RS-3's representation, and no leak needs it. Publishing the limits beside E for waited variables: the region would be fixed
     before a value call's waiting part completes. Dropping the departure's mark with the lower bound: f4-dep-cmp-v, valid, takes tw-g944-dep-inc-i's Language error.
+- **R7-M329 A handed callable takes an input whose Type, or a part it holds by value, a parameter holds (PLAN G1080, G2064)** (Front's
+  ground, built by the Middle's seat, 2026-12-13; class 1, a leak in safe code; an acceptance mover, invalid accepted to rejected; F's
+  condition 12-13 00:14; `artifacts/units/part-arg/`: cause.md, state.md) SPEC 15.6.4 ("a value of its Type, of a part it holds by
+  value, or a borrow formed through it"; "a callable the instantiated contract hands the callee's body ... may retain the argument
+  there").
+  - **Rule.** `Takes` (`Binding.Retention.Rows.cs`; BU-66's R1.3 under BU-231) holds where one of the handed callable's parameters holds
+    the input's Type or a part the input holds by value (Occurs, Origins erased, in the reading's view), besides its earlier arms (the
+    input holds the callable, names an Origin, or is a raw pointer and a parameter is one). The parts are read by HiddenKind's walk
+    (ByValue over HeldRun, each (Type, kind) entered once within StorageBound by Enters): its Value kind is "the Type or a part held by
+    value". The raw-pointer arm stays the input's own.
+  - **One walk.** HiddenKind takes its node test, the Type it tests against and the view (`holds`, `target`, `view`); `InputHolds` is its
+    one entry (clear, walk, and a walk cut at the bound adds the input's argument to retentionPast), read by `Hidden` (the test
+    Identical with the kept abstract Type, in Kept's view) and by `Takes` (the test: a parameter holds the part, `TakesPart`, in the
+    reading's view). No second by-value walk.
+  - **Cost (the Front review's C1, 88c14a6dd).** `Takes`' answer depends only on (callable, input, `own`), so it is held in one memo,
+    `retentionTakes`, keyed by that triple, beside `retentionFills` and cleared with it; a walk cut at the bound adds the input's argument
+    to retentionPast once. Without it the input was walked once per abstract position (`Filled`'s memo is keyed by position):
+    TermWalkWork 436 to 13,988 at n = 8 to 64 slots, now 226 to 1,514; wc-512 6.66 s -> 4.08 s (dev 4.12 s).
+  - **Reason.** `Takes` compared the input's whole Type only, so for an input whose Type names no Origin, a callable fed a Field, a Tuple
+    element, a nested part, a Case payload, a copy, or a part through a callable value the input holds, a Contract requirement or a handed
+    result kept no row (`Filled` gave None at the callee's own `T0`), and the caller's Loan was lost (19 invalid programs accepted, each
+    printing 3 natively; cause.md section 2).
+  - **Moves.** Accepted to rejected only, each an invalid program, by `ComparisonLoanConflict_Kd` at its `y = 3`: the 19 leaks (13
+    family forms of `part-arg/p/` and G1985's six consent section-2 leaks); no valid twin and no control moves; G1985's 2,584-program
+    meta set moves nothing. With G1985 S1 also g4-fd-ps, g5-fd-ps and g5-tp-ps close (they need both). Q13: two records added on
+    rejected programs, both `ComparisonLoanConflict_Kd` (cb3-i beside its UOR, cl2-i beside its LIM and UOR).
+  - **Rows.** `RetentionTest.AHandedCallableTakesAPartAnInputHoldsByValue` (fd, tp, op2, cv, rq4, rs with their valid twins) and
+    `RetentionTest.AHandedCallableReadsThePartsAnInputHoldsByValueInLinearWork` (n = 8 to 64; one slot and n slots).
+  - **Rejected.** A second walk of the by-value parts in `Takes` (the prototype's `TakesPart` recursion, F's condition); the raw-pointer
+    arm read at every part (no SPEC sentence asks for it, and it would add rows for raw parts held by value, R7-M195).
+  - Amends BU-66 (R1.3's parameter test) and BU-231 (rule R's fill through `Takes`).
 
 
 ## Tatara (adopted 2026-11-19)
