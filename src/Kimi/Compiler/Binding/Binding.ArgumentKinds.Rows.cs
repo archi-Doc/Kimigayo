@@ -11,8 +11,9 @@ namespace Kimi.Compiler;
 //   composed once per candidate at its first solve (RetainChildRows, the probe's state) and retained, which every later solve of the
 //   candidate (CollectPositionPremises) and its selected call's judgment (JudgePositionRows) read, each leaf at its own sub-Type; both
 //   readers stay here until U5's shared relation judge. Its evidence leaves (IsEvidenceLeaf) are read by EvidenceNames and by a value
-//   call's solve (SolveValueCallOrigins, PLAN G504); the variables its rows name, by CollectPositionNames (J2, PLAN G936), and
-//   whether a candidate has a position without evidence at all (HasWaitingPosition, the same rows).
+//   call's solve (SolveValueCallOrigins, PLAN G504), a waiting callable's only where it is its place's one part (IsOnePart, PLAN G537); the
+//   variables its rows name, by CollectPositionNames (J2, PLAN G936), and whether a candidate has a position without evidence at all
+//   (HasWaitingPosition, the same rows).
 // - Inputs: the arguments, the candidate's parameter patterns, solution and contributions (SlotSolution.Contribute);
 //   the position composition (Binding.ArgumentKinds.Positions.cs) and each part's contribution (PartContribution) for child rows.
 // - Outputs: PositionRow; SlotSolution.Rows, the candidate's root rows, a slice of CallEvaluation.Rows (rowScratch); childRows, the
@@ -74,7 +75,8 @@ public sealed partial class Binding
 
     // SPEC 4.3.1 Places, 10.5.1 ¶2 (PLAN G537): whether retained row `j` of the group [start, end) is the one part at its place, and each
     // row enclosing it at its own: no other row under its parent stands there (ShapeChildren: a join's results and an array's elements
-    // stand at one place), so its own Type is the place's meet.
+    // stand at one place), so its own Type is the place's meet. A second reading of who shares a place beside the named call's
+    // EvidencePlaces (both from ShapeChildren): removed when the rows publish the shared-place fact (PLAN G537's rest).
     private bool IsOnePart(in SlotSolution solution, int j, int start, int end)
     {
         var (parent, index) = (this.childRows[j].Parent, this.childRows[j].Index);

@@ -653,8 +653,8 @@ public sealed partial class Binding
     // (R3, DECISIONS BU-104; PLAN G504): a root without child rows by its Type, a waiting Typed one's own (PLAN G537); a Tuple or array
     // literal or a join its call classifies, which waits, by each Evidence leaf whose Typed part adapts at the leaf's pattern as the named
     // call's evidence walk adapts a typed part (InferAdapted; SPEC 10.5.1, 14.9.2), a waiting one only as its place's one part (IsOnePart:
-    // the meet of several is G537's rest). A selection's solve judges no Origin relation and
-    // always holds (SPEC 15.6.1; SolveOriginInference with `select`).
+    // the meet of several is G537's rest). A selection's solve judges no Origin relation and always holds (SPEC 15.6.1;
+    // SolveOriginInference with `select`).
     private void SolveValueCallOrigins(
         Koto binder,
         BoundType parameters,
