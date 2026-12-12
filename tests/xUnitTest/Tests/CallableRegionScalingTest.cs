@@ -205,12 +205,15 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M251). Resolve reads
     // r's position once per root (PositionOf's memo: one OccurrenceOf walk of the root), so OccurrenceWork grows linearly in m, where a
     // walk per part is quadratic. PositionValue's memo of the weakest values and OneValueAbove's proofs has no counter, so this row does
-    // not guard it. With `(r and o)` at every input, the m occurrences join one meet's group (MeetPosition.Join; R7-M254).
+    // not guard it. With `(r and o)` at every input, the m occurrences join one meet's group (MeetPosition.Join; R7-M254). A body with no
+    // pair binder (`pair` false) is read the same way: its one case can have two ends (PLAN G1961).
     [Theory]
-    [InlineData("ref/[{0} of i32] during r")]
-    [InlineData("uniq/(ref/[{0} of i32] during r)")]
-    [InlineData("ref/[{0} of i32] during (r and o)")]
-    public void APublishedRegionsPositionIsWalkedOncePerRoot(string slot)
+    [InlineData("ref/[{0} of i32] during r", true)]
+    [InlineData("uniq/(ref/[{0} of i32] during r)", true)]
+    [InlineData("ref/[{0} of i32] during (r and o)", true)]
+    [InlineData("ref/[{0} of i32] during r", false)]
+    [InlineData("uniq/(ref/[{0} of i32] during r)", false)]
+    public void APublishedRegionsPositionIsWalkedOncePerRoot(string slot, bool pair)
     {
         var work = new[] { 16, 32, 64 }.Select(Work).ToArray();
         var text = string.Join(' ', work);
@@ -220,7 +223,9 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         int Work(int m)
         {
             var closures = string.Join(", ", Enumerable.Range(1, m).Select(k => $"func [] (z: {string.Format(slot, k)}) -> i32 => 0"));
-            var c = MirBuildTest.Compile("func k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    origin o outlives static\n" +
+            var c = MirBuildTest.Compile(!pair
+                ? $"func k(p: ref/i32 during static) -> i32\n    let f = func [p] ()\n        var r = p\n        return ({closures})\n    let g = f()\n    return 0\n\npublic func main() => ()\n"
+                : "func k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    origin o outlives static\n" +
                 "    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n" +
                 $"        r = p\n        let e = c(x2@move)\n        return ({closures})\n    let g = f(x@move)\n    return 0\n\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));

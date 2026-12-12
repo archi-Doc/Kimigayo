@@ -20,8 +20,9 @@
 // closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (CandidateEntries), and have one producer, ValueEdge,
 // under each closed B above which every case carries it: a row reading its upper bounds (covariant) has `r outlives value(0)` (its
 // reading's longer end) and `value(~B) outlives r`; a row reading its lower bounds (contravariant) has `every_∅ outlives r`, `r outlives
-// L_B` and `every_B outlives r` (LowerEnds' two ends of the request with no borrow and of B's). The gate reads the case with every pair
-// binder a borrow (Value), where some case's value exists; each entry and edge reads its own case.
+// L_B` and `every_B outlives r` (LowerEnds' two ends of the request with no borrow and of B's, an `every` end only where it is proven to
+// outlive what r must outlive, CheckedEnd). The gate reads the case with every pair binder a borrow (Value), where some case's value
+// exists; each entry and edge reads its own case.
 // RS-F1b (PLAN G1904; design-p1 §3.4, design-c2rec §1): a carried region whose request has a limited case (LimitedCases) has its value
 // edges and carried entry under the condition bit λ, outside the pair binders (a body with 64 has none: each answer reading a limited case
 // then names it), and a Close reads B|λ, dev's premises. An answer that holds under B|λ and not under B names in Limits the limited regions

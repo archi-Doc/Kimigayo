@@ -7,6 +7,8 @@
 // the bound but without a record of its own, so every pair binder of a published part admits a case; a Semantics requirement read from
 // that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None) rests on the environment too
 // (RestOnEmptiedSet).
+// It also owns the located limit of a binder in the definition's scope that no Condition can name (beyond the 64th and mixing a borrow with
+// another Semantics; PairSlotCondition): Unsupported at the binder, whatever the count and however many definitions read it.
 // Decided once per definition and pass, before its parts (defaults, base initializer, bodies, initializer, accessor bodies) are bound, or
 // at its first demand (NoCaseCause); beyond the bound the definition records CaseLimit, which takes its slot only as its first failure
 // (R7-E5 b2-case). Its parts are still
@@ -96,6 +98,25 @@ public sealed partial class Binding
         }
 
         var count = this.CaseCount(definition);
+
+        // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder without a bit in a Condition whose slot exists only in its borrow cases
+        // (PairSlotCondition). A relation required under it is judged in every case, which is only stricter, but a bound of a local region
+        // recorded under it would be a premise in every case, and only a definition's parts have local regions (15.3.4): the binder is the
+        // located limit of a definition with parts. Its index and set are its declaring scope's: an inner scope's list continues the outer
+        // one's and its clauses only narrow a set, so every reader agrees. Numbers carried from the declaring scopes remove the limit.
+        // A baseless implicit constructor's one part is an empty body: its Fields' initializers are their Properties' parts (6.3.6).
+        if (definition is not FunctionKoto { IsImplicitConstructor: true, BaseInitializer: null })
+        {
+            for (var i = 64; i < this.caseBinders!.Count; i++)
+            {
+                var binder = this.caseBinders[i].Target;
+                if (PairBinder.MixesBorrow(this.LayerAdmitted(binder.WholeType!)))
+                {
+                    this.Fail(binder.Declaration, BindingFailure.Unsupported);
+                }
+            }
+        }
+
         if (count == 0)
         {
             if (this.EmptyingEnvironment(this.ConstraintScope(definition)) is not { Use: var failed })

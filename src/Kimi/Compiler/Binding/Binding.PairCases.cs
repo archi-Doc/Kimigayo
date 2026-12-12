@@ -169,8 +169,9 @@ public sealed partial class Binding
     /// <summary>Gets the Semantics-case condition under which a pair layer's outer-Origin slot exists at a use (SPEC 8.1.2, 15.6.5):
     /// no condition when every admitted case of its binder is a borrow, the binder's bit in the order of
     /// <see cref="PairBinders(BindingScope, List{PairBinder})"/> in the use's scope when its admitted set mixes borrows with other
-    /// Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that is not in scope, or beyond the 64th, is <see cref="ulong.MaxValue"/>: a premise under it is never
-    /// usable, and a relation required under it is judged unconditionally.</summary>
+    /// Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that is not in scope, or beyond the 64th
+    /// (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is <see cref="ulong.MaxValue"/>: a premise under it
+    /// is never usable, and a relation required under it is judged unconditionally.</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits; only a pair layer finds its scope.</param>
     /// <param name="comparison">The comparison the relation belongs to, whose scope gives the admitted set
