@@ -9856,6 +9856,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (R4-M162). The A5 rows k3i, w1i, l1i, l2i stay rejected; none on the corpus (snapshot 0). `MirOriginsTest`'s source-region limit
     row is h9h (hole9_ok with `d` and `e` also named inside a Function Type); hole6_ok and hole9_ok are `CallOriginRelationTest`
     rows. cl2 (invalid, accepted on G913 and here; PLAN G962) is a row stating the SPEC verdict, marked `Explicit`.
+    Superseded by R7-M321: "cl2's verdict there ("invalid") was F's reading, not the owner's words, and is superseded by R7-M321: the construction's own `b` has two upper bounds, the argument's and the clause's `a`, so it is `(b and a)` and nothing leaves: valid. nf, loc and c3s are accepted since R7-M321; ort stays."
   - Cost (RP8 in its window): per opened Origin one interned meet, per opened slot one interned `Rebuild`; one range test per filled
     open Origin (D2), one class test per declared relation (D3a) and one walk of the owner's relations per constructor call;
     `OriginInference.Open`'s linear scan is O(k²) in a candidate's opened Origins (stated).
@@ -31374,6 +31375,33 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     match's (a match that is not exhaustive would lose its conflict's record); letting the match rest on its failed source (measured: false records at the enclosing
     join's Type, and an enclosing array's conflict lost); a state "decided without a Type" that keeps a Closure's second binding from binding the match again (about
     20 lines for one false record on a rejected program, PLAN G2004, which a Case inside a Tuple has without any match).
+- **R7-M310 The body states the relations that an inferred binding's Type needs** (Front, 2026-12-12; PLAN G1995, class 1, a leak in plain safe code; Major, an acceptance mover; Q-1183, D-1828;
+  4908da60a, 3869ad29f, b8c01b480, 31c075d47, bac25e64e; `artifacts/units/g1995/`: rescope.md, f-ruling.md, review-rescope.md, review-impl-rows.md) SPEC 15.6.1, 15.3.3, 15.4.4, 14.8.2, 15.6.4 step 3, 15.8.2, 15.6.5, 5.2.2.
+  - **Rule.** Where a local, a Pattern binding or a `for` slot takes a Type without a written one, the body states each relation that the Type needs (its Types' clauses; a borrow layer's stored Origins) as a row at the
+    value, in the premise's Semantics cases, where the shorter end is a region of the body (below a fixed Origin: one of the binding's own, as for a held Function Type under a `var`) or a fixed Origin below a region of the binding (`FormInferredType`, over the one walk `WellFormedPremises`, subject `InferredType`). No value and no
+    Type changes. A layer is related to the nearest layer below it, so a chain of n borrows has one relation for each layer.
+  - **A raw Borrow's own layer** (`let u = (*p)@ref` over `raw/(ref/i32 during c)`: c outlives u's life) is stated neither at the Borrow nor at its binding, so `let n = (*p)@ref`, `return n.key@ref` stays accepted. **Whoever hands the Borrow to a body
+    that assumes the layer states it: a selected call, whatever layer its parameter has, and a Closure's creation** (`EndsAtAnchor`, its readers `WellFormedPremises.NextPart` and `RelateCarriedAnchors`). The argument is no evidence of what it stores there.
+  - **Reason.** A Closure's body that carries a binding, a callee that takes one and a destructor assume its Type well formed; only an annotation's occurrences stated it (R7-O2 A4-L). So `w -> t.a -> t.b -> x` had no middle edge and a function gave one input back as
+    another, or a dead local in a native program.
+  - **Nothing for a finite shorter end:** a chain past it to a fixed Origin is refuted at it, and a call keeps the Loans by its callee's premises (R7-M324). Such a row would be a lower bound of a contravariant slot and take its value away.
+  - **Not the annotated twin's Type:** the twin's region is the meet with the longer end (15.3.6); an inferred `let` keeps its value, so a `let` with an open slot beside a fixed one stays accepted in a Closure. An annotation keeps its own rows and records.
+  - **Rejected:** the meet as the value (d33e39e2c: about n^5 steps over a chain, the Semantics case of the premise lost); the meet per case; rows for every end; rows at the readers alone, calls and Closures (form S: a destructor and a Closure's omitted
+    result read freed memory at O2, `impl-rows/roads/drop-app`, `resclo-app`); a row where the raw Borrow is formed or bound (it loses `return n.key@ref`); the question asked of the parameter's layer (b8c01b480: `b.take((*p)@ref)` into a holder's slot leaked).
+  - **Moves** (46,247 programs, dev 309fcba99 against the head with G966; labels from SPEC before the runs; then the Middle's own 2,234). Newly rejected, invalid: 316 (248 distinct texts), and 7 by the letter alone. Newly accepted: 452 valid or sound
+    ones and 77 without a label, nearly all by G966 (R7-M321). Of the 452, 17 carried the label invalid and were settled as valid or sound (ff-*, w-call-i.a.m, rel-var-none-slot-i; F's ruling 12.2); no other invalid one. Records: one cause gives a record at each argument whose premise it
+    fails (k06; Q13: those programs were accepted before); n1var has a fourth.
+    **Lost, valid, two kinds (K's word):** a Closure with an omitted result that returns a `var` over a raw pair view (pr-inclo-var-omit-v, fx06-omitbody), whose published Origin has no Semantics case: repair, a `let` or the written result; and a `var` with an open
+    slot beside a fixed one, carried by a Closure with a written result (z1-field-v and its class n-var, n-set, n-init, m-invoy, cfg2-var-b: `Unsupported_Kd` or the record; O-678's kind, told 12-12 15:52): repair, a `let`.
+    **Lost, sound, errors by the letter of 15.6.1 and 15.6.4 step 3 (K's word; `owner-note.md`), three kinds:**
+    (S1) a raw view returned at an Origin that nothing relates to what it stores, through a `var`, a Closure or a holder, or after a call took the view (key-var-s, keyclo-*-s, a-field-*-v, c03, c08, g01 to g10, l05, q16 to q18; a view of a function, c2q-contra-var): repair, the line `origin c outlives o`, or the read through
+    the pointer;
+    (S2) a `var` one of whose slots is empty, `static` or a raw borrow, written later (`t.m = .Some(w)`) or through a call (`put(t@uniq, w)`), whose other slot is returned at x without `w outlives x` (`g1995/m-consent/formr/consent.md`): it is the unit's own rule, w -> t.a -> t.b -> x, and the annotated twin has the
+    same `UnprovenOriginRelation_Kd` at the same place on dev; repair, the line `origin w outlives x`;
+    (S3) a raw view given to a call whose parameter has its layer fixed to another Origin, also where nothing comes back (a27-fixlen-s, m6-fixedlayer-s: `b.below((*p)@ref)` with `v: ref/(ref/i32 during a) during o`, o the receiver's): repair as S1.
+  - **Left:** a call does not read the held Function Type below a layer of its argument (`WellFormedPremises.EnterStored`), so a raw view of one leaks through a callee as on dev (PLAN G2056).
+  - **Removed with RegionSolution,** when a raw Borrow is a region with a source: `EndsAtAnchor` with both readers.
+  - **Cost (c8, 852410c78; PLAN G2055's cubic part):** a meet whose operands no substitution changes resolves to itself in `ResolveOrigin` (every meet is an interned union from `Meet`), so a cycle's meet of n + 3 operands is not rebuilt at each retention (n = 800: 36.9 s to 5.1 s). It is one of five copies of that shortcut: removed with the unit of PLAN G2066 (one owner for an Origin rebuilt operand by operand).
 - **R7-M311 A returned value fits its Closure's published result with its Type as written** (Middle; 2026-12-12; Major, an acceptance mover (class 1);
   PLAN G1996; Q-1184, D-1829; `artifacts/units/rs-f12/form2/design.md`, the review that changed the form `rs-f12/review/review.md`, M's ruling `rs-f12/m-ruling.md`; 872060712)
   SPEC 15.8.2, 15.6.5, 15.3.6, 15.3.5. Amends R4-M152 (P8: "its regions resolved as the result's are").
@@ -31508,6 +31536,21 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     the joint program is refused exactly where one of its one-case programs is, but for Q-up-or-i and Q-low-or-i (PLAN G2013) and E-ret-v, E3-ret-v, F-o-exc-v (PLAN G834's limit, as on dev). Whole suite 53,785 tests,
     0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
   - **Rejected:** `ValueIn(origin, function, request)`, Owned's one-case reader, called from A5 (its side facts would have to be saved and turned into `Limits`); the flag in `Carried`.
+- **R7-M321 A construction's Origins are bounded by its Type's `origin` clauses** (Front, 2026-12-12; PLAN G966, class 3 and, at a raw Borrow, class 1; Major, an acceptance mover both ways; Q-1193, D-1838;
+  `artifacts/units/g966/`: design.md, coverage.md, f-ruling.md, review-design.md) SPEC 15.6.4 steps 1 and 3, 15.3.6, 15.2.2.
+  - **Rule.** A construction's Origins that its arguments give are the meet of all their upper bounds, its Type's declared relations among them, read through the slots no argument gives; an operand that the premises prove
+    longer is left out (SPEC 15.2.2), an anchor, also the value of a `let` region, never (it outlives every Origin without bounding what is held during it). A slot that a written Type or the expected result fixes keeps its value, and
+    the clause is judged there.
+  - **Place.** `ConstructorType` forms these Origins before the candidate's solve, so `JoinOwnerClauses` joins the bounds to its match. Transitional, with the match: both go once that solve has the owner's slots as its variables
+    (PLAN G1957, C4). A container's clauses come with PLAN G2014's enumeration.
+  - **Reason.** A function's and an Enum's solve take the clauses as bounds; a constructor's had the owner's slots as finished values, so `Rel.init(v: x, w: t)` under `origin a outlives b` had `b = t` and an unproven clause. Over a raw
+    Borrow the clause is always proven and the chain `x -> a -> b -> t` was never formed: `Rel.init(v: u@follow@ref, w: b1).conv(x)` returned x during t.
+  - **Rejected:** the solver with the owner as its binder (a container's slot is no variable of it; an own-body value is the owner's own atom); the clause as a bound of the existing solve (its slots are values); joining also what the
+    premises prove (four valid programs whose Constraint reads `b` by identity: as-v, aswf-v, asfn-v, when-v); leaving the slot open.
+  - **Moves.** Newly accepted: the valid programs of the set (45 of its own, 34 and more of the reader's), and, of earlier records, loc, c3s, nf (PLAN G1459), t31 (PLAN G572 U2c), f0 (PLAN G990), **cl2**. Newly rejected, a leak before: anct-i, ancb-i, ancl-i,
+    anc-i, relfv-i. Newly rejected, **sound, an error by SPEC's letter, for the owner (K)**: a value whose Origin is bounded by a raw Borrow or by a call's result Origin that no input gives, read by a Closure with a written result
+    (ancclo, constclo) or by an identity Constraint (asraw), as a function's and an Enum's are today. An invalid program trades the construction's fact-less `UnprovenConstraint_Kd` for the named relation where the value goes; a second
+    record where two uses need the relation (h1-fix-i, relcap-i, relcap-r-v; Q13). Whole suite (with G1995, 852410c78 on dev d18f230c8) 54,101 tests, 0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
 - **R7-M323 A join with a source to be erased is no temporary at `ref/F`** (Back, 2026-12-12; the owner's O-733 (A); Q-1195, D-1840; Major, an acceptance
   mover; consent: Middle) SPEC 14.9.2 step 3 as revised, 7.7.4, 10.2. 7.7.4 never borrows an erased value; step 3 now says so of each source of a join too.
   - Owner: `Materialization`'s join row. A join its call classifies is one value unless `HoldsErasedSource`: the one walk over its recorded sources at any
