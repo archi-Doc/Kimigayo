@@ -131,8 +131,9 @@ public partial class LocalRegionInferenceTest
         { "open-body", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n    return t.q\n", string.Empty, string.Empty },
     };
 
-    // Each unannotated ill program was accepted before R7-M310 (fail-first), but `let-of-let`, whose record the relation's other row must
-    // not repeat, and its annotated twin was rejected.
+    // Fail first, on the base before R7-M310: callee, callee-layer and the raw rows were accepted without an annotation; the rows whose end is
+    // `own` had its Loan conflict (PLAN G2022) in place of the relation's record. finite-var, borrow-var and for-var-in-place had their record
+    // already: they hold that a relation ends there without a second one, as `let-of-let` does. Each annotated twin was rejected.
     [Theory]
     [MemberData(nameof(WellFormedRows))]
     public void AnInferredBindingHasItsAnnotatedTwinsType(string form, string program, string ends, string records)
@@ -165,6 +166,19 @@ public partial class LocalRegionInferenceTest
         { "raw-invariant", "struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nfunc outB(b: uniq/Box<ref/(ref/i32 during c) during o>) -> ref/i32 during o => b.item@follow\nunsafe func f(p: raw/(ref/i32 during c)) -> ref/i32 during t\n{z}    unsafe\n        let u = (*p)@ref\n        return outB(Box.init(u)@uniq)\n", "    origin c outlives t\n", "UnprovenOriginRelation_Kd: return outB(Box.init(u)@uniq)" },
         { "raw-no-binding", "struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nfunc id<T>(x: T) -> T => x@move\nfunc outB(b: uniq/Box<ref/(ref/i32 during c) during o>) -> ref/i32 during o => b.item@follow\nunsafe func f(p: raw/(ref/i32 during c)) -> ref/i32 during t\n{z}    unsafe => return outB(id(Box.init((*p)@ref))@uniq)\n", "    origin c outlives t\n", "UnprovenOriginRelation_Kd: unsafe => return outB(id(Box.init((*p)@ref))@uniq)" },
         { "raw-var", "func outU(v: uniq/(ref/(ref/i32 during c) during o)) -> ref/i32 during o => v@follow@follow\nunsafe func f(p: raw/(ref/i32 during c)) -> ref/i32 during t\n{z}    unsafe\n        var n = (*p)@ref\n        return outU(n@uniq)\n", "    origin c outlives t\n", "UnprovenOriginRelation_Kd: return outU(n@uniq)" },
+
+        // The parameter's layer is fixed to another Origin than the Borrow's own, `t` or the receiver's slot: the argument's own layer is the one
+        // that nobody stated.
+        { "raw-receiver", "struct Best {o}\n    public var item: ref/i32 during o\n    public init(item: ref/i32 during o) => self.item = item\n    public func take(self: uniq/Self, v: ref/(ref/i32 during c) during o)\n        if v@follow@follow > self.item@follow => self.item = v@follow\nunsafe func f(p: raw/(ref/i32 during c), x: ref/i32 during t) -> ref/i32 during t\n{z}    unsafe\n        var b = Best.init(x)\n        b.take((*p)@ref)\n        return b.item\n", "    origin c outlives t\n", "UnprovenOriginRelation_Kd: return b.item" },
+        { "raw-callback", "unsafe func f(p: raw/(ref/i32 during c), g: (ref/(ref/i32 during c) during t) -> ref/i32 during t) -> ref/i32 during t\n{z}    unsafe => return g((*p)@ref)\n", "    origin c outlives t\n", "UnprovenOriginRelation_Kd: unsafe => return g((*p)@ref)" },
+        { "raw-fixed", "unsafe func f(p: raw/(ref/i32 during c)) -> ref/i32 during t\n{z}    unsafe\n        let u = (*p)@ref\n        func inner(v: ref/(ref/i32 during c) during t) -> ref/i32 during t => v@follow\n        return inner(u)\n", "    origin c outlives t\n", "UnprovenOriginRelation_Kd: return inner(u)" },
+        { "raw-fixed-uniq", "unsafe func f(p: raw/(ref/i32 during c), e: uniq/i32 during t) -> ref/i32 during t\n{z}    unsafe\n        let u = (*p)@uniq\n        func inner(v: uniq/(ref/i32 during c) during t) -> ref/i32 during t => v@follow\n        return inner(u)\n", "    origin c outlives t\n", "UnprovenOriginRelation_Kd: return inner(u)" },
+
+        // The second relation of one argument, and a `var` whose held Function Type keeps its own Origin.
+        { "raw-uniq-layer", "unsafe func f(p: raw/(uniq/(ref/i32 during c) during e)) -> ref/i32 during t\n    origin c outlives t\n{z}    unsafe\n        let u = (*p)@ref\n        func inner(v: ref/(uniq/(ref/i32 during c) during e) during u) -> ref/i32 during u => v@follow@follow\n        return inner(u)\n", "    origin e outlives t\n", "UnprovenOriginRelation_Kd: return inner(u)" },
+        { "raw-var-function", "unsafe func f(p: raw/((i32) -> ref/i32 during c), x: ref/i32 during c) -> ref/i32 during t\n{z}    unsafe\n        var u = (*p)@ref\n        let k = func [u] () -> ref/i32 during u => (u@follow)(1)\n        return k()\n", "    origin c outlives t\n", "UnprovenOriginRelation_Kd: return k()" },
+
+        // A Closure's creation, on each road into its environment; then a `var`'s clause at a destructor and at a Closure.
         { "rc-list", "func f(x: ref/i32, w: ref/i32) -> ref/i32 during x\n{z}    let q = w\n    let p = q@raw\n    unsafe\n        let t = (*p)@ref\n        let k = func [t] () -> ref/i32 during t => t@follow\n        return k()\n", "    origin w outlives x\n", "UnprovenOriginRelation_Kd: return k()" },
         { "rc-nolist", "func f(x: ref/i32, w: ref/i32) -> ref/i32 during x\n{z}    let q = w\n    let p = q@raw\n    unsafe\n        let t = (*p)@ref\n        let k = func () -> ref/i32 during t => t@follow\n        return k()\n", "    origin w outlives x\n", "UnprovenOriginRelation_Kd: return k()" },
         { "rc-nolocal", "func f(x: ref/i32, w: ref/i32) -> ref/i32 during x\n{z}    let q = w\n    let p = q@raw\n    unsafe\n        let t = (*p)@ref\n        let k = func ()\n            let z: ref/i32 during t = t@follow\n            return z\n        return k()\n", "    origin w outlives x\n", "UnprovenOriginRelation_Kd: return k()" },
@@ -185,6 +199,9 @@ public partial class LocalRegionInferenceTest
         { "cloy", RelatedView + ShortView + "func f(p: ref/i32, q: ref/i32) -> ref/i32 during q\n{z}    var d = D.init(x: q, y: q)\n    d.x = p\n    let k = func [d@move] () -> ref/i32 during q => d.short()\n    return k()\n", "    origin p outlives q\n", "UnprovenOriginRelation_Kd: let k = func [d@move] () -> ref/i32 during q => d.short()" },
         { "cloclo", RelatedView + ShortView + "func f(p: ref/i32, q: ref/i32) -> ref/i32 during q\n{z}    var d = D.init(x: q, y: q)\n    d.x = p\n    let k = func [d@move] () => d.short()\n    let m = func [k@move] () -> ref/i32 during q => k()\n    return m()\n", "    origin p outlives q\n", "UnprovenOriginRelation_Kd: let m = func [k@move] () -> ref/i32 during q => k()" },
         { "cloin", RelatedView + ShortView + "func f(p: ref/i32, q: ref/i32) -> ref/i32 during q\n{z}    var d = D.init(x: q, y: q)\n    d.x = p\n    let k = func [d@move] () -> ref/i32 during q\n        let m = func [d@ref] () -> ref/i32 during q => d.short()\n        return m()\n    return k()\n", "    origin p outlives q\n", "UnprovenOriginRelation_Kd: let m = func [d@ref] () -> ref/i32 during q => d.short()" },
+
+        // No call: a Closure's omitted result is taken well formed where it is called, and its body states it.
+        { "resclo", OpenSlots + "func f(x: ref/i32, w: ref/i32) -> ref/i32 during w\n{z}    let h = func [x] ()\n        var t = D.init(p: .None, q: .None)\n        let z: ref/i32 during t.a = x\n        return t\n    let r = h()\n    let k = func [r] (z: ref/i32 during r.a) -> ref/i32 during r.b => z\n    return k(x)\n", "    origin x outlives w\n", "UnprovenOriginRelation_Kd: return k(x)" },
     };
 
     // What the relations must not take: no row at a raw Borrow or at a finite end, and a pair layer's only in the cases that have it.
