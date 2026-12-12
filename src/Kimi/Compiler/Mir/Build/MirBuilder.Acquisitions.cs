@@ -123,10 +123,13 @@ internal sealed partial class MirBuilder
     // SPEC 15.1.5, 15.6.3 (DECISIONS BU-27): a stored exclusive reference Reborrowed in its own mode, of the Type its consumer expects,
     // which is Binding's name for the Reborrow (a receiver's, an argument's or a payload's AdaptedType, a Subject's borrow, a destination's
     // Type) and a same-mode reference to the stored referent, which it names as the body's premises make it (SPEC 8.2.3: MirTypes.Agrees);
-    // as Acquired types every other borrow by `expected`. Any other expected Type is a broken contract: InternalInvariant_Kd, the value a
-    // derived Opaque of the stored Type in an Opaque temp, whose site names only the Place's root, built already (R5-M63, R5-M84).
+    // as Acquired types every other borrow by `expected`; of the stored Type where the consumer gives none, a delivery into a failed slot
+    // (DECISIONS R7-M64: built, its fit unjudged; SPEC 23.1.2), as ByCase's. Any other expected Type is a broken contract:
+    // InternalInvariant_Kd, the value a derived Opaque of the stored Type in an Opaque temp, whose site names only the Place's root, built
+    // already (R5-M63, R5-M84).
     private MirOperand Reborrowed(MirPlace place, BoundType? stored, BoundType? expected, bool input, Koto node, MirPlace? into)
     {
+        expected ??= stored;
         if (expected is not { Kind: BoundTypeKind.Semantics, Components: [var named] } || expected.Semantics != stored?.Semantics ||
             stored.Components is not [var referent] || !MirTypes.Agrees(compilation.Types, this.body, named, referent))
         {

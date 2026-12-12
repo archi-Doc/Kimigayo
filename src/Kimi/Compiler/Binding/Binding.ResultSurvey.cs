@@ -121,11 +121,12 @@ public sealed partial class Binding
             this.FindResultEvidence(target, scope, context);
         }
 
-        // SPEC 4.3.1 Places, 14.9.2 step 2: a join that holds a whole takes no step-2 Type or conflict from its typed sources here; its
-        // root forms it over its places (DecideResult, JudgeOwn), whose conflicts it owns (under a probe ConflictWaits).
+        // SPEC 4.3.1 Places, 14.9.2 step 2: a join that holds a whole takes no step-2 Type from its typed sources here; its root forms it
+        // over its places (DecideResult, JudgeOwn). Sources without a common Type give none either, and that is no verdict: they are the
+        // whole tree's, unbound yet, and the innermost join whose own parts conflict decides once they are bound (DecideResult, JudgeOwn).
         if (!context.Whole)
         {
-            context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out var conflict));
+            context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out _));
             if (context.PartialEvidence || (!context.HasLiteral && context.Target is { CarriesAnyOrigin: true }))
             {
                 // SPEC 14.9.2 step 2 with 10.5.1 (R7-M221): the survey's Type is step 2's only when it read every non-literal source;
@@ -145,11 +146,6 @@ public sealed partial class Binding
             if (context.HasLiteral)
             {
                 context.SetTarget(this.BesideLiterals(context.Target, scope, target));
-            }
-
-            if (conflict != ComparisonFailureKind.None)
-            {
-                context.Conflict(conflict);
             }
         }
 

@@ -270,6 +270,11 @@ public sealed partial class Binding
 
     private BoundType? BindClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open = default)
     {
+        if (this.resultContexts.TryGetValue(function, out var decided) && decided.Outcome == JoinOutcome.Conflict)
+        {
+            return null; // SPEC 10.5.4, 23.1.2: a body is never retried; a second binding has not the sources its transfers added.
+        }
+
         if (expected is { ContainsOpen: true })
         {
             // DECISIONS BU-240 (temporary with BoundTypeKind.Open): the expected signature's parts a split binding decides are open, read
