@@ -387,6 +387,17 @@ public sealed partial class Binding
             occurs = this.Occurs(this.CaseType(type.Components[i], view.Cases), carrier, view);
         }
 
+        if (!occurs && type.IsAbstractType)
+        {
+            var run = this.FormRun(type, view, out _);
+            for (var i = run.Start; !occurs && i < run.End; i++)
+            {
+                occurs = this.Occurs(this.retentionHeld[i].Part, carrier, view);
+            }
+
+            this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+        }
+
         return occurs;
     }
 

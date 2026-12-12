@@ -24,6 +24,8 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, RetentionKind[]> retentionHidden = new(ReferenceEqualityComparer.Instance); // HiddenKinds' per Type, per Storages.
     private readonly Dictionary<(BoundType Type, RetentionKind Kind), int> retentionHiddenSeen = new(); // HiddenKind's walk, per input: Enters' depths.
     private readonly HashSet<(BoundType Type, PairCase[] Cases)> retentionCarried = new(); // MayCarry's walk, per query: the Types met, each with its view's cases (by reference).
+    private readonly List<BoundType> retentionPremiseForms = new(); // FormRun's forms of one Type, emptied before it returns.
+    private readonly HashSet<BoundType> retentionFormed = new(ReferenceEqualityComparer.Instance); // InForm's walk, call scratch emptied before it returns (PLAN G949 S1-e).
     private readonly List<BoundType> retentionArguments = new(); // The contract's instantiated inputs (Filled), per computation.
     private readonly Dictionary<(BoundType Position, int Input, bool Own), Fill> retentionFills = new(); // Filled's answers, per computation.
     private readonly Dictionary<(BoundType Callable, int Input, bool Own), bool> retentionTakes = new(); // Takes' answers, per computation (cleared with retentionFills).
@@ -151,7 +153,8 @@ public sealed partial class Binding
     // (`within`) retains that argument's own value. The transfer key by declaring identity
     // also gives the stores written only where the receiver refers (ReferentStores). The work is one closure per node a target names, each
     // node with its incoming premises once, and the walks; the identity key is read once per contract. CallRetention.Limit where a walk meets
-    // storage past its limits; the rows with CallRetention.IsDeep where a finding a walk left past its bound can carry (G408B-17).
+    // storage past its limits; else CallRetention.Unsupported where a walk read a Limited premise table (retentionUnsupported); the rows
+    // with CallRetention.IsDeep where a finding a walk left past its bound can carry (G408B-17).
     private CallRetention RetentionRows(
         OriginPremiseEnvironment environment,
         int[] nodes,
@@ -271,9 +274,9 @@ public sealed partial class Binding
 
         // Deep is read first: its CanCarryLoan walks may leave a carrier walk incomplete (MayCarry), which is the Limit.
         var deep = !this.retentionLimit && this.retentionPast.Count > 0 && this.HolderCarries(result) && this.AnyCarries(this.retentionPast);
-        if (this.retentionLimit)
+        if (this.retentionLimit || this.retentionUnsupported)
         {
-            return CallRetention.Limit;
+            return this.retentionLimit ? CallRetention.Limit : CallRetention.Unsupported;
         }
 
         return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep);
@@ -612,7 +615,7 @@ public sealed partial class Binding
         }
 
         var found = RetentionKind.None;
-        var run = this.HeldRun(declared, null, null, view.Cases, out var complete); // A declared Type: its view's reading.
+        var run = this.FormRun(declared, view, out var complete); // A declared Type: its view's reading, with the forms its premises give.
         this.retentionLimit |= !complete; // Undecided at Binding's Limit: the contract's Limit.
         for (var i = run.Start; i < run.End; i++)
         {
@@ -627,17 +630,47 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 ("identity is closed under replacement inside any Type"), 15.6.4 ("only where the premises make it one"): whether a Type
-    // is the Type `hidden`: one Type with Origins erased (Fits, a pair layer by one of its admitted cases), or one by Binding.TypeIdentity's
-    // judge (IdentityProven: the view's classes, decomposition and replacement included) over the erased Types, in `view`, the body the
-    // comparison stands in (retentionViews): the callee's in its kept reading, whose own premises hold there also for Types naming an
+    // is the Type `hidden`, whatever their Origins: one Type with Origins erased (Fits, a pair layer by one of its admitted cases), or one
+    // that a body of `view` can make it, by Binding.TypeIdentity over the view's whole premises (OneButForOrigins), `view` being the body
+    // the comparison stands in (retentionViews): the callee's in its kept reading, whose own premises hold there also for Types naming an
     // enclosing function's parameters (nestIdBad: `(T, E)` and `(T, D)` under g's `E is D`, T outer's), the calling definition's in the
     // instantiated one; rvPremBad `T is V`, structIdBad `Bx<E>` and `Bx<D>` under `E is D`. The one Type test of the walks that judge a
-    // kept Type: HiddenKind's, the write test's (WrittenThrough: Filled, Handed) and Occurs' (Filled's Takes and Returns). View
-    // keeps two own abstract Types of one class distinct, so erased reference identity alone does not decide it; a view without an
-    // identity premise is decided by Fits alone (IdentityProven's own guard, read first).
+    // kept Type: HiddenKind's, the write test's (WrittenThrough: Filled, Handed) and Occurs' (Filled's Takes and Returns). View keeps two
+    // own abstract Types of one class distinct, so erased reference identity alone does not decide it; a view without an identity premise
+    // is decided by Fits alone (OneButForOrigins' own guard). A `hidden` that a body can give a form holding the Type by value counts as
+    // the Type (InForm): its storage holds the value as that part.
     private bool Identical(BoundType declared, BoundType hidden, RetentionView view)
-        => this.Fits(declared, hidden) ||
-            (view.Premises is { } premises && HasTypeIdentity(premises) && this.IdentityProven(this.types.Erase(declared), this.types.Erase(hidden), premises, out _));
+        => this.Fits(declared, hidden) || (view.Premises is { } premises &&
+            (this.OneButForOrigins(declared, hidden, premises) || (hidden.IsAbstractType && this.CanCarryLoan(declared) && this.InForm(declared, hidden, premises, view))));
+
+    // Whether a form of `whole` (FormRun) holds a value of `part`'s Type by value, at any depth of forms and parts, each Type entered once
+    // (retentionFormed); past StorageBound Types it may (SPEC 15.6.4: an unproven absence of retention never permits access).
+    private bool InForm(BoundType part, BoundType whole, BindingScope premises, RetentionView view)
+    {
+        var found = Walk(whole);
+        this.retentionFormed.Clear();
+        return found;
+
+        bool Walk(BoundType type)
+        {
+            if (!this.retentionFormed.Add(type))
+            {
+                return false;
+            }
+
+            var run = this.FormRun(type, view, out var complete);
+            this.retentionLimit |= !complete;
+            var found = this.retentionFormed.Count > StorageBound;
+            for (var i = run.Start; !found && i < run.End; i++)
+            {
+                found = this.retentionHeld[i] is { Part: { } held } entry && this.ByValue(type, entry) &&
+                    (this.Fits(part, held) || this.OneButForOrigins(part, held, premises) || Walk(held));
+            }
+
+            this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+            return found;
+        }
+    }
 
     // SPEC 15.6.4 ("or where a callable the instantiated contract hands the callee's body ... may retain the argument there by this section
     // applied to that callable's signature, through its result or its writes"; Revision 1's R1.3, per input): how a callable the contract
@@ -806,7 +839,7 @@ public sealed partial class Binding
         }
 
         var found = false;
-        var run = this.HeldRun(type, null, null, view.Cases, out var complete);
+        var run = this.FormRun(type, view, out var complete);
         this.retentionLimit |= !complete; // Undecided at Binding's Limit: the contract's Limit.
         for (var i = run.Start; !found && i < run.End; i++)
         {

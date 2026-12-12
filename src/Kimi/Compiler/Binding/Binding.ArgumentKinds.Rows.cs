@@ -54,6 +54,11 @@ public sealed partial class Binding
         return slice.AsSpan(0, 2);
     }
 
+    // CollectPositionNames' index of `origin`, an Origin parameter or per-call input of the callee `binder`: CallSlotCount + its slot, an
+    // input after the Origin parameters.
+    private static int OriginNameIndex(Koto binder, BoundOrigin origin)
+        => CallSlotCount(binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(binder) : 0) + origin.Slot;
+
     // A callee variable's name into `names` where its polarity names it (AddNames): 1 or EveryPosition.
     private static void AddName(int index, int polarity, ref SlotSet names)
     {
@@ -361,8 +366,7 @@ public sealed partial class Binding
         }
     }
 
-    // The callee's own Origin parameters and per-call inputs `origin` names (a meet's operands included), at CallSlotCount + its slot,
-    // an input after the Origin parameters.
+    // The callee's own Origin parameters and per-call inputs `origin` names (a meet's operands included), at OriginNameIndex.
     private void AddOriginNames(BoundOrigin? origin, int polarity, in SlotSolution solution, ref SlotSet names)
     {
         if (origin is null)
@@ -372,7 +376,7 @@ public sealed partial class Binding
 
         if (origin.Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(origin.Binder, solution.Binder))
         {
-            AddName(CallSlotCount(solution.Binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(solution.Binder) : 0) + origin.Slot, polarity, ref names);
+            AddName(OriginNameIndex(solution.Binder, origin), polarity, ref names);
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)

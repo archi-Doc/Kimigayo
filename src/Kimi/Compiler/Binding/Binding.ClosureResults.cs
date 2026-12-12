@@ -139,8 +139,9 @@ public sealed partial class Binding
         return omitted ? this.CallResultOrigin(function) : BoundOrigin.Static;
     }
 
-    // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations put
-    // above it, itself among them (SourcesValue). A source above a meet alone is none of its operands': the value's fit asks it.
+    // SPEC 15.6.5, 15.8.2, 15.2.3: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
+    // put above it, itself among them (SourcesValue). A source above a meet alone is none of its operands': the value's fit asks it. Read by
+    // the published position and by Owned (StaticOrigin).
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind != OriginKind.Intersection)

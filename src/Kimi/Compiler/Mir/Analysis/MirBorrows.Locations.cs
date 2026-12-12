@@ -8,7 +8,7 @@ namespace Kimi.Compiler.Mir;
 // borrowed roots (MirBorrows.Accesses) with the check sets they take, a Call's or Drop's effect access after them, and the reservations it
 // activates; one gather of their check sets (MirBorrows.CheckSets); each access compared with the Loans on its root by the conflicts
 // relation, its first conflict recorded by MirBorrows.Reports; then a guard candidate's EndBorrow (err(ended)) and a call's
-// retention input past the mask (R4-M154, MirBorrows.Calls), each a located Unsupported_Kd, a borrowed root's destruction past the destruction walk's
+// retention input past the mask (R4-M154, MirBorrows.Calls) and a call's or drop's Unsupported retention (CallRetention.Unsupported), each a located Unsupported_Kd, a borrowed root's destruction past the destruction walk's
 // bound, a call's retention Limit or Deep part (R4-M51; CallRetention.IsDeep, beside its rows) and a store undecided past a walk's bound
 // (MirBorrows.Calls), each OwnershipDepthLimit_Kd (R4-M153), a Value call whose contract is broken (G136, MirBorrows.CallRows' Broken)
 // InternalInvariant_Kd, the location's activations (MirBorrows.Activations), its effects (MirBorrows.Effects, whose keys select other
@@ -64,8 +64,10 @@ internal sealed partial class MirBorrows
         {
             // The location's stores, one verdict: a retention input past the mask (R4-M154), a store undecided past a walk's bound and a
             // retention Limit or Deep part (R4-M51, R4-M153), joined.
-            var deep = terminator && (this.deep || this.Retaining(this.body.Blocks[block].Terminator) is { IsLimit: true } or { IsDeep: true });
-            this.Limit(this.Subject(at), (this.limit ? MirOutcome.Limit : MirOutcome.None).Join(deep ? MirOutcome.Deep : MirOutcome.None));
+            var retention = terminator ? this.Retaining(this.body.Blocks[block].Terminator) : null;
+            var deep = terminator && (this.deep || retention is { IsLimit: true, IsUnsupported: false } or { IsDeep: true });
+            var limit = this.limit || retention is { IsUnsupported: true }; // A Limited premise table's retention (F's ruling 10).
+            this.Limit(this.Subject(at), (limit ? MirOutcome.Limit : MirOutcome.None).Join(deep ? MirOutcome.Deep : MirOutcome.None));
         }
 
         (this.limit, this.deep) = (false, false);

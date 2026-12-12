@@ -91,11 +91,12 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.4, 15.6.1: an associated formation is judged at its use, its Type's own relations included (CheckTypeOriginRelations), so
-    // a computed or requirement Property's header has its getter's premises there (HeaderGetter).
-    private bool CheckAssociatedFormation(BoundType type, Koto use)
+    // a computed or requirement Property's header has its getter's premises there (HeaderGetter). What `body`, the one that forms the use,
+    // has as rows (FormApplicationRows) is left to them.
+    private bool CheckAssociatedFormation(BoundType type, Koto use, ExecutableBody body)
     {
         var at = new UseScope(use);
-        if (this.CheckTypeOriginRelations(type, use) != ConstraintProof.Proven)
+        if (this.CheckTypeOriginRelations(type, use, body) != ConstraintProof.Proven)
         {
             return false;
         }
@@ -105,14 +106,14 @@ public sealed partial class Binding
         // is judged at its use, in no comparison (default).
         if (this.WellFormedLayer(type, ref at, default) is { } layer &&
             ((layer.Outer.Kind == OriginKind.Static && IsExclusive(type.Semantics)) ||
-            !this.AssociatedOriginsOutlive(layer.Target, layer.Outer, use, RequiredCondition(layer.Condition))))
+            !this.AssociatedOriginsOutlive(layer.Target, layer.Outer, use, body, RequiredCondition(layer.Condition))))
         {
             return false;
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            if (!this.CheckAssociatedFormation(type.Components[i], use))
+            if (!this.CheckAssociatedFormation(type.Components[i], use, body))
             {
                 return false;
             }
@@ -121,8 +122,9 @@ public sealed partial class Binding
         return true;
     }
 
-    // `condition` is the Semantics case in which `outer` stores `type`: the borrow cases of a pair slot (SPEC 15.6.5).
-    private bool AssociatedOriginsOutlive(BoundType type, BoundOrigin outer, Koto use, ulong condition = 0)
+    // `condition` is the Semantics case in which `outer` stores `type`: the borrow cases of a pair slot (SPEC 15.6.5). In a body each stored
+    // Origin's relation is a row (RetainLayerOutlives), so only an abstract part, which names none, is judged.
+    private bool AssociatedOriginsOutlive(BoundType type, BoundOrigin outer, Koto use, ExecutableBody body, ulong condition)
     {
         if (type.IsAbstractType)
         {
@@ -131,14 +133,14 @@ public sealed partial class Binding
 
         // Formation's own relation, at its use and in no comparison (default).
         var at = new UseScope(use);
-        if (this.StoredSlot(type, ref at, out var slot, default) is { } origin && !this.ProvesOriginOutlives(origin, outer, use, this.formingBody, condition | RequiredCondition(slot)))
+        if (this.StoredSlot(type, ref at, out var slot, default) is { } origin && !body.IsBody && !this.ProvesOriginOutlives(origin, outer, use, body, condition | RequiredCondition(slot)))
         {
             return false;
         }
 
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
-            if (!this.ProvesOriginOutlives(type.OriginArguments[i], outer, use, this.formingBody, condition))
+            if (!body.IsBody && !this.ProvesOriginOutlives(type.OriginArguments[i], outer, use, body, condition))
             {
                 return false;
             }
@@ -146,12 +148,12 @@ public sealed partial class Binding
 
         if (TryPairLayer(type, out _, out var target))
         {
-            return this.AssociatedOriginsOutlive(target, outer, use, condition);
+            return this.AssociatedOriginsOutlive(target, outer, use, body, condition);
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            if (!this.AssociatedOriginsOutlive(type.Components[i], outer, use, condition))
+            if (!this.AssociatedOriginsOutlive(type.Components[i], outer, use, body, condition))
             {
                 return false;
             }
