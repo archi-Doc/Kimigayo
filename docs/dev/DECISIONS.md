@@ -31469,8 +31469,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   `artifacts/units/geq/cause.md`) SPEC 15.6.4, 15.8.2, 15.6.1.
   - **Rule.** The premises of a Closure contract's input 0 are stated over the environment as its body sees it (`ClosureEnvironment`) and, in
     turn, over the environment of each Closure it holds at any depth, each well formed below its nearest borrow layer
-    (`AddEnvironmentPremises`); each region those premises name is read at its value (`AddRegionMeet`), one below a raw layer, which is no
-    atom, included. `AddEnclosedPremises` is the one step of a Closure body's premises (`AddReceiverPremises`) and of its retention.
+    (`AddEnvironmentPremises`); with a held Closure come the premises of its enclosing declarations (`ExtractOriginPremises`), as the callee's own
+    do. Each region that the inputs' premises name is read at its value (`AddRegionMeet`), after all inputs, one below a raw layer, which is no atom,
+    included. `AddEnclosedPremises` is the one step of a Closure body's premises (`AddReceiverPremises`) and of its retention.
   - **Reason.** The premises were the one reader that took the Closure Type a local had opened into its own regions, which no Origin of the
     contract names, so a captured holder's clause (`origin a == b`) or a borrow capture's layer reached no retention: `let k = func [t] (z:
     ref/i32 during t.a) -> ref/i32 during t.b => z`, `out = k(own@ref)` dropped own's Loan. The memo's key never held the local's
@@ -31481,8 +31482,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** the reading at every Closure part of both premise walks (a body that captures a Closure would prove relations 15.6.5 does
     not give it); input 0 formed over the environment in `TyCtxt.Retains` (a held Closure then needs a Type rebuilt at depth); a retained meet
     at the binding (the first form of G1995).
-  - **Limits (PLAN G2037):** a Closure held below the receiver brings its environment, not yet its enclosing declarations' premises; a region that
-    only a later input's premise names is not yet read at its value.
+  - **Second commit (PLAN G2037, class 1, Q-1199; G2022's review):** the held Closure's enclosing declarations and the later input's regions. Accepted to rejected only, all invalid: 8 of 23,190
+    programs (heldmk-*, rawcons and their two Applications, which read ended storage at O2); no valid program moves.
   - **Moves.** Accepted to rejected only, each by `ComparisonLoanConflict_Kd`, all invalid: 545 of 14,079 programs of fourteen sets (230
     distinct texts), all of G2021's forms and most of G1995's; 83 programs rejected before gain that record (Q13). No valid program
     of them moves. By the contract alone: a Closure over a holder h and a value v that takes `z: ref/i32 during h.a` and returns `v@ref` may hold z in
