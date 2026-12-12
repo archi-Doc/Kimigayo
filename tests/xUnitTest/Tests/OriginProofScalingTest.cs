@@ -245,6 +245,26 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at
+    // an Origin or another local's region (Reaches): calls, one `let` over n nested calls, each waiting for the next, whose innermost
+    // region nothing bounds, and lets, n `let` locals each a waiting call over the last, the first with no candidate. The regions read
+    // (CandidateSteps) grow linearly with n (asserted; the counts and time are printed).
+    [Theory]
+    [InlineData("calls", new[] { 2, 4, 8, 16 })]
+    [InlineData("lets", new[] { 8, 16, 32, 64 })]
+    public void ALetOverNestedCallsIsFollowedOnce(string form, int[] sizes)
+    {
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(NoCandidate(form, n));
+            return (Slots: n, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"no candidate ({form}): {string.Join(' ', rows)}");
+        var work = rows.Select(static x => x.Steps).ToArray();
+        Assert.True(work[^1] >= sizes[^1] && work[^1] <= 2.5 * work[^2] && work[^2] <= 2.5 * work[^3], string.Join(' ', rows));
+    }
+
     // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} during raw{i} = m{i-1}, the last returned at t. Each borrow adds
     // two rows to the body, its own at raw{i} and m{i}'s fit, so A5's work grows linearly with n = 8 to 64 (asserted; the counts are
     // printed). Each size is valid, by `x outlives t`.
@@ -1359,6 +1379,15 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             .Append("    var zk: C{z} = hz@move\n    let d = func [zk@move] (y: ref/i32 during x) -> ref/i32 during z.s => y\n    var r0 = d(x)\n")
             .AppendJoin(string.Empty, all.Skip(1).Select(i => hops ? $"    var r{i} = r{i - 1}\n" : $"    let e{i}: Option<ref/(ref/i32 during r0) during t{i}> = .None\n"));
         return source.Append(CultureInfo.InvariantCulture, $"    return r{(hops ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
+    }
+
+    // ALetOverNestedCallsIsFollowedOnce's program at n.
+    private static string NoCandidate(string form, int n)
+    {
+        var source = new StringBuilder("func nn() -> ref/i32 during q => $abort(\"no\")\nfunc wait(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f() -> i32\n    let t0 = ");
+        source = form == "calls" ? source.Insert(source.Length, "wait(.Some(", n).Append("nn()").Insert(source.Length, "))", n).Append('\n')
+            : source.Append("nn()\n").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $"    let t{i} = wait(.Some(t{i - 1}))\n"));
+        return source.Append("    return 0\npublic func main() => ()\n").ToString();
     }
 
     // AChainOfRawBorrowsHasItsRowsOnce's program at n.

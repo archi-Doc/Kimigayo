@@ -235,11 +235,12 @@ public sealed partial class Binding
             }
 
             // A carried region the closure did not reach is its candidate's entries; a region of the body itself or a call's open region
-            // (IsOpenStandIn) is its sources; a region of an enclosing body the body does not carry has no answer, an enclosing body's
+            // (IsOpenStandIn) is its sources; a `let` region with no candidate has no answer in any body (SPEC 15.3.6, 15.2.3), nor has a
+            // region of an enclosing body the body does not carry, an enclosing body's
             // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
             // per Close and condition.
             var isCarried = this.Carried(source, k, inTurn);
-            if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)))
+            if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source))
             {
                 if (this.solved.TryGetValue((source, k, inTurn), out var known))
                 {
