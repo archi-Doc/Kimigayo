@@ -2984,6 +2984,9 @@ public sealed partial class Binding
     // with no premise (15.6.5). A failed declaration fixes none.
     private bool FixedWithNoCandidate(BoundOrigin origin) => SlotRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Value: null };
 
+    // Whether `origin` is such a region of `body` itself, over which no premise of `body` decides a relation.
+    private bool NoCandidateIn(BoundOrigin origin, ExecutableBody body) => this.FixedWithNoCandidate(origin) && !EnclosingAtom(origin, body);
+
     // SPEC 15.8.2 ("outlived by every source of the returned values"): whether a region of a Closure's body reads, at a position the Closure
     // publishes, as the meet of its sources, all that its values may hold: a call's open region, and a `let` region with no candidate.
     private bool ReadsSources(BoundOrigin origin) => !RegionVariable(origin) || this.FixedWithNoCandidate(origin);

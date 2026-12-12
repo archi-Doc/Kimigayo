@@ -262,7 +262,7 @@ public sealed partial class Binding
     // the call's region only through them.
     private void RequireResultClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause)
     {
-        if (CallRowRelation(longer, shorter))
+        if (this.CallRowRelation(longer, shorter))
         {
             this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Clause: clause));
         }
