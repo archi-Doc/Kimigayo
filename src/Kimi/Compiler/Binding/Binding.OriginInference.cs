@@ -610,14 +610,14 @@ public sealed partial class Binding
             {
                 for (var v = 0; v < count; v++)
                 {
-                    var variable = inference.Variables[v];
-                    if (!Waited(variable))
+                    var variable = inference.Variables[v].Origin;
+                    if (!inference.OpensRegion.Contains(variable))
                     {
                         solutions[v] = null!;
                         continue;
                     }
 
-                    var region = this.CallRegion(use, RegionKey(variable.Origin));
+                    var region = this.CallRegion(use, RegionKey(variable));
                     solutions[v] = Candidate(v, origins, inputs, slotValues) is { } candidate ? this.Meet(inference.Open(this, region, candidate), region) : region;
                 }
 
@@ -758,19 +758,12 @@ public sealed partial class Binding
             return this.RowCandidate(OriginVariance.Covariant, upper, lower, use, inference.Comparison);
         }
 
-        // J2 (SPEC 15.3.6; the owner's O-362 (a)): a covariant variable the call opens as its region (OpensRegion, the opening rule's
-        // output, WaitedNames.Opens), a variable some bound of which the solve does not hold in every case: its solution is its
-        // evidence candidate met with the region of the call, judged after selection by each fit at its source.
-        bool Waited((BoundOrigin Origin, int Polarity) variable)
-            => inference.Openable(variable) && inference.OpensRegion.Contains(RegionKey(variable.Origin));
-
         // G1801 (13): a variable the call opens (OpensRegion) for limits only some cases require (CaseLimited): the fold and the judge
-        // leave those limits to its region. Both facts are written before the solve, so no pass decides it. CaseLimited holds only
-        // Openable variables (its writer's one test), so a case-opened variable is Waited: WriteOpenings writes it `(E and region)`.
+        // leave those limits to its region. Both facts are written before the solve, so no pass decides it.
         bool CaseOpened(BoundOrigin variable)
-            => inference.CaseLimited.Contains(variable) && inference.OpensRegion.Contains(RegionKey(variable));
+            => inference.CaseLimited.Contains(variable) && inference.OpensRegion.Contains(variable);
 
-        // A waited variable's CallRegion index (OpensRegion's key): an Origin parameter k at k, a per-call input i at -1 - i. By design it
+        // An opened variable's CallRegion index: an Origin parameter k at k, a per-call input i at -1 - i. By design it
         // is BU-104's key for the call's unsolved Origins (OpenUnsolvedOrigins), so the call has one region per (call, Origin): an input
         // that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
         static int RegionKey(BoundOrigin origin) => origin.Kind == OriginKind.Input ? -1 - origin.Slot : origin.Slot;
@@ -1062,12 +1055,12 @@ public sealed partial class Binding
         // each writer with its own.
         internal List<BoundOrigin> Folded { get; } = new();
 
-        // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936, G1801 (13)): the callee's own Origin parameters and per-call inputs,
-        // by their CallRegion index (RegionKey), that the call opens as its region: the opening rule's output (WaitedNames.Opens, written
-        // by SlotSolution.OpenWaited, the one writer, a candidate's late solve and a value call only). The solve writes a covariant one as
+        // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936, G1801 (13)): the variables (Openable) the call opens as its region,
+        // each a variable some bound of which the solve does not hold in every case: the opening rule's output (WaitedNames.Opens,
+        // written by SlotSolution.OpenWaited, the one writer, a candidate's late solve and a value call only). The solve writes each one as
         // its evidence candidate met with the call's region (CallRegion), which the waiting part's check and each case limit's fit bound
-        // as the evidence's fit does; empty for any other solve.
-        internal HashSet<int> OpensRegion { get; } = new();
+        // as the evidence's fit does, each judged after selection at its source; empty for any other solve.
+        internal HashSet<BoundOrigin> OpensRegion { get; } = new();
 
         // G1801 (13) (SPEC 8.15.2, 15.6.5): the callee's variables whose limits only some Semantics cases require the fold would make one
         // value for every case (Binding.CollectCaseLimits, the one writer, once per run at the opening, before the opening rule reads it;
@@ -1312,7 +1305,7 @@ public sealed partial class Binding
             => IsSlotVariable(origin) && ReferenceEquals(origin.Binder, this.Use) && SlotVariableIndex(origin) < this.SlotVariableCount;
 
         // J2 (SPEC 15.3.6; PLAN G936, G1801 (13)): whether `variable` is one the call may open as its region: a covariant Origin parameter
-        // or per-call input of the binder (the solve's Waited, CollectCaseLimits): the one shape test of an opening.
+        // or per-call input of the binder (SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.
         internal bool Openable((BoundOrigin Origin, int Polarity) variable)
             => variable is { Polarity: 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
 
