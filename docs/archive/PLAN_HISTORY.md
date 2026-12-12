@@ -394,6 +394,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1976 (Front):** two spellings of one Type that no premise names were no one Type to the identity judge, so a call's storage or result kept no Loan of its input (Contract arguments without an Origin; the rest is G1985). Closed by R7-E5 `same` (2bd7e0443; DECISIONS R7-M301).
 - **G1544 (Front):** g239-b, an invalid program accepted, and the RootKind case (rwr, g1862-res-ii), valid by O-729 (A). Closed by 91c0e4180 (R7-M305).
 - **G1974 (Middle):** a Closure read a `let` region with no candidate through a later bound, so a function could return an unrelated reference. Closed by 91c0e4180 (R7-M305); the rule that such a region is finite in its own body went with O-729 (A).
+- **G1988 (Front):** a Closure whose inferred result leaves out a raw borrow gave its call's result the call's own region, and no one proved what the result Type needs of it, so a nested Closure returned any view at another Origin, the function's own local included; each call now proves it, as a named callee's does; opened and closed by R7-M307 (Q-1180, D-1825).
 
 ## Retired audit records
 

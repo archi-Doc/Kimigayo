@@ -18269,6 +18269,7 @@ Closure row of `MirCases.Branch`).
     formed (case 6, PLAN G1920). A returned value resting on a failure, with no source left out, reaches callers as its image, which
     rests on that failure, not as a source-less call region. An erasure reading a limited slot still records `UnprovenConstraint_Kd`
     beside the limit (rv-erase, before and after R7-M277), so the Open stands for it.
+  - Amended by R7-M307 (2026-12-12): the region's relations are proven at the call.
 - **R7-M102 A default's copy reads its formation's Incomplete as the collector does (PLAN G651 U2c)** (Back, 2026-11-25; Q-766,
   D-1267; Major: design `back\notes\g651-u2c\design.md` Revision 1 with B's rulings 1-13; design reviews C-503 (the Middle's ACCEPT
   WITH CONDITIONS and delta read ACCEPT WITH CONDITIONS, the Front's ACCEPT WITH CONDITIONS and delta read ACCEPT, 2026-11-23/24);
@@ -31262,6 +31263,22 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     being bound" as the test (R7-M155's: a later use is then a candidate); RootKind reading the region as finite (O-729 (B)); following a fixed call's region to a `let`
     region's later bounds (waitvar-i, waitown-i stay accepted); no row for a waiting input's lower bound (conlate3-v is lost).
 
+- **R7-M307 A Closure call proves what its result Type needs of the call result Origin** (Front, 2026-12-12; PLAN G1988, class 1, a leak;
+  Small diff; commit 81b46b8cd) SPEC 15.6.4 step 3, 15.3.3, 15.3.7, 8.1.1, 15.8.2.
+  - **Rule.** Where a value call's result names its Closure's call result atom (a raw Borrow the published result leaves out, SPEC 15.8.2),
+    the instantiated result Type's well-formedness, its Types' clauses and its borrow layers, is formed as the call's relations, as at a
+    named callee: `ValueCallResult` calls `FormResultPremises`, the loop of `RequireResultPremises`, with the published result as the pattern.
+  - **Reason.** R7-M101 (B1) made that atom the call's own region, whose relations the formation walk leaves to the call's rows
+    (`CallRowRelation`), and no row was formed: `D {a, b}` with `origin a outlives b` over (the region, `x`) let a nested Closure take any
+    view at `t.a` and give it back at `t.b`; a function returned a reference to its own local.
+  - **Amends R7-M101** (the region's relations are proven at the call). **R4-M162 stays** (the owner's O-397 (A)): a written result is judged
+    where it is written and no call proves it again; a written result never names this atom, and no clause can.
+  - **Rejected:** a judgment at the literal "for every choice" of the atom (it rejects the valid twins, whose caller's `a` outlives `x`);
+    publishing `static` for a shared raw borrow (reverses R7-M101 and accepts `Owned` of it); rows at the local that holds the result (a
+    `match`, a Tuple part and a nested Closure's capture have none).
+  - **Moves.** Newly rejected, each invalid: wr6-i, wr7-i, tup8-i, opt8-i, lay9-i, mak9-i, cb9-i, at the call. wra-i, lay8-i and mak8-i, rejected
+    before, gain the record of the missing relation (Q13); no record is lost, no valid program moves (247 programs).
+  - **Open:** wrw-i (the result in a `var`) stays accepted by another cause, which needs no Closure call: PLAN G1995.
 
 ## Tatara (adopted 2026-11-19)
 
