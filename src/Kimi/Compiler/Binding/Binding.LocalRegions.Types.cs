@@ -701,7 +701,7 @@ public sealed partial class Binding
         BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
         {
             var (value, exact, differs) = this.PositionValue(origin, position, body);
-            return differs ? this.RegionLimit(origin) : value is null ? origin : exact || !RegionVariable(origin) ? value : OperandAt(value, position);
+            return differs ? this.RegionLimit(origin) : value is null ? origin : exact ? value : OperandAt(value, position);
         }
 
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
@@ -721,7 +721,7 @@ public sealed partial class Binding
             }
 
             return !RegionIn(origin, body) || this.PositionValue(origin, position, body).Value is not { } value ? origin
-                : RegionVariable(origin) ? OperandAt(value, position) : value;
+                : OperandAt(value, position);
         }
     }
 }

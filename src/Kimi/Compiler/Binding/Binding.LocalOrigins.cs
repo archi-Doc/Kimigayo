@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // - Invariants: a local's Origins are resolved once, when its initializer is bound, before any later use reads its Type; the
 //   initializer's declaration is closed (State 3) before the annotation's is matched.
 // - Prohibitions: no judgment of a relation (Binding.OriginClauses.cs and the proof judge them); no region value (Binding.LocalRegions.cs
-//   publishes it); no message text.
+//   publishes it, and that a region has none); no message text.
 public sealed partial class Binding
 {
     // Origins omitted in a local initializer's own Type expressions (SPEC 15.4.4), inferred while that initializer binds. They
@@ -33,7 +33,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4, 15.3.6: `local`'s initializer has acquired every bound. An Origin its initializer omits whose bounds reach no Origin
-    // but its own variables (none, or a cycle among them) has no candidate and is a local region of `local` (DECISIONS R4-M112); each
+    // but its own variables (none, or a cycle among them) has no candidate and is a local region of `local` (DECISIONS R4-M112), a `let`
+    // one fixed so here (PublishRegionValue); each
     // resolved Origin's inference obligation is discharged, and the resolutions are published as region bounds, kept as their producers
     // read them at their uses (a fit's bound, a reference's binding; the owner's O-385 (a): never read again here). `slot` is the local's
     // next region slot (BindVariableCore).
@@ -52,7 +53,12 @@ public sealed partial class Binding
             {
                 if (IsWithin(pending.Binder!, local.InitializerKoto!) && ReferenceEquals(this.OpenInitializer(pending, obligation.Use), local))
                 {
-                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
+                    var region = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
+                    declaration.Forming.Replacements[pending] = region;
+                    if (!IsMutableDeclaration(local))
+                    {
+                        this.PublishRegionValue(region, null, local);
+                    }
                 }
                 else if (!bound)
                 {
