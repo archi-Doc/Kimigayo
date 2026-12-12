@@ -691,16 +691,18 @@ public sealed partial class Binding
 
     // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for
     // a Type formed in a scope, the occurrence for an associated formation, whose walk reaches a header's getter, HeaderGetter); Unknown
-    // when one is not. A relation over a call's region is not this proof's: it is a row of that call (CallRowRelation), which premises
-    // can never decide and which never decides applicability.
-    private ConstraintProof CheckTypeOriginRelations(BoundType type, Koto at)
+    // when one is not. A relation of `body`, the one that judges the Type (ConstrainsRegions: an end is a region, a finite Origin or an
+    // anchor of it), is not this proof's: premises never decide it, also where they prove an end alone (an anchor is above every Origin of
+    // its body, and x -> anchor -> t still needs x outlives t), and it never decides applicability. It is the row of the site that forms
+    // the Type there (RequireClause; DECISIONS R7-M318, PLAN G2002).
+    private ConstraintProof CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body)
     {
         var cursor = ClausesOf(type);
         while (this.NextClause(type, ref cursor, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
-            if (!CallRowRelation(a, b) &&
-                (!this.ProvesOriginOutlives(a, b, at, this.formingBody) || (clause.Equality && !this.ProvesOriginOutlives(b, a, at, this.formingBody))))
+            if (!ConstrainsRegions(a, b, body) &&
+                (!this.ProvesOriginOutlives(a, b, at, body) || (clause.Equality && !this.ProvesOriginOutlives(b, a, at, body))))
             {
                 return ConstraintProof.Unknown;
             }

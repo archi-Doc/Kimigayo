@@ -568,6 +568,7 @@ public sealed partial class Binding
             return null;
         }
 
+        this.FormWrittenClauses(qualified, qualifier);
         for (var i = 0; i < qualified.Components.Count; i++)
         {
             if (!ReferenceEquals(qualified.Components[i], expected.Components[i]))

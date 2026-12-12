@@ -42,7 +42,7 @@ public sealed partial class Binding
 
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own
     // clauses included); a named function's result, which its definition may prove without the premise; or a selected call's result,
-    // those premises and its Types' own clauses, which are the call's where they are over its region (RequireClause).
+    // those premises and its Types' own clauses, which are the call's where they are relations of the body (RequireClause).
     private enum WellFormedSubject : byte
     {
         Input,

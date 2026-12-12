@@ -297,6 +297,11 @@ public sealed partial class Binding
                 return null;
             }
 
+            if (!ReferenceEquals(qualifiedType, expected))
+            {
+                this.FormWrittenClauses(qualifiedType, member.Left); // SPEC 6.1.3, 6.1.4: what a member reached through the Type assumes of it.
+            }
+
             var selection = this.QualifierSelection(member, qualifier, name, scope, qualifiedType);
             return originQualifier && this.RejectedOriginQualifier(member, qualifiedType, callQualifier && !selection.Selection.Ambiguous ? selection.Selection.Member : null)
                 ? null : selection;
@@ -315,6 +320,7 @@ public sealed partial class Binding
                 return null;
             }
 
+            this.FormWrittenClauses(groupType, member.Left); // A group's member assumes its containers' clauses.
             return this.QualifierSelection(member, qualifier, name, scope, groupType);
         }
 
