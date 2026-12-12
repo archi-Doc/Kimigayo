@@ -8,11 +8,12 @@ namespace Kimi.Compiler;
 // - Responsibility: the pure proof (ProvesOriginOutlives; Final's IsVerifiedOriginObligation) and an Origin's one resolution at its
 //   use (OriginAtUse); a fit's Origin part (FitOrigin, FitConjunct) and the bounds it gives an open initializer's omitted Origins
 //   (FitOriginOutlives, CollectInitializerBound) and a proven body chain's bound in the region graph (FitOrigin); a Type's clauses,
-//   proven (CheckTypeOriginRelations) or obligations at an occurrence (AddTypeClauseObligations), a callee's in a comparison
-//   (CheckCallOriginRelations) and Type declarations' Origin contracts (BindTypeOriginContracts); a comparison's region rows
-//   (LeavesBodyRows, ComparedRegionLimit); and the relation judge (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4
-//   alone: the declaration frame (JudgeDeclarationPosition, FailedDeclaredRelation), Owned's static check (RefutedStatic) and a
-//   Callable comparison (PositionFits, ComparedRegionLimit, LeavesBodyRows).
+//   its containers' included (NextClause), proven (CheckTypeOriginRelations) or obligations at an occurrence
+//   (AddTypeClauseObligations), a callee's in a comparison (CheckCallOriginRelations) and Type declarations' Origin contracts
+//   (BindTypeOriginContracts); a comparison's region rows (LeavesBodyRows, ComparedRegionLimit); and the relation judge
+//   (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4 alone: the declaration frame (JudgeDeclarationPosition,
+//   FailedDeclaredRelation), Owned's static check (RefutedStatic) and a Callable comparison (PositionFits, ComparedRegionLimit,
+//   LeavesBodyRows).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
 // - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), an open
@@ -195,6 +196,9 @@ public sealed partial class Binding
 
         return false;
     }
+
+    // A cursor before the first of a Type's clauses (NextClause).
+    private static (Koto? Declaration, int Next) ClausesOf(BoundType type) => (type.Symbol?.Declaration, 0);
 
     // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
     // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a `let` region kept as the slot (OriginAtUse
@@ -664,23 +668,51 @@ public sealed partial class Binding
         this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, bound, variable, Condition: condition));
     }
 
-    // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for
-    // a Type formed in a scope, the occurrence for an associated formation, whose walk reaches a header's getter, HeaderGetter); Unknown
-    // when one is not. A relation over a call's region is not this proof's: it is a row of that call (CallRowRelation), which premises
-    // can never decide and which never decides applicability.
-    private ConstraintProof CheckTypeOriginRelations(BoundType type, Koto at)
+    // SPEC 15.3.2, 15.3.3, 6.1.3, 6.1.4 (DECISIONS R7-M320, PLAN G2014): the one enumeration of the clauses that a use of `type` owes and
+    // that a well-formed `type` gives: the declared relations of its declaration and of each container enclosing it, innermost first,
+    // substituted with the Type's Origin arguments, which hold the slots it inherits. A container's clause is an input condition that
+    // the members of its nested Types assume (AddDeclarationPremises), so each use of a nested Type supplies it, as it does the
+    // containers' Constraints (EndTypeFormation). The obligations and the premises read it here alike: a premise read without its
+    // obligation is a leak. A Type without Origin arguments inherits no slot, and a symbol that is no container (an associated Type, a
+    // function's Item) has no container's clause; only the Type's own path head reads its declaration alone (HeadConditions, SPEC 8.2.3).
+    private bool NextClause(BoundType type, ref (Koto? Declaration, int Next) cursor, out OriginRelation clause)
     {
-        if (type.Symbol is not { } symbol || !this.originDeclarations.TryGetValue(symbol.Declaration, out var declaration) || !declaration.Completed)
+        for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0))
         {
-            return ConstraintProof.Proven;
+            if (this.originDeclarations.TryGetValue(declaration, out var stated) && stated.Completed && cursor.Next < stated.Relations.Length)
+            {
+                var relation = stated.Relations[cursor.Next++];
+                var (binder, arguments) = (type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments);
+                clause = relation with
+                {
+                    Longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments),
+                    Shorter = this.SubstituteStoredOrigin(relation.Shorter, binder, arguments),
+                };
+                return true;
+            }
         }
 
-        foreach (var relation in declaration.Relations)
+        clause = default;
+        return false;
+
+        Koto? Enclosing(Koto declaration)
+            => type.OriginArguments.Count != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
+    }
+
+    // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for
+    // a Type formed in a scope, the occurrence for an associated formation, whose walk reaches a header's getter, HeaderGetter); Unknown
+    // when one is not. A relation of `body`, the one that judges the Type (ConstrainsRegions: an end is a region, a finite Origin or an
+    // anchor of it), is not this proof's: premises never decide it, also where they prove an end alone (an anchor is above every Origin of
+    // its body, and x -> anchor -> t still needs x outlives t), and it never decides applicability. It is the row of the site that forms
+    // the Type there (RequireClause; DECISIONS R7-M318, PLAN G2002).
+    private ConstraintProof CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body)
+    {
+        var cursor = ClausesOf(type);
+        while (this.NextClause(type, ref cursor, out var clause))
         {
-            var a = this.SubstituteStoredOrigin(relation.Longer, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-            var b = this.SubstituteStoredOrigin(relation.Shorter, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-            if (!CallRowRelation(a, b) &&
-                (!this.ProvesOriginOutlives(a, b, at, this.formingBody) || (relation.Equality && !this.ProvesOriginOutlives(b, a, at, this.formingBody))))
+            var (a, b) = (clause.Longer, clause.Shorter);
+            if (!ConstrainsRegions(a, b, body) &&
+                (!this.ProvesOriginOutlives(a, b, at, body) || (clause.Equality && !this.ProvesOriginOutlives(b, a, at, body))))
             {
                 return ConstraintProof.Unknown;
             }
@@ -717,19 +749,15 @@ public sealed partial class Binding
     private void ClauseObligationPart(BoundType type, Koto occurrence, uint query)
     {
         this.termWalks++;
-        if (type.OriginArguments.Count != 0 && type.Symbol is { } symbol &&
-            this.originDeclarations.TryGetValue(symbol.Declaration, out var declaration) && declaration.Completed)
+        var cursor = type.OriginArguments.Count == 0 ? default : ClausesOf(type);
+        while (this.NextClause(type, ref cursor, out var clause))
         {
-            foreach (var relation in declaration.Relations)
+            var (a, b) = (clause.Longer, clause.Shorter);
+            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax);
+            if (!ReferenceEquals(a, b) &&
+                (ConstrainsRegions(this.OriginAtUse(a, occurrence), this.OriginAtUse(b, occurrence), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
             {
-                var a = this.SubstituteStoredOrigin(relation.Longer, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-                var b = this.SubstituteStoredOrigin(relation.Shorter, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-                var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: relation.Equality, Clause: relation.Syntax);
-                if (!ReferenceEquals(a, b) &&
-                    (ConstrainsRegions(this.OriginAtUse(a, occurrence), this.OriginAtUse(b, occurrence), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
-                {
-                    this.AddObligation(obligation);
-                }
+                this.AddObligation(obligation);
             }
         }
 

@@ -88,7 +88,7 @@ public partial class LocalOriginClauseTest
 
         // Kept: a slot that the expected result or a written Type fixes, and one beside a slot that no argument gives.
         { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{r}\n    origin x outlives k\n    origin r.a == x\n    origin r.b == k\n    origin r.c == k\n    return Iv.init(v: x)\n", string.Empty },
-        { "gbt-i", Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o = (Rel{s}).init(v: x, w: t)\n        origin s.b == t\n    return 0\n", "UnprovenConstraint_Kd: let o = (Rel{s}).init(v: x, w: t)" },
+        { "gbt-i", Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o = (Rel{s}).init(v: x, w: t)\n        origin s.b == t\n    return 0\n", Unproven + "let o = (Rel{s}).init(v: x, w: t)" }, // The clause over the `let`'s region is the construction's row (R7-M318).
         { "noneret-v", Waiting + "func f(t: ref/i32) -> ref/i32 during t\n    let o = Wa.init(v: .None, w: t)\n    return o.w\n", string.Empty },
         { "nonecp-v", Waiting + "func f(t: ref/i32) -> i32\n    let o = Wa.init(v: .None, w: t)\n    let c = func [o] () -> ref/i32 during t => o.w\n    return c()@follow\n", string.Empty },
 
@@ -115,4 +115,17 @@ public partial class LocalOriginClauseTest
     [MemberData(nameof(ConstructionRows))]
     public void AConstructionsOriginsAreBoundedByItsTypesClauses(string name, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, body + Main, records);
+
+    // A warm rebind of a construction whose Type's clauses bound its Origins, a chain of three slots too, allocates nothing.
+    [Theory]
+    [InlineData(Rel + "func f(x: ref/i32, t: ref/i32) -> i32 => Rel.init(v: x, w: t).n()\n")]
+    [InlineData(ChainOfThree + "func f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (x and t and z) => Th.init(v: x, w: t, u: z).pick(z)\n")]
+    [Trait("Purpose", "Allocation")]
+    public void WarmConstructionClauseBindingAllocatesNothing(string body)
+    {
+        var c = CompilationTestHelper.Parse(body + Main);
+        var valid = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid);
+    }
 }

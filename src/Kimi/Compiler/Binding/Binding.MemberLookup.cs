@@ -297,6 +297,13 @@ public sealed partial class Binding
                 return null;
             }
 
+            // SPEC 6.1.3, 6.1.4: what a member reached through the Type assumes of it, where the qualifier forms the Type (FormedTypeRows);
+            // one that takes the expected Type (EnumQualifierType's supplied owner) carries what that Type's site formed.
+            if (FormedTypeRows.Contains(member.Left))
+            {
+                this.FormWrittenClauses(qualifiedType, member.Left);
+            }
+
             var selection = this.QualifierSelection(member, qualifier, name, scope, qualifiedType);
             return originQualifier && this.RejectedOriginQualifier(member, qualifiedType, callQualifier && !selection.Selection.Ambiguous ? selection.Selection.Member : null)
                 ? null : selection;
@@ -315,6 +322,7 @@ public sealed partial class Binding
                 return null;
             }
 
+            this.FormWrittenClauses(groupType, member.Left); // A group's member assumes its containers' clauses.
             return this.QualifierSelection(member, qualifier, name, scope, groupType);
         }
 

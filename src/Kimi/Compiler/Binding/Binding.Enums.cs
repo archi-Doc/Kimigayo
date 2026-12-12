@@ -598,6 +598,11 @@ public sealed partial class Binding
                 }
             }
 
+            if (forms)
+            {
+                this.FormOwnClauses(result, use); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
+            }
+
             // A construction that holds its own record (a payload's Type mismatch or acquisition) has no second one: R7-E1's one record
             // per node, whose removal removes this gate (PLAN G418).
             if (!completed && use.BindingFailure != BindingFailure.None)
