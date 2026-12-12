@@ -866,22 +866,34 @@ public sealed partial class Binding
     // view whose table is being built, and one cut at the bound, answer true ("an unproven absence of retention never permits access"). It proves
     // nothing and records nothing. Its one reader is Identical (Binding.Retention.Rows.cs).
     private bool OneButForOrigins(BoundType a, BoundType b, BindingScope scope)
-    {
-        if (!HasTypeIdentity(scope))
-        {
-            return false;
-        }
+        => HasTypeIdentity(scope) && (this.PremiseClassesOf(a, b, scope) is not { Limited: false } classes || classes.Same(this.types.Erase(a), this.types.Erase(b)));
 
+    // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
+    // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).
+    private void PremiseForms(BoundType type, BindingScope scope, List<BoundType> into)
+    {
+        if (type.IsAbstractType && HasTypeIdentity(scope) && this.PremiseClassesOf(type, type, scope) is { } classes)
+        {
+            var root = classes.ClassOf(this.types.Erase(type));
+            for (var m = root < 0 ? -1 : classes.ConstructedMember(root, -1); m >= 0; m = classes.ConstructedMember(root, m))
+            {
+                into.Add(classes.TypeOf(m));
+            }
+        }
+    }
+
+    // The view's whole premises, Origins set aside (IdentityClasses.OriginsAside over the base reading, which asks no closure), holding
+    // `a` and `b`; none while a table of the view is being built.
+    private IdentityClasses? PremiseClassesOf(BoundType a, BoundType b, BindingScope scope)
+    {
         if (this.ClassesOf(scope, [], out _) is not { } view || !this.identityBuilding.Add(scope))
         {
-            return true;
+            return null;
         }
 
         try
         {
-            var (left, right) = (this.types.Erase(a), this.types.Erase(b));
-            var classes = view.OriginsAside(left, right);
-            return classes.Limited || classes.Same(left, right);
+            return view.OriginsAside(this.types.Erase(a), this.types.Erase(b));
         }
         finally
         {

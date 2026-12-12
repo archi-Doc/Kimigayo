@@ -632,7 +632,7 @@ public sealed partial class Binding
         // so no state is kept: a class in conflict holds in no instance, and any other error or limit, recorded where its premises stand,
         // leaves its Types possibly one. Limited where the supply or a ground passed its bound. The premises once per table (Open clears it);
         // `a` and `b` (erased) are added as nodes where they hold an abstract part (a node joins no two others) and the rounds run again
-        // where one is new, each linear in the nodes plus the class sizes' squares. Its one reader is Binding.OneButForOrigins.
+        // where one is new, each linear in the nodes plus the class sizes' squares. Its one reader is Binding.PremiseClassesOf.
         internal IdentityClasses OriginsAside(BoundType a, BoundType b)
         {
             var classes = this.aside ??= new IdentityClasses(binding);

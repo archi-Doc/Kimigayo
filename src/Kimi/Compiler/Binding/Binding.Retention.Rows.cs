@@ -24,6 +24,8 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, RetentionKind[]> retentionHidden = new(ReferenceEqualityComparer.Instance); // HiddenKinds' per Type, per Storages.
     private readonly Dictionary<(BoundType Type, RetentionKind Kind), int> retentionHiddenSeen = new(); // HiddenKind's walk, per input: Enters' depths.
     private readonly HashSet<(BoundType Type, PairCase[] Cases)> retentionCarried = new(); // MayCarry's walk, per query: the Types met, each with its view's cases (by reference).
+    private readonly List<BoundType> retentionPremiseForms = new(); // FormRun's forms of one Type, emptied before it returns.
+    private readonly HashSet<BoundType> retentionFormed = new(ReferenceEqualityComparer.Instance); // InForm's walk, per call.
     private readonly List<BoundType> retentionArguments = new(); // The contract's instantiated inputs (Filled), per computation.
     private readonly Dictionary<(BoundType Position, int Input, bool Own), Fill> retentionFills = new(); // Filled's answers, per computation.
     private readonly HashSet<(HoldAt At, HeldIn In, int Storage)> retentionMet = new();
@@ -600,7 +602,7 @@ public sealed partial class Binding
         }
 
         var found = RetentionKind.None;
-        var run = this.HeldRun(declared, null, null, this.retentionViews.Kept.Cases, out var complete); // A declared Type: Kept's reading.
+        var run = this.FormRun(declared, this.retentionViews.Kept, out var complete); // A declared Type: Kept's reading.
         this.retentionLimit |= !complete; // Undecided at Binding's Limit: the contract's Limit.
         for (var i = run.Start; i < run.End; i++)
         {
@@ -622,9 +624,39 @@ public sealed partial class Binding
     // instantiated one; rvPremBad `T is V`, structIdBad `Bx<E>` and `Bx<D>` under `E is D`. The one Type test of the walks that judge a
     // kept Type: HiddenKind's, the write test's (WrittenThrough: Filled, Handed) and Occurs' (Filled's Takes and Returns). View keeps two
     // own abstract Types of one class distinct, so erased reference identity alone does not decide it; a view without an identity premise
-    // is decided by Fits alone (OneButForOrigins' own guard).
+    // is decided by Fits alone (OneButForOrigins' own guard). A `hidden` that a body can give a form holding the Type by value counts as
+    // the Type (InForm): its storage holds the value as that part.
     private bool Identical(BoundType declared, BoundType hidden, RetentionView view)
-        => this.Fits(declared, hidden) || (view.Premises is { } premises && this.OneButForOrigins(declared, hidden, premises));
+        => this.Fits(declared, hidden) || (view.Premises is { } premises &&
+            (this.OneButForOrigins(declared, hidden, premises) || (hidden.IsAbstractType && this.CanCarryLoan(declared) && this.InForm(declared, hidden, premises, view))));
+
+    // Whether a form of `whole` (FormRun) holds a value of `part`'s Type by value, at any depth of forms and parts, each Type entered once
+    // (retentionFormed); past StorageBound Types it may (SPEC 15.6.4: an unproven absence of retention never permits access).
+    private bool InForm(BoundType part, BoundType whole, BindingScope premises, RetentionView view)
+    {
+        this.retentionFormed.Clear();
+        return Walk(whole);
+
+        bool Walk(BoundType type)
+        {
+            if (!this.retentionFormed.Add(type))
+            {
+                return false;
+            }
+
+            var run = this.FormRun(type, view, out var complete);
+            this.retentionLimit |= !complete;
+            var found = this.retentionFormed.Count > StorageBound;
+            for (var i = run.Start; !found && i < run.End; i++)
+            {
+                found = this.retentionHeld[i] is { Part: { } held } entry && this.ByValue(type, entry) &&
+                    (this.Fits(part, held) || this.OneButForOrigins(part, held, premises) || Walk(held));
+            }
+
+            this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+            return found;
+        }
+    }
 
     // SPEC 15.6.4 ("or where a callable the instantiated contract hands the callee's body ... may retain the argument there by this section
     // applied to that callable's signature, through its result or its writes"; Revision 1's R1.3, per input): how a callable the contract
@@ -775,7 +807,7 @@ public sealed partial class Binding
         }
 
         var found = false;
-        var run = this.HeldRun(type, null, null, view.Cases, out var complete);
+        var run = this.FormRun(type, view, out var complete);
         this.retentionLimit |= !complete; // Undecided at Binding's Limit: the contract's Limit.
         for (var i = run.Start; !found && i < run.End; i++)
         {
