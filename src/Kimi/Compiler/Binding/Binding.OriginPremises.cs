@@ -38,7 +38,7 @@ public sealed partial class Binding
                     edges = Math.Max(edges, capacity.Edges);
                     retains |= environment.Closure.RetainsOrigins || environment.Resolved.Count != 0 || environment.Types.Count != 0 ||
                         environment.Results.Count != 0 || environment.Resolvers.Count != 0 || environment.Use is not null ||
-                        environment.Comparison.Expected is not null || environment.Shorter is not null;
+                        environment.Comparison.Expected is not null || environment.Shorter is not null || environment.Instance is not null;
                 }
             }
         }
@@ -310,9 +310,15 @@ public sealed partial class Binding
     // Whether CollectOriginResolvers may read a declaration at `node`.
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
-    // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint.
+    // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint; in a
+    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first.
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
+        if (environment.Instance is { Symbol: { } held } instance)
+        {
+            origin = this.SubstituteStoredOrigin(origin, held.Declaration, (BoundOrigin[])instance.OriginArguments);
+        }
+
         if (!environment.Resolved.TryGetValue(origin, out var resolved))
         {
             resolved = origin;
@@ -599,7 +605,7 @@ public sealed partial class Binding
     // DECISIONS R4-M162). Neither is a premise of the body whose input holds the Function Type.
     private void AddTypePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
-        if (type.Kind == BoundTypeKind.Function || !environment.Types.Add(type))
+        if (type.Kind == BoundTypeKind.Function || !environment.Types.Add((type, environment.Instance)))
         {
             return;
         }
@@ -694,7 +700,7 @@ public sealed partial class Binding
     // 15.3.4, 15.6.1), so the well-formedness inside it stays an obligation of the definition.
     private void AddResultPremises(OriginPremiseEnvironment environment, BoundType type)
     {
-        if (!type.StoresOrigin || type.Kind == BoundTypeKind.Function || !environment.Results.Add(type))
+        if (!type.StoresOrigin || type.Kind == BoundTypeKind.Function || !environment.Results.Add((type, environment.Instance)))
         {
             return;
         }
@@ -773,9 +779,14 @@ public sealed partial class Binding
         // Each premise endpoint resolved at the use (PremiseNode), which a truncation keeps (PLAN G1082).
         internal Dictionary<BoundOrigin, BoundOrigin> Resolved { get; } = new(ReferenceEqualityComparer.Instance);
 
-        internal HashSet<BoundType> Types { get; } = new(ReferenceEqualityComparer.Instance);
+        // The Types whose premises are entered, and the results, each once per instance the walk is read under (Instance).
+        internal HashSet<(BoundType Type, BoundType? Instance)> Types { get; } = new();
 
-        internal HashSet<BoundType> Results { get; } = new(ReferenceEqualityComparer.Instance);
+        internal HashSet<(BoundType Type, BoundType? Instance)> Results { get; } = new();
+
+        // The Type instance a walk of a held definition's enclosing declarations is read under (ExtractHeldPremises), whose declaration's
+        // Origin slots stand for its Origin arguments at every premise endpoint (PremiseNode); null outside such a walk.
+        internal BoundType? Instance { get; set; }
 
         internal List<OriginDeclaration> Resolvers { get; } = new();
 
@@ -815,6 +826,7 @@ public sealed partial class Binding
             this.Types.Clear();
             this.Results.Clear();
             this.Resolvers.Clear();
+            this.Instance = null;
             this.Use = null!;
             this.Comparison = default;
             this.Shorter = null;

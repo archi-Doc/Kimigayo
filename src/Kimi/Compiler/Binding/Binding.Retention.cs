@@ -125,20 +125,21 @@ public sealed partial class Binding
     // and the catalog's walk from its binder's parent outward. An output retains an input when the premises entail that an atom of the
     // input outlives an atom of the output, or when both name one carrier. Its Callable bounds (HandedSignatures), instantiated as its
     // inputs, are erased callables its body may call. `types`: the call's Subst (null: a Value callee's declared signature), whose Type
-    // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). `declaring`:
-    // that declaring Type, or the instance that holds a Value callee (TyCtxt.HeldType), which brings its premises as an input's
-    // (AddTypePremises), never its Origins (Instantiation). `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the
-    // instance under and the view's cases; the kept reading's cases: KeptCases.
+    // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). `held`: the
+    // instance that holds a Value callee (TyCtxt.HeldType; null on the declared path), the walk's instance only (ExtractHeldPremises),
+    // never an input, the declaring Type (types?.Declaring) or its Origins. `view`: the instantiated reading (TyCtxt.Retains): the scope
+    // TyCtxt read the instance under and the view's cases; the kept reading's cases: KeptCases.
     internal CallRetention Retains(
         FunctionKoto callee,
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         Subst? types,
-        BoundType? declaring,
+        BoundType? held,
         ReadOnlySpan<ErasedSignature> bounds,
         RetentionView view)
     {
         var use = OriginBinder(callee);
+        var declaring = types?.Declaring;
         var target = DeclaredTarget(callee, types);
         OriginPremiseEnvironment? environment = null;
         try
@@ -153,7 +154,7 @@ public sealed partial class Binding
             }
 
             this.Instantiation(types?.Self);
-            this.Instantiation(types?.Declaring);
+            this.Instantiation(declaring);
             this.CollectOriginResolvers(environment);
             this.RetentionPremises(environment, callee, inputs, result, declaring, bounds);
             if (this.retentionLimit)
@@ -162,7 +163,7 @@ public sealed partial class Binding
             }
 
             var nodes = this.RetentionNodes(environment);
-            this.ExtractOriginPremises(environment, use.Parent);
+            this.ExtractHeldPremises(environment, use.Parent, held);
             for (var node = 0; BoundClosure.Of(callee) is not null && node < environment.Closure.NodeCount; node++)
             {
                 this.AddRegionMeet(environment, environment.Closure.Origin(node)); // Each region that a Closure's premises name.
@@ -602,8 +603,8 @@ public sealed partial class Binding
     // environment as that body sees it (ClosureEnvironment, whose Origins the signature names; never the Closure Type a local opened into
     // its own regions) is well formed below the receiver's layer (AddEnclosedPremises), and so is, in turn, the environment of each Closure
     // it holds at any depth, below the nearest borrow layer; a held one, and a held Item of a nested function, also brings the premises of
-    // its enclosing declarations (the callee's own follow in Retains): a call the body makes of it carries what its own body proves. No other
-    // callee's input reads one: its body sees the Closure as an abstract Type, whose calls its bounds relate (AddErasedSignature).
+    // its enclosing declarations (ExtractHeldPremises; the callee's in Retains): a call the body makes of it carries what its body proves.
+    // No other callee's input reads one: its body sees the Closure as an abstract Type, whose calls its bounds relate (AddErasedSignature).
     private void AddEnvironmentPremises(OriginPremiseEnvironment environment, BoundType type, int above)
     {
         if (!type.ContainsNested || !this.retentionEnvironments.Add((type, above)))
@@ -611,15 +612,10 @@ public sealed partial class Binding
             return;
         }
 
-        if (TyCtxt.HeldType(type) is { } held)
-        {
-            this.AddTypePremises(environment, held, OriginPremiseRule.Input); // One of a Field initializer: its Type's instance, whose clauses its body assumes.
-        }
-
         if (type is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, Symbol.Declaration: { } definition } &&
             !ReferenceEquals(definition, environment.Use))
         {
-            this.ExtractOriginPremises(environment, definition.Parent);
+            this.ExtractHeldPremises(environment, definition.Parent, TyCtxt.HeldType(type));
         }
 
         if (type.Kind == BoundTypeKind.Closure)
@@ -636,6 +632,16 @@ public sealed partial class Binding
         {
             this.AddEnvironmentPremises(environment, type.Components[i], above);
         }
+    }
+
+    // SPEC 6.1.3, 15.6.4 (PLAN G2045): the walk of a nested definition's enclosing declarations from `from` (ExtractOriginPremises) read
+    // under `held`, the Type instance that holds it (TyCtxt.HeldType; null: as written): the frames inside that Type state their premises
+    // over its Origin slots (an enclosing Type's too, SlotImage), while the contract names the instance's Origin arguments.
+    private void ExtractHeldPremises(OriginPremiseEnvironment environment, Koto? from, BoundType? held)
+    {
+        environment.Instance = held;
+        this.ExtractOriginPremises(environment, from);
+        environment.Instance = null;
     }
 
     // The callables a contract's Type hands its body (TyCtxt.HandedCallables) into a list of the computation's erased callables
