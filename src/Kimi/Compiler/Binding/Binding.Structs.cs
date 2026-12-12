@@ -624,10 +624,10 @@ public sealed partial class Binding
     // `origins`, as a function's and an Enum's solve take theirs (CollectDeclaredRelations). A slot that the arguments gave becomes the
     // meet of all its upper bounds: a clause's longer end joins its shorter slot, read in turn through the other slots (`static`, the
     // meet's identity, for one without a bound). A longer end that the premises at `call` prove to outlive the slot's bound is no
-    // operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor outlives every Origin and always joins, as in
-    // Meet. A slot that the written Type or the expected result (`supplied`) fixes, and one that nothing gives (null), keeps its value,
-    // and the clause is judged there (FormCallClauses). Removed with the match before it, once the owner's slots are variables of the
-    // constructor's own solve (PLAN G1957, C4).
+    // operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let` region's value, outlives every
+    // Origin and always joins, as in Meet: no premise bounds what it holds. A slot that the written Type or the expected result
+    // (`supplied`) fixes, and one that nothing gives (null), keeps its value, and the clause is judged there (FormCallClauses). Removed
+    // with the match before it, once the owner's slots are variables of the constructor's own solve (PLAN G1957, C4).
     private void JoinOwnerClauses(InvocationKoto call, BoundType type, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)
     {
         var owner = type.Symbol!;
@@ -652,7 +652,7 @@ public sealed partial class Binding
                     var slot = owner.Schema!.Origins[i].Origin;
                     var longer = ReferenceEquals(clause.Shorter, slot) ? clause.Longer : clause.Equality && ReferenceEquals(clause.Longer, slot) ? clause.Shorter : null;
                     if (longer is not null && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
-                        (HasAnchor(bound) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
+                        (HasAnchor(this.OriginAtUse(bound, call)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
                     {
                         bounds[i] = this.Meet(bounds[i], bound);
                     }
