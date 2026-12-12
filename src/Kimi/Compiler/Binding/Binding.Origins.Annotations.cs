@@ -469,7 +469,7 @@ public sealed partial class Binding
             => (candidate.Kind == BindingSymbolKind.Local && ReferenceEquals(candidate.Declaration, owner)) || this.VisibleAt(candidate, use);
     }
 
-    private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, LoanRequirement requirement = LoanRequirement.Ref, int aggregateSlot = -1, BindingSymbol? borrowCondition = null)
+    private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
         if (this.inheritedOriginTypes.TryGetValue(use, out var inherited))
         {
@@ -482,15 +482,15 @@ public sealed partial class Binding
             }
         }
 
-        if (this.PendingOrigin(use, scope, context, requirement, aggregateSlot, borrowCondition) is { } pending)
+        if (this.PendingOrigin(use, scope, context, exclusive, aggregateSlot, borrowCondition) is { } pending)
         {
             return pending;
         }
 
-        if (context.Position == TypePosition.StaticStorage && requirement != LoanRequirement.Uniq)
+        if (context.Position == TypePosition.StaticStorage && !exclusive)
         {
-            // SPEC 15.4.2: after explicit relations, shared layers and none/ref aggregate slots default to static.
-            // Owned and the static-source rules remain separate obligations; this never grants an exclusive loan.
+            // SPEC 15.4.2: after explicit relations, shared layers and aggregate slots default to static.
+            // Owned and the static-source rules remain separate obligations.
             return BoundOrigin.Static;
         }
 
@@ -575,7 +575,7 @@ public sealed partial class Binding
 
             if (meet is not null)
             {
-                if (!guaranteedBorrow && requirement == LoanRequirement.Uniq)
+                if (!guaranteedBorrow && exclusive)
                 {
                     this.Record(use, BindingFailure.MissingOrigin, []);
                     return null;
@@ -595,7 +595,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (requirement != LoanRequirement.Uniq)
+            if (!exclusive)
             {
                 return aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var proof
                     ? this.MissingOrigin(use, proof) : Provisional(BoundOrigin.Static);

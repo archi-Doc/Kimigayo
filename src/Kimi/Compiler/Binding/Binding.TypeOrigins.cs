@@ -77,24 +77,6 @@ public sealed partial class Binding
         return false;
     }
 
-    private static Koto OriginFormationSite(Koto node, BoundType type)
-    {
-        var declaration = node is VariableKoto ? node : HirTables.Symbol(node)?.Declaration;
-        Koto? annotation = declaration switch
-        {
-            VariableKoto variable => variable.TypeKoto,
-            FunctionKoto function => function.ReturnType,
-            _ => null,
-        };
-        var site = annotation is not null && ReferenceEquals(HirTables.TypeOf(annotation), type) ? annotation : node;
-        while (site.Parent is TypeKoto parent && ReferenceEquals(HirTables.TypeOf(parent), type))
-        {
-            site = parent;
-        }
-
-        return site;
-    }
-
     // SPEC 3.3.2, 15.3.1, 8.5.1: whether a slot binding has a target in the denoted Type: an unbound Slice, or an owner Type whose schema has
     // one Origin, not yet bound. No other Type (a borrow, raw, pair or object layer, a Type parameter, a Tuple, a Function) has one.
     private static bool HasOpenSlot(BoundType type) => type.Kind == BoundTypeKind.Slice ? type.Origin is null
@@ -162,7 +144,7 @@ public sealed partial class Binding
                 var condition = type.Kind == BoundTypeKind.SemanticsApplication ? type.Symbol : null;
                 var mayBeExclusive = IsExclusive(type.Semantics) || (condition?.WholeType is { } whole &&
                     !this.HasSemanticsRole(whole, SemanticsMask.Owner | SemanticsMask.Ref | SemanticsMask.ObjRef | SemanticsMask.Obj | SemanticsMask.Rc | SemanticsMask.Arc | SemanticsMask.Raw, scope));
-                origin = this.OmittedOrigin(use, scope, type.Kind == BoundTypeKind.Slice ? context with { Direct = false } : context, mayBeExclusive ? LoanRequirement.Uniq : LoanRequirement.Ref, type.Kind == BoundTypeKind.Slice ? 0 : -1, condition);
+                origin = this.OmittedOrigin(use, scope, type.Kind == BoundTypeKind.Slice ? context with { Direct = false } : context, mayBeExclusive, type.Kind == BoundTypeKind.Slice ? 0 : -1, condition);
                 if (type.Kind == BoundTypeKind.SemanticsApplication && origin?.Kind == OriginKind.Input && context.Direct)
                 {
                     origin.BorrowCondition = type.Symbol;
@@ -279,8 +261,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var requirement = this.RequirementAt(schema!.Origins[i], target, scope, use).Strongest;
-                        var bound = this.OmittedOrigin(use, scope, context with { Direct = false }, requirement, i);
+                        var bound = this.OmittedOrigin(use, scope, context with { Direct = false }, exclusive: false, i);
                         if (bound is null)
                         {
                             return null;
@@ -651,39 +632,6 @@ public sealed partial class Binding
             if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
             {
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
-            }
-
-            var invalid = false;
-            if (type.Symbol?.Schema is { } schema)
-            {
-                for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
-                {
-                    // The judging scope: the scope that names the Type (G1466 part 2's readers).
-                    if (type.OriginArguments[i].Kind == OriginKind.Static &&
-                        this.RequirementAt(schema.Origins[i], type, this.ConstraintScope(node), node) is { Strongest: LoanRequirement.Uniq } range)
-                    {
-                        // A late storage summary may establish uniq after this Type was completed. The written
-                        // annotation owns formation; its declaration and names only repeat the already invalid Type.
-                        // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
-                        var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type, range);
-                        if (!ReferenceEquals(site, node))
-                        {
-                            this.CompleteDependent(node, site);
-                        }
-
-                        // Transitional, R7-E5 (E4c, N1; PLAN's second independent failure at an occupied Origin key): a site's first
-                        // failing uniq slot only. A further slot reads the same Type at the same site, not a failed input, but its
-                        // record would be a second InvalidOrigin under the site's key (a Defect), until RecordNumbered per failure.
-                        invalid = true;
-                        break;
-                    }
-                }
-            }
-
-            if (invalid)
-            {
-                continue;
             }
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)

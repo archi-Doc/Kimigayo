@@ -709,7 +709,7 @@ public sealed partial class Binding
         }
     }
 
-    private BoundOrigin? PendingOrigin(Koto use, BindingScope scope, TypeBindingContext context, LoanRequirement requirement, int slot, BindingSymbol? borrowCondition)
+    private BoundOrigin? PendingOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int slot, BindingSymbol? borrowCondition)
     {
         var owner = OriginOwner(use);
         if (owner is null || !this.originDeclarations.TryGetValue(owner, out var declaration) || declaration.Forming.State != 1 ||
@@ -727,7 +727,7 @@ public sealed partial class Binding
         }
 
         var origin = this.OriginAtom(use, OriginKind.Unbound, slot);
-        declaration.Forming.Pending.Add(new(use, scope, context, requirement, slot, origin, borrowCondition));
+        declaration.Forming.Pending.Add(new(use, scope, context, exclusive, slot, origin, borrowCondition));
         return origin;
     }
 
@@ -951,7 +951,7 @@ public sealed partial class Binding
             else
             {
                 // SPEC 15.4.1: the slot completes as it would have without the clauses, including its Semantics condition.
-                completed = this.OmittedOrigin(pending.Use, pending.Scope, pending.Context, pending.Requirement, pending.Slot, pending.BorrowCondition);
+                completed = this.OmittedOrigin(pending.Use, pending.Scope, pending.Context, pending.Exclusive, pending.Slot, pending.BorrowCondition);
             }
 
             if (completed is not null && !ReferenceEquals(completed, origin))

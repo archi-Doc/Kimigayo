@@ -765,7 +765,7 @@ public sealed partial class Binding
         }
     }
 
-    internal readonly record struct PendingOriginSlot(Koto Use, BindingScope Scope, TypeBindingContext Context, LoanRequirement Requirement, int Slot, BoundOrigin Origin, BindingSymbol? BorrowCondition);
+    internal readonly record struct PendingOriginSlot(Koto Use, BindingScope Scope, TypeBindingContext Context, bool Exclusive, int Slot, BoundOrigin Origin, BindingSymbol? BorrowCondition);
 
     internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, OriginRelationKoto Syntax);
 }

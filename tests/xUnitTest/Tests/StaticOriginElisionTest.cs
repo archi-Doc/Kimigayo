@@ -32,12 +32,12 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         Assert.Equal("Unsupported_Kd", record.Code);
     }
 
-    // SPEC 15.4.2, 15.4.3 rule 3: a slot with no Loan requirement defaults to `static`, a slot only a stored Function Type's `uniq` layer
-    // states included (SPEC 15.2.4: a signature stores nothing; PLAN G1456).
+    // SPEC 15.4.2, 15.4.3 rule 3: a slot defaults to `static`, and a Type that stores no borrow behind it needs no support for one, a slot
+    // only a stored Function Type's `uniq` layer states included (SPEC 15.2.4: a signature stores nothing; PLAN G1456).
     [Theory]
     [InlineData("struct Empty {source}\n", "Empty")]
     [InlineData("struct Sink {source}\n    public let call: (uniq/i32 during source) -> i32\n", "Sink")]
-    public void AStaticAggregateWithNoBorrowRequirementDefaultsItsSlot(string declaration, string type)
+    public void AStaticAggregateThatStoresNoBorrowIsSupported(string declaration, string type)
     {
         var source = declaration + "group Values\n    public let value: " + type + " = make()\n    func make() -> " + type + " => $abort(\"unused\")\nlet present = 1";
         var c = MinimalEmissionTest.Analyze(source);
@@ -46,16 +46,18 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         Assert.Same(BoundOrigin.Static, Assert.Single(field.TypeOf()!.OriginArguments));
     }
 
+    // SPEC 15.4.2: an omitted exclusive layer has no default in static storage; a slot's is `static` whatever its Type stores behind it, so
+    // such storage is the implementation's limit, as a shared borrow's.
     [Theory]
     [InlineData("uniq/i32", "", "MissingOriginBinding_Kd")]
-    [InlineData("View", "struct View {source}\n    public let value: uniq/i32 during source\n", "InvalidOriginBinding_Kd")]
-    public void ExclusiveStaticOriginsAreRejected(string type, string declarations, string code)
+    [InlineData("View", "struct View {source}\n    public let value: uniq/i32 during source\n", "Unsupported_Kd")]
+    public void AStaticOverAnExclusiveBorrowIsRejected(string type, string declarations, string code)
     {
         var c = MinimalEmissionTest.Analyze(declarations + "group Values\n    public var view: " + type + "\nlet present = 1");
         Assert.False(c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
 
-        // No initializer fits an exclusive static Type, so the missing one stays its own record (SPEC 11.8, 23.1.2).
+        // The missing initializer is a record of its own (SPEC 11.8, 23.1.2).
         Assert.Equal([code, "MissingSyntax_Kd"], TestDiagnostics.Of(c).Select(static x => x.Code));
     }
 
@@ -115,7 +117,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [Fact]
     public void EqualInvalidTypesAtIndependentAnnotationsRemainSeparateFailures()
     {
-        const string Source = "struct View {source}\n    public let value: uniq/i32 during source\nfunc make() -> View during static => $abort(\"unused\")\nlet value: View during static = make()\nlet wrong: i32 = true";
+        const string Source = "func make() -> uniq/i32 during static => $abort(\"unused\")\nlet value: uniq/i32 during static = make()\nlet wrong: i32 = true";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.False(c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
@@ -127,9 +129,8 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void PublicDiagnosticsDistinguishTheLanguageRuleFromTheImplementationLimit(bool exclusive)
     {
-        var declarations = exclusive ? "struct View {source}\n    public let value: uniq/i32 during source\n" : string.Empty;
-        var field = exclusive ? "public var view: View" : "public let view: ref/i32 = make()\n    func make() -> ref/i32 => $abort(\"unused\")";
-        var source = declarations + "group Values\n    " + field + "\nlet wrong: i32 = true";
+        var field = exclusive ? "public var view: uniq/i32 during static" : "public let view: ref/i32 = make()\n    func make() -> ref/i32 => $abort(\"unused\")";
+        var source = "group Values\n    " + field + "\nlet wrong: i32 = true";
         var path = Path.GetFullPath("static-origin-elision.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
         c.Binding.ReportDiagnostics();
@@ -140,23 +141,9 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         Assert.Equal(codes, result.Diagnostics.Select(static x => x.Code));
         var record = result.Diagnostics[0];
         Assert.Equal(exclusive ? DiagnosticCategory.Language : DiagnosticCategory.Unsupported, record.Category);
-        if (exclusive)
-        {
-            const string Reason = "static cannot supply uniq for Origin slot source";
-            Assert.Equal(Reason, record.Label);
-            Assert.Equal(Reason, Assert.Single(record.Reason!, static x => x.Name == "reason").Value);
-            Assert.Contains("requires uniq", record.Note);
-            Assert.Equal(new SourceSpan(source.LastIndexOf("View", StringComparison.Ordinal), 4), record.Span);
-            var related = Assert.Single(record.Related!);
-            Assert.Equal("requires uniq", related.Label);
-            Assert.Equal(new SourceSpan(source.IndexOf("source", StringComparison.Ordinal), 6), related.Span);
-        }
-        else
-        {
-            Assert.Equal(new SourceSpan(source.IndexOf("let view", StringComparison.Ordinal), "let view: ref/i32 = make()".Length), record.Span);
-            Assert.Equal((null, null, null), (record.Reason, record.Note, record.Label));
-        }
-
+        var at = exclusive ? "uniq/i32 during static" : "let view: ref/i32 = make()";
+        Assert.Equal(new SourceSpan(source.IndexOf(at, StringComparison.Ordinal), at.Length), record.Span);
+        Assert.Equal((null, null, null), (record.Reason, record.Note, record.Label));
         Assert.Empty(record.Repairs ?? []);
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(result, string.Empty);

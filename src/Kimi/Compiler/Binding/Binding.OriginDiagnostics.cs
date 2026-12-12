@@ -1,10 +1,10 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// Origin failure explanations (SPEC 5.7, 10.6, 15.2.3, 15.3.2, 15.4.3, 23.1): the parts of an Origin failure's record beyond the
+// Origin failure explanations (SPEC 5.7, 10.6, 15.3.2, 15.4.3, 23.1): the parts of an Origin failure's record beyond the
 // typed facts its check records.
 // - Responsibility: the records of a per-call slot (ReportPerCallSlot), a per-call Origin (ReportPerCallOrigin), an undeclared
-//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), an absent slot
-//   (ReportAbsentSlot) and a slot case (ReportOriginSlotCase, CaseText), each a ReportProblem row; the omitted-result Note
+//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan) and an absent
+//   slot (ReportAbsentSlot), each a ReportProblem row; the omitted-result Note
 //   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
@@ -15,7 +15,6 @@
 //   whose facts break its recorder's shape is InternalInvariant_Kd.
 // - Prohibitions: no inference, proof or judgment re-run to explain a failure; no failure decided here.
 
-using System.Runtime.InteropServices;
 using System.Text;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -165,32 +164,6 @@ public sealed partial class Binding
         }
 
         return false;
-    }
-
-    // SPEC 23.1.2 (DECISIONS BU-44): the Semantics cases a slot's check recorded (RecordFailingCase) where its requirement is `uniq`,
-    // as ` in the Semantics case s = owner`: per binder, its Semantics joined by `or`; binders listed by `; `, since one suffices (`uniq`,
-    // the strongest: a union); empty for none, a failure in every case.
-    private static string CaseText(ReadOnlySpan<PairCase> cases)
-    {
-        var text = new StringBuilder();
-        var several = false;
-        for (var i = 0; i < cases.Length; i++)
-        {
-            if (i > 0 && ReferenceEquals(cases[i].Target, cases[i - 1].Target))
-            {
-                text.Append(" or ");
-                several = true;
-            }
-            else
-            {
-                text.Append(i == 0 ? string.Empty : "; ").Append(BinderName(cases[i].Target)).Append(" = ");
-                several |= i > 0;
-            }
-
-            text.Append(cases[i].Semantics.ToText());
-        }
-
-        return cases.Length == 0 ? string.Empty : (several ? " in the Semantics cases " : " in the Semantics case ") + text;
     }
 
     // SPEC 15.3.2: a storage name that no declaration of any role matches is reported once, at the name. The Reason says that own
@@ -480,56 +453,6 @@ public sealed partial class Binding
         var slot = facts is [_, { Kind: ProblemFactKind.Related } selected, { Kind: ProblemFactKind.Reason } ordinal] && this.compilation.SyntaxOf(selected.Site) is FunctionKoto declaration
             ? declaration.GenericArguments[(int)ordinal.Value].Identifier : "the Type argument";
         call.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"only a per-call Origin of {argument} would satisfy {slot}"], related: [("argument", argument, null)], condition: problem.Condition);
-    }
-
-    // SPEC 15.2.3: a static Origin bound to a slot that requires uniq (ValidateOriginRequirements), with that slot related and, for a
-    // conditional slot, the Semantics cases its check recorded (CaseText; SPEC 23.1.2, DECISIONS BU-44). RecordFailingCase's facts by
-    // position: the declaration of the schema listing the slot (role 0), its Instance when there is one, Reason 1 the failing row with
-    // the slot's index, then one Reason per binder of the slot's requirement, whose set modes name the cases of the binder that argument
-    // selects and whose bits above 16 the binder's ordinal: the facts alone, never the slot's requirement. Any other shape is a broken
-    // contract.
-    private void ReportOriginSlotCase(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
-    {
-        var facts = this.report.Facts(index);
-        var instance = facts is [_, { Kind: ProblemFactKind.Instance } kept, ..] ? this.report.Value(kept) : null;
-        var at = instance is null ? 1 : 2;
-        var schema = HirTables.Symbol(this.compilation.SyntaxOf(facts[0].Site))?.Schema;
-        var slotIndex = at < facts.Length && facts[at].Kind == ProblemFactKind.Reason ? (int)(facts[at].Value >> 8) : -1;
-        if (schema is null || (uint)slotIndex >= (uint)schema.Origins.Count)
-        {
-            node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
-            return;
-        }
-
-        var slot = schema.Origins[slotIndex];
-        var cases = new List<PairCase>();
-        while (++at < facts.Length)
-        {
-            if (facts[at].Kind != ProblemFactKind.Reason)
-            {
-                node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
-                return;
-            }
-
-            var (modes, ordinal) = ((SemanticsMask)(ushort)facts[at].Value, (int)(facts[at].Value >> 16));
-            foreach (var mode in SemanticsOrder)
-            {
-                if ((modes & mode.ToMask()) != 0)
-                {
-                    cases.Add(new(Selecting(schema, ordinal, instance).Symbol!, mode));
-                }
-            }
-        }
-
-        var found = CaseText(CollectionsMarshal.AsSpan(cases));
-        node.ReportIn(
-            store,
-            problem.Requirement,
-            problem.Code,
-            evidence: [$"static cannot supply uniq for Origin slot {slot.Name}{found}"],
-            note: $"Origin slot {slot.Name} requires uniq{found} and cannot bind to static; a static Origin admits no exclusive loan (SPEC 15.2.3)",
-            condition: problem.Condition,
-            relatedSpans: [("Origin slot", slot.Origin.Binder!, slot.Span, "requires uniq")]);
     }
 
     // The first Borrow in a value whose Origin supplies an atom (LocalBorrow), in source order: an explicit Borrow, or a call's implicit

@@ -112,21 +112,19 @@ public sealed class PairVarianceTest
         string Pair(string referent) => string.Format(CultureInfo.InvariantCulture, layer, $"s/({referent}) during o");
     }
 
-    // SPEC 15.3.5 (DECISIONS BU-44): a slot only a conditional pair slot uses publishes no unconditional requirement and its binder, and
-    // its declaration's cases range from the binder's weakest to its strongest class; a binder admitting no borrow is no member.
+    // SPEC 15.3.5 (DECISIONS BU-44): a slot only a conditional pair slot uses publishes no unconditional requirement and its binder; a
+    // binder admitting no borrow is no member.
     [Theory]
-    [InlineData("uniq", 0, LoanRequirement.Uniq, LoanRequirement.Uniq)]
-    [InlineData("owner or uniq", 0, LoanRequirement.None, LoanRequirement.Uniq)]
-    [InlineData("ref or uniq", 0, LoanRequirement.Ref, LoanRequirement.Uniq)]
-    [InlineData("owner", -1, LoanRequirement.None, LoanRequirement.None)]
-    public void AConditionalSlotPublishesItsBinder(string semantics, int binder, LoanRequirement weakest, LoanRequirement strongest)
+    [InlineData("uniq", 0)]
+    [InlineData("owner or uniq", 0)]
+    [InlineData("ref or uniq", 0)]
+    [InlineData("owner", -1)]
+    public void AConditionalSlotPublishesItsBinder(string semantics, int binder)
     {
         var c = CompilationTestHelper.BindSuccess($"struct H<s/T> {{a}}\n    s is {semantics}\n    let item: s/T during a\n");
         var declaration = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single();
-        var slot = declaration.SymbolOf()!.Schema!.Origins[0];
-        var requirement = slot.Requirement;
-        var range = c.Binding.RequirementAt(slot, null, c.Binding.ConstraintScope(declaration), declaration);
-        Assert.Equal((LoanRequirement.None, binder, -1, new Binding.SlotRange(weakest, strongest, null, false)), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1), range));
+        var requirement = declaration.SymbolOf()!.Schema!.Origins[0].Requirement;
+        Assert.Equal((LoanRequirement.None, binder, -1), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1)));
     }
 
     // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): a slot's Occurrence names where its declaration's storage names it, at
@@ -183,12 +181,13 @@ public sealed class PairVarianceTest
         "    return p.held@follow.r\nfunc leak(px: P<ref/i32 during t>{k}, t: ref/i32) -> i32\n    let gone = 2\n    return read(px@move, gone@ref, t)@follow",
         false)]
     // A Type argument takes its variance where its declaration stores the parameter (O-541 (i); PLAN G1466): Feed's slot, which only
-    // Reader's signature reaches, is contravariant, and Tagged's, which Marker stores nowhere, invariant. Every occurrence of a pair slot
+    // Reader's signature reaches, is contravariant, and Tagged's, which Marker stores nowhere, invariant (covariant once it does). Every occurrence of a pair slot
     // counts, the original and its bare target (SPEC 8.1.1): P, storing the target in Option<T>, is covariant in its slot, and Q, which
     // states it in a stored Function Type's parameter beside the covariant original, invariant.
     [InlineData(DeclaredOriginSlotTest.Reader + "struct Feed {f}\n    let reader: Reader<ref/i32 during f>\nfunc shorten(x: Feed during a, y: ref/i32 during b) -> Feed during b\n    origin a outlives b\n    return x@move", true)]
     [InlineData(DeclaredOriginSlotTest.Reader + "struct Feed {f}\n    let reader: Reader<ref/i32 during f>\nfunc lengthen(x: Feed during b, y: ref/i32 during a) -> Feed during a\n    origin a outlives b\n    return x@move", false)]
     [InlineData(DeclaredOriginSlotTest.Marker + "struct Tagged {a}\n    let marker: Marker<ref/i32 during a>\nfunc shorten(x: Tagged during a, y: ref/i32 during b) -> Tagged during b\n    origin a outlives b\n    return x@move", true)]
+    [InlineData(DeclaredOriginSlotTest.Marker + "    let value: T\nstruct Tagged {a}\n    let marker: Marker<ref/i32 during a>\nfunc shorten(x: Tagged during a, y: ref/i32 during b) -> Tagged during b\n    origin a outlives b\n    return x@move", false)]
     [InlineData(DeclaredOriginSlotTest.Marker + "struct Tagged {a}\n    let marker: Marker<ref/i32 during a>\nfunc lengthen(x: Tagged during b, y: ref/i32 during a) -> Tagged during a\n    origin a outlives b\n    return x@move", true)]
     [InlineData(
         View + DeclaredOriginSlotTest.PairTarget + "func shorten(x: P<ref/(View during a) during c>, y: ref/i32 during b) -> P<ref/(View during b) during c>\n    origin a outlives b\n    return x@move",

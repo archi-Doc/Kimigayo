@@ -50,13 +50,15 @@ public partial class TypeBindingTest
     [Fact]
     public void AppendedStorageChangesInvalidateOriginRequirements()
     {
-        var c = Parse("struct View {source}\n    let shared: ref/i32 during source\nfunc inspect(value: View)\n    origin value.source == static\n    ()");
+        var c = Parse("struct View {source}\n    let count: i32");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var view = c.Kotonoha.RootKoto.NestedContainers.Single();
-        c.Kotonoha.CreateCodeContext().Parse(view, "let exclusive: uniq/i32 during source");
-        Assert.False(c.Bind().IsComplete);
-        Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default, default), view.SymbolOf()!.Schema!.Origins[0].Requirement);
-        Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidOriginBinding_Kd);
+        Assert.Equal((OriginVariance.Invariant, default), (Slot().Variance, Slot().Requirement)); // Phantom.
+        c.Kotonoha.CreateCodeContext().Parse(view, "let shared: ref/i32 during source");
+        Assert.True(c.Bind().IsComplete, Describe(c));
+        Assert.Equal((OriginVariance.Covariant, new SlotRequirement(LoanRequirement.Ref, default, default)), (Slot().Variance, Slot().Requirement));
+
+        OriginParameter Slot() => view.SymbolOf()!.Schema!.Origins[0];
     }
 
     [Fact]

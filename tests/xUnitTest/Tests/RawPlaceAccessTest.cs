@@ -351,11 +351,13 @@ public class RawPlaceAccessTest
         { Two.Replace("p: raw/i32", "p: raw/i32, k: (ref/i32 during n) -> ()", StringComparison.Ordinal) + "-> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        k(e@follow@ref)\n    $abort(\"no\")", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { Two + "-> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    let g = func [p] () -> ref/i32 during n\n        unsafe\n            let e = (*p)@uniq\n            return e@follow@ref\n    _ = g()\n    $abort(\"no\")", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
 
-        // A layer completed to `static` and a pair layer there are valid Types, which no value inhabits (SPEC 15.2.3); then a slot there.
+        // A layer completed to `static`, a pair layer there and a slot there are valid Types, which no value fills (SPEC 15.2.3); last, an omitted
+        // result whose pair input gives `static` in its owner case alone.
         { "func f(x: ref/i32 during static, p: raw/i32) -> uniq/i32\n    unsafe => return (*p)@uniq", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
-        { Cell + "func d(c: uniq/(Cell during static), p: raw/i32)\n    unsafe => c@follow.v = .Some((*p)@uniq)", "InvalidOriginBinding_Kd: (Cell during static) | InvalidOriginBinding_Kd: c@follow | InvalidOriginBinding_Kd: follow | UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
+        { Cell + "func d(c: uniq/(Cell during static), p: raw/i32)\n    unsafe => c@follow.v = .Some((*p)@uniq)", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
         { "func f<s/T>(x: s/T, p: raw/i32) -> s/i32 during static\n    s is ref or uniq\n    unsafe => return (*p)@s", "UnsatisfiedOriginRelation_Kd: (*p)@s" },
-        { Cell + "func d() -> Cell\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "InvalidOriginBinding_Kd: Cell | UnsatisfiedOriginRelation_Kd: c@move" },
+        { Cell + "func d() -> Cell\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "UnsatisfiedOriginRelation_Kd: c@move" },
+        { Cell + "func at<s/T>(x: s/T) -> Cell\n    s is owner or ref\n    T is Owned\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "UnsatisfiedOriginRelation_Kd: c@move" },
 
         // In a Closure that carries it, its Origin is an inferred region with no candidate (SPEC 15.6.5): no premise relates it.
         { "func f(p: raw/i32, owner: uniq/i32)\n    unsafe\n        let e = (*p)@uniq\n        let g = func [e@move] () -> uniq/i32 during owner => e@move", "UnprovenOriginRelation_Kd: e@move" },

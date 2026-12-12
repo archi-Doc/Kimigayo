@@ -19,19 +19,24 @@ public partial class PairAnnotationBindingTest
 
     internal const string InnerOwnerUniq = "struct Inner<r/U> {b}\n    r is owner or uniq\n    public let x: r/U during b\n";
 
-    private const string OuterOwnerUniq = "struct Outer<q/U> {b}\n    q is owner or uniq\n    public let h: Holder<q/U during b> during b\n";
-
     // ABinderKeepsItsCasesAtAnyOrdinal's shapes, after 64 Type parameters or pair slots ({F}, their premises {Q}, 64 arguments {A}): Holder's
-    // slot used by its 65th binder; a nested Inner whose slot that binder of Outer uses; N storing a Holder at its 65th binder; an owner
-    // case's Loan.
+    // slot used by its 65th binder; a nested Inner whose slot that binder of Outer uses; N storing a Holder at its 65th binder; O whose 65th
+    // binder a narrow Holder maps to; an owner
+    // case's Loan. ShortenOne and ShortenTwo shorten the slot `a` of a User.
     private const string WideHolder = "struct Holder<{F}s/T> {a}\n{Q}    s is owner or uniq\n    public let item: s/T during a\n";
 
     private const string WideOuter = "struct Outer<{F}s/T>\n{Q}    s is owner or uniq\n    public struct Inner {a}\n        public let x: s/T during a\n";
 
     private const string WideNested = "struct N<q/U> {b}\n    q is owner or uniq\n    public let h: Holder<{A}q/U during b> during b\n";
 
+    private const string WideMapped = "struct O<{F}q/U> {b}\n{Q}    q is owner or uniq\n    public let h: Holder<q/U during b> during b\n";
+
     private const string WideLoan = "func make(r: ref/i32) -> Holder<{A}i32> during r => $abort(\"x\")\nfunc use(h: ref/Holder<{A}i32>) => ()\n" +
         "func run() -> i32\n    var y: i32 = 1\n    let h = make(y@ref)\n    y = 3\n    use(h@ref)\n    return y";
+
+    private const string ShortenOne = " during a\nfunc shorten(x: User during a, y: ref/i32 during e) -> User during e\n    origin a outlives e\n    return x@move";
+
+    private const string ShortenTwo = " during a\nfunc shorten(x: User{w}, y: ref/i32 during e) -> User{z}\n    origin w.a outlives e\n    origin z.a == e\n    origin z.q == w.q\n    return x@move";
 
     [Theory]
     [InlineData("s/T during a")]
@@ -245,64 +250,39 @@ public partial class PairAnnotationBindingTest
         Assert.Equal(fresh.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())), c.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())));
     }
 
-    // SPEC 15.3.5, 15.2.3, 8.15.2 (DECISIONS BU-44): a slot only a conditional pair slot uses is `uniq` in its binder's `uniq` cases and
-    // none elsewhere, so `static` binds it only where the instance's case stores no exclusive Loan: a concrete argument selects its case
-    // (`s is uniq`'s only case included), a pair layer of a binder in scope that binder's cases, each of which must be valid, through a
-    // nested Type, an enclosing declaration's binder, an enum's Case or a method's Container binder too; a Type parameter selects no case
-    // and adds no record beside its UnprovenConstraint_Kd.
+    // SPEC 15.2.3, 15.3.5 (the owner's O-724): `static` binds a slot only a conditional pair slot uses, whatever case the instance selects:
+    // a concrete argument, a pair layer of a binder in scope and an enum's Case; a Type parameter still proves no admitted case.
     [Theory]
-    [InlineData(HolderUniq + "func g(r: uniq/i32) -> Holder<uniq/i32 during r> during static => $abort(\"u\")", "InvalidOriginBinding_Kd: Holder<uniq/i32 during r> during static")]
-    [InlineData(HolderOwnerUniq + "func g() -> Holder<i32> during static => $abort(\"u\")", "")]
-    [InlineData(HolderRefUniq + "func g(r: ref/i32) -> Holder<ref/i32 during r> during static => $abort(\"u\")", "")]
-    [InlineData(HolderRefUniq + "func g(r: uniq/i32) -> Holder<uniq/i32 during r> during static => $abort(\"u\")", "InvalidOriginBinding_Kd: Holder<uniq/i32 during r> during static")]
-    [InlineData(HolderOwnerUniq + "func g<q/U>(x: q/U) -> Holder<q/U> during static\n    q is owner or uniq\n    $abort(\"u\")", "InvalidOriginBinding_Kd: Holder<q/U> during static")]
-    [InlineData(HolderOwnerUniq + "func g<q/U>(x: q/U) -> Holder<q/U> during static\n    q is owner\n    $abort(\"u\")", "")]
-    [InlineData(HolderOwnerUniq + OuterOwnerUniq + "func g(r: uniq/i32) -> Outer<uniq/i32 during r> during static => $abort(\"u\")", "InvalidOriginBinding_Kd: Outer<uniq/i32 during r> during static")]
-    [InlineData(HolderOwnerUniq + OuterOwnerUniq + "func g() -> Outer<i32> during static => $abort(\"u\")", "")]
-    [InlineData(InnerOwnerUniq + "struct Outer {a, c}\n    let j: Inner<uniq/i32 during c>{v}\n        origin v.b == a\nfunc lent(h: Outer{w}) -> i32\n    origin w.a == static\n    return 0", "InvalidOriginBinding_Kd: Outer{w}")]
-    [InlineData(InnerOwnerUniq + "struct Outer {a}\n    let j: Inner<i32> during a\nfunc cached(h: Outer during static) => ()", "")]
-    [InlineData(
-        "struct Outer<s/T>\n    s is owner or uniq\n    public struct Inner<U> {a}\n        public let u: U\n        public let x: s/T during a\n" +
-        "func g(r: uniq/i32) -> Outer<uniq/i32 during r>.Inner<i64> during static => $abort(\"u\")\nfunc h() -> Outer<i32>.Inner<i64> during static => $abort(\"u\")",
-        "InvalidOriginBinding_Kd: Outer<uniq/i32 during r>.Inner<i64> during static")]
-    [InlineData(
-        "struct M<s/T, t/U> {a}\n    s is owner or uniq\n    t is owner or ref\n    public let x: s/T during a\n    public let y: t/U during a\nfunc f1() -> M<i32, i32> during static => $abort(\"u\")\n" +
-        "func f2(r: ref/i32) -> M<i32, ref/i32 during r> during static => $abort(\"u\")\nfunc f3(r: uniq/i32) -> M<uniq/i32 during r, i32> during static => $abort(\"u\")",
-        "InvalidOriginBinding_Kd: M<uniq/i32 during r, i32> during static")]
-    [InlineData(
-        "enum E<s/T> {a}\n    s is owner or uniq\n    One(s/T during a)\n    Two\nfunc g(r: uniq/i32) -> E<uniq/i32 during r> during static => $abort(\"u\")\nfunc h() -> E<i32> during static => $abort(\"u\")",
-        "InvalidOriginBinding_Kd: E<uniq/i32 during r> during static")]
-    [InlineData(
-        "struct Holder<s/T> {a}\n    s is owner or uniq\n    public let item: s/T during a\n    public func peek(self: ref/Self, w: s/T during b) => ()\nfunc g(r: uniq/i32) -> Holder<uniq/i32 during r> during static => $abort(\"u\")",
-        "InvalidOriginBinding_Kd: Holder<uniq/i32 during r> during static")]
+    [InlineData(HolderUniq + "func g(r: uniq/i32) -> Holder<uniq/i32 during r> during static => $abort(\"u\")", "")]
+    [InlineData(HolderOwnerUniq + "func g<q/U>(x: q/U) -> Holder<q/U> during static\n    q is owner or uniq\n    $abort(\"u\")", "")]
+    [InlineData("enum E<s/T> {a}\n    s is owner or uniq\n    One(s/T during a)\n    Two\nfunc g(r: uniq/i32) -> E<uniq/i32 during r> during static => $abort(\"u\")", "")]
     [InlineData(
         "struct Holder<s/T> {a}\n    s is owner or ref or uniq\n    public let item: s/T during a\nstruct Outer<U> {b}\n    public let h: Holder<U> during b\nfunc g() -> Outer<i32> during static => $abort(\"u\")",
         "UnprovenConstraint_Kd: let h: Holder<U> during b | UnprovenConstraint_Kd: Holder<U>")] // the Field name `h` carries the written Holder<U>: its restating record goes (G1278-A, Q13; F's G1278-3)
-    public void AStaticSlotArgumentIsJudgedInTheInstancesCase(string declarations, string records)
+    public void AStaticSlotArgumentIsValidInEveryCase(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
 
-    // DECISIONS BU-44 (SPEC 15.3.5, 15.2.3, 6.1.3): a slot's binders are pair-slot ordinals with no width limit, so a binder keeps its
-    // cases at any ordinal, as in the narrow Holder above: after 64 Type parameters (`types`, which take none) and after 64 pair slots
-    // (`pairs`, each `is owner`), `static` binds its owner case and not its uniq one, a raw Field states a slot Phantom in its owner case and
-    // check keeps no Loan of it; so through a nested declaration's inherited 65th binder, a nested instance's mapping of a
-    // 65th binder to a narrow one, and an outer 65th binder that a narrow nested slot maps to.
+    // DECISIONS BU-44 (SPEC 15.3.5, 6.1.3): a slot's binders are pair-slot ordinals with no width limit, so a binder keeps its cases at any
+    // ordinal, as in the narrow Holder above: after 64 Type parameters (`types`, which take none) and after 64 pair slots (`pairs`, each
+    // `is owner`), a User's slot over an instance of its owner case is Phantom, so it is invariant and does not shorten, and over one of its
+    // uniq case it does; a raw Field states a slot Phantom in its owner case and check keeps no Loan of it; so through a nested
+    // declaration's inherited 65th binder, a nested instance's mapping of a 65th binder to a narrow one, and an outer 65th binder that a
+    // narrow nested slot maps to.
     [Theory]
-    [InlineData(WideHolder + "func g() -> Holder<{A}i32> during static => $abort(\"u\")", "types", "")]
-    [InlineData(WideHolder + "func g(r: uniq/i32) -> Holder<{A}uniq/i32 during r> during static => $abort(\"u\")", "types", "InvalidOriginBinding_Kd: Holder<{A}uniq/i32 during r> during static")]
+    [InlineData(WideHolder + "struct User {a}\n    let h: Holder<{A}i32>" + ShortenOne, "types", "UnprovenOriginRelation_Kd: x@move")]
+    [InlineData(WideHolder + "struct User {a, q}\n    origin q outlives a\n    let h: Holder<{A}uniq/i32 during q>" + ShortenTwo, "types", "")]
     [InlineData(WideHolder + "    public let p: raw/i32 during a", "types", "InvalidOriginBinding_Kd: raw/i32 during a")]
     [InlineData(WideHolder + WideLoan, "types", "")]
-    [InlineData(WideHolder + "func g() -> Holder<{A}i32> during static => $abort(\"u\")", "pairs", "")]
-    [InlineData(WideHolder + "func g(r: uniq/i32) -> Holder<{A}uniq/i32 during r> during static => $abort(\"u\")", "pairs", "InvalidOriginBinding_Kd: Holder<{A}uniq/i32 during r> during static")]
+    [InlineData(WideHolder + "struct User {a}\n    let h: Holder<{A}i32>" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
+    [InlineData(WideHolder + "struct User {a, q}\n    origin q outlives a\n    let h: Holder<{A}uniq/i32 during q>" + ShortenTwo, "pairs", "")]
     [InlineData(WideHolder + "    public let p: raw/i32 during a", "pairs", "InvalidOriginBinding_Kd: raw/i32 during a")]
     [InlineData(WideHolder + WideLoan, "pairs", "")]
-    [InlineData(WideOuter + "func g(r: uniq/i32) -> Outer<{A}uniq/i32 during r>.Inner during static => $abort(\"u\")", "pairs", "InvalidOriginBinding_Kd: Outer<{A}uniq/i32 during r>.Inner during static")]
-    [InlineData(WideOuter + "func g() -> Outer<{A}i32>.Inner during static => $abort(\"u\")", "pairs", "")]
-    [InlineData(WideHolder + WideNested + "func g(r: uniq/i32) -> N<uniq/i32 during r> during static => $abort(\"u\")", "pairs", "InvalidOriginBinding_Kd: N<uniq/i32 during r> during static")]
-    [InlineData(WideHolder + WideNested + "func g() -> N<i32> during static => $abort(\"u\")", "pairs", "")]
-    [InlineData(
-        HolderOwnerUniq + "struct O<{F}q/U> {b}\n{Q}    q is owner or uniq\n    public let h: Holder<q/U during b> during b\nfunc g(r: uniq/i32) -> O<{A}uniq/i32 during r> during static => $abort(\"u\")",
-        "pairs",
-        "InvalidOriginBinding_Kd: O<{A}uniq/i32 during r> during static")]
+    [InlineData(WideOuter + "struct User {a}\n    let h: Outer<{A}i32>.Inner" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
+    [InlineData(WideOuter + "struct User {a, q}\n    origin q outlives a\n    let h: Outer<{A}uniq/i32 during q>.Inner" + ShortenTwo, "pairs", "")]
+    [InlineData(WideHolder + WideNested + "struct User {a}\n    let h: N<i32>" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
+    [InlineData(WideHolder + WideNested + "struct User {a, q}\n    origin q outlives a\n    let h: N<uniq/i32 during q>" + ShortenTwo, "pairs", "")]
+    [InlineData(HolderOwnerUniq + WideMapped + "struct User {a}\n    let h: O<{A}i32>" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
+    [InlineData(HolderOwnerUniq + WideMapped + "struct User {a, q}\n    origin q outlives a\n    let h: O<{A}uniq/i32 during q>" + ShortenTwo, "pairs", "")]
     public void ABinderKeepsItsCasesAtAnyOrdinal(string template, string prefix, string records)
     {
         var pairs = prefix == "pairs";

@@ -1,7 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -10,8 +9,6 @@ public sealed partial class Binding
 {
     private readonly List<OriginRequirementWork> activeOriginRequirements = new();
     private readonly Queue<OriginRequirementWork> originRequirementQueue = new();
-
-    private readonly List<ProblemFact> slotCaseFacts = []; // RecordFailingCase's facts, a kept scratch, so a warm rebind allocates none.
     private uint originRequirementPass;
     private uint originRequirementConsumer;
 
@@ -19,20 +16,6 @@ public sealed partial class Binding
     // into, both reused across passes (OrdinalSet.Union).
     private ulong[]?[] binderSingles = [];
     private ulong[]? binderScratch;
-
-    // SPEC 15.3.5, 8.15.2 (DECISIONS BU-44; G1466 part 2): the one evaluation of a declared slot's Loan requirement, which every reader
-    // reads and passes on (RecordFailingCase), never recomputing it: over the Semantics cases `instance` may select, or with no instance
-    // its declaration's admitted cases, for the judgment at `site` in its judging `scope`. The readers' one ladder: a decided Strongest
-    // failing the reader's row is its Language record; else Rest, no record (SPEC 23.1.2); else Open, the located Unsupported_Kd at the
-    // reader's site; else none. The unconditional part joined with the binders' selected cases (a slot without binders reads its
-    // unconditional part at once); the stored-projection rows, which read `scope` and `site` and give Rest and Open, are part 2's I2, so
-    // until then Rest is none and Open false.
-    internal SlotRange RequirementAt(OriginParameter slot, BoundType? instance, BindingScope scope, QuerySite site)
-    {
-        var (weakest, strongest) = slot.Requirement.Binders.IsEmpty ? (slot.Requirement.Unconditional, slot.Requirement.Unconditional)
-            : this.RequirementOf(slot.Requirement, ListingSchema(slot, instance), instance);
-        return new(weakest, strongest, null, false);
-    }
 
     // The schema whose pair slots a slot's binders number (SlotRequirement): the one listing it, its declaring schema for its own slot and
     // the instance's for an inherited copy, which records the nested declaration's own uses (SPEC 6.1.3).
@@ -400,27 +383,6 @@ public sealed partial class Binding
         return use; // Its binders may live in binderScratch until the next NestedUse: AccumulateRequirements reads them first.
     }
 
-    // The requirement over the cases `instance` selects of the binders in `requirement`, ordinals of `schema` (RequirementAt): the unconditional
-    // part joined per binder with the classes of its selected cases; an argument selecting none leaves no case, which claims nothing,
-    // neither Phantom nor `uniq` (Uniq, None).
-    private (LoanRequirement Weakest, LoanRequirement Strongest) RequirementOf(SlotRequirement requirement, DeclarationSchema schema, BoundType? instance)
-    {
-        var weakest = requirement.Unconditional;
-        var strongest = weakest;
-        for (var ordinal = requirement.Binders.Next(0); ordinal >= 0; ordinal = requirement.Binders.Next(ordinal + 1))
-        {
-            var (least, most) = this.ClassRange(Selecting(schema, ordinal, instance));
-            if (least > most)
-            {
-                return (LoanRequirement.Uniq, LoanRequirement.None);
-            }
-
-            (weakest, strongest) = (Max(weakest, least), Max(strongest, most));
-        }
-
-        return (weakest, strongest);
-    }
-
     // The Semantics cases an argument of a pair slot selects (SPEC 8.15.2), by the Semantics of the binder naming each (`binder`): a pair
     // layer's admitted set and a family's, by their pair binder; a concrete Type's own Semantics, by none; no case for a Type parameter or
     // projection, which never passes formation. Each case takes the Semantics Taken gives.
@@ -459,68 +421,6 @@ public sealed partial class Binding
 
         return (weakest, strongest);
     }
-
-    // SPEC 23.1.2, 15.3.5 (DECISIONS BU-44; R7-E4 E4c): a slot case's record at `node`, a slot whose requirement is `uniq` in some case
-    // of `instance` (a `during static` uniq slot), by position (ReportOriginSlotCase): the declaration of the schema listing the slot
-    // (ListingSchema; Related, role 0) with the instance (Instance) when there is one; Reason 1 the failing row (`uniq`), the slot's index
-    // in that schema above bit 8; then one Reason per binder of the slot's requirement, in its order, always present: that binder's `uniq`
-    // cases where the instance leaves them open (SelectedCases: a pair layer's or a family's, or the declaring binder with no instance) and
-    // they are some but not all of its cases, else 0, as the concrete twin's record names none, with the binder's ordinal above bit 16, so
-    // the adapter reads the record's facts alone. `range` is the slot's range its reader judged by (RequirementAt), never a recompute.
-    private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance, SlotRange range)
-    {
-        var schema = ListingSchema(slot, instance);
-        var index = schema.Origins.Count - 1;
-        while (index >= 0 && !ReferenceEquals(schema.Origins[index], slot))
-        {
-            index--;
-        }
-
-        if (index < 0)
-        {
-            this.Fail(node, BindingFailure.Internal); // Every caller reads the slot from the schema listing it.
-            return;
-        }
-
-        var declaration = ReferenceEquals(schema, HirTables.Symbol(slot.Origin.Binder!)!.Schema) ? slot.Origin.Binder! : instance!.Symbol!.Declaration!;
-        var (related, subject) = (this.FactSite(declaration), SourceRef.Of(node));
-        var facts = this.slotCaseFacts;
-        facts.Clear();
-        facts.Add(new(ProblemFactKind.Related, related, 0));
-        if (instance is not null)
-        {
-            facts.Add(new(ProblemFactKind.Instance, related, this.report.Keep(instance)));
-        }
-
-        facts.Add(new(ProblemFactKind.Reason, subject, (long)LoanRequirement.Uniq | ((long)index << 8)));
-        var binders = slot.Requirement.Binders;
-        for (var ordinal = binders.Next(0); ordinal >= 0; ordinal = binders.Next(ordinal + 1))
-        {
-            var argument = Selecting(schema, ordinal, instance);
-            var modes = this.SelectedCases(argument, out var binder);
-            var named = SemanticsMask.None;
-            foreach (var mode in SemanticsOrder)
-            {
-                if (range.Weakest != range.Strongest && binder is not null && (modes & mode.ToMask()) != 0 &&
-                    ClassOf(Taken(argument, mode)) == LoanRequirement.Uniq)
-                {
-                    named |= mode.ToMask();
-                }
-            }
-
-            facts.Add(new(ProblemFactKind.Reason, subject, (long)(named == modes ? SemanticsMask.None : named) | ((long)ordinal << 16))); // Every case fails: none named.
-        }
-
-        this.Record(node, BindingFailure.InvalidOrigin, CollectionsMarshal.AsSpan(facts));
-    }
-
-    /// <summary>A slot's requirement range at one reading (RequirementAt; SPEC 15.3.5, G1466 part 2): the join of its unconditional part,
-    /// its binders' selected cases and its stored-projection rows' uses, componentwise.</summary>
-    /// <param name="Weakest">The weakest requirement over the cases: `none` is Phantom in some case.</param>
-    /// <param name="Strongest">The strongest: `uniq` is exclusive in some case.</param>
-    /// <param name="Rest">A failed input's record some row rests on (SPEC 23.1.2), or null.</param>
-    /// <param name="Open">Whether a row has no decided value (the cut), so the reader's site takes the located Unsupported_Kd.</param>
-    internal readonly record struct SlotRange(LoanRequirement Weakest, LoanRequirement Strongest, Koto? Rest, bool Open);
 
     internal sealed class OriginRequirementWork(Koto owner, DeclarationSchema schema)
     {
