@@ -222,6 +222,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string CycClo = "    let g = func [r] () -> ref/i32 during p => r\n    return g()\n";
 
+    private const string CycErased = "func gce<s2/U, t2/W>(x: Option<() -> ref/i32 during q>, " + CycRest + "func k<s/T>(h: ref/i32, f1: () -> ref/i32 during h, " + CycKRest;
+
+    private const string CycErasedCall = "    let r = gce<s/i32, s/i32>(.Some(f1@move), z@move, .Some(j), .None, z2@move)\n    return r\n";
+
     [Theory]
     [InlineData(NeedsStatic + "func caller(p: ref/i32) -> i32 => needsStatic(p)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires p outlives static, which is not proven", null)]
     [InlineData(NeedsStatic + "func caller() -> i32\n    let local = 3\n    return needsStatic(local)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "local", "requires the borrow local outlives static, which is false", "local")]
@@ -600,6 +604,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // their I twins without `h outlives p`: one record, at the reading of r
     [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r")]
     [InlineData(Cyc + CycOut + CycCall + "    return r\n", "UnprovenOriginRelation_Kd@r")]
+    // the direct form: a direct call's opening run is a first solve too, and its waiting part (the erased Function value f1) completes at
+    // that run's spelling; before, `(q's region and r1's)`, with no opening (Unsupported_Kd at `.Some(f1@move)`); its I twin, one record
+    [InlineData(CycErased + "    origin h outlives p\n" + CycOut + CycErasedCall, "")]
+    [InlineData(CycErased + CycOut + CycErasedCall, "UnprovenOriginRelation_Kd@r")]
     public void ACallsOriginWithLimitsOnlySomeCasesRequireIsReadPerCase(string body, string records)
     {
         var source = body + Main;
