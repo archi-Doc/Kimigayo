@@ -31284,7 +31284,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     of a class and one of none are never identical, and no ground of the view reaches two Types of none. It is asked of a closed table only.
   - **Replaces** the early "no" for any abstract Type without a class, which read "no node of the table" as "not identical": sound for a check
     that needs a proof, wrong for a reader that tells Types or records apart.
-  - **Closes PLAN G1976 (class 1)** for Types whose Contract arguments name no Origin; the rest is PLAN G1985. Retention's `Identical` is this
+  - **Closes PLAN G1976 (class 1)** for Types whose Contract arguments name no Origin; the rest is R7-M306 (PLAN G1985). Retention's `Identical` is this
     judge's, so its "no" dropped a Loan: f's storage or result whose Type one premise identifies with y's (`X.(K<V>).Y` and `X.(K<i32>).Y` under `V is i32`; `A.(C).Y` and `B.(C).Y` under `A is B`) kept no Loan of
     y, by a store (t5), a return (t6), a handed callable's input (t3, t4) or its result (t8), and the caller could write y while it was held.
   - **Moves (Q13).** Class 1, invalid programs accepted before: t3, t4, t5, t6 and t8 to `ComparisonLoanConflict_Kd` at the write. Class 3,
@@ -31296,11 +31296,98 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     two TypeDag rows); one `ClassKey` for both (O-639 (e) U5's U8, which this replaces: a closed argument keeps its own key, so `K<V>` and
     `K<i32>` under `V is i32` would stay two); a congruence rule in a reader (a second copy of the identity rule).
   - **Limits kept:** a projection whose binding only a supply would give (U5); a Type of a class against a congruent one whose Origins differ by
-    reference and agree by `origin a == b` (the table's congruence compares Origins by reference; retention meets it through its erased Types:
-    class 1, PLAN G1985); a class past the closure limit. The set of compared pairs is cleared per query, as the class's `decided` is: only a
+    reference and agree by `origin a == b` (the table's congruence compares Origins by reference; retention sets every Origin aside instead,
+    R7-M306); a class past the closure limit. The set of compared pairs is cleared per query, as the class's `decided` is: only a
     comparison by replacement fills it, so it is no `TypeMemo` (BU-19).
 
 
+- **R7-M306 Retention reads the view's whole premises with every Origin set aside (`OneButForOrigins`, `IdentityClasses.OriginsAside`), and
+  the forms a body can give a Type; no limit decides it** (Front, 2026-12-12; PLAN G1985, class 1, a leak up to a use after free; Q-1209,
+  D-1855; an acceptance mover with M's RP17 consent; F's rulings 1 to 6 and 9 to 11, design `artifacts/units/g1985/rescope.md`, attack
+  `artifacts/units/g1985/attack.md`, `artifacts/units/g1985/f-ruling.md`; c7f32b090, 8e7fc7ae6, 04958eee5, 0b8d59422, 99737a6af, 69cf959b8, the
+  merge c7927b7fc) SPEC 15.6.4 ("only where the premises make it one"; "an unproven absence of retention never permits access"; decided per
+  argument, never per Origin), 8.2.3 (closed under replacement; every projection a query needs "however deep, whatever its spelling"), 8.3.2,
+  8.3.3. Amends R7-M301 (Limits kept) and R7-M329 (HiddenKind's run).
+  - **Question.** Can some body of the view make these two Types one, whatever their Origins? A yes keeps the Loan. Retention's no is a claim
+    about every body, so it may depend on nothing but the declaration: no reading chosen by the two asked Types, since a body reaches the
+    same Types through any spelling of its scope.
+  - **Rule (the table).** `Identical` and `InForm` ask `Binding.OneButForOrigins`, which reads the view's base table (`ClassesOf(scope, [])`) for
+    `IdentityClasses.OriginsAside(a, b)`: one table over erased Types (`TyCtxt.Erase`) holding the base table's classes and every identity
+    the view's Contract premises supply at any depth (`Binding.AddSuppliedPremises`: a worklist over `ContractSupply`, each Contract premise
+    once, each supply's Completion read into the table), closed under replacement, decomposition and the binding grounds. The two asked
+    Types join it as nodes (a node joins no two others) and the rounds run again only where one is new. Built once per table, kept while
+    Final (`Open` clears it; a Provisional supply or availability leaves it Provisional, so it is built again at the next read). It decides
+    which Types are one; the inputs whose Loans the walk carries still meet by carrier, keyed by reference on the Types `TyCtxt.Premised`
+    gives (the judge's reading, PLAN G986), so where the judge does not see an identity two steps down (PLAN G2031) the table's yes is not
+    asked (PLAN G2087; no leak while the judge refuses the storing body). The worklist and `InForm`'s walk are call scratch: the stores
+    `suppliedPremises`, `suppliedMet` and `retentionFormed` are emptied by the one call that fills them, before it returns (E1: a user
+    program's binding must not leave library Types in a layer fact, `KimiLibraryShapeTest.NoLaterStepWritesTheLibraryLayer`), as
+    `suppliedExpansions` and `retentionPremiseForms` are; no disposition row.
+  - **Recursion and limits.** A supplied holder whose associated Type already stands on its own chain (`T.(C).Next.(C).Next`) is joined with
+    that earlier projection and read as it, so the worklist ends without a limit; it joins the levels past the first, sound for retention
+    and never a proof. A clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3: the premise forming the growing
+    set, read by `FailedClauseRead`) is not read: a dependent failure whose record is the Contract's, so an expanding supply keeps its
+    Contract's `InvalidConstraint_Kd` alone and never meets the budget. **No limit answers** (F's ruling 10; AGENTS Diagnostics): a limit
+    that answered "one Type" would keep the Loan and turn a valid program into `ComparisonLoanConflict_Kd`, a conservative Language error for
+    a valid form. The table's size, its nodes and the supplied premises read, has a fixed budget (`OriginsAsideBudget`, 4,096, an
+    implementation limit, so one reading's cost has one bound whatever the supply's shape; a bound linear in the view's premises is met by a
+    finite supply that fans out), sized so a finite supply that fans out is read whole to eight levels (2^8 premises from eight Contracts;
+    `artifacts/units/g1985/c1/fan6-v`, `fan7-v` with a level to spare) and the review's chains and wide supplies far below it. Past the
+    budget, or where a binding ground is cut, the table is Limited and gives no answer: the retention computation that reads it is
+    `CallRetention.Unsupported` (no rows; every reader other than A5's two outcome sites reads it as the Limit), and A5 records one located
+    `Unsupported_Kd` at the call, never a Language record (`CallRetention.Limit`, a genuine limit, keeps A5's `OwnershipDepthLimit_Kd`; where
+    both hold, the Limit wins). A view whose table is being built answers yes. Cost is measured as nodes plus supply reads
+    (`IdentitySupplyWork`: 3,600 at 8 levels, 4,108 at 9, 4,110 at 12; `TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce`).
+  - **The forms.** A deep or Origin-bound identity can give an abstract Type a constructed form (`(T, i32)`) that `View` does not show, so a
+    right "not one Type" still dropped the Loan of a part. `PremiseForms` lists the constructed members of the Type's class in the same
+    table; `FormRun` (`HeldRun` plus each form as a part at the Type's own address) is read by `HiddenKind`, `WrittenThrough` and `Occurs`;
+    `Identical` also counts a kept storage whose form holds the argument's Type by value (`InForm`, each Type once, past `StorageBound` yes).
+    It adds kinds only. Not in `View`: a form shown there replaces the abstract Type, and one that only the chain join or Origins aside
+    gives would unkeep it.
+  - **With R7-M329 (G1080, the merge c7927b7fc).** `HiddenKind`'s run is `FormRun(declared, view)`: in `HiddenKinds`' walk the view is Kept, so
+    the line is this entry's exactly; in `Takes`' part walk (R7-M329) the input's parts also include the forms the reading's premises give an
+    abstract input Type, so a handed callable fed the E of a T that a body makes `(E, i32)` takes the input as it takes a Field. Forms only
+    add parts, so the answer is the union and adds rows only. `retentionTakes` is a memo with `retentionFills`' lifetime, cleared with it
+    at `RetentionRows`' start, not call scratch: it is read across `Filled`'s calls within one computation, so E1's rule does not apply.
+    Three invalid programs need both fixes and close only on the merge (the part is the parameter's Type only through a supplied identity):
+    g4-fd-ps, g5-fd-ps and g5-tp-ps `-r-wr-vt-i` (`part-arg/cause.md` section 2), `ComparisonLoanConflict_Kd` at `y = 3`.
+  - **No state is kept** (F's ruling 1.4). A class in conflict holds in no instance, so no call of its function forms; one Unproven by its
+    Origins or past the closure limit has its record where its premises stand and may still be one Type: such a program answers as its
+    twin in one spelling (`RetentionTest.AStateTheOriginsAsideClassesDropAddsNoRecord`).
+  - **Replaces** retention's `IdentityProven` over erased Types, which compared them with nodes that keep their Origins, and any reading by
+    the asked Types' closures for retention.
+  - **Moves (Q13).** Class 1, invalid programs accepted before, to `ComparisonLoanConflict_Kd` at the write of an argument the callee keeps (or
+    at its storage's end): every group of `artifacts/units/g1985/attack.md` (one step with an Origin in a Contract argument; Origins one
+    by premises; an identity supplied two or three steps down, with and without Origins; a constructed part), by a store, a part, a read
+    through it, the result and a handed callable (159 of the 515 gate programs, `cells-gate-b.tsv`), and the metamorphic set's 126 (assoc,
+    join2, join3). The same record is added beside an own record on 54 programs rejected before, each I (cg2, cg4, cg4b, lm0, lm2, lm2g,
+    s7; bodies the judge's depth gap rejects, PLAN G2031). With the merge, g4-fd-ps, g5-fd-ps and g5-tp-ps `-r-wr-vt-i` close (above).
+  - **Valid programs lost (24), named V narrowings** (O-678 (A); F's rulings 1.2, 4.2, 10.2):
+    - Two Types apart by unrelated Origins alone, spelled through a premise (their one-spelling twins are rejected on dev):
+      `ComparisonLoanConflict_Kd` at the call's `y = 3`: l1, s2o, s4n (`artifacts/units/g1985/l1`, `s2o`, `s4n`), r1v and r1o
+      (`artifacts/units/g1985/review-probes/r1v`, `r1o`: one supplied step deeper), and twelve of M's consent set of the same kind
+      (`artifacts/units/g1985/m-consent/`: g2-no-st, g2-fd-st, g2-cl-st, g3e-no-st, g3e-fd-st, g3e-tp-st, g3e-cl-st, g3te-no-st,
+      g3te-fd-st, g3te-tp-st `-r-wr-vt-o-v` at 28:5 or 85:5; g3te-no-rt-u-sv-tv-o-v and g3te-cl-st-r-sl-vt-o-v at 84:9). They return with S4 (Origins as classes under the
+      proven `==`, PLAN G2063).
+    - A finite supply that fans out past the budget, accepted on dev, now the located `Unsupported_Kd` at the call alone, no Language record
+      (an implementation limit, named; F's ruling 10): `artifacts/units/g1985/c10/fan9` to `fan13` (fan9 at 130:5, fan10 141:5, fan11 152:5,
+      fan12 163:5, fan13 174:5), `artifacts/units/g1985/review-d/tri6-v` (3^6 premises from six Contracts, two holders) and `res9-v`
+      (result shape, fan 9). They return with S4, which removes `OriginsAside` and its budget (F's ruling 6.4; PLAN G2063).
+  - **Rejected.** A reading chosen by the two Types with a quotient per reading (48baaa58a): it accepted s1i and s2i, which dev rejects, and
+    its relation did not contain the body's (r1i); a third clause at `Identical`. Every supplied projection asked through `ClassesOf`: a
+    closure, a budget and a Limit per spelling. Connected parts of the rows, or "a row mentions a position": each loses 20 more valid
+    programs; "both mentioned" is unsound. A recursive supply answering yes: a record nobody is due. A bound linear in the view's premises,
+    and `Limited` answering yes (C's form): a silent fallback that keeps the Loan of a valid fan-out.
+  - **Direction (the owner's proposal to F, 12-12 23:1x; F's ruling 6).** Identity is Binding.TypeIdentity's alone: one engine per
+    declaration with two published answers, Proven (the judge) and may-be-one (retention); retention reads the declaration's value paths
+    over its abstract Types, an instantiation maps them and adds none, and Origin relations are applied at the call. Stages after this
+    entry: the judge reads the same engine (PLAN G2031), paths over declared abstract Types (PLAN G2028), Origins as classes under the
+    proven `==` with RegionSolution (returns the five above), then the removals (PLAN G2063).
+  - **Removal condition:** `OriginsAside`, `OneButForOrigins` and retention's own readings go when Origins are read as classes under the
+    proven `==` (stage S4 of G2063).
+  - **Limits kept:** `OriginsAsideBudget` (above); the gate `HasTypeIdentity` (pA; PLAN G1970: its fix opens the gate in the same unit, or pAb forms and leaks); `Fits`
+    decides views without an identity premise; the judge's closures are unchanged, and its depth gap (PLAN G2031) lands only with or after
+    this entry, or the record-only twins (e1e, e2e, n1ke, w1e, w2e) form and leak.
 - **R7-M307 A Closure call proves what its result Type needs of the call result Origin** (Front, 2026-12-12; PLAN G1988, class 1, a leak;
   Small diff; commit 81b46b8cd) SPEC 15.6.4 step 3, 15.3.3, 15.3.7, 8.1.1, 15.8.2.
   - **Rule.** Where a value call's result names its Closure's call result atom (a raw Borrow the published result leaves out, SPEC 15.8.2),
@@ -31758,6 +31845,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected.** A second walk of the by-value parts in `Takes` (the prototype's `TakesPart` recursion, F's condition); the raw-pointer
     arm read at every part (no SPEC sentence asks for it, and it would add rows for raw parts held by value, R7-M195).
   - Amends BU-66 (R1.3's parameter test) and BU-231 (rule R's fill through `Takes`).
+  - Amended by R7-M306: `HiddenKind`'s run is `FormRun(declared, view)`, so `Takes`' part walk also reads the forms the reading's premises give an abstract input Type; `retentionTakes` is a memo with `retentionFills`' lifetime, not call scratch.
 
 
 ## Tatara (adopted 2026-11-19)
