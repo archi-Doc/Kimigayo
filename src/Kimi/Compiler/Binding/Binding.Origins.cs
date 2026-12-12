@@ -135,6 +135,11 @@ public sealed partial class Binding
         return false;
     }
 
+    // Whether `a outlives b` holds with nothing left to state: OriginOutlives, but for an anchor at the longer end. An anchor is above every
+    // Origin of its body as an end of its own, yet it names the Loan of a raw Place's Borrow, so a meet keeps it, and a relation over it is
+    // a relation of the body, which relates what is put above it (SPEC 15.6.5; PLAN G1997, G2002).
+    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (!HasAnchor(a) && OriginOutlives(a, b));
+
     private static bool HasAnchor(BoundOrigin origin)
     {
         if (origin.Kind == OriginKind.Anchor)
@@ -210,18 +215,12 @@ public sealed partial class Binding
 
     private BoundOrigin Meet(BoundOrigin a, BoundOrigin b)
     {
-        // An anchor outlives every Origin but is no lifetime bound: it names the Loan of a raw Place borrow, so a meet keeps it.
-        if (ReferenceEquals(a, b))
-        {
-            return a;
-        }
-
-        if (a.Kind == OriginKind.Static || (OriginOutlives(a, b) && !HasAnchor(a)))
+        if (a.Kind == OriginKind.Static || HeldAlone(a, b))
         {
             return b;
         }
 
-        if (b.Kind == OriginKind.Static || (OriginOutlives(b, a) && !HasAnchor(b)))
+        if (b.Kind == OriginKind.Static || HeldAlone(b, a))
         {
             return a;
         }

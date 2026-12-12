@@ -25,7 +25,14 @@ public sealed partial class MirBorrowsTest
     // Two views whose Origins a clause relates, each an Option, whose `.None` gives its Origin no candidate.
     private const string OpenSlots = "struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n";
 
+    // The same two views exclusive: a raw anchor of the exclusive kind fills q (`(*p)@uniq`).
+    private const string UniqSlots = "struct U {a, b}\n    origin a outlives b\n    public let p: Option<uniq/i32 during a>\n    public let q: Option<uniq/i32 during b>\n    public init(p: Option<uniq/i32 during a>, q: Option<uniq/i32 during b>)\n        self.p = p@move\n        self.q = q@move\n    public func thru(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => z\n";
+
     private const string See = "func see(p: ref/i32) => ()\n";
+
+    // A generic body that keeps an Owned value in a Function value erased to `() -> i32` (SPEC 15.2.3, 7.7.4): the raw anchor rows (PLAN G1997).
+    private const string Keep = "func keep<T>(x: T, rd: (T) -> i32) -> () -> i32\n    T is Owned\n    T is Copy\n    return func [x, rd@move] () => rd(x)\n" +
+        "func rd(r: ref/i32) -> i32 => r@follow\n";
 
     // `need` and a Type whose slot s is contravariant (a stored Function Type's input, SPEC 15.3.5): the reading-cycle rows (LR-cyc).
     private const string NeedSlot = "func need<T>(t: T) -> ()\n    T is Owned\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n" +
@@ -253,7 +260,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 10.1, 8.3.3, 15.2.3, 15.3.6 (DECISIONS: G572 U2a): an Unknown at step 5 is an obligation judged after every body is bound, when a
     // local region's bounds are complete, so `T is Owned` over a region whose bounds are all `static` holds: a bound over a Closure's result
     // (s1), a constructor's bound (s4), a local (g4), beside a waiting Closure argument (w1) and through a method (w1m). The rows left
-    // AConstraintOverAnEnclosingRegionIsARecordedLimit (s1, s4), valid by SPEC 15.2.3 (Q13: a valid program rejected before).
+    // AConstraintOverAnEnclosingRegionIsARecordedLimit (s1, s4), valid by SPEC 15.2.3 (Q13: a valid program rejected before). A raw shared
+    // borrow's anchor in its own body is read as its sources once the body is bound (SPEC 15.6.5; PLAN G1997): `static` ones (own-v, a later
+    // one in ownlate-v, a constructor's in ownbox-v, a generic body's keep in a1-v), or none (ownone-v).
     [Theory]
     [InlineData("func need<T>(x: T)\n    T is Owned\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    need(c())\n" + Main)]
     [InlineData(See + "struct Box<T>\n    public var v: T\n    public init(v: T)\n        T is Owned\n        self.v = v@move\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let b = Box.init(c())\n    see(b.v)\n" + Main)]
@@ -264,11 +273,19 @@ public sealed partial class MirBorrowsTest
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let g: ref/i32 during static = z\n    a = z\n    need(z)\n" + Main)] // b1-static-v: V (SPEC 15.3.6): a is no proven lower bound of x.s, `static` outlives every Origin, so x.s = static
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = a\n    a = z\n    need(z)\n" + Main)] // l8-keep-static: V (SPEC 15.3.6): a and x.s are one outlives variable, solved as invariant, its covariant candidate `static`
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    var k: Option<C{y}> = .None\n    let z: ref/i32 during x.s = a\n    let w: ref/i32 during y.s = z\n    a = w\n    need(z)\n" + Main)] // l9: V (SPEC 15.3.6): a, x.s and y.s are one outlives variable whose covariant candidate is `static`
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        need(m)\n" + Main)]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        var k: ref/i32 during u = u@follow@ref\n        var i = 0\n        while i < 2\n            need(k)\n            k = x\n            i += 1\n" + Main)]
+    [InlineData("struct OwnBox<T>\n    T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let r = OwnBox.init(m)\n        return t\n" + Main)]
+    [InlineData(Keep + "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        return keep(m, rd)\n" + Main)]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        need(u)\n" + Main)]
     public void AStaticOnlyRegionIsOwnedOnceEveryBodyIsBound(string source) => MirTargetSide.Check(source);
 
     // SPEC 10.1, 15.2.3: the invalid twins, a later local source, so the region is not `static` and the obligation fails at the call (h5, and
     // w1n beside a waiting argument), and a raw Borrow's anchor carried into a Closure through a pointer that states no Origin, a fixed
-    // Origin with no premise there (SPEC 15:914; PLAN G1526 P2a so1).
+    // Origin with no premise there (SPEC 15:914; PLAN G1526 P2a so1). In its own body a raw shared borrow's anchor is an inner node read as
+    // its sources once the body is bound (SPEC 15.6.5; PLAN G1997), x here: own-i, a later source (ownlate-i), a constructor (ownbox-i), and a
+    // generic body that keeps the reference past its source's end, returned (a1), in a `var` outside the block (a2) or in a container (a3):
+    // each read ended storage natively before (g1997/atk2).
     [Theory]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc t(x: ref/i32 during static)\n    var a: i32 = 1\n    var s = x\n    need(s)\n    s = a@ref\n    see(s)\n" + See + Main, "need(s)")]
     [InlineData("func apply<T>(t: T, f: (T) -> ()) -> ()\n    T is Owned\n    return\nfunc t(x: ref/i32 during static)\n    var a: i32 = 1\n    var s = x\n    apply(s, func (v) => ())\n    s = a@ref\n    see(s)\n" + See + Main, "apply(s, func (v) => ())")]
@@ -279,6 +296,12 @@ public sealed partial class MirBorrowsTest
     [InlineData(NeedSlot + "func f(p: ref/i32)\n    var h: Option<C{x}> = .None\n    var k: Option<C{y}> = .None\n    let z: ref/i32 during x.s = p\n    let w: ref/i32 during y.s = z\n    let u: ref/i32 during x.s = w\n    need(z)\n" + Main, "need(z)")] // l7-keep: I (SPEC 15.3.6): x.s and y.s are one contravariant variable with no lower bound outside it, so it has no candidate
     [InlineData(NeedSlot + "func t(p: ref/i32 during static, q: ref/i32)\n    origin q outlives static\n    var h: Option<C{x}> = .None\n    var k: Option<C{y}> = .None\n    let z: ref/i32 during x.s = p\n    let l: ref/i32 = z\n    let w: ref/i32 during y.s = z\n    let g: ref/i32 during q = w\n    var b: ref/i32 = l\n    b = w\n    need(z)\n" + See + Main, "need(z)")] // q13-exit: I (SPEC 15.3.6): {x.s, y.s, b} is a reading cycle, so y.s is no proven lower bound of x.s, which has no candidate
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    var k: Option<C{y}> = .None\n    let w: ref/i32 during y.s = p\n    let z: ref/i32 during x.s = a\n    let v: ref/i32 during x.s = w\n    a = z\n    need(a)\n" + Main, "need(a)")] // r3b1: I (SPEC 15.3.6): {a, x.s} and {y.s} are a reading cycle, so x.s is no proven lower bound of y.s and a = (static and y.s) is not `static`
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        need(m)\n" + Main, "need(m)")]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        var k: ref/i32 during u = u@follow@ref\n        var i = 0\n        while i < 2\n            need(k)\n            k = x\n            i += 1\n" + Main, "need(k)")]
+    [InlineData("struct OwnBox<T>\n    T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let r = OwnBox.init(m)\n        return t\n" + Main, "OwnBox.init(m)")]
+    [InlineData(Keep + "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        return keep(m, rd)\nfunc make(p: raw/i32) -> () -> i32\n    let own: i32 = 41\n    return f(own@ref, p)\n" + Main, "keep(m, rd)")]
+    [InlineData("func put<T>(slot: uniq/(() -> i32), x: T, rd: (T) -> i32)\n    T is Owned\n    T is Copy\n    slot@follow = func [x, rd@move] () => rd(x)\nfunc zero() -> i32 => 0\nfunc rd(r: ref/i32) -> i32 => r@follow\nfunc f(x: ref/i32, p: raw/i32) -> () -> i32\n    var out: () -> i32 = zero\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        put(out@uniq, m, rd)\n    return out@move\n" + Main, "put(out@uniq, m, rd)")]
+    [InlineData("func keepIn<T>(xs: uniq/Array<() -> i32>, x: T, rd: (T) -> i32)\n    T is Owned\n    T is Copy\n    xs.append(func [x, rd@move] () => rd(x))\nfunc rd(r: ref/i32) -> i32 => r@follow\nfunc f(xs: uniq/Array<() -> i32>, x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        keepIn(xs, m, rd)\n" + Main, "keepIn(xs, m, rd)")]
     public void AnOwnedRegionWithALaterSourceIsUnproven(string source, string context)
         => MirTargetSide.Check(source, (DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At(context, null)));
 
@@ -509,7 +532,10 @@ public sealed partial class MirBorrowsTest
     // against it (late, copy-late: own does not outlive y; the repair leaves out the annotation). A slot that a shared raw Borrow alone
     // fills ends at its anchor, an inferred region (15.6.5), whose relation only a reader of the Borrow states: the local's relation is a
     // row unless EndsAtAnchor, read at its use, finds one (not through the call's clause), so the chain from x runs through both slots to y
-    // (raw-b-u4-x; through a `let`, r2-rblet-u4-x), and own's Borrow keeps its record at the returned value (raw-b-u4-own).
+    // (raw-b-u4-x; through a `let`, r2-rblet-u4-x), and own's Borrow keeps its record at the returned value (raw-b-u4-own). An exclusive
+    // anchor is read the same way, by EndsAtAnchor alone (R7-M310's `Held`: never as a body local through the call's value), so x's chain is
+    // unproven at the return (a-qex-u4-x; through `id`, x-id-u4-x; a meet's second operand, x3-m2-u4-x; in a Closure body, x3-nest-u4-x),
+    // own's Borrow keeps its record there (a-qex-u4-own), and x that outlives y, or y itself, is accepted (a-qex-u1-xo, a-qex-u4-y).
     // A slot that a Closure Field or a stored Function Type makes invariant (15.3.5) is bounded by its own call's region in the declaration's
     // fit; that region is a variable of the same declaration, followed (ReachedRegion), so t.b stays y (r4-G-nlet-v, inv-fn-nlet-v) and a
     // local's Borrow into it is Refuted (r3-G-c1-let, inv-fn-c1-let-i).
@@ -541,6 +567,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("raw-b-u4-xo", OpenSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    origin x outlives y\n    unsafe\n        let s = D.init(p: .None, q: .Some((*p)@ref))\n        let k = func [s] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(x)\n", "")]
     [InlineData("raw-b-u1-y", OpenSlots + "    public func thru(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => z\nfunc f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    unsafe\n        let s = D.init(p: .None, q: .Some((*p)@ref))\n        return s.thru(y)\n", "")]
     [InlineData("raw-b-u4-own", OpenSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    let own: i32 = 7\n    unsafe\n        let s = D.init(p: .None, q: .Some((*p)@ref))\n        let k = func [s] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(own@ref)\n", "UnsatisfiedOriginRelation_Kd: return k(own@ref)")]
+    [InlineData("a-qex-u4-x", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        let k = func [s@move] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: return k(x)")]
+    [InlineData("x-id-u4-x", UniqSlots + "func id<T>(v: T) -> T => v@move\nfunc f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    unsafe\n        let s = id(U.init(p: .None, q: .Some((*p)@uniq)))\n        let k = func [s@move] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: return k(x)")]
+    [InlineData("x3-m2-u4-x", UniqSlots + "func bothu2(w: ref/i32 during r, u: uniq/i32 during s) -> uniq/i32 during (r and s) => u@move\nfunc f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    unsafe\n        let s = U.init(p: .None, q: .Some(bothu2(y, (*p)@uniq)))\n        let k = func [s@move] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: return k(x)")]
+    [InlineData("x3-nest-u4-x", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    let g = func [x, y, p] () -> ref/i32 during y\n        unsafe\n            let s = U.init(p: .None, q: .Some((*p)@uniq))\n            let k = func [s@move] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n            return k(x)\n    return g()\n", "UnprovenOriginRelation_Kd: return k(x)")]
+    [InlineData("a-qex-u4-own", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    let own: i32 = 7\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        let k = func [s@move] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(own@ref)\n", "UnsatisfiedOriginRelation_Kd: return k(own@ref)")]
+    [InlineData("a-qex-u1-xo", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    origin x outlives y\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        return s.thru(x)\n", "")]
+    [InlineData("a-qex-u4-y", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        let k = func [s@move] (z: ref/i32 during s.a) -> ref/i32 during s.b => z\n        return k(y)\n", "")]
     [InlineData("r4-G-nlet-v", "struct G {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let g = func [] () -> i32 => 0\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let t = G.init(p: .None, q: .Some(y))\n    let k = func [t] () -> Option<ref/i32 during y> => t.q\n    return k()\n", "")]
     [InlineData("inv-fn-nlet-v", "struct I {a, b}\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let h: Option<(ref/i32 during a) -> Option<ref/i32 during a>> = .None\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let t = I.init(p: .None, q: .Some(y))\n    let k = func [t@move] () -> Option<ref/i32 during y> => t.q\n    return k()\n", "")]
     [InlineData("r3-G-c1-let", "struct G {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let g = func [] () -> i32 => 0\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> i32\n    let x: i32 = 3\n    let s = G.init(p: .None, q: .Some(y))\n    let m: ref/i32 during s.b = x@ref\n    return m@follow\n", "UnsatisfiedOriginRelation_Kd: let m: ref/i32 during s.b = x@ref")]
@@ -548,8 +581,8 @@ public sealed partial class MirBorrowsTest
     public void RelatedSlotsWithNoCandidateKeepTheirRelation(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // SPEC 15.6.1 (DECISIONS BU-104's twelfth amendment, R7-M305): a clause of a Type over a `let` region of the body with no candidate, which
-    // its call's region was before the declaration, is a row of the call that instantiates the Type (CallRowRelation), as over that call's
+    // SPEC 15.6.1 (DECISIONS R7-M305, R7-M318): a clause of a Type over a `let` region of the body with no candidate, which
+    // its call's region was before the declaration, is a row of the call that instantiates the Type (RequireClause), as over that call's
     // region: a generic or method call on the local proves nothing of it from the premises (-v; b4-arg-v was a false UnprovenConstraint_Kd),
     // and a use that the relation does not allow keeps its own record (-i).
     [Theory]

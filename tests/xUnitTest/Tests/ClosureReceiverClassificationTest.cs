@@ -360,6 +360,20 @@ public class ClosureReceiverClassificationTest
         Assert.Equal("UnprovenOriginRelation_Kd r; InvalidAssignment_Kd f", Records(source)); // At the initializer (R7-O1 H, D5).
     }
 
+    // SPEC 7.7.3, 3.5.3, 14.9.2 steps 2-3: a captured exclusive reference whose result Type is decided after it binds, and is a read Type, is
+    // only read, so the call is Shared: a `let` Closure is called twice, and through a shared borrow of it.
+    [Theory]
+    [InlineData("let a = g(c)\n    let b = g(c)")]
+    [InlineData("let h = g@ref\n    let a = g(c)\n    let b = h(c)")]
+    public void ACapturedExclusiveReferenceReadAtADecidedTypeLeavesTheCallShared(string calls)
+    {
+        var source = "func f(c: bool, nv: (Never, i32), um: uniq/i64) -> ()\n    let g = func [um@move, c, nv] (q: bool)\n        if q => return um\n        if c => return nv.0\n" +
+            "        return 1\n    " + calls + "\npublic func main() => ()\n";
+        Assert.Equal(string.Empty, Records(source));
+        var closure = Assert.Single(KotoTree.Walk(MinimalEmissionTest.Analyze(source).Kotonoha.RootKoto).OfType<FunctionKoto>(), static x => x.IsAnonymous);
+        Assert.Equal(SemanticsKind.Ref, closure.ClosureOf()!.Receiver);
+    }
+
     // SPEC 7.3.3 (check 1), 7.7.3, 13.5.5: an object callee supplies only its payload authority. rc, arc and objref grant shared access,
     // a let obj handle is not writable, a reference supplies no owning receiver and a payload offers no Take; a temporary callee, a
     // callee reached through a reference or an element and an Exclusive call of an unproven Sealed payload are located limits before
