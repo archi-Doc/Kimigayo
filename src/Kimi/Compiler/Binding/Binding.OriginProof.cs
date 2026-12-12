@@ -443,7 +443,7 @@ public sealed partial class Binding
             // forms a row (a local region takes part, FitsValueAt's RegionalAt; PLAN G1526 P2a), the row writes the same entry and this
             // write is MergeEntry's no-op. A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none;
             // LeavesBodyRows, DECISIONS R4-M222). The bound exists in the Semantics cases its fit requires (`condition`, SPEC 15.6.5), as a
-            // row's does: RecordLocalRegionBound renumbers it to the body (BodyCaseMask). The candidate's UpperBounds and LowerEnds test it
+            // row's does: RecordLocalRegionBound renumbers it to the body (BodyCaseMask). The candidate's CaseValue and LowerEnds test it
             // (RegionEntry.PresentIn), LocalRegionSources carries it as a source's minimal Condition, and the body oracle judges it under
             // `k | C` (R7-M186).
             if (this.RecordsFacts && !InComparison(comparison) &&

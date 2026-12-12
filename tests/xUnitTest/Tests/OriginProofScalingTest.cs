@@ -107,7 +107,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, 15.6.1 (R7-O2 A4-L; its implementation review's C1): one `let` of a Tuple of n `View<T>{r_i}` slots, each fit to its own
     // x_i, with the local clauses `origin r_{i+1}.source outlives r_i.source` written in reverse order, so each slot's upper bounds name
     // the next slot: r_i is x_i and every later x. Each size is valid. The chain has no outlives cycle: each slot is its own variable,
-    // its bounds read once by OutlivesCycles and once by its UpperBounds (CandidateSteps 2n, G1504 design.md r2.8's C4).
+    // its bounds read once by OutlivesCycles and once by its CaseValue (CandidateSteps 2n, G1504 design.md r2.8's C4).
     // AssertLinearChain asserts it at n = 16 to 128.
     [Fact]
     public void ALetsChainOfOmittedSlotsGrowsLinearly()
@@ -125,7 +125,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, chapter 15 :445 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
     // `origin r0.source outlives r{n-1}.source`, so the n slots are one outlives cycle, one covariant variable V, the meet of every
     // x_i.source: each fit holds and each clause is V outlives V. Each size is valid. The ring is read once by OutlivesCycles and once by
-    // V's UpperBounds over its n members (CandidateSteps 2n; a walk per read-through atom was cubic). AssertLinearChain asserts it at
+    // V's CaseValue over its n members (CandidateSteps 2n; a walk per read-through atom was cubic). AssertLinearChain asserts it at
     // n = 16 to 128.
     [Fact]
     public void ALetsRingOfOmittedSlotsGrowsLinearly()
@@ -134,7 +134,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
     // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n
     // members whose covariant candidate is `static`, so keep(z1) holds. Each size is valid. The ring is read once by OutlivesCycles and once
-    // by its UpperBounds (CandidateSteps 2n). AssertLinearChain asserts it at n = 16 to 128.
+    // by its CaseValue (CandidateSteps 2n). AssertLinearChain asserts it at n = 16 to 128.
     [Fact]
     public void AVarRingThroughContravariantSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], VarRing);
@@ -144,8 +144,8 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // is owner every member is read in turn), or w closes the ring where t is ref and w1 closes {r0, r1} where s is ref (partial, the
     // owner's O-715 point 1: one cycle over all cases, only {r0, r1} where s alone is ref), d reading r{n-1}, or the far ring on a reading
     // cycle (pass, F's N7: k.s reads r{n-1} through e1, so RegionValue's reading-cycle pass reads each member at the owner-case request).
-    // Each size is valid. A request partitions each case once (CaseMembers) and reads each case variable once per joined Condition
-    // (UpperEntries), and a reading-cycle pass reads each variable's members in one UpperBounds read (each case variable's meet once), so
+    // Each size is valid. A request partitions each case once (CaseSet) and reads each case variable once per joined Condition
+    // (UpperEntries), and a reading-cycle pass reads each case variable's meet once (CaseValue), so
     // the candidate steps, term walks and insertions grow linearly with n = 16 to 128 (asserted; the steps and time are printed).
     [Theory]
     [InlineData("near")]
