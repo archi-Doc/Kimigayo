@@ -451,9 +451,9 @@ public sealed partial class Binding
     }
 
     // SPEC 14.8.4, 14.9.2, 23.1.2: a match that is not exhaustive judges its result sources as any join does, then publishes no Type, an
-    // enclosing join reading it as a source with none yet (Pending), and no rest, under which its coverage's record
-    // (CompletePatternAcquisitions) would be a derived one. Its join's own conflict is not withheld: the coverage reads the Patterns and
-    // the join the sources, two independent failures at one node.
+    // enclosing join reading it as a source with none yet (Pending), and no rest: a join that rests has its sources bound again at its
+    // position's Type (DecideWaiting), and these were judged at the Type of their own join. Its join's own conflict is not withheld: the
+    // coverage reads the Patterns and the join the sources, two independent failures at one node.
     private bool Withheld(Koto node, ResultContext context)
     {
         if (context.Outcome == JoinOutcome.Conflict || node is not MatchKoto match ||
