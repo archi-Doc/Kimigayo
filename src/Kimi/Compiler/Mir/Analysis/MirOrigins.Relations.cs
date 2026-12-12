@@ -107,7 +107,7 @@ internal sealed partial class MirOrigins
         this.Bounds(to, this.queryOutStart, this.queryOut, this.queryHeads, this.below);
         var part = this.slice.InLayer(from) || this.slice.InLayer(to) ? this.slice.Layer : this.key;
         using var oracle = this.below.Count == 0 ? null : types.UniversalRelations(part);
-        if (this.BelowAtStatic(oracle, this.classes[c].Views))
+        if (this.BelowAtStatic(oracle, this.classes[c].Borrows))
         {
             return MirRelation.Fails;
         }
@@ -117,7 +117,12 @@ internal sealed partial class MirOrigins
             oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows);
             foreach (var upper in this.above)
             {
-                if (upper != lower && !this.ExclusiveRaw(upper) && (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom)))
+                if (upper == lower || this.ExclusiveRaw(upper))
+                {
+                    continue; // An exclusive raw borrow's atom outlives any other end (BelowAtStatic), by no case of the oracle's.
+                }
+
+                if (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom))
                 {
                     return MirRelation.Fails;
                 }
@@ -125,7 +130,7 @@ internal sealed partial class MirOrigins
                 // RS-F1b (M's ruling 12 §2, F's C3): a pair derived only by a limited case holds, as Derives reads it, with the located
                 // limit at each region's binder recorded here into Judge's report (a pair is no row Judge judged; MirReport merges it
                 // with Derives' record there); a region whose binder holds Binding's failure has none (UniversalRelations.Limits).
-                if (upper != lower && oracle.Limits.Length != 0)
+                if (oracle.Limits.Length != 0)
                 {
                     var (start, views) = (this.pending.Count, this.classViews);
                     this.classViews = this.classes[c].Views;
@@ -142,36 +147,27 @@ internal sealed partial class MirOrigins
     // An exclusive raw borrow's atom of the body; one of an enclosing body's is Fixed here.
     private bool ExclusiveRaw(int node) => this.slice.Atoms[node] is { Kind: OriginAtomKind.Finite, Atom.Exclusive: true };
 
-    // Whether an exclusive raw borrow's atom is above the longer end and, in the case of every view of the class, a node below the shorter end
-    // is at `static` (CloseAtStatic): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold in any other case.
-    private bool BelowAtStatic(Binding.UniversalRelations? oracle, ulong views)
+    // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises every view
+    // of the class has (its `borrows`): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
+    // end at `static` in each view by another premise keeps the pair, and so its Loan.
+    private bool BelowAtStatic(Binding.UniversalRelations? oracle, ulong borrows)
     {
-        var every = false;
+        var (raw, fails) = (false, false);
         foreach (var upper in this.above)
         {
-            every |= oracle is not null && this.ExclusiveRaw(upper);
+            raw |= oracle is not null && this.ExclusiveRaw(upper);
         }
 
-        for (; every && views != 0; views &= views - 1)
+        if (raw)
         {
-            this.CloseAtStatic(oracle!, views);
-            every = AnyBelow();
-        }
-
-        return every;
-
-        bool AnyBelow()
-        {
+            oracle!.Close(BoundOrigin.Static, borrows);
             foreach (var lower in this.below)
             {
-                if (oracle!.Outlives(this.slice.Atoms[lower].Atom) && oracle.Limits.Length == 0)
-                {
-                    return true;
-                }
+                fails |= oracle.Outlives(this.slice.Atoms[lower].Atom) && oracle.Limits.Length == 0;
             }
-
-            return false;
         }
+
+        return fails;
     }
 
     // The nodes a walk from a node over one direction's edges meets (Walk): into `found`, the Fixed ones and, above the longer end, the

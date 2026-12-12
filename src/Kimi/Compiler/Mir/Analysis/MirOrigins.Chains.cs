@@ -278,8 +278,9 @@ internal sealed partial class MirOrigins
     }
 
     // Whether a Fixed node is at `static` in the case of some view of the judged class (SPEC 5.2.2, 15.2.3, 15.6.5), where an exclusive raw
-    // borrow's atom does not outlive it; once per class, part and node. An answer that holds only by a limited case is the located limit
-    // (Derives).
+    // borrow's atom does not outlive it; once per class, part and node. Each view's closure follows the edges of its borrow binders and the
+    // owner case of every other one (OriginPremiseRule.OwnerCase), unlike a proof, whose condition every view of the class has. An answer
+    // that holds only by a limited case is the located limit (Derives).
     private bool AtStatic(int node, bool layer)
     {
         if (!this.atStatic.TryGetValue((node, layer), out var known))
@@ -287,7 +288,9 @@ internal sealed partial class MirOrigins
             var oracle = this.Oracle(layer);
             for (var views = this.classViews; !known && views != 0; views &= views - 1)
             {
-                this.CloseAtStatic(oracle, views);
+                var borrows = this.viewBorrows[BitOperations.TrailingZeroCount(views)];
+                oracle.Close(BoundOrigin.Static, borrows, owners: ~borrows);
+                this.work += 2;
                 known = this.Derives(oracle, node);
             }
 
@@ -295,15 +298,6 @@ internal sealed partial class MirOrigins
         }
 
         return known;
-    }
-
-    // Closes an oracle at `static` in the case of the first of `views`: the edges of its borrow binders and the owner case of every other one
-    // (OriginPremiseRule.OwnerCase), unlike a proof, whose condition every view of the class has.
-    private void CloseAtStatic(Binding.UniversalRelations oracle, ulong views)
-    {
-        var borrows = this.viewBorrows[BitOperations.TrailingZeroCount(views)];
-        oracle.Close(BoundOrigin.Static, borrows, owners: ~borrows);
-        this.work += 2;
     }
 
     // An edge into a Fixed node with the finite sources reaching its tail: one problem per source, at the edge's site, with its facts; none

@@ -124,6 +124,22 @@ public class OriginPremiseClosureTest
         AssertMatchesOracle(new OriginPremiseClosure(), universe, premises);
     }
 
+    // SPEC 15.4.3, 15.6.5 (PLAN G1968): x is at `static` where t is no borrow (its owner case) and n outlives x where s is one, so n is at
+    // `static` in that case alone and bars an exclusive anchor; under one binder the two edges hold in no one case.
+    [Theory]
+    [InlineData(1UL, 2UL, 0UL, false)]
+    [InlineData(1UL, 2UL, 2UL, true)]
+    [InlineData(1UL, 1UL, 0UL, true)]
+    public void AnExclusiveAnchorIsBarredWhereOneCaseHasEachEdge(ulong borrow, ulong owner, ulong condition, bool entailed)
+    {
+        var closure = new OriginPremiseClosure();
+        var anchor = closure.Node(new BoundOrigin(OriginKind.Anchor, slot: BoundOrigin.ExclusiveAnchorSlot, name: "anchor"), out _);
+        var (n, x, atStatic) = (closure.Node(Atom("n"), out _), closure.Node(Atom("x"), out _), closure.Node(BoundOrigin.Static, out _));
+        closure.AddEdge(n, x, OriginPremiseRule.Input, borrow);
+        closure.AddEdge(x, atStatic, OriginPremiseRule.OwnerCase, owner);
+        Assert.Equal(entailed, closure.Entails(anchor, n, condition));
+    }
+
     // SPEC 15.3.6: adding a premise never removes an entailment.
     [Fact]
     public void AddingAPremiseIsMonotone()

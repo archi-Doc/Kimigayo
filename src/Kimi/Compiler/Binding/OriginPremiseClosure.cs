@@ -91,6 +91,8 @@ internal sealed class OriginPremiseClosure
     private int operandNodeCount;
     private int topCount;
     private int stamp;
+    private ulong borrowCases; // The binders an edge names as borrows (AddEdge); after Truncate possibly more, which only asks more.
+    private ulong ownerCases; // Those an OwnerCase edge names.
 
     /// <summary>Gets the nodes of the current graph.</summary>
     internal int NodeCount => this.nodeCount;
@@ -143,6 +145,7 @@ internal sealed class OriginPremiseClosure
         this.meetLinkCount = 0;
         this.operandNodeCount = 0;
         this.topCount = 0;
+        (this.borrowCases, this.ownerCases) = (0, 0);
         this.Body = default;
     }
 
@@ -324,6 +327,14 @@ internal sealed class OriginPremiseClosure
         this.edgeCondition[this.edgeCount] = condition;
         this.edgeNext[this.edgeCount] = this.firstIncoming[shorter];
         this.firstIncoming[shorter] = this.edgeCount++;
+        if (rule == OriginPremiseRule.OwnerCase)
+        {
+            this.ownerCases |= condition;
+        }
+        else
+        {
+            this.borrowCases |= condition;
+        }
     }
 
     /// <summary>Adds to the local-place start set (AddPlace) each longer end of an edge of <paramref name="rule"/> into
@@ -475,18 +486,29 @@ internal sealed class OriginPremiseClosure
     }
 
     /// <summary>Whether a node is at `static` (SPEC 5.2.2, 15.2.3, 15.6.5) in some Semantics case a relation is required in, where no
-    /// exclusive raw anchor outlives it: it is `static`, or the closure from `static` reaches it in the case with every pair binder a borrow
-    /// or in the one with each binder that <paramref name="condition"/> lacks no borrow (OwnerCase). A binder is never taken as both: what
-    /// its layer stores outlives its Origin in the borrow case, and that Origin is `static` in the other. A5 asks through its oracle in each
-    /// view's own case: a refusal where some view has it (MirOrigins.AtStatic), call retention where every one does (MirOrigins.Outlives),
-    /// each erring to its safe side, as a missed refusal accepts a leak and a wrong `Fails` drops a Loan. It replaces the last closure.</summary>
+    /// exclusive raw anchor outlives it: it is `static`, or the closure from `static` reaches it in one of those cases. A closure only grows
+    /// with its edges, so a binder outside <paramref name="condition"/> that edges name on one side alone, as a borrow or as none
+    /// (OwnerCase), is taken on that side, and only one named on both is tried both ways: never as both at once, since what its layer stores
+    /// outlives its Origin in the borrow case and that Origin is `static` in the other. At most PairBinder.CaseBound cases are asked; a
+    /// definition with more has its own limit (Binding.CheckCaseBound). A5 asks through its oracle in each view's own case, the same cases:
+    /// a refusal where some view has it (MirOrigins.AtStatic), call retention where every one does (MirOrigins.Outlives), each erring to its
+    /// safe side, as a missed refusal accepts a leak and a wrong `Fails` drops a Loan. It replaces the last closure.</summary>
     /// <param name="node">The node.</param>
     /// <param name="condition">The pair binders that are borrows in every case the relation is required in, as bits.</param>
     /// <returns>Whether it is at `static`.</returns>
     internal bool AtStatic(int node, ulong condition)
     {
         var target = this.Node(BoundOrigin.Static, out _);
-        return node == target || this.Entails(node, target, ulong.MaxValue) || this.Entails(node, target, condition, owners: ~condition);
+        var both = this.ownerCases & this.borrowCases & ~condition;
+        var (reached, taken, left) = (node == target, both, true);
+        for (var cases = 0; !reached && left && cases < PairBinder.CaseBound; cases++)
+        {
+            var borrows = condition | ~this.ownerCases | taken;
+            reached = this.Entails(node, target, borrows, owners: ~borrows);
+            (left, taken) = (taken != 0, (taken - 1) & both);
+        }
+
+        return reached;
     }
 
     /// <summary>Gets a node the last closure reached, in the order it reached them: the first <see cref="LastWork"/> insertions.</summary>
