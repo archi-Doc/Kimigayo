@@ -126,15 +126,17 @@ public class ControlFlowAnalysisTest
 
     // SPEC 14.8.4, 14.9.2, 23.1.2: a match that is not exhaustive has its coverage's record and those of its exhaustive twin (its last
     // Pattern `_`) that do not read its Type, which is withheld: its result sources are judged where its Type is decided before or after
-    // they bind, at a declaration or a call, and its join's own conflict is a second record at the match. The last three have sources
-    // that agree.
+    // they bind, at a declaration or a call, and its join's own conflict is a second record: at the match, on which an enclosing join
+    // rests, or at the call whose candidates judge it (10.5.1), nested joins included. The last three have sources that agree.
     [Theory]
     [InlineData("let j = match d\n        0 => 2.5\n        1 => t.0", "NonExhaustiveMatch_Kd: let j = match d | TypeMismatch_Kd: 0 => 2.5")]
     [InlineData("let j = match x\n        5\n            yield match d\n                0 => 1\n                1 => 2.5\n        _ => t.0", "NonExhaustiveMatch_Kd: yield match d | TypeMismatch_Kd: 1 => 2.5")]
-    [InlineData("let j = match x\n        5\n            yield match d\n                0 => x\n                1 => b\n        _ => x", "TypeMismatch_Kd: let j = match x | NonExhaustiveMatch_Kd: yield match d | TypeMismatch_Kd: yield match d")]
+    [InlineData("let j = match x\n        5\n            yield match d\n                0 => x\n                1 => b\n        _ => x", "NonExhaustiveMatch_Kd: yield match d | TypeMismatch_Kd: yield match d")]
     [InlineData("pn(match d\n        0 => 1\n        1 => 2\n        2 => nv.0\n    )", "AmbiguousBinding_Kd: pn(match d | NonExhaustiveMatch_Kd: pn(match d")]
     [InlineData("id(match d\n        0 => null\n        1 => nv.0\n    )", "UnboundTypeArgument_Kd: id(match d | NonExhaustiveMatch_Kd: id(match d")]
     [InlineData("use(id(match d\n        0 => 2.5\n        1 => t.0\n    ))", "NonExhaustiveMatch_Kd: use(id(match d | TypeMismatch_Kd: 0 => 2.5")]
+    [InlineData("id(match d\n        0 => (if c => b else => x)\n        9 => 1\n    )", "NoApplicableOverload_Kd: id(match d | NonExhaustiveMatch_Kd: id(match d")]
+    [InlineData("id(if c => (match d\n        0 => (if c => b else => x)\n        9 => 1\n    ) else => 1)", "NoApplicableOverload_Kd: id(if c => (match d | NonExhaustiveMatch_Kd: id(if c => (match d")]
     [InlineData("let j = if c => (match d\n        0 => 1\n        1 => 2\n    ) else => x", "NonExhaustiveMatch_Kd: let j = if c => (match d")]
     [InlineData("let j = match d\n        0 => 1\n        1 => x", "NonExhaustiveMatch_Kd: let j = match d")]
     [InlineData("let w = id(match d\n        0 => 1\n        1 => fail()\n    )", "NonExhaustiveMatch_Kd: let w = id(match d")]
@@ -144,6 +146,25 @@ public class ControlFlowAnalysisTest
             "func pn(v: i32) -> () => ()\nfunc pn(v: i64) -> () => ()\n" +
             "func f(c: bool, b: bool, d: i32, x: i64, nv: (Never, i32), t: (i64, i32)) -> ()\n    ";
         CompilationTestHelper.AssertRecordsAtLines(body, Prelude + body + "\npublic func main() => ()", records);
+    }
+
+    // SPEC 10.5.1, 14.9.2 steps 1-2, 23.1.2 (PLAN G1984): a conflict among the typed sources of a nested join has one record, at any depth.
+    // A call's argument has the parameter Type of each candidate, so the conflict waits for the call: a Function Type takes two Items
+    // (10.2), and no candidate takes bool beside i64. Elsewhere it is the innermost join's whose own parts conflict, and each enclosing join
+    // rests on that one (`at`, the record's source; null: the call).
+    [Theory]
+    [InlineData("ap(if c => (if c => (if b => f1 else => f2) else => fail()) else => fail())", "", null)]
+    [InlineData("pn(if c => (if c => x else => b) else => fail())", "NoApplicableOverload_Kd", null)]
+    [InlineData("id(if c => (if c => x else => b) else => 1)", "NoApplicableOverload_Kd", null)]
+    [InlineData("id(if c => (if c => (if b => b else => x) else => 1) else => 1)", "NoApplicableOverload_Kd", null)]
+    [InlineData("use(if c => 1 else => (if c => 1 else => (if b => b else => x)))", "NoApplicableOverload_Kd", null)]
+    [InlineData("let j = if c => (if c => (if b => b else => x) else => 1) else => 1", "TypeMismatch_Kd", "if b => b else => x")]
+    public void ANestedJoinsConflictIsRecordedOnce(string body, string code, string? at)
+    {
+        const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc fail() -> Never => $abort(\"x\")\nfunc use(v: i64) -> () => ()\n" +
+            "func pn(v: i32) -> () => ()\nfunc pn(v: i64) -> () => ()\nfunc ap(v: (i64) -> i64) -> () => ()\n" +
+            "func f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\nfunc f(c: bool, b: bool, x: i64) -> ()\n    ";
+        Assert.Equal(code.Length == 0 ? [] : [$"{code} {at ?? body}"], PublishedErrors(Prelude + body + "\npublic func main() => ()"));
     }
 
     [Fact]

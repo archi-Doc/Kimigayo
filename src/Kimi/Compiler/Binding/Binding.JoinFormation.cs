@@ -27,7 +27,9 @@ namespace Kimi.Compiler;
 // - Invariants: the decided J is the node's BoundType, never Target; a context is rented once per target in a pass and lives until the
 //   next pass's reset (Pass), a Closure's being its latest binding's; a Waiting join's Awaiting is what its sources awaited when Wait
 //   or PublishAwaiting last wrote it. The conflict kind (ConflictKind, R7-M182) is folded by Conflict (JoinFailure) and reset by Clear,
-//   Wait and DecideWaiting.
+//   Wait and DecideWaiting. An outcome is its decider's, reached over the join's bound sources, never the survey's, and no join rests on
+//   one that is withdrawn since: so a Cause leads through verdicts made before it to a failed part or a Conflict, never in a cycle
+//   (RestInput).
 // - Prohibitions: no join decision here: the verdict writers (Conflict, RestOn, DecideRest, Withhold) are members whose callers
 //   decide (DecideResult and Withheld in Binding.ControlFlow.cs; AwaitsByParts, DecideWaiting and BindWaitedSources in
 //   Binding.ResultPropagation.cs; JudgeOwn in Binding.ResultPropagation.Parts.cs); no republication from a query walk.
