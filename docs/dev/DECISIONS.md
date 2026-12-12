@@ -31090,6 +31090,46 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     join that waited (...), and otherwise resting on the join's record or cause." The reason no longer holds: resting a source that
     holds a part awaiting its call lost that part's independent records (SPEC 23.1.2; F's C1, C2).
 
+- **R7-M295 A pair binder that mixes and has no bit in a Condition is the located limit of a definition with a body** (Middle,
+  2026-12-12; Major, an acceptance narrowing (Q17 class 1 fix); Q-1169, D-1810; PLAN G1943; RegionSolution RS-1b, 123674830, ad4d5c375
+  and 8144bc78c; SPEC 8.1.2, 8.15.2, 15.3.4, 15.6.1, 15.6.5, 23.1)
+  - **Rule.** A binder's bit in a Condition is its index in its scope's list (PairBinders), for the first 64. Where a definition has parts
+    (HasParts), each binder of its scope's list at index 64 or above whose admitted set mixes a borrow with another Semantics in the
+    binder's declaring scope (PairBinder.MixesBorrow of LayerAdmitted) is one location-only `Unsupported_Kd` at the binder, whatever the
+    parts ask and however many definitions read it. Its owner is CheckCaseBound (Binding/Binding.CaseLimits.cs), which already decides
+    that a definition's cases cannot be analysed; it runs for every named function (a method, nested function, constructor or
+    specialization) and every Property (an initializer or an accessor body), and a Closure or a default is its definition's part. An
+    inner scope's list continues its outer scope's and its clauses only narrow a set, so every reader of the slot agrees. A binder that
+    admits one kind of case is never limited: no Condition names it.
+  - **Why the definition's limit, not the declaration's.** BU-44 stands: a slot's binders have no width limit, and a declaration with no
+    body in the binder's scope is accepted at any ordinal (`PairAnnotationBindingTest.ABinderKeepsItsCasesAtAnyOrdinal`). A missing bit
+    makes a required relation unconditional, which is only stricter; it is unsound only where a bound of a local region is recorded under
+    the slot and then read as a premise, and only a definition's parts have local regions. An implicit constructor without a base has an
+    empty body (its Fields' initializers are their Properties' parts), so it limits nothing; one with a base has a base call and does.
+  - **No bit is never another binder's bit** (ruling 2; `ad4d5c375`). MirCases.Borrows, A5's reading of a view's borrows, names the
+    first 64 binders only, as ResolvedCases.Borrows does: `1UL << 64` is `1UL << 0`, so a 65th binder read as a borrow made the first
+    one a borrow in its owner view, and a premise of its borrow cases proved a relation there. A binder that admits only borrows reaches
+    this without the limit: wrap-i-64 (I) was accepted.
+  - **Reason.** PairSlotCondition gives such a slot the Condition "no bit", which RequiredCondition reads as every case for a bound: the
+    bound held in the owner case too, and q3c-i-64 and q3-i-64 (I) were accepted.
+  - **Moves.** To the limit: q3c-i-64, q3-i-64, r-nest2-i (a nested function's own binder), init-i-64 and acc-i-64 (a Field's initializer,
+    an accessor body) (I, accepted before). V narrowings (accepted before): q5-v-64, rc2-nv-63, and every definition with a body in whose
+    scope such a binder is, used or not. The limit beside the records already there: q12b-wf-v-64, q5-cv-64, q12-wf-v-64 (V), q12b-i-64,
+    q5-i-64 (I); also beside a definition's `OwnershipCaseLimit_Kd`, and beside a failed clause of the binder (added records, DECISIONS
+    Q13: a true record of a separate limit). By `ad4d5c375`: wrap-i-64, r-wrapc-i and r-wrapru-i (I, accepted) to
+    `UnprovenOriginRelation_Kd` (67:12, 72:72, 67:12).
+  - **Residue (PLAN G1943).** Those dependent records stay: a row under such a slot holds Condition 0 and neither of its ends is the
+    slot, so no existing rest (RestingPart) reaches the limit. A clause of the binder that failed gives no Semantics premise, so its
+    record and the limit both stand (CheckCaseBound's rule).
+  - **Rejected.** The limit at every declaration of such a binder (123674830; replaced by 8144bc78c before landing): it took valid programs
+    that have no body in the binder's scope, against BU-44. Number only the binders that mix, at their reader's scope (rs-1 design §8):
+    the number differs between two readers of one row. A constructor's clause shifts it against its Type's initializer rows (program H,
+    F's review), and a later clause shifts it against a Type an earlier clause formed (program K; measured on the prototype: a V
+    rejected, an I accepted, `artifacts/units/rs-1b/check/cl-v`, `cl-i`). A wider word: bits no Condition uses. The limit at each use of
+    the slot: a family of sites, and records that depend on what a body asks.
+  - **Removal.** RS-1c, after RS-1: the number comes from the declaring scope and is carried by PairBinder, no Condition is formed from
+    a set whose clauses are not all bound (r-K0o-v, V, rejected before and after at any index), and the limit goes.
+
 - **R7-M296 The join a call took is judged again under its call's probe, and is never decided as a root (R7-I2 i-1; PLAN G1632)** (Back,
   2026-12-12; Q-1170, D-1811; a Small diff; F's Q-i2 of 12-12 08:56; `artifacts/units/r7-i2i/step0.md`) SPEC 14.9.2 steps 1 and 4, 10.5.1,
   10.5.4, 3.2.1.
