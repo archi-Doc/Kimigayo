@@ -1055,19 +1055,27 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.6.4 (PLAN G1080): Takes reads the parts an input holds by value by HiddenKind's walk, each (Type, kind) once (Enters), each
-    // against the handed callable's parameters (Occurs), so f's declared record over an input of n + 1 parts takes work linear in n
-    // (n = 8 to 64; TermWalkWork) and keeps y in slot's T0.
+    // against the handed callable's parameters (Occurs), once per (callable, input, reading) (retentionTakes), so f's declared record and
+    // g's call of f over an input of n + 1 parts take work linear in n, with one slot and with n slots of n kept Types, whose positions
+    // each ask Filled (n = 8 to 64; TermWalkWork); f keeps y in slot0's T0.
     [Fact]
     public void AHandedCallableReadsThePartsAnInputHoldsByValueInLinearWork()
     {
-        long[] work = [.. new[] { 8, 16, 32, 64 }.Select(static n =>
+        static long Work(int n, int slots)
         {
-            var parts = string.Join(", ", Enumerable.Range(0, n).Select(static i => $"A{i}"));
-            var c = Bind($"func f<S, T0, {parts}>(slot: uniq/T0, y: ({parts}, S), set: (uniq/T0, S) -> ())\n    return\n");
-            Assert.Contains("store 0: own {0 Content, 1 Value", Declared(c, "f"), StringComparison.Ordinal);
-            return (long)c.Binding.TermWalkWork;
-        })];
-        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"work {string.Join(", ", work)}");
+            var (parts, kept) = (string.Join(", ", Enumerable.Range(0, n).Select(static i => $"A{i}")), Enumerable.Range(0, slots).ToArray());
+            var c = Bind(
+                $"func f<S, {string.Join(", ", kept.Select(static i => $"T{i}"))}, {parts}>({string.Join(", ", kept.Select(static i => $"slot{i}: uniq/T{i}"))}, y: ({parts}, S), set: (uniq/T0, S) -> ())\n    return\n" +
+                $"func put(s: uniq/i32, z: i32) => ()\nfunc g()\n{string.Concat(kept.Select(static i => $"    var v{i} = 0\n"))}    f({string.Join(", ", kept.Select(static i => $"v{i}@uniq"))}, ({string.Join(", ", Enumerable.Repeat("0", n + 1))}), put)\n");
+            Assert.Contains($"store 0: own {{0 Content, {slots} Value", Declared(c, "f"), StringComparison.Ordinal);
+            return c.Binding.TermWalkWork;
+        }
+
+        foreach (var slots in new Func<int, int>[] { static _ => 1, static n => n })
+        {
+            long[] work = [.. new[] { 8, 16, 32, 64 }.Select(n => Work(n, slots(n)))];
+            Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"work {string.Join(", ", work)}");
+        }
     }
 
     // SPEC 8.2.3, 15.6.4 (PLAN G986): a call's record reads its instance in the scope of the definition whose abstract Types it names:

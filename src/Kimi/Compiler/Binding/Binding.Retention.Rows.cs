@@ -26,6 +26,7 @@ public sealed partial class Binding
     private readonly HashSet<(BoundType Type, PairCase[] Cases)> retentionCarried = new(); // MayCarry's walk, per query: the Types met, each with its view's cases (by reference).
     private readonly List<BoundType> retentionArguments = new(); // The contract's instantiated inputs (Filled), per computation.
     private readonly Dictionary<(BoundType Position, int Input, bool Own), Fill> retentionFills = new(); // Filled's answers, per computation.
+    private readonly Dictionary<(BoundType Callable, int Input, bool Own), bool> retentionTakes = new(); // Takes' answers, per computation (cleared with retentionFills).
     private readonly HashSet<(HoldAt At, HeldIn In, int Storage)> retentionMet = new();
     private readonly Dictionary<int, (int Start, int Count)> retentionClosures = new();
     private readonly List<int> retentionClosureNodes = new();
@@ -166,6 +167,7 @@ public sealed partial class Binding
         this.retentionCallee = callee;
         this.retentionArguments.Clear();
         this.retentionFills.Clear();
+        this.retentionTakes.Clear();
         foreach (var input in inputs)
         {
             this.retentionArguments.Add(input);
@@ -665,7 +667,7 @@ public sealed partial class Binding
             var (handed, callables) = own ? (this.retentionOwnHanded, this.retentionOwnCallables) : (this.retentionHanded, this.retentionCallables);
             for (var k = 0; fill != Fill.Writes && HandedAt(handed, callables, k, out var callable); k++)
             {
-                if (callable is not null && this.Takes(callable, input, argument, view))
+                if (callable is not null && this.Takes(callable, input, own, argument, view))
                 {
                     fill = this.Writes(callable, position, view) ? Fill.Writes : this.Returns(callable, position, view) ? Fill.Result : fill;
                 }
@@ -677,28 +679,31 @@ public sealed partial class Binding
         return fill;
     }
 
-    // Whether a handed callable takes input `input` of Type `argument` (Filled): the input holds the callable itself (what its environment
-    // keeps, its result or writes may keep), or names Origins (the closure decides it: the handed signature's relations, R4-M52, Revision
-    // 3), or one of the callable's parameters is a raw pointer as the input is (BU-66), or holds the input's Type or a part it holds by value
-    // (SPEC 15.6.4 "of a part it holds by value"; PLAN G1080), Origins erased: HiddenKind's walk of the input's Type, its Value kind.
-    private bool Takes(BoundType callable, int input, BoundType argument, RetentionView view)
+    // Whether a handed callable takes input `input` of Type `argument` in Filled's reading `own` (its view `view`): the input holds the
+    // callable itself (what its environment keeps, its result or writes may keep), or names Origins (the closure decides it: the handed
+    // signature's relations, R4-M52, Revision 3), or one of the callable's parameters is a raw pointer as the input is (BU-66), or holds the
+    // input's Type or a part it holds by value (SPEC 15.6.4 "of a part it holds by value"; PLAN G1080), Origins erased: HiddenKind's walk of
+    // the input's Type, its Value kind. The answer reads only the callable, the input and the reading, so it is kept per (callable, input,
+    // own) for the computation (retentionTakes, cleared with retentionFills): every position Filled asks reuses it, and a walk cut at the
+    // bound adds the input's argument to retentionPast once.
+    private bool Takes(BoundType callable, int input, bool own, BoundType argument, RetentionView view)
     {
+        if (this.retentionTakes.TryGetValue((callable, input, own), out var takes))
+        {
+            return takes;
+        }
+
         var pointer = argument is { IsPointer: true };
-        if (this.Hands(argument, callable) || (argument.CarriesAnyOrigin && !pointer))
-        {
-            return true;
-        }
-
+        takes = this.Hands(argument, callable) || (argument.CarriesAnyOrigin && !pointer);
         var parameters = callable.Components[0].Components; // Unit's are none.
-        for (var j = 0; pointer && j < parameters.Count; j++)
+        for (var j = 0; !takes && pointer && j < parameters.Count; j++)
         {
-            if (parameters[j] is { IsPointer: true })
-            {
-                return true;
-            }
+            takes = parameters[j] is { IsPointer: true };
         }
 
-        return (this.InputHolds(input, argument, callable, static (binding, callable, part, view) => binding.TakesPart(callable, part, view), view) & RetentionKind.Value) != 0;
+        takes = takes || (this.InputHolds(input, argument, callable, static (binding, callable, part, view) => binding.TakesPart(callable, part, view), view) & RetentionKind.Value) != 0;
+        this.retentionTakes.Add((callable, input, own), takes);
+        return takes;
     }
 
     // Whether one of a handed callable's parameters holds a Type, Origins erased (Occurs).
