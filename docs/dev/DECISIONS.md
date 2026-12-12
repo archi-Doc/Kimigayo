@@ -31425,7 +31425,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **No value edge is formed for one case:** an edge stays in the Open's graph, where a later proof of the same body follows it, so an edge true in one case alone would prove a relation for
     every case above it. The flag is in the two readings, not in `Carried`, which the edges ask too.
   - **`owners` of the Close is gone:** it was the complement of the case exactly for this caller, so the closure takes it from `oneCase`.
-  - **Moves.** No valid program moves, none is newly accepted.
+  - **Moves.** Newly rejected, each invalid (`UnsatisfiedOriginRelation_Kd` at the fit): L-or-i, L-local-i, L-store-i (`g1968/m-consent`)
+    and 21 of `g2013/review-probes` (labels.md, the review's section 3: the L family of a region carried where t owns alone, the U family of one carried everywhere, two and three binders, a nested
+    Closure, a method, a call's result). No valid program moves, none is newly accepted. Q13: the new record beside the old one on S-both-i, L-ou-i, L-two-i, L-leak-i, independent failures. Measured on 4,883 programs of six units; on the 301 with a pair's cases over a raw pointer,
+    the joint program is refused exactly where one of its one-case programs is, but for Q-up-or-i and Q-low-or-i (PLAN G2013) and E-ret-v, E3-ret-v, F-o-exc-v (PLAN G834's limit, as on dev). Whole suite @@N@@ tests,
+    0 failed; diagnostic snapshot 0 differences; corpus oracle (@@P@@ programs) @@D@@ record differences.
   - **Rejected:** `ValueIn(origin, function, request)`, Owned's one-case reader, called from A5 (its side facts would have to be saved and turned into `Limits`); the flag in `Carried`.
 
 
