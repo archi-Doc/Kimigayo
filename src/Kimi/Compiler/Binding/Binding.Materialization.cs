@@ -15,7 +15,8 @@ namespace Kimi.Compiler;
 //   a Dictionary literal (IsAggregateArgument), an untyped literal or a literal-only expression (12.3); or a value join, an unbound
 //   selection, `do` or `loop` with such a source at any depth (its survey's OneValue) or one its call classifies (PartKind.Join) with
 //   any owner value or waiting result (HoldsOwnerValue), whose value is its selected source's, every source fitted to U (one temporary at
-//   the join's position; a temporary inside a source stays the source's, 14.2.1). A join of Places and references only is no value. The
+//   the join's position; a temporary inside a source stays the source's, 14.2.1). A join of Places and references only is no value, and
+//   one with a source to be erased at U, a common Function Type, is no such temporary: an erased value is not then borrowed (7.7.4). The
 //   part is fitted to U as at an expected U, so a misfit is its own record at U; a call's fit tests it (FitLiteral, FitComposite). A
 //   form that delivers its operand (a label, an expression body) passes the position to it. A call or a construction is no part of
 //   this list: its own binding lowers its expected result at `ref/U` (SPEC 10.2.2 item 2, 10.8.1: TryCandidateCore by OwnerResult,
@@ -47,23 +48,30 @@ public sealed partial class Binding
         }
 
         return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (ControlFlowExpression(core) is { } join &&
-            (this.KindOf(core) == PartKind.Join ? this.HoldsOwnerValue(join) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
+            (this.KindOf(core) == PartKind.Join ? this.HoldsOwnerValue(join, referent) == true : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
             ? referent : null;
     }
 
     // SPEC 14.9.2 step 3, 3.4.1: whether a part of a join its call classifies is an owner value, neither a Place nor a borrow value, or, for
-    // a join, one of its sources other than Never is. One without a Type, which awaits its call or failed (23.1.2), counts as one.
-    private bool HoldsOwnerValue(Koto part)
+    // a join, one of its sources other than Never is. One without a Type, which awaits its call or failed (23.1.2), counts as one. Null
+    // where a source is itself to be erased at U (`referent`), a Function Item or concrete Closure, typed or waiting, at a common Function
+    // Type (7.7.4): the join is then no temporary of U, and the source's own fit at `ref/U` refuses it.
+    private bool? HoldsOwnerValue(Koto part, BoundType referent)
     {
         if (!DeliversResult(part) || !this.resultContexts.TryGetValue(part, out var context))
         {
-            return HirTables.TypeOf(part) is not { } type || (OwnerResult(type) && !this.IsPlace(part));
+            var type = HirTables.TypeOf(part);
+            return (type is null ? referent.Kind == BoundTypeKind.Function && this.IsWaitingCallable(part) : IsErasure(type, referent)) ? null
+                : type is null || (OwnerResult(type) && !this.IsPlace(part));
         }
 
-        var holds = false;
-        for (var i = 0; i < context.Sources.Count; i++)
+        bool? holds = false;
+        for (var i = 0; holds is not null && i < context.Sources.Count; i++)
         {
-            holds |= DeliveredSource(context, i) is { } source && this.HoldsOwnerValue(PartCore(source));
+            if (DeliveredSource(context, i) is { } source)
+            {
+                holds = this.HoldsOwnerValue(PartCore(source), referent) is { } owner ? holds | owner : null;
+            }
         }
 
         return holds;

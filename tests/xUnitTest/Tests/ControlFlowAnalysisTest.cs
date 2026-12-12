@@ -193,25 +193,37 @@ public class ControlFlowAnalysisTest
         Assert.Equal(code.Length == 0 ? [] : [$"{code} {join}"], PublishedErrors(Prelude + join + "\npublic func main() => ()"));
     }
 
-    // SPEC 14.9.2 step 3, 10.2, 7.7.4: at ref/U a join is one value, borrowed once, where a source at any depth is an owner value. One of Places only
-    // fits source by source, so locals that hold two Items, which need an erasure and a borrow each, fit no `ref/((i64) -> i64)`, nested or not;
-    // by value they need the erasure alone.
+    // SPEC 14.9.2 step 3, 10.2, 7.7.4: at ref/U a join is one value, borrowed once, where a source at any depth is an owner value. One of
+    // Places only fits source by source, so locals that hold two Items, which need an erasure and a borrow each, fit no
+    // `ref/((i64) -> i64)`; by value they need the erasure alone. Nor is a join such a value where a source is itself to be erased, whatever
+    // the others are (the owner's O-733 (A)): a function name, its @move and an anonymous function are errors there as when passed directly. A
+    // source that has the Function Type, a Tuple's element and an Item at its own Type are not erased.
     [Theory]
     [InlineData("apr(if b => g1 else => g2)", false)]
     [InlineData("apr(if c => (if b => g1 else => g2) else => fail())", false)]
     [InlineData("apr(if c => (if b => (if c => g1 else => g2) else => fail()) else => fail())", false)]
+    [InlineData("apr(if b => f1 else => f2)", false)]
+    [InlineData("apr(if b => g1@move else => g2@move)", false)]
+    [InlineData("apr(if b => (func (v: i64) -> i64 => v) else => (func (v: i64) -> i64 => 1))", false)]
+    [InlineData("apr(if b => h1@move else => f1)", false)]
+    [InlineData("apr(if c => (if b => f1 else => f2) else => fail())", false)]
+    [InlineData("apr(if b => h1@move else => h2@move)", true)]
+    [InlineData("rt(if b => (1, f1) else => (2, f2))", true)]
+    [InlineData("rg(if b => f1 else => f1)", true)]
     [InlineData("ap(if b => g1 else => g2)", true)]
     [InlineData("ap(if c => (if b => g1 else => g2) else => fail())", true)]
     [InlineData("rp(if c => (if b => p else => p) else => (1, x))", true)]
     [InlineData("ri(if c => (if b => x else => x) else => 1)", true)]
     [InlineData("ri(if b => x else => id(1))", true)]
     [InlineData("ro(if b => o else => .None)", true)]
-    public void AJoinOfPlacesIsNoValueAtABorrow(string call, bool valid)
+    public void AJoinAtABorrowIsOneValueByItsSources(string call, bool valid)
     {
         const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc fail() -> Never => $abort(\"x\")\n" +
             "func ap(v: (i64) -> i64) -> () => ()\nfunc apr(v: ref/((i64) -> i64)) -> () => ()\nfunc rp(v: ref/(i64, i64)) -> () => ()\n" +
+            "func rt(v: ref/(i64, (i64) -> i64)) -> () => ()\nfunc rg<T>(v: ref/T) -> () => ()\n" +
             "func ri(v: ref/i64) -> () => ()\nfunc ro(v: ref/Option<i64>) -> () => ()\nfunc f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\n" +
-            "func f(c: bool, b: bool, x: i64, p: (i64, i64), o: Option<i64>) -> ()\n    let g1 = f1\n    let g2 = f2\n    ";
+            "func f(c: bool, b: bool, x: i64, p: (i64, i64), o: Option<i64>, h1: (i64) -> i64, h2: (i64) -> i64) -> ()\n" +
+            "    let g1 = f1\n    let g2 = f2\n    ";
         Assert.Equal(valid ? [] : [$"NoApplicableOverload_Kd {call}"], PublishedErrors(Prelude + call + "\npublic func main() => ()"));
     }
 
