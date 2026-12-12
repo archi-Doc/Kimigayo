@@ -2388,8 +2388,9 @@ public sealed partial class Binding
     // region of the same declaration not fixed yet are followed through the Origins recorded to outlive them, and one that a waiting input
     // bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's,
     // another region of the body (a `let` one with no candidate counts as reached; a `var` one's bounds are its body's to complete, PLAN
-    // G1526 P2b), and so is the value of a region published already, whose own declaration followed it, so a chain of `let` locals is
-    // followed once. Nearest first, each atom once, counted (CandidateSteps).
+    // G1526 P2b), one written before the declaration, so an earlier local's (a Pattern binding or a `for` slot takes its Subject's call
+    // region unchanged, BindingTypeOf), and so is the value of a region published already, whose own declaration followed it, so a chain of
+    // `let` locals is followed once. Nearest first, each atom once, counted (CandidateSteps).
     private bool Reaches(BoundOrigin region, BoundOrigin value)
     {
         var work = this.regionWork;
@@ -2413,7 +2414,7 @@ public sealed partial class Binding
 
             var row = this.Region(origin);
             var waits = SlotRegion(origin) && ReferenceEquals(origin.Binder, region.Binder) && row is { FixedBy: RegionFixing.None };
-            if (!FollowedIn(origin, region.Body) || (RegionVariable(origin) && !waits))
+            if (!FollowedIn(origin, region.Body) || (RegionVariable(origin) && !waits) || origin.Binder!.Span.Start < region.Binder!.Span.Start)
             {
                 return true;
             }
