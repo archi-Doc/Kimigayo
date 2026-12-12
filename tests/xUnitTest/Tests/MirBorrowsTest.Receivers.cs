@@ -91,6 +91,9 @@ public sealed partial class MirBorrowsTest
             public let p: Option<ref/i32 during a>
             public let q: Option<ref/i32 during b>
             public let f = func [] (z: ref/i32 during a) -> Option<ref/i32 during b> => .None
+            public let item = func [] ()
+                func inner(z: ref/i32 during a) -> Option<ref/i32 during b> => .None
+                return inner
             public init(t: T, p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
                 self.t = t@move
                 self.p = p
@@ -115,7 +118,9 @@ public sealed partial class MirBorrowsTest
     // Item of a function in it, called itself (initItemBad); the premises of the Closure that made the held callee, read under the instance
     // (makerBad, into a block's local; makerMadeBad), under each of two instances (twoInstBad, twoRevBad), an enclosing Type's clause
     // (outerBad, PLAN G2014's Field half), a made function whose own `==` names its Type's Origin (resolvedBad), and the held instance's
-    // own well-formedness, a Type argument's clause that makes its two Origins one (argClauseBad, SPEC 15.3.6).
+    // own well-formedness, a Type argument's clause that makes its two Origins one (argClauseBad, SPEC 15.3.6), for a held Item of a local's
+    // instance too, whose Origins are the local's regions, one only by their values (argItemBad; after another instance, argItemFirstBad;
+    // inside Boxed, argItemBoxBad).
     [Fact]
     public void AClosureCallKeepsWhatItsEnvironmentRelates()
         => Assert.Equal(
@@ -124,7 +129,7 @@ public sealed partial class MirBorrowsTest
                 "rawBad: own = 8", "patternBad: own = 8", "forBad: own = 8", "forRefBad: own = 8", "ownBad: own = 8", "ownMethodBad: own = 8",
                 "madeBad: own = 8", "madeLayerBad: own = 8", "rawInputBad: own = 8", "rawMadeBad: own = 8", "itemBad: own = 8", "initBad: own = 8", "initLocalBad: own = 8",
                 "initItemBad: own = 8", "makerBad: var own: i32 = 7", "makerMadeBad: own = 8", "twoInstBad: own = 8", "twoRevBad: own = 8",
-                "outerBad: own = 8", "resolvedBad: own = 8", "argClauseBad: own = 8",
+                "outerBad: own = 8", "resolvedBad: own = 8", "argClauseBad: own = 8", "argItemBad: own = 8", "argItemFirstBad: own = 8", "argItemBoxBad: own = 8",
                 "countBad: own = 8"],
             Problems(Receivers + """
                 func equalBad(y: ref/i32) -> i32
@@ -426,6 +431,38 @@ public sealed partial class MirBorrowsTest
                     own = 8
                     let last = w
                     return own
+                func argItemBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let p: Option<ref/i32 during t.a> = .None
+                    let q: Option<ref/i32 during t.b> = .None
+                    let s = Over.init(t: t, p: p, q: q)
+                    var own: i32 = 7
+                    let w = ((s.item)())(own@ref)
+                    own = 8
+                    let last = w
+                    return own
+                func argItemFirstBad(y: ref/i32) -> i32
+                    let u = Over.init(t: 1, p: .None, q: .None)
+                    let t = Same.init(p: .None, q: .None)
+                    let p: Option<ref/i32 during t.a> = .None
+                    let q: Option<ref/i32 during t.b> = .None
+                    let s = Over.init(t: t, p: p, q: q)
+                    var own: i32 = 7
+                    let n = ((u.item)())(own@ref)
+                    let w = ((s.item)())(own@ref)
+                    own = 8
+                    let last = (w, n)
+                    return own
+                func argItemBoxBad(y: ref/i32) -> i32
+                    let t = Same.init(p: .None, q: .None)
+                    let p: Option<ref/i32 during t.a> = .None
+                    let q: Option<ref/i32 during t.b> = .None
+                    let s = Over.init(t: Boxed.init(f: t), p: p, q: q)
+                    var own: i32 = 7
+                    let w = ((s.item)())(own@ref)
+                    own = 8
+                    let last = w
+                    return own
                 func countBad() -> i32
                     let c: i32 = 1
                     let best = c@ref
@@ -442,7 +479,8 @@ public sealed partial class MirBorrowsTest
 
     // The valid twins: the result read before the write, another argument's value, an environment whose Origins are unrelated to z's or related
     // the other way (by a Closure in a Closure too, and by one that another made), a parameter without the captured Origin (countOk), an argument of no captured Origin, and a generic callee, which sees the Closure as an
-    // abstract Type: it relates none of its other arguments.
+    // abstract Type: it relates none of its other arguments. A held Item of a local's instance whose Type argument relates its Origins the
+    // other way (argItemOk: Up, `b outlives a`) keeps nothing (PLAN G2045).
     [Fact]
     public void AClosureCallKeepsNothingItsEnvironmentDoesNotRelate()
         => Assert.Empty(
@@ -606,6 +644,18 @@ public sealed partial class MirBorrowsTest
                     let n = ((s.f)(own@ref))@follow
                     own = 8
                     return (s.f)(y)@follow + n
+                func argItemOk(y: ref/i32) -> i32
+                    let t = Up.init(p: .None, q: .None)
+                    let p: Option<ref/i32 during t.a> = .None
+                    let q: Option<ref/i32 during t.b> = .None
+                    let s = Over.init(t: Boxed.init(f: t), p: p, q: q)
+                    let e = Over.init(t: t, p: p, q: q)
+                    var own: i32 = 7
+                    let w = ((s.item)())(own@ref)
+                    let v = ((e.item)())(own@ref)
+                    own = 8
+                    let last = (w, v)
+                    return own
                 func countOk() -> i32
                     let c: i32 = 1
                     let best = c@ref

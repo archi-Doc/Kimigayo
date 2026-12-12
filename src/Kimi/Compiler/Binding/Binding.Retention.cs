@@ -126,8 +126,9 @@ public sealed partial class Binding
     // input outlives an atom of the output, or when both name one carrier. Its Callable bounds (HandedSignatures), instantiated as its
     // inputs, are erased callables its body may call. `types`: the call's Subst (null: a Value callee's declared signature), whose Type
     // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). `held`: the
-    // instance that holds a Value callee (TyCtxt.HeldType; null on the declared path), read by ExtractHeldPremises alone, which enters
-    // its premises as an input's and reads the walk under it; never one of `inputs`, the declaring Type (types?.Declaring) or its Origins
+    // instance that holds a Value callee (TyCtxt.HeldType; null on the declared path), read by ExtractHeldPremises, which enters its
+    // premises as an input's and reads the walk under it; its Origins, a local's regions where a local holds it, are read at their values
+    // as a Closure's environment's are (AddRegionMeet); never one of `inputs`, the declaring Type (types?.Declaring) or its Origins
     // (Instantiation). `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under and the view's cases;
     // the kept reading's cases: KeptCases.
     internal CallRetention Retains(
@@ -165,9 +166,11 @@ public sealed partial class Binding
 
             var nodes = this.RetentionNodes(environment);
             this.ExtractHeldPremises(environment, use.Parent, held);
-            for (var node = 0; BoundClosure.Of(callee) is not null && node < environment.Closure.NodeCount; node++)
+            for (var node = 0; (BoundClosure.Of(callee) is not null || held is not null) && node < environment.Closure.NodeCount; node++)
             {
-                this.AddRegionMeet(environment, environment.Closure.Origin(node)); // Each region that a Closure's premises name.
+                // Each region that a Closure's premises or a held instance's name (SPEC 15.3.6: a local `s = H.init(t: t, ...)` is an
+                // H<Eq{..}>{..} over its own regions, whose Eq `==` relates the contract's Origins only through their values; PLAN G2045).
+                this.AddRegionMeet(environment, environment.Closure.Origin(node));
             }
 
             return this.RetentionRows(environment, nodes, inputs, result, callee);
