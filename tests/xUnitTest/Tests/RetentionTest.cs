@@ -1032,6 +1032,52 @@ public sealed partial class RetentionTest
             "    y = 3\n    let r = h.r@follow\npublic func main() => ()\n"));
     }
 
+    // SPEC 15.6.4 ("a value of its Type, of a part it holds by value"; "a callable the instantiated contract hands the callee's body ... may
+    // retain the argument there"; PLAN G1080, class 1): a handed callable that takes a part an Origin-free input holds by value, a Field
+    // (fd), a Tuple element (tp) or a Case payload (op2), through a callable value an input holds (cv), a Contract requirement (rq4) or a
+    // result stored (rs), may retain the input in storage of the callee's own T0, so h keeps y's Loan and `y = 3` conflicts while h is
+    // used; written after h's last use it is valid. Fail-before on 754ef1e8d: each conflict was accepted (Takes read y's whole Type only).
+    [Theory]
+    [InlineData("fd", "func f<S, T0>(slot: uniq/T0, y: B<S>, set: (uniq/T0, S) -> ())\n    set(slot, y.item@move)\n", "x@ref", "B.init(y@ref), store")]
+    [InlineData("tp", "func f<S, T0>(slot: uniq/T0, y: (S, i32), set: (uniq/T0, S) -> ())\n    set(slot, y.0@move)\n", "x@ref", "(y@ref, 1), store")]
+    [InlineData("op2", "func f<S, T0>(slot: uniq/T0, y: Option<S>, set: (uniq/T0, S) -> ())\n    match y@move\n        .Some(let e) => set(slot, e@move)\n        .None => ()\n", "x@ref", ".Some(y@ref), store")]
+    [InlineData("cv", "struct Pt<A, V>\n    public let put: (uniq/A, V) -> ()\n    public init(put: (uniq/A, V) -> ()) => self.put = put@move\nfunc f<S, T0>(slot: uniq/T0, y: B<S>, p: Pt<T0, S>)\n    let put = p.put@move\n    put(slot, y.item@move)\n", "x@ref", "B.init(y@ref), Pt.init(store)")]
+    [InlineData("rq4", "contract PutA\n    associate E\n    func put(self: uniq/Self, v: Self.E)\nstruct Hd {o}\n    Self is PutA\n    associate PutA.E is ref/i32 during o\n    public var r: ref/i32 during o\n    public init(r: ref/i32 during o) => self.r = r\n    public func put(self: uniq/Self, v: ref/i32 during o) => self.r = v@move\nfunc f<T0>(slot: uniq/T0, y: B<T0.E>)\n    T0 is PutA\n    slot.put(y.item@move)\n", "Hd.init(x@ref)", "B.init(y@ref)")]
+    [InlineData("rs", "func f<S, T0>(slot: uniq/T0, y: B<S>, mk: (S) -> T0)\n    slot@follow = mk(y.item@move)\n", "x@ref", "B.init(y@ref), pass")]
+    public void AHandedCallableTakesAPartAnInputHoldsByValue(string name, string function, string holder, string arguments)
+    {
+        _ = name;
+        var read = holder == "x@ref" ? "h@follow" : "h.r@follow";
+        string Records(string before, string after) => MirBorrowsTest.Records(
+            Box + "func store(h: uniq/(ref/i32 during o), v: ref/i32 during o) => h@follow = v@move\nfunc pass(v: ref/i32 during o) -> ref/i32 during o => v@move\n" +
+            function + $"func g()\n    var x = 1\n    var y = 2\n    var h = {holder}\n    f(h@uniq, {arguments})\n{before}    let k = {read}\n{after}public func main() => ()\n");
+        Assert.Equal(("ComparisonLoanConflict_Kd y = 3", string.Empty), (Records("    y = 3\n", string.Empty), Records(string.Empty, "    y = 3\n")));
+    }
+
+    // SPEC 15.6.4 (PLAN G1080): Takes reads the parts an input holds by value by HiddenKind's walk, each (Type, kind) once (Enters), each
+    // against the handed callable's parameters (Occurs), once per (callable, input, reading) (retentionTakes), so f's declared record and
+    // g's call of f over an input of n + 1 parts take work linear in n, with one slot and with n slots of n kept Types, whose positions
+    // each ask Filled (n = 8 to 64; TermWalkWork); f keeps y in slot0's T0.
+    [Fact]
+    public void AHandedCallableReadsThePartsAnInputHoldsByValueInLinearWork()
+    {
+        static long Work(int n, int slots)
+        {
+            var (parts, kept) = (string.Join(", ", Enumerable.Range(0, n).Select(static i => $"A{i}")), Enumerable.Range(0, slots).ToArray());
+            var c = Bind(
+                $"func f<S, {string.Join(", ", kept.Select(static i => $"T{i}"))}, {parts}>({string.Join(", ", kept.Select(static i => $"slot{i}: uniq/T{i}"))}, y: ({parts}, S), set: (uniq/T0, S) -> ())\n    return\n" +
+                $"func put(s: uniq/i32, z: i32) => ()\nfunc g()\n{string.Concat(kept.Select(static i => $"    var v{i} = 0\n"))}    f({string.Join(", ", kept.Select(static i => $"v{i}@uniq"))}, ({string.Join(", ", Enumerable.Repeat("0", n + 1))}), put)\n");
+            Assert.Contains($"store 0: own {{0 Content, {slots} Value", Declared(c, "f"), StringComparison.Ordinal);
+            return c.Binding.TermWalkWork;
+        }
+
+        foreach (var slots in new Func<int, int>[] { static _ => 1, static n => n })
+        {
+            long[] work = [.. new[] { 8, 16, 32, 64 }.Select(n => Work(n, slots(n)))];
+            Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"work {string.Join(", ", work)}");
+        }
+    }
+
     // SPEC 8.2.3, 15.6.4 (PLAN G986): a call's record reads its instance in the scope of the definition whose abstract Types it names:
     // the calling definition's where the Subst brings them (a requirement call under h's `X is Y` keeps y as its spelled twin's does,
     // `put`'s own `A is B` proven at the call), else the callee's own, where a concrete instance names none and reads alike under either
