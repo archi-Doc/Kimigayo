@@ -177,6 +177,37 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // PLAN G1975 (SPEC 15.3.6, 15.6.5): A5's meet law relates each in-edge of a meet also to the meet read, each region it names read as
+    // its candidate in turn, each region once per read (Binding.ReadMeetIn): n `var` regions in a chain, r{i} over r{i-1}, the last an
+    // operand of the meet a Closure's parameter is during (chain), n regions over n Origins, all operands of that one meet (fan), the same
+    // n regions each also with a chain end of its own (ends: the read meet is one node beside the meet's choice of ends), two operands
+    // that each also bound n reassigned locals, whose own candidates are no choice (spread), and n levels of two `var` regions, each over
+    // both of the level below (tw: 2^n paths of reading in turn, each region read once; valid by `n outlives g`, which the candidate (p
+    // and q) of a{n} met with g needs). Each size is valid. A5's Origin work and the candidate steps grow linearly with n = 8 to 64
+    // (asserted; the time is printed); ends to 32 alone, since from n = 64 its class's chains take a second bitset word, a step that dev's
+    // law shows alike without the read (ruling 8.3; both builds' 64 and 128 are in the commit).
+    [Theory]
+    [InlineData("chain", new[] { 8, 16, 32, 64 })]
+    [InlineData("fan", new[] { 8, 16, 32, 64 })]
+    [InlineData("ends", new[] { 8, 16, 32 })]
+    [InlineData("spread", new[] { 8, 16, 32, 64 })]
+    [InlineData("tw", new[] { 8, 16, 32, 64 })]
+    public void AMeetsInferredOperandsAreReadOncePerClass(string form, int[] sizes)
+    {
+        var rows = sizes.Select(n =>
+        {
+            var source = InferredOperands(form, n);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(source);
+            return (Regions: n, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds, Work: OriginWork(source));
+        }).ToArray();
+        output.WriteLine($"inferred operands {form} {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Work).ToArray() })
+        {
+            Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[^3..], 2.5), string.Join(' ', rows));
+        }
+    }
+
     // SPEC 15.3.6, 8.15.2 (the owner's O-730 (A)): rc2-own-v's reading-cycle set with w as a chain w0 .. w{n-1} (y.s over w0 in every case,
     // w{i} under w{i-1}, x.s over w{n-1} where t is ref, y.s over x.s where s is ref), read by need(yk@move) in each borrow pattern. The walk
     // closes the set's relations once per case (ChainsOf), so the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and
@@ -970,6 +1001,35 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.Equal(["MissingOriginBinding_Kd", "UnprovenOriginRelation_Kd"], codes.Order());
         Assert.NotEqual(0, metrics.ChainWork);
         return metrics.ChainWork;
+    }
+
+    // AMeetsInferredOperandsAreReadOncePerClass' programs.
+    private static string InferredOperands(string form, int n)
+    {
+        var regions = Enumerable.Range(1, n).ToArray();
+        if (form == "spread")
+        {
+            return $"func f(q: ref/i32, a: ref/i32, p1: ref/i32, p2: ref/i32, {string.Join(", ", regions.Select(static i => $"b{i}: ref/i32"))}) -> ref/i32 during q\n" +
+                "    origin p1 outlives q\n    origin p2 outlives q\n    origin a outlives p1\n    var r1 = p1\n    var r2 = p2\n" +
+                string.Concat(regions.Select(static i => $"    var s{i} = r1\n    s{i} = r2\n    s{i} = b{i}\n")) +
+                "    let d = func [r1, r2] (w: ref/i32 during (r1 and r2)) -> ref/i32 during q => w\n    return d(a)\npublic func main() => ()\n";
+        }
+
+        if (form == "tw")
+        {
+            return "func f(p: ref/i32, q: ref/i32, n: ref/i32, g: ref/i32) -> i32\n    origin p outlives g\n    origin q outlives g\n    origin n outlives g\n    var a0 = p\n    var b0 = q\n" +
+                string.Concat(regions.Select(static k => $"    var a{k} = a{k - 1}\n    a{k} = b{k - 1}\n    var b{k} = b{k - 1}\n    b{k} = a{k - 1}\n")) +
+                $"    let u: ref/i32 during (a{n} and g) = n\n    return 0\npublic func main() => ()\n";
+        }
+
+        var (chain, meet) = (form == "chain", string.Join(" and ", regions.Select(static i => $"r{i}")));
+        var ends = form == "ends" ? string.Concat(regions.Select(static i => $", g{i}: ref/i32")) : string.Empty;
+        return $"func f(q: ref/i32, a: ref/i32, {string.Join(", ", regions.Select(static i => $"p{i}: ref/i32"))}{ends}) -> ref/i32 during q\n" +
+            string.Concat(regions.Select(i => $"    origin p{i} outlives q\n" + (form == "ends" ? $"    origin p{i} outlives g{i}\n" : string.Empty))) + "    origin a outlives p1\n" +
+            string.Concat(regions.Select(i => $"    var r{i} = {(chain && i > 1 ? $"r{i - 1}" : $"p{i}")}\n")) +
+            (form == "ends" ? string.Concat(regions.Select(static i => $"    let e{i}: ref/i32 during g{i} = r{i}\n")) : string.Empty) +
+            $"    let d = func [{(chain ? $"r{n}" : string.Join(", ", regions.Select(static i => $"r{i}")))}] (w: ref/i32 during ({(chain ? $"r{n} and q" : meet)})) -> ref/i32 during q => w\n" +
+            "    return d(a)\npublic func main() => ()\n";
     }
 
     // A5's Origin work over a program's bodies, each body's Judge summed (MirOriginsTest.AShorterMeetsOperandEdgesFormOncePerClass).

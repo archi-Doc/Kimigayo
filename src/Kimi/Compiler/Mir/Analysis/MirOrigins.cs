@@ -9,8 +9,8 @@
 // receiving Type's Origins are Fixed, an Inferred one where every class of the run's views makes it equal to a Fixed one
 // (MirOrigins.Causes.cs, R4-M132; PLAN G824).
 // - Inputs: a validated body and the views A1 and A2 completed (MirDropTable.ViewsOf); MirCases (a view's borrow binders and case Types);
-//   MirSteps (a Ref's classed steps); the C1-F4 view (TyCtxt.OriginRows, OriginAtom, MeetAtom, MeetOperand, an atom's part, whether
-//   it is an enclosing body's call region, and an enclosing body's local region's solved value, OriginAtomEntry.Value: Binding's
+//   MirSteps (a Ref's classed steps); the C1-F4 view (TyCtxt.OriginRows, OriginAtom, MeetAtom, ReadMeet, MeetOperand, an atom's part,
+//   whether it is an enclosing body's call region, and an enclosing body's local region's solved value, OriginAtomEntry.Value: Binding's
 //   RegionValue, BU-127 and the owner's O-422 (a)), keyed by MirDefKey.Body, its
 //   fixed-fixed oracles (TyCtxt.UniversalRelations: the body's, and its layer's for the layer's part; a layer body's is its layer's,
 //   DECISIONS R7-M115); the view throws at a broken contract (DECISIONS BU-102); after Judge,
