@@ -2167,7 +2167,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   the capture's), and at an `if`, `match` or `do` result, whose common Type (SPEC 14.9.2) is chosen from the Types its sources supply:
   a result source without a fixed Target Result Type (a selection's or `do`'s body value, a jump's operand) is a bare acquisition
   position (SPEC 10.2; `Binding.BareAcquisition`'s IsBareAcquisitionPosition), where `StoredReborrow`, the one rule for a stored
-  `uniq/T` and `objuniq/T` (3.5.1) at every such position, `var x = h.o` included, records the Reborrow whose named Type the join reads
+  `uniq/T` and `objuniq/T` (3.5.1) at every such position, `var x = h.o` included, names the Reborrow whose Type the join reads (recorded
+  there, or, where the position's Type is decided later, by its decider: R7-M326)
   (the re-read's R1 deleted `NamedReborrowType`, a second copy of that rule). `MirBuilder.Reborrowed` builds the Ref with that Type, as
   `Acquired` types every other borrow by `expected`; a missing or disagreeing Type is a broken contract, `InternalInvariant_Kd` and a
   derived Opaque, never the stored Type. The census found three positions without one: the value-call callee and the writer, both now
@@ -3239,8 +3240,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     one with a waiting part waits. It fits a candidate by its late fit, a waiting literal fitting as a literal and a waiting list or
     fill literal by the shape it constructs there (`LateArrayType`, `LateDictionaryType`); the selected candidate completes it
     (`DecideWaiting`).
-  - Fix round 1: the late fit fits each bound part that does not await as a Tuple argument's part (`LateAdaptation`): its own Type
-    where that fits, else its erasure or its one implicit operation, written only when the whole fits (`AdaptAtPosition`: `ErasePart`,
+  - Fix round 1: the late fit fits each bound part that does not await as a Tuple argument's part (`LateAdaptation`): the Type it supplies
+    where that fits, else its erasure or its one implicit operation, formed from its own Type even where an inner join's decision took one
+    (R7-M326), written only when the whole fits (`AdaptAtPosition`: `ErasePart`,
     `ExpectedAdaptation`); a bound list literal fits a fixed-array position of its count (`ConstructsAt`), which binds a length slot.
     An anonymous function among a call's control-flow argument's results waits for the call (`WaitsForPosition` through
     `CallableTarget`; `Awaiting.Callable`); the late fit checks it by its signature (`ClosureSignatureFits`), and `TakeWaiting`'s join
@@ -4866,7 +4868,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     form among its sources at any depth, written by the survey before the sources bind, whatever the join's later outcome; the survey
     record's `OneValue`, which Materialization's join row reads, is the same fact) or, where step 1 gave the Target (`Inferred` false),
     whether that Target is an owner Type (`OwnerResult`), read from what BeginResult writes: no survey runs under a given Target and no
-    state is added. S4's subject is a node published Syntax, neither failed nor resting (nor its Place inside any parentheses) that
+    state is added. S4's subject is a node published Syntax, neither failed nor resting (nor its Place inside any parentheses), whose
+    Place stores no exclusive reference (R7-M326), that
     is a result source (`ResultTarget`, the outermost of its parentheses) in Value Context (the selection row's own test: a discarded
     selection's Target is Unit and its row takes no body) of
     a chain of targets one of which acquires by value, replaced under an Error (its nearest ancestor with an Op other than Syntax is
@@ -31602,6 +31605,38 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `let u = v@uniq`, `var d = func [h, u] (z: ref/i32 during h) => u@follow@uniq`, `let r = d(x@ref)`, `x = 5`, `r@follow = 4` (M's consent,
     `g2022/m-consent/mcheck/clo`). Repair: no `during h` on the parameter, or the source written after the result's last use. PLAN G2036, class 3. Whole suite
     53,769 tests, 0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
+- **R7-M326 A result source that stores an exclusive reference is acquired once, at the Type decided for its position** (Back, 2026-12-12; R7-I2 g-1b
+  commit 2, Q-1198; Front's rulings of 2026-12-12 09:43 and 18:21 on `TransferRequired_Kd`; Major, an acceptance mover; consent: Middle) SPEC 3.5, 3.5.1, 3.5.3,
+  10.2, 14.9.2 steps 2-3, 23.1.2. At a position whose Type is decided after the Place binds (`AtClassifiedPosition`), bare acquisition only names the Place:
+  the Place supplies its Reborrow's Type as the join's candidate (`BareType`) and records nothing. The decider then takes its one operation, formed from the
+  Place's own Type: a value read where the decided Type is a read Type (`LateAdaptation`), the Reborrow where that Type keeps the reference (`RefusesReborrow`).
+  Where no Type is decided the Place has no operation, and no record of one; what fails whatever the Type (a Moved Place) stays reported.
+  - Record: a refused Reborrow is `TransferRequired_Kd` at the Place where the whole that holds it stands: `let j = if c => (hs.u, 1) else => (u2, 3)`,
+    `[hs.u, u2]`, `pq((hs.u, u2))` (`hs: ref/H`, its Field `u: uniq/i64`). Where the whole fails for another reason, no Type asks the Place for anything, so the
+    whole's record stands alone (a Tuple, an array, a fill, an argument, a join over a nested one that rests: `(hs.u, missing)`, `[(hs.u, missing)]`, `pq((hs.u, missing))`). A Tuple argument that its call
+    cannot take because of the Place (`id((hs.u, 1))`) has the call's `NoApplicableOverload_Kd`, as one that holds an owned Non-Copy Place has.
+  - Owners: Bare acquisition decides when a Place is only named; Result propagation takes the operation (`BindWaitedSources`; a whole's part is bound again
+    with its whole). No new component, column or mode: the `adaptations` row is the one record and holds the last decision's operation.
+  - **One other taker, until R7-I2 g-3:** the survey binds a written follow beside a literal at once (`ResultEvidence`), outside a classified position, so it is Reborrowed
+    before the join decides: `let j = if c => ru@follow else => 1`, `ru: ref/(uniq/i64)`, is V and stays rejected with a false `TransferRequired_Kd`. Through an exclusive
+    path, as an argument, in a whole, beside a typed source or at a written Type it is accepted. g-3 deletes that binding.
+  - A bound nested join of references, whose outer join decides the read Type they end in, is read through its sources (`LateType`; SPEC 14.9.2 "nested
+    results propagate the same way"), unless it rests on a failed source. Any other bound part takes its operation itself: a Place at the Place its forms
+    deliver, as at a Type known first; a value (a call's result, a failed nested join) at its outermost group, which keeps the value's Type, because a group and
+    its operand have one row (R7-M230) and the consumer reads the value there. A group's own Type follows the same rule where the Type is known first
+    (`CompleteGroup` by `IsBarePlace`, the fact the late path reads; no Type comparison): a Place group is the Place, a value group keeps its operand's Type, the
+    value MIR builds before the consumer's row borrows or reads it (the Middle's S2: `gr(label l9: do` / `exit to l9 p` / `exit to l9 rq` / `)` at a function
+    value taking `ref/i64` was `InternalInvariant_Kd`).
+  - `DecideResult` rests a typed join that waits for its call on its failed source (BU-78 as amended, G368 (1)), so the call adds no dependent `UnresolvedBinding_Kd`;
+    6 programs keep one, PLAN G1839's kind.
+  - S4 (BU-84 as amended by G1566) judges no Place that stores an exclusive reference, a pair layer included: undecided, it requires no Move; decided and
+    refused, it has failed.
+  - Supersedes in part BU-27 (when the Reborrow is recorded) and BU-43's fix round 1 (from which Type the late fit forms a part's operation).
+  - Rejected: replacing a bare Reborrow at the decision (its refusal, its limit and its effect on a Closure's receiver are already recorded, so a source
+    through a shared path stays refused); a second read at the body (two operations: a false Loan conflict); keeping the survey's early Type for exclusive
+    sources (a second inference, and the same refusal); deciding a group's Type by comparing the delivered Type with its row's (a Type comparison outside
+    the judge, R7-C3 C3c, and wrong for a Place's bare Reborrow).
+  - Open: a join that has a Type of its own still takes its exclusive sources there (PLAN G1977).
 - **R7-M327 An opened variable's solution has one spelling in a candidate's evaluation, its first solve's, and a region opened for its case limits
   takes its call's relations as bounds until the last one (PLAN G2043)** (Middle with the Front; 2026-12-12; Major, an acceptance mover; Q-1200, D-1845; design
   `artifacts/units/wait-i/design.md`, M's ruling 1 (`m-ruling.md`), independent review `review.md` ACCEPT WITH CONDITIONS, M's ruling 3) SPEC 10.5.4, 15.3.6, 15.6.1, 8.15.2. Amends R7-M266,
