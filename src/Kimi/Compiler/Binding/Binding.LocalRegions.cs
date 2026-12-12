@@ -2363,8 +2363,9 @@ public sealed partial class Binding
     // What a `let` region's declaration fixes (SPEC 15.3.6: "a `let` local's region has only the candidate its declaration fixes"; 15.4.4),
     // once per binding of it: the region's value (RegionValueAtUse), `value` read through the earlier regions of the same body, also the
     // region's one bound so far; or, where `value` is null (a slot with no candidate, PublishWaiting, ResolveInitializerOrigins) or
-    // reaches nothing (Reaches), the region with no value, fixed so (FixedWithNoCandidate), `value` its bound alone. A failed declaration
-    // fixes none: its record stands alone. A re-binding publishes the same region again (the same slot) with its value read anew.
+    // reaches nothing (Reaches), the region with no value, fixed so (FixedWithNoCandidate), `value` its bound alone. One call region, or one
+    // meet, that reaches nothing is one variable at each slot of the declaration (15.3.6: "equal and solved as one"; DECISIONS R7-M305): the
+    // first slot's region is the value of every later one. A failed declaration fixes none: its record stands alone. A re-binding publishes the same region again (the same slot) with its value read anew.
     // Published as an inclusion; FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality). Each call region the value
     // names, itself or a meet's operand, is marked fixed by this declaration (LocalRegion.FixedBy: Declaration, where its call did not fix it), so it is no call
     // region still forming (OriginClasses' FormingCallRegion, read once no body is being bound).
@@ -2380,6 +2381,17 @@ public sealed partial class Binding
         }
 
         var read = this.RegionValueIn(value, record.Body);
+        var slots = read.Kind == OriginKind.Intersection ? this.Region(read.Operands[0])?.MeetTargets : this.Region(read)?.Targets;
+        for (var i = 0; i < slots?.Count; i++)
+        {
+            var earlier = slots[i].Origin;
+            if (!ReferenceEquals(earlier, region) && ReferenceEquals(earlier.Binder, region.Binder) && this.FixedWithNoCandidate(earlier) && ReferenceEquals(this.Region(earlier)!.Parents[0].Origin, read))
+            {
+                read = earlier;
+                break;
+            }
+        }
+
         if (this.Reaches(region, read))
         {
             record.Value = read;
@@ -2461,23 +2473,9 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.4.4, 15.6.5: the region at `slot` of `owner`'s Type (LocalRegionSlot, at `row`) whose value its declaration fixes,
     // `value` published as that value (PublishRegionValue): a `let` local's slot (LocalBorrowType, InferLocalOrigins) and the layer a
     // `let` Pattern binding's or for slot's reach adds (BindingTypeOf, PLAN G922), and a Subject borrowed in place (SubjectRegion, PLAN
-    // G922 tws). The one mint and publish of such a region. Where `value` reaches nothing, the region an earlier slot of `owner` has over it
-    // is this slot's too, at both rows (RegionRow): one Origin with no candidate is one variable of its declaration (DECISIONS R7-M305).
+    // G922 tws). The one mint and publish of such a region.
     private BoundOrigin ValuedRegion(Koto owner, int slot, OriginVariance row, BoundOrigin value, Koto evidence)
     {
-        var meet = value.Kind == OriginKind.Intersection;
-        var bounded = this.Region(meet ? value.Operands[0] : value);
-        var slots = meet ? bounded?.MeetTargets : bounded?.Targets;
-        for (var i = 0; i < slots?.Count; i++)
-        {
-            var earlier = slots[i].Origin;
-            if (ReferenceEquals(earlier.Binder, owner) && earlier.Slot > slot && this.FixedWithNoCandidate(earlier) && ReferenceEquals(this.Region(earlier)!.Parents[0].Origin, value))
-            {
-                this.RegionRow(earlier, row);
-                return earlier;
-            }
-        }
-
         var region = this.LocalRegionSlot(owner, slot, row);
         this.PublishRegionValue(region, value, evidence);
         return region;
