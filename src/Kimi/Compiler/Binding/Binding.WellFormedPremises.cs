@@ -320,7 +320,7 @@ public sealed partial class Binding
         private bool Premise(BoundOrigin longer, BoundType type, BoundOrigin value, BoundOrigin? kept, ulong condition)
         {
             condition |= this.layer.Condition;
-            if (OriginOutlives(longer, this.layer.Outer) || OriginOutlives(value, this.layer.Substituted) ||
+            if (HeldAlone(longer, this.layer.Outer) || HeldAlone(value, this.layer.Substituted) ||
                 (kept is not null && ReferenceEquals(this.binding.OriginAtUse(value, this.use, this.comparison), this.binding.OriginAtUse(kept, this.use, this.comparison))) ||
                 this.DefinitionProves(longer, condition))
             {

@@ -367,7 +367,7 @@ public sealed partial class Binding
         inner = this.StoredSignature(inner);
 
         // A written Type's retention at its use, in no comparison (default).
-        if (this.StoredSlot(inner, ref use, out var slot, default) is { } origin && !OriginOutlives(origin, outer))
+        if (this.StoredSlot(inner, ref use, out var slot, default) is { } origin && !HeldAlone(origin, outer))
         {
             this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(slot)));
         }
@@ -375,7 +375,7 @@ public sealed partial class Binding
         for (var i = 0; i < inner.OriginArguments.Count; i++)
         {
             var argument = inner.OriginArguments[i];
-            if (!OriginOutlives(argument, outer))
+            if (!HeldAlone(argument, outer))
             {
                 this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, argument, outer, WellFormed: true, Discharge: row, Condition: condition));
             }

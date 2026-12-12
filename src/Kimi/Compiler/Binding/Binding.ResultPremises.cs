@@ -134,7 +134,7 @@ public sealed partial class Binding
     // A relation over an Origin that this inference does not solve is no bound.
     private static void BoundOrigins(OriginInference inference, BoundOrigin longer, BoundOrigin shorter, bool result)
     {
-        if (OriginOutlives(longer, shorter) || !KnownToInference(inference, longer, result) || !KnownToInference(inference, shorter, result))
+        if (HeldAlone(longer, shorter) || !KnownToInference(inference, longer, result) || !KnownToInference(inference, shorter, result))
         {
             return;
         }
@@ -696,7 +696,7 @@ public sealed partial class Binding
                 this.RequireResultOutlives(result, value.Operands[i], substituted, use, condition);
             }
         }
-        else if (!OriginOutlives(value, substituted))
+        else if (!HeldAlone(value, substituted))
         {
             this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, result, value, substituted, WellFormed: true, Condition: condition));
         }
