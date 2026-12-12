@@ -448,6 +448,17 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Reads)], 2.5), string.Join(' ', rows));
     }
 
+    // SPEC 5.2.2, 15.6.5 (PLAN G1968; DECISIONS R7-M300): n exclusive borrows of a raw Place, each carried to a fixed Origin of its own: whether
+    // that Origin is at `static` is asked once per head, so A5's work and the premise closures' insertions grow linearly with n.
+    [Fact]
+    public void ExclusiveRawBorrowsAtTheirFixedOriginsAskStaticOncePerOrigin()
+    {
+        int[] sizes = [10, 20, 40];
+        var rows = sizes.Select(static n => (Work: OriginWork(RawBorrows(n)), CarriedMetrics(RawBorrows(n)).Insertions)).ToArray();
+        output.WriteLine($"raw borrows N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Insertions)], 2.5), string.Join(' ', rows));
+    }
+
     // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
     // parameters, under b = 0 to 6 `owner or ref` binders (each a parameter's), and once with one more binder that admits only `ref`: the
     // Owned judgment reads the regions once per borrow pattern of its varying binders, so ValueInReads doubles exactly with each varying
@@ -497,6 +508,28 @@ public class OriginProofScalingTest(ITestOutputHelper output)
 
         output.WriteLine($"carried {shape} N {string.Join(", ", depths)}: region reads {string.Join(", ", reads)}; ms {string.Join(", ", times)}");
         Assert.True(MirBorrowsTest.Grows(reads, 2.5), $"region reads {string.Join(", ", reads)}");
+    }
+
+    // SPEC 15.6.5, 8.15.2 (PLAN G1951): the carried walk reads each carried region's candidate once per borrow pattern. n `var` regions, each
+    // bounded by the one before and the first by p, the last named by a captured pair layer and related to p in its cases (chain): the
+    // candidate reads (CandidateSteps) grow linearly with n = 8, 16, 32, 64 under one varying binder, and each further binder at most
+    // doubles them (v = 0 to 6 at n = 4). n such regions, each in an outlives cycle with a contravariant slot that the next one's bounds name,
+    // are one reading cycle, a solution set that each case read of a member passes over whole (RegionValue's contract; PLAN G1584's memo):
+    // its reads grow at most as n^2 (cycle). n nested Closures that each forward the layer admit it once each (nested: reads, walks and
+    // admissions linear). Each is valid.
+    [Theory]
+    [InlineData("chain", 2.5)]
+    [InlineData("cycle", 4.5)]
+    [InlineData("nested", 2.5)]
+    public void ACarriedSetIsWalkedOncePerCase(string shape, double growth)
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n => CarriedMetrics(CarriedCases(shape, n, 1))).ToArray();
+        long[][] counts = [[.. rows.Select(static x => x.CandidateSteps)], [.. rows.Select(static x => x.CarriedWalks)], [.. rows.Select(static x => x.CarriedAdmissions)]];
+        var binders = Enumerable.Range(0, 7).Select(v => CarriedMetrics(CarriedCases(shape, 4, v)).CandidateSteps).ToArray();
+        output.WriteLine($"{shape} n 8 to 64 at v 1: steps, walks, admissions {string.Join("; ", counts.Select(static x => string.Join(' ', x)))}; steps at v 0 to 6, n 4: {string.Join(' ', binders)}");
+        Assert.All(counts, x => Assert.True(MirBorrowsTest.Grows(x[..3], growth) && MirBorrowsTest.Grows(x[1..], growth), string.Join(' ', x)));
+        Assert.True(binders.Zip(binders.Skip(1)).All(static x => x.Second <= 2 * x.First), string.Join(' ', binders));
     }
 
     // SPEC 15.6.5, 15.4.3 rule 3 (R7-O2 O2-H): n nested Closures, each capturing the `let` binding r of the outer body, the innermost a
@@ -886,6 +919,23 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         return source.ToString();
     }
 
+    private static string RawBorrows(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nfunc f(p: raw/i32");
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $", x{i}: ref/i32, o{i}: uniq/(ref/i32 during x{i})");
+        }
+
+        source.Append(")\n    unsafe\n");
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"        let e{i} = (*p)@uniq\n        o{i}@follow = e{i}@follow@ref\n");
+        }
+
+        return source.ToString();
+    }
+
     private static string LowerChain(int n)
     {
         var source = new StringBuilder("public func main() => ()\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n");
@@ -922,6 +972,32 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             .AppendJoin(string.Empty, binders.Select(static x => $"    {x.Name} is {x.Admits}\n"))
             .Append("    var a0 = p0\n    var a1 = p1\n    var a2 = p2\n    var a3 = p3\n")
             .Append("    need((a0, a1, a2, a3))\n    return 0\n");
+        return source.ToString();
+    }
+
+    // ACarriedSetIsWalkedOncePerCase's program: v `owner or ref` binders, the first one's layer over the last region (`ref/i32` at v = 0).
+    private static string CarriedCases(string shape, int n, int v)
+    {
+        var (binders, nested) = (Enumerable.Range(0, v), shape == "nested" ? n : 0);
+        var (layer, region) = (v == 0 ? "ref/i32" : "s0/i32", nested > 0 ? "a0" : $"a{n}");
+        var source = new StringBuilder("public func main() => ()\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f")
+            .Append(v > 0 ? $"<{string.Join(", ", binders.Select(static i => $"s{i}/T{i}"))}>" : string.Empty)
+            .Append("(p: ref/i32) -> i32\n").AppendJoin(string.Empty, binders.Select(static i => $"    s{i} is owner or ref\n")).Append("    var a0 = p\n")
+            .AppendJoin(string.Empty, Enumerable.Range(1, nested > 0 ? 0 : n).Select(i => shape == "chain" ? $"    var a{i} = a{i - 1}\n"
+                : $"    var a{i}: ref/i32 = p\n    var h{i}: Option<C{{x{i}}}> = .None\n    let z{i}: ref/i32 during x{i}.s = a{i}\n    a{i} = z{i}\n" + (i > 1 ? $"    a{i} = z{i - 1}\n" : string.Empty)))
+            .Append($"    var b: Option<{layer} during {region}> = .None\n");
+        var indent = "    ";
+        for (var i = 0; i < nested; i++, indent += "    ")
+        {
+            source.Append($"{indent}let d{i} = func [b@move] () -> i32\n");
+        }
+
+        source.Append($"{indent}let d = func [b@move] (w: Option<{layer} during {region}>) -> Option<{layer} during p> => w@move\n");
+        for (var i = 0; i <= nested; i++)
+        {
+            source.Append($"{indent[(4 * i)..]}return 0\n");
+        }
+
         return source.ToString();
     }
 

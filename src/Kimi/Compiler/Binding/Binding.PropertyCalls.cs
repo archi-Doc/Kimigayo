@@ -170,7 +170,7 @@ public sealed partial class Binding
         this.propertyUpdateInputs[node] = destination;
         var owner = HirTables.TypeOf(node.Left)!;
         var referent = this.LayerBelow(owner, scope) ?? owner;
-        var type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [referent], origin: this.PlaceOrigin(node.Left));
+        var type = this.BorrowType(SemanticsKind.Uniq, referent, this.PlaceOrigin(node.Left));
         // SPEC 13.7.2, 11.3.1: the storage write's receiver; a denied one is the stored destination's (CheckDestination).
         var enclosing = this.acquisitionFailure;
         this.acquisitionFailure = null;
