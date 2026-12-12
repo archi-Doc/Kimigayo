@@ -11,7 +11,8 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 7.7.1, 14.9: anonymous functions, with an indented or a single-item body, share result-source inference, including
-// unreachable returns and structural end Unit.
+// unreachable returns and structural end Unit. A call of a captured value or of a parameter supplies the callee's result, never the
+// callee's own Type (PLAN G2046: CapturedCall to ParameterCall).
 public sealed class BlockClosureInferenceTest
 {
     [Theory]
@@ -40,6 +41,10 @@ public sealed class BlockClosureInferenceTest
     [InlineData("ExpressionReturn", "let f = func [] (flag: bool, n: i64) => if flag => n else => (return 1)\nrequire f(true, 5000000000) == 5000000000 and f(false, 5000000000) == 1 else => $abort(\"expression\")")]
     [InlineData("ExpressionReturnOnly", "let f = func [] () => (return 1)\nrequire f() == 1 else => $abort(\"return\")")]
     [InlineData("ExpressionTry", "let f = func [] (value: i32?) => Option<i32>.Some((try value) + 1)\nmatch f(.Some(4))\n    .Some(let n) => require n == 5 else => $abort(\"try\")\n    .None => $abort(\"none\")\nmatch f(.None)\n    .None => ()\n    .Some(let n) => $abort(\"failure\")")]
+    [InlineData("CapturedCall", "let n: i32 = 4\nlet d = func [n] () => n\nlet g = func [d] () => d()\nlet h = func [g@move] () => g()\nrequire h() == 4 else => $abort(\"captured\")")]
+    [InlineData("CapturedCallReturned", "let n: i32 = 4\nlet d = func [n] (x: i32) => n + x\nlet g = func [d] (x: i32)\n    return d(x)\nrequire g(3) == 7 else => $abort(\"captured\")")]
+    [InlineData("CapturedCallBesideLiteral", "let n: i64 = 5000000000\nlet d = func [n] () => n\nlet g = func [d] (flag: bool) => if flag => d() else => 1\nrequire g(true) == 5000000000 and g(false) == 1 else => $abort(\"captured\")")]
+    [InlineData("ParameterCall", "func pick<F>(f: F, flag: bool) -> i32\n    F is Callable<() -> i32>\n    func inner(k: F, flag: bool) -> i32\n        let r = if flag => k() else => 2\n        return r\n    return inner(f@move, flag)\nlet d = func [] () => 7\nrequire pick(d, true) == 7 and pick(d, false) == 2 else => $abort(\"parameter\")")]
     public void AnonymousBlocksInferAndExecuteTheirResult(string name, string source)
         => ScalarEmissionTest.EmitFixture("BlockClosureInference" + name, source, string.Empty);
 
@@ -68,6 +73,7 @@ public sealed class BlockClosureInferenceTest
 
     [Theory]
     [InlineData("let f = func [] ()\n    return 1\n    return \"bad\"")]
+    [InlineData("let d = func [] () => 1\nlet f = func [d] (flag: bool)\n    if flag => return d()\n    return \"bad\"")]
     [InlineData("let f = func [] (flag: bool)\n    if flag => return 1")]
     [InlineData("let f = func [] ()\n    if true => return 1")]
     [InlineData("let f = func [] (flag: bool)\n    if flag => return func [] () => 1\n    return func [] () => 2")]
