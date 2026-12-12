@@ -46,8 +46,10 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionOwnCallables = new();
     private readonly Dictionary<BoundType, int> retentionCarriers = new(ReferenceEqualityComparer.Instance);
 
-    // The local regions AddRegionMeet has read in the retention computation being made (RetentionNodes clears it), reused.
+    // The local regions AddRegionMeet has read, and the (part, layer above) pairs AddEnvironmentPremises has entered, in the retention
+    // computation being made (EndRetention clears them), reused.
     private readonly HashSet<BoundOrigin> retentionRegions = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<(BoundType Type, int Above)> retentionEnvironments = new();
 
     // Each carrier's ReachedNode (DECISIONS R4-M154, Revision 3): the storage a value of it may refer to that the body does not own, reached
     // only by a relation whose output is a writable carrier position (an erased writer's, AddErasedRelations), which fills the Abstract
@@ -160,6 +162,11 @@ public sealed partial class Binding
 
             var nodes = this.RetentionNodes(environment);
             this.ExtractOriginPremises(environment, use.Parent);
+            for (var node = 0; BoundClosure.Of(callee) is not null && node < environment.Closure.NodeCount; node++)
+            {
+                this.AddRegionMeet(environment, environment.Closure.Origin(node)); // Each region that a Closure's premises name.
+            }
+
             return this.RetentionRows(environment, nodes, inputs, result, callee);
         }
         finally
@@ -417,6 +424,8 @@ public sealed partial class Binding
         this.retentionCarried.Clear(); // CanCarryLoan's walk holds no Type past its computation (KimiLibraryShapeTest).
         this.retentionHolders.Clear();
         this.retentionPast.Clear();
+        this.retentionRegions.Clear();
+        this.retentionEnvironments.Clear();
     }
 
     // The walked signature as its declaration writes it (retentionDeclared): its function's parameter Types and result without any
@@ -505,7 +514,8 @@ public sealed partial class Binding
         }
     }
 
-    // The contract's own premises (SPEC 15.6.4 step 3): each input's well-formedness and Types' relations (R2), the declaring Type's
+    // The contract's own premises (SPEC 15.6.4 step 3): each input's well-formedness and Types' relations (R2; a Closure's call receiver
+    // as its body reads it, AddEnvironmentPremises; Retains reads each region its premises name at its value or sources), the declaring Type's
     // relations, the result's well-formedness (R3) and the callee's declared relations (R1) under its declaring Type, its own Origins
     // kept as the call's fresh regions; then the relations of each erased callable it may call, its Callable bounds and the callables its
     // inputs and result hand it (TyCtxt.HandedCallables, nested ones included). The enclosing declarations' premises follow from the
@@ -521,7 +531,15 @@ public sealed partial class Binding
         for (var i = 0; i < inputs.Length; i++)
         {
             var site = this.OpenRetentionSite(callee, i); // PLAN G651 U2b R11 OP1: the input's whole read at its parameter.
-            this.AddTypePremises(environment, inputs[i], OriginPremiseRule.Input);
+            if (i == 0 && callee is not null && BoundClosure.Of(callee) is not null)
+            {
+                this.AddEnvironmentPremises(environment, inputs[i], -1); // The call receiver (TyCtxt.HasReceiverInput).
+            }
+            else
+            {
+                this.AddTypePremises(environment, inputs[i], OriginPremiseRule.Input);
+            }
+
             this.Restore(site);
         }
 
@@ -576,6 +594,41 @@ public sealed partial class Binding
         for (var i = 0; i < this.retentionCallables.Count; i++)
         {
             this.AddErasedSignature(environment, new(this.retentionCallables[i], this.retentionCallables[i].Binder));
+        }
+    }
+
+    // SPEC 15.8.2, 15.6.1, 15.6.4 (DECISIONS R7-M324): what a Closure contract's call receiver gives its body, so its retention: the
+    // environment as that body sees it (ClosureEnvironment, whose Origins the signature names; never the Closure Type a local opened into
+    // its own regions) is well formed below the receiver's layer (AddEnclosedPremises), and so is, in turn, the environment of each Closure
+    // it holds at any depth, below the nearest borrow layer; a held one, and a held Item of a nested function, also brings the premises of
+    // its enclosing declarations (the callee's own follow in Retains): a call the body makes of it carries what its own body proves. No other
+    // callee's input reads one: its body sees the Closure as an abstract Type, whose calls its bounds relate (AddErasedSignature).
+    private void AddEnvironmentPremises(OriginPremiseEnvironment environment, BoundType type, int above)
+    {
+        if (!type.ContainsNested || !this.retentionEnvironments.Add((type, above)))
+        {
+            return;
+        }
+
+        if (type is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, Symbol.Declaration: { } definition } &&
+            !ReferenceEquals(definition, environment.Use))
+        {
+            this.ExtractOriginPremises(environment, definition.Parent);
+        }
+
+        if (type.Kind == BoundTypeKind.Closure)
+        {
+            type = this.RetentionType(this.ClosureEnvironment(type));
+            this.AddEnclosedPremises(environment, type, above);
+        }
+        else if (this.BorrowReferent(type, out var outer, out _) is not null && outer is not null)
+        {
+            above = this.PremiseNode(environment, outer);
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            this.AddEnvironmentPremises(environment, type.Components[i], above);
         }
     }
 
@@ -709,7 +762,6 @@ public sealed partial class Binding
     {
         var atoms = this.retentionAtoms;
         var nodes = new int[atoms.Count];
-        this.retentionRegions.Clear();
         for (var i = 0; i < atoms.Count; i++)
         {
             nodes[i] = this.AtomNode(environment, atoms[i]);

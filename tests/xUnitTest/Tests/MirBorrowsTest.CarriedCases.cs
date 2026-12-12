@@ -41,6 +41,21 @@ public sealed partial class MirBorrowsTest
 
     private const string CaseEnd = "    return 0\npublic func main() => ()\n";
 
+    private const string CasePointer = "func f<t/U>(p: raw/i32, n: ref/i32 during static, x: Option<t/i32 during a>) -> i32\n    t is owner or ref\n";
+
+    // z.s is n's Origin where t owns, and its meet with a where t is ref.
+    private const string CaseUpper = "    var c: D{z} = D.init(n)\n    var h: Option<t/i32 during z.s> = x@move\n";
+
+    // An exclusive raw borrow kept at a Closure's written result, and one that only a Type with t's slot holds there.
+    private const string CaseLend = "        unsafe => return (*p)@uniq@follow@ref\n";
+
+    private const string CaseLendPair = "        unsafe\n            var k: D{m} = D.init((*p)@uniq@follow@ref)\n            var h2: Option<t/i32 during m.s> = .None\n            return h2@move\n";
+
+    private const string CaseTwo = "func f<t/U, u/V>(p: raw/i32, hy: C) -> i32\n    t is owner or ref\n    u is owner or ref\n    var cy: C{y} = hy@move\n    var b: Option<C{x}> = .None\n        origin x.s outlives y.s\n"
+        + CaseAbove + "    var g2: Option<u/(ref/i32 during y.s) during static> = .None\n";
+
+    private const string CaseTwoUpper = "func f<t/U, u/V>(p: raw/i32, x: Option<t/i32 during a>, y: Option<u/i32 during static>) -> i32\n    t is owner or ref\n    u is owner or ref\n    var c: Option<D{z}> = .None\n    var h: Option<t/i32 during z.s> = x@move\n    var h2: Option<u/i32 during z.s> = y@move\n";
+
     // SPEC 15.2.3, 8.15.2, 8.1.2: `T is Owned` of a Type whose pair layer names x.s asks x.s to be `static` in the cases that have the slot
     // alone: over an own region, `static` there (ownslot-v; ownslot2-v in a Closure), both rejected before, and over a region carried
     // there alone (the owned and hdr rows; two binders, ow2-v and own-np-v; a Function Type's input, oft-v; the original `s/T`, oorig-v).
@@ -175,7 +190,31 @@ public sealed partial class MirBorrowsTest
     public void ARelationThatEachCaseProvesItsOwnWayIsUnprovenPending(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
 
-    private static void AssertCaseRecord(string form, string program, string record)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            form, program, record.Split('@') is [var code, var line] ? $"{code}: {program.Split('\n')[int.Parse(line, CultureInfo.InvariantCulture) - 1].Trim()}" : record);
+    // SPEC 5.2.2, 8.15.2, 15.3.6, 15.6.5 (PLAN G2013; DECISIONS R7-M319): an exclusive raw borrow's Origin is refused at a region that is
+    // `static` in one case, where the Closure carries the region in that case alone (the low rows: y.s, of hy.s or of a pair's `static`) or
+    // in every case (the up rows: z.s, whose one candidate where t owns is `static`; in turn, a nested Closure). Each was accepted before.
+    // A proof beside it still asks every case (both-i: v is unproven where t is ref, the second record; the only one before). Valid: the
+    // region is `static` in no case (low-hy-v, up-b-v), or not in a case that has the slot (low2-slot-v, up-slot-v, up2-slot-v) or that
+    // carries the region (up-cap-v). Programs of `artifacts/units/g2013/review-probes/`, labelled from SPEC before the runs.
+    [Theory]
+    [InlineData("low-i", CaseC + "func f<t/U>(p: raw/i32, hy: C) -> i32\n    origin hy.s == static\n" + CaseLower + CaseAbove + "    let d = func [b@move, p] () -> ref/i32 during y.s\n" + CaseLend + CaseEnd, "UnsatisfiedOriginRelation_Kd@12")]
+    [InlineData("low2-i", CaseC + CaseTwo + "    let d = func [b@move, p] () -> ref/i32 during y.s\n" + CaseLend + CaseEnd, "UnsatisfiedOriginRelation_Kd@13")]
+    [InlineData("up-i", CaseD + CasePointer + CaseUpper + "    let d = func [c@move, p] () -> ref/i32 during z.s\n" + CaseLend + CaseEnd, "UnsatisfiedOriginRelation_Kd@9")]
+    [InlineData("up2-i", CaseD + CaseTwoUpper + "    let d = func [c@move, p] () -> ref/i32 during z.s\n" + CaseLend + CaseEnd, "UnsatisfiedOriginRelation_Kd@11")]
+    [InlineData("up-turn-i", CaseD + CasePointer + CaseUpper + "    var c2: D{z2} = c@move\n    let d = func [c2@move, p] () -> ref/i32 during z2.s\n" + CaseLend + CaseEnd, "UnsatisfiedOriginRelation_Kd@10")]
+    [InlineData("up-nest-i", CaseD + CasePointer + CaseUpper + "    let d = func [c@move, p] () -> i32\n        let e = func [c@move, p] () -> ref/i32 during z.s\n    " + CaseLend + "        return 0\n" + CaseEnd, "UnsatisfiedOriginRelation_Kd@10")]
+    [InlineData("both-i", CaseC + "func f<t/U>(p: raw/i32, hy: C) -> i32\n    origin hy.s == static\n" + CaseLower + CaseAbove + "    let d = func [b@move, p] (v: ref/i32 during y.s, w: uniq/(ref/i32 during y.s)) -> ref/i32 during hy.s\n        unsafe\n            w@follow = (*p)@uniq@follow@ref\n            return v\n" + CaseEnd, "UnsatisfiedOriginRelation_Kd@13 UnprovenOriginRelation_Kd@14")]
+    [InlineData("low-hy-v", CaseC + "func f<t/U>(p: raw/i32, hy: C) -> i32\n" + CaseLower + CaseAbove + "    let d = func [b@move, p] () -> ref/i32 during y.s\n" + CaseLend + CaseEnd, "")]
+    [InlineData("low2-slot-v", CaseC + CaseD + CaseTwo + "    let d = func [b@move, p] () -> Option<t/i32 during y.s>\n" + CaseLendPair + CaseEnd, "")]
+    [InlineData("up-b-v", CaseD + "func f<t/U>(p: raw/i32, n: ref/i32 during b, x: Option<t/i32 during a>) -> i32\n    t is owner or ref\n" + CaseUpper + "    let d = func [c@move, p] () -> ref/i32 during z.s\n" + CaseLend + CaseEnd, "")]
+    [InlineData("up-slot-v", CaseD + CasePointer + CaseUpper + "    let d = func [c@move, p] () -> Option<t/i32 during z.s>\n" + CaseLendPair + CaseEnd, "")]
+    [InlineData("up2-slot-v", CaseD + CaseTwoUpper + "    let d = func [c@move, p] () -> Option<t/i32 during z.s>\n" + CaseLendPair + CaseEnd, "")]
+    [InlineData("up-cap-v", CaseD + CasePointer + CaseUpper + "    let d = func [h@move, p] () -> ref/i32 during z.s\n" + CaseLend + CaseEnd, "")]
+    public void AnExclusiveRawBorrowIsRefusedWhereOneCaseIsStatic(string form, string program, string records)
+        => AssertCaseRecord(form, program, records);
+
+    // `records`: each `Code@line`, separated by a space; none for a valid program.
+    private static void AssertCaseRecord(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Join(" | ", records.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(record =>
+            record.Split('@') is [var code, var line] ? $"{code}: {program.Split('\n')[int.Parse(line, CultureInfo.InvariantCulture) - 1].Trim()}" : record)));
 }

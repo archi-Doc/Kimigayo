@@ -397,6 +397,31 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // PLAN G2000 (SPEC 10.8, 15.3.6): n covariant bindings `(p and r and q_i)` that hold one region r another call opened give one slot
+    // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`.
+    [Fact]
+    public void ASlotsBindingsOverAnotherCallsRegionTakeOneVariable()
+    {
+        foreach (var t in new[] { "j1(p, .None)", "p" })
+        {
+            var (w8, v8, r8) = Work(8, t);
+            var (w16, v16, r16) = Work(16, t);
+            var (w32, v32, r32) = Work(32, t);
+            Assert.Equal((1, 1, 1), (v8, v16, v32));
+            Assert.True(w8 > 0 && w32 - w16 == 2 * (w16 - w8), $"{t}: walks {w8} {w16} {w32}");
+            Assert.True(r8 > 0 && r32 - r16 == 2 * (r16 - r8), $"{t}: relation {r8} {r16} {r32}");
+        }
+
+        static (int Walks, int Variables, long Relation) Work(int n, string t)
+        {
+            string List(Func<int, string> item) => string.Join(", ", Enumerable.Range(0, n).Select(item));
+            var c = CompilationTestHelper.BindSuccess("func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+                $"func pick<T>({List(static i => $"x{i}: T")}) -> T => $abort(\"no\")\n" +
+                $"func f(p: ref/i32, {List(static i => $"q{i}: ref/i32")}) -> i32\n    let t = {t}\n    let k = pick({List(static i => $"both(t, q{i})")})\n    return 0\n");
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
+        }
+    }
+
     [Theory]
     [InlineData("guard", "id")]
     [InlineData("guard", "ov")]

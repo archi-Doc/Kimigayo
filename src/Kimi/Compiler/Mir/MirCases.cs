@@ -173,9 +173,9 @@ internal sealed class MirCases(TyCtxt types)
     /// Binding failed, <see cref="MirLocal"/>; PLAN G1073) and a temp of no Type derived from one, accessed only as MirValidator's Bounded
     /// admits. The case readers of each such access take it (rule W: a Type of no Type holds, points and encloses nothing): of every local,
     /// the holder test, the walk's guard and the raw-holding test of a body's inputs; of a whole write, a store's receiving part and the
-    /// pointer test of its destination; of the delivery into <c>_0</c> and of a read by an rvalue that takes its Type from its operands, the
-    /// enclosed-layer test of a read operand, the pointer test of a read input and the whole-value test of a Use (A5's Whole, the write
-    /// slots), and of that rvalue's first operand the raw-displacement test (A5's Keeps). No case reader reads a storage's beginning or end,
+    /// pointer test of its destination; of the delivery into <c>_0</c> or into a temp of no Type (a result in transit, PLAN G2012) and of a
+    /// read by an rvalue that takes its Type from its operands, the enclosed-layer test of a read operand, the pointer test of a read input
+    /// and the whole-value test of a Use (A5's Whole, the write slots), and of that rvalue's first operand the raw-displacement test (A5's Keeps). No case reader reads a storage's beginning or end,
     /// an EndBorrow, the Return's Move of <c>_0</c> or an Opaque site's root.</summary>
     /// <param name="type">The Type, or none.</param>
     /// <returns>The case Type, or none.</returns>
@@ -196,8 +196,8 @@ internal sealed class MirCases(TyCtxt types)
     /// <summary>Gets the Type a Place of the selected body has under the selected view: its Type (<see cref="MirBody.TypeOf"/>), which a
     /// validated body states for every Place a location reads, borrows, drops or projects (<see cref="MirValidator"/> checks each Place a
     /// location names, a diverging Call's destination included; a Place of no Type, a failed slot or a temp derived from one, is only
-    /// written whole, begun, ended, returned, delivered into <c>_0</c>, an Opaque site's root or read by an rvalue that takes its Type from
-    /// its operands, and a Field step of no Type, a stored Field whose slot failed, only written (PLAN G1184), as MirValidator's Bounded
+    /// written whole, begun, ended, returned, delivered into <c>_0</c> or a temp of no Type, an Opaque site's root or read by an rvalue that
+    /// takes its Type from its operands, and a Field step of no Type, a stored Field whose slot failed, only written (PLAN G1184), as MirValidator's Bounded
     /// admits, whose readers take <see cref="KnownTypeOf(MirPlace)"/>: a case reader of a written Place takes it (rule W: A5's Store),
     /// and every other reads a Place the validator states typed, a step's prefix or the storage below a layer
     /// (<see cref="Layer"/>'s included) or a read, moved, borrowed, dropped or called Place (<see cref="Reborrows"/>' included); Binding's

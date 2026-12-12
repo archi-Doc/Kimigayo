@@ -177,16 +177,17 @@ internal sealed partial class MirValidator
 
         // PLAN G1073, G1184 (SPEC 23.1.2, rule W): the accesses of an admitted Place of no Type that judge nothing of its Type: a write and
         // its Kills (its storage's beginning or end, an EndBorrow); and of a whole slot of no Type (Binding's failed slot, MirLocal) also the
-        // Return's Move of _0, the delivery into _0 (a Result local's included, R4-M132), the placing of a write's value in transit
-        // (MirLocalRole.Assigned) into a destination of no Type (placing), an Opaque site's undecided use (MirDescriptors.IsUndecided) and a
-        // read of a temp the Unknown mask names by an rvalue that takes its Type from its operands (Propagates, the mask's rule); a read,
-        // borrow, drop or case-dependent access other than these, which a case reader would judge (MirCases.TypeOf), is not one, so a Field
-        // step of no Type (a stored Field whose slot failed, Admitted) is only written. MirCases.KnownType names the case readers of each
-        // access admitted here.
+        // Return's Move of _0, the delivery into _0 of no Type (a Result local's included, R4-M132), the placing into a destination of no
+        // Type (placing) of a temp: a result in transit into a temp (handing; SPEC 16.2.2), a write's value in transit into any
+        // (MirLocalRole.Assigned); an Opaque site's undecided use (MirDescriptors.IsUndecided) and a read of a temp the Unknown mask names by
+        // an rvalue that takes its Type from its operands (Propagates, the mask's rule); a read, borrow, drop or case-dependent access other
+        // than these, which a case reader would judge (MirCases.TypeOf), is not one, so a Field step of no Type (a stored Field whose slot
+        // failed, Admitted) is only written. MirCases.KnownType names the case readers of each access admitted here.
         private readonly bool Bounded(MirPlace place, MirAccess access)
             => (access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows | MirAccess.DropUse | MirAccess.CaseDependent)) == 0 ||
                 (place.Projection == 0 && (MirDescriptors.IsUndecided(access) || (access == MirAccess.Moves && ((this.returning && place.Root == 0) ||
-                this.delivering || (this.placing && place.Root >= 0 && body.Locals[place.Root].Role == MirLocalRole.Assigned))) ||
+                (this.delivering && body.Locals[0].Type is null) || (this.placing && place.Root >= 0 && body.Locals[place.Root] is var moved &&
+                (moved.Role == MirLocalRole.Assigned || (this.handing && moved.Kind == MirLocalKind.Temp))))) ||
                 (this.propagating && (access & ~(MirAccess.Reads | MirAccess.Moves)) == 0 && place.Root >= 0 && unknown[place.Root])));
 
         // PLAN G1184 (the Z28 review's D1): whether a projected Place's last step is admitted by the Type of the Place it extends, its root's

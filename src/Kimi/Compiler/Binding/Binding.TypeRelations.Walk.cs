@@ -183,14 +183,14 @@ public sealed partial class Binding
 
     // SPEC 15.6.1, 23.1.2 (DECISIONS R7-M234): one part of a parts-keeping root's walk outside every Callable comparison, as a walk rooted
     // at it would answer it: the pair in the fit's orientation with its variance composed down to it (SPEC 15.3.5), whether the relation
-    // holds there, whether a position in it held by resting (fitRested), its first failure (a structural one where the walk ended at the
-    // pair itself), its facts' range in comparisonFacts, its own positions' range (RelationPosition) and the index after its own parts,
-    // and its Type part's index among its parent's (Component, PartsOf numbering; -1 at the root). A part that identity discharges has
-    // none. A relation of composite parts the walk entered before in the same invariance is entered once (PLAN G492-a (ii)): a later
+    // holds there, whether a position in it leaves its row although it held (fitLeavesRows), its first failure (a structural one where the
+    // walk ended at the pair itself), its facts' range in comparisonFacts, its own positions' range (RelationPosition) and the index after
+    // its own parts, and its Type part's index among its parent's (Component, PartsOf numbering; -1 at the root). A part that identity
+    // discharges has none. A relation of composite parts the walk entered before in the same invariance is entered once (PLAN G492-a (ii)): a later
     // meeting, in either orientation, is a part of its own pair and variance that names the earlier one (Same, its index + 1), with the
     // earlier's answers and ranges and no parts of its own.
     internal readonly record struct RelationPart(
-        BoundType Actual, BoundType Expected, OriginVariance Variance, bool Holds, bool Rested, ComparisonFailure Failure, int FactStart, int FactEnd,
+        BoundType Actual, BoundType Expected, OriginVariance Variance, bool Holds, bool LeavesRows, ComparisonFailure Failure, int FactStart, int FactEnd,
         int PositionStart, int PositionEnd, int End, int Same = 0, int Component = -1);
 
     // SPEC 15.3.5, 15.6.1 (DECISIONS R7-M234): one differing Origin position of a RelationPart, its outer Origin (Index -1) or its Origin
@@ -354,30 +354,30 @@ public sealed partial class Binding
             if (once && this.binding!.enteredParts.TryGet(key, this.partQuery, out var earlier))
             {
                 var first = parts[earlier];
-                this.binding.fitRested |= first.Rested;
+                this.binding.fitLeavesRows |= first.LeavesRows;
                 this.failure = first.Holds ? this.failure : first.Failure;
                 parts.Add(first with { Actual = actual, Expected = expected, Variance = variance, End = parts.Count + 1, Same = earlier + 1 });
                 return first.Holds;
             }
 
-            // A part's resting is its own (FitOrigin sets fitRested), and the enclosing part's includes it. Its own positions precede its
+            // A part's mark is its own (FitOrigin sets fitLeavesRows), and the enclosing part's includes it. Its own positions precede its
             // parts' (Relate records them, and their end, while it is the last part entered).
             var entry = parts.Count;
             var factStart = this.facts!.Count;
             var positionStart = this.positions!.Count;
-            var outerRested = this.binding!.fitRested;
+            var outerLeavesRows = this.binding!.fitLeavesRows;
             parts.Add(default(RelationPart) with { PositionEnd = positionStart });
-            this.binding.fitRested = false;
+            this.binding.fitLeavesRows = false;
             var holds = this.Relate(actual, expected, variance, skipOrigin, instance);
             var failed = holds ? default : this.facts.Count > factStart ? this.facts[factStart] : this.failure;
             parts[entry] = new(
-                actual, expected, variance, holds, this.binding.fitRested, failed, factStart, this.facts.Count, positionStart, parts[entry].PositionEnd, parts.Count);
+                actual, expected, variance, holds, this.binding.fitLeavesRows, failed, factStart, this.facts.Count, positionStart, parts[entry].PositionEnd, parts.Count);
             if (once)
             {
                 this.binding.enteredParts.Set(key, this.partQuery, entry);
             }
 
-            this.binding.fitRested |= outerRested;
+            this.binding.fitLeavesRows |= outerLeavesRows;
             return holds;
         }
 
