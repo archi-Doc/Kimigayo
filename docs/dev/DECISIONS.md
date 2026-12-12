@@ -31318,6 +31318,24 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: a value-read exception in ExpectedAdaptation (a second owner of one row); an unchanged transfer at an open slot (`Infer` needs the pattern's
     Semantics, so `refer(u@move)` at `ref/T` would be refused where `refer(mk(u))` is accepted).
 
+- **R7-M311 A returned value fits its Closure's published result with its Type as written** (Middle; 2026-12-12; Major, an acceptance mover (class 1);
+  PLAN G1996; Q-1184, D-1829; `artifacts/units/rs-f12/form2/design.md`, the review that changed the form `rs-f12/review/review.md`, M's ruling `rs-f12/m-ruling.md`; 872060712)
+  SPEC 15.8.2, 15.6.5, 15.3.6, 15.3.5. Amends R4-M152 (P8: "its regions resolved as the result's are").
+  - **Rule.** FitResultSources relates each returned value's Type as written to the published Type, so each region of the Closure's body that the Type names is itself above the published Origin P,
+    and the body's chains and meets ask there what they ask of an annotated result. Only a concrete Closure's Origin argument is the meet of itself and its reading (ResolveLocalResultOrigins;
+    FittedPart): it is published at its signature's keys (a meet's value, R7-M265, R7-M276), which need not outlive the region where inputs alone name it; its joined variance (R7-M265's
+    walk) asks the region above P at every other occurrence. Every value's Type is formed before the first fit, whose rows bound the body's regions. No published Type changes.
+  - **Reason.** `var t = H.init(k)`, `let u: ref/i32 during (t.a and q) = n`, `let w = u`, `return w`: the fit read t.a away (k, or the call's region with no source), no edge left it for P = q, the
+    meet was not asked, and n left the Closure during q; a native run prints the changed or freed n. 15.8.2: the published Origin is outlived by every source of the returned values. R4-M152 refused
+    "a fit of the raw sources" because an enclosing region was falsely Unknown in the Closure; since G570 such a region stays in the published Type as well, so it meets itself.
+  - **Rejected.** Form 1, the written region beside its reading at a covariant place of a meet and for a region without a source (a rule by place: 25 of the reviewer's invalid programs stayed accepted,
+    the plainest leak and every invariant slot among them). The written Type at a Closure's argument too (tw-pa-env-v and tw-pa-nest-env-v are lost). The region kept beside its reading by the resolver at every place (same verdicts, one record fewer than the written twin). A flag of
+    ResolveLocalResultOrigins. A test of the argument's occurrences: "a result's occurrence" misses a callback's input and an exclusive input (k-cb-i, k-slot-i); the variance has them.
+  - **Moves.** Invalid, accepted before, with the records of the written twin: the published half of RS-F11's programs, 26 the review left open, x-invcase-i. Harmless and invalid, the published Origin
+    being longer than the one caller needs: b25p-param, b45-none (a written result repairs these two), o-self, v11-self, pubsep (the written twin has the same record: the meet names q), and, where the caller only reads the result, G1997's cmsafe5 and cinfmr-var. **Valid and lost: e73-launder2** (`var t = k`, `var w = k`, `let u: ref/i32 during (t and w) = n`, `t = u`, `w = u`, `return t`): t and w are one variable (15.3.6) whose candidate is (k and n), and P is k alone; repair: write the result (PLAN G2035). Gained: a Closure with the region at input and result, returned twice (two-io-v).
+  - **Meeting with R7-M312 (G1997).** A join of several returned values leaves no rows of its own at a Closure's inferred result, as at a Target Result Type: FitResultSources checks each source there (FitsJoin).
+  - **Removal of the exception:** when a Closure's Origins are published per position (RegionSolution), or Closure Types are related per occurrence.
+
 - **R7-M312 A proven fit over a body chain leaves the chain's row; a raw anchor is an inner node** (Front, 2026-12-12; PLAN G1997, class 1, a leak;
   Major, an acceptance mover; Q-1185, D-1830; commit 1bd72a8ae; `artifacts/units/g1997/`: design.md, coverage.md, f-ruling.md) SPEC 15.6.5, 5.2.2, 15.3.6.
   - **Rule.** A recording fit that the premises prove leaves its positions as rows where an end of its instantiated written ends is an inner node of the body's chains, not fixed in
