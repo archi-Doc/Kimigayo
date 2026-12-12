@@ -188,7 +188,7 @@ public sealed partial class Binding
     // resolves it (ResolveOrigin), then hands them to that region (HandBounds); no reader asks an omitted Origin's own bounds after this.
     private void HandOmittedBounds(OriginDeclaration declaration, VariableKoto owner, int first, int next)
     {
-        foreach (var (pending, region) in declaration.Forming.Replacements)
+        foreach (var (pending, region) in declaration.SubstitutionPairs)
         {
             if (!SlotRegion(region) || !ReferenceEquals(region.Binder, owner) || region.Slot > first || region.Slot <= next ||
                 this.Region(pending) is not { } record)
