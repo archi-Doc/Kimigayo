@@ -914,9 +914,10 @@ public sealed partial class Binding
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder, Slot: < 0 } && IsRegionOwner(binder);
 
     // SPEC 15.3.6, 15.4.4: whether the recorded relations of `body` are followed through `origin`, as LocalRegionSources follows them: a
-    // region of the body (RegionIn), or an Origin that a local's annotation or initializer omitted, an alias of the bounds that solved it
-    // (ResolveInitializerOrigins), which a relation formed before its solution names.
-    private static bool FollowedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind == OriginKind.Inference && !EnclosingAtom(origin, body);
+    // region of the body (RegionIn), a raw anchor of it (15.6.5: an inner node of a chain, never its end; PLAN G1997), or an Origin that a
+    // local's annotation or initializer omitted, an alias of the bounds that solved it (ResolveInitializerOrigins), which a relation formed
+    // before its solution names.
+    private static bool FollowedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind is OriginKind.Inference or OriginKind.Anchor && !EnclosingAtom(origin, body);
 
     // SPEC 15.3.4, 15.3.6 (PLAN G1756 B): whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue
     // owns: a region slot (SlotRegion) or a local input (BoundOrigin.IsLocalInput: a body inference variable of a local's initialized Type or
@@ -2023,9 +2024,9 @@ public sealed partial class Binding
     // followed through the Origins it is recorded to outlive, itself (Targets) and as a meet's operand (MeetTargets), each read as LowerEnds
     // reads a Target. An Origin within one the walk reached is no end, as the region outlives it whatever its value is (Within): a meet with
     // a reached operand, and a region fixed at its call with a reached bound, which is then followed; one with none is an end, since a
-    // relation to it is judged against its value. A finite Origin of the body and its raw anchors are no ends (a chain to them never fails,
-    // 15.6.5), nor is one resting on a failure (Rests: that record stands for the chain, 23.1.2). Each region read is counted
-    // (CandidateSteps).
+    // relation to it is judged against its value. A finite Origin of the body is no end (a chain to it never fails, and one past it to a
+    // fixed Origin is its own Refuted relation, 15.6.5), nor is one resting on a failure (Rests: that record stands for the chain, 23.1.2).
+    // Each region read is counted (CandidateSteps).
     private void LowerReach(BoundOrigin region, Koto? body, List<RegionEntry> into)
     {
         var (work, start) = (this.sourceWork, into.Count);
