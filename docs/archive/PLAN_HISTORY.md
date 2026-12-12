@@ -386,6 +386,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   in some cases (q3-i; R7-M285, RS-F1a) and a reading-cycle set whose partner is off the cycle in a case (rc2-i, rc2-zp-i; R7-M291, RS-F1b)
   are now read per case, and a judgment that holds only by a limited case records the located `Unsupported_Kd` at the region's binder
   (O-678 (A)'s narrowings named in STATUS). Closed by `77adb6296`.
+- **G1632 (Back):** a labeled `do`, `loop`, `if` or `match` as a call argument with an anonymous-function source is accepted, as is a taken join beside a reference at a value position (`kf(if c => (func (k) => k, y) else => stop())`) or beside a call that a default step bound; the cause was the join's decision as a root after the call's take, not the `do`; closed by R7-M296 (Q-1170, D-1811).
 
 ## Retired audit records
 
