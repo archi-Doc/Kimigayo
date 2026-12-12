@@ -862,6 +862,40 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal([("borrow", "m@ref"), ("origin", "m@ref")], error.Related!.Select(x => (x.Role, Text(source, x.Span))));
     }
 
+    // SPEC 5.7, 15.6.1, 15.6.4 step 3 (PLAN G2044): `null` takes any Origin and proves none, so the call proves its input's Type well
+    // formed at every call form, as it does for `.None`; before, it was read as typed evidence, and what the body returned or stored by
+    // that premise left without its Loan. A named call's and an Item's solve shortens the result, which fails at its destination, and an
+    // exclusive input fixes b (m, h.m).
+    [Theory]
+    [InlineData("k(x, null)", "null")]
+    [InlineData("k(x, (null))", "(null)")]
+    [InlineData("k(x, if c => null else => null)", "if c => null else => null")]
+    [InlineData("p(x, (null, 1))", "(null, 1)")]
+    [InlineData("o(x, .None)", ".None")]
+    [InlineData("g(x, null)", "null")]
+    [InlineData("i(x, null, y)", "i(x, null, y)", "null")]
+    [InlineData("n(x, null, y)", "n(x, null, y)")]
+    [InlineData("stored(m(x, null, u), y)", "null")]
+    [InlineData("stored(h.m(x, null, u), y)", "null")]
+    public void ANullArgumentsInputIsProvenAtTheCall(string call, params string[] records)
+    {
+        const string Inner = "ref/(ref/i32 during a) during b";
+        string Source(string clause) =>
+            $"func n(z: ref/i32 during a, w: raw/({Inner}), y: ref/i32 during b) -> ref/i32 during b => z\n" +
+            $"func m(z: ref/i32 during a, w: raw/({Inner}), u: uniq/(ref/i32 during b)) -> ()\n    u@follow = z\n" +
+            $"struct H\n    public init() => ()\n    public func m(self: ref/Self, z: ref/i32 during a, w: raw/({Inner}), u: uniq/(ref/i32 during b)) -> ()\n        u@follow = z\n" +
+            "func stored(done: (), y: ref/i32) -> ref/i32 => y\n" +
+            $"func f(x: ref/i32 during a, y: ref/i32 during b, c: bool, h: ref/H, u: uniq/(ref/i32 during b), g: (ref/i32 during a, raw/({Inner})) -> ref/i32 during b) -> ref/i32 during b\n" + clause +
+            $"    let k = func [] (z: ref/i32 during a, w: raw/({Inner})) -> ref/i32 during b => z\n" +
+            $"    let p = func [] (z: ref/i32 during a, w: (raw/({Inner}), i32)) -> ref/i32 during b => z\n" +
+            $"    let o = func [] (z: ref/i32 during a, w: Option<{Inner}>) -> ref/i32 during b => z\n" +
+            $"    let i = n\n    return {call}\n" + Main;
+        var source = Source(string.Empty);
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal(records.Select(static x => (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), x)), errors.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n")).Diagnostics);
+    }
+
     // SPEC 15.6.4 step 3: an Origin shared with an input's inner position bounds the call's solution, so the result over it is shortened
     // to the borrow and fails at its destination (PLAN G85: these programs read a dead local before): A5's one record at the call (R7-O1
     // H; its twin at the return statement, R6-check H5, R4-M108, H3b T50, went with Binding's record there).

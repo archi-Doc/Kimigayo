@@ -502,8 +502,13 @@ public sealed partial class Binding
             return true;
         }
 
-        if ((this.KindOf(part) == PartKind.Literal && part.CodeContext.RecoveryCause(part) is null) ||
-            this.BindIndependentArgument(part, scope) is not null || this.IsCheckedCall(part) || this.KindOf(part) is PartKind.Aggregate or PartKind.Join)
+        if (recorded == PartKind.Literal && part.CodeContext.RecoveryCause(part) is null)
+        {
+            this.RecordPart(part, PartKind.Literal); // Its completion types it at its parameter, so its form tells no longer (PartContribution).
+            return true;
+        }
+
+        if (this.BindIndependentArgument(part, scope) is not null || this.IsCheckedCall(part) || this.KindOf(part) is PartKind.Aggregate or PartKind.Join)
         {
             return true;
         }
