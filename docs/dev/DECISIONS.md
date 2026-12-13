@@ -32641,6 +32641,41 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   (D1), so ValueIn's null branch and RegionTable's T4 M6 exception (a case-free row stored though it set the deferral fact) go." D1's
   reader list (LocalRegions' RegionValue comment) loses "StaticOrigin's case-free request".
 
+- **R7-M347 A `let` region's published value is entries in the floor form (`LocalRegion.Published`; RegionSolution Rule 3, RS-7a; the
+  owner's O-727 (a))** (Middle; 2026-12-14; Major (a new use of a shared representation; rs-7 ruling 1.2), behaviour-preserving; `29411a22e`,
+  `40c6ca501`; design `artifacts/units/rs-7/design-7a.md`; builds on R8-M56, R7-M290, R7-M298, R7-M303, O-725 (a); SPEC 15.3.6, 15.4.4,
+  8.15.2, 15.6.5)
+  - **Rule.** What a `let` region's declaration fixes, or an equality fixes (FixedRegion), is published on its row as `RegionEntry` entries
+    (Origin, Condition), O-727's floor form: in each Semantics case the region's value outlives the meet of the entries present there, and is
+    that meet for a row reading its upper bounds. They are read as a span from the row, which holds the one entry in place; each publication
+    alone writes them (PublishRegionValue; empty: no value), and they are reset with the values. No reader keeps the span across a
+    publication or the pass's reset: Floor's readers append copies, or read the table's completed copy, and the table forbids holding a
+    Floor span across a recorded bound, which a publication records. Entries are raw: each read completes them, since Final's proof of a deferred default
+    completes an atom with no new publication. They live on the row, outside the region table (RS-3's `let` exception): the publication runs
+    while the body is bound, and moves the table's key.
+  - **Reads.** RS-3's published column: `At`, `Ceiling` and `CaseFreeValue` are `PublishedValue`, the equality's arm that needs no premise
+    (the meet of the entries, `EveryEntry`, each present in every case); `Floor` is the entries, completed, with their Conditions, read
+    covariant, their meet `PublishedValue`. "Published with a value" is `Published` non-empty, the one test of OwnPublishedValue,
+    CandidateRegion, ValueRow, ReadPublishedEnd, FixDeclaredRegions and FixedWithNoCandidate. `EveryEntry` reads a span: the one meet of
+    entries.
+  - **Until P2 (RS-7f).** One entry, (the value, None): every read equals the value as before. RS-7f writes per-case entries (an upper row's
+    entries with their Conditions; a lower row's (L_b, b) per enumerated case, with the row's reading, in storage that keeps a warm Bind at
+    0 B), adds the equality's premise-proven
+    arm (AbsentAbove's proof) and the located limit where it fails, and removes P1, `LetValue` and `ValuedInSomeCase`.
+  - **Temporary.** `LocalRegion.Value`, the one entry's Origin, read by the case-free readers (RegionValueIn and ValueRow's readers,
+    PathRegion, RestingPart, AddRegionValueRows, Reaches, RegionValueAtUse's case-free read, FixedRegion); a broken contract (InternalInvariant) on a
+    row with an entry per case. Removed when RS-7b, RS-7d and RS-7f have moved its readers (`[Transitional("RS-7f")]`; RS-7e folded into RS-7d, rs-7 ruling 6.4).
+  - **Cost.** 8 B more per region row (the entry in place of the value's reference), allocated and retained with the row (measured in
+    fb0dc8602: retained +24 B on every --compiler-pipeline Generic row; Bind-allocated +24 B at size 1, within base's run-to-run spread at
+    32-128; Scalar and Branching equal; --origin-proof: codes, censored and graph counters equal on
+    105 cases, no family slower beyond noise; re-measured on 29411a22e vs b8d83bfbe, T-364: 0 of 15 families worse); nothing per publication, and a warm Bind allocates nothing.
+  - **Reason.** P2 needs a per-case published value that every `let` reader reads; one form, already that of bounds, sources and `Floor`,
+    lets each reader move to it with behaviour unchanged before the producer changes (`rs-7/survey.md` §0, §2).
+  - **Rejected.** A new per-case form (G1812's per-case Type: outside R7, O-669); `Sources`/`SourcesValue` (R7-M249: a present-meet does not
+    hold a lower row's exact value per case); entries stored completed; the entries in the table's floor store (cleared at each key move,
+    which a publication is); `Value` stored beside the entries (two copies of one fact); a new array per publication (40 B on every pass,
+    warm passes included: three zero-allocation regressions fail).
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
