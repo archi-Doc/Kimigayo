@@ -170,7 +170,8 @@ public sealed partial class Binding
         // R (PLAN G935; the owner's O-359 (a), O-364 (a) (2)): a part held by value that names no Origin and holds no part by value is a source
         // of its own value with no node, matched by CanHold alone at every position of a storage R's Origin test lets keep its input (MayRetain:
         // where the input's Type states an Origin, a storage that as a whole may retain one of them; O-435 (a), F's G935 ruling 81); a raw
-        // layer is no such source (the hold walk's).
+        // layer is no such source (the hold walk's). An rc or arc handle is one (Leaf: no part a write of it writes), its payload's parts,
+        // held by value, further sources (PLAN G2082).
         if (layer < 0 && at.Source.Held && referent is null && !type.IsPointer &&
             this.Leaf(type, run))
         {
@@ -267,7 +268,7 @@ public sealed partial class Binding
             for (var i = run.Start; !borrows && i < run.End; i++)
             {
                 var part = this.retentionHeld[i];
-                borrows = (this.ByValue(position, part) || RawStorage(part) || (part.Flags & HoldFlags.ReadOnly) != 0) &&
+                borrows = (this.HeldByValue(position, part) || RawStorage(part)) &&
                     this.Borrows(part.Part, part.Written, part.Holder, referent);
             }
         }
@@ -300,9 +301,10 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a storage holds what an entry asks, as itself or a part (its entries): an Inline entry a value of its Part (a value stored
-    // there, also as a shared handle's payload, which a new value built there carries), a dereference (Referent's) a Place of its Part or,
-    // with Repeated, a view's run of it (SPEC 4.8.1: also an empty one); an Empty part answers at its own level (PartHolds). An abstract
+    // Whether a storage holds what an entry asks, as itself or a part held by value (its entries; HeldByValue, an rc or arc payload's
+    // included, PLAN G2082), for an exclusive ask a part a write writes (ByValue: past an rc or arc handle no exclusive borrow is formed,
+    // SPEC 15.6.2): an Inline entry a value of its Part, a dereference (Referent's) a Place of its Part or, with Repeated, a view's run of
+    // it (SPEC 4.8.1: also an empty one); an Empty part answers at its own level (PartHolds). An abstract
     // part, a part Binding did not bind (Rejected storage keeps the rows that hold whatever it is, BU-36) and raw storage a value holds
     // (RawStorage; SPEC 5.7, 5.2, DECISIONS BU-91) hold any (a referent an abstract part is may hold any part, as an implementation of its
     // Contract may), so a borrow formed within raw storage, punned or not, is one formed through its holder.
@@ -325,13 +327,12 @@ public sealed partial class Binding
 
         this.termWalks++;
         var holds = this.Fits(storage, asked.Part!);
-        var stored = asked.Step == HoldStep.Inline;
         var run = holds ? default : this.BodyRun(storage, null, null, this.retentionViews.Instantiated.Cases, out _);
         for (var i = run.Start; !holds && i < run.End; i++)
         {
             var part = this.retentionHeld[i];
             holds = part.Step == HoldStep.Abstract || RawStorage(part) ||
-                ((this.ByValue(storage, part) || (stored && (part.Flags & HoldFlags.ReadOnly) != 0)) && this.PartHolds(part, asked));
+                ((asked.Step == HoldStep.Exclusive ? this.ByValue(storage, part) : this.HeldByValue(storage, part)) && this.PartHolds(part, asked));
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);

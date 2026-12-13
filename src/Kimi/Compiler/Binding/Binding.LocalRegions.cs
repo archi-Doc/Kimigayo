@@ -3287,8 +3287,11 @@ public sealed partial class Binding
 
         this.RecordRegionTarget(source, target, condition, body);
 
-        // J2: a bound of a waited variable's own solution `(E and region)` bounds its region too (RecordOpening).
-        if (region.Solved is { } solved && this.Region(solved) is not { FixedBy: RegionFixing.Call } && BoundsSolved(source, target, solved))
+        // J2: a bound of a waited variable's own solution `(E and region)` bounds its region too (RecordOpening), until its call or a `let`
+        // declaration fixes the region: from then on the solution is the Origin that fixing gives (SPEC 15.3.6; O-747 (A)), which a later
+        // relation reads.
+        if (region.Solved is { } solved && this.Region(solved) is not { FixedBy: RegionFixing.Call or RegionFixing.Declaration } &&
+            BoundsSolved(source, target, solved))
         {
             this.RecordRegionBound(source, solved, evidence, condition, body);
         }

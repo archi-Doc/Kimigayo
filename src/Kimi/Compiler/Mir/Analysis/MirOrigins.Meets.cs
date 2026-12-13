@@ -5,9 +5,12 @@ namespace Kimi.Compiler.Mir;
 // MirOrigins' meet law at a shorter end (SPEC 15.3.6: `(a and b) outlives c` exactly when `a outlives c` and `b outlives c`), the last step
 // of ClassEdges, so that Judge's chains and Outlives' walks both read its edges.
 // - Responsibility: for each non-Fixed meet m = o1 and ... and on and each class edge u -> m whose tail is not one of m's operands, an edge
-//   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node.
+//   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node;
+//   first, the same in-edge into m read, m with each region it names read as its candidate in the class's case (TyCtxt.ReadMeet; SPEC
+//   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below.
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
-//   (TyCtxt.MeetOperand) and a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table).
+//   (TyCtxt.MeetOperand), a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table) and a read meet by
+//   TyCtxt.ReadMeet, in the class's borrow binders.
 // - Outputs: the derived edges, appended to classEdges by meet in the order the meets first keep a bound, then by in-edge and bound; and
 //   meetWords, the words the choices and derived edges add to the class's arena (D20).
 // - Invariants: an operand's bounds are the operand when it is Fixed, else each Fixed node its walk over the class's edges meets (never
@@ -52,10 +55,11 @@ internal sealed partial class MirOrigins
     private int[] digits = [];
     private long meetWords;
 
-    // The meet law over the class's edges formed so far (ClassEdges); false when its words are over the limit (D20).
-    private bool MeetLaw()
+    // The meet law over the class's edges formed so far (ClassEdges), in the class's borrow binders; false when its words are over the
+    // limit (D20).
+    private bool MeetLaw(ulong borrows)
     {
-        var (nodes, count) = (this.slice.Atoms.Count, this.classEdgeCount);
+        var nodes = this.slice.Atoms.Count;
         (this.lawNodes, this.meetWords) = (nodes, 0);
         var any = false;
         for (var v = 0; v < nodes && !any; v++)
@@ -68,6 +72,19 @@ internal sealed partial class MirOrigins
             return true;
         }
 
+        // A read meet is interned before the law takes its nodes, so one with a region left (none there) is closed below as any meet.
+        this.ResetLaw(nodes);
+        for (int e = 0, formed = this.classEdgeCount; e < formed; e++)
+        {
+            var edge = this.classEdges[e];
+            if (this.IsMeet(edge.Head) && !this.OperandEdge(edge) && types.ReadMeet(this.key, edge.Head, borrows, edge.Site) is var read && read != edge.Head)
+            {
+                this.Related(edge.Tail, read, edge.Site, edge.Row);
+            }
+        }
+
+        var count = this.classEdgeCount;
+        (nodes, this.lawNodes) = (this.slice.Atoms.Count, this.slice.Atoms.Count);
         MirDataflow.Grow(ref this.lawTails, count);
         MirDataflow.Grow(ref this.lawHeads, count);
         for (var e = 0; e < count; e++)
