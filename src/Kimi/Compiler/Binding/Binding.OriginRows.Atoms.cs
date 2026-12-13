@@ -183,7 +183,7 @@ public sealed partial class Binding
             // stored path (its contract: VarCandidate at that case with no mark, the pass over the mark's regions with one), not the pass
             // by reach of a region with no current mark.
             _ = this.RegionValue(origin);
-            value = this.RegionValue(origin, this.PairBinderMask(origin.Binder!) & ~borrows).Value;
+            value = this.RegionValue(origin, borrows).Value;
         }
         else
         {

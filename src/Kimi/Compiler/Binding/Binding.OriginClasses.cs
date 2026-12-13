@@ -393,9 +393,9 @@ public sealed partial class Binding
     // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue), unless that value names a
     // call region still forming (FormingCallRegion); each region once, with the cases that carry it. Each borrow pattern is its own walk
-    // (SPEC 8.15.2, 8.1.2): the regions own entries name there, under their Conditions, then those that each one's candidate in that case
-    // names and those on the path to it there (PathRegions; the owner's O-730 (A)); a lower row's candidate is replaced above a case, so a
-    // walk's cases are no up-set.
+    // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
+    // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
+    // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set.
     private void CarriedRegions(BoundClosure plan, Parsing.Koto function)
     {
         var (carried, evaluating, varying) = (plan.Walk, this.symbols[function].DeclaringBody, this.VaryingBinders(function) ?? 0);
@@ -419,8 +419,8 @@ public sealed partial class Binding
                 }
 
                 path.Clear();
-                this.PathRegions(region, varying == 0 ? ulong.MaxValue : ~(varying & ~borrows), path);
-                var value = varying == 0 ? this.RegionValue(region) : this.RegionValue(region, varying & ~borrows).Value;
+                this.PathRegions(region, varying == 0 ? ulong.MaxValue : borrows, path);
+                var value = varying == 0 ? this.RegionValue(region) : this.RegionValue(region, borrows).Value;
                 for (var j = 0; value is not null && !this.FormingCallRegion(value) && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;

@@ -67,7 +67,10 @@ public sealed partial class Binding
     // (AnchorSources; 15.6.5: an inner node of the body's chains, PLAN G1997), which has no answer until the body is bound (AnchorWaits),
     // a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read, so the deferral
     // fact is ORed over them, and proven until one fails. The judgment varies by case only through a region whose candidate the read takes
-    // (LocalRegions.CaseRegion): its cases are that region's declaring definition's (VaryingBinders), and an Origin whose read is one Origin
+    // (LocalRegions.CaseRegion): its cases are that region's declaring definition's (VaryingBinders), each read at the pattern's borrows
+    // alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes at the
+    // relation's scope, within that definition): so one pattern is one read, not one Semantics case, whose borrows (ResolvedCases.Borrows,
+    // MirCases.Borrows) also hold the binders that admit only borrows. An Origin whose read is one Origin
     // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
     // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D). A null Origin argument and an unproven Origin are Unknown; where that
     // definition has no analyzed case (VaryingBinders null) the judgment is an Error carrying what it rests on through the proof channel
@@ -109,8 +112,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var cases = varying & ~borrows; // the pattern's non-borrows, the read's request
-                var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
+                var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : borrows); // no varying binder: the case-free value
                 if (this.AnchorWaits(read, body))
                 {
                     (this.readsUnboundedRegion, proven) = (true, false);

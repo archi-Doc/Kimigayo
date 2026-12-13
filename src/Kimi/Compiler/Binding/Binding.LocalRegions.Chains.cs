@@ -305,7 +305,7 @@ public sealed partial class Binding
 
     // RegionValue of `region` in the request whose least case has the borrows `borrows`; nothing for an Origin that is no `var` region.
     private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) CaseEnds(BoundOrigin region, ulong borrows)
-        => CandidateRegion(region, this.Region(region)) ? this.RegionValue(region, this.PairBinderMask(region.Binder!) & ~borrows) : default;
+        => CandidateRegion(region, this.Region(region)) ? this.RegionValue(region, borrows) : default;
 
     // The Conditions of the upper bounds that lead to `region`, through the regions of the body (ShorterRead's: no other bit changes it).
     private ulong UpperConditions(BoundOrigin region, Koto? body)
