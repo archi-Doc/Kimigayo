@@ -127,7 +127,10 @@ public class BorrowAcquisitionTest
     [InlineData("let j = if c => (hs.u, 1) else => (u2, 3)", "TransferRequired_Kd: let j = if c => (hs.u, 1) else => (u2, 3)")]
     [InlineData("let a = [hs.u, u2]", "TransferRequired_Kd: let a = [hs.u, u2]")]
     [InlineData("pq((hs.u, u2))", "TransferRequired_Kd: pq((hs.u, u2))")]
-    [InlineData("let j = if c => (hs.u, missing) else => (u2, 3)", "UnresolvedBinding_Kd: let j = if c => (hs.u, missing) else => (u2, 3)")]
+    // R7-M326's `(hs.u, missing)` sentence superseded by R7-M<m> (F's ruling pending): the failed `missing` takes no part in its whole's
+    // waiting (BoundSince), so the root forms place 0 from `hs.u` and `u2`, which reads nothing of `missing`, and the Reborrow's refusal
+    // is `hs.u`'s own record, as with `1` above.
+    [InlineData("let j = if c => (hs.u, missing) else => (u2, 3)", "TransferRequired_Kd: let j = if c => (hs.u, missing) else => (u2, 3) | UnresolvedBinding_Kd: let j = if c => (hs.u, missing) else => (u2, 3)")]
     [InlineData("let m = hs@move\n    let j = match d\n        0 => hs.u\n        1 => \"s\"\n        _ => fail()", "MovedPlace_Kd: let j = match d | TypeMismatch_Kd: let j = match d")]
     [InlineData("let m = hs@move\n    pk((hs.u, 1))", "NoApplicableOverload_Kd: pk((hs.u, 1)) | MovedPlace_Kd: pk((hs.u, 1))")]
     [InlineData("let t = (x, d)\n    let j = match d\n        0 => 2.5\n        1 => t.0\n        2 => u", "NonExhaustiveMatch_Kd: let j = match d | TypeMismatch_Kd: 0 => 2.5")]

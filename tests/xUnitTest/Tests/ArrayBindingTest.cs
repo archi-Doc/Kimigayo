@@ -160,8 +160,9 @@ public class ArrayBindingTest
     [InlineData("func k(c: bool, g: (i32) -> i32) -> i32\n    let r = [\"k\": (if c => ([[]], func (v) => other) else => ([missing], g@move))]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [[]]; UnresolvedBinding_Kd v; UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
     [InlineData("func k(c: bool, b: i32, g: (i32) -> i32) -> i32\n    let r = if c => ([[]], func (v) => v) else => ([[b]], g@move)\n    return 0\nlet done = 0\n", "")]
     // F's re-review N1: a failed collecting literal root (a name, a conflict) binds such a source with no Type too (RootType), so a call
-    // at a place another part types reports its own unbound T.
-    [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([missing], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "PrerequisiteUnavailable_Kd let r = [([[]], keep([])), ([missing], [b])]; UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([]); UnresolvedBinding_Kd missing")]
+    // at a place another part types reports its own unbound T. R7-M<m> (F's ruling on R7-M326's `(hs.u, missing)` sentence pending): the
+    // failed `[missing]` takes no part in its whole's waiting (BoundSince), so the root rests on the name's record and `let r` derives none.
+    [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([missing], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([]); UnresolvedBinding_Kd missing")]
     [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([true], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "TypeMismatch_Kd [([[]], keep([])), ([true], [b])]; UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([])")]
     [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([[b]], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "")]
     [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [] else => []), [a]]\n    return 0\nlet done = 0\n", "")]
