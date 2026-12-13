@@ -2417,8 +2417,8 @@ public sealed partial class Binding
     // region of the same declaration not fixed yet are followed through the Origins recorded to outlive them, and one that a waiting input
     // bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's, a
     // raw one's anchor too, another region of the body (a `let` one with no candidate counts as reached; a `var` one's bounds are its
-    // body's to complete, PLAN G1526 P2b), one written before the declaration, so an earlier local's (a Pattern binding or a `for` slot
-    // takes its Subject's call region unchanged, BindingTypeOf), and so is the value of a region published already, whose own declaration
+    // body's to complete, PLAN G1526 P2b), one written before the declaration, so an earlier local's (a `let` Pattern binding or for slot
+    // stores its construct's regions, FormBindingTypes), and so is the value of a region published already, whose own declaration
     // followed it, so a chain of `let` locals is followed once. Nearest first, each atom once, counted (CandidateSteps).
     private bool Reaches(BoundOrigin region, BoundOrigin value)
     {
@@ -2993,11 +2993,12 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: whether `region`, a region of the body met while following the bounds of `from`, a call's open region, ends that
     // following: a `let` region with no candidate counts as reached, whatever bound a later use records on it, so it is a source of `from`
-    // and the call's value names it (a `var` b = wait(.Some(t))), where `from` is formed outside the region's declaration; one its own
-    // initializer formed is a variable of that declaration, followed (15.3.6: its own fit at an invariant slot reaches nothing). What
-    // such a source holds is read through its own sources (RegionContains, JudgeLocalRegion, ValueAt, Retention's AddRegionMeet).
+    // and the call's value names it (a `var` b = wait(.Some(t))), where `from` is formed outside the region's declaration; one its declaring
+    // part formed (DeclaringPart: a local's initializer, a match's Subject, a for's Iterable) is a variable of that declaration, followed
+    // (15.3.6: its own fit at an invariant slot reaches nothing). What such a source holds is read through its own sources (RegionContains,
+    // JudgeLocalRegion, ValueAt, Retention's AddRegionMeet).
     private bool ReachedRegion(BoundOrigin region, BoundOrigin from)
-        => from.IsOpenStandIn && !EnclosingAtom(region, from.Body) && this.FixedWithNoCandidate(region) && !IsWithin(from.Binder!, region.Binder!);
+        => from.IsOpenStandIn && !EnclosingAtom(region, from.Body) && this.FixedWithNoCandidate(region) && !IsWithin(from.Binder!, DeclaringPart(region.Binder!)!);
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)

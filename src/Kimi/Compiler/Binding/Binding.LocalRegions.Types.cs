@@ -11,6 +11,14 @@ namespace Kimi.Compiler;
 // HasRegionBounds, CarrierOf).
 public sealed partial class Binding
 {
+    // What a part-by-part rewrite of a Type (RebuildEachPart) makes of each Origin position and each component Type, at its row.
+    private interface IPartRewrite
+    {
+        BoundOrigin Origin(BoundOrigin origin, OriginVariance row);
+
+        BoundType Part(BoundType part, OriginVariance row);
+    }
+
     // Whether an Origin of the Type's parts, a raw layer's included, is a local region or a pending atom; a Function or Function Item part
     // keeps its own, so no Origin summary answers it, and each distinct part is visited once per query (DECISIONS BU-19, BU-63).
     internal bool HasLocalRegion(BoundType type)
@@ -218,102 +226,62 @@ public sealed partial class Binding
             return type;
         }
 
-        var query = IsMutableDeclaration(owner) ? 0u : this.rewrittenParts.Begin(this.storageVersion);
-        var merged = 0u; // MarkMerged's visitedParts query, begun at the first part met again.
+        var opening = new LocalOpening(this, owner, value, slot, IsMutableDeclaration(owner) ? 0u : this.rewrittenParts.Begin(this.storageVersion));
         BoundType result;
         try
         {
-            result = Open(type, OriginVariance.Covariant);
+            result = opening.Part(type, OriginVariance.Covariant);
         }
         finally
         {
-            if (merged != 0)
+            if (opening.Merged != 0)
             {
-                this.visitedParts.End(merged);
+                this.visitedParts.End(opening.Merged);
             }
 
-            if (query != 0)
+            if (opening.Query != 0)
             {
-                this.rewrittenParts.End(query);
+                this.rewrittenParts.End(opening.Query);
             }
         }
 
         _ = this.CheckTypeUse(type, result, value, OriginVariance.Covariant, out _);
         return result;
+    }
 
-        BoundType Open(BoundType current, OriginVariance variance)
+    // SPEC 15.4.2, 6.1.3 (O-560 (a); design-b23-stop7 §1): `current` rebuilt over every part, its held row's included (PartsOf), each at
+    // its variance (OriginArgumentVariance, PartVariance) composed with `variance`, through `rewrite` and RebuildParts: the one walk of a
+    // Type opened into regions (LocalBorrowType's LocalOpening, FormBindingTypes' HeldOpening), whose callers decide which parts it enters.
+    private BoundType RebuildEachPart<T>(BoundType current, OriginVariance variance, ref T rewrite)
+        where T : struct, IPartRewrite
+    {
+        var parts = this.PartsOf(current);
+        var components = this.RentTypes(parts.Types.Count);
+        var arguments = this.originScratch.Rent(parts.Origins.Count);
+        try
         {
-            if (query == 0)
+            var origin = current.Origin is { } own ? rewrite.Origin(own, variance) : null;
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                return OpenPart(current, variance);
+                arguments[i] = rewrite.Origin(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
             }
 
-            if (!this.rewrittenParts.TryGet(current, query, out var opened))
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                opened = OpenPart(current, variance);
-                this.rewrittenParts.Set(current, query, opened);
-            }
-            else
-            {
-                merged = merged == 0 ? this.visitedParts.Begin(this.storageVersion) : merged;
-                if (this.FirstVisit(opened!, merged))
-                {
-                    this.MarkMerged(opened!, owner, merged);
-                }
+                components[i] = rewrite.Part(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this, null, default)));
             }
 
-            return opened!;
+            return this.RebuildParts(
+                current,
+                this.types.Rebuild(current, components.AsSpan(0, current.Components.Count), origin, arguments.AsSpan(0, current.OriginArguments.Count)),
+                components.AsSpan(0, parts.Types.Count),
+                arguments.AsSpan(0, parts.Origins.Count));
         }
-
-        BoundType OpenPart(BoundType current, OriginVariance variance)
+        finally
         {
-            // SPEC 15.6.5, 8.1.2 (PLAN G758): a pair layer's outer-Origin slot, the original's implicit `o` included (OuterOrigin), is a
-            // slot of the local's Type as a concrete layer's Origin is; its target stays the binder's.
-            if (current.Kind == BoundTypeKind.Parameter && this.OuterOrigin(current) is { } outer)
-            {
-                return this.types.Rebuild(current, (BoundType[])current.Components, Region(outer, variance), (BoundOrigin[])current.OriginArguments);
-            }
-
-            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
-            if (!current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter)
-            {
-                return current;
-            }
-
-            // SPEC 15.4.2, 6.1.3 (O-560 (a); design-b23-stop7 §1): the local's Type is inferred over every part, its held row's included
-            // (PartsOf), each at its variance (OriginArgumentVariance, PartVariance), and rebuilt through RebuildParts.
-            var parts = this.PartsOf(current);
-            var components = this.RentTypes(parts.Types.Count);
-            var arguments = this.originScratch.Rent(parts.Origins.Count);
-            try
-            {
-                var origin = current.Origin is { } own ? Region(own, variance) : null;
-                for (var i = 0; i < parts.Origins.Count; i++)
-                {
-                    arguments[i] = Region(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
-                }
-
-                for (var i = 0; i < parts.Types.Count; i++)
-                {
-                    components[i] = Open(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this, null, default)));
-                }
-
-                return this.RebuildParts(
-                    current,
-                    this.types.Rebuild(current, components.AsSpan(0, current.Components.Count), origin, arguments.AsSpan(0, current.OriginArguments.Count)),
-                    components.AsSpan(0, parts.Types.Count),
-                    arguments.AsSpan(0, parts.Origins.Count));
-            }
-            finally
-            {
-                this.typeScratch.Return(components, clearArray: true);
-                this.originScratch.Return(arguments, clearArray: true);
-            }
+            this.typeScratch.Return(components, clearArray: true);
+            this.originScratch.Return(arguments, clearArray: true);
         }
-
-        // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration).
-        BoundOrigin Region(BoundOrigin initial, OriginVariance row)
-            => query != 0 ? this.ValuedRegion(owner, slot--, row, initial, value) : this.LocalRegionSlot(owner, slot--, row);
     }
 
     // DECISIONS R8-M56 (PLAN G922 U1, the owner's O-534 (a) interim): the regions of `owner`'s opened part that its opening met again on
@@ -722,6 +690,57 @@ public sealed partial class Binding
 
             return !RegionIn(origin, body) || this.PositionValue(origin, position, body).Value is not { } value ? origin
                 : OperandAt(value, position);
+        }
+    }
+
+    // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a
+    // reassignable one, whose paths are opened apart) and marks a part met again Merged; each Origin position takes the next slot.
+    private struct LocalOpening(Binding binding, Koto owner, Koto value, int slot, uint query) : IPartRewrite
+    {
+        internal readonly uint Query = query;
+        internal uint Merged; // MarkMerged's visitedParts query, begun at the first part met again.
+        private int slot = slot;
+
+        // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration).
+        public BoundOrigin Origin(BoundOrigin initial, OriginVariance row)
+            => this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, row, initial, value) : binding.LocalRegionSlot(owner, this.slot--, row);
+
+        public BoundType Part(BoundType current, OriginVariance variance)
+        {
+            if (this.Query == 0)
+            {
+                return this.OpenPart(current, variance);
+            }
+
+            if (!binding.rewrittenParts.TryGet(current, this.Query, out var opened))
+            {
+                opened = this.OpenPart(current, variance);
+                binding.rewrittenParts.Set(current, this.Query, opened);
+            }
+            else
+            {
+                this.Merged = this.Merged == 0 ? binding.visitedParts.Begin(binding.storageVersion) : this.Merged;
+                if (binding.FirstVisit(opened!, this.Merged))
+                {
+                    binding.MarkMerged(opened!, owner, this.Merged);
+                }
+            }
+
+            return opened!;
+        }
+
+        private BoundType OpenPart(BoundType current, OriginVariance variance)
+        {
+            // SPEC 15.6.5, 8.1.2 (PLAN G758): a pair layer's outer-Origin slot, the original's implicit `o` included (OuterOrigin), is a
+            // slot of the local's Type as a concrete layer's Origin is; its target stays the binder's.
+            if (current.Kind == BoundTypeKind.Parameter && binding.OuterOrigin(current) is { } outer)
+            {
+                return binding.types.Rebuild(current, (BoundType[])current.Components, this.Origin(outer, variance), (BoundOrigin[])current.OriginArguments);
+            }
+
+            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
+            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter
+                ? current : binding.RebuildEachPart(current, variance, ref this);
         }
     }
 }

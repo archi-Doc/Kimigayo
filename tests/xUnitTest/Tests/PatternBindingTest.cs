@@ -385,7 +385,10 @@ public class PatternBindingTest
     // casenestleaf, and casefailqual's `.Some` 5:8); a read payload Pattern's own record stays (casefailsibnope 5:8, casefailsiblit
     // 5:8). R7-P10 A (Q13, R7-M145): casearityqual's and casefailqual's nested qualifiers keep their records. PLAN G1555 (F's G1555-3;
     // Q13; SPEC 9.5, 23.1.2): o1's unread payload Pattern `Zq.C` names no enum, a failure reading no payload Type, so its record 5:8
-    // stands beside `Missing`'s (R7-N6 rested it); o1twin's `E.B` names E, so its check reads the failed Type and rests.
+    // stands beside `Missing`'s (R7-N6 rested it); o1twin's `E.B` names E, so its check reads the failed Type and rests. PLAN G1974 (its
+    // commit 3's review, B1): rf-held and rf2-held rest casefailsib's binding under a held Subject (a call), whose binding Types are formed
+    // from the standing positions once the Patterns are bound (FormBindingTypes), so `return a` stays dependent (fail-before:
+    // InternalInvariant_Kd 7:36 and a dependent TypeMismatch_Kd 7:36).
     [Theory]
     [InlineData("nope", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) => total += v\n            .Nope => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"\\(sum(.None))\")\n", "InvalidPattern_Kd 6:13 | UnresolvedBinding_Kd 6:13")]
     [InlineData("mismatch", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnprovenConstraint_Kd 6:33")] // PLAN G1356, Q13: was TypeMismatch_Kd 6:42 (SPEC 13.3.4: no provider)
@@ -433,6 +436,8 @@ public class PatternBindingTest
     [InlineData("casenestleaf", "enum In\n    P(Missing2)\n    Q\nenum Out\n    C(In, Missing)\n    D\nfunc g(v: Out) -> i32 => match v\n    .C(.P(let x), _) => 1\n    _ => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7 | UnresolvedBinding_Kd 5:11")]
     [InlineData("casearitynope", "enum E\n    A(Option<i32>, i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(.Nope, _, _) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InvalidPattern_Kd 5:5")]
     [InlineData("casefailbyval", "enum E\n    A(Missing)\n    B(string)\nfunc mk() -> E => E.B(\"s\")\nfunc g() -> i32 => match mk()\n    .A(let x) => 1\n    .B(let s) => 2\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
+    [InlineData("rf-held", "enum E\n    A(i32, Nope)\n    B(i32)\nfunc mk() -> E => $abort(\"no\")\nfunc f() -> bool\n    match mk()\n        .A(let a, let b) => return a\n        .B(let y) => return false\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:12")]
+    [InlineData("rf2-held", "enum E\n    A(i32, Option<Nope>)\n    B(i32)\nfunc mk() -> E => $abort(\"no\")\nfunc f() -> bool\n    match mk()\n        .A(let a, let b) => return a\n        .B(let y) => return false\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:19")]
     [InlineData("n5", "struct W\n    public var o: Option<Missing> = .None\n    public init() => ()\nfunc f(w: W) -> i32\n    var n = 0\n    loop\n        match w.o\n            .Some(let v) => n += 1\n            .None => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:26")]
     [InlineData("n5guard", "struct W\n    public var o: Option<Missing> = .None\n    public init() => ()\nfunc f(w: W) -> i32\n    var n = 0\n    loop\n        match w.o\n            .Some(let v) if v > 0 => n += 1\n            .None => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:26")]
     [InlineData("casearityqual", "enum E\n    A(Option<i32>, i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(Missing.B, _, _) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InvalidPattern_Kd 5:5 | InvalidPattern_Kd 5:8")]

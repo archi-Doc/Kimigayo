@@ -187,6 +187,7 @@ public sealed partial class Binding
             this.MarkPatternTree(arm.Pattern, subject is null ? match.Expression : null, scope);
         }
 
+        this.FormBindingTypes(plan, match, match.Expression, this.BorrowsInPlace(match.Expression, subject) ? null : subject);
         this.AcquireReferenceBindings(plan); // Before the guards and bodies, which state the bindings' atoms.
 
         // Pattern bindings must have their Subject Types before collecting result evidence.
@@ -356,7 +357,6 @@ public sealed partial class Binding
         var structural = !wildcard && syntax is not SyntaxFormKoto { Akind: KotoKind.BindingPattern };
         var layers = 0;
         var type = wildcard ? matched : this.SelectLayers(plan, matched, structural, outer, ref reach, out layers);
-        var unsupported = false;
 
         if (structural && type.Semantics != SemanticsKind.Owner)
         {
@@ -374,8 +374,8 @@ public sealed partial class Binding
                 // SPEC 15.1.6: a whole-Subject binding of a reference-valued Subject copies that reference and never selects the
                 // internal slot. Exclusive access to an owned part of the Subject lends the Subject Place itself, which a getter result
                 // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. SPEC 5.7 J4: an exclusive
-                // binding of an owning raw layer's Place, or of an enclosing Tuple's, is a borrow of it, final here (PositionStored).
-                symbol.Type = this.BindingTypeOf(type, reach, binding);
+                // binding of an owning raw layer's Place, or of an enclosing Tuple's, is a borrow of it, final here (PositionStored). Its
+                // Type and its guard candidate's are formed from the position once the match's Patterns are bound (FormBindingTypes).
                 symbol.BindsReference = reach.Access != PatternAccessMode.Owned || (parent < 0 && plan.Mode != SubjectMode.ByValue);
                 if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Syntax.Expression))
                 {
@@ -393,16 +393,9 @@ public sealed partial class Binding
                 position = position with { Kind = BoundPatternKind.Binding, BodySymbol = symbol, WholePosition = true };
                 if (this.symbols.TryGetValue(binding.Operands[0], out var candidate) && candidate.Kind == BindingSymbolKind.PatternCandidate)
                 {
-                    // SPEC 14.8.3: a guard candidate is a shared reference to its Place, the one the body binding takes, whatever the mode
-                    // and Copy capability.
-                    var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
-                    candidate.Type = parent < 0 && matched?.SafeReferent is { } matchedReferent
-                        ? this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [matchedReferent], origin: matched.Origin ?? candidateOrigin)
-                        : this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: candidateOrigin);
                     position = position with { CandidateSymbol = candidate };
                 }
 
-                unsupported |= symbol.Type is null;
                 break;
             case UnitLiteralKoto when ReferenceEquals(type, BoundType.Unit):
                 position = position with { Kind = BoundPatternKind.Unit, WholePosition = true };
@@ -494,17 +487,14 @@ public sealed partial class Binding
             AccessMode = reach.Access,
             ImplicitFollows = layers,
             OwnedPart = reach.OwnedPart,
+            SelectedType = type,
+            Dependency = reach.Origin,
         };
         plan.PositionStorage[index] = position;
         if (position.Kind == BoundPatternKind.Invalid)
         {
             plan.Invalid = true;
             this.Record(syntax, BindingFailure.InvalidPattern, []);
-        }
-        else if (unsupported)
-        {
-            plan.Pending = true;
-            this.Fail(syntax, BindingFailure.Unsupported, true);
         }
         else
         {
@@ -704,6 +694,82 @@ public sealed partial class Binding
                 var other => throw new InvalidOperationException($"A whole-Subject binding's reference layer has a {other} Copy proof (F's C8 ruling 27)."),
             };
         plan.PositionStorage[index] = position with { Acquisition = acquisition };
+    }
+
+    // SPEC 14.8.2, 14.8.3, 15.1.6: the one step that forms a construct's Pattern binding Types, run once its Patterns are bound (BindMatch,
+    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part its layer step selected and the reach it
+    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes, whatever
+    // the mode and Copy capability, both read through the held value's opening. A binding a Case leaf rested has no standing position
+    // (RestOnFailure), so it takes no Type and stores nothing.
+    // The opening, SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): "A variable of that declaration, the local's or one that its initializer or
+    // Subject forms, is no bound in another's candidate when its own bounds ... reach nothing"), 14.8.2; PLAN G1974: a `let`-bound part of
+    // the value a Pattern takes apart. `held` is the Type of the value `construct` holds (a match Subject acquired as written, a for item),
+    // whose variables `subject` forms; null for a Subject borrowed in place, which forms only its Borrow's region (SubjectRegion). Each open
+    // variable of it (a call's region, a stand-in) that a standing `let` binding or immutable for slot stores, by its selected part or its
+    // dependency, is one region of `construct` at every position, valued at it (ValuedRegion: PublishRegionValue and Reaches fix it, with no
+    // candidate where it reaches nothing, and no later bound gives one), at its first row in `held`, slot -2 on (slot -1 is an in-place
+    // Borrow's). Any other Origin stays, a variable only reassignable locals store included (14.8.2, 14.6.1; R7-M305: their bounds are the
+    // body's to complete), and a for slot `_`, which binds nothing (SPEC 15.1.6's `_` row, 14.6.1), stores nothing. Where a `let` binding stands, `held` is stated well
+    // formed as a local's Type (FormInferredType, R7-M310). The positions keep the Types their layer step selected, before the opening.
+    // Linear in distinct parts; never a region per position (identical parts merge, R8-M56) or per binding (two bindings of one variable
+    // would differ, 14.8.3).
+    private void FormBindingTypes(BoundMatch plan, Koto construct, Koto subject, BoundType? held)
+    {
+        var opening = new HeldOpening(this, construct, subject);
+        var declares = false;
+        if (held is not null)
+        {
+            var visit = this.visitedParts.Begin(this.storageVersion);
+            try
+            {
+                for (var i = 0; i < plan.PositionStorage.Count; i++)
+                {
+                    if (plan.PositionStorage[i] is { BodySymbol: not null, Source: var source } position && !IsMutableDeclaration(source) &&
+                        source is not IdentifierNameKoto { IdentifierName: "_" })
+                    {
+                        declares = true;
+                        opening.Store(position.Dependency);
+                        opening.Store(position.SelectedType!, visit);
+                    }
+                }
+            }
+            finally
+            {
+                this.visitedParts.End(visit);
+            }
+        }
+
+        opening.Begin();
+        try
+        {
+            if (declares)
+            {
+                this.FormInferredType(opening.Part(held!, OriginVariance.Covariant), construct, subject);
+            }
+
+            for (var i = 0; i < plan.PositionStorage.Count; i++)
+            {
+                if (plan.PositionStorage[i] is not { BodySymbol: { } symbol } position)
+                {
+                    continue;
+                }
+
+                var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
+                var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
+                symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), position.Source);
+                if (position.CandidateSymbol is { } candidate)
+                {
+                    var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
+                    var whole = position.Parent < 0 && position.MatchedType?.SafeReferent is { } matchedReferent ? opening.Part(matchedReferent, OriginVariance.Covariant) : null;
+                    var origin = whole is not null && position.MatchedType!.Origin is { } own ? opening.Origin(own, OriginVariance.Covariant) : null;
+                    candidate.Type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [whole ?? selected], origin: origin ?? candidateOrigin);
+                }
+            }
+        }
+        finally
+        {
+            opening.End();
+        }
     }
 
     // SPEC 15.1.6: a binding reached with shared or exclusive access borrows the Place its step selected, which its access alone decides
@@ -932,5 +998,118 @@ public sealed partial class Binding
                 HirTables.In(binding.pass[i].Syntax).Families.IndexedPatterns.Empty();
             }
         }
+    }
+
+    // FormBindingTypes' opening of a held value: the open variables the standing `let` positions store (Store; none: the identity), each
+    // one region of `construct`, slot -2 on, valued at the variable; each distinct part rebuilt once (Query, its rewrittenParts query); an
+    // intersection's operands each so, met again; any other Origin unchanged.
+    private struct HeldOpening(Binding binding, Koto construct, Koto subject) : IPartRewrite
+    {
+        private HashSet<BoundOrigin>? variables; // Allocated at the first stored variable.
+        private Dictionary<BoundOrigin, BoundOrigin>? regions; // Allocated at the first region.
+        private uint query;
+        private int slot = -2;
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row)
+        {
+            if (this.variables is null)
+            {
+                return origin;
+            }
+
+            if (origin.Kind == OriginKind.Intersection)
+            {
+                var met = this.Origin(origin.Operands[0], row);
+                for (var i = 1; i < origin.Operands.Count; i++)
+                {
+                    met = binding.Meet(met, this.Origin(origin.Operands[i], row));
+                }
+
+                return met;
+            }
+
+            if (!this.variables.Contains(origin))
+            {
+                return origin;
+            }
+
+            this.regions ??= new(ReferenceEqualityComparer.Instance);
+            if (!this.regions.TryGetValue(origin, out var region))
+            {
+                this.regions[origin] = region = binding.ValuedRegion(construct, this.slot--, row, origin, subject);
+            }
+
+            return region;
+        }
+
+        public BoundType Part(BoundType current, OriginVariance variance)
+        {
+            if (this.variables is null || KeepsOrigins(current))
+            {
+                return current;
+            }
+
+            if (!binding.rewrittenParts.TryGet(current, this.query, out var held))
+            {
+                held = binding.RebuildEachPart(current, variance, ref this);
+                binding.rewrittenParts.Set(current, this.query, held);
+            }
+
+            return held!;
+        }
+
+        // The variables a `let` binding stores: its dependency's and its selected part's open ones, each distinct part once (`visit`).
+        internal void Store(BoundOrigin? origin)
+        {
+            if (origin?.Kind == OriginKind.Intersection)
+            {
+                for (var i = 0; i < origin.Operands.Count; i++)
+                {
+                    this.Store(origin.Operands[i]);
+                }
+            }
+            else if (origin is { IsOpenStandIn: true })
+            {
+                (this.variables ??= new(ReferenceEqualityComparer.Instance)).Add(origin);
+            }
+        }
+
+        internal void Store(BoundType part, uint visit)
+        {
+            if (KeepsOrigins(part))
+            {
+                return;
+            }
+
+            this.Store(part.Origin);
+            var parts = binding.PartsOf(part);
+            for (var i = 0; i < parts.Origins.Count; i++)
+            {
+                this.Store(parts.Origins[i]);
+            }
+
+            for (var i = 0; i < parts.Types.Count; i++)
+            {
+                if (binding.FirstVisit(parts.Types[i], visit))
+                {
+                    this.Store(parts.Types[i], visit);
+                }
+            }
+        }
+
+        // The rewrittenParts query of the regions' rebuilt parts, where a variable is stored.
+        internal void Begin() => this.query = this.variables is null ? 0 : binding.rewrittenParts.Begin(binding.storageVersion);
+
+        internal readonly void End()
+        {
+            if (this.query != 0)
+            {
+                binding.rewrittenParts.End(this.query);
+            }
+        }
+
+        // A Function, Function Item or Type Parameter part is a contract and keeps its own Origins.
+        private static bool KeepsOrigins(BoundType part)
+            => !part.CarriesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter;
     }
 }
