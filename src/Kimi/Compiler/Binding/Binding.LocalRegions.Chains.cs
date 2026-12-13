@@ -118,7 +118,7 @@ public sealed partial class Binding
                 for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
                 {
                     var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
-                    var next = target.Condition.PresentIn(k) ? this.ReadTarget(target.Origin, body) : region;
+                    var next = target.Condition.PresentIn(k) ? this.ReadTarget(target.Origin, body, k) : region;
                     if (next.Kind != OriginKind.Intersection && InnerNodeIn(next, region.Body) && !this.regionVisited.Contains(next)
                         && this.EndLength(next, region, candidate, body, k) is >= 0 and var shorter && (shorter < length || this.endIndex[(next, k)] == set))
                     {
@@ -309,16 +309,24 @@ public sealed partial class Binding
     private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) CaseEnds(BoundOrigin region, BorrowPattern borrows)
         => CandidateRegion(region, this.Region(region)) ? this.RegionValue(region, borrows) : default;
 
-    // The Conditions of the upper bounds that lead to `region`, through the regions of the body (ShorterRead's: no other bit changes it).
+    // The Conditions of the upper bounds that lead to `region`, through the regions of the body (ShorterRead's: no other bit changes it),
+    // each bound's atoms in every case (BoundEntries).
     private BorrowPattern UpperConditions(BoundOrigin region, Koto? body)
     {
-        var (work, conditions) = (new List<BoundOrigin> { region }, BorrowPattern.None);
+        var (work, conditions, atoms) = (new List<BoundOrigin> { region }, BorrowPattern.None, this.valueAtoms);
         for (var i = 0; i < work.Count; i++)
         {
             for (var p = 0; this.Region(work[i]) is { } row && p < row.Parents.Count; p++)
             {
                 conditions |= row.Parents[p].Condition;
-                AddAtoms(work, this.ReadTarget(row.Parents[p].Origin, body));
+                var start = atoms.Count;
+                this.BoundEntries(row.Parents[p].Origin, row.Parents[p].Condition, body, atoms);
+                for (var a = start; a < atoms.Count; a++)
+                {
+                    AddAtoms(work, atoms[a].Origin);
+                }
+
+                atoms.RemoveRange(start, atoms.Count - start);
             }
         }
 
@@ -545,7 +553,7 @@ public sealed partial class Binding
             {
                 if (row.Parents[p].Condition.PresentIn(borrows))
                 {
-                    Add(this.ReadTarget(row.Parents[p].Origin, body));
+                    Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
                 }
             }
 
@@ -602,7 +610,7 @@ public sealed partial class Binding
             {
                 if (row.Parents[p].Condition.PresentIn(borrows))
                 {
-                    Add(this.ReadTarget(row.Parents[p].Origin, body));
+                    Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
                 }
             }
         }
@@ -622,8 +630,9 @@ public sealed partial class Binding
         }
     }
 
-    // An Origin recorded on a row as the region's own body reads it: its receivers resolved, a `let` region of `body` as its value.
-    private BoundOrigin ReadTarget(BoundOrigin origin, Koto? body) => this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(origin)), body, BorrowPattern.None);
+    // An Origin recorded on a row as the region's own body reads it in the case whose borrows are `borrows` (rule B's read at a case;
+    // RS-7c): its receivers resolved, a `let` region of `body` as its value there (RegionValueIn).
+    private BoundOrigin ReadTarget(BoundOrigin origin, Koto? body, BorrowPattern borrows) => this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(origin)), body, borrows);
 
     // The kept set of `node`, an inner node of `asked`'s body, in the case whose borrows are `borrows` (within the pair binders), walked where it
     // is not kept (KeepTable). Its ends are read before any other walk starts.
@@ -652,7 +661,7 @@ public sealed partial class Binding
         for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
         {
             var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
-            if (target.Condition.PresentIn(borrows) && this.ReadTarget(target.Origin, body) is { Kind: not OriginKind.Intersection } read &&
+            if (target.Condition.PresentIn(borrows) && this.ReadTarget(target.Origin, body, borrows) is { Kind: not OriginKind.Intersection } read &&
                 InnerNodeIn(read, asked.Body) && this.endIndex.GetValueOrDefault((read, borrows), Unvisited) is < 0 and var entry)
             {
                 low = Math.Min(low, entry == Unvisited ? this.VisitChains(read, asked, body, borrows) : ~entry);
@@ -690,7 +699,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var read = this.ReadTarget(target.Origin, body);
+                var read = this.ReadTarget(target.Origin, body, borrows);
                 var inner = read.Kind != OriginKind.Intersection && InnerNodeIn(read, asked.Body);
                 if (FixedIn(read, asked.Body) || (BodyLocalIn(read, asked.Body) && read.Kind != OriginKind.Anchor) || this.FixedAtCall(read) ||
                     !(inner || this.Rests(read)))
