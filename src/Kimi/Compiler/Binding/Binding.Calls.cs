@@ -595,7 +595,7 @@ public sealed partial class Binding
             return this.Fail(call, BindingFailure.MissingType, unresolved: true); // Fail, not Record: the method's Transitional (R7-E5).
         }
 
-        this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
+        this.RequireResultPremises(selected, result, call, SubstitutionOf(selected, selectedType, solveFrame.Types, solveFrame.Lengths)); // SPEC 15.3.7: the callee's result premises.
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         // A written callee's publication (DECISIONS R7-M210).
         if (callee is { } written)

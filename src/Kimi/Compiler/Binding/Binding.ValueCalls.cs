@@ -629,11 +629,11 @@ public sealed partial class Binding
                 this.ChildGroup(solution, i, out var childStart, out var childEnd);
                 if (childStart != childEnd && operations[i] is { Source: { } whole, ParameterType: { } type })
                 {
-                    this.JudgePositionRows(whole, rows[i] with { Type = type }, rows[i].Type!, solution, solved: null); // R4: by its rows.
+                    this.JudgePositionRows(whole, rows[i] with { Type = type }, solution, solved: null); // R4: by its rows.
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, parameter, parameter, adapted, this.OwnContribution(at), solved: null);
+                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), solved: null);
                 }
             }
 
@@ -657,7 +657,7 @@ public sealed partial class Binding
 
             if (conditioned is not null)
             {
-                this.RequireResultPremises(conditioned, result, call); // SPEC 15.3.7: the callee's result premises.
+                this.RequireResultPremises(conditioned, result, call, default); // SPEC 15.3.7: the callee's result premises.
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).
@@ -814,7 +814,7 @@ public sealed partial class Binding
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if (resultImage is not null && imaged is not null)
         {
-            this.FormResultPremises(closure!, result, imaged, call);
+            this.FormResultPremises(closure!, result, imaged, call, default);
         }
 
         return imaged;
