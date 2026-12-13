@@ -221,10 +221,11 @@ public sealed partial class Binding
 
             // A meet outlives the target exactly where each operand does, one the graph names too: an operand carried in some cases alone has
             // no edge in the others (ValueEdge), so a closure that does not reach the meet does not decide it (lo3-long-v). An operand that
-            // does not exist in the case (AbsentIn) is no operand there (SPEC 8.15.2).
+            // does not exist in the case (its row, RegionRow.ExistsIn) is no operand there (SPEC 8.15.2, 15.6.5; O-751 (a)).
             for (var i = 0; i < source.Operands.Count; i++)
             {
-                if (!binding.AbsentIn(source.Operands[i], k) && !this.Outlives(source.Operands[i], k, inTurn))
+                if (!(binding.Region(source.Operands[i]) is { Row: var row } && row.ExistsIn(ulong.MaxValue) && !row.ExistsIn(k)) &&
+                    !this.Outlives(source.Operands[i], k, inTurn))
                 {
                     return false;
                 }
@@ -243,7 +244,7 @@ public sealed partial class Binding
             for (var i = start; all && i < end; i++)
             {
                 var (origin, at) = this.entries[i];
-                all = this.oneCase && !RegionEntry.PresentIn(at, k) ? !any : this.Outlives(origin, k | at, inTurn);
+                all = this.OutlivesWhere(origin, at, k, inTurn, !any);
                 if (any && all)
                 {
                     break;
@@ -255,6 +256,11 @@ public sealed partial class Binding
             this.entries.RemoveRange(start, end - start);
             return all;
         }
+
+        // Outlives of an Origin that exists in the cases whose borrows include `at` (SPEC 15.6.5 (s2), 8.15.2): asked under `k | at`, the cases
+        // the Close stands for where it exists; in a one-case Close where it does not exist, `absent`. The one form of EntriesOutlive's entry.
+        private bool OutlivesWhere(BoundOrigin origin, ulong at, ulong k, bool inTurn, bool absent)
+            => this.oneCase && !RegionEntry.PresentIn(at, k) ? absent : this.Outlives(origin, k | at, inTurn);
 
         // Whether some entry of a reading's range, entries[start..], is present under `k` (SPEC 15.6.5; (s2)): a reading with none has no
         // answer (EntriesOutlive) and no value to split (SplitValue).

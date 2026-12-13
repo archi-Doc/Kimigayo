@@ -3124,13 +3124,6 @@ public sealed partial class Binding
     // that value (ClassifyAtom: a fixed Origin where the value is one). Whether it still takes a bound is the recorders' test (TakesNoLaterBound).
     private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.CaseLimits or RegionFixing.Call };
 
-    // SPEC 8.15.2, 15.6.5 (O-751 (a)): whether `origin` is a region that has a position in some Semantics case but none in the case whose
-    // borrows are `borrows` (its row, RowOf: a pair layer's slot in a case without the slot), so it does not exist there and a meet that
-    // names it has it as no operand there (the oracle's meet arm). A region at no position (a call's) exists in every case.
-    private bool AbsentIn(BoundOrigin origin, ulong borrows) => this.Region(origin) is { Row: var row } &&
-        (row.Covariant.Zero || row.Covariant.Bits != 0 || row.Contravariant.Zero || row.Contravariant.Bits != 0) && !row.Covariant.In(borrows) &&
-        !row.Contravariant.In(borrows);
-
     // SPEC 15.3.6, 15.4.4 (O-747 (A): "a solved region fixed by its call or by a `let` declaration takes no later bound through its
     // solution"): whether a later relation leaves `origin` unbounded, judged against its value: a call's region fixed at its call (FixedBy,
     // Call), and a solved region (one its call's late solve opened beside its evidence candidate, LocalRegion.Opened, RecordOpening) that a
@@ -3494,14 +3487,15 @@ public sealed partial class Binding
 
         internal RegionRow Join(RegionRow other) => new(this.Covariant.Join(other.Covariant), this.Contravariant.Join(other.Contravariant));
 
-        // The variance in the case whose borrows are `borrows`; with no position there, the one with every borrow (Unused: none at all).
-        internal OriginVariance At(ulong borrows) => (this.Covariant.In(borrows), this.Contravariant.In(borrows)) switch
-        {
-            (true, true) => OriginVariance.Invariant,
-            (true, false) => OriginVariance.Covariant,
-            (false, true) => OriginVariance.Contravariant,
-            _ => borrows == ulong.MaxValue ? OriginVariance.Unused : this.At(ulong.MaxValue),
-        };
+        // SPEC 8.15.2, 15.6.5 (O-751 (a)): whether the region has a position in the case whose borrows are `borrows`, so exists there: a pair
+        // layer's slot exists only where its binder is a borrow. The one existence test: At reads it, and the oracle's meet arm (a region
+        // with a position in some case, ExistsIn(ulong.MaxValue), is no operand of a meet where it does not exist).
+        internal bool ExistsIn(ulong borrows) => this.Covariant.In(borrows) || this.Contravariant.In(borrows);
+
+        // The variance in the case whose borrows are `borrows`; with no position there (ExistsIn), the one with every borrow (Unused: none
+        // at all).
+        internal OriginVariance At(ulong borrows) => !this.ExistsIn(borrows) ? (borrows == ulong.MaxValue ? OriginVariance.Unused : this.At(ulong.MaxValue))
+            : !this.Contravariant.In(borrows) ? OriginVariance.Covariant : this.Covariant.In(borrows) ? OriginVariance.Invariant : OriginVariance.Contravariant;
     }
 
     // One outlives cycle's variable (OutlivesCycles): its members (outlivesMembers[Start..Start+Count]), whether its candidate may read its
