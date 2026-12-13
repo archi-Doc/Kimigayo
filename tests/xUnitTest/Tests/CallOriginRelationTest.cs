@@ -1860,7 +1860,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
     }
 
-    // SPEC 15.3.6 and 15.6.5's Closure sentence (DECISIONS R7-M<m>, PLAN G2133): a call region its `let` or `var` fixes at the call (q) is
+    // SPEC 15.3.6 and 15.6.5's Closure sentence (DECISIONS R7-M357, PLAN G2133): a call region its `let` or `var` fixes at the call (q) is
     // read in turn in a Closure that carries t's region, at its shorter end alone: its value, the meet of its call's upper bounds in the
     // case, outlives it, so `p outlives T` holds with q's bound p (UnprovenOriginRelation_Kd before). The paths: depth 1 and 2, `var`, a
     // later use in the body, E.init's slots (`let`, `var`), pair binders (clo-r5f), a method call and a Function Item value call; each I

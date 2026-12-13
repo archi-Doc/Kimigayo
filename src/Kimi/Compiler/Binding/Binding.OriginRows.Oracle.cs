@@ -26,7 +26,7 @@
 // outlives r`, `r outlives` each entry of B's reading and `every_B outlives r` (the two ends of the request with no borrow and of B's,
 // ChainCandidate). The gate (Reads) reads the case with every pair binder a borrow, where some case's value or end exists; each entry and
 // edge reads its own case; which regions it reads is its callers' admission (Carried, OwnFixed; an enclosing region fixed at its call that
-// an admitted value names, at its shorter end: its value outlives it, R7-M<m>).
+// an admitted value names, at its shorter end: its value outlives it, R7-M357).
 // Output: Outlives' bool.
 // Must not: be used after its disposal or after a change of Origin state (an InvalidOperationException).
 
@@ -312,7 +312,7 @@ public sealed partial class Binding
 
         // R7-M256 (amended; SPEC 15.3.6, 15.4.4): whether `origin` is a call's region of this body fixed at its call (FixedAtCall), equated
         // with its value in each case as a carried region is (Equate, ValueEdge: its upper bounds are its call's); in a nested body such a
-        // region is read in turn at its shorter end alone (Equate, ValueEdge; R7-M<m>), its sources at a longer end (R7-M225).
+        // region is read in turn at its shorter end alone (Equate, ValueEdge; R7-M357), its sources at a longer end (R7-M225).
         private bool OwnFixed(BoundOrigin origin) => binding.FixedAtCall(origin) && !EnclosingAtom(origin, this.body);
 
         // Whether the Close's target is at `static` (OriginPremiseClosure.AtStatic), asked once per Close, the live closure formed again.
@@ -481,14 +481,14 @@ public sealed partial class Binding
 
         // The gate of a region its callers admit (Carried: a region variable the body carries, CarriedIn; OwnFixed: a call's region of this body
         // fixed at its call, read through its call's sources, SourcesValue; an enclosing region fixed at its call that an admitted value names,
-        // at its shorter end, R7-M<m>), read by its candidate: in the case with every pair binder a borrow
+        // at its shorter end, R7-M357), read by its candidate: in the case with every pair binder a borrow
         // it has a value (some case's value implies it) or lower bounds (HasLowerEnds); each entry and edge reads its own case. Not for a value
         // naming a call region still forming (FormingCallRegion), whose bounds the waiting part gives after selection: a nested body meets that
         // region as BU-127's located limit (MirOrigins.NestedLimit; PLAN G936's J2), so the value is not read here. The existence test is a
         // decision of its own, not each read's: it refuses regions whose reads are not empty (RS-1's corpus and the generated sets move without
         // it; R7-M352), every region with no answer yet among them (NoAnswerYet, asserted), whose floor CandidateEntries fills regardless. It
         // goes with the unit that makes it redundant, after RS-6a c3-3 reads the oracle's up-set through RS-6b c2's classes. Which ends of an
-        // enclosing region fixed at its call are read (its shorter end, R7-M<m>; its sources at a longer end, R7-M225, with the source arm's
+        // enclosing region fixed at its call are read (its shorter end, R7-M357; its sources at a longer end, R7-M225, with the source arm's
         // IsOpenStandIn in Outlives) is the admission's, not this gate's.
         private bool Reads(BoundOrigin origin)
         {
@@ -506,7 +506,7 @@ public sealed partial class Binding
 
         // Each node from `from` on that is a region the body carries with every binder a borrow (CarriedIn; one that case does not carry is
         // carried above no condition) gets its value edges (SPEC 15.3.6's candidate; the header's R5 reading: ValueEdge, at each closed
-        // condition), and so does each such region, or region fixed at its call (R7-M<m>), that value names (O-466 (b)), whether the graph
+        // condition), and so does each such region, or region fixed at its call (R7-M357), that value names (O-466 (b)), whether the graph
         // named it before or not. Each region once per Open.
         private void Equate(int from)
         {
