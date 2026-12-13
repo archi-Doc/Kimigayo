@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 //   Case: a contextual `.Case(...)` (it resolves only in its expected enum). Call: a nested call or construction the argument probe
 //   deferred.
 //   A part its producer records as a Join, Case, Reference, Function or Call awaits its call (CallRelation.Awaits, AwaitsCall) while
-//   its core is unbound and has no failure of its own, or at a result target's source position its join's step 3 (BindStepThree;
+//   its core is unbound and has no failure of its own, or at a result target's source position its join's step 3 (BindWaitedSources;
 //   R7-M221). A join's step 3 may bind it while its call classifies the argument (SPEC
 //   14.9.2), so its binding is not its completion: a call argument is taken by its call when the call has selected (CallRelation.Taken,
 //   TakeArgument). All but a Join are SPEC 10.5.1's waiting parts, which the selected candidate completes. Typed: every other part.
@@ -171,7 +171,7 @@ public sealed partial class Binding
     // SPEC 10.5.1, 14.9.2 step 3 (DECISIONS BU-43, R7-M221), P2: whether an anonymous function or a contextual Case reached without an
     // expected Type is a result of control flow at a classified position (CallableTarget, AtClassifiedPosition): it then awaits the Type
     // its decider fixes, its kind recorded once, and its call completes it as a waiting argument (TakeWaiting) or its join's step 3 binds
-    // it at step 2's Type (BindStepThree); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
+    // it at step 2's Type (BindWaitedSources); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
     private bool AwaitsCallAtResult(Koto node, BindingScope scope, BoundType? expected)
     {
         if (expected is not null || HirTables.State(node) != BindingState.Unvisited)
@@ -311,7 +311,7 @@ public sealed partial class Binding
     // argument would be" (10.5.1) and a part checked against the expected Type is recorded by its producer and awaits the Type its decider
     // fixes: under a call's argument probe (UnderArgumentProbe) the call's, and at a source position of a result target that decides later
     // (DecidesLater: it collects its sources without a Target Result Type) that target's step-2 Type, at which its step 3 binds the
-    // part (BindStepThree); and at an element, key or value place of a collecting literal's root, which reads its parts (SPEC 4.3.1),
+    // part (BindWaitedSources); and at an element, key or value place of a collecting literal's root, which reads its parts (SPEC 4.3.1),
     // the Type its places form. A whole literal there waits whole (WaitsAsWhole). Its decider is DecidedLater's, and it judges a join's
     // places there, so the join is never its whole's root (JudgeOwn's Standing; SPEC 4.3.1).
     private bool AtClassifiedPosition(Koto part) => this.UnderArgumentProbe(part) || this.DecidedLater(part);
