@@ -22511,6 +22511,7 @@ Closure row of `MirCases.Branch`).
     superseded by ruling 14); all 2^b subsets of a mask (SPEC 8.15.2; cost; N6).
   - Amended by R7-M298 (2026-12-12): `Every` is also proven to outlive the region's chain ends.
   - Superseded in part by R7-M346 (RS-6d c1 and c1b): ValueIn's reading publishes the judgment's case variation (`Cased`), not LocalRegions' CaseRegion, and the judgment's cases are its node's definition's (`Definition(JudgedAt(scope))`); StaticOrigin reads every Origin at a borrow pattern's case, so no ValueIn read asks the case-free value and its memoized case-free row goes.
+  - Superseded in part by R7-M349 (RS-6d c2): the case-free judgment is made under the slot's Condition B, and cond-prem is V (SPEC 8.15.2 as revised).
 - **R7-M225 A `let`-fixed call region is never forming; FormingCallRegion is the one predicate for a call region still forming (FCR)**
   (Front, Binding, 2026-12-03; Major, an acceptance mover and a record mover; PLAN G1589, G1544, G936, G1629; F's FCR-1 to FCR-4;
   design `artifacts\units\f-fcr\design.md` d2 and its re-anchor, review `review-d2.md`, the Middle's read `m-read-d2.md`) SPEC 15.3.6,
@@ -32714,6 +32715,18 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected.** Numbering in the reader's scope (H: a constructor's narrowing shifts its Type's rows), forming the Condition at judgment
     (the layer kept in every row), a new flag beside clausesBindable, a wider word (bits no Condition uses), a per-member number for a
     narrowed binder (unsound for one narrowed to ref).
+
+- **R7-M349 RS-6d c2: a case-free Owned judgment is made under its slot's Condition** (Front, 2026-12-14; behaviour change, a widening;
+  design `artifacts/units/rs-6d/design.md` §2.1-§2.2 and Re-plan R1, M's ruling 1). SPEC 15.6.5, 8.1.2, 8.15.2. Supersedes in part R7-M222.
+  - **(1) Under the slot's Condition.** R7-M222's "the one case-free judgment under condition 0" becomes "under the slot's Condition B":
+    StaticOrigin proves each judged pattern under the pattern joined with B, and `SolvedStatic` closes the call's open region under that
+    condition (the entry rule; RS-6d's by RS-6c ruling R1 (B)). The reason that no longer holds: "condition 0
+    holds in every admitted binding" assumed the subject exists in every case, which RS-F6 c2a's slot (`ed8dcc3de`) made false for a pair
+    layer's outer slot. A proof under B holds in each pattern containing B: one proof, still independent of the case bound.
+  - **(3) cond-prem is V.** R7-M222's I label of cond-prem (`MirOriginsTest.Unknown`, 4408a222b) is superseded: SPEC 8.15.2 as revised on
+    12-12 (d2c5213fe, D-1793, R7-M287), "a proof made in a case reads the well-formedness premises of that case's Types", gives `a outlives
+    static` in the `ref` case from b's Type, and the owner case has no Origin. c2 changes the row to accepted (Q13: a newly valid program).
+  - Not rejected anew: R7-M222's "2^m patterns at a Type's scope" stays rejected (the case-free arm enumerates nothing).
 
 ## Tatara (adopted 2026-11-19)
 
