@@ -97,7 +97,7 @@ public sealed partial class Binding
             {
                 // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
                 var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
-                this.RequireInputPremises(at, pattern!, parameter, adapted, i < argumentCount ? solution.Rows[i].Contribution : Contribution.Evidence, solved);
+                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
@@ -115,7 +115,7 @@ public sealed partial class Binding
 
         foreach (var argument in defaults)
         {
-            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, argument.ParameterType, null, Contribution.Signature, solved);
+            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, solved);
         }
 
         this.FormCallClauses(call, selected, solution.Signature, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);

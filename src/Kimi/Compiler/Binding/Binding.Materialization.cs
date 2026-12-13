@@ -40,11 +40,15 @@ public sealed partial class Binding
     private BoundType TemporaryBorrow(Koto part, BoundType temporary)
         => this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [temporary], origin: this.PlaceOrigin(part));
 
+    // SPEC 10.2 row 2: the Type U of the owner temporary that a value at `type` is, U at `ref/U` where U is no borrow value
+    // (ExpectedTypeOf); null at any other Type. A literal's own value at its position (PartContribution) is this temporary.
+    private BoundType? TemporaryAt(BoundType? type) => this.ExpectedTypeOf(type) is { } referent && !ReferenceEquals(referent, type) ? referent : null;
+
     // The Type U of the owner temporary that `part` at `type` is (the contract above); null at any other Type or part.
     private BoundType? Materialization(Koto part, BoundType? type, BindingScope scope)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        if (this.ExpectedTypeOf(type) is not { } referent || ReferenceEquals(referent, type) || DeliveredOperand(core) is not null)
+        if (this.TemporaryAt(type) is not { } referent || DeliveredOperand(core) is not null)
         {
             return null;
         }

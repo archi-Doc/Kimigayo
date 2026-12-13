@@ -89,7 +89,9 @@ public sealed partial class Binding
     private int ChildPositions(in ArgumentPart part) => part.Node is { } node ? this.ChildPositions(node) : 0;
 
     // A prepared part is evidence: its Type is its creator's (SPEC 10.5.1).
-    private Contribution PartContribution(in ArgumentPart part) => part.Node is { } node ? this.PartContribution(node) : Contribution.Evidence;
+    private Contribution OwnContribution(in ArgumentPart part) => part.Node is { } node ? this.OwnContribution(node) : Contribution.Evidence;
+
+    private Contribution PartContribution(in ArgumentPart part, BoundType? type) => part.Node is { } node ? this.PartContribution(node, type) : Contribution.Evidence;
 
     private BoundType? PartDefault(in ArgumentPart part, BindingScope scope) => part.Node is { } node ? this.PartDefault(node, scope) : null;
 

@@ -481,6 +481,7 @@ public sealed partial class Binding
 
     private void PrepareOriginDeclarations()
     {
+        this.staticPremises.Clear(); // The premises' published fact (PremisesProveStatic) goes with the declarations it reads.
         foreach (var declaration in this.originDeclarations.Values.In(this.pass))
         {
             declaration!.Reset();

@@ -1070,7 +1070,7 @@ public sealed partial class Binding
                     solution.FrameType(pattern) is { } instantiated)
                 {
                     this.DiscoverPremiseOrigins(solution, inference, instantiated);
-                    this.CollectInputPremises(pattern, instantiated, inference, call); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
+                    this.CollectInputPremises(pattern, instantiated, inference, call, solution.Pairs); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
                 }
             }
 
