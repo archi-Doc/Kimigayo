@@ -132,11 +132,16 @@ public class PatternTypeFormationBindingTest
 
     // SPEC 8.6.3, 23.1.2 (PLAN G1278, G1321), 8.3, 17.3: a match never judges its Subject Type's formation: the Subject carries that
     // Type, judged at its formation site (the written `Box<string>`, 3:18), and the plan reads the verdict with no record (Q13: the root's
-    // restating record at 5:9 is gone); every arm binds, so a body's own failure (`b.nope`, 12.5.1) is reported. Each published error
-    // as Code@line:column. Controls: a valid Subject Type keeps the `try`'s 17.3 record, and its `@move` twin is valid.
+    // restating record at 5:9 is gone); every arm binds, so a body's own failure (`b.nope`, 12.5.1) is reported. An unproven one (8.3.3)
+    // is the coverage's prerequisite as a refuted one is (PLAN G2104): its arms and guards bind, and no arm rests on it (dev: Unsupported_Kd
+    // at each arm body and guard, and their own records lost). Each published error as Code@line:column. Controls: a valid Subject Type
+    // keeps the `try`'s 17.3 record, and its `@move` twin is valid.
     [Theory]
     [InlineData("func f(o: Option<Box<string>>) -> i32\n    return match o\n        .Some(_) => 1\n        .None => 0", "UnsatisfiedConstraint_Kd@3:18")]
     [InlineData("func f(o: Option<Box<string>>) -> i32\n    return match o\n        .Some(let b) => b.nope\n        .None => 0", "UnsatisfiedConstraint_Kd@3:18 | UnresolvedBinding_Kd@5:25")]
+    [InlineData("func f<U>(o: Option<Box<U>>) -> i32\n    return match o\n        .Some(_) => 1\n        .None => 0", "UnprovenConstraint_Kd@3:21")]
+    [InlineData("func f<U>(o: Option<Box<U>>) -> i32\n    return match o\n        .Some(let b) => b.nope\n        .None => 0", "UnprovenConstraint_Kd@3:21 | UnresolvedBinding_Kd@5:25")]
+    [InlineData("func f<U>(o: Option<Box<U>>) -> i32\n    return match o\n        _ if nope => 1\n        _ => 0", "UnprovenConstraint_Kd@3:21 | UnresolvedBinding_Kd@5:14")]
     [InlineData("func f(o: Option<Box<i32>>) -> Option<i32>\n    let b = try o\n    return .Some(1)", "TransferRequired_Kd@4:17")]
     [InlineData("func f(o: Option<Box<i32>>) -> Option<i32>\n    let b = try o@move\n    return .Some(1)", "")]
     public void ASubjectTypeIsJudgedOnlyAtItsFormationSite(string function, string expected)
@@ -146,6 +151,22 @@ public class PatternTypeFormationBindingTest
         Assert.Equal(expected.Length == 0, c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
         Assert.Equal(expected, TestDiagnostics.ErrorSites(c, source));
+    }
+
+    // SPEC 8.3.3, 14.8.4, 23.1.2 (PLAN G2104): an unproven Subject Type (`T is i32` at `Box<U>`) leaves the coverage Invalid and the plan
+    // built, as a refuted one does: the root-level `item` stays unacquired (CompletePatternAcquisitions), and MIR builds the match with
+    // no finding and no broken contract (dev: the plan was Pending, the arm unbound).
+    [Fact]
+    public void AnUnprovenSubjectTypeIsOnlyTheCoveragesPrerequisite()
+    {
+        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nfunc f<U>(value: Box<U>) => match value\n    let item => ()");
+        Assert.False(c.Binding.Result.IsComplete);
+        var plan = Plan(c);
+        Assert.Equal(MatchCoverageState.Invalid, plan.Coverage.State);
+        Assert.Equal(PatternAcquisition.None, Assert.Single(plan.Positions, static x => x.Kind == BoundPatternKind.Binding).Acquisition);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.DoesNotContain(program.Records(MirRecordClass.Construction), static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
     }
 
     // The same rule at a `try`, whose two synthesized arms share its span: a `try` over a failed operand Type records nothing of its

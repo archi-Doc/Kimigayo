@@ -17,7 +17,6 @@ public sealed partial class Binding
     private readonly List<PatternWarning> patternWarnings = new();
     private readonly List<BoundType?> payloadReads = new(); // BindPattern's Case payload Types, null where not read: a stack of runs.
     private PatternMarker? patternMarker;
-    private UnsupportedMarker? unsupportedMarker;
 
     /// <summary>Gets warnings without changing Binding validity.</summary>
     public IReadOnlyList<PatternWarning> PatternWarnings => this.patternWarnings;
@@ -117,10 +116,6 @@ public sealed partial class Binding
     private void MarkPatternTree(Koto pattern, Koto? failure, BindingScope scope)
         => (this.patternMarker ??= new(this)).Mark(pattern, failure, scope);
 
-    /// <summary>Marks an unbound guard/body so later analyses see unknown Types instead of a fabricated Unit.</summary>
-    private void MarkUnsupportedTree(Koto node)
-        => (this.unsupportedMarker ??= new()).Visit(node);
-
     // SPEC 23.1.2: a pattern node no position bound, or no position holds (BindPattern's Case leaf), rests on the failure above it; one
     // that failed on its own keeps that failure and its record. A binding it declares, for the body or as a guard candidate, has no
     // Type, as a local rests on a failed initializer, so a use of it consults this declaration (ConsultTypeSource); its name, if bound,
@@ -159,8 +154,8 @@ public sealed partial class Binding
 
         // SPEC 8.6.3, 23.1.2 (PLAN G1278, G1321): the Subject Type is carried from the Subject, never formed by the match, so its formation
         // is judged at its site (a written occurrence, or a call's own proof) and the plan reads that verdict once, at its root position
-        // (the first arm's Pattern), with no record. A refuted one is the coverage's prerequisite (plan.Invalid), never the arms': every
-        // position keeps its kind and test and every binding its part's Type (SPEC 15.1.6).
+        // (the first arm's Pattern), with no record. A refuted or unproven one is the coverage's prerequisite (plan.Invalid), never the
+        // arms': every position keeps its kind and test and every binding its part's Type (SPEC 15.1.6).
         if (subject is not null && match.Arms.Count != 0)
         {
             this.ReadSubjectTypeVerdict(plan, KotoHelper.UnwrapParentheses(match.Arms[0].Pattern), subject, scope);
@@ -203,21 +198,6 @@ public sealed partial class Binding
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
-            if (plan.Pending)
-            {
-                // Implicit shared inspection needs candidate/body Loan semantics before
-                // the ordinary expression binder may use these Pattern bindings.
-                if (arm.Guard is { } pendingGuard)
-                {
-                    this.MarkUnsupportedTree(pendingGuard);
-                    this.Fail(pendingGuard, BindingFailure.Unsupported, true);
-                }
-
-                this.MarkUnsupportedTree(arm.Body);
-                this.Fail(arm.Body, BindingFailure.Unsupported, true);
-                continue;
-            }
-
             if (arm.Guard is { } guard && this.BindNode(guard, this.scopes[guard], BoundType.Boolean) is { } guardType &&
                 !this.FitsType(guardType, BoundType.Boolean))
             {
@@ -231,15 +211,7 @@ public sealed partial class Binding
         // SPEC 14.8.4, 14.9.2, 23.1.2: the match's own requirements are its coverage and its result join, as an if's, a do's and a loop's
         // are their joins (FinishResult; PublishVerdict withholds the Type of one that is not exhaustive). A failed Subject, a failed Pattern
         // position, a failed guard and a failed arm body are those parts' own failures, each with its record or resting on one: the join
-        // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it. A
-        // Pending plan's guards and bodies are not bound, but their sources are sources all the same (SPEC 14.9.1): their forms reach
-        // their joins unbound (AddUncollectedSources).
-        if (plan.Pending)
-        {
-            this.AddUncollectedSources(match, scope);
-            return this.Fail(match, BindingFailure.Unsupported, true);
-        }
-
+        // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it.
         return this.FinishResult(match, resultContext);
     }
 
@@ -620,15 +592,14 @@ public sealed partial class Binding
 
     // The plan's one reading of its Subject Type's formation verdict, at its root position `syntax` (BindMatch; its recheck,
     // CompletePatternAcquisitions). The Subject carries that Type (PLAN G1278), so a refuted or unproven one records nothing here: its
-    // record is at the Type's formation site; the plan is Invalid or Pending. Invariant: this proof is never less decided than the
-    // judgment that records the Type's formation, a written site's in the same or an enclosing declaration, whose premises the match's
-    // scope includes, or, for a call result (its site is in the callee), the call's own proof at the call; so a Pending plan rests on an
-    // Unknown recorded at Final there, and a Pending plan with no record anywhere is a broken contract.
+    // record is at the Type's formation site; the plan is Invalid. Invariant: this proof is never less decided than the judgment that
+    // records the Type's formation, a written site's in the same or an enclosing declaration, whose premises the match's scope includes,
+    // or, for a call result (its site is in the callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an
+    // Unknown recorded at Final there.
     private bool ReadSubjectTypeVerdict(BoundMatch plan, Koto syntax, BoundType type, BindingScope scope)
     {
         var proof = this.CheckTypeConstraints(type, scope, syntax);
-        plan.Invalid |= proof is not (ConstraintProof.Proven or ConstraintProof.Unknown);
-        plan.Pending |= proof == ConstraintProof.Unknown;
+        plan.Invalid |= proof != ConstraintProof.Proven;
         return proof == ConstraintProof.Proven;
     }
 
@@ -639,15 +610,15 @@ public sealed partial class Binding
         foreach (var row in this.matches.Values.In(this.pass))
         {
             // The root's verdict read again after late declaration/constraint validation, including discards (BindMatch's reading, once); a
-            // resting root matched no Type. A refuted one, here or at BindMatch, leaves each arm's root-level Binding, which reads the
-            // Subject Type, unacquired (one reached through a reference layer keeps BindMatch's Borrow, AcquireReferenceBindings); a
-            // position below selects a part, acquired without a proof (AcquireBinding).
+            // resting root matched no Type. A refuted or unproven one, here or at BindMatch, leaves each arm's root-level Binding, which
+            // reads the Subject Type, unacquired (one reached through a reference layer keeps BindMatch's Borrow, AcquireReferenceBindings);
+            // a position below selects a part, acquired without a proof (AcquireBinding).
             var plan = row!;
             var failed = plan.PositionStorage.Count != 0 && plan.PositionStorage[0].MatchedType is { } subject &&
                 !this.ReadSubjectTypeVerdict(plan, plan.PositionStorage[0].Source, subject, this.ConstraintScope(plan.Syntax));
             if (failed)
             {
-                plan.Coverage = new(plan.Invalid ? MatchCoverageState.Invalid : MatchCoverageState.Pending);
+                plan.Coverage = new(MatchCoverageState.Invalid);
             }
 
             for (var i = 0; i < plan.PositionStorage.Count; i++)
@@ -682,8 +653,8 @@ public sealed partial class Binding
     // or of a reference-typed temporary, has a reference layer's Type, whose Copy its Semantics decides (SPEC 3.5.2): Copied for `ref/`,
     // `objref/` and raw, Moved (the Reborrow) for `uniq/` and `objuniq/`; its plan's Subject Type passed ReadSubjectTypeVerdict's
     // recheck, so any other verdict there is a broken contract (F's C8 ruling 27, amending R4-M179). Its plan stays buildable and its
-    // coverage stays the Patterns' (Invalid means a located Pattern or guard failure, or a Subject Type refuted at its formation site; SPEC
-    // 14.8.4, 23.1.2).
+    // coverage stays the Patterns' (Invalid means a located Pattern or guard failure, or a Subject Type refuted or unproven at its
+    // formation site; SPEC 14.8.4, 23.1.2).
     private void AcquireBinding(BoundMatch plan, int index)
     {
         var position = plan.PositionStorage[index];
@@ -790,8 +761,8 @@ public sealed partial class Binding
 
     private void CalculateMatchCoverage(BoundMatch plan, BoundType? subject)
     {
-        // A failed Subject leaves the coverage Pending, as an unproven position does.
-        if (subject is null || plan.Invalid || plan.Pending)
+        // A failed Subject leaves the coverage Pending; an Invalid plan's is Invalid.
+        if (subject is null || plan.Invalid)
         {
             plan.Coverage = new(plan.Invalid ? MatchCoverageState.Invalid : MatchCoverageState.Pending);
             return;
@@ -920,20 +891,6 @@ public sealed partial class Binding
 
             node.VisitChildren(this);
             this.failure = outer;
-        }
-    }
-
-    private sealed class UnsupportedMarker : KotoVisitor
-    {
-        public override void Visit(Koto node)
-        {
-            if (HirTables.State(node) == BindingState.Unvisited)
-            {
-                // Unknown, not failed: the enclosing guard/body reports the single Unsupported diagnostic.
-                HirTables.WriteState(node, BindingState.Unresolved);
-            }
-
-            node.VisitChildren(this);
         }
     }
 
