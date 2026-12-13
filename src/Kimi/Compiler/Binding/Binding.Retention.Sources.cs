@@ -9,7 +9,8 @@ namespace Kimi.Compiler;
 // Responsibility: the input fold of the one walk (StorageWalk; DECISIONS R4-M154, r2.3): the Value sources of each input
 // (RetentionSources, Source, Through: a value of its Type, of a part it holds by value, or a borrow formed through it, each named by its
 // layer's node with the layers it is formed through), whether a position can hold one (CanHold, Holds, Borrows, Fits), and whether an
-// abstract part may keep an input by a callable's fill (Binding.Retention.Rows.cs, Filled; DECISIONS BU-66, PLAN G935 R1.3);
+// abstract part may keep an input by the fill of a callable taking its value or a part it holds by value (Binding.Retention.Rows.cs,
+// Filled, Takes; DECISIONS BU-66, PLAN G935 R1.3, G1080);
 // Binding.Retention.Rows.cs reads them into a storage's Value kinds and pairs.
 // Inputs: the contract's instantiated inputs, the walk's visits, the nodes of a Type's own layers and arguments (OwnNodes), the parts a
 // value holds (Holdings) and the pair layers' admitted cases (LayerAdmitted).
@@ -169,7 +170,8 @@ public sealed partial class Binding
         // R (PLAN G935; the owner's O-359 (a), O-364 (a) (2)): a part held by value that names no Origin and holds no part by value is a source
         // of its own value with no node, matched by CanHold alone at every position of a storage R's Origin test lets keep its input (MayRetain:
         // where the input's Type states an Origin, a storage that as a whole may retain one of them; O-435 (a), F's G935 ruling 81); a raw
-        // layer is no such source (the hold walk's).
+        // layer is no such source (the hold walk's). An rc or arc handle is one (Leaf: no part a write of it writes), its payload's parts,
+        // held by value, further sources (PLAN G2082).
         if (layer < 0 && at.Source.Held && referent is null && !type.IsPointer &&
             this.Leaf(type, run))
         {
@@ -266,7 +268,7 @@ public sealed partial class Binding
             for (var i = run.Start; !borrows && i < run.End; i++)
             {
                 var part = this.retentionHeld[i];
-                borrows = (this.ByValue(position, part) || RawStorage(part) || (part.Flags & HoldFlags.ReadOnly) != 0) &&
+                borrows = (this.HeldByValue(position, part) || RawStorage(part)) &&
                     this.Borrows(part.Part, part.Written, part.Holder, referent);
             }
         }
@@ -299,9 +301,10 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a storage holds what an entry asks, as itself or a part (its entries): an Inline entry a value of its Part (a value stored
-    // there, also as a shared handle's payload, which a new value built there carries), a dereference (Referent's) a Place of its Part or,
-    // with Repeated, a view's run of it (SPEC 4.8.1: also an empty one); an Empty part answers at its own level (PartHolds). An abstract
+    // Whether a storage holds what an entry asks, as itself or a part held by value (its entries; HeldByValue, an rc or arc payload's
+    // included, PLAN G2082), for an exclusive ask a part a write writes (ByValue: past an rc or arc handle no exclusive borrow is formed,
+    // SPEC 15.6.2): an Inline entry a value of its Part, a dereference (Referent's) a Place of its Part or, with Repeated, a view's run of
+    // it (SPEC 4.8.1: also an empty one); an Empty part answers at its own level (PartHolds). An abstract
     // part, a part Binding did not bind (Rejected storage keeps the rows that hold whatever it is, BU-36) and raw storage a value holds
     // (RawStorage; SPEC 5.7, 5.2, DECISIONS BU-91) hold any (a referent an abstract part is may hold any part, as an implementation of its
     // Contract may), so a borrow formed within raw storage, punned or not, is one formed through its holder.
@@ -324,13 +327,12 @@ public sealed partial class Binding
 
         this.termWalks++;
         var holds = this.Fits(storage, asked.Part!);
-        var stored = asked.Step == HoldStep.Inline;
         var run = holds ? default : this.BodyRun(storage, null, null, this.retentionViews.Instantiated.Cases, out _);
         for (var i = run.Start; !holds && i < run.End; i++)
         {
             var part = this.retentionHeld[i];
             holds = part.Step == HoldStep.Abstract || RawStorage(part) ||
-                ((this.ByValue(storage, part) || (stored && (part.Flags & HoldFlags.ReadOnly) != 0)) && this.PartHolds(part, asked));
+                ((asked.Step == HoldStep.Exclusive ? this.ByValue(storage, part) : this.HeldByValue(storage, part)) && this.PartHolds(part, asked));
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
@@ -383,6 +385,17 @@ public sealed partial class Binding
         for (var i = 0; !occurs && i < type.Components.Count; i++)
         {
             occurs = this.Occurs(this.CaseType(type.Components[i], view.Cases), carrier, view);
+        }
+
+        if (!occurs && type.IsAbstractType)
+        {
+            var run = this.FormRun(type, view, out _);
+            for (var i = run.Start; !occurs && i < run.End; i++)
+            {
+                occurs = this.Occurs(this.retentionHeld[i].Part, carrier, view);
+            }
+
+            this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         }
 
         return occurs;

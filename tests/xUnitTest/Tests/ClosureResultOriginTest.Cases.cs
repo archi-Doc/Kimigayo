@@ -185,6 +185,9 @@ public partial class ClosureResultOriginTest
     // A `pick` whose Constraint (`X is Eats<ref/i32 during q> or Copy`) a premise proves in every Semantics case opens `q` as any
     // case-limited variable (PLAN G944; SPEC 8.3.2, 8.15.2), so it reads per case: tw-r6-differ-or, accepted before G944 (fail-first),
     // and tw-r6-differ-or-v, a narrowing within O-656 (A) as tw-call-differ-v.
+    // RS-F4: a call opened for a waiting argument (`.Some(p)`) leaves the limit only some cases require to its region, so t is p where s
+    // is owner and `(p and m)` where s is ref: f4-pub-i, accepted before RS-F4 (fail-first), and f4-pub-v, a narrowing as
+    // tw-call-differ-v (O-678 (A)).
     [Theory]
     [InlineData("tw-inv-o", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during o)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]
     [InlineData("tw-inv-st", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during static)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]
@@ -298,6 +301,8 @@ public partial class ClosureResultOriginTest
     [InlineData("lo-pub-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc k<s/T>(x: ref/i32, ha: C, hb: C, x0: s/T during static) -> i32\n    s is owner or ref\n    origin ha.s outlives hb.s\n    origin x outlives hb.s\n    let f = func [ha@move, hb@move] (x2: s/T during static)\n        var mm: C{m} = hb@move\n        let e2: Option<s/(ref/i32 during m.s) during ha.s> = .None\n        return func [] (z: ref/i32 during m.s) -> i32 => 0\n    let g = f@move(x0@move)\n    let r = g(x)\n    return 0\npublic func main() => ()\n", "Unsupported_Kd var mm: C{m} = hb@move")]
     [InlineData("lo-pub-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc k<s/T>(x: ref/i32, ha: C, hb: C, x0: s/T during static) -> i32\n    s is owner or ref\n    origin ha.s outlives hb.s\n    origin x outlives hb.s\n    origin x outlives ha.s\n    let f = func [ha@move, hb@move] (x2: s/T during static)\n        var mm: C{m} = hb@move\n        let e2: Option<s/(ref/i32 during m.s) during ha.s> = .None\n        return func [] (z: ref/i32 during m.s) -> i32 => 0\n    let g = f@move(x0@move)\n    let r = g(x)\n    return 0\npublic func main() => ()\n", "Unsupported_Kd var mm: C{m} = hb@move")]
     [InlineData("lopub-prem-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc k<s/T>(x: ref/i32, ha: C, hb: C, x0: s/T during static, p0: Option<s/(ref/i32 during x) during ha.s>) -> i32\n    s is owner or ref\n    origin ha.s outlives hb.s\n    origin x outlives hb.s\n    let f = func [ha@move, hb@move] (x2: s/T during static)\n        var mm: C{m} = hb@move\n        let e2: Option<s/(ref/i32 during m.s) during ha.s> = .None\n        return func [] (z: ref/i32 during m.s) -> i32 => 0\n    let g = f@move(x0@move)\n    let r = g(x)\n    return 0\npublic func main() => ()\n", "Unsupported_Kd var mm: C{m} = hb@move")]
+    [InlineData("f4-pub-i", "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, z: s/i32 during m, v: ref/i32 during m) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/i32 during m)\n        let t = g5<s/i32>(.Some(p), x2@move)\n        return func [] (y: ref/i32 during t) -> i32 => 0\n    let g = f(z@move)\n    return g(v)\npublic func main() => ()\n", "Unsupported_Kd let t = g5<s/i32>(.Some(p), x2@move)")]
+    [InlineData("f4-pub-v", "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, z: s/i32 during m, v: ref/i32 during static) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/i32 during m)\n        let t = g5<s/i32>(.Some(p), x2@move)\n        return func [] (y: ref/i32 during t) -> i32 => 0\n    let g = f(z@move)\n    return g(v)\npublic func main() => ()\n", "Unsupported_Kd let t = g5<s/i32>(.Some(p), x2@move)")]
     public void APublishedSlotWithNoOneOriginAcrossCasesIsTheLocatedLimit(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
 
@@ -358,9 +363,10 @@ public partial class ClosureResultOriginTest
     // place. k-raw's k reaches t.s through a raw borrow (PLAN G1997). The value goes out through another local, a call, a struct's slot, an
     // invariant slot, two returns (r-other: the join of two Origins leaves no second record), or a Closure that names the region at its
     // result, its input and result (k-io), a callback's input (k-cb) or an exclusive input (k-slot). With one premise (-v), where u stays in
-    // the body (m-unused), where an input alone names the region (k-in, env; tw-pa-env-v above) or where only an empty slot goes out
-    // (z-tup), nothing is asked that fails. two-io forms every value's Type before the first fit's rows bound t.s; two-meet's and e73-k's P
-    // is k.
+    // the body (m-unused), where an input alone names the region (env; tw-pa-env-v above) or where only an empty slot goes out (z-tup),
+    // nothing is asked that fails. k-in-i: where an input alone names it, t.s still has the candidate k, so `= n` asks `n outlives q` (SPEC
+    // 15.6.5 with the owner's O-728 (A): "An operand that is an inferred region with a candidate also gives that candidate as a choice";
+    // DECISIONS R7-M302). two-io forms every value's Type before the first fit's rows bound t.s; two-meet's and e73-k's P is k.
     [Theory]
     [InlineData("m-var-i", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    let h = func [q, n] ()\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        return u\n    return h()\n", "UnprovenOriginRelation_Kd: return u | UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n")]
     [InlineData("m-var-v", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin n outlives q\n    let h = func [q, n] ()\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        return u\n    return h()\n", "")]
@@ -413,7 +419,8 @@ public partial class ClosureResultOriginTest
     [InlineData("k-cb-v", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> i32\n    origin k outlives q\n    origin n outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        return func [u] (g: ref/((ref/i32 during (t.s and q)) -> i32)) -> i32 => g(u)\n    let g: (ref/i32 during q) -> i32 = func [] (x: ref/i32 during q) -> i32 => 0\n    let d = h()\n    return d(g@ref)\n", "")]
     [InlineData("k-slot-i", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin k outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        return func [u] (x: uniq/(ref/i32 during (t.s and q))) => x@follow = u\n    var s: ref/i32 during q = q\n    let d = h()\n    d(s@uniq)\n    return s\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return func [u] (x: uniq/(ref/i32 during (t.s and q))) => x@follow = u")]
     [InlineData("k-slot-v", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin k outlives q\n    origin n outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        return func [u] (x: uniq/(ref/i32 during (t.s and q))) => x@follow = u\n    var s: ref/i32 during q = q\n    let d = h()\n    d(s@uniq)\n    return s\n", "")]
-    [InlineData("k-in-v", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> i32\n    origin k outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        let w = u\n        return func [] (x: ref/i32 during w) -> i32 => 0\n    let d = h()\n    return d(q)\n", "")]
+    [InlineData("k-in-i", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> i32\n    origin k outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        let w = u\n        return func [] (x: ref/i32 during w) -> i32 => 0\n    let d = h()\n    return d(q)\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n")]
+    [InlineData("k-in-v", "func f(q: ref/i32, k: ref/i32, n: ref/i32) -> i32\n    origin k outlives q\n    origin n outlives q\n    let h = func [q, k, n] ()\n        var t = D.init(k)\n        let u: ref/i32 during (t.s and q) = n\n        let w = u\n        return func [] (x: ref/i32 during w) -> i32 => 0\n    let d = h()\n    return d(q)\n", "")]
     [InlineData("two-io-i", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    let h = func [q, n] (b: bool)\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        let d = func [u] (x: ref/i32 during (t.s and q)) => u\n        if b\n            return d@move\n        return d@move\n    let d = h(true)\n    return d(q)\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return d@move")]
     [InlineData("two-io-v", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin n outlives q\n    let h = func [q, n] (b: bool)\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        let d = func [u] (x: ref/i32 during (t.s and q)) => u\n        if b\n            return d@move\n        return d@move\n    let d = h(true)\n    return d(q)\n", "")]
     [InlineData("two-meet-i", "func f(k: ref/i32, n: ref/i32) -> ref/i32 during k\n    let h = func [k, n] ()\n        var t = k\n        var w = k\n        let u: ref/i32 during (t and w) = n\n        t = u\n        w = u\n        return t\n    return h()\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t and w) = n | UnprovenOriginRelation_Kd: return t")]
@@ -449,12 +456,15 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.3.5, 15.8.2 (DECISIONS R7-M311): the rule at every place of a returned value's Type, for a region without a source, with the
     // source k, and with one in the ref case alone, named in a meet or whole (w's region). n leaves at a covariant or invariant slot and at a
-    // Closure's result, so `n outlives q` is asked there; it does not at a contravariant slot or at an input alone, where nothing is.
+    // Closure's result, so `n outlives q` is asked there; it does not at a contravariant slot or at an input alone (`stays`), where nothing is
+    // asked of a region without a candidate (mc()). A region with a candidate (k, or o in the ref case) is asked at `= n` wherever u goes
+    // (SPEC 15.6.5 with the owner's O-728 (A): "An operand that is an inferred region with a candidate also gives that candidate as a
+    // choice"; DECISIONS R7-M302).
     [Theory]
-    [InlineData("none", "", "mc()")]
-    [InlineData("source", "k, ", "D.init(k)")]
-    [InlineData("case", "z@move, ", "pk(z@move)")]
-    public void AReturnedTypesRegionIsAskedWhereItsValueLeaves(string source, string capture, string maker)
+    [InlineData("none", "", "mc()", "")]
+    [InlineData("source", "k, ", "D.init(k)", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n")]
+    [InlineData("case", "z@move, ", "pk(z@move)", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n")]
+    public void AReturnedTypesRegionIsAskedWhereItsValueLeaves(string source, string capture, string maker, string stays)
     {
         foreach (var (region, value) in new[] { ("(t.s and q)", "u"), ("w", "w") })
         {
@@ -473,7 +483,7 @@ public partial class ClosureResultOriginTest
                     $"func f<s/T>(q: ref/i32, k: ref/i32, n: ref/i32, z: s/T during o) -> {result}\n    s is owner or ref\n    origin k outlives q\n    origin o outlives q\n";
                 var body = $"    let h = func [{capture}q, n] ()\n        var t = {maker}\n        let u: ref/i32 during (t.s and q) = n\n        var w = u\n" +
                     $"        let x{made}\n        return x@move\n    let r = h@move()\n    return {use}\npublic func main() => ()\n";
-                var records = result == "i32" ? string.Empty : "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return x@move";
+                var records = result == "i32" ? stays : "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return x@move";
                 CompilationTestHelper.AssertRecordsAtLines($"{source}, {value}, {place}", head + body, records);
                 CompilationTestHelper.AssertRecordsAtLines($"{source}, {value}, {place}, with the premise", head + Premise + body, string.Empty);
             }

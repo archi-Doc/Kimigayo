@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 // Inputs: the selected Origin (SelectedOrigin's result), the use and the selecting symbol, and published facts only: the BoundMatch
 // plan's positions (Parent, Element, Case, ImplicitFollows over MatchedType, AccessMode), the Subject acquisition (SubjectType,
 // SubjectBorrow), NextPathStep and the owner's opened Type (its symbol's Type).
-// Outputs: the path region `LocalRegionSlot(owner, slot, R's row)`, published once per pass with R's value (ValuedRegion, in the
+// Outputs: the path region `LocalRegionSlot(owner, slot, R's row)`, published once per pass with R's value, or R where it has none (ValuedRegion, in the
 // owner's declaring body, so the atom is the body's as R is); else the selected Origin unchanged, or null with the located limit.
 // Invariants: each step the walk names (the comments of PathRegion, PositionNode, SubjectNode and PlaceNode) composes along the
 // owner's opened Type and the path ends at the selected region R, else InternalInvariant; a step it does not name gives no root
@@ -65,7 +65,7 @@ public sealed partial class Binding
     // carriage is U3's), or a step has no root.
     private BoundOrigin? PathRegion(BoundOrigin region, Koto use, BindingSymbol? symbol, Koto? body)
     {
-        if (region.Kind == OriginKind.Intersection || this.Region(region) is not { Value: { } value } row || symbol?.Type is not { } bound)
+        if (region.Kind == OriginKind.Intersection || this.Region(region) is not { } row || symbol?.Type is not { } bound)
         {
             return null;
         }
@@ -113,7 +113,7 @@ public sealed partial class Binding
         var saved = this.EnterBody(this.FormingBodyOf(owner));
         try
         {
-            return this.ValuedRegion(owner, path, row.Row, value, ((VariableKoto)owner).InitializerKoto!);
+            return this.ValuedRegion(owner, path, row.Row, row.Value ?? region, ((VariableKoto)owner).InitializerKoto!); // R itself where it has no candidate
         }
         finally
         {
