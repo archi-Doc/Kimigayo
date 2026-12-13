@@ -31396,7 +31396,6 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - **N1's form (the outer-let class):** dropping the source in `LocalRegionSources` (2 lines) loses ol-thrux-i, ol-loan*-i and late's checks; the only form found is the 33-code-line prototype `NoBoundOf` at the bound recorder (`impl-b1/r-outerlet.patch`), a second decision place over the limit (ruling 14 (d)):
       O-743 (A): lands without it, the class named in PLAN G2090. An exclusive anchor in `Held`'s finite-end disjunct (X1).
 - **Amended by R7-M305:** R7-M155 and R7-M225 (a `let` over a call's region that reaches nothing publishes no value and marks no region; "no bound recorded" no longer decides a candidate); R4-M112 and R7-M128 (a slot with no candidate is fixed so at its declaration); R8-M56 (a `let` region has a value or none;
-- **Amended by R7-M332:** R7-M305 (its "an Origin written before the declaration (a Pattern binding's, a `for` slot's: an earlier local's)" now names the construct's region that a standing `let` binding or immutable slot stores, FormBindingTypes' HeldOpening; a variable only `var` bindings store keeps the call's region).
 
 
 - **R7-M306 Retention reads the view's whole premises with every Origin set aside (`OneButForOrigins`, `IdentityClasses.OriginsAside`), and
@@ -32056,6 +32055,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       `InternalInvariant_Kd`); opening before binding with a per-region `let` fact (the same timing gap moved onto the region). The cause of all three: which held variables a standing `let` stores is known only after the Patterns are bound, so the step reads the standing positions (re-scope, one cause missed twice).
     - The `for` `_` slot's position dropped (changes generated code, above).
     - The deferred side list of per-binding Types: the positions carry `SelectedType` and `Dependency` instead; no second writer.
+- **Amended by R7-M332:** R7-M305 (its "an Origin written before the declaration (a Pattern binding's, a `for` slot's: an earlier local's)" now names the construct's region that a standing `let` binding or immutable slot stores, FormBindingTypes' HeldOpening; a variable only `var` bindings store keeps the call's region).
 
 
 ## Tatara (adopted 2026-11-19)
