@@ -32764,6 +32764,31 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   else outlive the sources present at b. One graph, at Condition 0, until a view fixes every region's varying binders. Moves: rvf-par-i
   family rejected; rvl-e3-v, rvl-e3-nt-v accepted. Rejected: one closure per pattern group; the sources' meet for a lower row.
   - (Supersedes R7-M185 Open's retention part as far as `AddRegionMeet`.)
+- **R7-M352 RS-6a c1: which regions the body oracle's gate reads is its callers' admission (P1); its existence test stays a decision of its
+  own** (Front, Binding, 2026-12-14; behaviour unchanged; RS-6a `design.md` rev 1 §4 c1; re-anchor `reanchor.md` P1; M's rulings 1.2 and 4,
+  `rs-6a/m-ruling.md`; on RS-3's Q row b8bec8f27) SPEC 15.3.6, 15.6.5.
+  - **Rule.** `UniversalRelations.Reads` loses its kind half, `!RegionVariable && !OwnFixed`.
+    - Every caller already admits only a region the body carries, or a call's region of its own body fixed at its call (`OwnFixed`).
+      `CarriedIn` requires `RegionVariable`.
+    - A DEBUG assertion states the admission's claim at the gate.
+  - **R7-M225's "no premise at a shorter one" lives in the admission.** For an enclosing region fixed at its call, the reading is decided by
+    `CarriedIn`'s `RegionVariable`, `OwnFixed`'s `!EnclosingAtom` and the source arm's `IsOpenStandIn`, not by the gate.
+    - RS-6i supersedes that admission when it widens `OwnFixed` (PLAN G2133, ruling 3).
+    - RS-6b's draft says "the admission" in place of "`Reads`' kind half" (ruling 1.2 supersedes the wording of RS-6b ruling 1.4 and RS-6b
+      §0.4/B3).
+  - **The existence test stays: a value, or lower ends, with every borrow (R7-M222's "The oracle's gate (Y3)", unchanged).**
+    - Removing it is not behaviour unchanged (ruling 4). It moves 14 of RS-1's 10,485 programs and the generated sets (one 42, pair 24,
+      ring 2, two 27). It also accepts four I that the base rejects: rs-f10/capslotlate-i, impl/alias-i, impl/annq-i and
+      rs-f3/review-r3-probes/letfel-i.
+    - It refuses regions whose reads are not empty, and every region with no answer yet (DEBUG-asserted over NoAnswerYet's three arms).
+    - **Removal condition:** the unit that makes it redundant, after RS-6a c3-3, once the oracle's up-set reads go through RS-6b c2's classes.
+      PLAN line under RS-6a.
+    - Until then the 14 moved programs (`impl-c1/guards.txt`) are guards of every unit that edits `Reads` (RS-6b c2, RS-6a c3-1..3,
+      RS-6i), and fail-first rows of the unit that removes the test.
+  - **Moves:** none. Cells show 0 differences, and the RS-6a, RS-6b, G2133, J2 and ruling-4 guards keep their base cells.
+  - **Rejected:**
+    - Keeping the kind half: two copies of one admission rule.
+    - Removing the existence test here (Y3, design §2.2): it changes acceptance on this base (above).
 
 ## Tatara (adopted 2026-11-19)
 
