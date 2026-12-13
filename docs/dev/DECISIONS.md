@@ -32658,8 +32658,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     that meet for a row reading its upper bounds. They are read as a span from the row, which holds the one entry in place; each publication
     alone writes them (PublishRegionValue; empty: no value), and they are reset with the values. No reader keeps the span across a
     publication or the pass's reset: Floor's readers append copies, or read the table's completed copy, and the table forbids holding a
-    Floor span across a recorded bound, which a publication records. Entries are raw: each read completes them, since Final's proof of a deferred default
-    completes an atom with no new publication. They live on the row, outside the region table (RS-3's `let` exception): the publication runs
+    Floor span across a recorded bound, which a publication records. Entries are raw: each judging read completes them, since Final's proof of a deferred default
+    completes an atom with no new publication; the graph reads them raw (rule B's reads, RS-7c: RegionValueIn at the walk's case, BoundEntries with no
+    case; the graph keys and compares by identity). They live on the row, outside the region table (RS-3's `let` exception): the publication runs
     while the body is bound, and moves the table's key.
   - **Reads.** RS-3's published column: `At`, `Ceiling` and `CaseFreeValue` are `PublishedValue`, the equality's arm that needs no premise
     (the meet of the entries, `EveryEntry`, each present in every case); `Floor` is the entries, completed, with their Conditions, read
