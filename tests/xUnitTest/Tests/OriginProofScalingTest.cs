@@ -601,13 +601,16 @@ public class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G2000 (SPEC 10.8, 15.3.6): in a chain `let k1 = pickw(k0, n, .None)`, ... each call opens its own region for the waiting part, so
     // the i-th result is a meet with i regions, as in a chain over an Origin parameter (`j1(k0, .None)`, ...). The slot step's walks and the
-    // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's. That work grows about eightfold when n doubles
-    // (PLAN G2009): counted on dev e0b8753bb at n = 50, 100, 200, the j1 chain takes 95,080, 712,655 and 5,515,305 steps with and without
-    // G2000's rule, the pickw chain 95,381, 713,256 and 5,516,506 with it, and 125, 225 and 425 without it, its later regions left out.
+    // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's plus pickw's own second argument: at most
+    // j1's + 4n, and j1's grows at most 4.5x when n doubles (the owner's O-749 (A), 12-13). Since PLAN G1921 fixes each J2 region at its
+    // call, both chains are quadratic: j1 n^2 + 3n + 5 (135, 465, 1,725), pickw exactly 4n more (175, 545, 1,885), about 7.5x less than
+    // before at n = 10 and 67x at 100, where both grew about eightfold per doubling (PLAN G2009; dev e0b8753bb at n = 50, 100, 200: j1
+    // 95,080, 712,655 and 5,515,305 steps, pickw 95,381, 713,256 and 5,516,506).
     [Fact]
     public void AGenericCallChainsRegionsCostWhatAnOriginParameterChainsCost()
     {
-        var rows = new[] { 10, 20, 40 }.Select(static n =>
+        int[] sizes = [10, 20, 40];
+        var rows = sizes.Select(static n =>
         {
             var c = MirBuildTest.Compile(Chain(n, "pickw", ", n"));
             return (Walks: c.Binding.SlotWalkWork, Relation: c.Binding.RelationVisitWork, Work: OriginWork(c), Twin: OriginWork(Chain(n, "j1", string.Empty)));
@@ -615,7 +618,8 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         output.WriteLine(string.Join(' ', rows));
         Assert.Equal(2 * (rows[1].Walks - rows[0].Walks), rows[2].Walks - rows[1].Walks);
         Assert.Equal(2 * (rows[1].Relation - rows[0].Relation), rows[2].Relation - rows[1].Relation);
-        Assert.All(rows, static x => Assert.True(x.Walks > 0 && x.Work <= 1.1 * x.Twin, x.ToString()));
+        Assert.All(Enumerable.Range(0, sizes.Length), i => Assert.True(rows[i].Walks > 0 && rows[i].Work <= rows[i].Twin + (4 * sizes[i]), rows[i].ToString()));
+        Assert.All(Enumerable.Range(1, sizes.Length - 1), i => Assert.True(rows[i].Twin <= 4.5 * rows[i - 1].Twin, $"{rows[i - 1]} {rows[i]}"));
 
         static string Chain(int n, string call, string argument)
             => "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n" +
