@@ -244,7 +244,7 @@ public enum OriginDischarge : byte
     HeldResult,
 }
 
-/// <summary>The slot fixed point's walk state at a part of a declaration's stored Type (SlotPart; PLAN G1456, G1466),
+/// <summary>The slot fixed point's walk state at a part of a declaration's stored Type (SlotPropertyPart; PLAN G1456, G1466),
 /// ordered by strength: a chain passes through a part only where a chain of the part's declaration does (SPEC 15.3.5), so the walk
 /// takes the weaker of its own position and the part's, as it composes polarity there, and a slot publishes the strongest
 /// (GenericSlot.Position).</summary>

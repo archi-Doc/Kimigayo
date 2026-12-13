@@ -415,7 +415,7 @@ public sealed partial class Binding
         try
         {
             this.SlotLayer(type, schema, polarity, StoragePosition.Stored, StoragePosition.Stored, ref changed);
-            this.SlotPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
+            this.SlotPropertyPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
         }
         finally
         {
@@ -483,7 +483,7 @@ public sealed partial class Binding
         }
     }
 
-    private void SlotPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+    private void SlotPropertyPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
@@ -579,7 +579,7 @@ public sealed partial class Binding
             this.SlotLayer(parts.Types[i], schema, sign, at, outer, ref changed);
             if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
-                this.SlotPart(parts.Types[i], schema, sign, at, ref changed, query);
+                this.SlotPropertyPart(parts.Types[i], schema, sign, at, ref changed, query);
             }
         }
 
@@ -590,7 +590,7 @@ public sealed partial class Binding
             this.SlotLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
             if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
             {
-                this.SlotPart(signature, schema, polarity, inSignature, ref changed, query);
+                this.SlotPropertyPart(signature, schema, polarity, inSignature, ref changed, query);
             }
         }
 

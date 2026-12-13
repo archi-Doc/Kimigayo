@@ -341,7 +341,7 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15:393 (R7-P7b-3): SlotPart walks a stored Closure's signature, so the declarations it names are sources too.
+        // SPEC 15:393 (R7-P7b-3): SlotPropertyPart walks a stored Closure's signature, so the declarations it names are sources too.
         if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature && this.FirstVisit(signature, query))
         {
             this.CollectSlotEdges(signature, consumer, query);

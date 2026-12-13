@@ -27,7 +27,7 @@ public sealed partial class Binding
     // (SelfType), an Origin slot's atom or a Type slot's parameter; Unused where no Closure signature names it, so always for an Item's.
     // One numbering, InheritedArguments' over HeldInstance(type): the held Origin slots, then the held Type slots, so PartsOf's held
     // .Origins[i] is slot i - type.OriginArguments.Count and its held .Types[i] is (parts.Origins.Count - type.OriginArguments.Count) +
-    // i - type.Components.Count; SlotPart, Occurrences and Relate pass it so. Final while schema variances are pending: no
+    // i - type.Components.Count; SlotPropertyPart, Occurrences and Relate pass it so. Final while schema variances are pending: no
     // composition yields Unused (ComposeVariance). PartsOf's layout is the own parts, then the held row, and nothing after it: a part
     // appended after the held row (G1466p; B's ruling (z) 7) must bound these held loops and this numbering by HeldInstance's counts.
     internal OriginVariance HeldSlotOccurrence(BoundType type, int slot) => this.HeldSlotPosition(type, slot).Position.At;
@@ -38,7 +38,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.5 (R7-P7b-2, B's ruling (m)): the variance of a Type's Type part `index` in PartsOf's numbering (a precondition), the one
     // every walk over a Type's parts reads for a Type part (Relate, Occurrences, PlaceCommonType, ComponentPolarity,
-    // SlotPart; B's ruling (z15)): an own component's ComponentVariance, a held Type slot's HeldSlotVariance, in design-b3a §3e's
+    // SlotPropertyPart; B's ruling (z15)): an own component's ComponentVariance, a held Type slot's HeldSlotVariance, in design-b3a §3e's
     // numbering (the held Origin slots first). `use` and `comparison` are the reading site's relation scope, which ComponentVariance's
     // layer arm reads (B's ruling (z14)); `null, default` is the binder's declaring scope.
     internal OriginVariance PartVariance(BoundType type, int index, Binding? binding, Koto? use, in CallableInstance comparison)
