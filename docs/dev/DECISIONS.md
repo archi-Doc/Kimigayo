@@ -32806,6 +32806,13 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     part it keeps today's rows); keeping the case variables' scratch rows across ranges (a later range would read them under a `let` fix
     or a body being bound); allocating the two stores lazily (not simpler).
 
+- **R7-M351 (RS-6f, 0ded1ea02): Retention reads each local region at each borrow pattern of its view.** `ViewPatterns` (CaseLimits) gives the
+  patterns: fixed borrows, free varying binders both ways. At b a region outlives its ends. A lower-reading row equals T1b's strongest end at
+  b, also where `At` is null only by E3 (`At` unchanged). With none it outlives its ends only (15.6.5, 15.3.6). Other rows equal `At(r, b)`,
+  else outlive the sources present at b. One graph, at Condition 0, until a view fixes every region's varying binders. Moves: rvf-par-i
+  family rejected; rvl-e3-v, rvl-e3-nt-v accepted. Rejected: one closure per pattern group; the sources' meet for a lower row.
+  - (Supersedes R7-M185 Open's retention part as far as `AddRegionMeet`.)
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
