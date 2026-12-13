@@ -658,7 +658,7 @@ public sealed partial class Binding
                         var slot = owner.Schema!.Origins[i].Origin;
                         var longer = ReferenceEquals(clause.Shorter, slot) ? clause.Longer : clause.Equality && ReferenceEquals(clause.Longer, slot) ? clause.Shorter : null;
                         if (longer is not null && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
-                            (HasAnchor(this.OriginAtUse(bound, call)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
+                            (HasAnchor(this.OriginAtUse(bound, call, BorrowPattern.None)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
                         {
                             bounds[i] = this.Meet(bounds[i], bound);
                         }

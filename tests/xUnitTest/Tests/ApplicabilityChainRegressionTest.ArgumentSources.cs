@@ -553,11 +553,11 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 4.3.1 Places (P1, P3), 14.9.2 steps 1-2, 10.5.1 (R7-I2 d2 U2): a standing Type's disagreement with a place below it is judged once,
     // by the whole's root. A `let` join is its own root: tc-let, tc-i1, tc-i2, tc-i3 and u2-fi2 (Q17 class 1, closed here) and u2-sk (a
     // skeleton) are rejected at the join. A join that waits for an enclosing formation reports none, its parts meeting at the root's places
-    // (nest-m1, nest-m2, nest-m3 and their call forms), nor does one whose places a decider judges (JudgedByDecider): at a classified
+    // (nest-m1, nest-m2, nest-m3 and their call forms), nor does one whose places a decider judges (AtClassifiedPosition): at a classified
     // position, its call's probe, again on DecideTaken's re-probe (u2-fx, u2-fxa2, u2-fxc, and u2-ftw, whose `fail()` part keeps the join
-    // awaiting Never after the take), or the probe it is nested in (u2-tupv); or classified by its call (its Join record) where DecideTaken
-    // decides it outside the probe, the take having completed its only waiting callable at slot G (u2-ftw5, the guard: rejected at the
-    // `if` without the record). u2-ftw3 and u2-ftw4 decide under the probe, a typed part standing at each place of their callables.
+    // awaiting Never after the take), or the probe it is nested in (u2-tupv). DecideTaken judges a taken join under the probe (R7-M296),
+    // so u2-ftw5, whose take completes its only waiting callable at slot G, is judged there too. u2-ftw3 and u2-ftw4 decide under the
+    // probe, a typed part standing at each place of their callables.
     // tc-call, tc-typed, tc-v and tc-vn keep their verdicts.
     [InlineData("R7-I2 d2 U2", "tc-let", Sources + SourcesBody + "    let pt = (y, y)\n    let j = if c => (pt, 1) else => ((u@ref, 1), 2)\n    return r\n", "TypeMismatch_Kd: let j = if c => (pt, 1) else => ((u@ref, 1), 2)")]
     [InlineData("R7-I2 d2 U2", "tc-i1", Sources + SourcesBody + "    let pt = (y, y)\n    let j = if c => (pt, 1) else => ((1, u@ref), 2)\n    return r\n", "TypeMismatch_Kd: let j = if c => (pt, 1) else => ((1, u@ref), 2)")]

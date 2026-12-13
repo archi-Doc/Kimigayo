@@ -379,7 +379,7 @@ public sealed partial class Binding
         {
             condition |= this.layer.Condition;
             if ((longer is not null && this.layer.Outer is { } outer && HeldAlone(longer, outer)) || HeldAlone(value, this.layer.Substituted) ||
-                (kept is not null && ReferenceEquals(this.binding.OriginAtUse(value, this.use, this.comparison), this.binding.OriginAtUse(kept, this.use, this.comparison))) ||
+                (kept is not null && ReferenceEquals(this.binding.OriginAtUse(value, this.use, this.comparison, condition), this.binding.OriginAtUse(kept, this.use, this.comparison, condition))) ||
                 (longer is not null && this.DefinitionProves(longer, condition)))
             {
                 return false;
