@@ -227,7 +227,7 @@ public class PairCaseTypeTest
     public void AnIntrinsicRequirementOnAPairIsJudgedOverEveryCase(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
-    // SPEC 8.15.2, 15.6.5 (PLAN G1943, DECISIONS R7-M<m>): a pair binder is numbered among the binders of its chain that mix a borrow
+    // SPEC 8.15.2, 15.6.5 (PLAN G1943, DECISIONS R7-M348): a pair binder is numbered among the binders of its chain that mix a borrow
     // with another Semantics in their declaring scopes (PairBinder.Bit), so one-case binders before it change nothing (a -64 row is its
     // -63 or index-0 twin's verdict, one line lower). Only a binder with no number, the 65th or later to mix, is the located limit at that
     // binder in a body in its scope (CheckCaseBound), whatever the body asks: alone where every definition is within the case bound
@@ -285,7 +285,7 @@ public class PairCaseTypeTest
             .Replace("{os}", string.Concat(Enumerable.Range(0, count).Select(static i => $"    z{i} is owner or ref\n")), StringComparison.Ordinal)
             .Replace("{rs}", string.Concat(Enumerable.Range(0, count).Select(static i => $"        z{i} is ref\n")), StringComparison.Ordinal)));
 
-    // SPEC 8.3.4, 8.15.2, 15.6.5 (DECISIONS RS-1b, R7-M<m>): a binder's number is taken in its declaring scope after clause binding ends,
+    // SPEC 8.3.4, 8.15.2, 15.6.5 (DECISIONS RS-1b, R7-M348): a binder's number is taken in its declaring scope after clause binding ends,
     // never in a reader's scope or during clause binding: a clause of an inner scope (H: the constructor's `s is ref`) or a later clause of
     // the same one (K: `z is ref` after a Type the clause before it forms) changes which binders mix there, and such a number would differ
     // between two readers of one row.

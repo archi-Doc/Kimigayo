@@ -17,7 +17,7 @@ public sealed partial class Binding
     //   entry a demand completed for a declaration that did not bind outlives no pass.
     private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
 
-    // The layers whose rows wait for clause binding to end (SPEC 15.6.1, 15.6.5; DECISIONS R7-M<m>).
+    // The layers whose rows wait for clause binding to end (SPEC 15.6.1, 15.6.5; DECISIONS R7-M348).
     // - Contract: RetainLayerOutlives, while clausesBindable is false, appends its layer here in place of forming the rows (no Condition is
     //   formed from an admitted set whose clauses are not all bound, PairSlotCondition), with the body it is formed in (formingBody);
     //   FormDeferredLayers forms them, in order, each in its body, right after BindDeclarations sets clausesBindable: the same formation

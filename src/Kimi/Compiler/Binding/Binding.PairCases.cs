@@ -192,7 +192,7 @@ public sealed partial class Binding
         // once or at its own end.
         if (!this.clausesBindable)
         {
-            throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M<m>).");
+            throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
         }
 
         // The relation's scope gives the admitted set; the use's list the binder's number.

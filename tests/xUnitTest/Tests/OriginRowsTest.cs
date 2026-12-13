@@ -251,7 +251,7 @@ public sealed partial class OriginRowsTest
         Assert.DoesNotContain(Bodies(c), static x => x.Key.Kind == MirBodyKind.Layer);
     }
 
-    // 2a0-D D2 (DECISIONS R7-M<m>): a row's Condition is in the one numbering of every scope (PairBinder.Bit), so the body's row keeps its
+    // 2a0-D D2 (DECISIONS R7-M348): a row's Condition is in the one numbering of every scope (PairBinder.Bit), so the body's row keeps its
     // Use's Condition: each binder it names is a binder of the body (MirBody.Binders) with the same number.
     [Fact]
     public void ACaseMaskNumbersTheBodysPairBinders()
