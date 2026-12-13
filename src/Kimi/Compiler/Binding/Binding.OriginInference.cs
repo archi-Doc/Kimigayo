@@ -1353,10 +1353,10 @@ public sealed partial class Binding
             return false;
         }
 
-        // The index of the bound with these ends (its source aside), or -1.
-        internal int IndexOf((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable) ends)
+        // The index of the first bound from `start` with these ends (its source and Condition aside), or -1.
+        internal int IndexOf((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable) ends, int start = 0)
         {
-            for (var i = 0; i < this.Bounds.Count; i++)
+            for (var i = start; i < this.Bounds.Count; i++)
             {
                 var bound = this.Bounds[i];
                 if (ReferenceEquals(bound.Longer, ends.Longer) && ReferenceEquals(bound.Shorter, ends.Shorter) &&

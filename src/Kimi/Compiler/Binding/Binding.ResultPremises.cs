@@ -134,9 +134,9 @@ public sealed partial class Binding
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
     // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
-    // variable, also a result-only one. An input's relation shortens only Origins that the call already solves (OriginInference.WellFormed),
-    // in the Semantics cases `condition` that require it. A relation over an Origin that this inference does not solve is no bound. An own
-    // end (CallBound) is the call's: known, never discovered, and substituted only where it names one of the call's slot variables.
+    // variable, also a result-only one; an input's relation shortens only Origins that the call already solves (OriginInference.WellFormed);
+    // both in the Semantics cases `condition` that require them. A relation over an Origin that this inference does not solve is no bound.
+    // An own end (CallBound) is the call's: known, never discovered, and substituted only where it names one of the call's slot variables.
     private static void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, ulong condition = 0)
     {
         var (longer, shorter) = (bound.Longer, bound.Shorter);
@@ -168,8 +168,13 @@ public sealed partial class Binding
             inference.Discover(shorter, 0);
         }
 
-        inference.Add(longer, shorter, longerVariable, !bound.ShorterOwn || inference.NamesSlotVariable(shorter));
+        inference.Add(longer, shorter, longerVariable, !bound.ShorterOwn || inference.NamesSlotVariable(shorter), condition);
     }
+
+    // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
+    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition in the callee's terms, so there a
+    // conditional premise bounds no solve, and the selected call's obligation (FormResultPremises) keeps it.
+    private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame) => frame is not null || premise.Condition == 0;
 
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
@@ -212,7 +217,10 @@ public sealed partial class Binding
         var type = HirTables.Symbol(function)!.Type!;
         foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.CallResult, function, inference.Use, default))
         {
-            BoundOrigins(inference, this.CallBound(premise, declaringType), result: true);
+            if (BoundsCallSolve(premise, frame))
+            {
+                BoundOrigins(inference, this.CallBound(premise, declaringType), result: true, premise.Condition);
+            }
         }
 
         if (inference.Bounds.Count != count)
@@ -231,7 +239,8 @@ public sealed partial class Binding
 
     // The bounds the result premises of `function` added to a call's inference, removed again. A premise equal to a declared relation,
     // collected before it (CollectDeclaredRelations), added nothing (OriginInference.Add): that bound is the clause's and stays. Read as
-    // the solve read them (the same walk, CallBound and flags).
+    // the solve read them (the same walk, BoundsCallSolve, CallBound and flags), each by its ends and Condition: Add keeps bounds with the
+    // same ends apart by Condition, and widens one to a premise's cases.
     private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
         var type = HirTables.Symbol(function)!.Type!;
@@ -239,7 +248,13 @@ public sealed partial class Binding
         {
             var (longer, longerOwn, shorter, shorterOwn) = this.CallBound(premise, declaringType);
             var ends = (longer, shorter, !longerOwn || inference.NamesSlotVariable(longer), !shorterOwn || inference.NamesSlotVariable(shorter));
-            if (inference.IndexOf(ends) is >= 0 and var index && inference.Bounds[index].Clause is null)
+            var index = BoundsCallSolve(premise, frame) ? inference.IndexOf(ends) : -1;
+            while (index >= 0 && inference.Bounds[index].Condition != premise.Condition)
+            {
+                index = inference.IndexOf(ends, index + 1);
+            }
+
+            if (index >= 0 && inference.Bounds[index].Clause is null)
             {
                 inference.Bounds.RemoveAt(index);
             }

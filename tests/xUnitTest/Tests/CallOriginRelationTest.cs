@@ -1436,6 +1436,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // `Option<ref/U during q>`, a pair-free layer, an annotated original, a member's, a value call's, a recursive call's) bounds the call's
     // region as it obliges it: q' = `e and o`, so a call whose result nothing else uses holds, and a use of q' at e is the use's record (on
     // dev the solve read no binding: a record at the call; a value call obliged nothing). One candidate of an overload stays applicable.
+    // It bounds q' only in its Condition's cases (SPEC 15.6.5, RS-6h c3): with V := `s/T`, take's result stores the pair's Origin below
+    // c' only where s is a borrow, so where s is owner it bounds nothing (cause A's value-call form; with the Condition dropped, UOR at return).
     [Theory]
     [InlineData(AnnBox + "func rn<U>(x: ref/i32 during q) -> Option<ref/U during q>\n    return .None\n" + "func k(p: ref/i32 during e, o: ref/i32) -> i32\n    let t = rn<Bx during o>(p)\n    return 0\n", "")]
     [InlineData(AnnBox + AnnR + "func k(p: ref/i32 during e, o: ref/i32) -> i32\n    let t = r<ref/(Bx during o) during o>(p)\n    return 0\n", "")]
@@ -1452,6 +1454,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         AnnBox + "func rs<s2/U>(x: ref/i32 during q, n: i32) -> Option<s2/U during q>\n    s2 is ref\n    return .None\n" +
         "func rs<s2/U>(x: ref/i32 during q, n: bool) -> Option<s2/U during q>\n    s2 is ref\n    return .None\n" +
         "func k(p: ref/i32 during e, o: ref/i32) -> i32\n    let t = rs<ref/(Bx during o) during o>(p, 1)\n    return 0\n",
+        "")]
+    [InlineData(
+        "struct Cell<V>\n    public let v: V\n    public init(v: V) => self.v = v@move\n    public func get(self: ref/Self) -> ref/V during self\n        return $abort(\"no\")\n" +
+        "func take<V>(c: ref/Cell<V>) -> ref/V during c\n    return $abort(\"no\")\n" +
+        "func n<s/T>(c: ref/Cell<s/T>) -> ref/T during c\n    s is value or valueborrow\n    let f = take<s/T>\n    return f(c)@follow@ref\n",
         "")]
     public void ACallsResultPremiseBoundsItsRegionUnderItsBinding(string program, string records)
     {
