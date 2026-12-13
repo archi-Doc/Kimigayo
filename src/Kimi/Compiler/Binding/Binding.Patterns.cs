@@ -331,7 +331,7 @@ public sealed partial class Binding
             return subject;
         }
 
-        var region = this.ValuedRegion(construct, -1, OriginVariance.Covariant, value, expression);
+        var region = this.ValuedRegion(construct, -1, RegionRow.Of(OriginVariance.Covariant), value, expression);
         return this.types.Rebuild(subject, (BoundType[])subject.Components, region, (BoundOrigin[])subject.OriginArguments);
     }
 
@@ -1038,7 +1038,7 @@ public sealed partial class Binding
             this.regions ??= new(ReferenceEqualityComparer.Instance);
             if (!this.regions.TryGetValue(origin, out var region))
             {
-                this.regions[origin] = region = binding.ValuedRegion(construct, this.slot--, row, origin, subject);
+                this.regions[origin] = region = binding.ValuedRegion(construct, this.slot--, RegionRow.Of(row), origin, subject);
             }
 
             return region;
