@@ -51,6 +51,10 @@ public sealed partial class RetentionTest
     // A holder of a borrow by its Origin argument (C-352's C9 rows: a chain of reads through a struct Field).
     internal const string ChainHolder = "struct Hd {s}\n    public var r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
 
+    // PLAN G2082's forms: a Box Bx whose payload an rc or arc handle owns, a by-value holder Hd of an rc/Bx, a store of a borrow.
+    internal const string RcForms = "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Hd<T>\n    public let b: rc/Bx<T>\n" +
+        "    public init(b: rc/Bx<T>) => self.b = b@move\nfunc store(h: uniq/(ref/i32 during o), v: ref/i32 during o) => h@follow = v@move\n";
+
     internal const string Handle = Bad + "struct Sx\n    public var x: rc/Bad\nfunc f(s: uniq/Sx, p: raw/i32) => ()\nfunc g(s: uniq/Sx) => f(s, null)\n";
 
     internal const string Keep2 = Bad + "func keep2(x: ref/i32, b: uniq/Bad) -> ref/i32 during x => x\nfunc g(b: uniq/Bad)\n    var v = 1\n" +
@@ -1131,25 +1135,68 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4 (PLAN G1080): Takes reads the parts an input holds by value by HiddenKind's walk, each (Type, kind) once (Enters), each
     // against the handed callable's parameters (Occurs), once per (callable, input, reading) (retentionTakes), so f's declared record and
     // g's call of f over an input of n + 1 parts take work linear in n, with one slot and with n slots of n kept Types, whose positions
-    // each ask Filled (n = 8 to 64; TermWalkWork); f keeps y in slot0's T0.
+    // each ask Filled (n = 8 to 64; TermWalkWork); f keeps y in slot0's T0. The parts may lie in an rc handle's payload (PLAN G2082: held
+    // by value for retention, the walk enters it once).
     [Fact]
     public void AHandedCallableReadsThePartsAnInputHoldsByValueInLinearWork()
     {
-        static long Work(int n, int slots)
+        static long Work(int n, int slots, bool rc)
         {
             var (parts, kept) = (string.Join(", ", Enumerable.Range(0, n).Select(static i => $"A{i}")), Enumerable.Range(0, slots).ToArray());
+            var zeros = $"({string.Join(", ", Enumerable.Repeat("0", n + 1))})";
             var c = Bind(
-                $"func f<S, {string.Join(", ", kept.Select(static i => $"T{i}"))}, {parts}>({string.Join(", ", kept.Select(static i => $"slot{i}: uniq/T{i}"))}, y: ({parts}, S), set: (uniq/T0, S) -> ())\n    return\n" +
-                $"func put(s: uniq/i32, z: i32) => ()\nfunc g()\n{string.Concat(kept.Select(static i => $"    var v{i} = 0\n"))}    f({string.Join(", ", kept.Select(static i => $"v{i}@uniq"))}, ({string.Join(", ", Enumerable.Repeat("0", n + 1))}), put)\n");
+                (rc ? Box : string.Empty) +
+                $"func f<S, {string.Join(", ", kept.Select(static i => $"T{i}"))}, {parts}>({string.Join(", ", kept.Select(static i => $"slot{i}: uniq/T{i}"))}, y: {(rc ? $"rc/B<({parts}, S)>" : $"({parts}, S)")}, set: (uniq/T0, S) -> ())\n    return\n" +
+                $"func put(s: uniq/i32, z: i32) => ()\nfunc g()\n{string.Concat(kept.Select(static i => $"    var v{i} = 0\n"))}    f({string.Join(", ", kept.Select(static i => $"v{i}@uniq"))}, {(rc ? $"B.init({zeros})@rc" : zeros)}, put)\n");
             Assert.Contains($"store 0: own {{0 Content, {slots} Value", Declared(c, "f"), StringComparison.Ordinal);
             return c.Binding.TermWalkWork;
         }
 
-        foreach (var slots in new Func<int, int>[] { static _ => 1, static n => n })
+        foreach (var (slots, rc) in new (Func<int, int>, bool)[] { (static _ => 1, false), (static n => n, false), (static _ => 1, true), (static n => n, true) })
         {
-            long[] work = [.. new[] { 8, 16, 32, 64 }.Select(n => Work(n, slots(n)))];
+            long[] work = [.. new[] { 8, 16, 32, 64 }.Select(n => Work(n, slots(n), rc))];
             Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"work {string.Join(", ", work)}");
         }
+    }
+
+    // SPEC 15.6.4 ("of a part it holds by value", "a payload's holder being that of the handle it is reached through", "or a borrow formed
+    // through it"), 15.6 Holders (a value read from a part carries every Loan its holder carries), 15.6.2 (a payload step is an own step;
+    // PLAN G2082, class 1): a part of an rc or arc handle's payload is held by value for retention, on the handed route (rcp, arc, rr an rc of
+    // rc, fld an rc Field, gt a generic S bound to an rc Type), the stored (rcs, rco an Option in the payload), the returned (rcr) and a
+    // concrete signature's (rcc), and a shared borrow formed through a borrowed rc payload is formed through its holder (rcb). So h keeps the
+    // call's Loan on y (hd) and the write conflicts while h is used; written after h's last use it is valid. Fail-before on 88c14a6dd: each
+    // conflict was accepted (rcp and rcc print 3 natively).
+    [Theory]
+    [InlineData("rcp", "func f<S, T0>(slot: uniq/T0, y: rc/Bx<S>, set: (uniq/T0, S) -> ())\n    S is Copy\n    set(slot, y.v)\n", "    var h = x@ref\n    f(h@uniq, Bx.init(y@ref)@rc, store)\n", "y = 3")]
+    [InlineData("arc", "func f<S, T0>(slot: uniq/T0, y: arc/Bx<S>, set: (uniq/T0, S) -> ())\n    S is Copy\n    set(slot, y.v)\n", "    var h = x@ref\n    f(h@uniq, Bx.init(y@ref)@arc, store)\n", "y = 3")]
+    [InlineData("rr", "func f<S, T0>(slot: uniq/T0, y: rc/Bx<rc/Bx<S>>, set: (uniq/T0, S) -> ())\n    S is Copy\n    set(slot, y.v.v)\n", "    var h = x@ref\n    f(h@uniq, Bx.init(Bx.init(y@ref)@rc)@rc, store)\n", "y = 3")]
+    [InlineData("fld", "func f<S, T0>(slot: uniq/T0, y: Hd<S>, set: (uniq/T0, S) -> ())\n    S is Copy\n    set(slot, y.b.v)\n", "    var h = x@ref\n    f(h@uniq, Hd.init(Bx.init(y@ref)@rc), store)\n", "y = 3")]
+    [InlineData("gt", "func set2(h: uniq/(ref/i32 during o), v: rc/Bx<ref/i32 during o>) => h@follow = v.v\nfunc f<S, T0>(slot: uniq/T0, y: S, set: (uniq/T0, S) -> ())\n    set(slot, y@move)\n", "    var h = x@ref\n    f(h@uniq, Bx.init(y@ref)@rc, set2)\n", "y = 3")]
+    [InlineData("rcs", "func f<S>(slot: uniq/S, y: rc/Bx<S>)\n    S is Copy\n    slot@follow = y.v\n", "    var h = x@ref\n    f(h@uniq, Bx.init(y@ref)@rc)\n", "y = 3")]
+    [InlineData("rco", "func f<S>(slot: uniq/S, y: rc/Bx<Option<S>>)\n    S is Copy\n    match y.v\n        .Some(let e) => slot@follow = e@follow\n        .None => ()\n", "    var h = x@ref\n    let o: Option<ref/i32> = .Some(y@ref)\n    f(h@uniq, Bx.init(o@move)@rc)\n", "y = 3")]
+    [InlineData("rcr", "func f<S>(y: rc/Bx<S>) -> S\n    S is Copy\n    return y.v\n", "    let h = f(Bx.init(y@ref)@rc)\n", "y = 3")]
+    [InlineData("rcc", "func f(slot: uniq/(ref/i32 during o), y: rc/Bx<ref/i32 during o>) => slot@follow = y.v\n", "    var h = x@ref\n    f(h@uniq, Bx.init(y@ref)@rc)\n", "y = 3")]
+    [InlineData("rcb", "func f(slot: uniq/(ref/i32 during a), y: ref/(rc/Bx<i32>) during a) => slot@follow = y@follow.v@ref\n", "    var hd = Bx.init(2)@rc\n    var h = x@ref\n    f(h@uniq, hd@ref)\n", "hd = Bx.init(3)@rc")]
+    public void AnRcOrArcPayloadPartIsHeldForRetention(string name, string function, string call, string write)
+    {
+        _ = name;
+        string Records(string before, string after) => MirBorrowsTest.Records(
+            RcForms + function + $"func g()\n    var x = 1\n    var y = 2\n{call}{before}    let k = h@follow\n{after}public func main() => ()\n");
+        Assert.Equal(($"ComparisonLoanConflict_Kd {write}", string.Empty), (Records($"    {write}\n", string.Empty), Records(string.Empty, $"    {write}\n")));
+    }
+
+    // SPEC 15.6.2, 15.6.4 (PLAN G2082): what an rc payload part held by value keeps is the Loans it can carry. A read of y while h keeps a
+    // shared Loan on it is valid (rd); an i32 Copied into the payload carries none (rci concrete, rcg generic); a uniq/i32 is no borrow
+    // formed through the shared y, and a read through y carries hd's own Loans, not y's (rcx). Each was valid before G2082 too.
+    [Theory]
+    [InlineData("rd", "func f<S>(y: rc/Bx<S>) -> S\n    S is Copy\n    return y.v\nfunc g()\n    var y = 2\n    let h = f(Bx.init(y@ref)@rc)\n    let z = y\n    let k = h@follow\n")]
+    [InlineData("rci", "func f(slot: uniq/i32, y: rc/Bx<i32>) => slot@follow = y.v\nfunc g()\n    var x = 1\n    var y = 2\n    f(x@uniq, Bx.init(y)@rc)\n    y = 3\n    let k = x\n")]
+    [InlineData("rcg", "func f<S>(slot: uniq/S, y: rc/Bx<S>)\n    S is Copy\n    slot@follow = y.v\nfunc g()\n    var x = 1\n    var y = 2\n    f(x@uniq, Bx.init(y)@rc)\n    y = 3\n    let k = x\n")]
+    [InlineData("rcx", "func f(slot: uniq/(uniq/i32 during a), y: ref/(rc/Bx<i32>) during a, z: uniq/i32 during a) => slot@follow = z@move\nfunc g()\n    var w = 1\n    var x = 5\n    var hd = Bx.init(2)@rc\n    var s = x@uniq\n    f(s@uniq, hd@ref, w@uniq)\n    hd = Bx.init(3)@rc\n    s@follow = 4\n")]
+    public void AnRcPayloadPartKeepsOnlyTheLoansItCanCarry(string name, string program)
+    {
+        _ = name;
+        Assert.Equal(string.Empty, MirBorrowsTest.Records(RcForms + program + "public func main() => ()\n"));
     }
 
     // SPEC 8.2.3, 15.6.4 (PLAN G986): a call's record reads its instance in the scope of the definition whose abstract Types it names:
