@@ -32429,6 +32429,16 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     resolved node without facts, `InternalInvariant_Kd`); reading the verdict only in the late recheck (under a refuted root a
     non-exhaustive list would withhold the match's Type, changing the refuted twins); filtering the arm's record when reporting
     (suppression afterwards); restating the `UnprovenConstraint_Kd` at the match (G1278-A removed restating records).
+- **R7-M341 G2113: A5's oracle keeps the closure it holds** (Binding.UniversalRelations.Close; SPEC unchanged, an implementation contract).
+  A Close of the target, condition and case of the closure the oracle holds live, on the graph it was formed on, keeps that closure: a new
+  one would equal it. The graph is named by `closedAt` (the closure's `Stamp`, `NodeCount` and `EdgeCount` right after CloseUnder; reset at
+  Open); `OriginPremiseClosure.Stamp` publishes the last closure's number. The Close's readings (solved, lambdaReads, kept, atStatic) start
+  again as before. `OriginProofMetrics.OracleClosures` counts A5's oracle closures (recorded at CloseUnder), which no metric counted before
+  (Closures counts Binding's proof requests). Reason: with G1921p every region of a chain is fixed at its call, so A5 judged each of n(n +
+  5) / 2 fixed-to-fixed edges with a full premise closure over about n² / 4 meet incidences (quartic: 3,378M closure steps at s400); 5,149
+  of 5,250 edges repeat the previous head. Guard: OriginProofScalingTest.AChainOfRegionsFixedAtTheirCallsClosesTheOracleOncePerHead (11 / 21
+  / 41 oracle closures at n = 10 / 20 / 40; 75 / 250 / 900 before). Rejected: a cache over every closure (unbounded retained memory, and the
+  head-after-head pattern needs only the live one). (Middle, 2026-12-13; PLAN G2113 (board row); Q-1227, D-1875.)
 
 ## Tatara (adopted 2026-11-19)
 
