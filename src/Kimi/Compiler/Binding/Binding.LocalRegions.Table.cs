@@ -38,9 +38,10 @@ namespace Kimi.Compiler;
 // replaces the fact's arms. A Floor span stays valid until the key moves: a floor's entries take one range of one block, appended at the
 // current key, never moved, and the blocks are reset (kept) at the first store at a new key or run; where the table does not hold the same
 // fill writes a scratch range, indexed by no row.
-// Prohibitions: no row read or written where TableHolds fails (its proofs read premises still forming, or its inputs are a pass's); no row
-// for a frozen library row (contract C); no read of a region of another body (a carried region is read from its own body's table); no bound
-// recorded and no default completed while a reader holds a Floor span.
+// Prohibitions: no row read or written where TableHolds fails (its proofs read premises still forming, or its inputs are a pass's); no write
+// to a frozen LocalRegion row of the library layer (contract C): its values are the table's rows as any other region's are; no read of a
+// region of another body (a carried region is read from its own body's table); no bound recorded and no default completed while a reader
+// holds a Floor span; no fill of a floor that reads that floor (one floor per key between clears).
 public sealed partial class Binding
 {
     // The entries of one block of floorBlocks; a longer floor takes a block of its own length.
@@ -187,9 +188,11 @@ public sealed partial class Binding
             var (reading, opposite) = this.CandidateEntries(region, least, this.valueAtoms);
             row = (this.StoreFloor(start), reading, reading == OriginVariance.Contravariant ? null : opposite);
             this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
-            if (holds && this.TableHolds() && this.tableAt == at)
+            if (holds && this.TableHolds() && this.tableAt == at && !this.floorRows.TryAdd(key, row))
             {
-                this.floorRows.Add(key, row);
+                // The lookup missed at this key, so the row exists only if the fill read its own floor: no solver step reads a floor
+                // (Floor's readers are PositionValue's parts alone), so that is a broken contract.
+                throw new InvalidOperationException("A floor's fill read that floor (InternalInvariant; RS-3: one floor per key between clears).");
             }
         }
 

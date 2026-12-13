@@ -469,8 +469,8 @@ public sealed partial class Binding
     // cycle (OutlivesCycles; VarCandidate): the upper bounds' meet, a bound that is another variable staying it, or the strongest of its chain
     // ends (ChainCandidate, which reads every bound that the relations lead to; the owner's O-730 (A)). The case-free value (D1: the member
     // read at its row's every-case request, EveryCase) and a case request's value are rows of the region table where it holds (requestRows;
-    // the owner's O-426 (a), PLAN G1584's per-(region, cases) memo), but on a frozen row of the library layer, whose D1 is read, never
-    // written (contract C, PLAN G949 S1-1). No read of a value ends in itself: an upper reader's names
+    // the owner's O-426 (a), PLAN G1584's per-(region, cases) memo), a frozen row of the library layer's as any other's: the table is
+    // Binding's own, and the frozen row is read, never written (contract C, PLAN G949 S1-1). No read of a value ends in itself: an upper reader's names
     // no member of its cycle, and no lower reader's is a meet that names it in turn (StrongestEnd). Each result is read as a judging reader
     // reads it, its receivers resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2),
     // as stored values are raw: so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified
@@ -1519,7 +1519,7 @@ public sealed partial class Binding
 
         var read = (origin, request, this.endInTurn);
         this.KeepTable();
-        var kept = this.TableHolds() && (request is not null || region.Version != FrozenRegion); // Contract C: a frozen library row is never written.
+        var kept = this.TableHolds();
         if (kept ? this.requestRows.TryGetValue(read, out var ends) : this.nestedReads.TryGetValue(read, out ends))
         {
             return ends;
@@ -1555,7 +1555,7 @@ public sealed partial class Binding
                     for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
                     {
                         var member = this.caseSets[k].Member;
-                        if (this.Region(member) is { } row && row.Version != FrozenRegion && CandidateRegion(member, row) &&
+                        if (CandidateRegion(member, this.Region(member)) &&
                             this.EveryCase(member, variable, body) == borrows)
                         {
                             this.requestRows.TryAdd((member, null, this.endInTurn), (ends.Value, ends.Value, false));
@@ -3020,7 +3020,7 @@ public sealed partial class Binding
         {
             if (region.Version == this.regionVersion)
             {
-                region.Version = FrozenRegion; // RegionValue computes a frozen row's D1 per read.
+                region.Version = FrozenRegion;
             }
         }
     }
