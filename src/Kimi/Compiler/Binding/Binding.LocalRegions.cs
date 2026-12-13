@@ -1171,7 +1171,7 @@ public sealed partial class Binding
         return read is null ? null : this.ValueAt(read, borrows, at, body);
     }
 
-    // SPEC 15.8.2, 15.3.6, 8.15.2 (the owner's O-726 (A); DECISIONS R7-M<n>): the Origin that a covariant position whose weakest case has the
+    // SPEC 15.8.2, 15.3.6, 8.15.2 (the owner's O-726 (A); DECISIONS R7-M303): the Origin that a covariant position whose weakest case has the
     // borrows `borrows` publishes for `region`, a region variable of `body`: one that the region outlives in every case from that one on.
     // Where it reads its lower bounds there, its value in the request; else the meet of every upper entry, present there
     // or not. A region of the body named is read so in turn, and one with no value leaves the meet, or gives the meet of its sources where
@@ -1406,7 +1406,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.8.2 (DECISIONS R7-M<n>): whether `region`, a region of `body`, or the one that is its whole value in turn, reads its lower bounds
+    // SPEC 15.8.2 (DECISIONS R7-M303): whether `region`, a region of `body`, or the one that is its whole value in turn, reads its lower bounds
     // in the case whose borrows are `borrows`, has some and has no candidate: an invariant position that names it whole has then no Origin
     // to publish, and completing the slot as `static` would ask nothing of it; a contravariant one so completed asks more of a caller,
     // never less.
@@ -3482,7 +3482,7 @@ public sealed partial class Binding
         internal static bool PresentIn(ulong condition, ulong borrows) => (condition & ~borrows) == 0;
     }
 
-    // SPEC 15.3.6, 15.3.5, 8.1.2, 8.15.2 (RS-F5a; DECISIONS R7-M<n>): a region variable's positions in its declaration's Type (RowOf), of
+    // SPEC 15.3.6, 15.3.5, 8.1.2, 8.15.2 (RS-F5a; DECISIONS R7-M339): a region variable's positions in its declaration's Type (RowOf), of
     // each polarity with the cases that have them, numbered as the region's body numbers its pair binders. Default: no position.
     internal readonly record struct RegionRow(PositionCases Covariant, PositionCases Contravariant)
     {
