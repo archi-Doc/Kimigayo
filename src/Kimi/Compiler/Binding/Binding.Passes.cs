@@ -324,7 +324,7 @@ public sealed partial class Binding
     [MemberNotNull(nameof(virtualDeclarations), nameof(callableEffectUses), nameof(callableEffectClauses), nameof(localRegions))]
     [MemberNotNull(nameof(contractShapes), nameof(boundedRequirements), nameof(importDeclarations), nameof(foreignFailures))]
     [MemberNotNull(nameof(enumerateIndex), nameof(enumerateGrounds), nameof(enumerateGroundsPool), nameof(enumerateIndexPool))]
-    [MemberNotNull(nameof(aliasesByDocument), nameof(boundContracts))]
+    [MemberNotNull(nameof(aliasesByDocument), nameof(boundContracts), nameof(callFixedRegions))]
     private void EnterPass(BindingPass pass)
     {
         this.pass = pass;
@@ -341,6 +341,7 @@ public sealed partial class Binding
         var layer = this.Library.Layer.Part;
         this.selectableEffectClauses = new(part.CallableEffectClauses, ReferenceEquals(part, layer) ? this.noClauses : layer.CallableEffectClauses);
         this.localRegions = part.Regions;
+        this.callFixedRegions = part.CallFixedRegions;
         this.contractShapes = part.ContractShapes;
         this.boundedRequirements = part.BoundedRequirements;
         this.importDeclarations = part.ImportDeclarations;
@@ -407,6 +408,9 @@ public sealed partial class Binding
 
         // The local-region graph's rows by their target Origin (Binding.LocalRegions.cs), keyed by reference.
         internal Dictionary<BoundOrigin, LocalRegion> Regions { get; } = new(ReferenceEqualityComparer.Instance);
+
+        // The call regions of the part's bodies fixed at their calls, per body (Binding.LocalRegions.cs: FixAtCall, CallRegionsFixedIn).
+        internal Dictionary<ExecutableBody, List<BoundOrigin>> CallFixedRegions { get; } = new();
 
         // The bound Contract references by their reference Type (Binding.BoundContracts.cs): each made and reset (ResetContracts) by its
         // pass, so the layer's part holds exactly the entries the library pass made, each filled from entries found first in the layer's

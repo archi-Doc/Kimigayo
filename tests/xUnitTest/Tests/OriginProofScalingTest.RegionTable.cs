@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Reflection;
+using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Xunit;
@@ -61,12 +62,14 @@ public partial class OriginProofScalingTest
 
         // RS-6b B1 (the table's Binders column, M's ruling 1.1; SPEC 8.15.2, 15.3.6), one expectation per row kind from design §2 (bits by
         // number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's x.s: k under
-        // s); a row reading its upper bounds, its entries' joined Conditions (m: k1's s); a published `let` value, none (x1's x.r, fixed at a).
+        // s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the Condition of the
+        // bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r, fixed at a).
         public static TheoryData<string, string, string> Binders => new()
         {
             { "lower-partner-v", "x1", "0" },
             { "cf-none-v", "h", "0" },
             { "mid-ring-v", "m", "0" },
+            { "p2a-none-t-i", "b", "0.1" },
             { "let-pub-v", "x1", string.Empty },
         };
 
@@ -74,13 +77,14 @@ public partial class OriginProofScalingTest
         public static TheoryData<string> AllPrograms => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
+            "p2a-none-t-i",
         };
 
         [Theory]
         [MemberData(nameof(Binders))]
         public void ARowKindsBindersAreWhatItsValueDependsOn(string program, string region, string binders)
         {
-            var c = Compiled(Source(program));
+            var c = Read(program);
             var regions = Regions(c.Binding);
             var row = Array.Find(regions, x => Label(x) == region);
             Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
@@ -93,7 +97,7 @@ public partial class OriginProofScalingTest
         [MemberData(nameof(AllPrograms))]
         public void ARegionsValueInEachCaseIsItsValueOnItsBinders(string program)
         {
-            var b = Compiled(Source(program)).Binding;
+            var b = Read(program).Binding;
             foreach (var region in Regions(b))
             {
                 var (mask, binders, k) = (region.Binder is { } binder ? b.EveryBorrow(binder) : BorrowPattern.None, b.Table.Binders(region), BorrowPattern.None);
@@ -246,7 +250,7 @@ public partial class OriginProofScalingTest
         private static string AnyOf(params string[] origins) => string.Join(" or ", origins.Select(static x => $"Contravariant [{x}]"));
 
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
-        // two), each valid.
+        // two), each valid, and rs-6b/c1b/labels.md's p2a-none-t-i, rejected (Read).
         private static string Named(string program)
         {
             const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
@@ -263,6 +267,11 @@ public partial class OriginProofScalingTest
                     "    var h: Option<D{x}> = .None\n    let k0: Option<ref/(ref/i32 during x.s) during m> = .None\n    let k1: Option<s/(ref/i32 during m) during x.s> = .None\n" +
                     "    let d = func [h@move] (w: Option<ref/(ref/i32 during p2) during x.s>) -> i32\n        let q: Option<s/(ref/i32 during p2) during t0> = .None\n" +
                     "        return 0\n    return 0\n",
+                "p2a-none-t-i" => "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
+                    "func f<s/T, t/U>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" +
+                    "    var b: ref/i32 = y\n    var kk: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n" +
+                    "    let w: Option<s/(ref/i32 during b) during k.s> = .None\n    let w2: Option<t/(ref/i32 during x) during k.s> = .None\n" +
+                    "    let d = func [b@move] () -> ref/i32 during x => b\n    return 0\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
                     "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
                     "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",
@@ -278,6 +287,25 @@ public partial class OriginProofScalingTest
         {
             var c = Carried(source);
             _ = CarriedMetrics(c);
+            return c;
+        }
+
+        // A program by its name compiled: a valid one (Compiled), or one still rejected (`-i`), whose records, A5's alone, are kept (M's
+        // rs-6b ruling 6).
+        private static Compilation Read(string program)
+        {
+            if (!program.EndsWith("-i", StringComparison.Ordinal))
+            {
+                return Compiled(Source(program));
+            }
+
+            var c = Carried(Source(program));
+            c.Bind();
+            c.Binding.CheckStartup(OutputKind.Application);
+            c.Analyze();
+            var records = c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(c.Problems.Select(static x => x.Code.ToString())).ToList();
+            Assert.NotEmpty(records);
+            Assert.All(records, static x => Assert.Equal("UnprovenOriginRelation_Kd", x));
             return c;
         }
 
