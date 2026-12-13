@@ -187,11 +187,7 @@ public sealed partial class Binding
         }
         else if (RegionVariable(origin))
         {
-            // The case-free read stores the value and its set's mark for the graph version, so the case read below takes RegionValue's
-            // stored path (its contract: VarCandidate at that case with no mark, the pass over the mark's regions with one), not the pass
-            // by reach of a region with no current mark.
-            _ = this.RegionValue(origin);
-            value = this.RegionValue(origin, borrows).Value;
+            value = this.Table.At(origin, borrows);
         }
         else
         {
@@ -280,7 +276,7 @@ public sealed partial class Binding
             // inferred region, which the value's sources reach through the rows that gave them (a row fixed at its call has an upper bound:
             // FixCallRegions requires one, and RecordOpening records its case limit), so a finite value is no second source; else its
             // value's class. The oracle equates it either way (OwnFixed).
-            if (this.FixedAtCall(atom) && this.RegionValue(atom) is { } callValue)
+            if (this.FixedAtCall(atom) && this.Table.CaseFreeValue(atom) is { } callValue)
             {
                 var callKind = slice.Atoms[this.InternAtom(slice, callValue, site, PartOf(callValue, slice))].Kind;
                 return callKind == OriginAtomKind.Fixed ? new(atom, callKind, role, false, callValue) : new(atom, callKind == OriginAtomKind.Finite ? OriginAtomKind.Inferred : callKind, role);
@@ -294,7 +290,7 @@ public sealed partial class Binding
         // longer end as the value's (PLAN G492-a (ii)), where the class's cases carry it (SplitValue). A region B carries reads as its value,
         // so it is Dependent where its value is (DECISIONS R4-M118), as a meet is where an operand is; the value is classed once per slice,
         // as an atom of the table (InternAtom, before the region).
-        var value = this.CarriedIn(atom, slice.Body.Definition?.Declaration, out _) != 0 ? this.RegionValue(atom) : null;
+        var value = this.CarriedIn(atom, slice.Body.Definition?.Declaration, out _) != 0 ? this.Table.CaseFreeValue(atom) : null;
         var kind = value is not null && slice.Atoms[this.InternAtom(slice, value, site, PartOf(value, slice))].Kind == OriginAtomKind.Dependent
             ? OriginAtomKind.Dependent : OriginAtomKind.Fixed;
         return new(atom, kind, role, this.FormingCallRegion(atom), value);

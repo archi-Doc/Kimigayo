@@ -26,8 +26,8 @@ public partial class OriginProofScalingTest
         };
 
         // SPEC 15.3.6, 15.6.5, 8.15.2 (one expectation per row kind from its label; the owner case is BorrowPattern.None, the ref case s's
-        // borrow, All): the value in each case of the region of the local `region` (x.s is h's, y.s b's), `-` for none; Input0 is f's first
-        // parameter (a, or q in q14-pos-v), a meet its operands.
+        // borrow, All): the value in each case of the region of the local `region` (x.s is h's, y.s b's, x.r x1's), `-` for none; Input0 is
+        // f's first parameter (a, or q in q14-pos-v), Input1 its second (b), a meet its operands.
         public static TheoryData<string, string, string, string> Values => new()
         {
             // A split ring (rs-f5/check.md): where s is ref, k0 and k1 make x.s and m one variable, whose candidate is a (m = a); where s is
@@ -39,6 +39,12 @@ public partial class OriginProofScalingTest
             // A case with no value (labels.md): where s is ref, k gives `a outlives x.s`, so x.s is a; where s is owner no fixed or finite
             // Origin reaches x.s (15.3.6: no candidate, never `static`), while g's region is fixed at same's call (R7-M256).
             { "cf-none-v", "h", "-", "Input0" },
+            // A lower row with a reading-cycle partner (rs-3/impl-c3/labels.md): x.r reads its lower bounds, a in every case and b where s is
+            // ref (k), and wz, whose upper bound x.r is, leads to no end below it; `b outlives a`, so the strongest is a, then b (Input1).
+            { "lower-partner-v", "x1", "Input0", "Input1" },
+            // A published `let` (15.4.4; labels.md): x1's declaration fixes x.r at its one lower bound a in each case, and k's later bound
+            // where s is ref (`a outlives b`) does not reopen it.
+            { "let-pub-v", "x1", "Input0", "Input0" },
         };
 
         [Theory]
@@ -154,12 +160,20 @@ public partial class OriginProofScalingTest
             Assert.Equal(Reads(Compiled(source), false), Reads(Compiled(source), true));
         }
 
-        // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v), each valid.
+        // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
+        // two), each valid.
         private static string Named(string program)
         {
             const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
+            const string c = "struct C {r}\n    public let keep: (ref/i32 during r) -> i32\n    public init(keep: (ref/i32 during r) -> i32) => self.keep = keep@move\n";
+            const string lower = "    let k: Option<s/(ref/i32 during x.r) during b> = .None\n";
             var body = program switch
             {
+                "lower-partner-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32, z: ref/i32) -> i32\n    s is owner or ref\n    origin b outlives a\n" +
+                    "    var x1: Option<C{x}> = .None\n        origin x.r outlives a\n" + lower +
+                    "    var wz: ref/i32 = z\n    let az: Option<ref/(ref/i32 during x.r) during wz> = .None\n    return 0\n",
+                "let-pub-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives b\n" +
+                    "    let x1: Option<C{x}> = .None\n        origin x.r outlives a\n" + lower + "    return 0\n",
                 "mid-ring-v" => "func f<s/T>(a: ref/i32, t0: ref/i32, p2: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives t0\n    var m: ref/i32 = a\n" +
                     "    var h: Option<D{x}> = .None\n    let k0: Option<ref/(ref/i32 during x.s) during m> = .None\n    let k1: Option<s/(ref/i32 during m) during x.s> = .None\n" +
                     "    let d = func [h@move] (w: Option<ref/(ref/i32 during p2) during x.s>) -> i32\n        let q: Option<s/(ref/i32 during p2) during t0> = .None\n" +
