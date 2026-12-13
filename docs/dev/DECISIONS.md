@@ -31958,7 +31958,16 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     Type (`AdaptAtPosition`: `FitsValueAt`, R7-O1, as `DecideResult`'s step 4). Readers: FitTyped, LateType and PropagateBound (call, Tuple,
     array, Dictionary, payload). `rr(loop` / `defer => n += 10` / `if a => exit n` / `exit m` / `)` borrows `n` (PlacementActivationConflict_Kd
     at the cleanup); `rr(kst(if a => n else => m))` at `ref/i64 during static` relates each Loan to static (UnsatisfiedOriginRelation_Kd). One
-    with an owner value (`mk()`, a literal) stays one value and one temporary. A function value's call is not covered (PLAN G2058).
+    with an owner value (`mk()`, a literal) stays one value and one temporary.
+    A function value's call takes the same rule (G2058 part 2, with G537): one predicate, `TakesPosition` (ResultPropagation:
+    `AwaitsPosition || ThroughSources`), read by PropagateBound and by `WaitsForValueCallSolve`, so a Typed join taken through its sources
+    waits for the call's solve and is completed at the instantiated parameter (CompleteValueCallPart returns PropagateBound there, as
+    CompleteArguments), never at the declared one, whose per-call Input Origin is the callee's (BU-102), on the unsplit path; a split call
+    (BindValueCallOnSplit) completes at its formed parameter and always fails, so the view rests (BU-102 in an incomplete compilation). Its
+    solve evidence is G537's line: a waiting Typed part is read by its adaptation at its declared parameter (AdaptInput, the named call's
+    InferAdapted reading), a join as one borrow at its PlaceOrigin, a callable at a Function Type as its own Type; its solve reads a waiting
+    part by its adaptation at the root and at each leaf, a callable at a Function Type only where it is its place's one part (IsOnePart,
+    G537).
     A source its located limits fail (`JudgeSelectedInput`) delivers no Type (`ExpectedAdaptation`, as a refused acquisition does) and takes
     no use-site fit (rule W, SPEC 23.1.2, as `JudgeCallFit` and step 4 read no failed source): a static Place source records P42's located
     Unsupported_Kd alone, also at `ref/U` (`rr(if a => G.s1 else => n)`, accepted before as one value's temporary; STATUS Static members).
