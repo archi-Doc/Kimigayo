@@ -688,7 +688,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the cases whose borrows include `borrows`: the meet
     // of its sources present there (LocalRegionSources' entries, BorrowPattern.PresentIn); at All every source's, the reading
-    // Resolve and Retention's AddRegionMeet take for it. Null with none.
+    // Resolve takes for it; Retention's AddRegionMeet reads it at each borrow pattern of its view. Null with none.
     internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows) => this.PresentMeet(this.LocalRegionSources(origin), borrows);
 
     // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
@@ -1380,8 +1380,8 @@ public sealed partial class Binding
     // never bounds an environment region, BU-28): a Binding-time judgment in a body nested in it, as a Closure's body bound at its literal,
     // reads the region, and Final reads the candidate. Each bound is read as stored with its receivers resolved and a `let` region of its
     // own body as its value. A body that carries the region reads it as this value (CarriedIn: the view's row 6, A5's split at a longer end,
-    // the body's oracle, StaticOrigin through ValueIn), the case-free value at the row's own polarity and for reach (the carried walk, row 6,
-    // retention's equality): every entry for an upper row, L_∅ for a lower one; a Closure's published position reads PositionValue
+    // the body's oracle, StaticOrigin through ValueIn), the case-free value at the row's own polarity and for reach (the carried walk, row
+    // 6): every entry for an upper row, L_∅ for a lower one; a Closure's published position reads PositionValue
     // (DECISIONS R7-M249). A value naming a call region still forming (FormingCallRegion; PLAN G936's J2: the waiting part gives its bounds
     // after selection) is a value here: A5's split meets that region as the located limit (MirOrigins.NestedLimit); no region is carried in
     // turn through it and the body's oracle does not equate it (CarriedRegions and UniversalRelations.Reads), so that no premise proves what
