@@ -18,6 +18,8 @@ public sealed partial class MirBorrowsTest
 
     private const string CaseNeed = "func need<T>(t: ref/T) -> i32\n    T is Owned\n    return 0\n";
 
+    private const string CaseOwned = "func need<T>(t: T) -> ()\n    T is Owned\n";
+
     private const string CaseW = "struct W<T>\n    T is Owned\n    public let v: T\n";
 
     // H's slot `a` is in every case, whatever its argument's Semantics.
@@ -59,8 +61,8 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.2.3, 8.15.2, 8.1.2: `T is Owned` of a Type whose pair layer names x.s asks x.s to be `static` in the cases that have the slot
     // alone: over an own region, `static` there (ownslot-v; ownslot2-v in a Closure), both rejected before, and over a region carried
     // there alone (the owned and hdr rows; two binders, ow2-v and own-np-v; a Function Type's input, oft-v; the original `s/T`, oorig-v).
-    // Invalid: a slot that every case has (ownslot-i), a parameter's Origin, whose one judgment is made whatever its slot is
-    // (owned-param-i), and a region that is not `static` where the slot exists (owned-slot-i).
+    // Invalid: a slot that every case has (ownslot-i), a parameter's Origin, judged once under the slot's Condition, where no premise
+    // makes it `static` (owned-param-i), and a region that is not `static` where the slot exists (owned-slot-i).
     [Theory]
     [InlineData("ownslot-v", CaseC + CaseNeed + "func f<t/U>(hy: C) -> i32\n" + CaseLower + CaseAbove + "    let k: Option<t/i32 during x.s> = .None\n    return need(k@ref)\n" + CaseEnd, "")]
     [InlineData("ownslot2-v", CaseC + CaseNeed + "func f<t/U>(hy: C) -> i32\n" + CaseLower + CaseAbove + "    let d = func [b@move] () -> i32\n        let k: Option<t/i32 during x.s> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
@@ -76,6 +78,49 @@ public sealed partial class MirBorrowsTest
     [InlineData("owned-param-i", CaseD + CaseNeed + "func f<s/T>(p: ref/i32, o: Option<s/i32 during p>) -> i32\n    s is owner or ref\n    return need(o@ref)\npublic func main() => ()\n", "UnprovenConstraint_Kd@9")]
     [InlineData("owned-slot-i", CaseD + CaseNeed + CaseF + CaseSlot + "    let d = func [b@move] () -> i32 => need(b@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@11")]
     public void ASlotsOriginIsOwnedInTheCasesThatHaveIt(string form, string program, string record)
+        => AssertCaseRecord(form, program, record);
+
+    // SPEC 15.6.5, 8.1.2, 15.2.3 (PLAN G1942): an Owned judgment whose read is one Origin in every case (a parameter's, a meet of them, a
+    // `let` region's value, a fixed Origin in a Closure, a carried `let`, a call's open region through its sources) is made once, under its
+    // slot's Condition, from the premises of the cases that have the slot (w's well-formedness, 15.6.1), each rejected before: at a second
+    // binder's slot (two-t, clo-two-t), in both borrow cases (uniq), at a nested layer (nest, nest2), over a call's two sources (call-src2)
+    // and beyond the case bound (over-slot-v, the limit's record alone). Invalid: the premise in another binder's cases (the two rows,
+    // letvar-i, over-slot-i), an Origin of a meet, a call or a nested layer with none (meet-i, varmix-i, call-src2-i, nest-i, nest2-i), no
+    // premise (r36-i; implicit-i, whose `o` is a fixed Origin where s is ref) and a requirement in every case (all-i; over-i beside the
+    // limit).
+    [Theory]
+    [InlineData("r36-dir-v", CaseOwned + "func f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>, v: s/i32 during q) -> i32\n    s is owner or ref\n    need(v@move)\n" + CaseEnd, "")]
+    [InlineData("r36-v", CaseOwned + "func pass<t/U>(a: t/U) -> t/U\n    t is owner or ref\n    return a@move\nfunc f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>, v: s/i32 during q) -> i32\n    s is owner or ref\n    need(pass(v@move))\n" + CaseEnd, "")]
+    [InlineData("d6-uniq-v", CaseOwned + "func f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>, v: s/i32 during q) -> i32\n    s is owner or ref or uniq\n    need(v@move)\n" + CaseEnd, "")]
+    [InlineData("d6-two-v", CaseOwned + "func f<s/T, t/U>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>, u: t/i32, v: s/i32 during q) -> i32\n    s is owner or ref\n    t is owner or ref\n    need(v@move)\n" + CaseEnd, "")]
+    [InlineData("d6-two-t-v", CaseOwned + "func f<s/T, t/U>(q: ref/i32, w: Option<t/(ref/i32 during q) during static>, u: s/i32, v: t/i32 during q) -> i32\n    s is owner or ref\n    t is owner or ref\n    need(v@move)\n" + CaseEnd, "")]
+    [InlineData("d6-meet-v", CaseOwned + "func f<s/T>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during q) during static>, x: Option<s/(ref/i32 during p) during static>, v: s/i32 during (q and p)) -> i32\n    s is owner or ref\n    need(v@move)\n" + CaseEnd, "")]
+    [InlineData("d6-let-v", CaseOwned + "func f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    let k: ref/i32 = q\n    let m: Option<s/i32 during k> = .None\n    need(m@move)\n" + CaseEnd, "")]
+    [InlineData("d6-clo-v", CaseOwned + "func f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    let c = func [q] () -> i32\n        let m: Option<s/i32 during q> = .None\n        need(m@move)\n        return 0\n" + CaseEnd, "")]
+    [InlineData("d6-nest-v", CaseOwned + "func f<s/T>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during p) during static>, v: Option<s/(ref/i32 during q) during p>) -> i32\n    s is owner or ref\n    origin q outlives static\n    need(v@move)\n" + CaseEnd, "")]
+    [InlineData("m6-call-src2-v", CaseOwned + "func pick<u/U>(a: u/U, b: u/U) -> u/U\n    u is owner or ref\n    return a@move\nfunc f<s/T>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during q) during static>, y: Option<s/(ref/i32 during p) during static>, v: s/i32 during q, x: s/i32 during p) -> i32\n    s is owner or ref\n    need(pick(v@move, x@move))\n" + CaseEnd, "")]
+    [InlineData("m6-clo-two-t-v", CaseOwned + "func f<s/T, t/U>(q: ref/i32, w: Option<t/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    t is owner or ref\n    let c = func [q] () -> i32\n        let m: Option<t/i32 during q> = .None\n        need(m@move)\n        return 0\n" + CaseEnd, "")]
+    [InlineData("m6-clolet-v", CaseOwned + "func f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    let k: ref/i32 = q\n    let c = func [k] () -> i32\n        let m: Option<s/i32 during k> = .None\n        need(m@move)\n        return 0\n" + CaseEnd, "")]
+    [InlineData("m6-nest2-v", CaseOwned + "func f<s/T, t/U>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during p) during static>, x: Option<t/(ref/i32 during q) during static>, v: Option<s/(t/i32 during q) during p>) -> i32\n    s is owner or ref\n    t is owner or ref\n    need(v@move)\n" + CaseEnd, "")]
+    [InlineData("m6-over-slot-v", CaseOwned + "func f<s1/T1, s2/T2, s3/T3, s4/T4, s5/T5, s6/T6, s7/T7>(q: ref/i32, w: Option<s1/(ref/i32 during q) during static>, v: s1/i32 during q) -> i32\n    s1 is owner or ref\n    s2 is owner or ref\n    s3 is owner or ref\n    s4 is owner or ref\n    s5 is owner or ref\n    s6 is owner or ref\n    s7 is owner or ref\n    need(v@move)\n" + CaseEnd, "OwnershipCaseLimit_Kd@3")]
+    [InlineData("d6-two-i", CaseOwned + "func f<s/T, t/U>(q: ref/i32, w: Option<t/(ref/i32 during q) during static>, v: s/i32 during q) -> i32\n    s is owner or ref\n    t is owner or ref\n    need(v@move)\n" + CaseEnd, "UnprovenConstraint_Kd@6")]
+    [InlineData("d6-meet-i", CaseOwned + "func f<s/T>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during q) during static>, v: s/i32 during (q and p)) -> i32\n    s is owner or ref\n    need(v@move)\n" + CaseEnd, "UnprovenConstraint_Kd@5")]
+    [InlineData("d6-nest-i", CaseOwned + "func f<s/T>(q: ref/i32, p: ref/i32, v: Option<s/(ref/i32 during q) during p>) -> i32\n    s is owner or ref\n    origin q outlives static\n    need(v@move)\n" + CaseEnd, "UnprovenConstraint_Kd@6")]
+    [InlineData("r36-i", CaseOwned + "func pass<t/U>(a: t/U) -> t/U\n    t is owner or ref\n    return a@move\nfunc f<s/T>(q: ref/i32, v: s/i32 during q) -> i32\n    s is owner or ref\n    need(pass(v@move))\n" + CaseEnd, "UnprovenConstraint_Kd@8")]
+    [InlineData("r36-all-i", CaseOwned + "func pass2(a: ref/i32) -> ref/i32\n    return a\nfunc f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    need(pass2(q))\n" + CaseEnd, "UnprovenConstraint_Kd@7")]
+    [InlineData("d6-over-i", CaseOwned + "func f<s1/T1, s2/T2, s3/T3, s4/T4, s5/T5, s6/T6, s7/T7>(x: ref/i32) -> i32\n    s1 is owner or ref\n    s2 is owner or ref\n    s3 is owner or ref\n    s4 is owner or ref\n    s5 is owner or ref\n    s6 is owner or ref\n    s7 is owner or ref\n    need(x@move)\n" + CaseEnd, "OwnershipCaseLimit_Kd@3 UnprovenConstraint_Kd@11")]
+    [InlineData("m6-call-src2-i", CaseOwned + "func pick<u/U>(a: u/U, b: u/U) -> u/U\n    u is owner or ref\n    return a@move\nfunc f<s/T>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during q) during static>, v: s/i32 during q, x: s/i32 during p) -> i32\n    s is owner or ref\n    need(pick(v@move, x@move))\n" + CaseEnd, "UnprovenConstraint_Kd@8")]
+    [InlineData("m6-call-two-i", CaseOwned + "func pass<u/U>(a: u/U) -> u/U\n    u is owner or ref\n    return a@move\nfunc f<s/T, t/U>(q: ref/i32, w: Option<t/(ref/i32 during q) during static>, v: s/i32 during q) -> i32\n    s is owner or ref\n    t is owner or ref\n    need(pass(v@move))\n" + CaseEnd, "UnprovenConstraint_Kd@9")]
+    [InlineData("m6-clo-two-i", CaseOwned + "func f<s/T, t/U>(q: ref/i32, w: Option<t/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    t is owner or ref\n    let c = func [q] () -> i32\n        let m: Option<s/i32 during q> = .None\n        need(m@move)\n        return 0\n" + CaseEnd, "UnprovenConstraint_Kd@8")]
+    [InlineData("m6-clolet-i", CaseOwned + "func f<s/T, t/U>(q: ref/i32, w: Option<t/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    t is owner or ref\n    let k: ref/i32 = q\n    let c = func [k] () -> i32\n        let m: Option<s/i32 during k> = .None\n        need(m@move)\n        return 0\n" + CaseEnd, "UnprovenConstraint_Kd@9")]
+    [InlineData("m6-implicit-i", CaseOwned + "func f<s/T>(v: s/i32) -> i32\n    s is owner or ref\n    need(v@move)\n" + CaseEnd, "UnprovenConstraint_Kd@5")]
+    [InlineData("m6-let-two-i", CaseOwned + "func f<s/T, t/U>(q: ref/i32, w: Option<t/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    t is owner or ref\n    let k: ref/i32 = q\n    let m: Option<s/i32 during k> = .None\n    need(m@move)\n" + CaseEnd, "UnprovenConstraint_Kd@8")]
+    [InlineData("m6-letvar-i", CaseOwned + "func f<s/T, t/U>(q: ref/i32, w: Option<t/(ref/i32 during q) during static>) -> i32\n    s is owner or ref\n    t is owner or ref\n    var k: ref/i32 = q\n    let j: ref/i32 = k\n    let m: Option<s/i32 during j> = .None\n    need(m@move)\n" + CaseEnd, "UnprovenConstraint_Kd@9")]
+    [InlineData("m6-meet-two-i", CaseOwned + "func f<s/T, t/U>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during q) during static>, x: Option<t/(ref/i32 during p) during static>, v: s/i32 during (q and p)) -> i32\n    s is owner or ref\n    t is owner or ref\n    need(v@move)\n" + CaseEnd, "UnprovenConstraint_Kd@6")]
+    [InlineData("m6-nest2-i", CaseOwned + "func f<s/T, t/U>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during p) during static>, x: Option<s/(ref/i32 during q) during static>, v: Option<s/(t/i32 during q) during p>) -> i32\n    s is owner or ref\n    t is owner or ref\n    need(v@move)\n" + CaseEnd, "UnprovenConstraint_Kd@6")]
+    [InlineData("m6-over-slot-i", CaseOwned + "func f<s1/T1, s2/T2, s3/T3, s4/T4, s5/T5, s6/T6, s7/T7>(q: ref/i32, w: Option<s2/(ref/i32 during q) during static>, v: s1/i32 during q) -> i32\n    s1 is owner or ref\n    s2 is owner or ref\n    s3 is owner or ref\n    s4 is owner or ref\n    s5 is owner or ref\n    s6 is owner or ref\n    s7 is owner or ref\n    need(v@move)\n" + CaseEnd, "OwnershipCaseLimit_Kd@3 UnprovenConstraint_Kd@11")]
+    [InlineData("m6-varmix-i", CaseOwned + "func f<s/T>(q: ref/i32, p: ref/i32, w: Option<s/(ref/i32 during p) during static>) -> i32\n    s is owner or ref\n    var k: ref/i32 = p\n    let m: Option<s/i32 during (k and q)> = .None\n    need(m@move)\n" + CaseEnd, "UnprovenConstraint_Kd@7")]
+    public void ACaseFreeOwnedJudgmentIsMadeUnderItsSlotsCondition(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
 
     // SPEC 15.6.5, 8.15.2 (PLAN G1951): a Closure body reads x.s as its value in the cases where a binding it captures names it, or a region

@@ -66,7 +66,8 @@ public sealed partial class Binding
         => scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
 
     // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
-    // judgment's cases, from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the judgment's body reads
+    // judgment's cases, from that pattern's premises (its borrows and the slot's Condition are the proof's condition, 15.6.5), each region
+    // the judgment's body reads
     // as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, one fixed at its call,
     // a region the body carries; R7-O2 A1+A2), and each raw anchor the body formed as the meet of its sources, itself among them
     // (AnchorSources; 15.6.5: an inner node of the body's chains, PLAN G1997), which has no answer until the body is bound (AnchorWaits)
@@ -79,14 +80,15 @@ public sealed partial class Binding
     // relation's scope, within that definition): so one pattern is one read, not one Semantics case, whose borrows (ResolvedCases.Borrows,
     // MirCases.Borrows) also hold the binders that admit only borrows. The first read is the first pattern's that has the slot (Next's
     // ascending order; the one pattern None where the definition varies by no binder). An Origin whose read is one Origin
-    // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
-    // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D), its first read being the same at every pattern (not Cased). A null
-    // Origin argument and an unproven Origin are Unknown; where that
+    // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under the
+    // slot's Condition (8.1.2, 15.6.5: a proof under it holds in each pattern that has the slot), its first read being the same at every
+    // pattern (not Cased). A null Origin argument and an unproven Origin are Unknown; where that
     // definition has no analyzed case (VaryingBinders null) a Cased judgment is an Error carrying what it rests on through the proof channel
     // (NoCaseCause): the emptying environment, or the definition's failure (CheckCaseBound), so a use resting on a CaseLimit record is its
     // dependent. `slot` is the Condition of the slot the Origin stands at (CapabilityKey; None: every case): a pattern without it has no
-    // such Origin, the layer being its target there (8.1.2, 8.15.2), so it is not judged; a judgment that does not vary by case is one
-    // whatever its slot is. SPEC 23.1.2 (DECISIONS Q13 rule W; the owner's O-708 (a)): a pattern whose read holds only through an end that rests
+    // such Origin, the layer being its target there (8.1.2, 8.15.2), so it is not judged, and a judged one is proven under it too; a
+    // judgment that does not vary by case is one, under the slot's Condition. SPEC 23.1.2 (DECISIONS Q13 rule W; the owner's O-708 (a)):
+    // a pattern whose read holds only through an end that rests
     // (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes the judgment, unless another
     // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order: an unproven pattern
     // gives Unknown, else a resting part its Error, else Proven.
@@ -126,9 +128,10 @@ public sealed partial class Binding
                 }
 
                 read = this.AnchorSources(read, body);
-                if (proven && !leaf.Holds(read, BoundOrigin.Static, borrows))
+                var condition = borrows | slot;
+                if (proven && !leaf.Holds(read, BoundOrigin.Static, condition))
                 {
-                    proven = this.HoldsResting(read, BoundOrigin.Static, borrows, leaf);
+                    proven = this.HoldsResting(read, BoundOrigin.Static, condition, leaf);
                     rests ??= proven ? this.RestingPart(read) : null;
                 }
 
@@ -165,9 +168,10 @@ public sealed partial class Binding
     // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no
     // slot value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
     // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed
-    // it, R1-a); a region variable, a region slot or a local input (IsOpenStandIn false; PLAN G1756), is read through ValueIn alone (its
-    // candidate in a body that reads it so; a region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
-    private bool SolvedStatic(BoundOrigin origin, Koto? function)
+    // it, R1-a), under the judgment's condition (each source under it with its own Condition, the entry rule); a region variable, a region
+    // slot or a local input (IsOpenStandIn false; PLAN G1756), is read through ValueIn alone (its candidate in a body that reads it so; a
+    // region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
+    private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
         if (RegionOperand(origin) is not { Binder: { } binder } region || !region.IsOpenStandIn || !ReferenceEquals(BodyOwner(binder), function) ||
             !this.RegionBounded(region))
@@ -176,7 +180,7 @@ public sealed partial class Binding
         }
 
         using var relations = this.UniversalRelationsOf(region.Body);
-        relations.Close(BoundOrigin.Static, BorrowPattern.None);
+        relations.Close(BoundOrigin.Static, condition);
         return relations.Outlives(origin);
     }
 
@@ -338,6 +342,6 @@ public sealed partial class Binding
     private readonly struct StaticLeaf(Binding binding, Koto use, ExecutableBody body, Koto? function) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => binding.ProvesOriginOutlives(longer, shorter, use, body, condition) || binding.SolvedStatic(longer, function);
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, condition) || binding.SolvedStatic(longer, function, condition);
     }
 }
