@@ -10,27 +10,42 @@ namespace Kimi.Compiler;
 // Responsibility: hold, for one region-graph version, what LocalRegions' solver answered for the body's regions, so that each
 // (component, case) is solved once and each read is a lookup.
 // Inputs: the region graph (LocalRegion rows, their bounds and targets), the premises of each case, the published values of `let` regions.
-// Outputs: the rows of the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each
-// completed upper case variable's meet written as its members' request rows (EndCaseSets' harvest), StrongestEnd's rows (strongestRows:
-// (region, borrows, endInTurn) to (End, Read)), the kept walk (Chains: endIndex, endSets, keptEnds, everyIndex, everyEnds), the kept outlives
-// variables (outlivesKept) and ValueIn's reads (valueInReads: (Origin, reading body, case or none)). The case-free value (D1) keeps its own
-// rule and validity (LocalRegion.Solution at SolutionVersion; M2's fallback) until RS-4b and RS-6.
+// Outputs: the reads (RegionTable, Table): Request(region, least) the row of the request whose least case has the borrows `least`, At its
+// value there (for a row reading its lower bounds, only where every case above it has one), Ceiling an Origin proven in each case of the
+// request to outlive that case's value, Lowers whether its least case reads the lower bounds (the floor's reading); Floor(region, least) a
+// ReadOnlySpan over the row's write-once entries (CandidateEntries' fill), each case's value outliving the present meet of them, with the
+// reading and the floor's meet (none for a lower reading); CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
+// The rows: the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each completed upper
+// case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case, endInTurn)
+// to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows, endInTurn) to (End, Read)), the
+// kept walk (Chains: endIndex, endSets, keptEnds, everyIndex, everyEnds), the kept outlives variables (outlivesKept) and ValueIn's reads
+// (valueInReads: (Origin, reading body, case or none), each with whether it set the deferral fact). The case-free value (D1) is the null
+// request's row (M2's one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in RS-3 a published
+// value and a call-fixed region's value are read through the same reads during their body's binding (ResultPremises' Read, ReadValueIn's
+// own call region), so the reads keep RegionBounded's gate inside them (NoAnswerYet).
 // Validity: one test, TableHolds (no body being bound, no reading-cycle pass open, no `let` fix running, the stores at the current key
 // (regionVersion, regionValues, completedDefaults)), gates every read and every write of every row; where it fails a read solves in
 // per-read scratch (caseSets ranges, nestedReads, a walk not kept) and neither reads nor writes a row. A completed default (Final's proof of a
 // deferred slot) moves the key: the rows store completed Origins. A row computed through a ring operand read in turn (endInTurn) carries it in
-// its key. KeepTable is the one clear point. A row is written only under the key its read began at: each read (a run, a range of case sets)
-// takes the key after its KeepTable and writes only where the table holds at that same key (TableHolds and tableAt unchanged).
+// its key. KeepTable is the one clear point. A row is written only under the key its read began at: each read (a run, a range of case sets,
+// a floor) takes tableAt at its start, after its KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current
+// tableAt, which is the current key or none), and writes only where the table holds at that same key (TableHolds and tableAt unchanged).
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (one exception until
 // RS-4b removes the ring read: a nested body's kept chain ends whose walk compared an enclosing region read inside a ring read in turn, as
 // before the table; an open row); a value names no region whose value names it back, at any case. A published value is no row of the table:
 // it is read from LocalRegion.Value, completed at each read (ResolveReceiver over CompletedOrigin), so a reader that keeps it keeps it per
-// key. A case read of ValueIn that set the deferral fact is not stored; a case-free one is, as before the table (M6), until RS-4b's "no table
-// yet" replaces the fact's arms.
+// key. A read of ValueIn keeps whether it set the deferral fact, and a hit sets it again (M6's one rule), until RS-4b's "no table yet"
+// replaces the fact's arms. A Floor span stays valid until the key moves: a floor's entries take one range of one block, appended at the
+// current key, never moved, and the blocks are reset (kept) at the first store at a new key or run; where the table does not hold the same
+// fill writes a scratch range, indexed by no row.
 // Prohibitions: no row read or written where TableHolds fails (its proofs read premises still forming, or its inputs are a pass's); no row
-// for a frozen library row (contract C); no read of a region of another body (a carried region is read from its own body's table).
+// for a frozen library row (contract C); no read of a region of another body (a carried region is read from its own body's table); no bound
+// recorded and no default completed while a reader holds a Floor span.
 public sealed partial class Binding
 {
+    // The entries of one block of floorBlocks; a longer floor takes a block of its own length.
+    private const int FloorBlock = 64;
+
     // The key no store holds: the stores were cleared where the table does not hold, or not yet.
     private static readonly (int Version, int Values, int Defaults) NoTableKey = (-1, -1, -1);
 
@@ -38,12 +53,21 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern? Request, bool InTurn), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> requestRows = new();
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows, bool InTurn), (BoundOrigin? End, BoundOrigin? Read)> strongestRows = new();
 
+    // The floors' rows (T5): each a range (Block, Start, Length) of floorBlocks, with its reading and meet; the blocks, kept across runs, and
+    // the one being filled with its used length, at the key it was reset at (floorFill).
+    private readonly Dictionary<(BoundOrigin Region, BorrowPattern Least, bool InTurn), ((int Block, int Start, int Length) Range, OriginVariance Reading, BoundOrigin? Meet)> floorRows = new();
+    private readonly List<RegionEntry[]> floorBlocks = new();
+
     // ValueIn's reads (T4), per (Origin, reading body, case or none): a DAG of regions is read in turn, so an unmemoized reading is exponential
     // in its depth; reused. The body is keyed by its SourceRef (R7-N5 B8; DECISIONS BU-220: one run's memo, within one numbering; a module's
     // top-level statements have no symbol).
-    private readonly Dictionary<(BoundOrigin Origin, SourceRef Body, BorrowPattern? Request), BoundOrigin> valueInReads = new();
+    private readonly Dictionary<(BoundOrigin Origin, SourceRef Body, BorrowPattern? Request), (BoundOrigin Read, bool Unbounded)> valueInReads = new();
 
     private (int Version, int Values, int Defaults) tableAt = NoTableKey; // the key the stores were cleared at
+    private (int Block, int Used, (int Version, int Values, int Defaults) At) floorFill = (0, 0, NoTableKey); // floorBlocks' fill (above)
+
+    // The region table's reads (above).
+    internal RegionTable Table => new(this);
 
     private (int Version, int Values, int Defaults) TableKey => (this.regionVersion, this.regionValues, this.completedDefaults);
 
@@ -70,6 +94,7 @@ public sealed partial class Binding
 
         this.requestRows.Clear();
         this.strongestRows.Clear();
+        this.floorRows.Clear();
         this.valueInReads.Clear();
         var walk = this.endStack.Count == 0;
         if (walk)
@@ -97,25 +122,26 @@ public sealed partial class Binding
         this.tableAt = walk && runs && this.TableContext() ? this.TableKey : NoTableKey;
     }
 
-    // ValueIn's reading of `origin` in `body` for `request` kept where the table holds. A case read that set the deferral fact is not
-    // stored (each such read sets it again); the fact is detected per read, the caller's own kept apart (R1), as StaticOrigin does.
+    // ValueIn's reading of `origin` in `body` for `request` kept where the table holds, with whether it set the deferral fact, which a hit
+    // sets again; the fact is detected per read, the caller's own kept apart (R1), as StaticOrigin does.
     private BoundOrigin ValueInRow(BoundOrigin origin, Koto? function, BorrowPattern? request)
     {
         var body = SourceRef.Written(function);
         Debug.Assert(function is null || body != default, "A body ValueIn's memo keys is numbered: an unnumbered one would key as no body (SourceRef.Written's default).");
         Debug.Assert(!this.endInTurn, "No solve path reads ValueIn, so no row of it is read under a ring read in turn (design §1.5).");
         var (key, at) = ((origin, body, request), this.tableAt);
-        if (this.valueInReads.TryGetValue(key, out var read))
+        if (this.valueInReads.TryGetValue(key, out var row))
         {
-            return read;
+            this.readsUnboundedRegion |= row.Unbounded;
+            return row.Read;
         }
 
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
-        read = this.ReadValueIn(origin, function, request);
-        if ((request is null || !this.readsUnboundedRegion) && this.TableHolds() && this.tableAt == at)
+        var read = this.ReadValueIn(origin, function, request);
+        if (this.TableHolds() && this.tableAt == at)
         {
-            this.valueInReads[key] = read;
+            this.valueInReads[key] = (read, this.readsUnboundedRegion);
         }
 
         this.readsUnboundedRegion |= held;
@@ -146,5 +172,85 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // The floor of `region` in the request whose least case has the borrows `least` (T5): CandidateEntries' entries, reading and `Opposite`
+    // (the meet, none for a lower reading, whose other end is the request's Ceiling), a row where the table holds, else a scratch range.
+    private RegionFloor FloorOf(BoundOrigin region, BorrowPattern least)
+    {
+        var key = (region, least, this.endInTurn);
+        this.KeepTable();
+        var (holds, at) = (this.TableHolds(), this.tableAt);
+        if (!holds || !this.floorRows.TryGetValue(key, out var row))
+        {
+            var start = this.valueAtoms.Count;
+            var (reading, opposite) = this.CandidateEntries(region, least, this.valueAtoms);
+            row = (this.StoreFloor(start), reading, reading == OriginVariance.Contravariant ? null : opposite);
+            this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
+            if (holds && this.TableHolds() && this.tableAt == at)
+            {
+                this.floorRows.Add(key, row);
+            }
+        }
+
+        var entries = row.Range.Length == 0 ? default : new ReadOnlySpan<RegionEntry>(this.floorBlocks[row.Range.Block], row.Range.Start, row.Range.Length);
+        return new(entries, row.Reading, row.Meet);
+    }
+
+    // valueAtoms from `start` copied into one range of floorBlocks: the blocks are reset (kept) at the first store at a new key, and a range
+    // goes into the first block from the one being filled with room for it, so no earlier range moves.
+    private (int Block, int Start, int Length) StoreFloor(int start)
+    {
+        var length = this.valueAtoms.Count - start;
+        if (this.floorFill.At != this.TableKey)
+        {
+            this.floorFill = (0, 0, this.TableKey);
+        }
+
+        if (length == 0)
+        {
+            return default;
+        }
+
+        var (block, used) = (this.floorFill.Block, this.floorFill.Used);
+        while (block < this.floorBlocks.Count && this.floorBlocks[block].Length - used < length)
+        {
+            (block, used) = (block + 1, 0);
+        }
+
+        if (block == this.floorBlocks.Count)
+        {
+            this.floorBlocks.Add(new RegionEntry[Math.Max(FloorBlock, length)]);
+        }
+
+        this.valueAtoms.CopyTo(start, this.floorBlocks[block], used, length);
+        this.floorFill = (block, used + length, this.floorFill.At);
+        return (block, used, length);
+    }
+
+    // The reads of the region table (the contract above; design §1.4): a published value as the value, a region fixed at its call as its
+    // sources' meet in the case (SourcesValue), a `var` region as its rows.
+    internal readonly struct RegionTable(Binding binding)
+    {
+        // The request's row: At, its value in the least case `least`; Ceiling, its other end in every case of the request; Lowers, whether
+        // the least case reads the lower bounds (the floor's reading).
+        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, BorrowPattern least) => binding.RegionValue(region, (BorrowPattern?)least);
+
+        internal BoundOrigin? At(BoundOrigin region, BorrowPattern least) => this.Request(region, least).At;
+
+        internal RegionFloor Floor(BoundOrigin region, BorrowPattern least) => binding.FloorOf(region, least);
+
+        // D1: the case-free value (temporary until RS-4b and RS-6).
+        internal BoundOrigin? CaseFreeValue(BoundOrigin region) => binding.RegionValue(region, null).Value;
+    }
+
+    // A floor (RegionTable.Floor): its entries, valid until the key moves, the reading of the request's least case and the floor's meet.
+    internal readonly ref struct RegionFloor(ReadOnlySpan<RegionEntry> entries, OriginVariance reading, BoundOrigin? meet)
+    {
+        internal ReadOnlySpan<RegionEntry> Entries { get; } = entries;
+
+        internal OriginVariance Reading { get; } = reading;
+
+        internal BoundOrigin? Meet { get; } = meet;
     }
 }
