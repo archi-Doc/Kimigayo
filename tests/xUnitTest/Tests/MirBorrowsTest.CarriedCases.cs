@@ -86,8 +86,8 @@ public sealed partial class MirBorrowsTest
     // binder's slot (two-t, clo-two-t), in both borrow cases (uniq), at a nested layer (nest, nest2), over a call's two sources (call-src2)
     // and beyond the case bound (over-slot-v, the limit's record alone). Invalid: the premise in another binder's cases (the two rows,
     // letvar-i, over-slot-i), an Origin of a meet, a call or a nested layer with none (meet-i, varmix-i, call-src2-i, nest-i, nest2-i), no
-    // premise (r36-i; implicit-i, whose `o` is a fixed Origin where s is ref) and a requirement in every case (all-i; over-i beside the
-    // limit).
+    // premise (r36-i; implicit-i, whose omitted slot is an outer Origin of its own where s is ref, 8.1.2) and a requirement in every case
+    // (all-i; over-i beside the limit).
     [Theory]
     [InlineData("r36-dir-v", CaseOwned + "func f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>, v: s/i32 during q) -> i32\n    s is owner or ref\n    need(v@move)\n" + CaseEnd, "")]
     [InlineData("r36-v", CaseOwned + "func pass<t/U>(a: t/U) -> t/U\n    t is owner or ref\n    return a@move\nfunc f<s/T>(q: ref/i32, w: Option<s/(ref/i32 during q) during static>, v: s/i32 during q) -> i32\n    s is owner or ref\n    need(pass(v@move))\n" + CaseEnd, "")]
