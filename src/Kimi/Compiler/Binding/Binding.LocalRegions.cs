@@ -3517,7 +3517,7 @@ public sealed partial class Binding
 
         internal List<RegionEntry> Sources { get; } = new();
 
-        // SPEC 15.3.6, 15.4.4, 8.15.2 (RegionSolution Rule 3's floor form, the owner's O-727 (a); RS-7a, DECISIONS R7-M<n>): what a `let`
+        // SPEC 15.3.6, 15.4.4, 8.15.2 (RegionSolution Rule 3's floor form, the owner's O-727 (a); RS-7a, DECISIONS R7-M347): what a `let`
         // region's declaration fixes (or an equality, FixedRegion), as entries (Origin, Condition): in each Semantics case the region's
         // value outlives the meet of the entries present there, and is that meet for a row reading its upper bounds (every published row
         // until P2, RS-7f, which adds a lower row's entries per enumerated case with the reading that tells them apart). Written by each
