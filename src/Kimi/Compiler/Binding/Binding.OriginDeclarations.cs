@@ -404,7 +404,7 @@ public sealed partial class Binding
         return new(binders, zero);
     }
 
-    // SPEC 15.3.6, 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M<n>): a region's row in `type`, its declaration's Type, from OccurrenceOf's
+    // SPEC 15.3.6, 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M339): a region's row in `type`, its declaration's Type, from OccurrenceOf's
     // one walk: its positions of each polarity (RegionPosition's Covariant and Contravariant) with the cases that have them, numbered by the
     // body the region is formed in, as SlotCases numbers them. A pair layer that is a borrow in no admitted case is no position.
     private RegionRow RowOf(BoundType type, BoundOrigin atom)
