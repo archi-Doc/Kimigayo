@@ -420,7 +420,7 @@ public sealed partial class Binding
 
                 path.Clear();
                 this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
-                var value = varying.IsNone ? this.RegionValue(region) : this.RegionValue(region, borrows).Value;
+                var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, borrows);
                 for (var j = 0; value is not null && !this.FormingCallRegion(value) && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;

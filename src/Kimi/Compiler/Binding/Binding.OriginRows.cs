@@ -180,7 +180,7 @@ public sealed partial class Binding
             var region = parts == 1 ? end : end.Operands[i];
             if (region.Body == obligation.Body && this.Region(region) is { Value: { } value })
             {
-                unit.Add(new(obligation.Site ?? obligation.Use, this.CanonicalOrigin(this.RegionValue(region)!), region, false, OriginRowSource.Fit, null, null, condition, null, value));
+                unit.Add(new(obligation.Site ?? obligation.Use, this.CanonicalOrigin(this.Table.CaseFreeValue(region)!), region, false, OriginRowSource.Fit, null, null, condition, null, value));
             }
         }
     }

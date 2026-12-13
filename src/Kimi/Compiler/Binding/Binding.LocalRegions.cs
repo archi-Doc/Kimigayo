@@ -33,26 +33,26 @@ namespace Kimi.Compiler;
 // readers at a use: RegionValueAtUse (an Origin, at the case its judgment holds: the value where it is one Origin in every case from
 // there up, else the region; SuppliedAtUse and so OriginAtUse read through it) and RegionValuesAt (a Type),
 // RegionalAt and NamesOperand (a typed borrow's or a pointer conversion's operand
-// reading, 13.5.6, 5.4) through it. RegionValue is the
+// reading, 13.5.6, 5.4) through it. RegionValue, read through the region table (Table: Request, At, Ceiling, CaseFreeValue), is the
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, none for a `let` region without one,
 // any other `var` region's its own candidate
 // (SPEC 15.3.6: its row's candidate over its recorded bounds and what they lead to, VarCandidate); a body that carries the region
 // (CarriedIn) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
-// second reader: it gives the body's oracle the same candidate as entries, and the meet of every upper entry, present or not, is one
-// member (EveryEntry). PositionValue reads a region of a Closure's body, or a meet of
+// second reader, the fill of the table's floor (Floor): the same candidate as entries, and the meet of every upper entry, present or not,
+// is one member (EveryEntry). PositionValue reads a region of a Closure's body, or a meet of
 // regions (its operands' meet in each case, one above where each region operand is; R7-M254), at the Closure's published position
 // (LocalRegions.Types' Resolve; DECISIONS R7-M249, R7-M251, R7-M254): at a contravariant or invariant position, its values at its
 // occurrences' weakest cases (WeakestCases), at a covariant one an Origin it outlives in every case from each on (PublishedEnd; the
 // owner's O-726 (A)), as (Value, Exact, Differs): Exact where they are one Origin that is its value in every case
 // containing them, Differs where its values over fixed atoms provably differ by case or one has no end the position can name (ValueAt),
-// and dev's reading (RegionValue for a region variable,
+// and dev's reading (the case-free value, CaseFreeValue, for a region variable,
 // SourcesValue over every source for a call's open region) elsewhere (any other position, Many, an unresolved comparison). Output also
 // (RegionLimit; PLAN G1584 P1, G1801; the owner's O-653 (A)): a region published at one Origin where none is exact in every case (a `let`
 // region whose case-free ends differ, a Closure's published slot whose values differ) is the located Unsupported_Kd at the region's binder
 // and the region's Unbound image, which rests on it. SourcesValue is the one owner of a call's open region's meet of its sources present in
 // a case, read by Resolve and Retention's AddRegionMeet. Their root-scoped memos (regionPositions, positionReads) are cleared at each
 // root's query. Each bound and target holds the Condition of the Semantics
-// cases it exists in (R1), and Sources each source's minimal Conditions; RegionValue(origin, borrows) reads a request's cases (LowerEnds
+// cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
 // and CandidateEntries clip it to the region's pair binders once where it enters (EveryBorrow), so the case with every pair binder
 // an owner is None and every value below the entry is one key per case (an entry's own memo, nestedReads, keys the request before the
@@ -441,38 +441,6 @@ public sealed partial class Binding
         return this.TableHolds() ? this.ValueInRow(origin, function, request) : this.ReadValueIn(origin, function, request);
     }
 
-    // SPEC 15.3.6's value of a local region (R7-O2 A1: the one reading; DECISIONS BU-127, the owner's O-422 (a), O-466 (b)), null for any
-    // other Origin, for a region without a candidate and for one with no answer yet, its bounds as recorded, a bound that is another
-    // variable staying that variable, which a reader reads in turn: a `let` region's value as published, fixed at its declaration (SPEC
-    // 15.4.4); a `var` region's candidate by its row (VarCandidate, SPEC 15.3.6's table) from the meet of its recorded upper bounds and its
-    // strongest chain end (StrongestEnd over LocalRegion.Targets), which reads all of its bounds, so it has no answer
-    // until its body is bound (RegionBounded, the gate SolvedStatic reads too; a nested body never bounds an environment region, BU-28):
-    // a Binding-time judgment in a body nested in it, as a Closure's body bound at its literal, reads the region, and Final reads the
-    // candidate. Each bound is read as stored with its receivers resolved and a `let` region of its own body as its value. A body that
-    // carries the region reads it as this value (CarriedIn: the view's row 6, A5's split at a longer end, the body's oracle,
-    // StaticOrigin through ValueIn). A value naming a call region still forming (FormingCallRegion; PLAN G936's J2: the waiting part
-    // gives its bounds after selection) is a value here: A5's split meets that region as the located limit (MirOrigins.NestedLimit); no
-    // region is carried in turn through it and the body's oracle does not equate it (CarriedRegions and UniversalRelations.Reads),
-    // so that no premise proves what the limit leaves open, until G936's late solve. A `var` region's value is its candidate in its outlives
-    // cycle (OutlivesCycles; VarCandidate): the upper bounds' meet, a bound that is another variable staying it, or the strongest of its chain
-    // ends (ChainCandidate, which reads every bound that the relations lead to; the owner's O-730 (A)). The case-free value (D1: the member
-    // read at its row's every-case request, EveryCase) and a case request's value are rows of the region table where it holds (requestRows;
-    // the owner's O-426 (a), PLAN G1584's per-(region, cases) memo), a frozen row of the library layer's as any other's: the table is
-    // Binding's own, and the frozen row is read, never written (contract C, PLAN G949 S1-1). No read of a value ends in itself: an upper reader's names
-    // no member of its cycle, and no lower reader's is a meet that names it in turn (StrongestEnd). Each result is read as a judging reader
-    // reads it, its receivers resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2),
-    // as stored values are raw: so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified
-    // Closure's receiver atoms by its receiver.
-    // Read at the row's own polarity and for reach (the carried walk, row 6): every
-    // entry for an upper row, L_∅ for a lower one. A Closure's published position reads PositionValue (DECISIONS R7-M249).
-    internal BoundOrigin? RegionValue(BoundOrigin origin) => this.RegionValue(origin, (BorrowPattern?)null).Value;
-
-    // RegionValue in the request whose least case has the borrows `borrows`: its value there and `Every`, its other end in every case of
-    // the request (VarCandidate's; null where it has none), and `Lowers`, whether the request's least case reads its lower bounds
-    // (CaseLowers); a row of the region table where it holds.
-    internal (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) RegionValue(BoundOrigin origin, BorrowPattern borrows)
-        => this.RegionValue(origin, (BorrowPattern?)borrows);
-
     // SPEC 15.3.6, 15.8.2, 8.15.2, 23.1 (PLAN G1801; DECISIONS R7-M249, R7-M251; the owner's O-653 (A)): the Origin a Closure's published
     // position (`position`, PositionOf) reads for a region of `body`. Each occurrence's requirement holds in every case that has it,
     // against the region's value in that case (8.15.2: cases are never merged), whatever Origin a caller's argument has there (RP17's
@@ -786,89 +754,6 @@ public sealed partial class Binding
             }
 
             return joined;
-        }
-    }
-
-    // SPEC 15.3.6's candidate of a carried region slot as entries (Origin, Condition) in the case whose borrows are `borrows` (clipped to
-    // the region's pair binders where it enters, as RegionValue's request), appended to `into` (the caller's list: each reader reads its
-    // own range by index and removes it, as readers nest). Returns `Reading`, the candidate's polarity in the request's least case
-    // (CaseLowers, as VarCandidate reads it), and `Opposite`, its other end in every case (r4.1). A published value (`let`, or fixed by
-    // equality): its entries, completed (LocalRegion.Published), Covariant, `Opposite` their value (PublishedValue). A row reading its
-    // upper bounds: its upper entries (UpperEntries), `Opposite` their meet (EveryEntry), value(0), only where some entry is present in
-    // the request's least case; none otherwise. A row reading its lower bounds (SPEC 15.6.5; the owner's O-730 (A)): what the region is
-    // told to outlive there, each entry alone (ToldEnds, with the request's value where that is a meet), with Condition 0, also where it
-    // has no candidate; `Opposite` that request's every-case end. Read only where RegionValue answers or HasLowerEnds does (the oracle's
-    // Reads).
-    internal (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
-    {
-        var region = this.Region(origin)!;
-        if (!region.Published.IsEmpty)
-        {
-            foreach (var entry in region.Published)
-            {
-                into.Add(new(this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), entry.Condition));
-            }
-
-            return (OriginVariance.Covariant, this.PublishedValue(region, BorrowPattern.All));
-        }
-
-        if (this.FixedAtCall(origin))
-        {
-            // R7-M256 (amended): a region fixed at its call reads its upper bounds, its call's: its sources, each under its Condition, and
-            // `Opposite` their meet (RegionValue's case-free value; E is present in every case).
-            into.AddRange(this.LocalRegionSources(origin));
-            return (OriginVariance.Covariant, this.SourcesValue(origin, BorrowPattern.All));
-        }
-
-        var (members, variables, at) = this.BeginOutlivesRun();
-        var body = this.RegionBody(origin);
-        try
-        {
-            this.OutlivesCycles(origin, body);
-            var (variable, sets) = (this.regionVariables[origin], this.caseSets.Count);
-            borrows &= this.EveryBorrow(origin.Binder!);
-            var lowers = this.CaseLowers(this.CaseSet(origin, variable, body, borrows), variable, body);
-            this.EndCaseSets(sets, at);
-            if (lowers)
-            {
-                var (lower, every, _) = this.RegionValue(origin, borrows);
-                var first = into.Count;
-                this.ToldEnds(origin, variable, body, borrows, into);
-                for (var i = first; i < into.Count; i++)
-                {
-                    into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), BorrowPattern.None);
-                }
-
-                if (lower is { Kind: OriginKind.Intersection } && !this.FormingCallRegion(lower))
-                {
-                    into.Add(new(lower, BorrowPattern.None));
-                }
-
-                return (OriginVariance.Contravariant, every);
-            }
-
-            // Nb: a region whose upper entries are all absent in `borrows` appends none. A covariant row has no candidate there (SPEC 15.3.6),
-            // so A5 records a failed source so (Oracle.SplitValue); for an invariant or unused row SPEC reads L_k, and a valid program
-            // reaching it owes the located Unsupported_Kd, not UnprovenOriginRelation_Kd (PLAN G1584's Nb).
-            // `Opposite` is the meet of every entry, present in `borrows` or not: in each larger case that reads upper bounds the value is the
-            // meet of some of them, a fellow that joined the variable there being the region itself; and a variable with an upper bound present
-            // and a covariant or invariant position has both in every larger case too.
-            var (start, some) = (into.Count, false);
-            this.UpperEntries(origin, variable, body, borrows, into);
-            var meet = this.EveryEntry(CollectionsMarshal.AsSpan(into)[start..]);
-            for (var i = start; i < into.Count; i++)
-            {
-                some |= into[i].Condition.PresentIn(borrows);
-                into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), into[i].Condition);
-            }
-
-            // Na: with no entry present in every case, value(0) is not the region's value in the case with every pair owner, so no edge
-            // claims it there.
-            return (OriginVariance.Covariant, some ? this.ResolveReceiver(this.CompletedOrigin(meet!)) : null);
-        }
-        finally
-        {
-            this.EndOutlivesRun(members, variables, at);
         }
     }
 
@@ -1480,9 +1365,31 @@ public sealed partial class Binding
         return true;
     }
 
-    // RegionValue for `request`: the borrows of a case's least case, clipped to the region's pair binders where it enters, or null for the
-    // case-free value (D1), each a row of the region table where it holds (requestRows); `every` is the request's other end in each of its
-    // cases (a published value is both ends).
+    // SPEC 15.3.6's value of a local region (R7-O2 A1: the one reading, read through the region table's reads, Table; DECISIONS BU-127, the
+    // owner's O-422 (a), O-466 (b)) in `request`: the borrows of a case's least case, clipped to the region's pair binders where it enters,
+    // or null for the case-free value (D1: the member read at its row's every-case request, EveryCase); `Every` is the request's other end in
+    // each of its cases (VarCandidate's, or null; a published value is both ends) and `Lowers` whether its least case reads its lower bounds
+    // (CaseLowers); a row of the region table where it holds (requestRows; the owner's O-426 (a), PLAN G1584's per-(region, cases) memo), a
+    // frozen row of the library layer's as any other's (contract C, PLAN G949 S1-1). Null for any other Origin, for a region without a
+    // candidate and for one with no answer yet, its bounds as recorded, a bound that is another variable staying that variable, which a
+    // reader reads in turn: a `let` region's value as published, fixed at its declaration (SPEC 15.4.4); a region fixed at its call its
+    // sources' meet in the request's case (SourcesValue; R7-M256 as amended); a `var` region's candidate in its outlives cycle by its row
+    // (OutlivesCycles, VarCandidate: SPEC 15.3.6's table): the upper bounds' meet, a bound that is another variable staying it, or the
+    // strongest of its chain ends (ChainCandidate, StrongestEnd over LocalRegion.Targets, which reads every bound that the relations lead to;
+    // the owner's O-730 (A)), so it has no answer until its body is bound (RegionBounded, the gate SolvedStatic reads too; a nested body
+    // never bounds an environment region, BU-28): a Binding-time judgment in a body nested in it, as a Closure's body bound at its literal,
+    // reads the region, and Final reads the candidate. Each bound is read as stored with its receivers resolved and a `let` region of its
+    // own body as its value. A body that carries the region reads it as this value (CarriedIn: the view's row 6, A5's split at a longer end,
+    // the body's oracle, StaticOrigin through ValueIn), the case-free value at the row's own polarity and for reach (the carried walk, row
+    // 6): every entry for an upper row, L_∅ for a lower one; a Closure's published position reads PositionValue
+    // (DECISIONS R7-M249). A value naming a call region still forming (FormingCallRegion; PLAN G936's J2: the waiting part gives its bounds
+    // after selection) is a value here: A5's split meets that region as the located limit (MirOrigins.NestedLimit); no region is carried in
+    // turn through it and the body's oracle does not equate it (CarriedRegions and UniversalRelations.Reads), so that no premise proves what
+    // the limit leaves open, until G936's late solve. No read of a value ends in itself: an upper reader's names no member of its cycle, and
+    // no lower reader's is a meet that names it in turn (StrongestEnd). Each result is read as a judging reader reads it, its receivers
+    // resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw:
+    // so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its
+    // receiver.
     private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) RegionValue(BoundOrigin origin, BorrowPattern? request)
     {
         var region = this.Region(origin);
@@ -1567,6 +1474,89 @@ public sealed partial class Binding
         }
 
         static (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) Both(BoundOrigin? value) => (value, value, false);
+    }
+
+    // The region table's floor fill (FloorOf, its one caller, into the table's own list floorAtoms; Table.Floor): SPEC 15.3.6's candidate
+    // of a carried region slot as entries (Origin, Condition) in the case whose borrows are `borrows` (clipped to the region's pair binders
+    // where it enters, as RegionValue's request), appended to `into`, whose range the caller copies and removes. Returns `Reading`, the
+    // candidate's polarity in the request's least case (CaseLowers, as VarCandidate reads it), and `Opposite`, its other end in every case
+    // (r4.1). A published value (`let`, or fixed by equality): its entries, completed (LocalRegion.Published), Covariant, `Opposite` their
+    // value (PublishedValue). A row reading its upper bounds: its upper entries (UpperEntries), `Opposite` their meet (EveryEntry),
+    // value(0), only where some entry is present in the request's least case; none otherwise. A row reading its lower bounds (SPEC 15.6.5;
+    // the owner's O-730 (A)): what the region is told to outlive there, each entry alone (ToldEnds, with the request's value where that is
+    // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. The oracle reads it behind its
+    // gate (Reads: where RegionValue answers or HasLowerEnds does), PositionValue's parts (ReadPublishedEnd, ReadEntries) without one.
+    private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
+    {
+        var region = this.Region(origin)!;
+        if (!region.Published.IsEmpty)
+        {
+            foreach (var entry in region.Published)
+            {
+                into.Add(new(this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), entry.Condition));
+            }
+
+            return (OriginVariance.Covariant, this.PublishedValue(region, BorrowPattern.All));
+        }
+
+        if (this.FixedAtCall(origin))
+        {
+            // R7-M256 (amended): a region fixed at its call reads its upper bounds, its call's: its sources, each under its Condition, and
+            // `Opposite` their meet (RegionValue's case-free value; E is present in every case).
+            into.AddRange(this.LocalRegionSources(origin));
+            return (OriginVariance.Covariant, this.SourcesValue(origin, BorrowPattern.All));
+        }
+
+        var (members, variables, at) = this.BeginOutlivesRun();
+        var body = this.RegionBody(origin);
+        try
+        {
+            this.OutlivesCycles(origin, body);
+            var (variable, sets) = (this.regionVariables[origin], this.caseSets.Count);
+            borrows &= this.EveryBorrow(origin.Binder!);
+            var lowers = this.CaseLowers(this.CaseSet(origin, variable, body, borrows), variable, body);
+            this.EndCaseSets(sets, at);
+            if (lowers)
+            {
+                var (lower, every, _) = this.RegionValue(origin, borrows);
+                var first = into.Count;
+                this.ToldEnds(origin, variable, body, borrows, into);
+                for (var i = first; i < into.Count; i++)
+                {
+                    into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), BorrowPattern.None);
+                }
+
+                if (lower is { Kind: OriginKind.Intersection } && !this.FormingCallRegion(lower))
+                {
+                    into.Add(new(lower, BorrowPattern.None));
+                }
+
+                return (OriginVariance.Contravariant, every);
+            }
+
+            // Nb: a region whose upper entries are all absent in `borrows` appends none. A covariant row has no candidate there (SPEC 15.3.6),
+            // so A5 records a failed source so (Oracle.SplitValue); for an invariant or unused row SPEC reads L_k, and a valid program
+            // reaching it owes the located Unsupported_Kd, not UnprovenOriginRelation_Kd (PLAN G1584's Nb).
+            // `Opposite` is the meet of every entry, present in `borrows` or not: in each larger case that reads upper bounds the value is the
+            // meet of some of them, a fellow that joined the variable there being the region itself; and a variable with an upper bound present
+            // and a covariant or invariant position has both in every larger case too.
+            var (start, some) = (into.Count, false);
+            this.UpperEntries(origin, variable, body, borrows, into);
+            var meet = this.EveryEntry(CollectionsMarshal.AsSpan(into)[start..]);
+            for (var i = start; i < into.Count; i++)
+            {
+                some |= into[i].Condition.PresentIn(borrows);
+                into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), into[i].Condition);
+            }
+
+            // Na: with no entry present in every case, value(0) is not the region's value in the case with every pair owner, so no edge
+            // claims it there.
+            return (OriginVariance.Covariant, some ? this.ResolveReceiver(this.CompletedOrigin(meet!)) : null);
+        }
+        finally
+        {
+            this.EndOutlivesRun(members, variables, at);
+        }
     }
 
     // SPEC 15.3.6's table for a local region's candidate (R7-O2 A1, A4-L): the candidate of `member`'s variable (OutlivesCycles) in the
@@ -3589,7 +3579,7 @@ public sealed partial class Binding
         // SPEC 8.15.2: whether this is a region its call opened without an evidence candidate (OriginInference.OpensRegion), each typed
         // argument's bound on it a case limit (RecordOpenings, the one writer; an opening beside E clears it, RecordOpening), which
         // FixCallRegions, the one reader, fixes only where each recorded bound is fixed. Reset with Solved. Removed with RegionSolution's
-        // class of a region's value (PLAN RS-3).
+        // class of a region's value (RS-6b, owner approval O-760).
         internal bool Unevidenced { get; set; }
 
         // Published's one writer (PublishRegionValue, ResetLocalRegions): the value the declaration fixes, or null with none.
