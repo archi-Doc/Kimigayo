@@ -140,12 +140,13 @@ internal sealed partial class MirBuilder
 
     // The Place of a local or a parameter, in a default template a prepared parameter's slot its p_i references (SPEC 7.2.3), or in a
     // Closure's body of an environment binding: its capture's Field of the environment the receiver reaches (SPEC 7.7.2); null for another
-    // symbol.
+    // symbol. A failed parameter's prepared slot holds no reference (it has no Type), so its Place is the slot, not a Deref of it
+    // (MirValidator's Names admits a Deref only on a typed slot).
     private MirPlace? Bound(BindingSymbol symbol)
     {
         if (this.locals.TryGetValue(symbol, out var local))
         {
-            var prepared = this.body.Locals[local].Role == MirLocalRole.PreparedInput;
+            var prepared = this.body.Locals[local] is { Role: MirLocalRole.PreparedInput, Type: not null };
             this.prepared |= prepared ? 1UL << Math.Min(local - 1, 63) : 0;
             return prepared ? this.body.Project(compilation.Types, new(local), MirProjectionKind.Deref, 0) : new(local);
         }

@@ -23,7 +23,7 @@ public partial class KimiLibraryShapeTest
     // entry naming no field or family fails the row.
     private static readonly Dictionary<string, string> NotStamps = new(StringComparer.Ordinal)
     {
-        ["OriginRequirementWork.Consumer"] = "n1: read only behind Pass == the requirement call, never for a frozen work",
+        ["SlotPropertyWork.Consumer"] = "n1: read only behind Pass == the requirement call, never for a frozen work",
         ["BindingScope.LinkVersion"] = "n2: a change counter of the scope's link, which no pass changes on a library scope",
         ["ConstraintEnvironment.Version"] = "n2: a change counter of the environment, which no pass changes on a library scope",
         ["BindingScope.ViewSerial"] = "n3: a change counter SerialOf compares for equality; the library pass settles it (B1)",
@@ -34,6 +34,7 @@ public partial class KimiLibraryShapeTest
         ["ObligationKey.Condition"] = "the obligation's condition mask in its dedup key (R7-N5 B8), selected by its width",
         ["RegionBound.Condition"] = "a region bound's condition mask (t4d-j3 R1), selected by its width",
         ["RegionEntry.Condition"] = "a region target's condition mask (t4d-j3 R1), selected by its width",
+        ["PositionCases.Bits"] = "a region row's pair binders (RS-F5a), selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",
@@ -560,7 +561,7 @@ public partial class KimiLibraryShapeTest
     // the dump after each later step of a compilation of each of c2's programs: Analyze, a second Bind, a Provisional Bind and an edit then
     // a Bind (the first Bind's is TheLibraryLayerIsIndependentOfTheProgram's), each store by its disposition: a fact equal, a memo a
     // superset with every earlier row unchanged (MemoStamps), an epoch or program store not compared, and a library scope's view serial
-    // and state and a library Origin requirement work's Consumer by value (ruling 205 C2, the row below). Before S1-1 every run's
+    // and state and a library slot property work's Consumer by value (ruling 205 C2, the row below). Before S1-1 every run's
     // library pass rewrote the layer; before w1 (i) Analyze formed the effect bounds of the library's `#Lang` marker Contracts (Copy's
     // among them), and before ruling 199's dispositions the rows MIR's reads add to Binding's memos and scratch read as facts.
     [Theory]
@@ -572,7 +573,7 @@ public partial class KimiLibraryShapeTest
     public void NoLaterStepWritesTheLibraryLayerOfTheCorpus(string program) => SameLayerAfterEachStep(program);
 
     // w1's reach (G949 ruling 205 C2; s11-design 3.2 O28, 4 E7, 6.3 w1; plan F6): a library scope's view serial and the chain state it
-    // names, and a library Origin requirement work's Consumer mark, compare by value, so a later step's write to one is a difference:
+    // names, and a library slot property work's Consumer mark, compare by value, so a later step's write to one is a difference:
     // each written here after the empty program's Bind changes w1's dump. Before ruling 205 the dump printed the three as # (the number
     // rule), and such a write passed w1.
     [Theory]
@@ -585,7 +586,7 @@ public partial class KimiLibraryShapeTest
         var families = HirTables.In(c.Library.Kotonoha.Syntax).Families;
         var dump = LibraryLayer.Dump(c, MemoStamps);
         var scope = First(families.Scopes.Enumerate());
-        var work = First(families.OriginRequirementNodes.Enumerate());
+        var work = First(families.SlotPropertyNodes.Enumerate());
         switch (field)
         {
             case "ViewSerial":
@@ -970,7 +971,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // The library layer's objects by reachability from its roots (f1, d6; s11-design 6.3): every present row of the library's node
-    // families (the `symbols` family's library store, the scopes, the library's Origin requirement works among them), the layer (Impls
+    // families (the `symbols` family's library store, the scopes, the library's slot property works among them), the layer (Impls
     // with its identities, paths and satellites; Part with every part collection) and $abort, and the given roots; from each object its
     // fields, a collection's elements, and from a library node its own symbol (an accessor's execution function's). A program node and
     // WalkEnds end the walk.

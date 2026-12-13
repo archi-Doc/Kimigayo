@@ -16,13 +16,13 @@ public class AssociatedFormationEditingTest
     [InlineData(true, true)]
     public void FormationEditRevokesAndRestoresTheCertificate(bool capability, bool nested)
     {
-        var source = "contract C\n    associate Item(a)" + (capability ? " is Copy" : string.Empty) + " for " + (nested ? "(ref/i32 during a, i32)" : "ref/i32 during a") + "\nstruct S\n    Self is C\n    associate C.Item(a) is i32\nfunc f() -> S.Item(static) => 42\nrequire f() == 42 else => $abort(\"value\")";
+        var source = "contract C\n    associate Item(a, b)" + (capability ? " is Copy" : string.Empty) + " for " + (nested ? "(ref/(ref/i32 during a) during b, i32)" : "ref/(ref/i32 during a) during b") + "\nstruct S\n    Self is C\n    associate C.Item(a, b) is i32\nfunc f(q: ref/i32) -> S.Item(static, q) => 42\nlet n: i32 = 1\nrequire f(n@ref) == 42 else => $abort(\"value\")";
         var c = MinimalEmissionTest.Analyze(source);
         using var output = new StringWriter();
         Assert.True(c.Generate(output), MinimalEmissionTest.Describe(c));
         var original = Formation(c.Kotonoha.RootKoto, nested);
         var parent = original.Parent!;
-        var donor = ParseTestHelper.ParseSuccess(source.Replace("ref/i32 during a", "uniq/i32 during a", StringComparison.Ordinal));
+        var donor = ParseTestHelper.ParseSuccess(source.Replace("ref/(ref/i32 during a) during b", "ref/(ref/i32 during b) during a", StringComparison.Ordinal));
         var replacement = Formation(donor.RootKoto, nested);
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(parent, original, replacement));

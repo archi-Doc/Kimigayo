@@ -247,7 +247,7 @@ public sealed partial class Binding
         {
             if (premise.Clause is { } clause)
             {
-                this.RequireClause(use, premise.Longer!, premise.Outer!, premise.Equality, clause);
+                this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause);
             }
             else
             {
@@ -381,15 +381,16 @@ public sealed partial class Binding
             // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origin (a layer's premise its
             // layer's, by the enumeration; a clause relates Origin arguments of its own Type, since no SPEC form names a component's
             // Origin in a clause), so the variables one key shares have one solution (Release check).
-            if (premise.Clause is not null && (Foreign(inference, premise.Type, premise.Longer!) || Foreign(inference, premise.Type, premise.Outer!)))
+            var (longer, outer) = (premise.Longer ?? premise.Value, premise.Outer ?? premise.Substituted);
+            if (premise.Clause is not null && (Foreign(inference, premise.Type, longer) || Foreign(inference, premise.Type, outer)))
             {
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
             }
 
-            BoundOrigins(inference, premise.Longer ?? premise.Value, premise.Outer ?? premise.Substituted, result: false, premise.Condition);
+            BoundOrigins(inference, longer, outer, result: false, premise.Condition);
             if (premise.Equality)
             {
-                BoundOrigins(inference, premise.Outer!, premise.Longer!, result: false, premise.Condition);
+                BoundOrigins(inference, outer, longer, result: false, premise.Condition);
             }
         }
 
@@ -682,10 +683,12 @@ public sealed partial class Binding
     // A value call instantiates the same nested input/signature Origins and result premises as an ordinary call.
     // The selected contract supplies structure; Origin relations are checked after solving, at their supplying values. A waiting part,
     // which has no actual yet, and a failed one (rule W, DECISIONS BU-79) are no evidence (SPEC 10.5.1). An argument is read by its rows
-    // (R3, DECISIONS BU-104; PLAN G504): a root without child rows by its completed Type; a Tuple or array literal or a join its call
-    // classifies, which waits, by each Evidence leaf whose part does not wait for the solve, adapted at the leaf's pattern as the named
-    // call's evidence walk adapts a typed part (InferAdapted; SPEC 10.5.1, 14.9.2). A selection's solve judges no Origin relation and
-    // always holds (SPEC 15.6.1; SolveOriginInference with `select`).
+    // (R3, DECISIONS BU-104; PLAN G504): a root without child rows by its Type, a waiting Typed one's adaptation (PLAN G537); a Tuple or
+    // array literal or a join its call classifies, which waits, by each Evidence leaf whose Typed part adapts at the leaf's pattern as the
+    // named call's evidence walk adapts a typed part (InferAdapted; SPEC 10.5.1, 14.9.2), whether or not it waits (WaitsForValueCallSolve
+    // is its completion, no evidence question; PLAN G2058), an erasure's pair (IsErasure) only as its place's one part (IsOnePart): the
+    // meet search never erases (SPEC 7.7.4, 10.5.1), so distinct callables give none, and the same callable's meet is G537's rest. A
+    // selection's solve judges no Origin relation and always holds (SPEC 15.6.1; SolveOriginInference with `select`).
     private void SolveValueCallOrigins(
         Koto binder,
         BoundType parameters,
@@ -712,7 +715,7 @@ public sealed partial class Binding
                 this.ChildGroup(solution, i, out var start, out var end);
                 if (start == end && actuals[i] is { } actual)
                 {
-                    this.CollectOriginInference(parameters.Components[i], actual, inference, use);
+                    CollectEvidence(parameters.Components[i], actual);
                 }
                 else if (solution.Rows[i].Part.Node is { } root)
                 {
@@ -724,10 +727,10 @@ public sealed partial class Binding
                 {
                     if (this.IsEvidenceLeaf(solution, j, end) && this.childRows[j] is { Pattern: { } pattern, Part: var part } &&
                         BoundTypeOf(Core(part)) is { } typed && !ReferenceEquals(typed, BoundType.Never) &&
-                        !this.WaitsForValueCallSolve(part.Node!, pattern) &&
+                        this.KindOf(part.Node!) == PartKind.Typed && (!IsErasure(typed, pattern) || this.IsOnePart(solution, j, start, end)) &&
                         this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                     {
-                        this.CollectOriginInference(pattern, adapted, inference, use);
+                        CollectEvidence(pattern, adapted);
                     }
                     else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                     {
@@ -770,6 +773,11 @@ public sealed partial class Binding
             // or a Function Type's per-call inputs, a Callable bound's or an erased value's (PLAN G410). Selected-call clauses are judged at
             // their supplying arguments, never as applicability.
             this.OpenUnsolvedOrigins(use, origins.AsSpan(0, function?.Origins.Count ?? 0), inputs.AsSpan(0, Math.Min(inputs.Length, InputOriginCount(binder))));
+
+            // SPEC 10.5.1, 10.5.2 (PLAN G537): a typed part's Type as the named call's evidence walk reads it (InferFrom): a Closure or
+            // Function Item at a Function Type by its known call signature, whose own Origins its declaration quantifies.
+            void CollectEvidence(BoundType pattern, BoundType actual) => this.CollectOriginInference(
+                pattern, this.SignatureAtFunction(pattern, actual), inference, use, known: IsErasure(actual, pattern) ? SignatureOwner(actual) : null);
         }
         finally
         {

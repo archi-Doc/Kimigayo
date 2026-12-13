@@ -39,6 +39,12 @@ public sealed class MirInitTest
 
     private const string Callees = "func k(x: i32) -> i32 => x\nfunc g(n: i32, m: i32) -> i32 => n\n"; // Calls and their decided twins (ditto).
 
+    // A non-Copy value with an Origin, and a Closure that captures it beside z, a reference (ditto: a capture the replaced syntax names).
+    private const string Captures = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+        "func k(hr: C, z: ref/i32) -> i32\n";
+
+    private const string Capturing = "    let f = func [hr@move, z] () -> i32\n";
+
     // Receivers of each aggregate kind, nested ones included, and two returns of an incomplete Array, valid on the assumed path.
     private const string Components = "func fail() -> Never => $abort(\"no\")\nfunc takeA(a: Array<i32>) => ()\nfunc takeF(a: [2 of i32]) => ()\n" +
         "func takeT(t: (i32, i32)) => ()\nfunc takeE(e: E) => ()\nfunc takeOA(o: Option<Array<i32>>) => ()\nfunc takeTA(t: (i32, Array<i32>)) => ()\n" +
@@ -1707,7 +1713,13 @@ public sealed class MirInitTest
     // g(a[0], missing) at the part; fail-before: at the site, P7's record moves), below a runtime Index at the selection, once; a Copy
     // part read before a later kept part moves it is read there, so the move is no use of it (missing(y, g(y@move)), SPEC 12.2;
     // fail-before: a false MovedPlace_Kd at the site); an undecided use of replaced syntax or an unresolved call's receiver stays at the
-    // site (PLAN G121, G1172).
+    // site (PLAN G121, G1172). A binding the replaced syntax names is used at its Place, a capture at its Field of the environment (SPEC
+    // 7.7.2; 15.2.1: an Origin name denotes no storage), so a failed declaration in a Closure naming capture z, even only as an Origin,
+    // after a kept or earlier move of capture hr reports nothing beside Binding's records (mv-type-z, mv-clause-z, r2-earlier-z-i;
+    // fail-before: a false MovedPlace_Kd at the site, the environment read whole), while a use of hr itself stays reported (r2-tup-hr-i,
+    // r2-clo-hr-i).
+    // An unresolved call's receiver is such a use in a value position: z.nope() reports nothing beside Binding's record (e-recv-z-v;
+    // fail-before: the same false record), and hr.nope() its MovedPlace_Kd (e-recv-i).
     [Theory]
     [InlineData("func f()\n    var p = P.init(\"s\", 1)\n    let a = p.s@move\n    missing = p.n\n", "")]
     [InlineData("func g(n: i32, m: i32) -> i32 => n\nfunc f() -> i32\n    var p = P.init(\"s\", 1)\n    let a = p.s@move\n    return g(p.n, missing)\n", "")]
@@ -1758,6 +1770,13 @@ public sealed class MirInitTest
     [InlineData("func f()\n    var a: [2 of i32] = [1, 2]\n    let t = a[0]@move\n    missing = a[0]\n", "MovedPlace_Kd a[0] 1")]
     [InlineData("func f() -> i32\n    var p = (1, 2)\n    let t = p.0@move\n    defer => return p.1\n    return 1\n", "")]
     [InlineData("func f() -> i32\n    var p = (1, 2)\n    let t = p.0@move\n    defer => return p.0\n    return 1\n", "MovedPlace_Kd p.0 1")]
+    [InlineData(Captures + Capturing + "        let b: (C, Option<ref/i32 during z>, Nope) = (hr@move, .None, 0)\n        return 0\n    return f@move()\n", "")] // mv-type-z
+    [InlineData(Captures + "    origin z outlives hr.s\n" + Capturing + "        let b: (C{x}, Nope) = (hr@move, 0)\n            origin z outlives x.s\n        return 0\n    return f@move()\n", "")] // mv-clause-z
+    [InlineData(Captures + Capturing + "        let a = hr@move\n        let b: (Option<ref/i32 during z>, Nope) = (.None, 0)\n        return 0\n    return f@move()\n", "")] // r2-earlier-z-i
+    [InlineData(Captures + Capturing + "        let a = hr@move\n        let b = (0, hr.nope)\n        return 0\n    return f@move()\n", "MovedPlace_Kd hr.nope 1")] // r2-tup-hr-i
+    [InlineData(Captures + Capturing + "        let a = hr@move\n        let g = func [hr@move] () -> Nope => 0\n        return 0\n    return f@move()\n", "MovedPlace_Kd func [hr@move]() -> Nope => 0 1")] // r2-clo-hr-i
+    [InlineData(Captures + Capturing + "        let a = hr@move\n        z.nope()\n        return 0\n    return f@move()\n", "")] // e-recv-z-v
+    [InlineData(Captures + Capturing + "        let a = hr@move\n        hr.nope()\n        return 0\n    return f@move()\n", "MovedPlace_Kd hr.nope() 1")] // e-recv-i
     public void AnOpaqueSitesPartIsCheckedAtItsPlace(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(Parts + source));
 

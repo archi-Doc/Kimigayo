@@ -15,23 +15,18 @@
 // entries (CandidateEntries, behind Value), a region of the body itself and a call's open region (IsOpenStandIn) as their sources (BU-127's
 // each-bound reading; at Final SolvedStatic asks it for a call's open region only, R7-O2 A1+A2, removed with PLAN G936's late solve): some
 // entry present in the reading's condition, each outliving the target under that condition joined with its own (SPEC 15.6.5; t4d-j3 (s2));
-// each condition a reading states is closed once per Close from the target, its reached set kept at its size. A5's split reads a failed
-// carried source as that reading in the Close's case (SplitValue; PLAN G1667). A Close of one case (a refusal, MirOrigins.AtStatic;
-// R7-M319) reads a region carried in B's case as its value there, the entries present there alone, where a proof asks every case above
-// B; no value edge is formed for one case. A carried region's value edges read the region graph in the
-// closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (CandidateEntries), and have one producer, ValueEdge,
-// under each closed B above which every case carries it: a row reading its upper bounds (covariant) has `r outlives value(0)` (its
-// reading's longer end) and `value(~B) outlives r`; a row reading its lower bounds (contravariant) has `every_∅ outlives r`, `r outlives
-// L_B` and `every_B outlives r` (LowerEnds' two ends of the request with no borrow and of B's, an `every` end only where it is proven to
-// outlive what r must outlive, CheckedEnd). The gate reads the case with every pair binder a borrow (Value), where some case's value
-// exists; each entry and edge reads its own case.
-// RS-F1b (PLAN G1904; design-p1 §3.4, design-c2rec §1): a carried region whose request has a limited case (LimitedCases) has its value
-// edges and carried entry under the condition bit λ, outside the pair binders (a body with 64 has none: each answer reading a limited case
-// then names it), and a Close reads B|λ, dev's premises. An answer that holds under B|λ and not under B names in Limits the limited regions
-// whose λ edge reached a node the B closure did not, or whose λ entry held in the Close (each once, as the Open's λ edges; a memoized
-// answer adds none), less those whose binder holds a recorded Binding failure
-// (that record stands for the region, UnboundCause's binder arm); it records nothing: each reader records them (MirOrigins.Derives,
-// SolvedStatic). Output: Outlives' bool and Limits.
+// each condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region that reads its
+// lower bounds outlives each of its entries alone (the owner's O-730 (A): its candidate, or without one each fixed or finite end), so one
+// that outlives the target is enough. A5's split reads a failed carried source as its value in the Close's case (SplitValue; PLAN G1667). A
+// Close of one case (a refusal, MirOrigins.AtStatic; R7-M319) reads a region carried in B's case as its value there, the entries present
+// there alone, where a proof asks every case above B; no value edge is formed for one case. A carried region's value
+// edges read the region graph in the closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (CandidateEntries),
+// and have one producer, ValueEdge, under each closed B above which every case carries it: a row reading its upper bounds (covariant) has `r
+// outlives value(0)` (its reading's longer end) and `value(~B) outlives r`; a row reading its lower bounds (contravariant) has `every_∅
+// outlives r`, `r outlives` each entry of B's reading and `every_B outlives r` (the two ends of the request with no borrow and of B's,
+// ChainCandidate). The gate (Reads) reads the case with every pair binder a borrow, where some case's value or end exists; each entry and
+// edge reads its own case.
+// Output: Outlives' bool.
 // Must not: be used after its disposal or after a change of Origin state (an InvalidOperationException).
 
 using System.Runtime.InteropServices;
@@ -67,13 +62,9 @@ public sealed partial class Binding
     internal sealed class UniversalRelations(Binding binding) : IDisposable
     {
         private readonly Dictionary<(BoundOrigin Region, ulong Condition, bool InTurn), bool> solved = new(); // Per Close: a region's answer per condition and reading.
-        private readonly List<(BoundOrigin Region, int Longer, ulong Condition)> lambdaEdges = new(); // Per Open: each λ edge's region and longer end.
-        private readonly List<BoundOrigin> lambdaReads = new(); // Per Close: the carried regions whose λ entry held, each once.
-        private readonly List<BoundOrigin> limits = new(); // The last Outlives answer's Limits.
-
         // Per Open: the regions read as values, with their reading and its other end in every case (CandidateEntries); null where the gate
-        // failed (Value), so no edge.
-        private readonly Dictionary<BoundOrigin, (OriginVariance Reading, BoundOrigin? Opposite, LimitedCases Limited)?> equated = new(ReferenceEqualityComparer.Instance);
+        // failed (Reads), so no edge.
+        private readonly Dictionary<BoundOrigin, (OriginVariance Reading, BoundOrigin? Opposite)?> equated = new(ReferenceEqualityComparer.Instance);
         private readonly List<BoundOrigin> equating = new(); // Equate's work.
 
         // Per reading: the entries being proven, one range per reader (EntriesOutlive), read by index and removed, as readers nest.
@@ -89,7 +80,6 @@ public sealed partial class Binding
         private ulong live; // The condition the closure's stamp holds, of size liveSize.
         private int liveSize;
         private ulong mask; // The body's pair binders (R5: ~B masked to them).
-        private ulong lambda; // λ, the bit above them (none with 64).
         private int targetNode;
         private (int Stamp, int Nodes, int Edges) closedAt = (-1, 0, 0); // The graph and closure the live condition's closure left (CloseUnder).
         private bool? atStatic; // Per Close: whether the target is at `static` (AtStatic).
@@ -120,12 +110,11 @@ public sealed partial class Binding
         internal void Close(BoundOrigin target, ulong caseBits, bool oneCase = false)
         {
             var closure = this.Rented().Closure;
-            var held = ReferenceEquals(target, this.target) && (caseBits | this.lambda) == this.live && oneCase == this.oneCase &&
+            var held = ReferenceEquals(target, this.target) && caseBits == this.live && oneCase == this.oneCase &&
                 this.closedAt == (closure.Stamp, closure.NodeCount, closure.EdgeCount);
             this.target = target;
             this.solved.Clear();
-            this.lambdaReads.Clear();
-            (this.condition, this.keptWords, this.atStatic, this.oneCase) = (caseBits | this.lambda, 0, null, oneCase);
+            (this.condition, this.keptWords, this.atStatic, this.oneCase) = (caseBits, 0, null, oneCase);
             this.kept.Clear();
             if (held)
             {
@@ -144,10 +133,8 @@ public sealed partial class Binding
             this.body = body;
             this.equated.Clear();
             this.closedConditions.Clear();
-            this.lambdaEdges.Clear();
             this.closedAt = (-1, 0, 0);
             this.mask = binding.PairBinderMask(root);
-            this.lambda = this.mask == ulong.MaxValue ? 0 : 1UL << 63;
             this.carrier = binding.formingBody.IsBody ? null : body.Definition?.Declaration;
             binding.CollectOriginResolvers(this.environment);
             binding.ExtractOriginPremises(this.environment, root);
@@ -156,53 +143,15 @@ public sealed partial class Binding
             return this;
         }
 
-        // The limited regions the last Outlives answer held only by (the header's RS-F1b), each to be recorded by its reader at its binder.
-        internal ReadOnlySpan<BoundOrigin> Limits => CollectionsMarshal.AsSpan(this.limits);
-
-        // Whether `source` outlives the target under B|λ, dev's answer; one that holds only by a limited case sets Limits (the header): with
-        // no λ edge in the Open and no λ entry held in the Close, B|λ's answer is B's. `inTurn`: A5's split reached `source` as an operand of
-        // a carried region's value (Carried).
-        internal bool Outlives(BoundOrigin source, bool inTurn = false)
-        {
-            this.limits.Clear();
-            if (!this.Outlives(source, this.condition, inTurn))
-            {
-                return false;
-            }
-
-            var b = this.condition & ~this.lambda;
-            if (this.lambdaEdges.Count == 0 && this.lambdaReads.Count == 0)
-            {
-                return true;
-            }
-
-            if (this.lambda != 0 && this.Outlives(source, b, inTurn))
-            {
-                return true;
-            }
-
-            _ = this.Closed(b);
-            foreach (var (region, longer, edge) in this.lambdaEdges)
-            {
-                if ((this.lambda == 0 || !this.ReachedIn(longer, b)) && this.ReachedUnderLambda(longer, edge))
-                {
-                    this.AddLimit(region);
-                }
-            }
-
-            foreach (var read in this.lambdaReads)
-            {
-                this.AddLimit(read);
-            }
-
-            return true;
-        }
+        // Whether `source` outlives the target in the Close's case. `inTurn`: A5's split reached `source` as an operand of a carried region's
+        // value (Carried).
+        internal bool Outlives(BoundOrigin source, bool inTurn = false) => this.Outlives(source, this.condition, inTurn);
 
         // A5's split (MirOrigins.Split): the Origin a failed fixed source with a solved value is judged as in the Close's case, as Outlives
         // reads a carried region (CarriedReading; SPEC 15.3.6, 15.6.5). None for a source that some case above the Close's does not carry
         // (Carried; `inTurn` as Outlives takes it): there it is a fixed Origin with no premise. `inTurn` then says how the value's operands
         // are reached: in turn through a carried region, and as the source itself through a call's region of this body, whose value's regions
-        // the relation names. A source the gate does not pass: its value (row 6's). A row reading its lower bound: its value in the case. A
+        // the relation names. A source the gate does not pass: its value (row 6's). A row reading its lower bounds: its value in the case. A
         // row reading its upper bounds: value(0) where some entry is present under the condition, each entry then judged under it. Null where
         // the case has no value: the source itself is unproven (PLAN G1667).
         internal BoundOrigin? SplitValue(BoundOrigin source, ref bool inTurn)
@@ -219,10 +168,10 @@ public sealed partial class Binding
 
             inTurn = true;
             var start = this.entries.Count;
-            var value = this.CarriedReading(source, this.condition, out _) switch
+            var value = this.CarriedReading(source, this.condition) switch
             {
                 null => binding.RegionValue(source),
-                OriginVariance.Contravariant => this.entries.Count > start ? this.entries[start].Origin : null,
+                OriginVariance.Contravariant => binding.RegionValue(source, ~this.condition & this.mask).Value,
                 _ => this.Present(start, this.condition) ? binding.RegionValue(source) : null,
             };
             this.entries.RemoveRange(start, this.entries.Count - start);
@@ -261,25 +210,20 @@ public sealed partial class Binding
             {
                 if (this.solved.TryGetValue((source, k, inTurn), out var known))
                 {
-                    return known; // its λ read, if any, is the Close's (lambdaReads)
+                    return known;
                 }
 
-                var (start, limited) = (this.entries.Count, false);
+                var (start, reading) = (this.entries.Count, default(OriginVariance?));
                 if (!isCarried)
                 {
                     this.entries.AddRange(binding.LocalRegionSources(source));
                 }
                 else
                 {
-                    _ = this.CarriedReading(source, k, out limited);
+                    reading = this.CarriedReading(source, k);
                 }
 
-                var holds = this.EntriesOutlive(start, k, inTurn || isCarried);
-                if (holds && limited && !this.lambdaReads.Contains(source))
-                {
-                    this.lambdaReads.Add(source);
-                }
-
+                var holds = this.EntriesOutlive(start, k, inTurn || isCarried, reading == OriginVariance.Contravariant);
                 this.solved[(source, k, inTurn)] = holds;
                 return holds;
             }
@@ -290,33 +234,56 @@ public sealed partial class Binding
             }
 
             // A meet outlives the target exactly where each operand does, one the graph names too: an operand carried in some cases alone has
-            // no edge in the others (ValueEdge), so a closure that does not reach the meet does not decide it (lo3-long-v).
+            // no edge in the others (ValueEdge), so a closure that does not reach the meet does not decide it (lo3-long-v). An operand is
+            // asked where it exists among the cases the Close stands for, as an entry is (OutlivesWhere; SPEC 8.15.2, 15.6.5; O-751 (a)): under
+            // `k` where it exists there, else under `k` joined with each binder whose borrow case has it (its row, RegionRow.Missing), so a
+            // one-case Close without it has it as no operand.
             for (var i = 0; i < source.Operands.Count; i++)
             {
-                if (!this.Outlives(source.Operands[i], k, inTurn))
+                var (operand, missing) = (source.Operands[i], binding.Region(source.Operands[i])?.Row.Missing(k) ?? 0);
+                do
                 {
-                    return false;
+                    if (!this.OutlivesWhere(operand, missing & (~missing + 1), k, inTurn, true))
+                    {
+                        return false;
+                    }
+
+                    missing &= missing - 1;
                 }
+                while (missing != 0);
             }
 
             return true;
         }
 
         // A reading's entries, entries[start..]: some is present under `k`, and each outlives the target under `k` joined with its own
-        // Condition ((s2); SPEC 15.6.5), or, for one case, each present there; none present no answer. The range is removed on every exit.
-        private bool EntriesOutlive(int start, ulong k, bool inTurn)
+        // Condition ((s2); SPEC 15.6.5), or, for one case, each present there; none present no answer. With `any` (a region reading its lower
+        // bounds, which outlives each entry) one that does is enough, one absent in the one case none. The range is removed on every exit.
+        private bool EntriesOutlive(int start, ulong k, bool inTurn, bool any)
         {
             binding.OriginProofMetrics?.RegionRead();
             var (end, all) = (this.entries.Count, this.Present(start, k));
             for (var i = start; all && i < end; i++)
             {
                 var (origin, at) = this.entries[i];
-                all = (this.oneCase && !RegionEntry.PresentIn(at, k)) || this.Outlives(origin, k | at, inTurn);
+                all = this.OutlivesWhere(origin, at, k, inTurn, !any);
+                if (any && all)
+                {
+                    break;
+                }
+
+                all |= any && i + 1 < end;
             }
 
             this.entries.RemoveRange(start, end - start);
             return all;
         }
+
+        // Outlives of an Origin that exists in the cases whose borrows include `at` (SPEC 15.6.5 (s2), 8.15.2): asked under `k | at`, the cases
+        // the Close stands for where it exists; in a one-case Close where it does not exist, `absent`. The one form of EntriesOutlive's entry
+        // and of the meet arm's operand.
+        private bool OutlivesWhere(BoundOrigin origin, ulong at, ulong k, bool inTurn, bool absent)
+            => this.oneCase && !RegionEntry.PresentIn(at, k) ? absent : this.Outlives(origin, k | at, inTurn);
 
         // Whether some entry of a reading's range, entries[start..], is present under `k` (SPEC 15.6.5; (s2)): a reading with none has no
         // answer (EntriesOutlive) and no value to split (SplitValue).
@@ -347,26 +314,10 @@ public sealed partial class Binding
 
         // A carried region's candidate in the case of the borrows `k` (SPEC 15.3.6, 15.6.5; t4d-j3 (s2)): its entries appended to `entries`
         // (CandidateEntries at `~k & mask`; the caller removes its range) and its reading, or null, appending none, where the gate fails
-        // (Value). The oracle's one reading of a carried region: Outlives' carried arm and A5's split (SplitValue) read it, each over the
-        // request's cases; a request with a limited case (`limited`) has its entries under λ (the header's RS-F1b).
-        private OriginVariance? CarriedReading(BoundOrigin source, ulong k, out bool limited)
-        {
-            limited = false;
-            if (this.Value(source) is null)
-            {
-                return null;
-            }
-
-            var start = this.entries.Count;
-            var (reading, _, cases) = binding.CandidateEntries(source, ~k & this.mask, this.entries);
-            limited = cases != LimitedCases.None;
-            for (var i = start; limited && i < this.entries.Count; i++)
-            {
-                this.entries[i] = this.entries[i] with { Condition = this.entries[i].Condition | this.lambda };
-            }
-
-            return reading;
-        }
+        // (Reads). The oracle's one reading of a carried region: Outlives' carried arm and A5's split (SplitValue) read it, each over the
+        // request's cases.
+        private OriginVariance? CarriedReading(BoundOrigin source, ulong k)
+            => this.Reads(source) ? binding.CandidateEntries(source, ~k & this.mask, this.entries).Reading : null;
 
         // Whether the Close's target is at `static` (OriginPremiseClosure.AtStatic), asked once per Close, the live closure formed again.
         private bool AtStatic()
@@ -379,32 +330,6 @@ public sealed partial class Binding
             }
 
             return known;
-        }
-
-        // Whether `node` is below `k`'s closure's size and reached there (Closed, Reached).
-        private bool ReachedIn(int node, ulong k) => node < this.Closed(k) && this.Reached(node, k);
-
-        // Whether a closure of this Close whose condition holds a λ edge's `edge` (so λ) reached its longer end `node` (kept or live).
-        private bool ReachedUnderLambda(int node, ulong edge)
-        {
-            foreach (var (k, _, _) in this.kept)
-            {
-                if (RegionEntry.PresentIn(edge, k) && this.ReachedIn(node, k))
-                {
-                    return true;
-                }
-            }
-
-            return RegionEntry.PresentIn(edge, this.live) && this.ReachedIn(node, this.live);
-        }
-
-        // Adds a limited region to Limits once, unless its binder holds a recorded Binding failure, which stands for it (design-c2rec D6).
-        private void AddLimit(BoundOrigin region)
-        {
-            if (!this.limits.Contains(region) && binding.RecordedFailure(region.Binder!) == BindingFailure.None)
-            {
-                this.limits.Add(region);
-            }
         }
 
         // The size of `k`'s closure from the target in this Close, closing it first where no reading stated it yet: the live condition's
@@ -474,12 +399,12 @@ public sealed partial class Binding
         private void CloseUnder(ulong k)
         {
             var closure = this.environment!.Closure;
-            if (!this.closedConditions.Contains(k & ~this.lambda))
+            if (!this.closedConditions.Contains(k))
             {
-                this.closedConditions.Add(k & ~this.lambda);
+                this.closedConditions.Add(k);
                 foreach (var region in this.equated.Keys)
                 {
-                    this.ValueEdge(region, k & ~this.lambda);
+                    this.ValueEdge(region, k);
                 }
             }
 
@@ -490,65 +415,84 @@ public sealed partial class Binding
         }
 
         // R5: an equated region's edges under the borrows `k`, the one producer of value edges: its reading's other end in every case
-        // (CandidateEntries' `Opposite`), which a row reading its lower bounds is outlived by and any other row outlives, and its ends in that
-        // case's request (RegionValue(region, ~k)): a row reading its lower bounds outlives its value there and is outlived by the request's
-        // every-case end where it has one (LowerEnds' `every`); any other row's value there outlives it. None for a region whose gate
-        // failed, and none at a `k` where some case above it does not carry the region (Carried). `k` holds no λ; a request with a limited
-        // case has its edges under k|λ (the header's RS-F1b).
+        // (CandidateEntries' `Opposite` with no borrow), and its two ends in that case's request, in that case's direction (RegionValue(region,
+        // ~k)): a region reading its lower bounds outlives each entry of its reading there (CandidateEntries) and is outlived by the request's
+        // every-case end where it has one; any other one's value there outlives it, and it outlives that request's `Opposite`, which is the
+        // one with no borrow unless that case gave none or the variable is another one by case (VariesByCase). None for a region whose gate
+        // failed, and none at a `k` where some case above it does not carry the region (Carried).
         private void ValueEdge(BoundOrigin region, ulong k)
         {
-            if (this.equated[region] is not var (reading, opposite, limitedOpposite) || !(this.Carried(region, k, false) || this.OwnFixed(region)))
+            if (this.equated[region] is not var (reading, opposite) || !(this.Carried(region, k, false) || this.OwnFixed(region)))
             {
                 return;
             }
 
-            var lower = reading == OriginVariance.Contravariant;
             var node = this.environment!.Closure.Node(region, out _);
             if (opposite is not null)
             {
-                this.ValueEdge(region, node, opposite, !lower, k, limitedOpposite);
+                this.ValueEdge(node, opposite, reading != OriginVariance.Contravariant, k);
             }
 
-            if (binding.RegionValue(region, ~k & this.mask) is ({ } value, var every, var limited))
+            var (value, every, lowers) = binding.RegionValue(region, ~k & this.mask);
+            if (value is null || lowers)
             {
-                this.ValueEdge(region, node, value, lower, k, limited);
-                if (lower && every is not null)
+                var start = this.entries.Count;
+                lowers = binding.CandidateEntries(region, ~k & this.mask, this.entries).Reading == OriginVariance.Contravariant;
+                for (var i = start; lowers && i < this.entries.Count; i++)
                 {
-                    this.ValueEdge(region, node, every, false, k, limited);
+                    this.ValueEdge(node, this.entries[i].Origin, true, k);
                 }
+
+                this.entries.RemoveRange(start, this.entries.Count - start);
+            }
+            else
+            {
+                this.ValueEdge(node, value, false, k);
+            }
+
+            var end = lowers ? every : value is not null && k != 0 && (opposite is null || binding.VariesByCase(region)) ? this.Opposite(region, k) : null;
+            if (end is not null)
+            {
+                this.ValueEdge(node, end, !lowers, k);
+            }
+
+            // A region named that the body carries in this case alone has no edge (Carried): what it outlives here stands for it, as it is read
+            // in turn. A call's region names its value's as the relation itself does (SplitValue), which are told nothing more.
+            if (!lowers && !this.OwnFixed(region) && (end ?? opposite) is { } named && binding.LowerInTurn(named, k) is var read && !ReferenceEquals(read, named))
+            {
+                this.ValueEdge(node, read, true, k);
             }
         }
 
-        // One value edge of `region`, `node`, and its end `end`, which it outlives (`outlives`) or which outlives it, under `k`, or under
-        // k|λ, kept in lambdaEdges, where the end's request has a limited case.
-        private void ValueEdge(BoundOrigin region, int node, BoundOrigin end, bool outlives, ulong k, LimitedCases limited)
+        // The other end of `region`'s reading in the request of the borrows `k` (CandidateEntries), its entries unread.
+        private BoundOrigin? Opposite(BoundOrigin region, ulong k)
+        {
+            var start = this.entries.Count;
+            var opposite = binding.CandidateEntries(region, ~k & this.mask, this.entries).Opposite;
+            this.entries.RemoveRange(start, this.entries.Count - start);
+            return opposite;
+        }
+
+        // One value edge of a region, `node`, and its end `end`, which it outlives (`outlives`) or which outlives it, under `k`.
+        private void ValueEdge(int node, BoundOrigin end, bool outlives, ulong k)
         {
             var other = this.environment!.Closure.Node(end, out _);
-            var (longer, shorter) = outlives ? (node, other) : (other, node);
-            if (limited != LimitedCases.None)
-            {
-                k |= this.lambda;
-                this.lambdaEdges.Add((region, longer, k));
-            }
-
-            AddPremiseEdge(this.environment, longer, shorter, OriginPremiseRule.Value, k);
+            AddPremiseEdge(this.environment, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, k);
         }
 
-        // A region slot's value in the case with every pair binder a borrow (RegionValue(origin, 0)), read where the body carries it or a
-        // carried value names it: some case's value exists (LowerEnds: any L_k implies the case with every binder a borrow); each entry and
-        // edge reads its own case; its `Limited` is not read: the all-borrows request has no limited case while `Bounded` is case-free
-        // (design-p1 §1; RS-5 re-checks). Null without one, and for a value naming a call region still forming (FormingCallRegion), whose bounds
-        // the waiting part gives after selection: a nested body meets that region as BU-127's located limit (MirOrigins.NestedLimit; PLAN
-        // G936's J2), so the value is not read here.
-        private BoundOrigin? Value(BoundOrigin origin)
+        // The gate of a region read by its candidate, where the body carries it or a carried value names it: in the case with every pair binder a
+        // borrow it has a value (some case's value implies it) or lower bounds (HasLowerEnds); each entry and edge reads its own case. Not for a
+        // value naming a call region still forming (FormingCallRegion), whose bounds the waiting part gives after selection: a nested body
+        // meets that region as BU-127's located limit (MirOrigins.NestedLimit; PLAN G936's J2), so the value is not read here.
+        private bool Reads(BoundOrigin origin)
         {
-            if ((!RegionVariable(origin) && !this.OwnFixed(origin)) || binding.RegionValue(origin, 0).Value is not { } value || binding.FormingCallRegion(value))
+            if ((!RegionVariable(origin) && !this.OwnFixed(origin)) || (binding.RegionValue(origin, 0).Value is { } value ? binding.FormingCallRegion(value) : !binding.HasLowerEnds(origin, ulong.MaxValue)))
             {
-                return null;
+                return false;
             }
 
             binding.OriginProofMetrics?.RegionRead();
-            return value;
+            return true;
         }
 
         // Each node from `from` on that is a region the body carries with every binder a borrow (CarriedIn; one that case does not carry is
@@ -573,7 +517,7 @@ public sealed partial class Binding
             {
                 var region = work[^1];
                 work.RemoveAt(work.Count - 1);
-                if (!this.equated.TryAdd(region, null) || this.Value(region) is not { } value)
+                if (!this.equated.TryAdd(region, null) || !this.Reads(region))
                 {
                     continue;
                 }
@@ -586,7 +530,7 @@ public sealed partial class Binding
                     this.ValueEdge(region, this.closedConditions[i]);
                 }
 
-                for (var i = 0; i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
+                for (var i = 0; binding.RegionValue(region, 0).Value is { } value && i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
                     if (this.Carried(atom, ulong.MaxValue, false) && !this.equated.ContainsKey(atom))

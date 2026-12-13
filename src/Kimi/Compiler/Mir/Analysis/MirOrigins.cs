@@ -25,8 +25,7 @@
 //   operand of its value in the class's case (UniversalRelations.SplitValue), each read once per judgement, or as itself where that case
 //   has none (the nested-body limit reached through such an operand too; PLAN G492-a (ii), G1667);
 //   Unsupported_Kd (Ownership.Unsupported) in place of either record above at a failing chain with an end the view marks an enclosing
-//   body's call region (the nested-body limit), and at a limited region's binder where the oracle derives a source only by its limited
-//   case, unless a Binding failure there records it (UniversalRelations.Limits, Derives; RS-F1b), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
+//   body's call region (the nested-body limit), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
 //   pending atom (R4-M126 §2.5 (c)), an atom no row classes in an incomplete compilation (BU-102's placeholder) or an enclosing body's
 //   region with such a value, is never a source or a
 //   judged target, so only a chain through it is judged, between its ends (SPEC 23.1.2, R4-M118); OwnershipStorageLimit_Kd once at a
@@ -80,7 +79,6 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     private Binding.UniversalRelations? layerOracle;
     private bool layerFirst; // Whether the layer's oracle was opened first; premise environments are returned in reverse order.
     private MirBody body = null!;
-    private MirReport report = null!; // Judge's, which a query after it records into (Report; RS-F1b's retention limit).
     private ExecutableBody key;
     private Binding.OriginRowSet slice = null!;
 
@@ -102,7 +100,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     /// <param name="report">The program's problems.</param>
     internal void Judge(MirBody body, long views, MirReport report)
     {
-        (this.body, this.report, this.classCount, this.containedCount, this.work, this.refCount, this.causeCount) = (body, report, 0, 0, 0, 0, 0);
+        (this.body, this.classCount, this.containedCount, this.work, this.refCount, this.causeCount) = (body, 0, 0, 0, 0, 0);
         this.chains.Work = 0;
         (this.edgesClass, this.pinnedClasses, this.pinnedNodes) = (-1, 0, 0);
         this.pending.Clear();
@@ -157,18 +155,18 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         }
 
         this.recorded.Clear();
-        this.Report(0);
+        this.Report(report);
         this.IndexCauses();
     }
 
-    // Adds the pending problems from `start` on to Judge's report with their facts, each one's index there in `recorded`.
-    private void Report(int start)
+    // Adds the pending problems to `report` with their facts, each one's index there in `recorded`.
+    private void Report(MirReport report)
     {
         var facts = CollectionsMarshal.AsSpan(this.pendingFacts);
-        foreach (var found in CollectionsMarshal.AsSpan(this.pending)[start..])
+        foreach (var found in CollectionsMarshal.AsSpan(this.pending))
         {
             var problem = new MirProblem(found.Code, found.Requirement, found.Subject, this.body.Ordinal, found.Views, found.Reason);
-            this.recorded.Add(this.report.Add(problem, facts.Slice(found.FactStart, found.FactCount)));
+            this.recorded.Add(report.Add(problem, facts.Slice(found.FactStart, found.FactCount)));
         }
     }
 

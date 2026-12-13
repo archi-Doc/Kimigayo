@@ -333,8 +333,8 @@ public class SpecializationBindingTest
     public void UncompletedArgumentOriginsAreALocatedLimit(string row, string specialization, string located)
         => AssertRecords(row, specialization, located.Split('|').Select(x => (x, Kimi.DiagnosticCode.Unsupported_Kd)));
 
-    // SPEC 23.1.2 (PLAN G863): independent records of one header, each at its node, in source order: `static` cannot supply a uniq
-    // slot beside the restriction (C3 i5); no target beside the limit of the restated nested layer (C19 i8); the Function Type
+    // SPEC 23.1.2 (PLAN G863): independent records of one header, each at its node, in source order: the header's restriction alone, a
+    // slot written `during static` being valid (C3 i5); no target beside the limit of the restated nested layer (C19 i8); the Function Type
     // result's limit beside the restated result's pre-existing missing Origin (C20 v18, G863's remainder (c)); a local borrow as the
     // call's Origin in the body (C10 r05; Binding records it once, the CLI's report shows it twice as for its ordinary twin: G56's row).
     // SPEC 8.13.2, 15.6 (C-331): a body that reads the call's slot as `static` (directly, through a generic call, nested, a Slice's
@@ -344,7 +344,7 @@ public class SpecializationBindingTest
     // SPEC 5.7 (G888 T50): a written raw Origin is one atom, so a meet is invalid at each layer that writes it.
     [Theory]
     [InlineData("q1n C-331", "contract Marker\nfunc tr<T>(x: ref/T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<Box>(x: ref/Box) -> i32 => 1", "UnsatisfiedConstraint_Kd: specialize func tr<Box>(x: ref/Box) -> i32 => 1")] // O-344 (a): Box declares no Marker, Refuted whatever its uncompleted Origins
-    [InlineData("C3 i5", "func w<T>(d: uniq/T) -> i32 => 0\nspecialize func w<W during static>(d: uniq/W) -> i32 => 1", "IncompatibleContractImplementation_Kd: specialize func w<W during static>(d: uniq/W) -> i32 => 1|InvalidOriginBinding_Kd: W during static|InvalidOriginBinding_Kd: W")]
+    [InlineData("C3 i5", "func w<T>(d: uniq/T) -> i32 => 0\nspecialize func w<W during static>(d: uniq/W) -> i32 => 1", "IncompatibleContractImplementation_Kd: specialize func w<W during static>(d: uniq/W) -> i32 => 1")]
     [InlineData("C19 i8", "specialize func missing<i32>(x: Option<ref/i32>) -> i32 => 1", "MissingSpecializationTarget_Kd: specialize func missing<i32>(x: Option<ref/i32>) -> i32 => 1|Unsupported_Kd: ref/i32")]
     [InlineData("C20 v18", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> uniq/i32>(f: () -> uniq/i32) -> i32 => 1", "Unsupported_Kd: uniq/i32|MissingOriginBinding_Kd: uniq/i32")]
     [InlineData("C10 r05", "func make<T>(x: i32) -> Option<T> => .None\nspecialize func make<Box>(x: i32) -> Option<Box>\n    let n: i32 = 1\n    return .Some(Box.init(n@ref))", "ComparisonLoanConflict_Kd: let n: i32 = 1|UnsatisfiedOriginRelation_Kd: Box.init(n@ref)")]
@@ -403,16 +403,13 @@ public class SpecializationBindingTest
             "ok\n");
 
     [Fact]
-    public void AGroupMembersArgumentWrittenStaticReportsEachRecord()
+    public void AGroupMembersArgumentWrittenStaticIsTheHeadersRestriction()
     {
         var c = MinimalEmissionTest.Analyze(GroupWriter + "    specialize func w<Lw during static>(d: uniq/Lw) -> i32 => 1\n()");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(
-            [
-                (Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd, "specialize func w<Lw during static>(d: uniq/Lw) -> i32 => 1"),
-                (Kimi.DiagnosticCode.InvalidOriginBinding_Kd, "Lw during static"), (Kimi.DiagnosticCode.InvalidOriginBinding_Kd, "Lw"),
-            ],
-            c.Binding.Issues.OrderBy(x => x.Node.Span.Start).Select(x => (x.Code, x.Node.ToString())));
+            [(Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd, "specialize func w<Lw during static>(d: uniq/Lw) -> i32 => 1")],
+            c.Binding.Issues.Select(x => (x.Code, x.Node.ToString())));
     }
 
     // SPEC 8.13.3: specializations never enter the candidate set; an invalid one does not fail calls to the original.

@@ -464,7 +464,9 @@ public sealed partial class Binding
             case ExpressionKoto recovered when recovered is not ErrorKoto && recovered.CodeContext.RecoveryCause(recovered) is not null:
                 // The parser's guess of a rejected form, or a form it reported as misplaced: its operands are checked on their
                 // own, its combination is not, and every check of it rests on the syntax Error (DIAGNOSTICS.md §4.3). Arm
-                // Patterns have no meaning apart from their match, so a recovered match with arms is checked by its own binder.
+                // Patterns have no meaning apart from their match, so a recovered match with arms is checked by its own binder. The
+                // recovery's result sources are still their joins' (SPEC 14.9.1): their forms reach them before any of it binds.
+                this.AddUncollectedSources(recovered, scope);
                 if (recovered is MatchKoto { Arms.Count: > 0 } recoveredMatch)
                 {
                     this.BindMatch(recoveredMatch, scope, null);
@@ -663,7 +665,11 @@ public sealed partial class Binding
                 var actual = jump.Expression is { } operand ? this.BindExpected(operand, scope, resultType, (target as FunctionKoto)?.ReturnType) : BoundType.Unit;
                 if (jump is not ContinueKoto)
                 {
-                    targetResult?.Add(jump.Expression, actual);
+                    if (targetResult is not null)
+                    {
+                        this.AddSource(targetResult, jump.Expression, actual);
+                    }
+
                     if (actual is not null && resultType is not null &&
                         !this.FitsValueAt(actual, resultType, node, jump.Expression ?? jump, out var failure))
                     {
