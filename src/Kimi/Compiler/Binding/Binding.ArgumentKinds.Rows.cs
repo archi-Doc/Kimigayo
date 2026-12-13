@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   call's solve (SolveValueCallOrigins, PLAN G504); the variables its rows name, by CollectPositionNames (J2, PLAN G936), and
 //   whether a candidate has a position without evidence at all (HasWaitingPosition, the same rows).
 // - Inputs: the arguments, the candidate's parameter patterns, solution and contributions (SlotSolution.Contribute);
-//   the position composition (Binding.ArgumentKinds.Positions.cs) and each part's contribution (PartContribution) for child rows.
+//   the position composition (Binding.ArgumentKinds.Positions.cs) and each part's contribution (OwnContribution) for child rows.
 // - Outputs: PositionRow; SlotSolution.Rows, the candidate's root rows, a slice of CallEvaluation.Rows (rowScratch); childRows, the
 //   retained child rows, each candidate's slice (SlotSolution.ChildSlice: start and count, count -1 until composed); positionRows, a
 //   judgment's reading of one argument's rows with their Types.
@@ -479,7 +479,7 @@ public sealed partial class Binding
                 var node = this.positionParts[j].Node!;
                 if (!this.PartFailed(KotoHelper.UnwrapParentheses(node)))
                 {
-                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.PartContribution(node)));
+                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.OwnContribution(node)));
                     element = this.ComposePositionRows(sliceStart, argument, this.childRows.Count - 1 - sliceStart, node, elementPattern!, element) ? element : null;
                 }
             }
@@ -497,15 +497,16 @@ public sealed partial class Binding
         return true;
     }
 
-    // A leaf position's well-formedness at its parameter Type (SPEC 15.6.4 step 3): a typed part only where its fit replaced an Origin;
-    // any other part, and an aggregate whose positions no part fills (`[]`), at every position (RequireInputPremises). A part that failed
-    // after the composition, in its completion, is a wildcard (rule W).
+    // A leaf position's well-formedness at its parameter Type (SPEC 15.6.4 step 3), by its part's own Type (OwnContribution): a typed
+    // part only where its fit replaced an Origin; any other part, and an aggregate whose positions no part fills (`[]`), at every
+    // position (RequireInputPremises). A part that failed after the composition, in its completion, is a wildcard (rule W).
     private void JudgeLeafPosition(Koto at, in PositionRow row, OriginInference? solved)
     {
         var core = Core(row.Part);
-        if (!this.PartFailed(core) && (row.Contribution == Contribution.Signature || BoundTypeOf(core) is not null))
+        var own = this.OwnContribution(core);
+        if (!this.PartFailed(core) && (own == Contribution.Signature || BoundTypeOf(core) is not null))
         {
-            this.RequireInputPremises(at, row.Pattern!, row.Type!, row.Contribution == Contribution.Evidence ? BoundTypeOf(core) : null, row.Contribution, solved);
+            this.RequireInputPremises(at, row.Pattern!, row.Type!, own == Contribution.Evidence ? BoundTypeOf(core) : null, own, solved);
         }
     }
 }

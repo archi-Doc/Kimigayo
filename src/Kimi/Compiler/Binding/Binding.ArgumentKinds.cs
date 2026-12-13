@@ -44,7 +44,7 @@ namespace Kimi.Compiler;
 //   each part's evidence for the slots by its kind (InferArgument, Binding.ArgumentKinds.Evidence.cs) and applies the defaults
 //   (DefaultArguments), and whose candidate operations substitute the solution (Type) and judge the Constraints over it
 //   (Prove); F1 (DECISIONS R4-M164), what each argument's position contributes to its selected call, one closed Contribution
-//   (Evidence, Signature): PartContribution by the part's recorded kind, and SlotSolution.Contribute, which writes each candidate's
+//   (Evidence, Signature): OwnContribution by the part's recorded kind, and SlotSolution.Contribute, which writes each candidate's
 //   root rows (SlotSolution.Rows, PositionRow; Binding.ArgumentKinds.Rows.cs, with their child rows) after its late evidence pass, read
 //   by SolveLate and JudgeSelectedCall.
 // - Invariants: a recorded part (KindRecord: its kind, a Literal's default and its relation to its call, CallRelation) is keyed by

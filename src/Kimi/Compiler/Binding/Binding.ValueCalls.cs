@@ -633,7 +633,7 @@ public sealed partial class Binding
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, parameter, adapted, rows[i].Contribution, solved: null);
+                    this.RequireInputPremises(at, parameter, parameter, adapted, this.OwnContribution(at), solved: null);
                 }
             }
 
@@ -713,7 +713,7 @@ public sealed partial class Binding
             }
             else
             {
-                solution.Rows[i] = new(i, -1, 0, source, parameter, parameter, this.PartContribution(source)); // Once the part is recorded.
+                solution.Rows[i] = new(i, -1, 0, source, parameter, parameter, this.OwnContribution(source)); // Once the part is recorded.
                 this.RetainArgumentRows(ref solution, i); // R3: composed while the part is prepared, before its completion.
                 if (this.WaitsForValueCallSolve(source, parameter))
                 {

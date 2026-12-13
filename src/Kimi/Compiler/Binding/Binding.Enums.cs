@@ -594,7 +594,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, operations[done].ParameterType!, adapted[done], rows[done].Contribution, solution.OriginInference);
+                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.OriginInference);
                 }
             }
 
