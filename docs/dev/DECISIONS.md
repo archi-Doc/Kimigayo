@@ -31343,6 +31343,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - **A choice mixing a candidate with another operand's ends** (2^n choices for n operands, over the storage limit in `AJ2ChainOfClauseReaderCallsGrowsAtMostQuadratically`; a mixed choice follows from the candidate choice, whose operands' candidates outlive their own ends by relations judged themselves); a fold of candidates with ends.
     - The unmemoized read (p1: exponential in nested `var` regions); the bound recorded on the region and checked in Binding (a second copy of A5's judgment); the meet's left as an upper bound of each operand (loses cand-v; 15.3.6 never splits a meet on the right); the reader losing the equality where the check fails (about 70 lines, reports at the reader); an edge from every
       inferred region to its candidate in the class's graph (a product of choices over the regions a walk enters, extra records); a guard for `FormingCallRegion` in `CandidateAtomIn` (at A5 every bound is recorded); a flag or a case for one form (a call's open region, a Function Type, a two-slot holder: the one read serves all).
+  - Amended (W-550, G2080 commit 1, Front): two valid programs that RS-F11 (W-549) rejected, j1nk-v and dnk-v (`artifacts/units/g2080-rsf11/p/`),
+    are accepted again by R7-M312's commit-1 fold (SPEC 15.2.2: an operand the premises prove `static` (q has `origin q outlives static`, so q equals
+    `static`, SPEC 15.2.3) leaves the meet before the meet law reads it); they were RS-F11's interim loss, named to the owner with W-549 (O-678).
 - **Amended by R7-M302:** BU-104's twelfth amendment, after "(`o outlives (o and ...)` bounds nothing).": an operand that is an inferred region also gives its candidate as a bound of the meet it enters.
 
 
