@@ -465,15 +465,16 @@ public sealed partial class Binding
             AddPremiseEdge(this.environment, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, k);
         }
 
-        // The gate of a region its callers admit (Carried: a region variable the body carries, CarriedIn; OwnFixed: a call's region of this
-        // body fixed at its call), read by its candidate: in the case with every pair binder a borrow it has a value (some case's value implies
-        // it) or lower bounds (HasLowerEnds); each entry and edge reads its own case. Not for a value naming a call region still forming
-        // (FormingCallRegion), whose bounds the waiting part gives after selection: a nested body meets that region as BU-127's located limit
-        // (MirOrigins.NestedLimit; PLAN G936's J2), so the value is not read here. The existence test is a decision of its own, not each read's:
-        // it refuses regions whose reads are not empty (RS-1's corpus and the generated sets move without it; RS-6a ruling 4), every region
-        // with no answer yet among them (NoAnswerYet, asserted), whose floor CandidateEntries fills regardless. It goes with the unit that
-        // makes it redundant, after RS-6a c3-3 reads the oracle's up-set through RS-6b c2's classes. R7-M225's reading of an enclosing region
-        // fixed at its call (no premise at a shorter end) is the admission's, with the source arm's IsOpenStandIn (Outlives), not this gate's.
+        // The gate of a region its callers admit (Carried: a region variable the body carries, CarriedIn; OwnFixed: a call's region of this body
+        // fixed at its call, read through its call's sources, SourcesValue), read by its candidate: in the case with every pair binder a borrow
+        // it has a value (some case's value implies it) or lower bounds (HasLowerEnds); each entry and edge reads its own case. Not for a value
+        // naming a call region still forming (FormingCallRegion), whose bounds the waiting part gives after selection: a nested body meets that
+        // region as BU-127's located limit (MirOrigins.NestedLimit; PLAN G936's J2), so the value is not read here. The existence test is a
+        // decision of its own, not each read's: it refuses regions whose reads are not empty (RS-1's corpus and the generated sets move without
+        // it; R7-M352), every region with no answer yet among them (NoAnswerYet, asserted), whose floor CandidateEntries fills regardless. It
+        // goes with the unit that makes it redundant, after RS-6a c3-3 reads the oracle's up-set through RS-6b c2's classes. R7-M225's reading
+        // of an enclosing region fixed at its call (no premise at a shorter end) is the admission's, with the source arm's IsOpenStandIn
+        // (Outlives), not this gate's.
         private bool Reads(BoundOrigin origin)
         {
             if (binding.Table.At(origin, BorrowPattern.All) is { } value ? binding.FormingCallRegion(value) : !binding.HasLowerEnds(origin, BorrowPattern.All))
@@ -483,7 +484,7 @@ public sealed partial class Binding
 
             Debug.Assert(
                 (RegionVariable(origin) || this.OwnFixed(origin)) && (binding.FixedAtCall(origin) || !CandidateRegion(origin, binding.Region(origin)) || !binding.NoAnswerYet(origin)),
-                "The oracle's gate passed a region its callers do not admit, or one with no answer yet (InternalInvariant; RS-6a c1).");
+                "The oracle's gate passed a region its callers do not admit, or one with no answer yet (InternalInvariant; R7-M352).");
             binding.OriginProofMetrics?.RegionRead();
             return true;
         }
