@@ -220,10 +220,11 @@ public sealed partial class Binding
             }
 
             // A meet outlives the target exactly where each operand does, one the graph names too: an operand carried in some cases alone has
-            // no edge in the others (ValueEdge), so a closure that does not reach the meet does not decide it (lo3-long-v).
+            // no edge in the others (ValueEdge), so a closure that does not reach the meet does not decide it (lo3-long-v). An operand that
+            // does not exist in the case (AbsentIn) is no operand there (SPEC 8.15.2).
             for (var i = 0; i < source.Operands.Count; i++)
             {
-                if (!this.Outlives(source.Operands[i], k, inTurn))
+                if (!binding.AbsentIn(source.Operands[i], k) && !this.Outlives(source.Operands[i], k, inTurn))
                 {
                     return false;
                 }

@@ -3121,8 +3121,24 @@ public sealed partial class Binding
     // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 8.15.2; PLAN G1862): whether `origin` is a call's region fixed at its call (LocalRegion.FixedBy,
     // Call, which only FixCallRegions writes, with the key test) or opened there for its case limits (CaseLimits, RecordOpening): in each
     // Semantics case its value is the meet of its call's bounds present there (RegionValue: SourcesValue), and its own body reads it as
-    // that value (ClassifyAtom: a fixed Origin where the value is one). Whether it still takes a bound is the recorders' test, Call alone.
+    // that value (ClassifyAtom: a fixed Origin where the value is one). Whether it still takes a bound is the recorders' test (TakesNoLaterBound).
     private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.CaseLimits or RegionFixing.Call };
+
+    // SPEC 8.15.2, 15.6.5 (O-751 (a)): whether `origin` is a region that has a position in some Semantics case but none in the case whose
+    // borrows are `borrows` (its row, RowOf: a pair layer's slot in a case without the slot), so it does not exist there and a meet that
+    // names it has it as no operand there (the oracle's meet arm). A region at no position (a call's) exists in every case.
+    private bool AbsentIn(BoundOrigin origin, ulong borrows) => this.Region(origin) is { Row: var row } &&
+        (row.Covariant.Zero || row.Covariant.Bits != 0 || row.Contravariant.Zero || row.Contravariant.Bits != 0) && !row.Covariant.In(borrows) &&
+        !row.Contravariant.In(borrows);
+
+    // SPEC 15.3.6, 15.4.4 (O-747 (A): "a solved region fixed by its call or by a `let` declaration takes no later bound through its
+    // solution"): whether a later relation leaves `origin` unbounded, judged against its value: a call's region fixed at its call (FixedBy,
+    // Call), and a solved region (one its call's late solve opened beside its evidence candidate, LocalRegion.Opened, RecordOpening) that a
+    // `let` declaration fixed (Declaration). The one test of both recorders: a bound of the solution `(E and region)` (J2, RecordRegionBound)
+    // and a bound of the region itself, the solution where E is `static` (RecordLocalRegionBound); and, by O-751 (a), of the walk's end
+    // (CloseChains): the walk ends at such a region, as at one fixed at its call.
+    private bool TakesNoLaterBound(BoundOrigin origin)
+        => this.Region(origin) is { FixedBy: RegionFixing.Call } or { FixedBy: RegionFixing.Declaration, Opened: true };
 
     // SPEC 15.3.6, 15.4.4: whether `origin` is a `let` region whose declaration reaches nothing (PublishRegionValue): it has no candidate,
     // and no later bound gives it one, so its own body reads the region itself, which counts as reached, and any other body a fixed Origin
@@ -3254,13 +3270,13 @@ public sealed partial class Binding
                 return;
             }
 
-            if (BoundableIn(target, body) && this.Region(target) is not { FixedBy: RegionFixing.Call })
+            if (BoundableIn(target, body) && !this.TakesNoLaterBound(target))
             {
                 this.RecordRegionBound(source, target, evidence, condition, body);
             }
             else
             {
-                this.RecordRegionTarget(source, target, condition, body); // A region fixed at its call is judged there, as a fixed Origin is.
+                this.RecordRegionTarget(source, target, condition, body); // A fixed region is judged there, as a fixed Origin is.
             }
         }
     }
@@ -3286,8 +3302,7 @@ public sealed partial class Binding
         // J2: a bound of a waited variable's own solution `(E and region)` bounds its region too (RecordOpening), until its call or a `let`
         // declaration fixes the region: from then on the solution is the Origin that fixing gives (SPEC 15.3.6; O-747 (A)), which a later
         // relation reads.
-        if (region.Solved is { } solved && this.Region(solved) is not { FixedBy: RegionFixing.Call or RegionFixing.Declaration } &&
-            BoundsSolved(source, target, solved))
+        if (region.Solved is { } solved && !this.TakesNoLaterBound(solved) && BoundsSolved(source, target, solved))
         {
             this.RecordRegionBound(source, solved, evidence, condition, body);
         }
