@@ -12,11 +12,12 @@ namespace Kimi.Compiler;
 // signature part is walked as the premise is formed: never into a nested Function Type (AddResultPremises; below a borrow layer too, but
 // for a body's inferred Type, EnterStored); beside an Evidence position's own Type, which is well formed, only where the fit replaced an
 // Origin, or below a raw Borrow's own layer, which its formation does not state (EndsAtAnchor). Each part takes the call's binding
-// first, then the structure (PatternPart): a pair application is what the call's binding of its binder forms over the pattern's own
-// target and Origin; a slot, wherever the binding leaves one, is its solution, above every layer walked only beside such a Type, whose
-// solution its contributor proves otherwise (R1, DECISIONS BU-99), and below a layer at every position. A premise is
-// stated in the callee pattern's own terms (Longer, Outer; none where the walk reads a slot's solution) and checked in the use's (Value,
-// Substituted): no comparison meets a pattern Origin with a solution's, so a recursive call's two sets of Origins never meet.
+// first, then the structure (PatternPart): a pair occurrence with a slot of its own (an application, an annotated original) is what the
+// call's binding of its binder forms over its own target and slot; a slot, wherever the binding leaves one, is its solution, above
+// every layer walked only beside such a Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99), and below a
+// layer at every position. A premise is stated in the callee pattern's own terms (Longer, Outer; none where the walk reads a slot's
+// solution) and checked in the use's (Value, Substituted): no comparison meets a pattern Origin with a solution's, so a recursive call's
+// two sets of Origins never meet.
 // Input: the pattern part, the call's substitution (its binding of the pattern's pairs; default for a walk without one, in one set of
 // terms where the pattern is the Type at the use: the value call's named result and NamedResult pass a callee pattern, PLAN G2107), the
 // Type it stands for at the use (the pattern itself or its substitution), the argument's own Type beside it, the subject
@@ -182,28 +183,36 @@ public sealed partial class Binding
 
         private static bool Shaped(BoundType pattern, BoundType type) => pattern.Kind == type.Kind && pattern.Components.Count == type.Components.Count;
 
-        // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pattern part beside its Type at the use `type`, as the walk reads it, in the callee
-        // pattern's own terms: the call's binding first, then the structure. A pair application `s/U during o` whose binder the call binds
-        // is the Type that binding forms over the pattern's own U and o (ApplySemantics: a layer of its Semantics, an application of a
-        // caller's pair, a family case by case, or the application itself where s is left to s), never the frame Type; an owner binding
-        // gives U, formed in turn. Then a slot (`slot`), wherever the binding leaves one, is its solution: no pattern Origin in a call's walk
-        // (null), the Type at the use in a walk without a substitution (one set of terms only where the pattern is that Type: the value
-        // call's named result and NamedResult read a use Origin there, PLAN G2107). No shape, symbol or Origin of the pattern decides which.
+        // SPEC 8.1.2: a pair occurrence with an outer-Origin slot of its own: an application `s/U`, or the original annotated `s/T during b`
+        // (one Annotation rule for both); the original `s/T` is the pair's binding itself.
+        private static bool OwnSlot(BoundType? pattern)
+            => pattern is { Kind: BoundTypeKind.SemanticsApplication } or { Kind: BoundTypeKind.Parameter, Origin: not null, Symbol.Kind: BindingSymbolKind.SemanticsTarget };
+
+        // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094, G2130): a pattern part beside its Type at the use `type`, as the walk reads it, in the callee
+        // pattern's own terms: the call's binding first, then the structure. A pair occurrence with a slot of its own (OwnSlot) whose binder
+        // the call binds is the Type that binding forms over the occurrence's own target (TryPairLayer: U, or the pair's T) and slot
+        // (ApplySemantics: a layer of its Semantics, an application of a caller's pair, a family case by case, or the occurrence itself where
+        // s is left to s), never the frame Type; an owner binding gives the target, formed in turn. Then a slot (`slot`: every Type slot the
+        // substitution replaces, a Type parameter, an original `s/T` and a pair target `T`), wherever the binding leaves one, is its
+        // solution: no pattern Origin in a call's walk (null), the Type at the use in a walk without a substitution (one set of terms only
+        // where the pattern is that Type: the value call's named result and NamedResult read a use Origin there, PLAN G2107). OwnSlot
+        // reads the occurrence's own representation (SPEC 8.1.2's annotation), never what the binding formed, which is read from the
+        // binding alone.
         private readonly BoundType? PatternPart(BoundType? pattern, BoundType type, out bool slot)
         {
-            while (pattern is { Kind: BoundTypeKind.SemanticsApplication } && this.pairs.Binder is not null &&
-                this.pairs.Slot(pattern.Symbol, out var column, out _) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
+            while (OwnSlot(pattern) && TryPairLayer(pattern, out _, out var target) && this.pairs.Binder is not null &&
+                this.pairs.Slot(pattern!.Symbol, out var column, out _) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
             {
                 if (whole.Semantics != SemanticsKind.Owner || this.binding.IsAbstractBinding(whole))
                 {
-                    pattern = this.binding.ApplySemantics(whole, pattern.Components[0], pattern.Origin) ?? pattern;
+                    pattern = this.binding.ApplySemantics(whole, target, pattern.Origin) ?? pattern;
                     break;
                 }
 
-                pattern = pattern.Components[0];
+                pattern = target;
             }
 
-            slot = pattern?.Kind == BoundTypeKind.Parameter;
+            slot = pattern is { Kind: BoundTypeKind.TargetProjection } || (pattern is { Kind: BoundTypeKind.Parameter } && !OwnSlot(pattern));
             return !slot ? pattern : this.pairs.Binder is null ? type : null;
         }
 

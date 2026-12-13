@@ -403,11 +403,11 @@ public sealed partial class Binding
     // default's Signature). Evidence, a written argument's or the receiver's own Type
     // `supplied`, is well formed, so only a position that the fit replaced, such as an Origin shared with another input, can fail. A
     // Signature position has every position of its Type judged: a default supplies no Type (SPEC 10.1.1) and is judged at the call (SPEC
-    // 7.2.3). The enumeration walks the parameter's pattern `pattern` beside `parameter`, a pair application as the call's binding `pairs`
-    // forms it over the pattern's own target (PLAN G2094), so a premise's pattern ends are the callee's and one over a variable the solve
-    // marked is read as such (none inside a slot's solution): at a position that supplies no evidence it stops at a
-    // slot of the pattern, whose solution its contributor proves, and at an Evidence position it goes on over the solution, judged where
-    // the fit replaced an Origin (SPEC 10.3, 15.6.1; DECISIONS BU-99); a layer around the slot is this call's. Each premise is a row of
+    // 7.2.3). The enumeration walks the parameter's pattern `pattern` beside `parameter`, a pair application or an annotated original as the
+    // call's binding `pairs` forms it over the occurrence's own target (PLAN G2094, G2130), so a premise's pattern ends are the callee's
+    // and one over a variable the solve marked is read as such (none inside a slot's solution): at a position that supplies no evidence
+    // it stops at a slot of the pattern, whose solution its contributor proves, and at an Evidence position it goes on over the solution,
+    // judged where the fit replaced an Origin (SPEC 10.3, 15.6.1; DECISIONS BU-99); a layer around the slot is this call's. Each premise is a row of
     // the body (FormBodyRelation), which A5 judges beside the input's fit rows: a call position's Origin relations never
     // fail the input, and its instantiated well-formedness is a requirement of its own (SPEC 15.6.4 step 3). As for the fit, an argument
     // that carries no Origin, such as one that transfers control, supplies none; and an input Binding already failed (its fit's

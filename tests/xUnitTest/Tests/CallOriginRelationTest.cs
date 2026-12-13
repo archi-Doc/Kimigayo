@@ -198,6 +198,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // Its caller's header: pa fixes V := `ref/i32 during a`, yb the layer b; `%` is the place of its twin's clause.
     private const string OwnerSlotCaller = "func f(pa: ref/i32 during a, yb: uniq/(ref/i32 during b)) -> i32\n%";
 
+    // A Struct whose layer stores its Origin a, and a callee whose waiting input `Option<s2/U during q>` forms its own layer q over U
+    // (AnAnnotatedOriginalIsTheLayerItsCallsBindingForms).
+    private const string AnnBox = "struct Bx {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n";
+    private const string AnnG = "func g<s2/U>(x: ref/i32 during q, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is ref\n    return x\n";
+
+    // s2 applied to the pair target U of r/U: below the layer the application forms, U is a slot.
+    private const string AnnG5 = "func g5<s2/W, r/U>(x: ref/i32 during q, d: r/U, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is ref\n    r is owner or ref\n    return x\n";
+
+    // The caller's header; `$` is the place of its twin's clause, and the call binds t.
+    private const string AnnK = "func k(p: ref/i32 during e, o: ref/i32) -> i32\n$";
+
+    // A constructor whose waiting input `Option<s2/U during q>` forms its own layer q over U.
+    private const string AnnGc = "struct Gc<s2/U> {q}\n    s2 is ref\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, y: Option<s2/U during q>) => self.x = x\n";
+
     // A Struct whose s its declaring occurrence `P<i32>` binds to owner.
     private const string OwnerOrRefP = "struct P<s/T>\n    s is owner or ref\n    public var t: s/T\n    public init(t: s/T) => self.t = t@move\n";
 
@@ -1367,6 +1381,51 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var source = Source(string.Empty);
         Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at)], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
         Assert.Empty(DiagnosticCorpus.Check(Source(clause)).Diagnostics);
+    }
+
+    // SPEC 8.1.2, 15.6.4 step 3, 15.3.6 (PLAN G2130): `s2/U during q` forms its own layer q over the binding's target, as `s2/U during q`
+    // of another U does, and a pair target below a formed layer is a slot whose solution is walked, so the call proves `o outlives q'` at a
+    // waiting or default position: q' = `e and o`. Its use at e is one record (`o outlives e`), none with `origin o outlives e` (`$`),
+    // and `let u: ref/i32 during t = o` holds (on dev q' kept no o: the first rejected, the last accepted). The forms: Option, Array, a
+    // nested Option, a default, an application to a pair target (concrete, and the caller's pair), a Container method, a constructor.
+    [Theory]
+    [InlineData(AnnBox + AnnG + AnnK + "    let t = g<ref/(Bx during o) during o>(p, .None)\n")]
+    [InlineData(AnnBox + "func ga<s2/U>(x: ref/i32 during q, y: Array<s2/U during q>) -> ref/i32 during q\n    s2 is ref\n    return x\n" + AnnK + "    let t = ga<ref/(Bx during o) during o>(p, [])\n")]
+    [InlineData(AnnBox + "func gn<s2/U>(x: ref/i32 during q, y: Option<Option<s2/U during q>>) -> ref/i32 during q\n    s2 is ref\n    return x\n" + AnnK + "    let t = gn<ref/(Bx during o) during o>(p, .None)\n")]
+    [InlineData(AnnBox + "func gd<s2/U>(x: ref/i32 during q, y: Option<s2/U during q> = .None) -> ref/i32 during q\n    s2 is ref\n    return x\n" + AnnK + "    let t = gd<ref/(Bx during o) during o>(p)\n")]
+    [InlineData(AnnBox + AnnG5 + AnnK + "    let t = g5<ref/i32 during e, Bx during o>(p, Bx.init(o), .None)\n")]
+    [InlineData(AnnBox + AnnG5 + "func k<s/T>(e0: s/T, p: ref/i32 during e, o: ref/i32) -> i32\n    s is ref\n$    let t = g5<s/T, Bx during o>(p, Bx.init(o), .None)\n")]
+    [InlineData(AnnBox + "struct H<s2/U>\n    s2 is ref\n    public init() => ()\n    public func run(self: ref/Self, x: ref/i32 during q, y: Option<s2/U during q>) -> ref/i32 during q => x\n" + AnnK + "    let h = H<ref/(Bx during o) during o>.init()\n    let t = h.run(p, .None)\n")]
+    [InlineData(AnnBox + AnnGc + AnnK + "    let g = Gc<ref/(Bx during o) during o>.init(p, .None)\n    let t = g.x\n")]
+    public void AnAnnotatedOriginalIsTheLayerItsCallsBindingForms(string program)
+    {
+        string Source(string clause, string tail) => program.Replace("$", clause) + tail + Main;
+        const string use = "    let w: ref/i32 during e = t\n    return 0\n";
+        var invalid = Source(string.Empty, use);
+        Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "t")], DiagnosticCorpus.Check(invalid).Diagnostics.Select(x => (x.Code, Text(invalid, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin o outlives e\n", use)).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source(string.Empty, "    let u: ref/i32 during t = o\n    return 0\n")).Diagnostics);
+    }
+
+    // SPEC 8.1.2, 8.15.2, 15.6.1 (PLAN G2130): the same layer in a Closure body under its enclosing binder's case (a record in s's ref case);
+    // an annotated original at an Evidence position keeps its argument's Origin (no record); an owner binding forms no layer (no record).
+    [Theory]
+    [InlineData(
+        "func gz2<s2/U>(x: ref/i32 during q, d: s2/U, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+        "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during o), oo: ref/i32 during o) -> i32\n    s is owner or ref\n    let c = func [p, d] () -> ref/i32 during e => gz2(p, d, .None)\n    return 0\n",
+        "UnprovenOriginRelation_Kd@gz2(p, d, .None)")]
+    [InlineData(
+        AnnBox + "func ge<s2/U>(x: ref/i32 during q, y: s2/U during q) -> ref/i32 during q\n    s2 is ref\n    return x\n" +
+        "func k(p: ref/i32 during e, o: ref/i32, b: ref/(Bx during o) during e) -> ref/i32 during e\n    let t = ge<ref/(Bx during o) during o>(p, b)\n    return t\n",
+        "")]
+    [InlineData(
+        AnnBox + "func go<s2/U>(x: ref/i32 during q, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return x\n" +
+        "func k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let t = go<Bx during o>(p, .None)\n    return t\n",
+        "")]
+    public void AnAnnotatedOriginalIsJudgedInEveryCaseAndPosition(string program, string records)
+    {
+        var source = program + Main;
+        Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
     }
 
     // SPEC 15.6.4 step 3: an Origin shared with an input's inner position bounds the call's solution, so the result over it is shortened
