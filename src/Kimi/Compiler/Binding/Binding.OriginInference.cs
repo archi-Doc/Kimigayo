@@ -469,7 +469,7 @@ public sealed partial class Binding
             {
                 var bound = inference.Bounds[i];
                 if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
-                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use)) || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
+                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use, bound.Condition)) || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
                 {
                     (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.Meet(upper, limit), true);
                 }
@@ -485,7 +485,7 @@ public sealed partial class Binding
             {
                 var (longer, shorter, condition) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, true, origins, inputs, slotValues) is { } stored &&
-                    (upper is null || HasAnchor(this.OriginAtUse(stored, use)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
+                    (upper is null || HasAnchor(this.OriginAtUse(stored, use, condition)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
                     upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.Meet(upper, stored);

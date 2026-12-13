@@ -60,7 +60,7 @@ public sealed partial class Binding
         if (obligation.Kind == BindingObligationKind.OriginInference && obligation.Longer is { } pending)
         {
             // SPEC 15.3.6: an Origin resolved to an open region is that local region; it needs no annotation.
-            var resolved = this.OriginAtUse(pending, obligation.Use);
+            var resolved = this.OriginAtUse(pending, obligation.Use, obligation.Condition);
             return resolved.Kind is not (OriginKind.Inference or OriginKind.Unbound) || IsLocalRegion(resolved);
         }
 
@@ -96,8 +96,8 @@ public sealed partial class Binding
     // its Closure's environment brings in, is fixed there and never judged through its sources (SPEC 15.6.5).
     internal OriginJudgment JudgeOriginRelation(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, BorrowPattern condition = default)
     {
-        longer = this.OriginAtUse(longer, use);
-        shorter = this.OriginAtUse(shorter, use);
+        longer = this.OriginAtUse(longer, use, condition);
+        shorter = this.OriginAtUse(shorter, use, condition);
         if (this.SourcesIn(longer, body))
         {
             return this.JudgeLocalRegion(longer, shorter, use, body, condition);
@@ -124,12 +124,13 @@ public sealed partial class Binding
     // The atom that supplies an Origin at its use (DECISIONS R4-M133): the Origin declarations and local initializers that enclose the use
     // applied, innermost first, completed (CompletedOrigin), and no receiver resolution: a Borrow's own atom, which a classified Closure's
     // receiver resolution alone turns into ρ (ResolveReceiver, the step after this one). A record's Supplier is this, at its use. A `let`
-    // region, written or a declaration's replacement, reads as its value in its own body (RegionValueAtUse; PLAN G492-a (ii)). A meet is
+    // region, written or a declaration's replacement, reads as its value in its own body, at the case `least` the caller's judgment holds
+    // (RegionValueAtUse; PLAN G492-a (ii)). A meet is
     // normalized there under the premises at the use (PremiseMeet), entered for a meet alone: this is a hot path, and an Origin of any
     // other kind returns with no further call (PLAN G2108; DECISIONS R7-M312).
-    internal BoundOrigin SuppliedAtUse(BoundOrigin origin, Koto use)
+    internal BoundOrigin SuppliedAtUse(BoundOrigin origin, Koto use, BorrowPattern least)
     {
-        var supplied = this.CompletedOrigin(this.RegionValueAtUse(this.DeclaredAtUse(origin, use), use));
+        var supplied = this.CompletedOrigin(this.RegionValueAtUse(this.DeclaredAtUse(origin, use), use, least));
         return supplied.Kind == OriginKind.Intersection ? this.PremiseMeet(supplied, use) : supplied;
     }
 
@@ -151,7 +152,7 @@ public sealed partial class Binding
     // cases; the end itself where no lift applies).
     internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
-        (longer, shorter) = (this.ComparedEnd(longer, use, comparison), this.ComparedEnd(shorter, use, comparison));
+        (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
         var atShorter = this.ReadsLetValue(this.LiftedShorter(shorter, use, comparison, condition) ?? shorter, use);
         var atLonger = equality && this.ReadsLetValue(this.LiftedShorter(longer, use, comparison, condition) ?? longer, use);
         return (atShorter || atLonger) && (atShorter || Proven(longer, shorter)) && (!equality || atLonger || Proven(shorter, longer));
@@ -179,7 +180,7 @@ public sealed partial class Binding
 
     // Whether `end` holds a region of the use's body with a published value, an inclusion or an equality, which a use reads as that value
     // (RegionValueAtUse changes it): the comparison leaves a row over it only where the values prove it (LeavesBodyRows, O-400 (b)).
-    internal bool ReadsAsValue(BoundOrigin end, Koto use) => !ReferenceEquals(this.RegionValueAtUse(end, use), end);
+    internal bool ReadsAsValue(BoundOrigin end, Koto use, BorrowPattern least) => !ReferenceEquals(this.RegionValueAtUse(end, use, least), end);
 
     // The order in which a judgment fails a relation: Refuted before Unknown before Unrepresentable.
     private static int Severity(OriginJudgment judgment) => judgment switch
@@ -209,8 +210,8 @@ public sealed partial class Binding
     // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
     // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a `let` region kept as the slot (OriginAtUse
     // with the comparison, O-363 (a)). The one reading of LeavesBodyRows and ComparedRegionLimit.
-    private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison)
-        => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison);
+    private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison, BorrowPattern least)
+        => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison, least);
 
     // SPEC 15.6.1: the judge reads premises alone, so a relation between two fixed Origins it does not prove is Unknown, a region at a fixed
     // end included, whose value is no premise: no reader takes it as holding. A caller that leaves a row asks ConstrainsRegions first.
@@ -226,8 +227,8 @@ public sealed partial class Binding
             return OriginJudgment.Proven;
         }
 
-        longer = this.OriginAtUse(longer, use);
-        shorter = this.OriginAtUse(shorter, use);
+        longer = this.OriginAtUse(longer, use, condition);
+        shorter = this.OriginAtUse(shorter, use, condition);
         if (RefutesOriginRelation(longer, shorter, body))
         {
             return OriginJudgment.Refuted;
@@ -281,21 +282,22 @@ public sealed partial class Binding
     // The one resolution of an Origin at its use (2a0-D D4), which every judgment, record, the old reporter and the C1-F4 view read: the
     // atom that supplies it there (SuppliedAtUse; a deferred result slot's atom Final proved first read as its completion, R7-O2 O2-F),
     // then the receiver resolution (ResolveReceiver): DECISIONS R4-M133's composition.
-    private BoundOrigin OriginAtUse(BoundOrigin origin, Koto use) => this.ResolveReceiver(this.SuppliedAtUse(origin, use));
+    private BoundOrigin OriginAtUse(BoundOrigin origin, Koto use, BorrowPattern least) => this.ResolveReceiver(this.SuppliedAtUse(origin, use, least));
 
     // SPEC 15.3.7, 15.4.4 under the owner's O-363 (a): an end of a relation of the Callable comparison `comparison` (InComparison) at its
     // use, in its walk and in its conditions alike. A comparison is a later use that constrains a `let` local's slot, so a `let` region of
     // the use's own body stays the region, an inference variable, never its value: RegionValueAtUse's one exception. Outside a comparison
     // it is OriginAtUse.
-    private BoundOrigin OriginAtUse(BoundOrigin origin, Koto use, in CallableInstance comparison)
-        => InComparison(comparison) ? this.SlotAtUse(origin, use) : this.OriginAtUse(origin, use);
+    private BoundOrigin OriginAtUse(BoundOrigin origin, Koto use, in CallableInstance comparison, BorrowPattern least)
+        => InComparison(comparison) ? this.SlotAtUse(origin, use) : this.OriginAtUse(origin, use, least);
 
     // An end of a body row at its use, as the row's producer read it (the owner's O-385 (a): one reading per stored Origin): a Callable
-    // comparison's row (Compared) as the comparison does, the slot (DeclaredAtUse), every other row as its value (SuppliedAtUse). The one
+    // comparison's row (Compared) as the comparison does, the slot (DeclaredAtUse), every other row as its value at its Condition
+    // (SuppliedAtUse). The one
     // reading of a row's ends and the one reader of Compared: every reader of a row (the C1-F4 view, the local-region graph, the pending
     // list) reads its ends so, and what it stores from them it keeps as read.
     private BoundOrigin SuppliedAtUse(BoundOrigin origin, in BindingObligation obligation)
-        => obligation.Compared ? this.DeclaredAtUse(origin, obligation.Use) : this.SuppliedAtUse(origin, obligation.Use);
+        => obligation.Compared ? this.DeclaredAtUse(origin, obligation.Use) : this.SuppliedAtUse(origin, obligation.Use, obligation.Condition);
 
     // A row's end as its producer read it (SuppliedAtUse with the row), its receivers resolved: OriginAtUse's composition for a row.
     private BoundOrigin OriginAtUse(BoundOrigin origin, in BindingObligation obligation)
@@ -414,8 +416,8 @@ public sealed partial class Binding
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
         var version = this.originStateVersion;
-        longer = this.OriginAtUse(longer, use, comparison);
-        shorter = this.OriginAtUse(shorter, use, comparison);
+        longer = this.OriginAtUse(longer, use, comparison, condition);
+        shorter = this.OriginAtUse(shorter, use, comparison, condition);
         this.OriginProofMetrics?.Enter(this.originPremiseDepth);
         var proven = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded);
         if (version != this.originStateVersion)
@@ -472,8 +474,8 @@ public sealed partial class Binding
     private bool FitOrigin(BoundOrigin writtenLonger, BoundOrigin writtenShorter, Koto use, in CallableInstance comparison, BorrowPattern condition = default)
     {
         var (rowLonger, rowShorter) = (comparison.Instantiate(writtenLonger), comparison.Instantiate(writtenShorter));
-        var longer = this.OriginAtUse(rowLonger, use, comparison);
-        var shorter = this.OriginAtUse(rowShorter, use, comparison);
+        var longer = this.OriginAtUse(rowLonger, use, comparison, condition);
+        var shorter = this.OriginAtUse(rowShorter, use, comparison, condition);
         if (this.FitConjunct(longer, shorter, use, comparison, condition))
         {
             // SPEC 15.3.6, 8.15.2 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain
@@ -489,7 +491,7 @@ public sealed partial class Binding
             // anchor, which only A5's chains read (SPEC 15.6.5; PLAN G1997).
             if (this.RecordsFacts && !InComparison(comparison))
             {
-                var (from, to) = (this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use));
+                var (from, to) = (this.RegionValueAtUse(rowLonger, use, condition), this.RegionValueAtUse(rowShorter, use, condition));
                 if (ConstrainsRegions(from, to, this.formingBody))
                 {
                     this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, rowLonger, rowShorter, Condition: condition)));
@@ -550,15 +552,15 @@ public sealed partial class Binding
             return false;
         }
 
-        longer = this.ComparedEnd(longer, use, comparison);
-        shorter = this.ComparedEnd(shorter, use, comparison);
+        longer = this.ComparedEnd(longer, use, comparison, condition);
+        shorter = this.ComparedEnd(shorter, use, comparison, condition);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
             rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause, Condition: condition) { Compared = true });
             return true;
         }
 
-        var valued = this.ReadsAsValue(shorter, use);
+        var valued = this.ReadsAsValue(shorter, use, condition);
         if (!Chained(longer) || this.LiftedShorter(shorter, use, comparison, condition) is not { } bound)
         {
             return false;
@@ -586,9 +588,9 @@ public sealed partial class Binding
                 // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
                 // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
                 // body inference variables, an enclosing body's regions) alone needs no gate.
-                if ((this.ReadsAsValue(operand, use) || this.ReadsAsValue(bound, use)) &&
-                    (this.JudgeOriginRelation(this.OriginAtUse(operand, use), this.OriginAtUse(bound, use), use, this.formingBody, condition) != OriginJudgment.Proven ||
-                    (this.ReadsLetValue(bound, use) && ConstrainsRegions(this.OriginAtUse(operand, use), this.OriginAtUse(bound, use), this.formingBody))))
+                if ((this.ReadsAsValue(operand, use, condition) || this.ReadsAsValue(bound, use, condition)) &&
+                    (this.JudgeOriginRelation(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), use, this.formingBody, condition) != OriginJudgment.Proven ||
+                    (this.ReadsLetValue(bound, use) && ConstrainsRegions(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), this.formingBody))))
                 {
                     return false;
                 }
@@ -790,7 +792,7 @@ public sealed partial class Binding
             var (a, b) = (clause.Longer, clause.Shorter);
             var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax);
             if (!ReferenceEquals(a, b) &&
-                (ConstrainsRegions(this.OriginAtUse(a, occurrence), this.OriginAtUse(b, occurrence), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
+                (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
             {
                 this.AddObligation(obligation);
             }
