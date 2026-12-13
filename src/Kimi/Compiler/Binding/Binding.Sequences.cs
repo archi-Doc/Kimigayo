@@ -133,7 +133,7 @@ public sealed partial class Binding
         {
             tuple = this.SelectLayers(decomposition, element!, structural: true, scope, ref reach, out var layers);
             var item = new BoundPattern(HirTables.Iteration(source)!.Item, element!, BoundPatternKind.Tuple, 0, 0, decomposition.PositionStorage[0].End);
-            decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart });
+            decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, SelectedType = tuple, Dependency = reach.Origin });
         }
 
         var result = this.BeginResult(source, scope, BoundType.Unit);
@@ -148,18 +148,8 @@ public sealed partial class Binding
             var selected = decomposition is not null && source.IsTupleBinding && slot is not null && name.IdentifierName != "_"
                 ? this.SelectLayers(decomposition, slot, structural: false, scope, ref slotReach, out slotLayers) : slot;
             var symbol = HirTables.Symbol(name)!;
-            symbol.Type = selected is null ? null : this.BindingTypeOf(selected, slotReach, name);
+            symbol.Type = null; // A decomposed slot's is formed from its position once every slot is bound (FormBindingTypes).
             symbol.BindsReference = slotReach.Access != PatternAccessMode.Owned;
-            if (iterable is null)
-            {
-                // SPEC 23.1.2: a binding of a failed iterable rests on it, as a local rests on a failed initializer (BindReference).
-                this.CompleteDependent(name, source.Iterable);
-            }
-            else
-            {
-                Complete(name, symbol.Type);
-            }
-
             if (decomposition is not null && slot is not null)
             {
                 // Acquired by the match's rule, when the match's bindings are (AcquireReferenceBindings, CompleteIterationAcquisitions).
@@ -172,14 +162,23 @@ public sealed partial class Binding
                     AccessMode = slotReach.Access,
                     ImplicitFollows = slotLayers,
                     OwnedPart = slotReach.OwnedPart,
+                    SelectedType = selected,
+                    Dependency = slotReach.Origin,
                 });
             }
         }
 
         if (decomposition is not null)
         {
+            this.FormBindingTypes(decomposition);
             this.EndIterationStep(source, decomposition, tuple);
             this.AcquireReferenceBindings(decomposition); // Before the body, which states the item bindings' atoms.
+        }
+
+        for (var i = 0; i < source.Bindings.Count; i++)
+        {
+            // SPEC 23.1.2: a binding of a failed iterable rests on it, as a local rests on a failed initializer (BindReference).
+            _ = iterable is null ? this.CompleteDependent(source.Bindings[i], source.Iterable) : Complete(source.Bindings[i], HirTables.Symbol(source.Bindings[i])!.Type);
         }
 
         this.BindNode(source.Body, scope);

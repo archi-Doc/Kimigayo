@@ -187,6 +187,7 @@ public sealed partial class Binding
             this.MarkPatternTree(arm.Pattern, subject is null ? match.Expression : null, scope);
         }
 
+        this.FormBindingTypes(plan);
         this.AcquireReferenceBindings(plan); // Before the guards and bodies, which state the bindings' atoms.
 
         // Pattern bindings must have their Subject Types before collecting result evidence.
@@ -356,7 +357,6 @@ public sealed partial class Binding
         var structural = !wildcard && syntax is not SyntaxFormKoto { Akind: KotoKind.BindingPattern };
         var layers = 0;
         var type = wildcard ? matched : this.SelectLayers(plan, matched, structural, outer, ref reach, out layers);
-        var unsupported = false;
 
         if (structural && type.Semantics != SemanticsKind.Owner)
         {
@@ -374,8 +374,8 @@ public sealed partial class Binding
                 // SPEC 15.1.6: a whole-Subject binding of a reference-valued Subject copies that reference and never selects the
                 // internal slot. Exclusive access to an owned part of the Subject lends the Subject Place itself, which a getter result
                 // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. SPEC 5.7 J4: an exclusive
-                // binding of an owning raw layer's Place, or of an enclosing Tuple's, is a borrow of it, final here (PositionStored).
-                symbol.Type = this.BindingTypeOf(type, reach, binding);
+                // binding of an owning raw layer's Place, or of an enclosing Tuple's, is a borrow of it, final here (PositionStored). Its
+                // Type and its guard candidate's are formed from the position once the match's Patterns are bound (FormBindingTypes).
                 symbol.BindsReference = reach.Access != PatternAccessMode.Owned || (parent < 0 && plan.Mode != SubjectMode.ByValue);
                 if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Syntax.Expression))
                 {
@@ -393,16 +393,9 @@ public sealed partial class Binding
                 position = position with { Kind = BoundPatternKind.Binding, BodySymbol = symbol, WholePosition = true };
                 if (this.symbols.TryGetValue(binding.Operands[0], out var candidate) && candidate.Kind == BindingSymbolKind.PatternCandidate)
                 {
-                    // SPEC 14.8.3: a guard candidate is a shared reference to its Place, the one the body binding takes, whatever the mode
-                    // and Copy capability.
-                    var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
-                    candidate.Type = parent < 0 && matched?.SafeReferent is { } matchedReferent
-                        ? this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [matchedReferent], origin: matched.Origin ?? candidateOrigin)
-                        : this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: candidateOrigin);
                     position = position with { CandidateSymbol = candidate };
                 }
 
-                unsupported |= symbol.Type is null;
                 break;
             case UnitLiteralKoto when ReferenceEquals(type, BoundType.Unit):
                 position = position with { Kind = BoundPatternKind.Unit, WholePosition = true };
@@ -494,17 +487,14 @@ public sealed partial class Binding
             AccessMode = reach.Access,
             ImplicitFollows = layers,
             OwnedPart = reach.OwnedPart,
+            SelectedType = type,
+            Dependency = reach.Origin,
         };
         plan.PositionStorage[index] = position;
         if (position.Kind == BoundPatternKind.Invalid)
         {
             plan.Invalid = true;
             this.Record(syntax, BindingFailure.InvalidPattern, []);
-        }
-        else if (unsupported)
-        {
-            plan.Pending = true;
-            this.Fail(syntax, BindingFailure.Unsupported, true);
         }
         else
         {
@@ -704,6 +694,31 @@ public sealed partial class Binding
                 var other => throw new InvalidOperationException($"A whole-Subject binding's reference layer has a {other} Copy proof (F's C8 ruling 27)."),
             };
         plan.PositionStorage[index] = position with { Acquisition = acquisition };
+    }
+
+    // SPEC 14.8.2, 14.8.3, 15.1.6: the one step that forms a construct's Pattern binding Types, run once its Patterns are bound (BindMatch,
+    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part its layer step selected and the reach it
+    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes, whatever
+    // the mode and Copy capability. A binding a Case leaf rested has no standing position (RestOnFailure), so it takes none.
+    private void FormBindingTypes(BoundMatch plan)
+    {
+        for (var i = 0; i < plan.PositionStorage.Count; i++)
+        {
+            if (plan.PositionStorage[i] is not { BodySymbol: { } symbol } position)
+            {
+                continue;
+            }
+
+            var selected = position.SelectedType!;
+            symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, position.Dependency, position.OwnedPart), position.Source);
+            if (position.CandidateSymbol is { } candidate)
+            {
+                var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
+                candidate.Type = position.Parent < 0 && position.MatchedType?.SafeReferent is { } matchedReferent
+                    ? this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [matchedReferent], origin: position.MatchedType.Origin ?? candidateOrigin)
+                    : this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [selected], origin: candidateOrigin);
+            }
+        }
     }
 
     // SPEC 15.1.6: a binding reached with shared or exclusive access borrows the Place its step selected, which its access alone decides
