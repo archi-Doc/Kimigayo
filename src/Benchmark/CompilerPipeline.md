@@ -62,6 +62,9 @@ forced GC or outlier removal. JSON retains per-sample total/stage ticks, allocat
 bytes and process-wide Gen0/1/2 collection count deltas, together with clock frequency,
 input hashes/sizes, compiler and benchmark identities, runtime, OS and configuration.
 Allocation is current-thread managed allocation, not peak or retained memory.
+After the samples, outside their intervals, `retainedBytesAfterBind` is the managed heap
+one more fresh compilation retains after stages 1 and 2 with its Binding alive, between
+full collections.
 Warmups warm the process/runtime; fresh compilation does not mean cold-process startup.
 
 IR is serialized to `TextWriter.Null` during timing. Output buffering, file I/O,

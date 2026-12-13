@@ -356,6 +356,7 @@ public sealed partial class Binding
     // fixed or finite end; a call's region with the meet of all its sources, which it outlives in every case.
     private (BoundOrigin? End, BoundOrigin? Read) StrongestEnd(BoundOrigin region, Koto? body, BorrowPattern borrows, List<RegionEntry>? floor = null)
     {
+        this.OriginProofMetrics?.CaseSolve();
         var (ends, start) = (this.valueAtoms, this.valueAtoms.Count);
         this.EndsIn(region, body, borrows, ends);
         var count = ends.Count - start;
