@@ -876,9 +876,10 @@ public sealed partial class Binding
         }
 
         this.RelateCarriedAnchors(plan, function);
-        this.JudgeOmittedCaptures(function, plan);
-        // SPEC 23.1.2 (R7-M150): a literal whose environment failed (the Environment query's answer) stays resting on its cause.
-        return Complete(function, failed || this.FormEnvironment(function) == DeclState.Error ? null : plan.EnvironmentType);
+        var refused = this.JudgeOmittedCaptures(function, plan);
+        // SPEC 7.7.2, 23.1.2 (R7-M150): a literal whose creation failed has no Type, so its readers rest on it: a failed slot, an entry of its
+        // written list (the Environment query's answer; it rests on that cause) or a capture its omitted list cannot Copy (its own record).
+        return Complete(function, failed || refused || this.FormEnvironment(function) == DeclState.Error ? null : plan.EnvironmentType);
     }
 
     // SPEC 10.5, 10.8, 23.1.2: the parts of an anonymous function's fixed expected signature that guide nothing: the result, inferred
