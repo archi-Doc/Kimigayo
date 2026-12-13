@@ -448,7 +448,7 @@ public sealed partial class Binding
     // reads it, its receivers resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2),
     // as stored values are raw: so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified
     // Closure's receiver atoms by its receiver.
-    // Read at the row's own polarity and for reach (the carried walk, row 6, retention's equality): every
+    // Read at the row's own polarity and for reach (the carried walk, row 6): every
     // entry for an upper row, L_∅ for a lower one. A Closure's published position reads PositionValue (DECISIONS R7-M249).
     internal BoundOrigin? RegionValue(BoundOrigin origin) => this.RegionValue(origin, (BorrowPattern?)null).Value;
 
@@ -705,7 +705,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the cases whose borrows include `borrows`: the meet
     // of its sources present there (LocalRegionSources' entries, BorrowPattern.PresentIn); at All every source's, the reading
-    // Resolve and Retention's AddRegionMeet take for it. Null with none.
+    // Resolve takes for it; Retention's AddRegionMeet reads it at each borrow pattern of its view. Null with none.
     internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows)
     {
         BoundOrigin? meet = null;

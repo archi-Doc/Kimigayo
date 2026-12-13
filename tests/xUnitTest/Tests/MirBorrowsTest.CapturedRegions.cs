@@ -689,6 +689,27 @@ public sealed partial class MirBorrowsTest
     public void RelatedSlotsWithNoCandidateKeepTheirRelation(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
+    // SPEC 15.6.4, 8.15.2 (DECISIONS R7-M<6f>; PLAN G1801 (8)): retention reads a captured region at each borrow pattern of the call's view,
+    // never at its case-free value. `var r = z1` is `o1` where s is owner and `o1 and o` where it is ref, so in the owner case h's result
+    // `during o1` may retain the receiver and carries m's Loan (rvf-par-i; with two binders, rvf-par2-i); without the write nothing
+    // conflicts (rvf-par-v).
+    [Theory]
+    [InlineData("rvf-par-i", "func k<s/T>(z1: ref/i32 during o1, x2: s/T during o) -> i32\n    s is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during o1 => z\n    let a = h(z1)\n    loc = 2\n    return a@follow + e\n", "ComparisonLoanConflict_Kd: loc = 2")]
+    [InlineData("rvf-par2-i", "func k<s/T, t/U>(z1: ref/i32 during o1, x2: s/T during o, x3: t/U during o2) -> i32\n    s is owner or ref\n    t is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    let c2 = func [r] (y: t/U during r) -> i32 => 0\n    let e2 = c2(x3@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during o1 => z\n    let a = h(z1)\n    loc = 2\n    return a@follow + e + e2\n", "ComparisonLoanConflict_Kd: loc = 2")]
+    [InlineData("rvf-par-v", "func k<s/T>(z1: ref/i32 during o1, x2: s/T during o) -> i32\n    s is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    let e = c(x2@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref/i32 during o1) -> ref/i32 during o1 => z\n    let a = h(z1)\n    return a@follow + e\n", "")]
+    public void AClosureResultRetainsItsCapturedRegionAtEachCase(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 15.6.5 (a region solved from its lower bounds with no candidate outlives only its fixed or finite ends), 15.3.6 (DECISIONS
+    // R7-M<6f>): where x.s reads its lower bounds and has no strongest end (s ref, v owner: q and w), it outlives only q and w there, never its
+    // upper bound `static`, so g's result `during t` retains nothing of the receiver (rvl-e3-v), while `during w`, an end of every case, does
+    // (rvl-e3-i).
+    [Theory]
+    [InlineData("rvl-e3-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T, v/U>(p: ref/i32 during static, q: ref/i32, m: ref/i32, w: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin m outlives q\n    origin m outlives w\n    var loc: i32 = 1\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let k3: Option<v/(ref/i32 during x.s) during m> = .None\n    var mm = loc@ref\n    let g = func [z, mm] (y: ref/i32 during t) -> ref/i32 during t => y\n    let a = g(t)\n    loc = 2\n    return a@follow\n", "")]
+    [InlineData("rvl-e3-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T, v/U>(p: ref/i32 during static, q: ref/i32, m: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin m outlives q\n    origin m outlives w\n    var loc: i32 = 1\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let k3: Option<v/(ref/i32 during x.s) during m> = .None\n    var mm = loc@ref\n    let g = func [z, mm] (y: ref/i32 during w) -> ref/i32 during w => y\n    let a = g(w)\n    loc = 2\n    return a@follow\n", "ComparisonLoanConflict_Kd: loc = 2")]
+    public void ALowerRegionWithNoStrongestEndRetainsOnlyThroughItsEnds(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     // SPEC 15.6.1 (DECISIONS R7-M305, R7-M318): a clause of a Type over a `let` region of the body with no candidate, which
     // its call's region was before the declaration, is a row of the call that instantiates the Type (RequireClause), as over that call's
     // region: a generic or method call on the local proves nothing of it from the premises (-v; b4-arg-v was a false UnprovenConstraint_Kd),
