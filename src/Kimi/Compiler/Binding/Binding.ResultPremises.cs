@@ -165,13 +165,13 @@ public sealed partial class Binding
     {
         if (owner?.Symbol is not { } container)
         {
-            return (premise.Longer, premise.Outer);
+            return (premise.Longer!, premise.Outer!);
         }
 
         var arguments = (BoundOrigin[])owner.OriginArguments;
         var types = (BoundType[])owner.Components;
-        return (this.SubstituteStoredOrigin(premise.Longer, container.Declaration, arguments, types: types),
-            this.SubstituteStoredOrigin(premise.Outer, container.Declaration, arguments, types: types));
+        return (this.SubstituteStoredOrigin(premise.Longer!, container.Declaration, arguments, types: types),
+            this.SubstituteStoredOrigin(premise.Outer!, container.Declaration, arguments, types: types));
     }
 
     // SPEC 15.6.4 steps 1-4: a call's fresh Origins satisfy what its callee's result needs to be well formed, its layers' premises and its
@@ -191,7 +191,7 @@ public sealed partial class Binding
         this.RemoveResultBounds(function, inference, declaringType); // Left by an earlier pass.
         var count = inference.Bounds.Count;
         var variables = inference.Variables.Count;
-        foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.CallResult, function, inference.Use, default))
+        foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.CallResult, function, inference.Use, default))
         {
             var (longer, outer) = this.AtCall(premise, declaringType);
             BoundOrigins(inference, longer, outer, result: true);
@@ -216,7 +216,7 @@ public sealed partial class Binding
     private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType)
     {
         var type = HirTables.Symbol(function)!.Type!;
-        foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.CallResult, function, inference.Use, default))
+        foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.CallResult, function, inference.Use, default))
         {
             var (longer, outer) = this.AtCall(premise, declaringType);
             if (inference.IndexOf((Longer: longer, Shorter: outer, LongerVariable: true, ShorterVariable: true)) is >= 0 and var index &&
@@ -229,11 +229,11 @@ public sealed partial class Binding
 
     // SPEC 15.3.7: the selected call's obligations for its substituted result (FormResultPremises), where its callee's definition assumes
     // them.
-    private void RequireResultPremises(FunctionKoto function, BoundType result, Koto use)
+    private void RequireResultPremises(FunctionKoto function, BoundType result, Koto use, in CallSubstitution pairs)
     {
         if (CarriesResultPremises(function))
         {
-            this.FormResultPremises(function, HirTables.Symbol(function)!.Type!, result, use);
+            this.FormResultPremises(function, HirTables.Symbol(function)!.Type!, result, use, pairs);
         }
     }
 
@@ -241,13 +241,13 @@ public sealed partial class Binding
     // call's obligation; SPEC 15.3.3 (J2, PLAN G936): with them the clauses of the result's Types that are the body's relations, down
     // to its slots, as rows of the call (RequireClause), which A5 judges with the call's other rows (FormBodyRelation). Its callers:
     // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
-    private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use)
+    private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use, in CallSubstitution pairs)
     {
-        foreach (var premise in new WellFormedPremises(this, pattern, result, null, WellFormedSubject.CallResult, function, use, default))
+        foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, null, WellFormedSubject.CallResult, function, use, default))
         {
             if (premise.Clause is { } clause)
             {
-                this.RequireClause(use, premise.Longer, premise.Outer, premise.Equality, clause);
+                this.RequireClause(use, premise.Longer!, premise.Outer!, premise.Equality, clause);
             }
             else
             {
@@ -369,27 +369,27 @@ public sealed partial class Binding
     // an instantiated input ill formed (SolveOriginInference): every premise is an upper bound of its layer's Origin, and the selected
     // call requires those the argument's own Type does not satisfy (RequireInputPremises). Only a call collects it: a whole-contract
     // comparison proves it instead (ProvesInputPremises), since the required contract's input premises are no premises at its use.
-    private void CollectInputPremises(BoundType pattern, BoundType instantiated, OriginInference inference, Koto use)
+    private void CollectInputPremises(BoundType pattern, BoundType instantiated, OriginInference inference, Koto use, in CallSubstitution pairs)
     {
         if (!instantiated.StoresOrigin)
         {
             return;
         }
 
-        foreach (var premise in new WellFormedPremises(this, pattern, instantiated, null, WellFormedSubject.Input, null, use, default))
+        foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, null, WellFormedSubject.Input, null, use, default))
         {
             // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origin (a layer's premise its
             // layer's, by the enumeration; a clause relates Origin arguments of its own Type, since no SPEC form names a component's
             // Origin in a clause), so the variables one key shares have one solution (Release check).
-            if (premise.Clause is not null && (Foreign(inference, premise.Type, premise.Longer) || Foreign(inference, premise.Type, premise.Outer)))
+            if (premise.Clause is not null && (Foreign(inference, premise.Type, premise.Longer!) || Foreign(inference, premise.Type, premise.Outer!)))
             {
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
             }
 
-            BoundOrigins(inference, premise.Longer, premise.Outer, result: false, premise.Condition);
+            BoundOrigins(inference, premise.Longer ?? premise.Value, premise.Outer ?? premise.Substituted, result: false, premise.Condition);
             if (premise.Equality)
             {
-                BoundOrigins(inference, premise.Outer, premise.Longer, result: false, premise.Condition);
+                BoundOrigins(inference, premise.Outer!, premise.Longer!, result: false, premise.Condition);
             }
         }
 
@@ -398,10 +398,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.7, 15.6.4 step 3: the selected call's obligations for the instantiated parameter Type of a slot it fills (SPEC 10.1 step 2),
-    // judged at `at` by what the slot's position contributes (Contribution). Evidence, a written argument's or the receiver's own Type
+    // judged at `at` by what the slot's position proves by its own Type (an argument part's OwnContribution, the receiver's Evidence, a
+    // default's Signature). Evidence, a written argument's or the receiver's own Type
     // `supplied`, is well formed, so only a position that the fit replaced, such as an Origin shared with another input, can fail. A
     // Signature position has every position of its Type judged: a default supplies no Type (SPEC 10.1.1) and is judged at the call (SPEC
-    // 7.2.3). The enumeration walks the parameter's pattern `pattern` beside `parameter`: at a position that supplies no evidence it stops at a
+    // 7.2.3). The enumeration walks the parameter's pattern `pattern` beside `parameter`, a pair application as the call's binding `pairs`
+    // forms it over the pattern's own target (PLAN G2094), so a premise's pattern ends are the callee's and one over a variable the solve
+    // marked is read as such (none inside a slot's solution): at a position that supplies no evidence it stops at a
     // slot of the pattern, whose solution its contributor proves, and at an Evidence position it goes on over the solution, judged where
     // the fit replaced an Origin (SPEC 10.3, 15.6.1; DECISIONS BU-99); a layer around the slot is this call's. Each premise is a row of
     // the body (FormBodyRelation), which A5 judges beside the input's fit rows: a call position's Origin relations never
@@ -411,14 +414,14 @@ public sealed partial class Binding
     // whose relations are records beside it, RecordOrigin) is no instance of its parameter, so its well-formedness, read from its
     // supplied Type, would rest on that failure (SPEC 23.1.2), as a premise over a variable `solved`, the call's solve, marked does
     // (OriginInference.Marked).
-    private void RequireInputPremises(Koto at, BoundType pattern, BoundType parameter, BoundType? supplied, Contribution contribution, OriginInference? solved)
+    private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, OriginInference? solved)
     {
         if (parameter.StoresOrigin && (supplied is null || (supplied.StoresOrigin && at.BindingFailure == BindingFailure.None)))
         {
             var actual = contribution == Contribution.Evidence ? supplied : null;
-            foreach (var premise in new WellFormedPremises(this, pattern, parameter, actual, WellFormedSubject.Input, null, at, default))
+            foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, actual, WellFormedSubject.Input, null, at, default))
             {
-                if (solved is not null && (solved.ReadsMarked(premise.Longer) || solved.ReadsMarked(premise.Outer)))
+                if (solved is not null && ((premise.Longer is { } longer && solved.ReadsMarked(longer)) || (premise.Outer is { } outer && solved.ReadsMarked(outer))))
                 {
                     continue;
                 }
@@ -451,7 +454,7 @@ public sealed partial class Binding
     {
         if (type.FormsRelation && value.BindingFailure == BindingFailure.None)
         {
-            foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.InferredType, null, value, default))
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, value, default))
             {
                 if (!Held(premise.Value, premise.Substituted) || (premise.Equality && !Held(premise.Substituted, premise.Value)))
                 {
@@ -487,7 +490,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.InferredType, null, literal, default))
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, literal, default))
             {
                 if (this.EndsAtAnchor(premise.Substituted, literal) || (premise.Equality && this.EndsAtAnchor(premise.Value, literal)))
                 {
@@ -509,7 +512,7 @@ public sealed partial class Binding
     // wherever its solve replaced an Origin of the required input, whose own well-formedness covers every position it kept.
     private bool ProvesInputPremises(BoundType implementation, BoundType required, Koto use, in CallableInstance comparison)
         => ReferenceEquals(implementation, required) || !implementation.StoresOrigin ||
-            this.ProvesPremises(new(this, implementation, implementation, required, WellFormedSubject.Input, null, use, comparison), use, comparison);
+            this.ProvesPremises(new(this, implementation, default, implementation, required, WellFormedSubject.Input, null, use, comparison), use, comparison);
 
     // SPEC 15.3.7 (the owner's (a)): a whole-contract comparison proves the implementation's result condition for its substituted result
     // from the required contract's premises at `use`: a named function's result premises; an anonymous function's result
@@ -519,7 +522,7 @@ public sealed partial class Binding
         if (!function.IsAnonymous)
         {
             return !CarriesResultPremises(function) ||
-                this.ProvesPremises(new(this, HirTables.Symbol(function)!.Type!, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
+                this.ProvesPremises(new(this, HirTables.Symbol(function)!.Type!, default, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
         }
 
         if (result.StoresOrigin && this.FailedWellFormedness(result, comparison, use) is { } failed)
@@ -569,7 +572,7 @@ public sealed partial class Binding
         }
 
         var type = HirTables.Symbol(function)!.Type!;
-        var premises = new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, function, default);
+        var premises = new WellFormedPremises(this, type, default, type, null, WellFormedSubject.NamedResult, function, function, default);
         try
         {
             return premises.MoveNext();
@@ -602,7 +605,7 @@ public sealed partial class Binding
     // and an anonymous function's result condition in a whole-contract comparison (ProvesResultPremises; board D-822).
     private (BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? FailedWellFormedness(BoundType part, in CallableInstance instance, Koto use)
     {
-        foreach (var premise in new WellFormedPremises(this, part, part, null, WellFormedSubject.Input, null, use, instance))
+        foreach (var premise in new WellFormedPremises(this, part, default, part, null, WellFormedSubject.Input, null, use, instance))
         {
             if (!InstanceOutlives(premise.Value, premise.Substituted, instance, this, this, use, premise.Condition) ||
                 (premise.Equality && !InstanceOutlives(premise.Substituted, premise.Value, instance, this, this, use)))
@@ -732,7 +735,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.CollectInputPremises(parameters.Components[i], parameters.Components[i], inference, use);
+                this.CollectInputPremises(parameters.Components[i], parameters.Components[i], inference, use, default);
             }
 
             if (expected is not null)

@@ -738,7 +738,7 @@ public class ClosureReceiverClassificationTest
     // SPEC 7.7.3, 23.1.2 (DECISIONS R7-M53; PLAN G396 (3), X3): the receiver's classification is closed: each use of a capture is taken
     // by its consumer's Adjust rule or explained, so a use no consumer takes is a broken contract, InternalInvariant_Kd at the use, never
     // R4-M145's located Unsupported_Kd. Hand-built: after Binding, `take(value)`'s plan takes its callee in place of its written argument,
-    // and the Closure is bound again over that plan.
+    // and the receiver is classified again over that plan (the literal itself binds once per pass, SPEC 10.5.4).
     [Fact]
     public void AUseNoConsumerTakesIsABrokenContract()
     {
@@ -750,8 +750,7 @@ public class ClosureReceiverClassificationTest
         var operations = (BoundArgumentOperation[])typeof(CallPlan).GetField("argumentOperations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(CallPlan.Of(c.Binding, call))!;
         var use = operations[0].Source!;
         operations[0] = operations[0] with { Source = call.Method };
-        var bindClosure = typeof(Binding).GetMethod("BindClosure", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        bindClosure.Invoke(c.Binding, [closure, Binding.KeptScopes.Slot(closure), null, Activator.CreateInstance(bindClosure.GetParameters()[3].ParameterType)]); // No open part.
+        typeof(Binding).GetMethod("ClassifyReceiver", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [closure, BoundClosure.Of(closure)!]);
         Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
     }
 

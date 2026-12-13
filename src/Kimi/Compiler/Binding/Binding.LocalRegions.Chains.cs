@@ -666,7 +666,7 @@ public sealed partial class Binding
     }
 
     // Closes endStack's range from `own` as one set: the ends its members' relations present in the case lead to (SPEC 15.6.5): each Origin
-    // that is fixed in the body, finite there or a meet, and a region fixed at its call or a solved one a `let` fixed (TakesNoLaterBound;
+    // that is fixed in the body, finite there or a meet, and a region fixed at its call, a solved one its `let` holds included (PLAN G1921;
     // O-751 (a)); those of each set reached. An inferred region, a
     // `let` one with no value and a raw anchor are followed alone; one resting on a failure is no end (Resting). Where one end that names
     // no region of the body is proven by the premises to outlive each other such one, it stands for them, in a nested body too; a finite end
@@ -691,7 +691,7 @@ public sealed partial class Binding
                 var read = this.ReadTarget(target.Origin, body);
                 var inner = read.Kind != OriginKind.Intersection && InnerNodeIn(read, asked.Body);
                 if (FixedIn(read, asked.Body) || (BodyLocalIn(read, asked.Body) && read.Kind != OriginKind.Anchor) || this.FixedAtCall(read) ||
-                    this.TakesNoLaterBound(read) || !(inner || this.Rests(read)))
+                    !(inner || this.Rests(read)))
                 {
                     Add(read, 1);
                 }
