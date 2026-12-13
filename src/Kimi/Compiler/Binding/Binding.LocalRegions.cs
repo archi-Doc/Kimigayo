@@ -775,7 +775,7 @@ public sealed partial class Binding
     // SPEC 15.3.4, 15.3.6 (PLAN G1756 B): whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue
     // owns: a region slot (SlotRegion) or a local input (BoundOrigin.IsLocalInput: a body inference variable of a local's initialized Type or
     // of an anonymous function's parameter, fixed once). The one test of the candidate role: OwnVarRegion, CandidateRegion,
-    // LocalRegions.Types' Resolve, CarriedIn, CarriedRegions, CarryOrigin and the oracle's Reads.
+    // LocalRegions.Types' Resolve, CarriedIn (the body's oracle admits through it), CarriedRegions and CarryOrigin.
     private static bool RegionVariable(BoundOrigin origin) => origin.IsLocalInput || SlotRegion(origin);
 
     // SPEC 15.3.6, 15.4.4: whether a region variable takes RegionValue's `var` path, its candidate over all its recorded bounds, rather than
@@ -1485,7 +1485,8 @@ public sealed partial class Binding
     // value(0), only where some entry is present in the request's least case; none otherwise. A row reading its lower bounds (SPEC 15.6.5;
     // the owner's O-730 (A)): what the region is told to outlive there, each entry alone (ToldEnds, with the request's value where that is
     // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. The oracle reads it behind its
-    // gate (Reads: where RegionValue answers or HasLowerEnds does), PositionValue's parts (ReadPublishedEnd, ReadEntries) without one.
+    // gate (Reads: where RegionValue answers or HasLowerEnds does, so never for a region with no answer yet, whose entries this fills
+    // regardless), PositionValue's parts (ReadPublishedEnd, ReadEntries) without one.
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
     {
         var region = this.Region(origin)!;
