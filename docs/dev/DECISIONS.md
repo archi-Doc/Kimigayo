@@ -4960,6 +4960,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Superseded in part by R7-M189 (R7-I2 d1): "When a call takes ... (`DecideTaken`), `PublishAwaiting` republishes ..." and
     "Two windows take or bind parts without republication ...". The reason that no longer holds: only DecideTaken called the
     republication; each binder of a Waiting join's held parts now calls it right after it binds them. The fact itself stays.
+  - Superseded in part by R7-M342 (R7-I2 i-2): the column, its writer `Wait(awaiting)` and AwaitsFor's reading of it; what a join
+    awaits is derived from its sources where it is read (AwaitingOf). BoundSince's Waiting row stays.
 
 - **BU-89 A declaration's row may name an enclosing body's Origin, a fixed Origin of it, in the declaration judge's frame**
   (2026-11-03; PLAN G409, H3b row T60; R4's consent to the R4-M101 E2 part, board C-10) SPEC 15.3.4, 15.3.6, 15.6.1, 15.6.5. Supersedes
@@ -20895,6 +20897,8 @@ Closure row of `MirCases.Branch`).
     R5's value edge and R3 read it as present in every case, though a premise under it is "never usable" (N3).
   - Amended by R7-M247 (PLAN G1801, 2026-12-05): "Every writer of a region bound states its case" extends to the premise graph's writer: AddPremiseEdge has no default, and R5/J1 read a bound with its Condition (LocalRegionBound returns the entry).
   - Amended by the gate's removal (PLAN G1629, 872442bc7d): the Rule's "2a's `condition == 0` gate stays until S3's answer (item 25)" is done; FitOrigin passes the fit's Condition, so every writer of a region bound states its case.
+  - Amended by R7-M343 (2026-12-14): the one presence test is BorrowPattern.PresentIn, BodyCaseMask is InBody, and a candidate is read for a case's borrows (None: no borrow), not for `cases`.
+  - Amended by R7-M344 (2026-12-14): the kept outlives variables are the region table's. `outlivesKept` holds the member and variable counts (no version); a run keeps its closed variables where the table holds at the key the run began at (TableHolds), and they are dropped at its one clear point (KeepTable) when no run is open beyond them. `ReadsAtVersion` and `KeptHold` are gone. A run that begins on kept variables beyond the lists still throws (InternalInvariant).
 - **R7-M186 A conditional entry of a carried region is judged under the class's borrows joined with its Condition (PLAN G1581)**
   (Middle; Major; builds on R7-M185; SPEC 15.3.6 :436-444, 15.6.1 :617, 15.6.5 :913, :921, 23.1.2).
   - **Rule.** The fixed-fixed oracle reads a local region its closure did not reach at its longer end as entries `(Origin,
@@ -21077,6 +21081,9 @@ Closure row of `MirCases.Branch`).
     g1 and g2 are records rows. **Removal condition** (I2D1-4, widened by I2D1-8): the first unit that reads Awaiting between such a
     binder and the join's decision adds the row that tells the head from the mutant at that site (the first named candidate, R7-P3 a2-3, through
     `AwaitsPosition`, reads it at neither site, R7-M197; no candidate is named). Site 1 is gone with PLAN G1632 (R7-M296): nothing reads the fact after the call's take. The condition stays for sites 2 and 3.
+  - **Superseded in part by R7-M342** (R7-I2 i-2): the republication, `Wait`'s published fact and `PublishAwaiting` are deleted with
+    sites 2 and 3 (the removal condition is discharged by deletion); `AwaitingOf` derives what a join awaits from its sources. Target's
+    one writer stays.
   - **Rejected:** J as an `InferCtxt` Type variable with IntLiteral/FloatLiteral kinds (no snapshot covers a join; a union decides
     membership by binding, which step 2's whole comparison forbids, R2.1; every reader of a literal-pending J is answered by the
     literal node itself: LiteralDefault, PartDefault, FitsInputLiteral, FitsLiteralPart, AwaitsFor's Literal row); a stored step
@@ -22048,6 +22055,7 @@ Closure row of `MirCases.Branch`).
     step-2 Type, not only where a source awaits its position), so a reference source is value-read (3.5.3). `HoldsCheckedPart` and
     `AwaitedKinds` are deleted; `HoldsPartAwaitingCall` is the one walk. FitChecked's candidate-time Call | Case rows
     (`Binding.CallSelection.Candidates.cs:641`, :658; `Binding.Enums.cs:830`) are BU-252's, not that deleted copy.
+  - **Superseded in part by R7-M342** (R7-I2 i-2 + i-3, its BindStepThree mutant): `BindStepThree` is deleted; BindWaitedSources binds each waited source at `target` (BindWaiting), which binds such a part there the same way (the mutant moved no test, snapshot row or cell).
   - Consequences: gt3 (`g<(i64) -> i64>(if c1 => twice else if c2 => func … else => func …)`), the same join at a non-generic
     `(i64) -> i64` parameter, a nested selection, a typed local or Closure local beside an anonymous function, and a reference that
     needs S beside a Function Item (`h(if c => twice else => idg)`) are accepted; so are G957's family
@@ -22384,7 +22392,7 @@ Closure row of `MirCases.Branch`).
     result. Argument kinds publishes the one fact `AtClassifiedPosition(part, target)`: `UnderArgumentProbe(part)` or
     `DecidesLater(target)`. The five producer gates read it: `AwaitsCallAtResult`, `AtArgumentPosition`, `DeferNestedCall`,
     `SolveSelected` and `ClassifiedResultOpen` (renamed from `ProbedResultOpen`). An independently typable source supplies step 2's Type.
-    A checked source awaits that Type, and step 3 binds it (`BindStepThree`).
+    A checked source awaits that Type, and step 3 binds it (`BindStepThree`). (Superseded in part by R7-M342: step 3 is BindWaitedSources' binding of each waited source at that Type; BindStepThree is deleted.)
   - **The decider (P2.2).** A typed join waits only for a decider that reads its parts: its call, or an enclosing join that collects with
     no Target (`DecidesLater(target)`, split off `DecidedLater`). A collecting array or Dictionary literal is no such decider. Its default
     step (`DefaultWaitingPart`) defaults a part that holds a literal or a part awaiting its join's step 3 (`Awaiting.Call`).
@@ -22496,6 +22504,7 @@ Closure row of `MirCases.Branch`).
     premise, hiding a definite Proof failure behind a Resource record); 2^m patterns at a Type's scope (ruling 13 item 2,
     superseded by ruling 14); all 2^b subsets of a mask (SPEC 8.15.2; cost; N6).
   - Amended by R7-M298 (2026-12-12): `Every` is also proven to outlive the region's chain ends.
+  - Superseded in part by R7-M346 (RS-6d c1 and c1b): ValueIn's reading publishes the judgment's case variation (`Cased`), not LocalRegions' CaseRegion, and the judgment's cases are its node's definition's (`Definition(JudgedAt(scope))`); StaticOrigin reads every Origin at a borrow pattern's case, so no ValueIn read asks the case-free value and its memoized case-free row goes.
 - **R7-M225 A `let`-fixed call region is never forming; FormingCallRegion is the one predicate for a call region still forming (FCR)**
   (Front, Binding, 2026-12-03; Major, an acceptance mover and a record mover; PLAN G1589, G1544, G936, G1629; F's FCR-1 to FCR-4;
   design `artifacts\units\f-fcr\design.md` d2 and its re-anchor, review `review-d2.md`, the Middle's read `m-read-d2.md`) SPEC 15.3.6,
@@ -30085,6 +30094,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Staged for R7-I2 e2 (I2D2-53 item 6; the review's N1-N4; e2 parked 2026-12-12 by the owner's O-719 (A), PLAN G1947):** BindWithoutType's held loop and HoldsWaitedResult become one walk that
     returns `held` while resting; ArrayInference.cs's contract header;
     the doubling scaling row (n elements that are joins; nesting depth n).
+  - N1 done by R7-M342 (R7-I2 i-3): one held walk, `HoldsWaitedResult(part, failure)`; e2's restart drops its hunk.
   - Measured cost, accepted by the owner under RQ8 (a) (W-514, dev 08400d994; O-680 「O-680 a」; T-W514 and T-W514b,
     artifacts\benchmarks\rp8w-W-514-08400d994-timing-*): with Q-1144 (R7-E5 c2-decl-a) in the window, cold Bind on Hello read 1.036
     and then 1.033 times A (36.1-36.2 us to 37.4 us, about +1.2 us; null bounds 1.021 and 1.026); warm Bind on Hello 1.015 and 1.000;
@@ -31205,6 +31215,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     outside the probe, R7-M260) is gone; and the texts that still name the old rule: the contracts and comments of JoinFormation.cs (the
     component's header, `PublishAwaiting`, `Awaiting`), ResultPropagation.cs (header), ArgumentKinds.cs (`JudgedByDecider`) and
     ApplicabilityChainRegressionTest.ArgumentSources.cs (u2-ftw5's comment). R7-M189's removal condition stays for sites 2 and 3.
+  - Discharged by R7-M342 (R7-I2 i-2): `JudgedByDecider` is deleted, JudgeOwn reads `AtClassifiedPosition`; the texts are rewritten.
 
 - **R7-M297 A `try`'s failure return in an anonymous function that infers its result is checked at the decided result (R7-I2 g-1; PLAN
   G1761)** (Back, 2026-12-12; Q-1171, D-1812; F's Q-g1 of 12-12 08:46; `artifacts/units/r7-i2g/design-g.md` §2, `impl-g1/`) SPEC 17.3, 14.9.2,
@@ -31385,6 +31396,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     The upper entries of the set's meet are one member, `EveryEntry` (`CandidateEntries`' `Opposite`, `RegionValue`'s case-free value where a variable may name a fellow, `ReadPublishedEnd`).
   - **Equality with a `var` region (O-725 (a)).** A `let` variable with a present bound both ways with a `var` region of its body is that region (`VarEqual`, `LetCandidate`; `FixedRegion` for `origin w.s == z.s`, which joins the two variables' rows as two clauses do): its other bounds are that region's bounds (`HandBounds`; ringlet-leak2-i), so its rows enter the joined row and the walk follows its targets. A region its declaration makes equal to a `var` region stays inferred.
     `HandBounds` is the rule for every published value that names a region of the body: the bounds recorded on the slot's region before are bounds of the value, so an invariant `let` slot whose value is a `var` region keeps its initializer's bound to itself no longer (G2038).
+  - **Amended by RS-F3 c3 (G2128; Q-1228, D-1876):** an equality between two slots of a local that the declaration has not fixed (`SubstituteOriginEqualities` substitutes neither) is recorded at the fix as both relations (`FixDeclaredRegions`' `OpenSlot`, `let` and `var` alike), so the two are one variable (SPEC 15.3.6); an equality with no slot at an end, or with a region the declaration has fixed already (a slot `FixedRegion` fixed, whose value carries it, or a `let` initializer's slot with no candidate), keeps no row there (A5 judges the clause). Before, the `let` forms were rejected, at the clause (cyc-eq-v) or at the return (cyc-eq-pl-v), and a pair layer over both slots accepted an I (cyc-eq-pl-i, G2128). The `var` forms move no cell: a `var` slot is no candidate fixed at its declaration, and A5 already judges the clause row with the uses' bounds (cyc-eq-var2-v accepted, cyc-eq-tuple-var-i rejected; M's ruling 59).
   - **`LetValue`.** The value is read at `common`; a slot with a value in some cases alone has no candidate where its positions are the same in every case, else the located limit.
   - **The walk (c2b; `Binding.LocalRegions.Chains.cs`, which opens with the contract).**
     - **`CloseChains`** closes each strongly connected set of `VisitChains` (Tarjan over the relations present in the case between inner nodes) as one set of ends: each Origin fixed in the body, finite there or a meet, and a region fixed at its call, with the length of the shortest path to it; those of each set reached.
@@ -32005,6 +32017,13 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `[hs.u, u2]`, `pq((hs.u, u2))` (`hs: ref/H`, its Field `u: uniq/i64`). Where the whole fails for another reason, no Type asks the Place for anything, so the
     whole's record stands alone (a Tuple, an array, a fill, an argument, a join over a nested one that rests: `(hs.u, missing)`, `[(hs.u, missing)]`, `pq((hs.u, missing))`). A Tuple argument that its call
     cannot take because of the Place (`id((hs.u, 1))`) has the call's `NoApplicableOverload_Kd`, as one that holds an owned Non-Copy Place has.
+  - **Superseded in part by R7-M342** (R7-I2 i-2; F's rulings 12-13 and 12-14): in a join decided position by position, a position whose
+    decided Type reads no input of a failed part asks its Place for the operation, and a refusal there is reported (`let j = if c => (hs.u,
+    missing) else => (u2, 3)`: `TransferRequired_Kd` at `hs.u` beside the name's record). A Tuple or a fill at a `let` reports it too
+    (`(hs.u, missing)`, `[3 of (hs.u, missing)]`). Two forms still report the name's record alone, as limits of rule W, not as a rule: a
+    Tuple argument at a known parameter Type, whose failed leaf makes the whole argument take no operation (`pq((hs.u, missing))`, PLAN
+    G538), and an array literal's elements, whose root forms no Type beside a failed part (`FormRoot`), so no place asks its Place for an
+    operation (`[(hs.u, missing)]`, `[(hs.u, missing), (u2, 3)]`, PLAN G368).
   - Owners: Bare acquisition decides when a Place is only named; Result propagation takes the operation (`BindWaitedSources`; a whole's part is bound again
     with its whole). No new component, column or mode: the `adaptations` row is the one record and holds the last decision's operation.
   - **One other taker, until R7-I2 g-3:** the survey binds a written follow beside a literal at once (`ResultEvidence`), outside a classified position, so it is Reborrowed
@@ -32439,6 +32458,177 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   of 5,250 edges repeat the previous head. Guard: OriginProofScalingTest.AChainOfRegionsFixedAtTheirCallsClosesTheOracleOncePerHead (11 / 21
   / 41 oracle closures at n = 10 / 20 / 40; 75 / 250 / 900 before). Rejected: a cache over every closure (unbounded retained memory, and the
   head-after-head pattern needs only the live one). (Middle, 2026-12-13; PLAN G2113 (board row); Q-1227, D-1875.)
+- **R7-M342 What a join awaits is derived from its sources where it is read; a failed part takes no part in its whole's BoundSince;
+  one held walk (R7-I2 i-2 + i-3; PLAN G399, G275 (2))** (Back, 2026-12-13; design `artifacts\units\r7-i2i\i23\design.md` r1, its review
+  `review-design.md` (ACCEPT WITH CONDITIONS); owner O-754 (B); Major) SPEC 14.9.2 steps 2-3, 10.5.1, 4.3.1, 23.1.2.
+  - **Rule (i-2).** `AwaitingOf(join)` is `SourcesAwait(context)` whenever the join has a context in the pass, else None: one
+    derivation, read by AwaitsFor's result-target arm alone. No column, no writer, no republication. `Deferred` asks `BoundSince`
+    before `AwaitsFor` (the same disjunction), so a question about a Waiting join itself answers by its outcome with no walk.
+    `ResultContext.Wait()` writes the outcome and resets ConflictKind. `JudgedByDecider` is deleted: its Join-record clause (staged by
+    R7-M296) had no case left, and the rest is `AtClassifiedPosition`, which JudgeOwn reads.
+  - **Rule (a failed part in BoundSince).** An aggregate is bound since when each of its parts (at least one) is bound since or failed
+    (`PartFailed`): a failed part takes no part in its whole's waiting, as SourcesAwait already treats a failed source (U1.6h site 2)
+    and Places' formation a failed part (SPEC 23.1.2; 14.9.2 steps 2-3). Amends BoundSince's aggregate row (BU-43, BU-74, as BU-87
+    states it). Reason: since R7-M296 the call's take (TakeWaiting) binds held parts and republishes nothing, and DecideTaken's re-judge
+    reads `Deferred(W)` after it; for a whole W = (held Waiting join J2, failed part) the stale column answered true and had the root
+    judge J2 (tk4 keeps J2's `TypeMismatch_Kd`), where the derived value answers false. With the rule W is Deferred by J2's outcome.
+    Measured before code (M0, = commit 2): cells and suite moved only on rejected programs, each toward its label: a derived
+    `PrerequisiteUnavailable_Kd` at a `let` removed (h3, hh3, ArrayBindingTest's `[([[]], keep([])), ([missing], [b])]`); an
+    independent record added (tk10's held-join conflict, g1's and g3's standing place, BorrowAcquisitionTest's `TransferRequired_Kd` at
+    `hs.u` in `if c => (hs.u, missing) else => (u2, 3)`, R7-M326 superseded in part by F's ruling of 12-13); snapshot 0 differences.
+  - **Rule (i-3).** One held walk: `HoldsWaitedResult(part, failure)` reports whether a waited source holds a join that waited and,
+    under a failed root (`failure`), rests each such join on it first (RestOn, DecideRest), a write its contract states. BindWithoutType
+    calls it with its `failure`, BindWaitedSources with null. `WaitingResult` is WaitedResult's Waiting row. R7-M267's staged N1
+    ("BindWithoutType's held loop and HoldsWaitedResult become one walk that returns `held` while resting") is done; R7-I2 e2's restart
+    drops its HoldsWaitedResult hunk.
+  - **Supersedes in part BU-87:** "The fact is a per-pass column beside the outcome on the pooled `ResultContext`, reset by `Clear` at
+    each rent. Its one writer is `ResultContext.Wait(awaiting)` ..." and AwaitsFor's reading of the fact ("a Waiting join answers with the
+    fact"). **Supersedes in part R7-M189:** "what a Waiting join awaits is republished by each binder of its held parts", `Wait`,
+    `PublishAwaiting` and `AwaitingOf`'s stored branch in its Representation, and its removal condition for sites 2 and 3 (discharged
+    by deletion: the Case construction's take and BindWaitedSources after step 3 call nothing). **Supersedes R7-M296's** staged
+    `JudgedByDecider` item. The reason that no longer holds (F's condition): BU-87 and R7-M189 rejected deriving because the derivation
+    re-walked every held Waiting join at each question (V16: size x depth per question). After R7-M296 and the reordered Deferred, a
+    question about a Waiting join itself never walks (BoundSince answers); a walk starts only at a whole holding a Waiting join beside a
+    part neither bound since nor failed (AwaitsByParts, ResultCandidates), at LateType, inside SourcesAwait (the derivation) and at
+    DecideTaken's `AwaitsPosition`, each bounded by the subtree JudgeOwn's formation already walks once per waiting level.
+  - **Kept from BU-87:** BoundSince's Waiting row (a Waiting join is bound since by its outcome, a decision) and its effect: a held
+    join's own conflict among completed functions is judged by its root and reported (q14 keeps two records, q14f one).
+  - **Representation:** `AwaitSourceWork` (`Binding.ResultPropagation.cs`), the sources SourcesAwait visited in the latest pass, a
+    test-only work counter in `RelationVisitWork`'s form (reset in BeginRun; no compiler reader, no allocation), read only by
+    `InferenceSlotScalingTest.AJoinTreesAwaitedSourcesAreReadAtMostQuadraticallyInItsDepth`; it closes that class's "No public
+    counter reads the join walks (PLAN G335)" gap. Deleted: `ResultContext.Awaiting` with Clear's reset and `Wait`'s parameter,
+    `PublishAwaiting` (both forms) and its two remaining calls, `AwaitingOf`'s stored branch, `JudgedByDecider`, BindWithoutType's own
+    held loop, and `BindStepThree` with the `stepped` block of BindWaitedSources (its mutant moved no test, snapshot row or cell).
+  - **Measured:** the counted row on dev (commit 0): l 2379, 9559, 38319; k 2420, 9640, 38480 at n = 40, 80, 160 (the reading
+    1.5n^2 + n); on the head (commit 3): l 3861, 15721, 63441; k 3900, 15800, 63600 (2.5n^2 - 2n; order ratio 4.02 of 4.5, 63600 of
+    76800). Cells: 235 programs (design's 231 and the review's g1-g4) and 6 of M0's own; i-3 and i-2 move none; the rule's moves are
+    §1.4's.
+  - **Rejected:** republication at the four binders that do not republish (the call's default step, TakeOwnTypes in AwaitsByParts and
+    in RootType, the call's take): one more case of an open family each; a clause for a whole holding a Waiting join (a clause for one
+    form); keeping J2's earlier awaiting (the column); a wall-clock pass rule for the depth row (check's wall time is dominated by work
+    other than the join walks, review B2).
+  - **Temporary:** none.
+- **R7-M343 A borrow pattern and a Condition are one type, `BorrowPattern` (RegionSolution Rule 1; RS-1).** (Middle; 2026-12-14; Major (a shared
+  representation), behaviour-preserving; `d3247d6f8` (c2), `dd24f3fb8` (c3); design `artifacts/units/rs-1/design.md`, re-base `rebase.md`; builds on
+  R7-M185, R7-M211; SPEC 8.1.2, 8.15.2, 15.6.1, 15.6.5)
+  - **Rule.** The Origin analysis reads a Semantics case only through the pair binders that are borrows in it: its borrow pattern.
+    `BorrowPattern` (Binding/BindingModel.cs, beside PairBinder and PairCase) is the one form of it in Binding and Mir. A Condition (a
+    region bound's, an obligation's, a row's, a premise edge's) is a borrow pattern read as every case whose pattern contains it, so `None` is
+    every case. `PresentIn` is the one presence test, `|` the one join, `Next` the one enumeration (each descending subset loop is the
+    within-set rest of an ascending `Next` walk, the same order), `Lowest` the one walk by binder, `Of` the one way a bit is formed, called only
+    by the numbering's owners (PairSlotCondition, VaryingBinders, EveryBorrow, InBody, PairBinder.Borrows). A third reading has the same bits:
+    a set of binders each its own weakest case (PositionCases.Binders), whose one test is `In` ("some binder a borrow"), never PresentIn.
+  - **Requests.** A request to LocalRegions, the oracle or a premise closure names its case by its borrows, never its non-borrows (c2). The
+    one complement left is the cycle walk's key, `All.Less(cycleConditions)`, until RS-4b.
+  - **All** is the case with every pair binder a borrow. As a Condition it is the one of a slot whose binder has no number at the use
+    (PairSlotCondition): present only in All, so its premise is unusable, and a relation required under it is judged in every case
+    (RequiredCondition). Requests are clipped to the region's own binders (EveryBorrow) where they enter, so every value below the entry is
+    one key per case (an entry's own memo keys the request before the clip; the clipped value read below is the same); condition 4's six
+    downstream clips stay for reads that do not pass an entry.
+  - **Not decided by it.** The whole-case numbering (PairBinder.Case), the case bound, which patterns a judgment analyzes (VaryingBinders),
+    whether a region exists in a case (RegionRow, PositionCases) and whether a closure is one case (`oneCase`).
+  - **Replaced.** The raw `ulong` cases and Conditions; the non-borrow requests (`cases`, `~k & mask`, the oracle's `mask`, `owners`);
+    RegionEntry.PresentIn and six inline copies (MirOrigins.Classify, OriginPremiseClosure.Close, ProvesBorrowedTypeLifetime, the chain
+    judge's ends, OriginInference's two); ResolvedCases' and MirCases' own decoders (PairBinder.Borrows); CaseLimits.NextPattern (Next);
+    PositionValue's Case(k) (Lowest). Renamed: PairBinderMask is EveryBorrow, BodyCaseMask is InBody, `OriginRow.CaseMask` is `Condition`,
+    `PositionCases.Bits` is `Binders`.
+  - **Temporary.** `BorrowPattern?` as a request, whose null is the case-free value (D1): RS-3's CaseFreeValue removes it with EveryCase.
+    OriginPremiseClosure.Close's and Entails' `oneCase` flag (G1968's `owners` word, narrowed by c2): RS-6a removes it with the oracle's split
+    of a proof's up-set from one case (rebase.md §3 f).
+  - **Reason.** Two encodings of one fact under one primitive type: a borrow mask passed for a non-borrow mask compiled, each reader
+    converted for itself, and the presence rule had seven texts.
+  - **Rejected.** `Case` as the name (PairBinder.Case and PairCase are whole cases); a type for each reading (the same bits and test, with a
+    conversion at every join); the non-borrow encoding, typed; an `enum : ulong` (it brings the complement and the literal 0 back); a
+    descending enumeration member (the rest of an ascending walk gives the same order).
+- **R7-M344 The region table: one key, one test and one clear point for every kept read of a region's value (RegionSolution Rule 4;
+  RS-3 c0, c1, c1b)** (Middle; 2026-12-14; Major (a new canonical component), behaviour unchanged; `ebe512f68` (c0), `9221812e5` (c1),
+  `f0adc13e2` (c1b); design `artifacts/units/rs-3/design.md`, rulings `m-ruling.md`; builds on R7-M185, R7-M343; the owner's O-727 (a),
+  O-752 (A); SPEC 8.15.2, 15.3.6, 15.6.5)
+  - **Rule.** `Binding.LocalRegions.Table.cs` (its contract heads the file) holds, for one key of the region graph, what LocalRegions'
+    solver answered for one executable body's regions, so each (component, case) is solved once and each later read is a lookup. The key
+    is `TableKey` = (regionVersion, regionValues, completedDefaults): a completed default (Final's proof of a deferred slot) moves it, as
+    the rows store completed Origins. `TableHolds` is the one test of every read and every write of a row: no body being bound, no
+    reading-cycle pass open, no `let` fix running (`TableContext`), and the stores at the current key. Where it fails, a read solves in
+    per-read scratch (the caseSets ranges, nestedReads, a walk not kept) and neither reads nor writes a row. `KeepTable` is the one clear
+    point, at each entry of the stores (ValueIn, the private RegionValue, ChainsOf, EveryEnds, BeginOutlivesRun, StrongestEnd): where the
+    table does not hold, each store with no read of it open is cleared, capacity kept, and the stores take the key only where all were
+    cleared in a context that keeps rows; BeginRun and ResetLocalRegions set it to none. A row is written only under the key its read began at: each read (a run, a range of case sets) takes the key after its
+    KeepTable and writes only where the table holds at that same key, so a key that a nested read moved and kept again is never written under.
+  - **Rows.** T2, `requestRows`: the private RegionValue's case requests, (region, least case, endInTurn) to (Value, Every, Lowers). T1a:
+    EndCaseSets' harvest writes each completed upper case set's meet as the T2 row of each candidate member at the set's own case, so a
+    case variable is solved once per (component, case); the scratch rows still end with their range. T1b: the kept walk (endIndex,
+    endSets, keptEnds, everyIndex, everyEnds) and `strongestRows`, StrongestEnd's (region, borrows, endInTurn) to (End, Read). T4,
+    `valueInReads`: ValueIn's reads per (Origin, reading body, case or none), case requests included, since an unmemoized read of a
+    region DAG is exponential in its depth; a case read that set the deferral fact is not stored, a case-free one is, as before (M6). A row
+    computed through a ring operand read in turn carries endInTurn in its key; no ring read in turn reads ValueIn (DEBUG asserts it). The
+    kept outlives variables (`outlivesKept`) hold while the table does. T3, the case-free value (D1), keeps its own rule and validity
+    (LocalRegion.Solution at SolutionVersion; M2's fallback) until RS-4b and RS-6. A published value is no row: it is read from
+    LocalRegion.Value, completed at each read.
+  - **Sources.** `LocalRegionSources` also goes stale at a completed default (`LocalRegion.SourcesDefaults`), the event of the key's
+    third part, under its own per-region test: sources are kept while a body is bound, where TableHolds fails (M8; no program moved).
+  - **Replaced.** valueInVersion and ReadsAtVersion, Annotations' `valueInVersion = -1`, KeptHold and outlivesKept's version, Chains'
+    endsAt and KeepWalk: each kept memo's own validity. valueInReads is T4.
+  - **Temporary.** `nestedReads` (RegionValue's answers within its outermost open read, for a case request where the table does not
+    hold) and `positionReads` (PositionValue's reads per root): RS-4b removes both (the owner's O-752 (A), 12-13 16:59) once a nested
+    body's table holds during its enclosing body's binding, RS-4b's added scope (a nested body's proofs read its own premises with the
+    enclosing regions as fixed atoms), and no row depends on endInTurn (the ring read). `LocalRegion.Unevidenced` (R7-M328): RS-3 c4
+    removes it.
+  - **Open (no witness).** A nested body's kept chain ends whose walk compared an enclosing region read inside a ring read in turn
+    (ChainsOf to LongerRead to ValueAt to the ring operand's ceiling) depend on the read that filled them, as before the table. No program
+    is known to reach that path. RS-4b removes it with the ring read. It gets no key part, since keying it could move a verdict.
+  - **Not yet built.** T5 (the floors) and their block store, and the RegionTable struct with At, Ceiling, Floor, CaseFreeValue and
+    TableOf, come with their first reader (c2, c3); M2's and M6's one-rule prototypes come with c2.
+  - **Guard.** OriginProofScalingTest+RegionTableTest: every (region, case) of a valid program read at Final (RegionValue(region, k),
+    and CandidateEntries behind A5's oracle's gate, the case with every borrow) in one order, and in a fresh compilation in the reverse
+    order after each D1, is equal; with a default completed between two reads (B1), a ring operand read in turn and then its plain request
+    (B2), and a `let` fix (none reaches a row). RS-1's corpus, read forward and in reverse against the parent, takes the place of
+    design §4 risk 3's DEBUG comparison of a harvested row with a fresh solve.
+  - **Reason.** Each kept memo of a region's value had its own validity and a case request was never memoized, so the every-slot ring
+    solved its chain again per slot (quadratic, now linear) and the lower floor solved the cases above each borrow pattern again (3^u,
+    now 2^u). The two stores cost a constant per compilation (+176 B), an allocation that makes equivalent work faster (AGENTS).
+  - **Rejected.** Storing T2 and T1b raw and completing them at each read (the solve itself reads completed inputs); a regionVersion move
+    at a completed default (it would also stale the sources and D1, a wider invalidation); endInTurn as a conjunct of the test (as a key
+    part it keeps today's rows); keeping the case variables' scratch rows across ranges (a later range would read them under a `let` fix
+    or a body being bound); allocating the two stores lazily (not simpler).
+- **R7-M345 The entry rule at the Binding judge: each source of a local region is judged in the request's case joined with its
+  Condition (PLAN G1801 (9))** (Middle (RS-6c; Back's design, M's review and rulings 1); 2026-12-13; Major, an acceptance mover (class 3);
+  consent: Middle on c1's head with M's twins; `artifacts/units/rs-6c/`: design.md (rev 1), m-review/review.md, m-review/m-ruling.md,
+  impl-f/; c1 `132dce140`) SPEC 15.6.5, 15.3.6, 8.15.2.
+  - **Rule (the entry rule).** A conjunctive reading of a local region's conditional entries over the up-set of the request's case k
+    judges each entry (o, c) at k | c (BorrowPattern's join, its least case there), never at k alone (dropping c) nor at a case without
+    k. c1: JudgeLocalRegion judges each source at `condition | source.Condition`; the two classification callers of JudgeOriginRelation
+    that dropped k (PositionFits' Regional, ComparedRegionLimit's Proven) pass the conjunct's condition (records only). Numbering: k by the
+    use's pair binders, a Condition by the region's body (InBody, dev's BodyCaseMask), whose list is a prefix of the use's. Named in
+    Binding.LocalRegions' entry contract; the oracle's EntriesOutlive / OutlivesWhere already applied it (R7-M186).
+  - **Moves.** mr-gate-v, mr-gate-wide-v, fa-incomp-v (k = {s}, c = {t}), fn-wide-v, me-wide-v and cl-wide-v (V; a nested function, a
+    method, a Closure's body) accepted through LeavesBodyRows' O-400 (b) gate (UnprovenOriginContract_Kd before); every I twin
+    unchanged; B's generated sets (142,603 programs) 0 moves. tw-own and tw-bind2-v (V) are unchanged: they need F1 (the comparison's per-call input Origin, SPEC 10.7,
+    15.3.7), G1801's F1 part.
+  - **Rejected.** A union of an Origin's Conditions (mr-twopath-i would be accepted); judging at c alone or "in some case"; a helper type
+    for the join (BorrowPattern's join is the representation). `SolvedStatic`'s dropped k is RS-6d's (M's ruling R1 (B)).
+  - Supersedes R7-M186 Open's `JudgeLocalRegion` part (r5-case-b's citation). c2 (A5's split: SplitValue, Split; G1935) amends this
+    entry after RS-3 c3.
+- **R7-M346 RS-6d c1: an Owned judgment's case variation is published by ValueIn's one reading (`Cased`), not by CaseRegion's second walk**
+  (Front, 2026-12-13; RS-6d c1, behaviour unchanged; design `artifacts/units/rs-6d/design.md` §2.2, M's review ACCEPT WITH CONDITIONS,
+  ruling 1 B1/N1). Supersedes part of R7-M222's bullet "An Owned judgment's cases": "LocalRegions publishes it (CaseRegion), walking
+  ValueIn's atoms by ValueIn's own tests" becomes "ValueIn's reading publishes it (`Cased`), stored in RegionTable's T4 row beside the
+  read": one walk, not two. The reason that no longer holds: CaseRegion was a second copy of ValueIn's tests, kept apart because the read
+  was made after the cases were chosen. `Cased` is derived exactly as CaseRegion derived it (B1): a region carried in some cases alone or
+  an own call region is Cased; an own published value, an own `var` or a region carried in every case is Cased iff it has a candidate
+  (CandidateRegion), else as its value's read; a meet when an operand is (so a carried `let` with a published value follows its value,
+  m6-clolet-v/-i). "The judgment's cases are that region's declaring definition's (`CaseLimits.Definition(binder)`)" becomes "the
+  judgment's node's definition's (`Definition(JudgedAt(scope))`)", equal wherever Cased (N1; asserted over the Unit set, the family and
+  B's generated sets before CaseRegion was deleted). StaticOrigin reads first at the first judged pattern (the slot's, `slot & cases`; the
+  null request where the definition varies by no binder); a read that is not Cased where the definition varies is read again at the null
+  request (today's case-free value), until c1b removes the null request (Q2/N2). R7-M222's case-free judgment under condition 0 and its
+  independence of the case bound are unchanged by c1 (c2 judges it under the slot's Condition). Rejected: a first read always at the null
+  request (adds a case-free read to every Cased judgment with a varying binder: OriginProofScalingTest's exact doubling); keeping
+  CaseRegion beside `Cased` (two walks of one rule).
+
+- **c1b (eaf456e42, on the same branch):** the same entry adds: "StaticOrigin reads every Origin at a borrow pattern's case
+  (the first at the slot's pattern of its definition's cases, None where it varies by no binder); no ValueIn read asks the case-free value
+  (D1), so ValueIn's null branch and RegionTable's T4 M6 exception (a case-free row stored though it set the deferral fact) go." D1's
+  reader list (LocalRegions' RegionValue comment) loses "StaticOrigin's case-free request".
 
 ## Tatara (adopted 2026-11-19)
 
