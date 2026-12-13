@@ -12834,6 +12834,12 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     leaves the literal failed, so InfersUnit reads false either way.
   - **Rejected:** InfersUnit reading `InfersResult` for a function and the context otherwise (a clause per form, two stores for one
     fact); clearing the row only where the rebinding fixes the result (a second copy of BindClosureHeader's rule).
+  - Amended by R7-M336 (PLAN G2100, a4c625d31; O-746 (A)) SPEC 10.5.4, 23.1.2: a literal's body binds once per pass. `BindClosure` binds only
+    while the body is unbound in the pass (`BodyBound`, which also replaces `CheckUnselectedClosure`'s inline test); a later binding,
+    such as the argument's adaptation after `BindClosureArgument` for a failed or resting literal, reads the first binding's Type, or
+    none, and resets nothing, so the row stays the body's binding's. Rejected: exempting anonymous literals from BindNodeCore's
+    Invalid-declaration exception (misses the Unresolved members); `BindClosureArgument` adapting a wrapper only (a local patch,
+    parentheses re-enter it anyway); keeping the Conflict-only guard (one case of an open family).
 - **BU-276 A function's own Types are read under its own identity premises: `TyCtxt.Retains` decides the scope once (PLAN G986,
   the Binding half)** (2026-11-28; Front, Binding; Q17 class 1 with A5's storing gate; G986 rulings 1-6 and 10; supersedes BU-40's
   transfer-key parenthesis and BU-231's "(the callee's where it read it under none)") SPEC 8.2.3 ("All Type checking in the scope
