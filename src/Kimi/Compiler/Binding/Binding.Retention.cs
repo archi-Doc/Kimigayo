@@ -833,6 +833,7 @@ public sealed partial class Binding
         if (this.SourcesValue(origin, ulong.MaxValue) is { } meet)
         {
             AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, meet), OriginPremiseRule.Input, 0);
+            this.AddRegionMeet(environment, meet); // a `let` region among them with no candidate reaches its own
         }
     }
 
