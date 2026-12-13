@@ -59,6 +59,10 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Least, bool InTurn), ((int Block, int Start, int Length) Range, OriginVariance Reading, BoundOrigin? Meet)> floorRows = new();
     private readonly List<RegionEntry[]> floorBlocks = new();
 
+    // A floor's fill (CandidateEntries' entries before they are copied into floorBlocks), one range per fill: not valueAtoms, whose ranges
+    // the solver's steps open and remove inside the fill (StrongestEnd's ends, which ToldEnds' floor would be removed with).
+    private readonly List<RegionEntry> floorAtoms = new();
+
     // ValueIn's reads (T4), per (Origin, reading body, case): a DAG of regions is read in turn, so an unmemoized reading is exponential
     // in its depth; reused. The body is keyed by its SourceRef (R7-N5 B8; DECISIONS BU-220: one run's memo, within one numbering; a module's
     // top-level statements have no symbol).
@@ -185,10 +189,10 @@ public sealed partial class Binding
         var (holds, at) = (this.TableHolds(), this.tableAt);
         if (!holds || !this.floorRows.TryGetValue(key, out var row))
         {
-            var start = this.valueAtoms.Count;
-            var (reading, opposite) = this.CandidateEntries(region, least, this.valueAtoms);
+            var start = this.floorAtoms.Count;
+            var (reading, opposite) = this.CandidateEntries(region, least, this.floorAtoms);
             row = (this.StoreFloor(start), reading, reading == OriginVariance.Contravariant ? null : opposite);
-            this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
+            this.floorAtoms.RemoveRange(start, this.floorAtoms.Count - start);
             if (holds && this.TableHolds() && this.tableAt == at && !this.floorRows.TryAdd(key, row))
             {
                 // The lookup missed at this key, so the row exists only if the fill read its own floor: no solver step reads a floor
@@ -201,11 +205,11 @@ public sealed partial class Binding
         return new(entries, row.Reading, row.Meet);
     }
 
-    // valueAtoms from `start` copied into one range of floorBlocks: the blocks are reset (kept) at the first store at a new key, and a range
+    // floorAtoms from `start` copied into one range of floorBlocks: the blocks are reset (kept) at the first store at a new key, and a range
     // goes into the first block from the one being filled with room for it, so no earlier range moves.
     private (int Block, int Start, int Length) StoreFloor(int start)
     {
-        var length = this.valueAtoms.Count - start;
+        var length = this.floorAtoms.Count - start;
         if (this.floorFill.At != this.TableKey)
         {
             this.floorFill = (0, 0, this.TableKey);
@@ -227,7 +231,7 @@ public sealed partial class Binding
             this.floorBlocks.Add(new RegionEntry[Math.Max(FloorBlock, length)]);
         }
 
-        this.valueAtoms.CopyTo(start, this.floorBlocks[block], used, length);
+        this.floorAtoms.CopyTo(start, this.floorBlocks[block], used, length);
         this.floorFill = (block, used + length, this.floorFill.At);
         return (block, used, length);
     }
