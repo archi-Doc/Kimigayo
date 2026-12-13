@@ -97,7 +97,7 @@ public sealed class BoundClosure
     // never reads it.
     internal List<(BoundOrigin Region, ulong Cases)> Walk { get; } = new();
 
-    internal ulong WalkVarying { get; set; }
+    internal BorrowPattern WalkVarying { get; set; }
 
     internal int WalkVersion { get; set; } = -1;
 

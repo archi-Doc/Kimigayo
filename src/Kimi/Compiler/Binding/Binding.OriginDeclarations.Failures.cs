@@ -27,7 +27,7 @@ public sealed partial class Binding
     // One conjunct's ordinary answer, the leaf HoldsResting fits each operand that does not rest with.
     private interface IOriginConjunct
     {
-        bool Holds(BoundOrigin longer, BoundOrigin shorter, ulong condition);
+        bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition);
     }
 
     // SPEC 23.1.2 (DECISIONS BU-62): the one writer of PendingFailure. A declaration that ends without completing its pending Origins leaves them
@@ -89,11 +89,11 @@ public sealed partial class Binding
     // The one split of its readers, each with its own leaf: the fit (FitOrigin) and the contract
     // comparison's decisions, an implementation's claims (ClaimHolds), the Origin inference's bounds (SolveOriginInference) and the
     // Owned judgment's Origin (StaticOrigin's StaticLeaf).
-    private bool HoldsResting<T>(BoundOrigin longer, BoundOrigin shorter, ulong condition, in T leaf)
+    private bool HoldsResting<T>(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, in T leaf)
         where T : struct, IOriginConjunct
         => this.Rests(shorter) || (this.Rests(longer) && this.OperandsHold(longer, shorter, condition, leaf));
 
-    private bool OperandsHold<T>(BoundOrigin longer, BoundOrigin shorter, ulong condition, in T leaf)
+    private bool OperandsHold<T>(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, in T leaf)
         where T : struct, IOriginConjunct
     {
         if (longer.Kind != OriginKind.Intersection)

@@ -743,7 +743,6 @@ public sealed partial class Binding
             for (var i = 0; i < payload.Length && unsolved.IsEmpty; i++)
             {
                 var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
-                this.PublishAwaiting(PartAt(solution.Call, i)); // The take bound parts of the payload's tree (DECISIONS R7-M189).
                 if (!taken)
                 {
                     Complete(use, null); // The callable's own failure, on which the construction rests.

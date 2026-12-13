@@ -91,17 +91,7 @@ public class CompilerPipelineBenchmark
             throw new ArgumentException("Six-stage measurements require seven timestamp and allocation boundaries.");
         }
 
-        Capture(0, timestamps, allocations);
-        var result = Compilation.CreateForTest();
-        this.Require(result.Prepare("x86_64-pc-windows-msvc"), "Target preparation failed.");
-        result.Kotonoha.AddSource(new SourceDocument("CompilerPipeline.kimi", this.source));
-        this.Require(!result.Diagnostics.HasErrors, "Parsing failed.");
-        Capture(1, timestamps, allocations);
-
-        this.Require(result.Bind().IsComplete, "Binding failed.");
-        this.Require(result.Binding.CheckStartup(OutputKind.Application).IsComplete, "Startup failed.");
-        Capture(2, timestamps, allocations);
-
+        var result = this.Bound(timestamps, allocations);
         var mir = result.ConstructMir();
         this.Require(!mir.Records(MirRecordClass.Construction).Any() && mir.Findings.Count == 0, "MIR construction or validation failed.");
         Capture(3, timestamps, allocations);
@@ -116,6 +106,22 @@ public class CompilerPipelineBenchmark
             .Finalize(DiagnosticPartition.Emission, DiagnosticPartition.Emission).Diagnostics.Select(static x => x.Code));
         this.Require(generated, failure);
         Capture(6, timestamps, allocations);
+        return result;
+    }
+
+    // Stages 1 and 2 of a fresh compilation (Compile's first three boundaries): prepared, parsed, bound and checked for startup.
+    internal Compilation Bound(Span<long> timestamps = default, Span<long> allocations = default)
+    {
+        Capture(0, timestamps, allocations);
+        var result = Compilation.CreateForTest();
+        this.Require(result.Prepare("x86_64-pc-windows-msvc"), "Target preparation failed.");
+        result.Kotonoha.AddSource(new SourceDocument("CompilerPipeline.kimi", this.source));
+        this.Require(!result.Diagnostics.HasErrors, "Parsing failed.");
+        Capture(1, timestamps, allocations);
+
+        this.Require(result.Bind().IsComplete, "Binding failed.");
+        this.Require(result.Binding.CheckStartup(OutputKind.Application).IsComplete, "Startup failed.");
+        Capture(2, timestamps, allocations);
         return result;
     }
 

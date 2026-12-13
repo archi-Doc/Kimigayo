@@ -1,0 +1,203 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Reflection;
+using Kimi.Compiler;
+using Xunit;
+
+namespace XunitTest;
+
+public partial class OriginProofScalingTest
+{
+    // RS-3 (the region table, RegionSolution Rule 4; design §3.2's cross-check; SPEC 15.3.6, 15.6.5, 8.15.2): a row of the table does not depend
+    // on which read filled it. For each local region of a valid program and each case k within its pair binders, the request's value, its
+    // other end and reading (RegionValue(region, k)) and the floor's entries (CandidateEntries, behind the oracle's gate) are read at Final in
+    // one order, then in a fresh compilation after each region's case-free value (D1) and in the reverse order of (region, k): equal.
+    public class RegionTableTest
+    {
+        // OriginProofScalingTest's programs at small sizes, each valid: a `var` ring under one binder (every slot judged), the lower floor at
+        // two bits (x1 a `var`; with a reading-cycle partner; x1 a `let`), the floor whose request is neither exact nor dominated, and the
+        // reading-cycle ladder with kept members.
+        public static TheoryData<string> Programs => new()
+        {
+            "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder",
+        };
+
+        [Theory]
+        [MemberData(nameof(Programs))]
+        public void ARowsValueDoesNotDependOnTheReadThatFilledIt(string program)
+        {
+            var source = program switch
+            {
+                "ring" => VarRing(4, 1, 3),
+                "floor-var" => PerCaseLowerBounds(2, 2, "var"),
+                "floor-partner" => PerCaseLowerBounds(2, 2, "partner"),
+                "floor-let" => PerCaseLowerBounds(2, 2, "let"),
+                "every" => EveryFloor(2),
+                _ => OwnedLadder(4, 2),
+            };
+            var forward = Reads(Compiled(source), false);
+            Assert.Contains(forward.Values, static x => x.Contains("|C"));
+            Assert.Equal(forward, Reads(Compiled(source), true));
+        }
+
+        // B1 (design §3.2; SPEC 15.4.3 rule 3, 15.4.4, R7-O2 O2-F): a default completed between two reads. MirBorrowsTest's vb1v, valid: b's
+        // region holds c's result, whose header default Final proves and completes as `static`. The reads at Final with the completion undone
+        // (completedDefaults 0, as before the proof: rows are written there) differ from a fresh compilation's, and once it is restored (the
+        // table's key moves) equal them, so no row filled before the proof is read after it.
+        [Fact]
+        public void ARowReadBeforeADefaultIsCompletedIsNotReadAfterIt()
+        {
+            const string source = "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\n" +
+                "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n" +
+                "    r = p\n    var b = c(.None)\n    b = Box.init(p)\n    return 0\n";
+            var c = Compiled(source);
+            var completed = typeof(Binding).GetField("completedDefaults", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var proven = (int)completed.GetValue(c.Binding)!;
+            Assert.NotEqual(0, proven);
+            completed.SetValue(c.Binding, 0);
+            var before = Reads(c, false);
+            completed.SetValue(c.Binding, proven);
+            var fresh = Reads(Compiled(source), false);
+            Assert.NotEqual(fresh, before);
+            Assert.Equal(fresh, Reads(c, false));
+        }
+
+        // B2 (design §3.2, rev 1b's K3; SPEC 15.3.6 (D-1641), 15.6.5): a ring operand read in turn, then its plain request. RS-F3's r4 rows
+        // (labels.md): mring-v, two meets naming each other's region; mring2-v, the same ring read by a Closure that carries z (d); mutual-v, a
+        // ring through two Closures' carried regions; each valid. A request reads a ring operand in turn (a row keyed endInTurn is written),
+        // and every (region, case) read forward, in reverse after each D1, and each ring operand's requests alone in a fresh compilation are
+        // equal. The same three orders equal the parent's (ebe512f68) on RS-1's 10,485 programs (rs-3/impl-c1r/probe-*.tsv).
+        [Theory]
+        [InlineData("mring-v")]
+        [InlineData("mring2-v")]
+        [InlineData("mutual-v")]
+        public void ARingOperandReadInTurnLeavesItsPlainRequestAsAFreshReadGivesIt(string program)
+        {
+            const string head = "struct Sink {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
+            var body = program switch
+            {
+                "mring-v" => "func f(x: ref/i32, sa: Sink, sb: Sink, a: ref/i32, b: ref/i32) -> i32\n    origin x outlives sa.s\n    origin x outlives sb.s\n" +
+                    "    var ka: Sink{z} = sa@move\n    var kb: Sink{w} = sb@move\n    let m: ref/i32 during (w.s and a) = x\n    let n: ref/i32 during (z.s and b) = x\n" +
+                    "    var q: ref/i32 during z.s = x\n    let m2: ref/i32 during (w.s and a) = q\n    var r: ref/i32 during w.s = x\n    let n2: ref/i32 during (z.s and b) = r\n    return 0\n",
+                "mring2-v" => "func f(x: ref/i32, y: ref/i32, sa: Sink, sb: Sink, a: ref/i32, b: ref/i32) -> ref/i32 during a\n    origin x outlives sa.s\n    origin sa.s outlives a\n" +
+                    "    origin y outlives sb.s\n    origin y outlives a\n    origin y outlives b\n    var ka: Sink{z} = sa@move\n    var kb: Sink{w} = sb@move\n" +
+                    "    let d = func [ka@move] (v: ref/i32 during x) -> ref/i32 during z.s => v\n    let wv: ref/i32 during w.s = y\n    let n: ref/i32 during (z.s and b) = wv\n" +
+                    "    let m: ref/i32 during (w.s and a) = d(x)\n    return m\n",
+                _ => "func f(x: ref/i32, hz: Sink, hr: Sink, t: ref/i32, t2: ref/i32) -> ref/i32 during (hr.s and t)\n    origin x outlives hz.s\n    origin hz.s outlives hr.s\n" +
+                    "    origin hr.s outlives t2\n    var zk: Sink{z} = hz@move\n    var rk: Sink{r} = hr@move\n    let e: Option<ref/(ref/i32 during r.s) during (z.s and t2)> = .None\n" +
+                    "    let d = func [zk@move] (y: ref/i32 during x) -> ref/i32 during z.s => y\n    let m: ref/i32 during (r.s and t) = d(x)\n" +
+                    "    let g = func [rk@move, m] () -> ref/i32 during (hr.s and t) => m\n    return g()\n",
+            };
+            var source = head + body + "public func main() => ()\n";
+            var c = Compiled(source);
+            var forward = Reads(c, false);
+            var ring = InTurn(c);
+            Assert.NotEmpty(ring);
+            Assert.Equal(forward, Reads(Compiled(source), true));
+            foreach (var region in ring)
+            {
+                Assert.All(Reads(Compiled(source), false, region), x => Assert.Equal(forward[x.Key], x.Value));
+            }
+        }
+
+        // B2's `let` fix (design §3.2): no row is read under fixingLocal, as FixDeclaredRegions runs while its body is being bound, where the
+        // table does not hold by its first conjunct (TableContext asserts so in DEBUG); so no program reaches a held row there. The closest
+        // program, RS-2's pub-d1-v (valid; SPEC 15.6.5, 15.8.2): u's declaration is fixed by reading the published position of d, a classified
+        // Closure whose body holds the `var` regions y.s and w.s; its reads are the same in both orders.
+        [Fact]
+        public void ALetsFixReadsNoRowOfAClassifiedClosure()
+        {
+            const string source = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                "func f<s/T>(t0: ref/i32, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    origin hq.s outlives t0\n    let d = func [hq@move, z0] ()\n" +
+                "        var yk: C{y} = hq@move\n        var w: ref/i32 = z0\n        let e2: Option<s/(ref/i32 during y.s) during w> = .None\n" +
+                "        let r: Option<ref/i32 during y.s> = .None\n        return r\n    let u: Option<ref/i32 during t0> = d@move()\n    return 0\npublic func main() => ()\n";
+            Assert.Equal(Reads(Compiled(source), false), Reads(Compiled(source), true));
+        }
+
+        // One Bind, CheckStartup and Analyze of a valid program.
+        private static Compilation Compiled(string source)
+        {
+            var c = Carried(source);
+            _ = CarriedMetrics(c);
+            return c;
+        }
+
+        // The regions whose rows were read under a ring read in turn: request or strongest-end rows keyed endInTurn, by place in the rows.
+        private static List<int> InTurn(Compilation c)
+        {
+            var regions = Regions(c.Binding);
+            var ring = new List<int>();
+            foreach (var field in new[] { "requestRows", "strongestRows" })
+            {
+                foreach (var key in ((System.Collections.IDictionary)typeof(Binding).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!).Keys)
+                {
+                    var row = (System.Runtime.CompilerServices.ITuple)key;
+                    if (row[2] is true && Array.IndexOf(regions, row[0]) is >= 0 and var at && !ring.Contains(at))
+                    {
+                        ring.Add(at);
+                    }
+                }
+            }
+
+            return ring;
+        }
+
+        private static BoundOrigin[] Regions(Binding b)
+            => ((Dictionary<BoundOrigin, Binding.LocalRegion>)typeof(Binding).GetField("localRegions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(b)!).Keys.ToArray();
+
+        // The reads of every (region, case) of c's own regions at Final, keyed by the region's place in the rows and the case; `reverse`: each
+        // region's D1 first, then the reverse order; `only`: that region's alone.
+        private static Dictionary<(int Region, BorrowPattern Case), string> Reads(Compilation c, bool reverse, int? only = null)
+        {
+            var b = c.Binding;
+            var regions = Regions(b);
+            var cases = new List<(int Region, BorrowPattern Case)>();
+            for (var i = 0; i < regions.Length; i++)
+            {
+                if (only is { } one && one != i)
+                {
+                    continue;
+                }
+
+                var mask = regions[i].Binder is { } binder ? b.EveryBorrow(binder) : BorrowPattern.None;
+                var k = BorrowPattern.None;
+                do
+                {
+                    cases.Add((i, k));
+                }
+                while (!(k = k.Next(mask)).IsNone);
+            }
+
+            if (reverse)
+            {
+                Array.ForEach(regions, x => b.RegionValue(x));
+                cases.Reverse();
+            }
+
+            var reads = new Dictionary<(int Region, BorrowPattern Case), string>();
+            foreach (var (i, k) in cases)
+            {
+                var region = regions[i];
+                var (value, every, lowers) = b.RegionValue(region, k);
+                var floor = "-";
+                if (b.RegionValue(region, BorrowPattern.All).Value is not null || b.HasLowerEnds(region, BorrowPattern.All))
+                {
+                    var entries = new List<Binding.RegionEntry>();
+                    var (reading, opposite) = b.CandidateEntries(region, k, entries);
+                    floor = $"{reading} {Text(opposite)} [{string.Join(", ", entries.Select(static x => $"{Text(x.Origin)} {Bits(x.Condition)}"))}]";
+                }
+
+                reads[(i, k)] = $"{Text(region)}|{Text(value)}|{Text(every)}|{lowers}|{(floor == "-" ? floor : "C" + floor)}";
+            }
+
+            return reads;
+        }
+
+        // An Origin's text, the same in every compilation of one source: its kind, name, slot, its binder's kind and place, and a meet's operands.
+        private static string Text(BoundOrigin? origin)
+            => origin is null ? "-" : origin.Kind == OriginKind.Intersection ? $"({string.Join(" and ", origin.Operands.Select(Text))})"
+                : $"{origin.Kind}:{origin.Name}:{origin.Slot}:{origin.InputIndex}:{origin.Open}:{origin.IsLocalInput}:{origin.Binder?.GetType().Name}@{origin.Binder?.Span}";
+
+        private static string Bits(BorrowPattern condition) => string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(condition)));
+    }
+}

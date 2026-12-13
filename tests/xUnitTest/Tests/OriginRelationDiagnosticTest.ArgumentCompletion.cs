@@ -91,6 +91,11 @@ public partial class OriginRelationDiagnosticTest
         "func useR(r: ref/i32) => ()\n" +
         "func probe(c: bool, e: bool, x: i64, y: i64, large: i64, tp: (i64, i64), fa: (i32) -> i32, fb: (i32) -> i32) -> i32\n";
 
+    // R7-I2 i-2 + i-3's twins (`artifacts\units\r7-i2i\i23\twins`): D1Decls' probe returns, and the twins' declarations and probe follow.
+    private const string I23Probe = "    return 0\nfunc kp<T>(p: (T, i64)) -> i32 => 0\nfunc kq2<T, F>(p: (T, i64), f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" +
+        "func apply2<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nenum Pair<F>\n    F is Callable<(i32) -> i32>\n    Two((F, i64))\n" +
+        "func probe2(c: bool, d: bool, e: bool, a32: i32, a64: i64, y: ref/i64, z: ref/i64) -> i32\n";
+
     // D1 (BU's design review): a join whose sources are typed values decides its own Type (SPEC 10.5.1 independently typable, 14.9.2
     // step 2) at a named call and at a value call alike, so it gets the record a typed argument gets there, the same on both call kinds
     // (`h(a)` and a value call `h(a)` give NoApplicableOverload_Kd at the call); its twins pass sources of the parameter Type.
@@ -388,8 +393,8 @@ public partial class OriginRelationDiagnosticTest
     public void AFailedPartTakesNoPartInItsPosition(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
-    // R7-I2 d1 (DECISIONS R7-M189; SPEC 14.9.2, 3.2.1, 10.5.1, 10.5.4, 23.1.2): a join's Target Result Type before its sources bind and
-    // what a Waiting join awaits are each one fact with one writer, the second republished by each binder of the join's held parts.
+    // R7-I2 d1 (DECISIONS R7-M189; SPEC 14.9.2, 3.2.1, 10.5.1, 10.5.4, 23.1.2): a join's Target Result Type before its sources bind is one
+    // fact with one writer; what a Waiting join awaits is derived from its sources where it is read (R7-I2 i-2, R7-M342).
     // Each form at a declaration and an argument, and the waiting ones under `match` and labeled `do`: step 1 (s1, s1a, s1c, s1w),
     // step 2 and its withdrawals (s2, s2n, s2r, s2f, s2v), literal-only joins (s3, s3n, s3t), Never (s4a, s4b), a call's waiting join
     // (w1; w1x, two anonymous functions with distinct Closure Types, SPEC 3.2.1 with 14.9.2 step 4; w2; w4 and w4j through a
@@ -400,6 +405,13 @@ public partial class OriginRelationDiagnosticTest
     // never decided as a root: beside a reference at `i64`, with a function (r2; r2v typed) or a call's default step (sd; sdk typed)
     // before it, and under a label, whose node the call completes (lif, lif_p, lpl, w1_do, w1_do_p, g1b_do; PLAN G1632); at `ref/F` in
     // parentheses (w1r_p). Two functions stay two Closure Types, the join's own record (lix, lix_p, lix_do, r2x).
+    // R7-I2 i-2 + i-3 (DECISIONS R7-M342; SPEC 23.1.2, 14.9.2 steps 2-3): a failed part takes no part in its whole's waiting (BoundSince), so
+    // a whole holding a Waiting join beside a failed part waits by the join's outcome: after the call's take, whose callables it bound
+    // (tk1, tk4, tk7, tk11), the held join's own conflict is still judged by its root; with no take (tk10, at `kp`'s T; f9 at a `let`) it
+    // is found too, and the whole's standing place (f2) and two names (f3) keep their records. The windows between a binder of a Waiting
+    // join's held parts and its decision, where dev read a stored fact: the call's default step (s1m, a4; a4x unselected), an enclosing
+    // root's TakeOwnTypes (b2, b4; b2x), a collecting root's (c1; c1x), a Case construction's take (e2; e1, two Closure Types) and a root's
+    // step 3 (e3).
     [Theory]
     [InlineData("s1", "    let a: i64 = if c => 1 else => x\n    return 0\n", "")]
     [InlineData("s1_arg", "    return kx(if c => 1 else => x)\n", "")]
@@ -468,6 +480,25 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("w1_do_p", "    return apply((label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    ))\n", "")]
     [InlineData("g1b_do", "    return apply(label s: do\n        if c => exit to s func (k) => undefinedName\n        exit to s stop()\n    )\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("w1r_p", "    return applyR((if c => func (k) => k + 1 else => stop()))\n\nfunc applyR<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("tk1", I23Probe + "    return apply2(if c => ((if d => func (v) => v else => stop()), undefinedName) else => stop())\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("tk4", I23Probe + "    return apply2(if c => ((if d => func (v) => v else => func (v) => v + 1), undefinedName) else => stop())\n", "TypeMismatch_Kd if d => func (v) => v else => func (v) => v + 1; UnresolvedBinding_Kd undefinedName")]
+    [InlineData("tk7", I23Probe + "    return apply2(if c => ((if d => (if e => func (v) => v else => func (v) => v + 1) else => stop()), undefinedName) else => stop())\n", "TypeMismatch_Kd if e => func (v) => v else => func (v) => v + 1; UnresolvedBinding_Kd undefinedName")]
+    [InlineData("tk11", I23Probe + "    return apply2(if c => ((if d => func (v) => v else => func (v) => v + 1), match d\n        true => 1\n    ) else => stop())\n", "NonExhaustiveMatch_Kd match d; TypeMismatch_Kd if d => func (v) => v else => func (v) => v + 1")]
+    [InlineData("tk10", I23Probe + "    return kp(if c => ((if d => a32 else => a64), undefinedName) else => stop())\n", "NoApplicableOverload_Kd kp(if c => ((if d => a32 else => a64), undefinedName) else => stop()); UnresolvedBinding_Kd undefinedName")]
+    [InlineData("f2", I23Probe + "    let j = if c => (a32, undefinedName) else => (true, 4)\n    return 0\n", "TypeMismatch_Kd if c => (a32, undefinedName) else => (true, 4); UnresolvedBinding_Kd undefinedName")]
+    [InlineData("f3", I23Probe + "    let j = if c => (undefinedName, undef2) else => (3, 4)\n    return 0\n", "UnresolvedBinding_Kd undef2; UnresolvedBinding_Kd undefinedName")]
+    [InlineData("f9", I23Probe + "    let j = if c => ((if d => a32 else => a64), undefinedName) else => (3, 4)\n    return 0\n", "TypeMismatch_Kd if d => a32 else => a64; UnresolvedBinding_Kd undefinedName")]
+    [InlineData("s1m", I23Probe + "    return kq2(if c => (idf(1), y) else => (idf(2), a64), func (k) => k)\n", "")]
+    [InlineData("a4", I23Probe + "    return kq2(if c => (if d => idf(1) else => idf(2), y) else => (idf(3), z), func (k) => k)\n", "")]
+    [InlineData("a4x", I23Probe + "    return kq2(if c => (if d => idf(1) else => idf(2.5), y) else => (idf(3), z), func (k) => k)\n", "NoApplicableOverload_Kd kq2(if c => (if d => idf(1) else => idf(2.5), y) else => (idf(3), z), func (k) => k)")]
+    [InlineData("b2", I23Probe + "    let j = if c => (if d => (idf(1), 1) else => (idf(2), 2)) else => (3, 4)\n    return 0\n", "")]
+    [InlineData("b2x", I23Probe + "    let j = if c => (if d => (idf(1), 1) else => (idf(2.5), 2)) else => (3, 4)\n    return 0\n", "NoApplicableOverload_Kd idf(2.5)")]
+    [InlineData("b4", I23Probe + "    let j = match c\n        true => (if d => (idf(1), 1) else => (idf(2), 2))\n        false => (3, 4)\n    return 0\n", "")]
+    [InlineData("c1", I23Probe + "    let a = [if c => idf(1) else => idf(2), 3]\n    return 0\n", "")]
+    [InlineData("c1x", I23Probe + "    let a = [if c => idf(1) else => idf(2.5), 3]\n    return 0\n", "NoApplicableOverload_Kd idf(2.5)")]
+    [InlineData("e1", I23Probe + "    let w = Pair.Two(if c => (if d => func (k) => k else => func (k) => k + 1, y) else => stop())\n    return 0\n", "TypeMismatch_Kd Pair.Two(if c => (if d => func (k) => k else => func (k) => k + 1, y) else => stop())")]
+    [InlineData("e2", I23Probe + "    let w = Pair.Two(if c => (if d => func (k) => k else => stop(), y) else => stop())\n    return 0\n", "")]
+    [InlineData("e3", I23Probe + "    let j = if c => (if d => (1, a32) else => (2, a32)) else => (a32, a32)\n    return 0\n", "")]
     public void AJoinsTargetAndWhatItAwaitsAreFormedOnce(string form, string body, string records)
         => AssertRecords($"{form} [R7-I2 d1]", D1Decls + body, records, null);
 
@@ -491,6 +522,21 @@ public partial class OriginRelationDiagnosticTest
         Assert.Equal(BoundTypeKind.Closure, invocation.CallOf()!.TypeArguments[slot]!.Kind);
         Assert.Same(closure, invocation.CallOf()!.TypeArguments[slot]);
         Assert.DoesNotContain(nodes, static x => x.ErasedTypeOf() is not null);
+    }
+
+    // R7-I2 i-2 (SPEC 14.9.2 step 1, 10.5.1; review C2): a join whose waiting parts the call's default step bound (window A) is decided at
+    // its parameter Type, nested or not, whether DecideTaken judges it again under the probe (dev) or the call completes it there (i-2).
+    [Theory]
+    [InlineData("s1", "kq2(if c => (idf(1), y) else => (idf(2), z), func (k) => k)", "(i32, i64)")]
+    [InlineData("s1m", "kq2(if c => (idf(1), y) else => (idf(2), a64), func (k) => k)", "(i32, i64)")]
+    [InlineData("a4", "kq2(if c => (if d => idf(1) else => idf(2), y) else => (idf(3), z), func (k) => k)", "(i32, i64)")]
+    [InlineData("ra1", "kq2(if c => (if d => (idf(1), y) else => (idf(2), z)) else => (idf(3), y), func (k) => k)", "(i32, i64)")]
+    [InlineData("s2m", "kq(if c => idf(1) else => a64, func (k) => k)", "i64")]
+    public void ADefaultSteppedJoinTakesItsParameterType(string form, string call, string type)
+    {
+        var c = MinimalEmissionTest.Analyze(D1Decls + I23Probe + "    return " + call + "\nfunc kq<T, F>(t: T, f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" + Main);
+        Assert.True(c.Binding.Result.IsComplete, $"{form}: {MinimalEmissionTest.Describe(c)}");
+        Assert.Equal(type, TyCtxt.Name(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().First().TypeOf()!));
     }
 
     // B4 (R4's design review): a join inside a Tuple inside a join, nested to depth 1 to 32, at a named call and a value call, is valid

@@ -104,8 +104,8 @@ public sealed partial class Binding
             return;
         }
 
-        var chain = ConstrainsRegions(this.RegionValueAtUse(longer, at), this.RegionValueAtUse(shorter, at), this.formingBody);
-        if (!chain && !equality && longer.Kind == OriginKind.Intersection && !this.FitConjunct(this.OriginAtUse(longer, at), this.OriginAtUse(shorter, at), at, default, condition))
+        var chain = ConstrainsRegions(this.RegionValueAtUse(longer, at, condition), this.RegionValueAtUse(shorter, at, condition), this.formingBody);
+        if (!chain && !equality && longer.Kind == OriginKind.Intersection && !this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition))
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
@@ -115,8 +115,8 @@ public sealed partial class Binding
             return;
         }
 
-        var forward = this.FitConjunct(this.OriginAtUse(longer, at), this.OriginAtUse(shorter, at), at, default, condition);
-        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at), this.OriginAtUse(longer, at), at, default, condition);
+        var forward = this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition);
+        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition);
         if (chain || !forward || !backward)
         {
             this.AddObligation(row);
@@ -145,7 +145,7 @@ public sealed partial class Binding
     // as its SourceRef (B7's per-pass memo form), equal exactly when the obligations are, since every such node is numbered when its
     // obligation forms (the probe: none without an id). The set is its pass part's, emptied each pass (ResetPass), so no key outlives a
     // numbering, and a library pass's set keys no library node.
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, SourceRef Clause, bool WellFormed, OriginDischarge Discharge, ulong Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared)
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, SourceRef Clause, bool WellFormed, OriginDischarge Discharge, BorrowPattern Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared)
     {
         internal ObligationKey(in BindingObligation obligation)
             : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, SourceRef.Written(obligation.Clause), obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared)

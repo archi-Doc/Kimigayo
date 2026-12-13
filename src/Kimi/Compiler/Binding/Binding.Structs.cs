@@ -692,7 +692,7 @@ public sealed partial class Binding
                     for (var i = 0; i < bounds.Length; i++)
                     {
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
-                            (HasAnchor(this.OriginAtUse(bound, call)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
+                            (HasAnchor(this.OriginAtUse(bound, call, BorrowPattern.None)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
                         {
                             bounds[i] = this.Meet(bounds[i], bound);
                         }

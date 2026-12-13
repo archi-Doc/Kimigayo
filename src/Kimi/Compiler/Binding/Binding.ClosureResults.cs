@@ -147,7 +147,7 @@ public sealed partial class Binding
     {
         if (origin.Kind != OriginKind.Intersection)
         {
-            return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.SourcesValue(origin, ulong.MaxValue) is { } sources ? sources : origin;
+            return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.SourcesValue(origin, BorrowPattern.All) is { } sources ? sources : origin;
         }
 
         var meet = BoundOrigin.Static;

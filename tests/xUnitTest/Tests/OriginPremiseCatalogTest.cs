@@ -310,8 +310,8 @@ public partial class OriginPremiseCatalogTest
         const string Use = "func use(p: ref/i32) -> i32\n    let a = p\n";
         var (borrowed, body, receiver) = ClosureReceiver(Use + "    var c = func [var a] () -> ()\n        let r = a@uniq\n    c()\n    return 0\n");
         Assert.Equal(SemanticsKind.Uniq, receiver.Semantics);
-        Assert.True(Entails(borrowed, body, receiver.Components[0].Components[0].Origin!, receiver.Origin!, 0));
-        Assert.False(Entails(borrowed, body, receiver.Origin!, receiver.Components[0].Components[0].Origin!, 0));
+        Assert.True(Entails(borrowed, body, receiver.Components[0].Components[0].Origin!, receiver.Origin!, BorrowPattern.None));
+        Assert.False(Entails(borrowed, body, receiver.Origin!, receiver.Components[0].Components[0].Origin!, BorrowPattern.None));
         const string Text = "func makeText() -> string => \"a\"\nfunc consumeText(value: string) => ()\n";
         var owned = ClosureReceiver(Text + Use + "    let t = makeText()\n    let c = func [a, t@move] () -> ()\n        consumeText(t@move)\n    c@move()\n" +
             "    return 0\n").Receiver;
@@ -329,10 +329,10 @@ public partial class OriginPremiseCatalogTest
         return (c, closure.Key.Body, c.Binding.ClosureReceiver((FunctionKoto)closure.Key.Body.Definition!.Declaration, c.Types.ClosureReceiverIn(environment), environment));
     }
 
-    private static bool Entails(Compilation c, ExecutableBody body, BoundOrigin longer, BoundOrigin shorter, ulong caseMask)
+    private static bool Entails(Compilation c, ExecutableBody body, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
     {
         using var oracle = c.Types.UniversalRelations(body);
-        oracle.Close(shorter, caseMask);
+        oracle.Close(shorter, condition);
         return oracle.Outlives(longer);
     }
 

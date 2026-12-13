@@ -85,6 +85,10 @@ internal sealed class OriginProofMetrics
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
 
+    /// <summary>Gets the strongest-end solves of the lower rows (<c>Binding.StrongestEnd</c>: one per region and case each time it is
+    /// solved), so that a lower floor's case solves are a count (RS-3's lower-floor rows).</summary>
+    internal long CaseSolves { get; private set; }
+
     /// <summary>Gets the declaration judge's chain work (<c>TyCtxt.OriginChains.Work</c> of its graphs, PLAN G318): the core's only, as
     /// the minimal-condition rule at a last edge is quadratic in its key's conditions by design (at most 64 binders), as the copy's was.</summary>
     internal long ChainWork { get; private set; }
@@ -92,6 +96,10 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the parts the well-formedness walks visited: a pattern part beside its Type at the use, above a borrow layer or
     /// below one (R7-O1 d).</summary>
     internal long WellFormedParts { get; private set; }
+
+    /// <summary>Gets the premise closures the fixed-fixed oracle formed (<c>Binding.UniversalRelations</c>, A5's and the published
+    /// readings'), which <see cref="Closures"/> does not count: one per target, condition and case while its graph stands.</summary>
+    internal long OracleClosures { get; private set; }
 
     /// <summary>Gets the worklist insertions of all closures.</summary>
     internal long Insertions { get; private set; }
@@ -143,8 +151,10 @@ internal sealed class OriginProofMetrics
         this.CarriedAdmissions = 0;
         this.ValueInReads = 0;
         this.CandidateSteps = 0;
+        this.CaseSolves = 0;
         (this.toReceiver, this.toStatic, this.unchanged) = (0, 0, 0);
         this.ClassifyMoves = 0;
+        this.OracleClosures = 0;
         Array.Clear(this.edges);
     }
 
@@ -154,11 +164,15 @@ internal sealed class OriginProofMetrics
 
     internal void Union() => this.Unions++;
 
+    internal void OracleClosure() => this.OracleClosures++;
+
     internal void CarriedAdmission() => this.CarriedAdmissions++;
 
     internal void ValueInRead() => this.ValueInReads++;
 
     internal void CandidateStep() => this.CandidateSteps++;
+
+    internal void CaseSolve() => this.CaseSolves++;
 
     internal void ClosureRow(BoundOrigin atom, BoundOrigin read)
     {

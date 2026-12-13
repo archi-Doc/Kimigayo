@@ -17,7 +17,7 @@ public sealed partial class Binding
 {
     // The stored relation a whole-contract comparison's premises did not prove (ProvesPremises), with the Semantics cases it was required
     // in, kept for its failure (PremiseFailure); its readers clear it before the proof.
-    private (BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? failedResultPremise;
+    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? failedResultPremise;
 
     // The failure of the last definition's solve that did not hold (ContractFits; DefinitionContractFits reads it), and the declared clause a solve's
     // CheckCallOriginRelations did not prove, with its substituted ends.
@@ -138,7 +138,7 @@ public sealed partial class Binding
     // both in the Semantics cases `condition` that require them. A relation over an Origin that this inference does not solve is no bound,
     // and one the call's input premises carry in the same cases is read once, as theirs (OriginInference.CarriesInput; SPEC 15.6.4 step 3).
     // An own end (CallBound) is the call's: known, never discovered, and substituted only where it names one of the call's slot variables.
-    private static void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, ulong condition = 0)
+    private static void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, BorrowPattern condition = default)
     {
         var (longer, shorter) = (bound.Longer, bound.Shorter);
         if (HeldAlone(longer, shorter) || (!bound.LongerOwn && !KnownToInference(inference, longer, result)) ||
@@ -156,7 +156,7 @@ public sealed partial class Binding
         if (!result)
         {
             inference.WellFormed.Add((longer, shorter, longerVariable, condition));
-            inference.Conditional |= condition != 0;
+            inference.Conditional |= !condition.IsNone;
             return;
         }
 
@@ -176,7 +176,7 @@ public sealed partial class Binding
     // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
     // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition in the callee's terms, so there a
     // conditional premise bounds no solve, and the selected call's obligation (FormResultPremises) keeps it.
-    private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame) => frame is not null || premise.Condition == 0;
+    private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame) => frame is not null || premise.Condition.IsNone;
 
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
@@ -511,7 +511,7 @@ public sealed partial class Binding
         bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
 
         BoundOrigin Read(BoundOrigin origin)
-            => this.RegionValueAtUse(origin, value) is var read && this.FixedAtCall(read) ? this.RegionValue(read) ?? read : read;
+            => this.RegionValueAtUse(origin, value, BorrowPattern.None) is var read && this.FixedAtCall(read) ? this.RegionValue(read) ?? read : read;
     }
 
     // SPEC 15.6.1, 15.8.2, 5.2.2, 15.6.5 (DECISIONS R7-M310): a Closure's body assumes the Type of each binding it carries well formed
@@ -543,7 +543,7 @@ public sealed partial class Binding
     // the one that nobody stated (WellFormedPremises.NextPart), and a Closure's creation (RelateCarriedAnchors). The one owner of "a relation
     // ends at a raw anchor": FormInferredType's Held asks it, so a binding's relation is held there exactly where a reader states it, and
     // is a row where none does. Removed with both readers and Held's test when a raw Borrow is a region with a source (RegionSolution).
-    private bool EndsAtAnchor(BoundOrigin end, Koto use) => this.RegionValueAtUse(end, use) is var read && HasAnchor(read) && !FixedIn(read, this.formingBody);
+    private bool EndsAtAnchor(BoundOrigin end, Koto use) => this.RegionValueAtUse(end, use, BorrowPattern.None) is var read && HasAnchor(read) && !FixedIn(read, this.formingBody);
 
     // SPEC 15.3.7: a whole-contract comparison proves the implementation's instantiated input well formed from the premises at `use`
     // wherever its solve replaced an Origin of the required input, whose own well-formedness covers every position it kept.
@@ -580,7 +580,7 @@ public sealed partial class Binding
             if (!(this.ProvesOriginOutlives(premise.Value, premise.Substituted, use, this.formingBody, comparison, premise.Condition) ||
                     this.LeavesBodyRows(premise.Value, premise.Substituted, use, comparison, premise.Condition, premise.Clause)) ||
                 (premise.Equality && !(this.ProvesOriginOutlives(premise.Substituted, premise.Value, use, this.formingBody, comparison) ||
-                    this.LeavesBodyRows(premise.Substituted, premise.Value, use, comparison, 0, premise.Clause))))
+                    this.LeavesBodyRows(premise.Substituted, premise.Value, use, comparison, BorrowPattern.None, premise.Clause))))
             {
                 if (premise.Clause is null)
                 {
@@ -597,7 +597,7 @@ public sealed partial class Binding
     // SPEC 15.3.7, the owner's (a): the first part of the implementation's own well-formedness, its n-th input's or its result's, that the
     // required signatures' own well-formedness and the premises at `use` do not prove under the instantiation (null when every part
     // holds), with the failing relation.
-    private (int Part, BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? FailedSignatureWellFormedness(BoundType actual, in CallableInstance instance, Koto use)
+    private (int Part, BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FailedSignatureWellFormedness(BoundType actual, in CallableInstance instance, Koto use)
     {
         var inputs = actual.Components[0];
         for (var i = 0; i <= inputs.Components.Count; i++)
@@ -614,7 +614,7 @@ public sealed partial class Binding
     // The first relation of a signature part's own well-formedness (its stored relations and its Types' clauses) that the instance's
     // premises and those at `use` do not prove under the instantiation, null when each holds: FailedSignatureWellFormedness's per part,
     // and an anonymous function's result condition in a whole-contract comparison (ProvesResultPremises; board D-822).
-    private (BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? FailedWellFormedness(BoundType part, in CallableInstance instance, Koto use)
+    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FailedWellFormedness(BoundType part, in CallableInstance instance, Koto use)
     {
         foreach (var premise in new WellFormedPremises(this, part, default, part, null, WellFormedSubject.Input, null, use, instance))
         {
@@ -797,7 +797,7 @@ public sealed partial class Binding
     }
 
     // A meet outlives an Origin exactly when each operand does, so each failing operand is its own chain (SPEC 15.6.1 Identity).
-    private void RequireResultOutlives(BoundType result, BoundOrigin value, BoundOrigin substituted, Koto use, ulong condition)
+    private void RequireResultOutlives(BoundType result, BoundOrigin value, BoundOrigin substituted, Koto use, BorrowPattern condition)
     {
         if (value.Kind == OriginKind.Intersection)
         {

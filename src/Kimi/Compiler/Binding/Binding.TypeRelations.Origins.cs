@@ -53,11 +53,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.5: a pair layer's slot exists only in its binder's borrow cases, whose premises the relation may use; every caller
     // states the comparison the relation belongs to (PairSlotCondition), `default` outside any comparison.
-    private static ulong SlotCondition(BoundType actual, Binding? binding, Koto? use, in CallableInstance comparison)
+    private static BorrowPattern SlotCondition(BoundType actual, Binding? binding, Koto? use, in CallableInstance comparison)
     {
         if (binding is null || use is null || !actual.ContainsPairLayer)
         {
-            return 0;
+            return BorrowPattern.None;
         }
 
         var at = new UseScope(use);

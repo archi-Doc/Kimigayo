@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -35,6 +36,7 @@ internal static class CompilerPipelineMeasurements
                 samples[i] = Measure(benchmark, Iterations);
             }
 
+            var retained = RetainedAfterBind(benchmark);
             var operations = SampleCount * Iterations;
             var totalTicks = samples.Sum(x => x.TotalTicks);
             var totalBytes = samples.Sum(x => x.TotalAllocatedBytes);
@@ -59,6 +61,7 @@ internal static class CompilerPipelineMeasurements
                 benchmark.MirBodies,
                 mirMeanMicrosecondsPerBody = stages[MirStage].meanMilliseconds * 1000 / benchmark.MirBodies,
                 mirMeanAllocatedBytesPerBody = stages[MirStage].meanAllocatedBytes / benchmark.MirBodies,
+                retainedBytesAfterBind = retained,
                 stages,
                 samples,
             });
@@ -152,6 +155,18 @@ internal static class CompilerPipelineMeasurements
         }
 
         return new(totalTicks, totalBytes, stageTicks, stageBytes, collections);
+    }
+
+    // The managed heap one fresh compilation retains after stages 1 and 2 with its Binding alive, between full collections, after the
+    // samples and outside their intervals; in a frame of its own, so that no other compilation stays reachable (RS-3's retained column).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long RetainedAfterBind(CompilerPipelineBenchmark benchmark)
+    {
+        var baseline = GC.GetTotalMemory(forceFullCollection: true);
+        var bound = benchmark.Bound();
+        var retained = GC.GetTotalMemory(forceFullCollection: true) - baseline;
+        GC.KeepAlive(bound);
+        return retained;
     }
 
     private static void ValidateBoundaries(ReadOnlySpan<long> timestamps, ReadOnlySpan<long> allocations)

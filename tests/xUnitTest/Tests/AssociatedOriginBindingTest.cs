@@ -275,7 +275,7 @@ public class AssociatedOriginBindingTest
         var local = KotoTree.Walk(f).OfType<VariableKoto>().Single();
         var region = local.NameKoto.TypeOf()!.Origin!; // The `let` local's slot is its region, whose value is f's input (PLAN G492-a (ii)).
         Assert.Same(local, region.Binder);
-        Assert.Same(f, c.Binding.RegionValueAtUse(region, local).Binder);
+        Assert.Same(f, c.Binding.RegionValueAtUse(region, local, BorrowPattern.None).Binder);
     }
 
     private static TheoryData<string, bool> Spellings(params string[] sources)

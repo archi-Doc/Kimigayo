@@ -197,7 +197,7 @@ public sealed partial class Binding
     // argument Index, as the walk relates it: `Longer` outlives `Shorter`, both ways where Equality (an `==` names the fit's actual side's
     // end first); Condition is the pair slot's Semantics cases at the outer Origin (SlotCondition) and none at an Origin argument. A
     // Function part has none: its Callable comparison is its one fact (SPEC 10.7).
-    internal readonly record struct RelationPosition(int Index, BoundOrigin Longer, BoundOrigin Shorter, bool Equality, ulong Condition);
+    internal readonly record struct RelationPosition(int Index, BoundOrigin Longer, BoundOrigin Shorter, bool Equality, BorrowPattern Condition);
 
     // The composite parts a parts-keeping root walk (CheckTypeUse's, JudgeCallFit's) entered, by the relation's pair and invariance
     // (Oriented): the part's index in its RelationPart list. A meeting of the same relation of two interned Types in the same invariance
@@ -519,7 +519,7 @@ public sealed partial class Binding
             // them (RelationPosition), whatever Origin bindings it compares (an Everywhere walk's are its reader's rows); a Function part
             // has none.
             var positions = instance.Expected is null && sub.Kind != BoundTypeKind.Function ? this.positions : null;
-            var condition = outer == OuterOriginFit.Relation && (!structural || positions is not null) ? SlotCondition(sub, this.binding, this.use, instance) : 0;
+            var condition = outer == OuterOriginFit.Relation && (!structural || positions is not null) ? SlotCondition(sub, this.binding, this.use, instance) : BorrowPattern.None;
             if (outer == OuterOriginFit.Relation)
             {
                 positions?.Add(new(-1, longer, shorter, invariant, condition));
@@ -551,10 +551,10 @@ public sealed partial class Binding
                 if (positions is not null)
                 {
                     var (fitLonger, fitShorter) = both ? Oriented(x, y, variance) : (x, y);
-                    positions.Add(new(i, fitLonger, fitShorter, both, 0));
+                    positions.Add(new(i, fitLonger, fitShorter, both, BorrowPattern.None));
                 }
 
-                if (!structural && !this.PositionFits(x, y, both, instance, 0, out var failed))
+                if (!structural && !this.PositionFits(x, y, both, instance, BorrowPattern.None, out var failed))
                 {
                     holds = false;
                     if (!this.Keep(failed, instance))
@@ -639,14 +639,14 @@ public sealed partial class Binding
         // SPEC 3.8, 15.3.5: one Origin position, `longer` outlives `shorter`, both ways where `equality`: each direction is fitted whatever
         // the other answers, so neither the verdict, the fits' effects nor the failure depends on the end named first; and the walk's one
         // classification of its failure: a member's inside a Callable comparison, a plain position outside every one. A member's is the
-        // located limit (SPEC 15.6.5) where the relation judge refutes no failed direction and leaves none Unknown from the premises alone
-        // (each holds, or is Unrepresentable, only through an inferred or body-local region), except in a whole-contract comparison
+        // located limit (SPEC 15.6.5) where the relation judge, in the conjunct's case, refutes no failed direction and leaves none Unknown
+        // from the premises alone (each holds, or is Unrepresentable, only through an inferred or body-local region), except in a whole-contract comparison
         // (Contract), which no region decides but a `let` region the comparison reads as the region (ComparedRegionLimit, O-400 (b),
         // symmetric for `==`). A direction that held by leaving a row (LeavesBodyRows) counts as failed there: the failed comparison drops its rows
         // (its one fact), so the judge decides it as it decides a failed one. The failure names the failed direction's longer end first
         // where one direction fails, as an obligation's record does (JudgeOriginObligation).
         private readonly bool PositionFits(
-            BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, ulong condition, out ComparisonFailure failure)
+            BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, BorrowPattern condition, out ComparisonFailure failure)
         {
             var rows = instance.Rows?.Count ?? 0;
             var forward = this.OriginFits(longer, shorter, instance, condition);
@@ -659,15 +659,15 @@ public sealed partial class Binding
             if (kind == ComparisonFailureKind.Origin && this.binding is { } judge && this.use is { } at)
             {
                 var (a, b) = instance.Actual is null ? (longer, shorter) : (instance.Instantiate(longer), instance.Instantiate(shorter));
-                var regional = this.part != OriginPart.Contract && (forward || Regional(judge, a, b, at)) && (backward || Regional(judge, b, a, at));
+                var regional = this.part != OriginPart.Contract && (forward || Regional(judge, a, b, at, condition)) && (backward || Regional(judge, b, a, at, condition));
                 kind = regional || judge.ComparedRegionLimit(longer, shorter, equality, at, instance, condition) ? ComparisonFailureKind.Limit : kind;
             }
 
             failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance);
             return kind == ComparisonFailureKind.None;
 
-            static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at)
-                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody) is not (OriginJudgment.Refuted or OriginJudgment.Unknown);
+            static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition)
+                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody, condition) is not (OriginJudgment.Refuted or OriginJudgment.Unknown);
         }
 
         private bool Fail(in ComparisonFailure failure)
@@ -705,7 +705,7 @@ public sealed partial class Binding
             return false;
         }
 
-        private readonly bool OriginFits(BoundOrigin a, BoundOrigin b, in CallableInstance instance, ulong condition = 0)
+        private readonly bool OriginFits(BoundOrigin a, BoundOrigin b, in CallableInstance instance, BorrowPattern condition = default)
             => instance.Actual is not null ? InstanceOutlives(a, b, instance, this.owner, this.binding, this.use, condition) :
                 this.binding is null ? OriginOutlives(a, b) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
 

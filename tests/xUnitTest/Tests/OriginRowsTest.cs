@@ -213,8 +213,8 @@ public sealed partial class OriginRowsTest
         var row = Assert.Single(slice.Rows.Skip(slice.LayerStart));
         var (longer, shorter) = (slice.Atoms[row.Longer], slice.Atoms[row.Shorter]);
         Assert.Equal((OriginAtomKind.Fixed, OriginAtomKind.Fixed), (longer.Kind, shorter.Kind));
-        Assert.False(Entails(c, slice.Layer, longer.Atom, shorter.Atom, row.CaseMask));
-        Assert.True(Entails(c, slice.Body, longer.Atom, shorter.Atom, row.CaseMask));
+        Assert.False(Entails(c, slice.Layer, longer.Atom, shorter.Atom, row.Condition));
+        Assert.True(Entails(c, slice.Body, longer.Atom, shorter.Atom, row.Condition));
     }
 
     // DECISIONS R4-M101 E4 (BU's B2): the body key decides the composition: the template of a constructor's default holds only its own rows.
@@ -251,7 +251,8 @@ public sealed partial class OriginRowsTest
         Assert.DoesNotContain(Bodies(c), static x => x.Key.Kind == MirBodyKind.Layer);
     }
 
-    // 2a0-D D2: a row's CaseMask numbers the body's pair binders (MirBody.Binders), renumbered from those in scope of its Use.
+    // 2a0-D D2 (DECISIONS R7-M348): a row's Condition is in the one numbering of every scope (PairBinder.Bit), so the body's row keeps its
+    // Use's Condition: each binder it names is a binder of the body (MirBody.Binders) with the same number.
     [Fact]
     public void ACaseMaskNumbersTheBodysPairBinders()
     {
@@ -260,20 +261,16 @@ public sealed partial class OriginRowsTest
         foreach (var body in c.BuildMir().Bodies)
         {
             var slice = c.Types.OriginRows(body.Key.Body);
-            foreach (var o in Rows(c, false).Where(x => x.Body == slice.Body && x.Condition != 0))
+            foreach (var o in Rows(c, false).Where(x => x.Body == slice.Body && !x.Condition.IsNone))
             {
                 var useBinders = new List<PairBinder>();
                 c.Binding.PairBinders(o.Use, useBinders);
-                var expected = 0UL;
-                for (var bit = 0; bit < useBinders.Count; bit++)
+                foreach (var binder in useBinders.Where(x => !x.Bit.IsNone && x.Bit.PresentIn(o.Condition)))
                 {
-                    if ((o.Condition & (1UL << bit)) != 0)
-                    {
-                        expected |= 1UL << body.Binders.FindIndex(x => ReferenceEquals(x.Target, useBinders[bit].Target));
-                    }
+                    Assert.Contains(body.Binders, x => ReferenceEquals(x.Target, binder.Target) && x.Bit == binder.Bit);
                 }
 
-                Assert.Contains(slice.Rows, x => x.Site == SourceRef.Of(o.Use) && x.CaseMask == expected);
+                Assert.Contains(slice.Rows, x => x.Site == SourceRef.Of(o.Use) && x.Condition == o.Condition);
                 masked++;
             }
         }
@@ -394,8 +391,8 @@ public sealed partial class OriginRowsTest
                 }
 
                 var row = slice.Rows.First(x => x.Site == SourceRef.Of(o.Use) && slice.Atoms[x.Longer] == longer && slice.Atoms[x.Shorter] == shorter);
-                var oracle = Entails(c, o.Body, longer.Atom, shorter.Atom, row.CaseMask) &&
-                    (!o.Equality || Entails(c, o.Body, shorter.Atom, longer.Atom, row.CaseMask));
+                var oracle = Entails(c, o.Body, longer.Atom, shorter.Atom, row.Condition) &&
+                    (!o.Equality || Entails(c, o.Body, shorter.Atom, longer.Atom, row.Condition));
                 Assert.True(oracle == c.Binding.IsVerifiedOriginObligation(o), $"{name}: {o.Use} {longer.Atom.Name} >= {shorter.Atom.Name}");
                 compared++;
             }
@@ -455,7 +452,7 @@ public sealed partial class OriginRowsTest
                 {
                     var row = slice.Rows[i];
                     using var oracle = c.Types.UniversalRelations(i < slice.LayerStart ? body : slice.Layer);
-                    oracle.Close(slice.Atoms[row.Shorter].Atom, row.CaseMask);
+                    oracle.Close(slice.Atoms[row.Shorter].Atom, row.Condition);
                     rows += oracle.Outlives(slice.Atoms[row.Longer].Atom) ? 1 : 0;
                 }
             }
@@ -486,8 +483,8 @@ public sealed partial class OriginRowsTest
         var (x, z) = (Slot(c, outer, slice, "x"), Slot(c, outer, slice, "z"));
         Assert.Equal((OriginAtomKind.Inferred, OriginAtomKind.Inferred, OriginAtomKind.Fixed), (slice.Atoms[x.Region].Kind, slice.Atoms[z.Region].Kind, slice.Atoms[x.Value].Kind));
         var compared = Assert.Single(slice.Rows, r => r.Longer == z.Region && r.Shorter == x.Region);
-        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.CaseMask) == (x.Value, x.Region, compared.Site, compared.CaseMask));
-        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.CaseMask) == (z.Value, z.Region, compared.Site, compared.CaseMask));
+        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Condition) == (x.Value, x.Region, compared.Site, compared.Condition));
+        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Condition) == (z.Value, z.Region, compared.Site, compared.Condition));
         Assert.DoesNotContain(slice.Rows, r => r.Site != compared.Site && (r.Longer == x.Region || r.Shorter == x.Region || r.Longer == z.Region || r.Shorter == z.Region));
     }
 
@@ -675,10 +672,10 @@ public sealed partial class OriginRowsTest
     }
 
     // Whether a body's oracle entails `longer outlives shorter` in a Semantics case.
-    private static bool Entails(Compilation c, ExecutableBody body, BoundOrigin longer, BoundOrigin shorter, ulong caseMask)
+    private static bool Entails(Compilation c, ExecutableBody body, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
     {
         using var oracle = c.Types.UniversalRelations(body);
-        oracle.Close(shorter, caseMask);
+        oracle.Close(shorter, condition);
         return oracle.Outlives(longer);
     }
 }

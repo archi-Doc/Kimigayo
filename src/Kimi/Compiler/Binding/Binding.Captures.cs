@@ -298,11 +298,11 @@ public sealed partial class Binding
         }
     }
 
-    // A Type's own Origin under its slot's Condition (StoredSlot: 0 but for a pair layer's outer slot; none where the slot never exists), and
+    // A Type's own Origin under its slot's Condition (StoredSlot: None but for a pair layer's outer slot; none where the slot never exists), and
     // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). A Closure Type names its
     // signature's fixed Origins (15.2.3), so its signature (ClosureSignature) is one more part; its own Origin arguments are atoms the
-    // signature names, read there at their slots. A binder beyond the 64th has no bit (PairSlotCondition's ulong.MaxValue, the case with every
-    // binder a borrow): its definition is a located limit (CheckCaseBound).
+    // signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
+    // definition is a located limit (CheckCaseBound).
     private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
     {
         if (!type.CarriesAnyOrigin)
@@ -314,7 +314,7 @@ public sealed partial class Binding
         var (parts, signature) = (this.PartsOf(type), type.Kind == BoundTypeKind.Closure ? this.ClosureSignature(type) : null);
         for (var i = signature is null ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
-            this.CarryOrigin(plan, parts.Origins[i], 0);
+            this.CarryOrigin(plan, parts.Origins[i], BorrowPattern.None);
         }
 
         if (signature is not null && this.FirstVisit(signature, query))
@@ -334,7 +334,7 @@ public sealed partial class Binding
     // Each region slot `origin` names under `condition`, kept minimal (MergeEntry): the Closure's own entries' regions alone, with no test of
     // whether one is carried; the walk admits them, and reads what is carried in turn through their values, once no body is being bound
     // (CarriedRegions; R7-O2 A1+A2: the capture formation reads no candidate).
-    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin, ulong condition)
+    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin, BorrowPattern condition)
     {
         if (origin is null)
         {

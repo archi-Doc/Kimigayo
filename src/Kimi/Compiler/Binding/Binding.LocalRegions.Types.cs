@@ -145,7 +145,7 @@ public sealed partial class Binding
 
     // An Origin of a Type read at a use, when it carries `origin` (CarrierOf).
     private BoundOrigin? RegionCarrier(BoundOrigin? expression, BoundOrigin origin, Koto use)
-        => expression is not null && this.OriginAtUse(expression, use) is var read && this.RegionContains(read, origin) ? read : null;
+        => expression is not null && this.OriginAtUse(expression, use, BorrowPattern.None) is var read && this.RegionContains(read, origin) ? read : null;
 
     private bool LocalRegionPart(BoundType type, uint query)
     {
@@ -340,10 +340,10 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use);
+                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use, BorrowPattern.None);
                 }
 
-                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use) : null;
+                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, BorrowPattern.None) : null;
                 read = this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
@@ -544,21 +544,21 @@ public sealed partial class Binding
             // Whether `key` with `x` for the region is `value` at each weakest case of its group (SameAt's three values joined).
             bool? Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, RegionPosition group)
             {
-                var (bits, zero) = this.WeakestCases(group.Pairs, body);
-                var same = zero ? In(0) : true;
-                for (var rest = bits; same is not false && rest != 0; rest &= rest - 1)
+                var (binders, zero) = this.WeakestCases(group.Pairs, body);
+                var same = zero ? In(BorrowPattern.None) : true;
+                for (var rest = binders; same is not false && !rest.IsNone; rest = rest.Less(rest.Lowest))
                 {
-                    same &= In(rest & (~rest + 1));
+                    same &= In(rest.Lowest);
                 }
 
                 return same;
 
-                bool? In(ulong borrows) => KeyAt(key, x, borrows, group.At) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
+                bool? In(BorrowPattern borrows) => KeyAt(key, x, borrows, group.At) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
             }
 
             // `key` with `x` for the region in the case whose borrows are `borrows`, each other operand read in turn there (ValueAt, as an
             // Exact value reads it: a per-call input of a returned literal as `static`, tw-l-ownw-v); null where one has no value there.
-            BoundOrigin? KeyAt(BoundOrigin key, BoundOrigin x, ulong borrows, OriginVariance at)
+            BoundOrigin? KeyAt(BoundOrigin key, BoundOrigin x, BorrowPattern borrows, OriginVariance at)
             {
                 if (ReferenceEquals(key, region))
                 {

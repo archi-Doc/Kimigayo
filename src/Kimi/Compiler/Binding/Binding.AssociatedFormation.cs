@@ -122,7 +122,7 @@ public sealed partial class Binding
 
     // `condition` is the Semantics case in which `outer` stores `type`: the borrow cases of a pair slot (SPEC 15.6.5). In a body each stored
     // Origin's relation is a row (RetainLayerOutlives), so only an abstract part, which names none, is judged.
-    private bool AssociatedOriginsOutlive(BoundType type, BoundOrigin outer, Koto use, ExecutableBody body, ulong condition)
+    private bool AssociatedOriginsOutlive(BoundType type, BoundOrigin outer, Koto use, ExecutableBody body, BorrowPattern condition)
     {
         if (type.IsAbstractType)
         {
@@ -186,7 +186,7 @@ public sealed partial class Binding
         return formation;
     }
 
-    private bool ProvesAssociatedTypeLifetime(BoundType type, BoundOrigin outer, Koto use, ulong condition = 0)
+    private bool ProvesAssociatedTypeLifetime(BoundType type, BoundOrigin outer, Koto use, BorrowPattern condition = default)
     {
         for (var node = use; node is not null; node = node.Parent)
         {
@@ -214,11 +214,11 @@ public sealed partial class Binding
     // SPEC 8.1.2, 15.3.1: a well-formed borrow `s/X during o` needs every dependency of X to outlive o, so it proves that X and
     // each Type argument stored in X outlive `outer` when o does (an input `uniq/W<I> during step` proves I during step). A pair
     // layer's slot is such a borrow only in its binder's borrow cases, so it proves a relation required within them (SPEC 15.6.5).
-    private bool ProvesBorrowedTypeLifetime(BoundType premise, BoundType type, BoundOrigin outer, Koto use, ulong condition = 0)
+    private bool ProvesBorrowedTypeLifetime(BoundType premise, BoundType type, BoundOrigin outer, Koto use, BorrowPattern condition = default)
     {
         // A premise of formation at its use, in no comparison (default).
         var at = new UseScope(use);
-        if (this.WellFormedLayer(premise, ref at, default) is { Condition: not ulong.MaxValue } layer && (condition & layer.Condition) == layer.Condition &&
+        if (this.WellFormedLayer(premise, ref at, default) is { } layer && layer.Condition != BorrowPattern.All && layer.Condition.PresentIn(condition) &&
             StoresTypeArgument(layer.Target, type) && this.ProvesOriginOutlives(layer.Outer, outer, use, this.formingBody, condition))
         {
             return true;

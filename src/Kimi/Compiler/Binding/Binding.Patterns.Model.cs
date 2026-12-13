@@ -98,12 +98,10 @@ public sealed class BoundMatch
     internal List<byte> CaseCoverage { get; } = new();
 
     /// <summary>Gets or sets a value indicating whether a Pattern position or a guard of the match has a located failure, or its Subject
-    /// Type is refuted (recorded at that Type's formation site, PLAN G1278): the match's coverage is not computed
+    /// Type is refuted or unproven (recorded at that Type's formation site, PLAN G1278): the match's coverage is not computed
     /// (<see cref="MatchCoverageState.Invalid"/>), and the plan is still built (a failed position is an Invalid leaf or keeps its
-    /// test); <see cref="Pending"/> keeps it unbuilt.</summary>
+    /// test).</summary>
     internal bool Invalid { get; set; }
-
-    internal bool Pending { get; set; }
 
     /// <summary>Gets or sets the borrow that acquires the Subject (SPEC 15.1.6 subject rule): the borrow of a bare Place in its mode,
     /// such as the exclusive Reborrow of a bare exclusive borrow value; null when the written Subject value itself is acquired.</summary>
@@ -136,7 +134,7 @@ public sealed class BoundMatch
         this.Syntax = syntax!;
         this.IsCurrent = syntax is not null;
         this.Coverage = default;
-        this.Invalid = this.Pending = false;
+        this.Invalid = false;
         this.SubjectBorrow = this.SubjectType = null;
         this.Mode = SubjectMode.Shared;
         this.PositionStorage.Clear();

@@ -175,7 +175,7 @@ public sealed partial class Binding
         var (origins, inputs) = (substitution.Origins.Length, substitution.Images.Inputs.Length);
         var columns = this.originScratch.Rent(origins + inputs);
         var values = this.originScratch.Rent(bindings.Opened?.Count ?? 0);
-        Span<ulong> judged = stackalloc ulong[PairBinder.CaseBound];
+        Span<BorrowPattern> judged = stackalloc BorrowPattern[PairBinder.CaseBound];
         Span<int> first = stackalloc int[PairBinder.CaseBound];
         var (proof, count, cases, best, outer) = (ConstraintProof.Proven, 0, 0UL, (ClauseFact?)null, this.ScopeReads.Clause);
         var each = this.Cases(bindings.Call!);
@@ -266,7 +266,7 @@ public sealed partial class Binding
 
         if (bindings.Opened is { } opened)
         {
-            return opened.Exists(static entry => entry.Condition != 0);
+            return opened.Exists(static entry => !entry.Condition.IsNone);
         }
 
         var origins = bindings.Substitution.Origins;
@@ -315,7 +315,7 @@ public sealed partial class Binding
 
         foreach (var (at, _, condition) in opened)
         {
-            if (ReferenceEquals(at, region) && condition != 0)
+            if (ReferenceEquals(at, region) && !condition.IsNone)
             {
                 return true;
             }
@@ -326,7 +326,7 @@ public sealed partial class Binding
 
     // G944: `origin` in the case whose borrows are `borrows`, each region NamesCaseRegion finds at its value there (CaseValue; at the trial
     // `values`, the case's CaseValues).
-    private BoundOrigin CaseOrigin(BoundOrigin origin, ulong borrows, in CandidateBindings bindings, BoundOrigin[] values)
+    private BoundOrigin CaseOrigin(BoundOrigin origin, BorrowPattern borrows, in CandidateBindings bindings, BoundOrigin[] values)
     {
         if (!this.NamesCaseRegion(origin, bindings))
         {
@@ -349,21 +349,21 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 8.15.2, 15.6.5 (R7-M256's definition; the owner's O-675 (A), O-706): a region fixed at its call, in the case whose
     // borrows are `borrows`; null where it has no candidate there, so it stays a variable (CaseOrigin keeps it). After selection it is the
-    // meet of its recorded sources (LocalRegionSources, in the body's numbering, BodyCaseMask): E's, the entries of every case, with each
+    // meet of its recorded sources (LocalRegionSources, in the body's numbering, InBody): E's, the entries of every case, with each
     // case limit present there that Limited keeps, which RecordOpening records from the trial's openings, and the bounds the call's
     // relations recorded on it after selection (RecordRegionBound). At the trial it is the case's
     // CaseValues entry at the region's first opening.
-    private BoundOrigin? CaseValue(BoundOrigin region, ulong borrows, in CandidateBindings bindings, BoundOrigin[] values)
+    private BoundOrigin? CaseValue(BoundOrigin region, BorrowPattern borrows, in CandidateBindings bindings, BoundOrigin[] values)
     {
         var call = bindings.Call!;
         if (bindings.Opened is not { } opened)
         {
-            var present = this.BodyCaseMask(borrows, call, this.formingBody);
-            var every = this.SourcesValue(region, 0);
+            var present = this.InBody(borrows, call, this.formingBody);
+            var every = this.SourcesValue(region, BorrowPattern.None);
             var value = every;
             foreach (var source in this.LocalRegionSources(region))
             {
-                value = source.Condition != 0 && RegionEntry.PresentIn(source.Condition, present) ? this.Limited(value, every, source.Origin, CallCondition(source.Condition), call) : value;
+                value = !source.Condition.IsNone && source.Condition.PresentIn(present) ? this.Limited(value, every, source.Origin, CallCondition(source.Condition), call) : value;
             }
 
             return value;
@@ -379,14 +379,14 @@ public sealed partial class Binding
 
         throw new InvalidOperationException("Step five's trial read a case region its openings do not hold (InternalInvariant; IsCaseRegion).");
 
-        // A recorded source's Condition (the body's numbering, BodyCaseMask's image) in the call's: the case's borrows whose image it holds.
-        ulong CallCondition(ulong condition)
+        // A recorded source's Condition (the body's numbering, InBody's image) in the call's: the case's borrows whose image it holds (an
+        // intersection test per binder, lowest first).
+        BorrowPattern CallCondition(BorrowPattern condition)
         {
-            var own = 0UL;
-            for (var bits = borrows; bits != 0; bits &= bits - 1)
+            var own = BorrowPattern.None;
+            for (var rest = borrows; !rest.IsNone; rest = rest.Less(rest.Lowest))
             {
-                var bit = 1UL << System.Numerics.BitOperations.TrailingZeroCount(bits);
-                own |= (this.BodyCaseMask(bit, call, this.formingBody) & condition) != 0 ? bit : 0;
+                own |= !(this.InBody(rest.Lowest, call, this.formingBody) & condition).IsNone ? rest.Lowest : BorrowPattern.None;
             }
 
             return own;
@@ -411,7 +411,7 @@ public sealed partial class Binding
     //   is a limit Limited drops, that limit outlives a meet of the set's own regions, which no premise names: it is `static`.
     // - Cost: each node and edge is visited once; resolving an operand to its node is one pass over the openings (IsCaseRegion's own
     //   test), so a case costs O((V + E) n) for n openings, with no allocation (indexScratch).
-    private void CaseValues(List<(BoundOrigin Region, BoundOrigin Bound, ulong Condition)> opened, ulong borrows, Koto call, BoundOrigin[] values)
+    private void CaseValues(List<(BoundOrigin Region, BoundOrigin Bound, BorrowPattern Condition)> opened, BorrowPattern borrows, Koto call, BoundOrigin[] values)
     {
         var n = opened.Count;
         var state = this.indexScratch.Rent(4 * n); // per opening: visit number (0 unvisited), low link, closed set's representative + 1; a stack
@@ -473,7 +473,7 @@ public sealed partial class Binding
 
                 foreach (var (at, bound, condition) in opened)
                 {
-                    (meet, reached) = condition != 0 && ReferenceEquals(at, opened[member].Region) && RegionEntry.PresentIn(condition, borrows)
+                    (meet, reached) = !condition.IsNone && ReferenceEquals(at, opened[member].Region) && condition.PresentIn(borrows)
                         ? (this.Limited(meet, own, bound, condition, call), true) : (meet, reached);
                 }
             }
@@ -494,7 +494,7 @@ public sealed partial class Binding
             var (first, limited) = (-1, false);
             for (var k = 0; k < n; k++)
             {
-                (first, limited) = ReferenceEquals(opened[k].Region, origin) ? (first < 0 ? k : first, limited || opened[k].Condition != 0) : (first, limited);
+                (first, limited) = ReferenceEquals(opened[k].Region, origin) ? (first < 0 ? k : first, limited || !opened[k].Condition.IsNone) : (first, limited);
             }
 
             return (first, limited);
@@ -505,7 +505,7 @@ public sealed partial class Binding
         {
             for (var k = 0; k < n; k++)
             {
-                if (opened[k].Condition == 0 && ReferenceEquals(opened[k].Region, opened[i].Region))
+                if (opened[k].Condition.IsNone && ReferenceEquals(opened[k].Region, opened[i].Region))
                 {
                     return opened[k].Bound;
                 }
@@ -519,8 +519,8 @@ public sealed partial class Binding
     // that Condition do not prove it to outlive E (`e`): the fold's test with the fold's input (OriginInference's Conditional) and the case
     // test's (CollectCaseLimits). So a value holds no limit that only its Condition's well-formedness makes redundant; an entry of every
     // case is E's.
-    private BoundOrigin? Limited(BoundOrigin? into, BoundOrigin? e, BoundOrigin limit, ulong condition, Koto call)
-        => condition == 0 || (e is not null && this.ProvesOriginOutlives(limit, e, call, this.formingBody, condition))
+    private BoundOrigin? Limited(BoundOrigin? into, BoundOrigin? e, BoundOrigin limit, BorrowPattern condition, Koto call)
+        => condition.IsNone || (e is not null && this.ProvesOriginOutlives(limit, e, call, this.formingBody, condition))
             ? into : into is null ? limit : this.Meet(into, limit);
 
     // G944 (the owner's O-677 (A); SPEC 15.6.5, 8.15.2): whether the Semantics case whose borrows are `borrows` (the call's numbering, the
@@ -530,7 +530,7 @@ public sealed partial class Binding
     // no local). A closure under the case's borrows follows exactly those edges beyond Condition 0's (OriginPremiseClosure.Close), so
     // where none exists the case's agreement is OriginsAgree's at Condition 0. Read only where a case stays Unknown; an environment that
     // cannot be rented answers true (the limit, never a Language error).
-    private bool HoldsCasePremise(Koto owner, ReadOnlySpan<BoundOrigin> columns, ulong borrows)
+    private bool HoldsCasePremise(Koto owner, ReadOnlySpan<BoundOrigin> columns, BorrowPattern borrows)
     {
         for (var i = 0; i < columns.Length; i++)
         {
@@ -615,7 +615,7 @@ public sealed partial class Binding
 
         internal Koto? Call { get; init; }
 
-        internal List<(BoundOrigin Region, BoundOrigin Bound, ulong Condition)>? Opened { get; init; }
+        internal List<(BoundOrigin Region, BoundOrigin Bound, BorrowPattern Condition)>? Opened { get; init; }
 
         internal List<BoundOrigin>? Folded { get; init; }
     }

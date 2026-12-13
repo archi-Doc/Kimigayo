@@ -263,9 +263,9 @@ public sealed partial class Binding
     // binding naming the region carries nothing, though it is evaluated in one that does, and a region a nested signature only names is
     // not carried by that name: either stays a fixed Origin with no premise (SPEC 15.3.4). Readers: the view's row 6 Value, the body's
     // oracle, StaticOrigin (ValueIn; a Closure's header and body, O-443 (a)) and the walk's admission.
-    internal ulong CarriedIn(BoundOrigin region, Parsing.Koto? function, out ulong varying)
+    internal ulong CarriedIn(BoundOrigin region, Parsing.Koto? function, out BorrowPattern varying)
     {
-        (varying, var cases) = (0, 0UL);
+        (varying, var cases) = (BorrowPattern.None, 0UL);
         if (!RegionVariable(region) || function is not Parsing.FunctionKoto { IsAnonymous: true } literal || HirTables.ClosureStorage(literal) is not { } plan)
         {
             return 0;
@@ -277,7 +277,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(entry.Origin, region))
                 {
-                    varying = this.VaryingBinders(function) ?? 0;
+                    varying = this.VaryingBinders(function) ?? BorrowPattern.None;
                     cases |= PatternsAbove(varying, entry.Condition);
                 }
             }
@@ -383,22 +383,22 @@ public sealed partial class Binding
     // case where its body is the evaluating body, else those in which the evaluating body's Closure carries it (CarriedIn of that Closure,
     // of the same definition and so the same patterns: while a body is bound its own admission, at Final its walk).
     // The walk's answer is a superset of the while-bound one, so a while-bound "carried" is never withdrawn at Final.
-    private ulong AdmittedEntry(ExecutableBody evaluating, BoundOrigin region, ulong varying)
+    private ulong AdmittedEntry(ExecutableBody evaluating, BoundOrigin region, BorrowPattern varying)
     {
         this.OriginProofMetrics?.CarriedAdmission();
-        return region.Body == evaluating ? PatternsAbove(varying, 0) : this.CarriedIn(region, evaluating.Definition?.Declaration, out _);
+        return region.Body == evaluating ? PatternsAbove(varying, BorrowPattern.None) : this.CarriedIn(region, evaluating.Definition?.Declaration, out _);
     }
 
     // CarriedIn's walk, into the plan's Walk (cleared first), read only once no body is being bound: each region its Closure's
     // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue), unless that value names a
     // call region still forming (FormingCallRegion); each region once, with the cases that carry it. Each borrow pattern is its own walk
-    // (SPEC 8.15.2, 8.1.2): the regions own entries name there, under their Conditions, then those that each one's candidate in that case
-    // names and those on the path to it there (PathRegions; the owner's O-730 (A)); a lower row's candidate is replaced above a case, so a
-    // walk's cases are no up-set.
+    // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
+    // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
+    // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set.
     private void CarriedRegions(BoundClosure plan, Parsing.Koto function)
     {
-        var (carried, evaluating, varying) = (plan.Walk, this.symbols[function].DeclaringBody, this.VaryingBinders(function) ?? 0);
+        var (carried, evaluating, varying) = (plan.Walk, this.symbols[function].DeclaringBody, this.VaryingBinders(function) ?? BorrowPattern.None);
         carried.Clear();
         plan.WalkVarying = varying;
         var at = -1;
@@ -407,7 +407,7 @@ public sealed partial class Binding
             Carry(carried, entry.Origin, PatternsAbove(varying, entry.Condition) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
         }
 
-        var (borrows, pattern, path) = (0UL, 1UL, new List<BoundOrigin>());
+        var (borrows, pattern, path) = (BorrowPattern.None, 1UL, new List<BoundOrigin>());
         do
         {
             for (at = 0; at < carried.Count; at++)
@@ -419,8 +419,8 @@ public sealed partial class Binding
                 }
 
                 path.Clear();
-                this.PathRegions(region, varying == 0 ? ulong.MaxValue : ~(varying & ~borrows), path);
-                var value = varying == 0 ? this.RegionValue(region) : this.RegionValue(region, varying & ~borrows).Value;
+                this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
+                var value = varying.IsNone ? this.RegionValue(region) : this.RegionValue(region, borrows).Value;
                 for (var j = 0; value is not null && !this.FormingCallRegion(value) && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
@@ -438,6 +438,6 @@ public sealed partial class Binding
 
             pattern <<= 1;
         }
-        while ((borrows = NextPattern(borrows, varying)) != 0);
+        while (!(borrows = borrows.Next(varying)).IsNone);
     }
 }
