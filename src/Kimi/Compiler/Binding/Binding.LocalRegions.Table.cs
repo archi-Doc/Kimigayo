@@ -24,8 +24,8 @@ namespace Kimi.Compiler;
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (one exception until
 // RS-4b removes the ring read: a nested body's kept chain ends whose walk compared an enclosing region read inside a ring read in turn, as
 // before the table; an open row); a value names no region whose value names it back, at any case. A published value is no row of the table:
-// it is read from LocalRegion.Value, completed at each read (ResolveReceiver over CompletedOrigin), so a reader that keeps it keeps it per
-// key. A read of ValueIn that set the deferral fact is not stored, until RS-4b's "no table yet" replaces the fact's arms.
+// it is read from LocalRegion.Published, its entries completed at each read (ResolveReceiver over CompletedOrigin), so a reader that keeps
+// it keeps it per key. A read of ValueIn that set the deferral fact is not stored, until RS-4b's "no table yet" replaces the fact's arms.
 // Prohibitions: no row read or written where TableHolds fails (its proofs read premises still forming, or its inputs are a pass's); no row
 // for a frozen library row (contract C); no read of a region of another body (a carried region is read from its own body's table).
 public sealed partial class Binding
