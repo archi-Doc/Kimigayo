@@ -414,7 +414,8 @@ internal sealed class OriginPremiseClosure
     /// <param name="condition">The pair binders that are borrows in every case the relation is required in.</param>
     /// <param name="excluded">The rule whose edges the relation may not rest on.</param>
     /// <param name="oneCase">Whether the relation is asked in the case whose borrows are <paramref name="condition"/> alone, not in every
-    /// case above it: only such a closure follows an OwnerCase edge.</param>
+    /// case above it: only such a closure follows an OwnerCase edge. A temporary steering flag (G1968's `owners`, narrowed by RS-1):
+    /// RS-6a removes it with the oracle's split of a proof's up-set from one case (rebase.md §3 f).</param>
     /// <returns>Whether the relation is entailed.</returns>
     internal bool Entails(int longer, int shorter, BorrowPattern condition = default, OriginPremiseRule excluded = OriginPremiseRule.Target, bool oneCase = false)
         => this.Close(shorter, longer, condition, excluded, oneCase) || this.reachedStamp[longer] == this.stamp;
@@ -426,7 +427,8 @@ internal sealed class OriginPremiseClosure
     /// <param name="condition">The pair binders that are borrows in every case the relation is required in.</param>
     /// <param name="excluded">The rule whose edges the closure does not follow.</param>
     /// <param name="oneCase">Whether the closure stands for the case whose borrows are <paramref name="condition"/> alone, not for every
-    /// case above it: only such a closure follows an OwnerCase edge.</param>
+    /// case above it: only such a closure follows an OwnerCase edge. A temporary steering flag (G1968's `owners`, narrowed by RS-1):
+    /// RS-6a removes it with the oracle's split of a proof's up-set from one case (rebase.md §3 f).</param>
     /// <returns>Whether <paramref name="longer"/> was reached.</returns>
     internal bool Close(int shorter, int longer, BorrowPattern condition, OriginPremiseRule excluded = OriginPremiseRule.Target, bool oneCase = false)
     {

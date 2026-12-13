@@ -54,7 +54,8 @@ namespace Kimi.Compiler;
 // cases it exists in (R1), and Sources each source's minimal Conditions; RegionValue(origin, borrows) reads a request's cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
 // and CandidateEntries clip it to the region's pair binders once where it enters (EveryBorrow), so the case with every pair binder
-// an owner is None and each request of one case is one key in every memo. Cases and Conditions are BorrowPatterns, tested by its one
+// an owner is None and every value below the entry is one key per case (an entry's own memo, nestedReads, keys the request before the
+// clip, and LetValue's CaseSet may pass All; the clipped value read below is the same). Cases and Conditions are BorrowPatterns, tested by its one
 // presence test (PresentIn); the one complement is the cycle walk's key (All.Less(cycleConditions)).
 // An outlives cycle is one variable only in the cases whose bounds close it (CaseSet, the one membership test): a case request's upper
 // entries are those of the members on the reader's cycle of that case's bounds, a member off it read in turn where its bound holds
