@@ -930,11 +930,16 @@ public sealed partial class Binding
         => PartCore(node) is var core && DeliversResult(core) && !this.PartFailed(core) && HirTables.TypeOf(core) is { } own &&
             !this.FitsStructuralPart(own, target) && !this.HoldsOwnerValue(core);
 
-    // A bound part that awaits its position, or is taken through its sources there, takes `type` when it fits it, before its consumer
-    // checks it; its Type, null when unbound.
+    // SPEC 14.9.2 steps 1 and 3: whether a bound part takes its position's Type instead of keeping its own: one that awaits its position,
+    // or a clean join taken through its sources (ThroughSources). PropagateBound, which writes it, and a value call's wait for its solve
+    // (WaitsForValueCallSolve) read it; FitTyped reads its two halves apart, the second ranked by its sources (FitsJoin).
+    private bool TakesPosition(Koto part, BoundType type) => this.AwaitsPosition(part) || this.ThroughSources(part, type);
+
+    // A bound part that takes its position's Type (TakesPosition) takes `type` when it fits it, before its consumer checks it; its Type,
+    // null when unbound.
     private BoundType? PropagateBound(Koto part, BoundType? type)
     {
-        if (type is not null && HirTables.TypeOf(part) is not null && (this.AwaitsPosition(part) || this.ThroughSources(part, type)))
+        if (type is not null && HirTables.TypeOf(part) is not null && this.TakesPosition(part, type))
         {
             this.TryPropagate(part, type, part, out _);
         }
