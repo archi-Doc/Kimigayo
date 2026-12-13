@@ -62,8 +62,10 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (the owner's O-728 (A)), 8.15.2 (PLAN
     // G1975, G2006, G2034): the index of a table meet with each region of `body` it names read as its candidate in the Semantics case whose
     // borrow binders are `borrows`, the value a reader outside the body's chains takes for it (a Closure body, a published result, `Owned`):
-    // a region variable's RegionValue, a call's open region's SourcesValue, read in turn; a region with none there stays. The meet itself
-    // where no operand has one. A5's meet law relates the meet's in-edge to it (MirOrigins.Meets.cs).
+    // a region variable's RegionValue, a call's open region's SourcesValue, a raw anchor that Owned read by its sources that reading
+    // (AnchorReading, the view's anchorReadings; the owner's O-744 (A), PLAN G2097), read in turn; a region with none there stays. The meet itself
+    // where no operand has one. A5's meet law relates the meet's in-edge to it (MirOrigins.Meets.cs): the one form in which a reader's
+    // candidate enters the meet (DECISIONS R7-M302).
     internal int ReadMeetIn(ExecutableBody body, int meet, ulong borrows, SourceRef site)
     {
         var slice = this.OriginRows(body);
@@ -147,7 +149,8 @@ public sealed partial class Binding
         return result;
     }
 
-    // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), `origin` itself where nothing is read; each region
+    // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), and each raw anchor that Owned read by its sources,
+    // of whichever body, as that reading (anchorReadings), `origin` itself where nothing is read; each region
     // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable, not ValueAt's ReadsSources: a `let`
     // region fixed with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the
     // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, ValueAt). A value names no
@@ -166,7 +169,8 @@ public sealed partial class Binding
             return moved ? read : origin;
         }
 
-        if (!RegionIn(origin, body))
+        var anchor = origin.Kind == OriginKind.Anchor && this.anchorReadings.ContainsKey(origin);
+        if (!anchor && !RegionIn(origin, body))
         {
             return origin;
         }
@@ -177,7 +181,11 @@ public sealed partial class Binding
         }
 
         BoundOrigin? value;
-        if (RegionVariable(origin))
+        if (anchor)
+        {
+            value = this.anchorReadings[origin];
+        }
+        else if (RegionVariable(origin))
         {
             // The case-free read stores the value and its set's mark for the graph version, so the case read below takes RegionValue's
             // stored path (its contract: VarCandidate at that case with no mark, the pass over the mark's regions with one), not the pass
