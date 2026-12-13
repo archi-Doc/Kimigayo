@@ -45,8 +45,8 @@ public sealed partial class MirOriginsTest
     private const string Merge = "struct Merge {s, t}\n    public let l: ref/i32 during s\n    public let r: ref/i32 during t\n    public var last: ref/i32 during (s and t)\n    public init(l: ref/i32 during s, r: ref/i32 during t)\n" +
         "        self.l = l\n        self.r = r\n        self.last = l\n    public func push(self: uniq/Self, w: ref/i32 during (s and t)) => self.last = w\n";
 
-    // Calls whose region stays open: one argument bounds it by p, and the other one waits (First, PLAN G1921) or bounds it in one Semantics
-    // case alone (G5, Paired).
+    // Calls whose region J2 opens: one argument bounds it by p, and the other one waits (First) or bounds it in one Semantics case alone
+    // (G5, Paired).
     private const string First = "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\n";
 
     private const string G5 = "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n";
@@ -120,7 +120,9 @@ public sealed partial class MirOriginsTest
     // O-728 (A)); beside a region with no candidate, whose ends well-formedness gives, the choice is (those ends, the other's candidate)
     // (mix-clo: a outlives (g and p)). A Closure whose inferred result is the value (`return u`) also has the record at `u` (`at`: the
     // records' sites, split at `|`), the same failure found again (SPEC 23.1.2; DECISIONS Q13); on g5's region, which the Closure's own
-    // call opens (RS-F4), `= n`'s record alone, as on dev.
+    // call opens (RS-F4), `= n`'s record alone, as on dev. The rows on Lower and Slot over `j1(y, .None)` record `q outlives y` twice at
+    // `q` since PLAN G1921 fixes j1's region at its call: one failure, read through the region as itself and as its value (`q|q`), a
+    // dependent record on a program already rejected, counted (DECISIONS Q13; a class-4 PLAN row, removal RS-3's one value per region).
     [Theory]
     [InlineData(Inferred + Carried + "    return d(a)\n", "a", "origin a outlives q")]
     [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32) -> ref/i32 during q\n    origin p outlives q\n    origin p outlives g\n    origin a outlives g\n#    var c: D{x} = D.init(v: p)\n    let e: ref/i32 during g = c.v\n" + Carried + "    return d(a)\n", "a", "origin a outlives q")]
@@ -165,10 +167,10 @@ public sealed partial class MirOriginsTest
     [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    let h = func [p, q, n] ()\n        var t = j1(p, .None)\n        let u: ref/i32 during (t and q) = n\n        return u\n    return h()\n", "n|u", "origin n outlives q")]
     [InlineData(First + "func keep<T>(v: T) -> i32\n    T is Owned\n    return 0\nfunc f(p: ref/i32, q: ref/i32, n: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n#    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    return keep(u)\n", "n", "origin n outlives static")]
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mc() -> C during q => C.init()\nfunc f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    let h = func [p, q, n] ()\n        var t = mc()\n        let z: ref/i32 during t.s = p\n        let u: ref/i32 during (t.s and q) = n\n        return u\n    return h()\n", "n|u", "origin n outlives q")]
-    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, u] () -> ref/i32 during y => u\n    return e()\n", "q", "origin q outlives y")]
-    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    let e = func [g@move] (w: ref/i32 during (k.s and y)) -> ref/i32 during y => w\n    return e(q)\n", "q", "origin q outlives y")]
-    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var h: Option<D{j}> = .None\n        origin j.s outlives t\n    var g: Option<D{k}> = .None\n        origin k.s outlives j.s\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, h@move, u] () -> ref/i32 during y => u\n    return e()\n", "q", "origin q outlives y")]
-    [InlineData(First + Slot + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, u] () -> ref/i32 during y => u\n    return e()\n", "q", "origin q outlives y")]
+    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, u] () -> ref/i32 during y => u\n    return e()\n", "q|q", "origin q outlives y")]
+    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    let e = func [g@move] (w: ref/i32 during (k.s and y)) -> ref/i32 during y => w\n    return e(q)\n", "q|q", "origin q outlives y")]
+    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var h: Option<D{j}> = .None\n        origin j.s outlives t\n    var g: Option<D{k}> = .None\n        origin k.s outlives j.s\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, h@move, u] () -> ref/i32 during y => u\n    return e()\n", "q|q", "origin q outlives y")]
+    [InlineData(First + Slot + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, u] () -> ref/i32 during y => u\n    return e()\n", "q|q", "origin q outlives y")]
     [InlineData("func f(p: ref/i32, q: ref/i32, b: ref/i32, g: ref/i32, h: ref/i32, a: ref/i32) -> ref/i32 during g\n    origin b outlives g\n    origin b outlives h\n#    var s = b\n    var r = p\n    r = s\n    let e: ref/i32 during h = s\n    let u: ref/i32 during (r and q) = a\n    return s\n", "a", "origin a outlives q", "origin a outlives b")]
     [InlineData(EqualMk + "func f<t/U>(p: ref/i32, q: ref/i32, m: ref/i32) -> ref/i32 during q\n    t is owner\n    origin p outlives q\n#    var h: D{y} = D.init(p)\n    let x: Option<t/i32 during y.s> = .None\n    let c: D{z} = mk(p, x@move)\n    let w: ref/i32 during z.s = m\n    let g = func [w] () -> ref/i32 during q => w\n    return g()\n", "m", "origin m outlives p")]
     [InlineData(EqualMk + First + "func mn(a: ref/i32 during q, b: ref/i32 during q) -> ref/i32 during q => a\nfunc f<t/U>(p: ref/i32, q: ref/i32, m: ref/i32) -> ref/i32 during q\n    t is owner\n    origin p outlives q\n#    let k = j1(p, .None)\n    let w2 = mn(k, q)\n    let x: Option<t/i32 during w2> = .None\n    let c: D{z} = mk(p, x@move)\n    let w: ref/i32 during z.s = m\n    let g = func [w] () -> ref/i32 during q => w\n    return g()\n", "m", "origin m outlives p")]
@@ -227,7 +229,7 @@ public sealed partial class MirOriginsTest
     [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k: ref/i32 = constant()\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
     [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc choose(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during (a and b) => x\nfunc f(p: ref/i32) -> i32\n    let k = choose(constant(), p)\n    let g = func () -> ref/i32 during p => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
     [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc f(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] (q: ref/i32) -> ref/i32 during q => r\n    return 0\n", "UnprovenOriginRelation_Kd r")]
-    [InlineData(Hole9, "UnprovenOriginRelation_Kd v", "UnprovenOriginRelation_Kd func [](t: ref/i32 during static) => 0")]
+    [InlineData(Hole9, "UnprovenOriginRelation_Kd func [](t: ref/i32 during static) => 0", "UnprovenOriginRelation_Kd v")]
     public void AFailingChainAtAFixedCallRegionIsItsOwnRecord(string source, params string[] problems)
         => Assert.Equal(problems, Origins(MirBuildTest.Compile(source + Main)));
 
