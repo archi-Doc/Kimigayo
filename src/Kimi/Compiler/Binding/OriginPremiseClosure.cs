@@ -353,6 +353,23 @@ internal sealed class OriginPremiseClosure
         }
     }
 
+    /// <summary>Whether an edge of every Semantics case (no condition) has <paramref name="node"/> at its shorter end, so a closure from
+    /// it under no condition reaches past it: the node's in-degree in that closure.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether such an edge exists.</returns>
+    internal bool Bounded(int node)
+    {
+        for (var edge = this.firstIncoming[node]; edge >= 0; edge = this.edgeNext[edge])
+        {
+            if (this.edgeCondition[edge] == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether an edge holds only in some Semantics cases, each of which <paramref name="borrows"/> is: its condition is not
     /// zero and is present in that case (Binding.RegionEntry.PresentIn, the one presence test), so a closure under <paramref name="borrows"/>
     /// follows it and one under no condition does not (Close); none such means the two closures are one (G944, the owner's O-677 (A)).</summary>

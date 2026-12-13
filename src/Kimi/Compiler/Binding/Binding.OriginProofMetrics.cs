@@ -105,6 +105,10 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the time spent building environments and closing them, in Stopwatch ticks.</summary>
     internal long ClosureTicks { get; private set; }
 
+    /// <summary>Gets the published facts of the Origins premises prove `static` (Binding.PremisesProveStatic): those formed, and their
+    /// closures' insertions.</summary>
+    internal (long Facts, long Insertions) StaticPremises { get; private set; }
+
     /// <summary>Gets the closures whose work exceeded their graph: insertions over nodes, activations over edges or decrements over
     /// meet incidences (proposal §3.7); always zero.</summary>
     internal long BoundViolations { get; private set; }
@@ -195,6 +199,8 @@ internal sealed class OriginProofMetrics
             this.Environments++;
         }
     }
+
+    internal void StaticPremise(OriginPremiseClosure closure) => this.StaticPremises = (this.StaticPremises.Facts + 1, this.StaticPremises.Insertions + closure.LastWork.Insertions);
 
     internal void Closure(OriginPremiseClosure closure, bool nested, long ticks)
     {

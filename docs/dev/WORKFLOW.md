@@ -55,7 +55,7 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   whatever its class. This includes a fix after a review, a cure after a stop and a delta to an already reviewed unit.
   - **Design:** the diff, the SPEC sentence that requires it, and the programs it moves as its coverage rows ([Design](#design)
     step 4): usually one to three, each valid program with an invalid counterpart where the condition can fail, labelled from SPEC
-    before any output is read. It restates no earlier design, ruling, label set or program set of the unit.
+    before any output is read. It restates no earlier design, ruling, label set or program set of the unit. A defect fix still sweeps its family before its first prototype ([Design](#design) step 1).
   - **Review:** one reviewer who wrote neither the diff nor its design reads the diff, the functions it changes and their direct
     callers, and runs its programs. A design review is held only where [Design](#design) step 5 requires one, and reads the same.
     [Review](#review)'s blocking findings and its diagnostics scope apply unchanged.
@@ -66,6 +66,13 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 ## Design
 
 1. Establish the failing condition and its cause from the code and a reproducer. Label an unverified hypothesis as one.
+   Every defect fix, of any class and a [Small diff](#change-classes) included, then sweeps the defect's **family** before its first
+   prototype (the owner's O-746 (A)): it names the decision the defect passes through and the component that owns it, every path into
+   that decision (its callers and sibling forms) and the axes on which those paths differ; it crosses the axes pairwise into twins
+   labelled from SPEC before any output is read, adds the program sets generated from owner decisions on that decision, and runs them
+   on the base. The members the base gets wrong are fixed together, by one rule in the owning component; a member beyond the unit,
+   and a local patch for wrong code that cannot wait, follow AGENTS (Implementation Design). The family set joins the unit's checks
+   and the checks of every later change to that decision. The sweep is bounded by the decision, not the compiler.
 2. The planning session classifies the change; a reviewer who finds the class wrong reports it as a blocking finding.
 3. A Major change gets a short design as one chain: the required meaning (the SPEC rule and the forms it governs) → what the
    representation lacks or wrongly allows → the owning component that decides it → what becomes unnecessary. It lists the sites
@@ -158,7 +165,8 @@ each hour (DECISIONS Q29).
 
 The reviewer starts from the problem, names the general rule and tries a shorter or more general design. It checks that the design
 was followed and that no symptom fix (AGENTS) remains. Blocking: a SPEC or contract violation, unsound acceptance, wrong result,
-internal fault, regression, departure from the design, symptom fix or wrong class; other findings become open issues. The reviewer
+internal fault, regression, departure from the design, symptom fix, wrong class, or a member of the defect's family ([Design](#design)
+step 1) left without a decision; other findings become open issues. The reviewer
 states what is wrong and which rule it breaks, and writes no fix, so it never becomes an author of the design or the implementation.
 
 - A finding that is not blocking (a note or a condition) gets no repeated review when the implementer applies it only to

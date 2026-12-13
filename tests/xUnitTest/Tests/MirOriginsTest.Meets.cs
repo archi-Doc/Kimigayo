@@ -100,7 +100,7 @@ public sealed partial class MirOriginsTest
     // its candidate, and each twin's premise makes it valid. The meet: written at a Closure's parameter (meetarg), with a chain end g
     // beside the candidate (gend), over a region the Closure carries in turn (turnc), reached through a source variable (srcvar), of two
     // regions (two), a `let` region's published value (letmeet), an equality's other end (eq), over a call's region (callu), an invariant
-    // region (inv), in one Semantics case alone (casep, casevar); read by `Owned` (own) and by an inferred result (pub). Where nothing
+    // region (inv), in one Semantics case alone (casep, casevar); read by an inferred result (pub). Where nothing
     // reads the region outside the body the rule is the same (noread; carry, where the Closure is written after the relation), so a line's
     // validity does not depend on a later Closure (carrynest: one that reads a value alone); nor on where the meet is written: a method's
     // parameter (push, pushcap), a join under a `let` name (join), a parameter's invariant slot (puteq). An operand that only the meet
@@ -111,7 +111,7 @@ public sealed partial class MirOriginsTest
     // argument that bounds it in one Semantics case alone (the rows on g5), read by a Closure, through a second call, by a `let`, by
     // `Owned` and by a published result, its callee called by value, with two such arguments, through a clause, and over another call's
     // region. So is one that a `var` holds, which no declaration fixes, as the candidate (p and that region) names it (the rows with
-    // `var t`: no reader, a Closure, a published result, `Owned`, and a bound that a later use gives), and one that a region read by its
+    // `var t`: no reader, a Closure, a published result, and a bound that a later use gives), and one that a region read by its
     // lower bound names (the rows on Lower, the last of them over two such regions, and `inner`'s, whose header reads k.s before its
     // variance is known; PLAN G1973): j1's region, which t's `let` fixes, takes no later bound through t's solution (SPEC 15.3.6,
     // O-747 (A)), so k.s keeps its value y in the Closure and each Lower row's premise twin holds there. A region that a candidate names
@@ -135,7 +135,6 @@ public sealed partial class MirOriginsTest
     [InlineData("struct Cell {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func set(self: uniq/Self, w: ref/i32 during s) => self.v = w\nfunc f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    var c: Cell{x} = Cell.init(v: p)\n    c.set(p)\n" + Carried + "    return d(a)\n", "a", "origin a outlives q")]
     [InlineData(Slot + "func f<t/U>(p: ref/i32, q: ref/i32, a: ref/i32, e: Option<t/(t/i32 during a) during q>) -> ref/i32 during q\n    t is owner or ref\n    origin p outlives q\n#    var c: D{x} = D.init(v: p)\n" + Carried + "    return d(a)\n", "a", "t is ref")]
     [InlineData(CaseBounds, "a", "origin a outlives q")]
-    [InlineData(Slot + "func keep<T>(v: T) -> i32\n    T is Owned\n    return 0\nfunc f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n#    var c: D{x} = D.init(v: p)\n    let u: ref/i32 during (x.s and q) = a\n    return keep(u)\n", "a", "origin a outlives static")]
     [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    let h = func [p, q, a] ()\n        var c: D{x} = D.init(v: p)\n        let u: ref/i32 during (x.s and q) = a\n        return u\n    return h()\n", "a|u", "origin a outlives q")]
     [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n#    var c: D{x} = D.init(v: p)\n    let u: ref/i32 during (x.s and q) = a\n    return u@follow\n", "a", "origin a outlives p", "origin a outlives q")]
     [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n#    var c: D{x} = D.init(v: p)\n    let u: ref/i32 during (x.s and q) = a\n    let d = func [c@move] () -> i32 => c.v@follow\n    return d() + u@follow\n", "a", "origin a outlives p", "origin a outlives q")]
@@ -165,7 +164,6 @@ public sealed partial class MirOriginsTest
     [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> i32\n#    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    return u@follow\n", "n", "origin n outlives q")]
     [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    var t = j1(p, .None)\n    let d = func [t] (w: ref/i32 during (t and q)) -> ref/i32 during q => w\n    return d(n)\n", "n", "origin n outlives q")]
     [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    let h = func [p, q, n] ()\n        var t = j1(p, .None)\n        let u: ref/i32 during (t and q) = n\n        return u\n    return h()\n", "n|u", "origin n outlives q")]
-    [InlineData(First + "func keep<T>(v: T) -> i32\n    T is Owned\n    return 0\nfunc f(p: ref/i32, q: ref/i32, n: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n#    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    return keep(u)\n", "n", "origin n outlives static")]
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mc() -> C during q => C.init()\nfunc f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    let h = func [p, q, n] ()\n        var t = mc()\n        let z: ref/i32 during t.s = p\n        let u: ref/i32 during (t.s and q) = n\n        return u\n    return h()\n", "n|u", "origin n outlives q")]
     [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, u] () -> ref/i32 during y => u\n    return e()\n", "q", "origin q outlives y")]
     [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    let e = func [g@move] (w: ref/i32 during (k.s and y)) -> ref/i32 during y => w\n    return e(q)\n", "q", "origin q outlives y")]
@@ -180,6 +178,26 @@ public sealed partial class MirOriginsTest
     {
         Assert.Equal([.. at.Split('|').Select(static x => $"UnprovenOriginRelation_Kd {x}")], Origins(MirBuildTest.Compile(source.Replace("#", string.Empty, StringComparison.Ordinal) + Main)));
         Assert.All(twins, x => Assert.Empty(Origins(MirBuildTest.Compile(source.Replace("#", $"    {x}\n", StringComparison.Ordinal) + Main))));
+    }
+
+    // An operand that the premises prove `static` leaves the meet before the meet is judged (SPEC 15.2.2, 15.2.3; F's ruling 19): q has
+    // `origin q outlives static`, so q equals `static`, (t and q) is t and (x.s and q) is x.s, and `= n` bounds that region (no meet on
+    // the right), whose candidate then holds n. Read by `Owned` (j1 and D with keep), the use keep(u) is not proven: Binding's
+    // UnprovenConstraint_Kd there, never an Origin relation failure (15.2.3); read as its candidate by a Closure (j1clo, dclo) or published
+    // by an inferred result (j1pub), the relation to p is MIR's record; read by nothing outside the body (j1nk, dnk), the program is valid.
+    // Every record is read, Binding's and MIR's (`records`: code and line:column, split at ` | `); each twin's premise makes it valid.
+    [Theory]
+    [InlineData(First + "func keep<T>(v: T) -> i32\n    T is Owned\n    return 0\nfunc f(p: ref/i32, q: ref/i32, n: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n#    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    return keep(u)\n", "UnprovenConstraint_Kd 10:12", "origin n outlives static")]
+    [InlineData(Slot + "func keep<T>(v: T) -> i32\n    T is Owned\n    return 0\nfunc f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n#    var c: D{x} = D.init(v: p)\n    let u: ref/i32 during (x.s and q) = a\n    return keep(u)\n", "UnprovenConstraint_Kd 12:12", "origin a outlives static")]
+    [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during p\n    origin p outlives static\n    origin q outlives static\n#    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    let g = func [u] () -> ref/i32 during p => u\n    return g()\n", "UnprovenOriginRelation_Kd 7:48", "origin n outlives p")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref/i32 during p\n    origin p outlives static\n    origin q outlives static\n#    var c: D{x} = D.init(v: p)\n    let d = func [c@move] (w: ref/i32 during (x.s and q)) -> ref/i32 during p => w\n    return d(a)\n", "UnprovenOriginRelation_Kd 8:82", "origin a outlives p")]
+    [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during p\n    origin p outlives static\n    origin q outlives static\n#    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    let g = func [u] () => u\n    return g()\n", "UnprovenOriginRelation_Kd 8:12", "origin n outlives p")]
+    [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    return u@follow\n", "")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n    var c: D{x} = D.init(v: p)\n    let u: ref/i32 during (x.s and q) = a\n    return u@follow\n", "")]
+    public void AnOperandThePremisesProveStaticLeavesTheMeet(string source, string records, params string[] twins)
+    {
+        Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source.Replace("#", string.Empty, StringComparison.Ordinal) + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+        Assert.All(twins, x => Assert.Empty(DiagnosticCorpus.LocatedRecords(source.Replace("#", $"    {x}\n", StringComparison.Ordinal) + Main)));
     }
 
     // The candidate is the region's value and no more (SPEC 15.3.6, 15.3.3): the meet of all its bounds, one node, where a is one of them
