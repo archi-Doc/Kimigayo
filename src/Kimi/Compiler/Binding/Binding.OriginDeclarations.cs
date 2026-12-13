@@ -385,23 +385,23 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M265): the weakest cases of a region's occurrences in a published Type
-    // (its position's Pairs), numbered by `body`, the Closure's body (BodyCaseMask): 0 for one that exists in every case (no pair layer's
-    // outer slot, or one whose binder admits only borrows: Zero), its binder's bit for a pair layer's slot (SPEC 8.1.1, 15.3.6; Bits), none
+    // (its position's Pairs), numbered by `body`, the Closure's body (InBody): None for one that exists in every case (no pair layer's
+    // outer slot, or one whose binder admits only borrows: Zero), its binder for a pair layer's slot (SPEC 8.1.1, 15.3.6; Binders), none
     // for a slot that never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never
-    // merged; every one is returned (no Bits and no Zero: no occurrence exists in any case). Each layer's weakest case is 0 or one
-    // binder's bit (SlotCondition: one layer, one binder), so Bits and Zero name them all. Read by LocalRegions' PositionValue and by RowOf.
+    // merged; every one is returned (no Binders and no Zero: no occurrence exists in any case). Each layer's weakest case is None or one
+    // binder (SlotCondition: one layer, one binder), so Binders and Zero name them all. Read by LocalRegions' PositionValue and by RowOf.
     private PositionCases WeakestCases(PairOccurrences pairs, ExecutableBody body)
     {
-        var (bits, zero) = (0UL, pairs.Unconditional);
+        var (binders, zero) = (BorrowPattern.None, pairs.Unconditional);
         for (var at = pairs.Layers; at is not null; at = at.Next)
         {
             if (this.SlotCondition(at.Layer, body) is { } condition)
             {
-                (bits, zero) = (bits | condition, zero || condition == 0);
+                (binders, zero) = (binders | condition, zero || condition.IsNone);
             }
         }
 
-        return new(bits, zero);
+        return new(binders, zero);
     }
 
     // SPEC 15.3.6, 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M<n>): a region's row in `type`, its declaration's Type, from OccurrenceOf's
@@ -414,12 +414,12 @@ public sealed partial class Binding
     }
 
     // A pair occurrence's weakest case (WeakestCases): its layer's outer slot exists in its binder's borrow cases (PairSlotCondition,
-    // RequiredCondition: 0 for a binder that admits only borrows), renumbered to `body` (BodyCaseMask); null for a slot that never exists.
-    private ulong? SlotCondition(BoundType layer, ExecutableBody body)
+    // RequiredCondition: None for a binder that admits only borrows), renumbered to `body` (InBody); null for a slot that never exists.
+    private BorrowPattern? SlotCondition(BoundType layer, ExecutableBody body)
     {
         var root = this.BodyRoot(body)!;
         var use = new UseScope(root);
-        return this.PairSlotCondition(layer, ref use, default) is { } condition ? this.BodyCaseMask(RequiredCondition(condition), root, body) : null;
+        return this.PairSlotCondition(layer, ref use, default) is { } condition ? this.InBody(RequiredCondition(condition), root, body) : null;
     }
 
     // SPEC 15.3.4: whether a use is a binding set named in a Constraint (not an associated specification) that its declaration holds.
@@ -1072,13 +1072,14 @@ public sealed partial class Binding
     }
 
     // A group of occurrences' weakest cases (WeakestCases): whether one exists in every case (Zero), and the binder of each that exists only
-    // in its binder's borrow cases (Bits, a body's numbering).
-    internal readonly record struct PositionCases(ulong Bits, bool Zero)
+    // in its binder's borrow cases (Binders, a body's numbering): a set of binders, each its own weakest case, not one borrow pattern, so
+    // never passed to PresentIn (BorrowPattern's third reading); In is its one test.
+    internal readonly record struct PositionCases(BorrowPattern Binders, bool Zero)
     {
-        // Whether an occurrence exists in the case whose borrows are `borrows`.
-        internal bool In(ulong borrows) => this.Zero || (this.Bits & borrows) != 0;
+        // Whether an occurrence exists in the case whose borrows are `borrows`: some binder of it is a borrow there.
+        internal bool In(BorrowPattern borrows) => this.Zero || !(this.Binders & borrows).IsNone;
 
-        internal PositionCases Join(PositionCases other) => new(this.Bits | other.Bits, this.Zero || other.Zero);
+        internal PositionCases Join(PositionCases other) => new(this.Binders | other.Binders, this.Zero || other.Zero);
     }
 
     // A pair layer of a group of occurrences (PairOccurrences.Layers), one per binder, then the next: a short list, made only where a pair

@@ -128,7 +128,7 @@ public sealed partial class Binding
     // the source `declared` and its clause related (SPEC 23.1); an Unrepresentable one is an obligation. The row gives the position's
     // facts (Use, Equality, WellFormed, Clause); the ends and the condition are the operands judged, a meet's or a chain pair's. Body
     // relations are never judged here (FormBodyRelation, R7-O1).
-    private void JudgeDeclarationPosition(in BindingObligation row, BoundOrigin longer, BoundOrigin shorter, ulong condition)
+    private void JudgeDeclarationPosition(in BindingObligation row, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
     {
         if (ReferenceEquals(longer, shorter))
         {

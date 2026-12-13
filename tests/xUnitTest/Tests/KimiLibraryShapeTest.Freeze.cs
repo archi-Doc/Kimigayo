@@ -30,11 +30,7 @@ public partial class KimiLibraryShapeTest
         ["BindingScope.ViewState"] = "n3: the chain state the view serial names",
         ["ViewIndex.Serial"] = "a Closure(view) entry's view serial at its forming, compared for equality with its scope's (n3's counter, settled by B1)",
         ["OrdinalSet.low"] = "a word of an ordinal bit set, selected by its width",
-        ["BindingObligation.Condition"] = "an obligation's condition mask, selected by its width",
-        ["ObligationKey.Condition"] = "the obligation's condition mask in its dedup key (R7-N5 B8), selected by its width",
-        ["RegionBound.Condition"] = "a region bound's condition mask (t4d-j3 R1), selected by its width",
-        ["RegionEntry.Condition"] = "a region target's condition mask (t4d-j3 R1), selected by its width",
-        ["PositionCases.Bits"] = "a region row's pair binders (RS-F5a), selected by its width",
+        ["BorrowPattern.binders"] = "a borrow pattern's word (RS-1: an obligation's, a dedup key's, a region bound's or entry's Condition, a region row's binders), selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",
@@ -258,7 +254,7 @@ public partial class KimiLibraryShapeTest
         var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Exists(p => ReferenceEquals(p.Origin, x)));
         var record = typeof(Binding).GetMethod("RecordRegionBound", BindingFlags.Instance | BindingFlags.NonPublic)!;
         _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Condition, default(ExecutableBody)]);
-        Refused(() => record.Invoke(c.Binding, [source, target, node, 0UL, default(ExecutableBody)]));
+        Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), default(ExecutableBody)]));
         Assert.DoesNotContain(row.Parents, p => ReferenceEquals(p.Origin, source));
 
         // A new solution: RecordOpening on a library row and one of its parents, so its bound is an identical re-record and only the
@@ -272,14 +268,14 @@ public partial class KimiLibraryShapeTest
         var solved = new Binding.LocalRegion { Version = Binding.FrozenRegion };
         regions.Add(solution, solved);
         var opening = typeof(Binding).GetMethod("RecordOpening", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Refused(() => opening.Invoke(c.Binding, [region, bound, 0UL, node]));
+        Refused(() => opening.Invoke(c.Binding, [region, bound, default(BorrowPattern), node]));
         Assert.Null(solved.Solved);
         Assert.True(regions.Remove(solution));
 
         // A row of frozen library atoms only: a bound on a library atom that has no row makes none, in either part.
         var atom = LibraryLayer.Families().Where(static x => x.Name == "OriginAtoms")
             .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(table).Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
-        Refused(() => record.Invoke(c.Binding, [source, atom, node, 0UL, default(ExecutableBody)]));
+        Refused(() => record.Invoke(c.Binding, [source, atom, node, default(BorrowPattern), default(ExecutableBody)]));
         var program = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.False(regions.ContainsKey(atom) || program.Regions.ContainsKey(atom));
 

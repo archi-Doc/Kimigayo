@@ -137,7 +137,7 @@ internal sealed partial class MirOrigins
     // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises every view
     // of the class has (its `borrows`): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
     // end at `static` in each view by another premise keeps the pair, and so its Loan.
-    private bool BelowAtStatic(Binding.UniversalRelations? oracle, ulong borrows)
+    private bool BelowAtStatic(Binding.UniversalRelations? oracle, BorrowPattern borrows)
     {
         var (raw, fails) = (false, false);
         foreach (var upper in this.above)

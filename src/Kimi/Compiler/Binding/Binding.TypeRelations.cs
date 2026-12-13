@@ -83,7 +83,7 @@ public sealed partial class Binding
     // (SPEC 15.3.6: never split); nested meets stop at depth 8. `condition` is the Semantics cases the relation is
     // required in (SPEC 15.6.5), so a premise of those cases proves it. `owner` is the walk's Binding, which reads Types' parts (PartsOf);
     // `binding` gives the region facts, null for a walk that judges without them.
-    private static bool InstanceOutlives(BoundOrigin a, BoundOrigin b, in CallableInstance instance, Binding owner, Binding? binding, Koto? use, ulong condition = 0)
+    private static bool InstanceOutlives(BoundOrigin a, BoundOrigin b, in CallableInstance instance, Binding owner, Binding? binding, Koto? use, BorrowPattern condition = default)
     {
         return Outlives(a, b, instance, 0);
 

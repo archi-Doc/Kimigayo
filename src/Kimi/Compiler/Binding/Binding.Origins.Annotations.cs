@@ -570,7 +570,7 @@ public sealed partial class Binding
                 }
 
                 meet = meet is null ? input : this.Meet(meet, input);
-                guaranteedBorrow |= condition == 0 || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
+                guaranteedBorrow |= condition.IsNone || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
             }
 
             if (meet is not null)
@@ -644,9 +644,9 @@ public sealed partial class Binding
         // SPEC 15.4.3 rule 1, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the case it is stored in, by PairCases.StoredSlot
         // (a borrow's in every case, 0; a pair layer's, the original's o included, in its binder's borrow cases, a binder out of reach
         // MaxValue), or null for any other input and a layer stored in no case.
-        BoundOrigin? DirectBorrowSlot(BoundType type, out ulong condition)
+        BoundOrigin? DirectBorrowSlot(BoundType type, out BorrowPattern condition)
         {
-            condition = 0;
+            condition = BorrowPattern.None;
             var at = new UseScope(use);
             return IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.StoredSlot(type, ref at, out condition, default) : null;
         }

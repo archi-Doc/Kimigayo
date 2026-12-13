@@ -179,6 +179,20 @@ public class PairCaseTypeTest
         Assert.Equal(long.MaxValue, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30)]));
     }
 
+    // SPEC 8.15.2 (RS-1): Next walks each borrow pattern within a given one once, from None up in ascending order, then None again.
+    [Fact]
+    public void NextWalksEachPatternWithinOnceAscending()
+    {
+        var within = BorrowPattern.Of(0) | BorrowPattern.Of(2);
+        var (seen, pattern) = (new List<BorrowPattern>(), BorrowPattern.None);
+        do
+        {
+            seen.Add(pattern);
+        }
+        while (!(pattern = pattern.Next(within)).IsNone);
+        Assert.Equal([BorrowPattern.None, BorrowPattern.Of(0), BorrowPattern.Of(2), within], seen);
+    }
+
     // SPEC 8.1.1, 15.6.1: in the admitted borrow cases a pair layer is a borrow of its target within its outer-Origin slot, so the
     // target's Origins outlive that slot by well-formedness; a callee premise `a outlives b` is proven from `v: s/Box<ref/i32 during a> during b`.
     [Fact]

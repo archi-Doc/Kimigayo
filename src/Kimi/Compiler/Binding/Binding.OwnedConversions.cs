@@ -504,7 +504,7 @@ public sealed partial class Binding
     // work, at any depth; a Type without a work (a leaf the engine decided, or a limit) and a limit part keep the engine's verdict.
     // `final` collects a leaf decided only once the body is bound. `origin` arrives read at the use; a nested work's part is read here, as
     // OwnedMember reads a subject's part.
-    private BoundOrigin? RefutedLeaf(BoundType? type, ulong slot, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
+    private BoundOrigin? RefutedLeaf(BoundType? type, BorrowPattern slot, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
     {
         if (type is null)
         {

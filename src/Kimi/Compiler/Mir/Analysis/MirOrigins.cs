@@ -58,7 +58,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     private readonly List<Pending> pending = []; // The problems Judge found, in order, with their class's views.
     private readonly List<ProblemFact> pendingFacts = [];
     private readonly MirReach reach = new(); // In a body with a case branch, the blocks the view being classified reaches.
-    private readonly ulong[] viewBorrows = new ulong[PairBinder.CaseBound]; // Per view: its borrow binders (Classify).
+    private readonly BorrowPattern[] viewBorrows = new BorrowPattern[PairBinder.CaseBound]; // Per view: its borrow binders (Classify).
     private MirStep[] walk = [];
     private Ref[] refs = []; // The body's Refs with an Origin outside every Inlined scope, in body order.
     private int[] blockOf = []; // In a body with a case branch, each statement's block.
@@ -219,7 +219,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
 
     // A view's class (2a0-D §6.2): its active rows (a row's case mask within the view's borrow binders) and its Refs' containment edges; a
     // view equal to an earlier one joins that class, whose condition keeps the borrow binders every view of it has (SPEC 15.6.5).
-    private void Classify(long view, ulong borrows)
+    private void Classify(long view, BorrowPattern borrows)
     {
         this.viewBorrows[view] = borrows;
         var words = this.rowWords;
@@ -230,7 +230,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         var rows = this.slice.Rows;
         for (var r = 0; r < rows.Count; r++)
         {
-            if ((rows[r].CaseMask & ~borrows) == 0)
+            if (rows[r].Condition.PresentIn(borrows))
             {
                 bits[r >> 6] |= 1UL << r;
             }
@@ -315,5 +315,5 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     private readonly record struct ClassEdge(int Tail, int Head, SourceRef Site, int Row);
 
     // A class of views: their bits, the borrow binders they all share and its containment edges in `contained`.
-    private record struct Class(ulong Views, ulong Borrows, int Start, int Count);
+    private record struct Class(ulong Views, BorrowPattern Borrows, int Start, int Count);
 }

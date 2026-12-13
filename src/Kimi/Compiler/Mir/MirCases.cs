@@ -109,24 +109,11 @@ internal sealed class MirCases(TyCtxt types)
     /// (an obligation Binding publishes for a use, R4-M22).</summary>
     internal void Deselect() => this.width = 0;
 
-    /// <summary>Gets the binders the selected view makes borrows, as bits of the body's binder order: the Semantics case a relation is
-    /// required in (SPEC 15.6.5; a C1-F4 row's CaseMask, Binding's Condition renumbered to the body), so a row whose mask they cover is
-    /// checked in the view.</summary>
+    /// <summary>Gets the binders the selected view makes borrows, in the body's binder order (<see cref="PairBinder.Borrows"/>, the one
+    /// decoder; a validated body's every binder is resolved): a row whose Condition (Binding's, renumbered to the body) is present in them
+    /// is checked in the view (SPEC 15.6.5).</summary>
     /// <returns>The view's borrow binders.</returns>
-    internal ulong Borrows()
-    {
-        var bits = 0UL;
-        // A binder beyond the 64th has no bit (Binding.PairSlotCondition), and a shift past 63 would name an earlier one.
-        for (var b = 0; b < this.width && b < 64; b++)
-        {
-            if (MirTypes.IsBorrow(this.view[b].Semantics))
-            {
-                bits |= 1UL << b;
-            }
-        }
-
-        return bits;
-    }
+    internal BorrowPattern Borrows() => PairBinder.Borrows(this.Body.Binders, this.View);
 
     /// <summary>Gets the views of a callee body that a call with a substitution selects under the selected view (SPEC 8.15): for each
     /// binder of the callee, the case of its whole Type in the substitution, the Semantics of that Type's case Type, or every

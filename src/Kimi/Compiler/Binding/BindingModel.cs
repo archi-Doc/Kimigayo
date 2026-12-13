@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// Owns Binding's result vocabulary, symbols and published pair-binder contracts.
-// Input: declaration and body Binding decisions. Output: semantic results and admitted Semantics cases.
+// Owns Binding's result vocabulary, symbols and published pair-binder contracts, the borrow pattern (BorrowPattern) among them.
+// Input: declaration and body Binding decisions. Output: semantic results, admitted Semantics cases and their borrow patterns.
 // A symbol or pair binder has one meaning shared by all readers; vocabularies remain closed.
 // Must not embed MIR state or make downstream phases repeat Binding decisions.
 
@@ -118,6 +118,71 @@ internal enum CaptureAcquisition : byte
     ExclusiveSlotBorrow,
 }
 
+/// <summary>The pair binders in scope that are borrows in a Semantics case (SPEC 8.15.2, 8.1.2), by <see cref="PairBinder"/>'s one
+/// numbering (bit i the i-th binder of <c>Binding.PairBinders</c>, below 64). Read as a case: the Semantics cases with exactly these
+/// borrows, which have one region graph. Read as a Condition (SPEC 15.6.5; a bound's, a row's, a premise edge's): every case whose pattern
+/// contains it (<see cref="PresentIn"/>), so <see cref="None"/> is every case. A third reading has the same bits and another test: a set of
+/// binders each of which is its own weakest case (<c>Binding.PositionCases.Binders</c>), never passed to <see cref="PresentIn"/>; its test is
+/// "some binder a borrow", <c>!(set &amp; borrows).IsNone</c>, its walk by <see cref="Lowest"/>.</summary>
+/// <remarks>The one representation of a borrow pattern in Binding and MIR; it is public only because the public
+/// <see cref="BindingObligation"/> holds a Condition. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
+/// key (<c>All.Less(cycleConditions)</c>) until RS-4b. It does not decide the whole-case numbering (<see cref="PairBinder.Case"/>), the
+/// case bound, which patterns a judgment analyzes (<c>Binding.VaryingBinders</c>), whether a region exists in a case
+/// (<c>Binding.RegionRow</c>, <c>PositionCases</c>) or whether a closure is one case (<c>oneCase</c>).</remarks>
+public readonly record struct BorrowPattern
+{
+    private readonly ulong binders;
+
+    private BorrowPattern(ulong binders) => this.binders = binders;
+
+    /// <summary>Gets the pattern with no borrow; as a Condition, every case.</summary>
+    internal static BorrowPattern None => default;
+
+    /// <summary>Gets the pattern with every pair binder a borrow; as a Condition, a slot whose binder has no number in the use's
+    /// numbering (<c>Binding.PairSlotCondition</c>), present only in <see cref="All"/>.</summary>
+    internal static BorrowPattern All => new(ulong.MaxValue);
+
+    /// <summary>Gets a value indicating whether the pattern has no borrow.</summary>
+    internal bool IsNone => this.binders == 0;
+
+    /// <summary>Gets the pattern of its lowest binder alone; <see cref="None"/> for <see cref="None"/>.</summary>
+    internal BorrowPattern Lowest => new(this.binders & (~this.binders + 1));
+
+    /// <summary>Joins two patterns: a Condition under another, or a case with a Condition.</summary>
+    /// <param name="a">A pattern.</param>
+    /// <param name="b">Another.</param>
+    /// <returns>The binders of either.</returns>
+    public static BorrowPattern operator |(BorrowPattern a, BorrowPattern b) => new(a.binders | b.binders);
+
+    /// <summary>Gets the borrows two patterns share.</summary>
+    /// <param name="a">A pattern.</param>
+    /// <param name="b">Another.</param>
+    /// <returns>The binders of both.</returns>
+    public static BorrowPattern operator &(BorrowPattern a, BorrowPattern b) => new(a.binders & b.binders);
+
+    /// <summary>Gets the pattern of one binder, the one way a binder's bit is formed; read by the numbering's owners
+    /// (<c>Binding.PairSlotCondition</c>, <c>VaryingBinders</c>, <c>EveryBorrow</c>, <c>InBody</c>, <see cref="PairBinder.Borrows"/>).</summary>
+    /// <param name="binder">The binder's number, 0 to 63 (a larger one wraps: each owner stops at 64).</param>
+    /// <returns>The pattern.</returns>
+    internal static BorrowPattern Of(int binder) => new(1UL << binder);
+
+    /// <summary>Tests the Condition in a case, the one presence test: every binder it names is a borrow there.</summary>
+    /// <param name="case">The case's borrows, or another Condition (whose up-set this one's then contains).</param>
+    /// <returns>Whether it is present.</returns>
+    internal bool PresentIn(BorrowPattern @case) => (this.binders & ~@case.binders) == 0;
+
+    /// <summary>Gets its binders outside another pattern.</summary>
+    /// <param name="other">The other pattern.</param>
+    /// <returns>The binders of this one only.</returns>
+    internal BorrowPattern Less(BorrowPattern other) => new(this.binders & ~other.binders);
+
+    /// <summary>Gets the next pattern within <paramref name="within"/> in the one ascending order, from <see cref="None"/> to
+    /// <paramref name="within"/> itself, whose successor is <see cref="None"/> again; this pattern is one of them.</summary>
+    /// <param name="within">The binders that vary.</param>
+    /// <returns>The successor.</returns>
+    internal BorrowPattern Next(BorrowPattern within) => new((this.binders - within.binders) & within.binders);
+}
+
 /// <summary>A pair binder in scope of a body with its admitted set (SPEC 8.3); it is resolved into Semantics cases (SPEC 8.15) when
 /// the admitted set lies within the Semantics for which the specification defines an operation per case.</summary>
 /// <param name="Target">The pair's SemanticsTarget symbol, whose <c>WholeType</c> is <c>W</c>.</param>
@@ -199,6 +264,26 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
             index /= size;
             assignment[j--] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
         }
+    }
+
+    /// <summary>Gets the borrows of one Semantics case (SPEC 8.15.2), the one decoder of a whole case into its borrow pattern, which
+    /// Binding's case enumeration and MIR's views read: an entry of Condition c is present in the case where <c>c.PresentIn</c> of it holds
+    /// (G944). A binder from the 64th on has no number (<c>Binding.PairSlotCondition</c>) and adds none.</summary>
+    /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
+    /// <param name="assignment">The case of each resolved binder, in order (<see cref="Case"/>); empty for no case.</param>
+    /// <returns>The binders that are borrows in the case.</returns>
+    internal static BorrowPattern Borrows(List<PairBinder> binders, ReadOnlySpan<PairCase> assignment)
+    {
+        var borrows = BorrowPattern.None;
+        for (int b = 0, j = 0; b < binders.Count && b < 64 && j < assignment.Length; b++)
+        {
+            if (binders[b].Resolved)
+            {
+                borrows |= Binding.IsBorrow(assignment[j++].Semantics) ? BorrowPattern.Of(b) : BorrowPattern.None;
+            }
+        }
+
+        return borrows;
     }
 }
 

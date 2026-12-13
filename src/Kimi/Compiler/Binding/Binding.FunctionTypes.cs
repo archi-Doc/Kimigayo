@@ -594,7 +594,7 @@ public sealed partial class Binding
                 this.contractFailure = this.RestsOnHeld(heldMark, ConstraintProof.Refuted) != ConstraintProof.Refuted ? default
                     : this.failedCallClause is { } clause
                     ? new ComparisonFailure(
-                        this.ComparedRegionLimit(clause.Longer, clause.Shorter, clause.Equality, use, comparison, 0) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause,
+                        this.ComparedRegionLimit(clause.Longer, clause.Shorter, clause.Equality, use, comparison, BorrowPattern.None) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause,
                         clause.Longer,
                         clause.Shorter,
                         clause.Equality,

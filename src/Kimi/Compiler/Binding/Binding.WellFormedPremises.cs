@@ -81,10 +81,10 @@ public sealed partial class Binding
     }
 
     // A well-formedness premise: a relation a borrow layer stores, `Longer outlives Outer` in the pattern (none where the walk reads a
-    // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Condition (0 for every case), stored
+    // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Condition (None for every case), stored
     // in Type; or a declared clause of Type (Clause), its substituted ends as both pairs, an equality where Equality.
     private readonly record struct WellFormedPremise(
-        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, ulong Condition, BoundType Type, OriginRelationKoto? Clause, bool Equality);
+        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, BorrowPattern Condition, BoundType Type, OriginRelationKoto? Clause, bool Equality);
 
     // A part of an enumeration's walk: a pattern part as the walk reads it (PatternPart; none inside a slot's solution) beside its Type at
     // the use and the argument part beside them, above a borrow layer or below one (Stored), with the step it resumes at and, above a
@@ -112,7 +112,7 @@ public sealed partial class Binding
         private int depth;
 
         // The borrow layer whose stored walk runs: its Origin in the pattern and at the use, the cases it exists in, its query.
-        private (BoundOrigin? Outer, BoundOrigin Substituted, ulong Condition, uint Query) layer;
+        private (BoundOrigin? Outer, BoundOrigin Substituted, BorrowPattern Condition, uint Query) layer;
 
         internal WellFormedPremises(
             Binding binding, BoundType pattern, in CallSubstitution pairs, BoundType type, BoundType? argument, WellFormedSubject subject, FunctionKoto? named, Koto use, in CallableInstance comparison)
@@ -272,7 +272,7 @@ public sealed partial class Binding
         {
             if (this.binding.NextClause(frame.Type, ref frame.Clauses, out var clause))
             {
-                this.Current = new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, 0, frame.Type, clause.Syntax, clause.Equality);
+                this.Current = new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, BorrowPattern.None, frame.Type, clause.Syntax, clause.Equality);
                 return true;
             }
 
@@ -335,7 +335,7 @@ public sealed partial class Binding
             if (step == 0)
             {
                 var at = new UseScope(this.use);
-                if (this.subject == WellFormedSubject.InferredType && !frame.Signature && this.binding.WellFormedLayer(type, ref at, this.comparison) is { Condition: 0 })
+                if (this.subject == WellFormedSubject.InferredType && !frame.Signature && this.binding.WellFormedLayer(type, ref at, this.comparison) is { Condition.IsNone: true })
                 {
                     this.depth--;
                 }
@@ -346,7 +346,7 @@ public sealed partial class Binding
 
             if (step <= arguments)
             {
-                return this.Premise(pattern?.OriginArguments[step - 1], type, type.OriginArguments[step - 1], argument?.OriginArguments[step - 1], 0);
+                return this.Premise(pattern?.OriginArguments[step - 1], type, type.OriginArguments[step - 1], argument?.OriginArguments[step - 1], BorrowPattern.None);
             }
 
             var i = step - arguments - 1;
@@ -370,7 +370,7 @@ public sealed partial class Binding
         // formed and the fit, judged on its own, makes its outer Origin outlive the substituted one (the two compared as the fit reads
         // them at the use: OriginAtUse, a `let` region of the use's body as its value; PLAN G492-a (ii)); or the named function's
         // definition proves it without its result premise.
-        private bool Premise(BoundOrigin? longer, BoundType type, BoundOrigin value, BoundOrigin? kept, ulong condition)
+        private bool Premise(BoundOrigin? longer, BoundType type, BoundOrigin value, BoundOrigin? kept, BorrowPattern condition)
         {
             condition |= this.layer.Condition;
             if ((longer is not null && this.layer.Outer is { } outer && HeldAlone(longer, outer)) || HeldAlone(value, this.layer.Substituted) ||
@@ -384,7 +384,7 @@ public sealed partial class Binding
             return true;
         }
 
-        private readonly bool DefinitionProves(BoundOrigin longer, ulong condition)
+        private readonly bool DefinitionProves(BoundOrigin longer, BorrowPattern condition)
         {
             if (this.named is not { } function || this.layer.Outer is not { } outer)
             {

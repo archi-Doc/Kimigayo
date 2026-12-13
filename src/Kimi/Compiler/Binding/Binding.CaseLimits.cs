@@ -64,27 +64,24 @@ public sealed partial class Binding
         return null;
     }
 
-    // The borrow patterns of `varying` (VaryingBinders) in their one order: the successor of the pattern `borrows`, from 0 (no borrow) to
-    // `varying` (every one), whose successor is 0 again. A set of patterns holds the i-th as its bit i; within the bound there are at most
-    // 64. Read by StaticOrigin, the carried walk (CarriedRegions) and PatternsAbove.
-    private static ulong NextPattern(ulong borrows, ulong varying) => (borrows - varying) & varying;
-
-    // The set of the borrow patterns of `varying` that contain `borrows` (its bits outside `varying` vary nothing), never empty; its lowest
-    // bit is the pattern `borrows` itself, the least of them in NextPattern's order.
-    private static ulong PatternsAbove(ulong varying, ulong borrows)
+    // The set of the borrow patterns of `varying` (VaryingBinders) that contain `borrows` (its binders outside `varying` vary nothing), never
+    // empty: a set of patterns, not a pattern, holds the i-th in BorrowPattern.Next's order as its bit i (within the bound there are at most
+    // 64); its lowest bit is the pattern `borrows` itself, the least of them. Read with StaticOrigin and the carried walk (CarriedRegions),
+    // which walk the patterns by Next.
+    private static ulong PatternsAbove(BorrowPattern varying, BorrowPattern borrows)
     {
-        var (set, pattern, bit) = (0UL, 0UL, 1UL);
+        var (set, pattern, bit) = (0UL, BorrowPattern.None, 1UL);
         do
         {
-            set |= RegionEntry.PresentIn(borrows & varying, pattern) ? bit : 0;
+            set |= (borrows & varying).PresentIn(pattern) ? bit : 0;
             bit <<= 1;
         }
-        while ((pattern = NextPattern(pattern, varying)) != 0);
+        while (!(pattern = pattern.Next(varying)).IsNone);
         return set;
     }
 
     // The borrow pattern `borrows` of `varying` as a set of that pattern alone (PatternsAbove's lowest bit).
-    private static ulong PatternAt(ulong varying, ulong borrows) => PatternsAbove(varying, borrows) is var above ? above & (~above + 1) : 0;
+    private static ulong PatternAt(BorrowPattern varying, BorrowPattern borrows) => PatternsAbove(varying, borrows) is var above ? above & (~above + 1) : 0;
 
     // SPEC 8.3.4, 8.15.2: a binder that admits no case gives the definition no case; it rests on the environment whose premises
     // emptied the set (its failure is that set's one record), so its parts are bound but none is analyzed. A definition whose own
@@ -193,15 +190,15 @@ public sealed partial class Binding
     // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the definition declaring the region whose
     // candidate the read takes, LocalRegions.CaseRegion; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
     // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; bit i in PairBinders' order, PairSlotCondition's
-    // bit): each subset of them is one pattern. A binder admitting only borrows (slots of Condition 0) or none (no slot) adds none. 0 for
-    // no definition: a read that is one Origin in every case has the one case-free judgment, under condition 0, which holds in every
+    // number): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
+    // for no definition: a read that is one Origin in every case has the one case-free judgment, under Condition None, which holds in every
     // admitted binding (8.1.2; PLAN G1667, D). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
     // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound at most 6 binders vary.
-    private ulong? VaryingBinders(Koto? definition)
+    private BorrowPattern? VaryingBinders(Koto? definition)
     {
         if (definition is null)
         {
-            return 0;
+            return BorrowPattern.None;
         }
 
         var binders = this.RentBinders();
@@ -213,10 +210,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            var varying = 0UL;
+            var varying = BorrowPattern.None;
             for (var i = 0; i < binders.Count && i < 64; i++)
             {
-                varying |= PairBinder.MixesBorrow(binders[i].Admitted) ? 1UL << i : 0;
+                varying |= PairBinder.MixesBorrow(binders[i].Admitted) ? BorrowPattern.Of(i) : BorrowPattern.None;
             }
 
             return varying;

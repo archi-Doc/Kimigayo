@@ -8,7 +8,8 @@ namespace Kimi.Compiler;
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
 /// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
-/// (<c>Cases</c>, <c>ResolvedCases</c>) and the one renumbering of a Condition to a body's binders (<c>BodyCaseMask</c>).</summary>
+/// (<c>Cases</c>, <c>ResolvedCases</c>), a binder's number as a <see cref="BorrowPattern"/> (<c>PairSlotCondition</c>, <c>EveryBorrow</c>)
+/// and the one renumbering of a Condition to a body's binders (<c>InBody</c>).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
@@ -18,7 +19,7 @@ public sealed partial class Binding
     ];
 
     // PairBinders' lists, nested scratch: a collection admits sets (AdmittedSemantics), which may reach another PairSlotCondition or
-    // BodyCaseMask, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
+    // InBody, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
     // are retained, so a warm query allocates nothing.
     private readonly List<List<PairBinder>> binderLists = new();
     private int binderDepth;
@@ -170,7 +171,7 @@ public sealed partial class Binding
     /// no condition when every admitted case of its binder is a borrow, the binder's bit in the order of
     /// <see cref="PairBinders(BindingScope, List{PairBinder})"/> in the use's scope when its admitted set mixes borrows with other
     /// Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that is not in scope, or beyond the 64th
-    /// (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is <see cref="ulong.MaxValue"/>: a premise under it
+    /// (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is <see cref="BorrowPattern.All"/>: a premise under it
     /// is never usable, and a relation required under it is judged unconditionally.</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits; only a pair layer finds its scope.</param>
@@ -178,11 +179,11 @@ public sealed partial class Binding
     /// (<see cref="RelationScope(ref UseScope, in CallableInstance)"/>);
     /// every caller states it, <c>default</c> for a relation outside any comparison.</param>
     /// <returns>The condition, or null when the slot never exists.</returns>
-    internal ulong? PairSlotCondition(BoundType layer, ref UseScope use, in CallableInstance comparison)
+    internal BorrowPattern? PairSlotCondition(BoundType layer, ref UseScope use, in CallableInstance comparison)
     {
         if (!TryPairLayer(layer, out var whole, out _))
         {
-            return 0;
+            return BorrowPattern.None;
         }
 
         // The relation's scope gives the admitted set; the use's scope the bits.
@@ -194,7 +195,7 @@ public sealed partial class Binding
 
         if (!PairBinder.MixesBorrow(admitted))
         {
-            return 0;
+            return BorrowPattern.None;
         }
 
         var binders = this.RentBinders();
@@ -205,11 +206,11 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(binders[i].Target.WholeType, whole))
                 {
-                    return 1UL << i;
+                    return BorrowPattern.Of(i);
                 }
             }
 
-            return ulong.MaxValue;
+            return BorrowPattern.All;
         }
         finally
         {
@@ -222,12 +223,12 @@ public sealed partial class Binding
     /// any other Type's written Origin in every case.</summary>
     /// <param name="type">A Type, such as a pattern's layer or its substitution at a use.</param>
     /// <param name="use">The use whose binders give the condition's bits.</param>
-    /// <param name="condition">The Semantics case of the storage, 0 for every case.</param>
+    /// <param name="condition">The Semantics case of the storage, None for every case.</param>
     /// <param name="comparison">The comparison the relation belongs to, as <see cref="PairSlotCondition"/> takes it; every caller states it.</param>
     /// <returns>The stored outer Origin, or null when no case stores one.</returns>
-    internal BoundOrigin? StoredSlot(BoundType type, ref UseScope use, out ulong condition, in CallableInstance comparison)
+    internal BoundOrigin? StoredSlot(BoundType type, ref UseScope use, out BorrowPattern condition, in CallableInstance comparison)
     {
-        condition = 0;
+        condition = BorrowPattern.None;
         if (!type.ContainsPairLayer)
         {
             return type.Origin;
@@ -245,12 +246,12 @@ public sealed partial class Binding
     /// <summary>Gets the layer a Type forms for well-formedness at a use (SPEC 15.6.1, 8.1.2, 15.6.5), whose target's stored Origins
     /// outlive its outer Origin: a safe borrow or a Slice in every case, and a pair layer within its stored slot (<see cref="StoredSlot"/>)
     /// in its binder's borrow cases. The condition is the raw <see cref="PairSlotCondition"/>: each consumer applies its own contract to
-    /// <see cref="ulong.MaxValue"/>.</summary>
+    /// <see cref="BorrowPattern.All"/>.</summary>
     /// <param name="type">A Type.</param>
     /// <param name="use">The use whose binders give the condition's bits.</param>
     /// <param name="comparison">The comparison the relation belongs to, as <see cref="StoredSlot"/> takes it; every caller states it.</param>
     /// <returns>The layer's target, its outer Origin and the Semantics case it exists in, or null when no case forms a layer.</returns>
-    internal (BoundType Target, BoundOrigin Outer, ulong Condition)? WellFormedLayer(BoundType type, ref UseScope use, in CallableInstance comparison)
+    internal (BoundType Target, BoundOrigin Outer, BorrowPattern Condition)? WellFormedLayer(BoundType type, ref UseScope use, in CallableInstance comparison)
     {
         BoundType target;
         if (IsBorrow(type.Semantics) || type.Kind == BoundTypeKind.Slice)
@@ -382,15 +383,21 @@ public sealed partial class Binding
         }
     }
 
-    // The case with every pair binder in scope of `entry` a borrow, one bit per binder in PairBinders' order (every bit from 64 on): a
-    // Condition of `entry`'s numbering is within it, and its complement in it is a case's borrows.
-    internal ulong PairBinderMask(Koto entry)
+    // The case with every pair binder in scope of `entry` a borrow, one binder per PairBinders' number (All from 64 binders on): a
+    // Condition of `entry`'s numbering is within it, and a case of its binders is too (a request is clipped to it once where it enters).
+    internal BorrowPattern EveryBorrow(Koto entry)
     {
         var binders = this.RentBinders();
         try
         {
             this.PairBinders(entry, binders);
-            return binders.Count >= 64 ? ulong.MaxValue : (1UL << binders.Count) - 1;
+            var every = BorrowPattern.None;
+            for (var i = 0; i < binders.Count; i++)
+            {
+                every |= i < 64 ? BorrowPattern.Of(i) : BorrowPattern.All;
+            }
+
+            return every;
         }
         finally
         {
@@ -399,7 +406,7 @@ public sealed partial class Binding
     }
 
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
-    private static ulong RequiredCondition(ulong? condition) => condition is { } value && value != ulong.MaxValue ? value : 0;
+    private static BorrowPattern RequiredCondition(BorrowPattern? condition) => condition is { } value && value != BorrowPattern.All ? value : BorrowPattern.None;
 
     private static int BodyBinder(List<PairBinder> binders, BindingSymbol target)
     {
@@ -414,15 +421,15 @@ public sealed partial class Binding
         return -1;
     }
 
-    // A Condition (bits of the pair binders in scope of `use`, PairBinders' order) renumbered to `body`'s binders, MirBody.Binders'
-    // order: its root's, a prefix of the use's list (outer scopes first). A row with no body root (a header's, or one stamped
+    // A Condition or a case (the pair binders in scope of `use`, PairBinders' order) renumbered to `body`'s binders, MirBody.Binders'
+    // order, binder by binder: its root's, a prefix of the use's list (outer scopes first). A row with no body root (a header's, or one stamped
     // Declarations: a body's per-call row, or the declaration judge's own re-formed row) is numbered by its use's binders, as the
     // declaration judge and the region rows it writes read it. A binder outside the body is a broken contract.
-    private ulong BodyCaseMask(ulong condition, Koto use, ExecutableBody body)
+    private BorrowPattern InBody(BorrowPattern condition, Koto use, ExecutableBody body)
     {
-        if (condition == 0)
+        if (condition.IsNone)
         {
-            return 0;
+            return BorrowPattern.None;
         }
 
         var useBinders = this.RentBinders();
@@ -431,18 +438,28 @@ public sealed partial class Binding
         {
             this.PairBinders(use, useBinders);
             this.PairBinders(this.BodyRoot(body) ?? use, bodyBinders);
-            var mask = 0UL;
-            for (var bits = condition; bits != 0; bits &= bits - 1)
+            var (mask, numbered) = (BorrowPattern.None, BorrowPattern.None);
+            for (var i = 0; i < useBinders.Count && i < 64; i++)
             {
-                var bit = System.Numerics.BitOperations.TrailingZeroCount(bits);
-                var at = bit < useBinders.Count ? BodyBinder(bodyBinders, useBinders[bit].Target) : -1;
+                numbered |= BorrowPattern.Of(i);
+                if (!BorrowPattern.Of(i).PresentIn(condition))
+                {
+                    continue;
+                }
+
+                var at = BodyBinder(bodyBinders, useBinders[i].Target);
                 if (at < 0)
                 {
                     this.BrokenContract(use);
                     continue;
                 }
 
-                mask |= 1UL << at;
+                mask |= BorrowPattern.Of(at);
+            }
+
+            if (!condition.Less(numbered).IsNone)
+            {
+                this.BrokenContract(use);
             }
 
             return mask;
@@ -614,24 +631,9 @@ public sealed partial class Binding
 
         public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.resolved);
 
-        // The binders that are borrows in the current case, by their bits in PairBinders' numbering, a Condition's (PairSlotCondition), so
-        // an entry of Condition c is present in the case where RegionEntry.PresentIn(c, Borrows) holds (G944; CheckCaseConstraints).
-        internal readonly ulong Borrows
-        {
-            get
-            {
-                var borrows = 0UL;
-                for (int b = 0, j = 0; b < this.binders.Count && j < this.resolved; b++)
-                {
-                    if (this.binders[b].Resolved)
-                    {
-                        borrows |= IsBorrow(this.assignment[j++].Semantics) && b < 64 ? 1UL << b : 0;
-                    }
-                }
-
-                return borrows;
-            }
-        }
+        // The binders that are borrows in the current case (PairBinder.Borrows), so an entry of Condition c is present in the case where
+        // c.PresentIn(Borrows) holds (G944; CheckCaseConstraints).
+        internal readonly BorrowPattern Borrows => PairBinder.Borrows(this.binders, this.Current);
 
         public readonly ResolvedCases GetEnumerator() => this;
 
