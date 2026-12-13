@@ -5,14 +5,14 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Join formation (SPEC 14.9.2, 10.5.1, 10.5.4; DECISIONS BU-43, BU-220, R7-M182, R7-M189, R7-M<m>): the one owner of what a join, one
+// Join formation (SPEC 14.9.2, 10.5.1, 10.5.4; DECISIONS BU-43, BU-220, R7-M182, R7-M189, R7-M342): the one owner of what a join, one
 // constraint `Join(J; S1..Sn)` at a result target, knows before it decides.
 // - Responsibility: (1) a result target's context (ResultContext) with its one outcome (JoinOutcome), rented in the pass by its cursor
 //   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 step
 //   1), written by its one writer SetTarget: the expectation the join begins with (BeginResult), a written array shape's Type (4.3.1,
 //   InferArrayResult) and the one its Waiting join's position decides (DecideWaiting); step 2's is decided once, over the bound sources
 //   (DecideResult), and is never Target; (3) what a join awaits, derived from its sources where it is read (AwaitingOf: SourcesAwait,
-//   read by AwaitsFor; DECISIONS R7-M<m>); (4) the tries whose failure return waits for an anonymous function's inferred result
+//   read by AwaitsFor; DECISIONS R7-M342); (4) the tries whose failure return waits for an anonymous function's inferred result
 //   (FailureReturns, SPEC 17.3), listed by Binding.Try and checked by it once the result is decided (CheckFailureReturns); (5) a
 //   context's sources and what their syntax forms give it (SPEC 14.9.1): each source as it is bound (AddSource), and those of a subtree
 //   no join collects (AddUncollectedSources).
@@ -38,7 +38,7 @@ public sealed partial class Binding
     private readonly List<ResultContext> resultPool = new();
     private int resultCursor;
 
-    // What a join awaits its position for, as every reader reads it (AwaitsFor's result-target arm; DECISIONS R7-M<m>): what its sources
+    // What a join awaits its position for, as every reader reads it (AwaitsFor's result-target arm; DECISIONS R7-M342): what its sources
     // await (SourcesAwait), derived where it is read, Waiting or not; None without a context in this pass.
     internal Awaiting AwaitingOf(Koto join) => this.resultContexts.TryGetValue(join, out var context) ? this.SourcesAwait(context) : Awaiting.None;
 
@@ -250,7 +250,7 @@ public sealed partial class Binding
         internal void SetTarget(BoundType? target) => this.Target = target;
 
         // The one writer of Waiting (DECISIONS BU-43): the join waits for its position or its call; what it awaits is derived from its
-        // sources where it is read (AwaitingOf; DECISIONS R7-M<m>).
+        // sources where it is read (AwaitingOf; DECISIONS R7-M342).
         internal void Wait()
         {
             this.Outcome = JoinOutcome.Waiting;

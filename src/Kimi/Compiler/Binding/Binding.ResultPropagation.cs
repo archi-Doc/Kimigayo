@@ -25,7 +25,7 @@ namespace Kimi.Compiler;
 //   it constructs, writing nothing; an anonymous function among its results waits for the call, which completes it (TakeWaiting) and
 //   then decides the join part by part, the sources holding it waiting until then (BoundSince, DecideTaken); (5) the join's one
 //   outcome (ResultContext.Outcome, DECISIONS BU-43), written once where it becomes true: Waiting, what it awaits derived from its
-//   sources where it is read (AwaitingOf; DECISIONS R7-M<m>); Conflict, its own record;
+//   sources where it is read (AwaitingOf; DECISIONS R7-M342); Conflict, its own record;
 //   Dependent, resting on its first failed part or on the join it waited for (Cause), with no record (SPEC 23.1.2), written only at the
 //   join's verdict (DecideRest; U1.6h: a recorded cause decides nothing before, so a failed source takes no part in its join's kind),
 //   typed by the Type it formed where a source supplied a candidate (DecideResult; its consumers' checks read it);
@@ -171,7 +171,7 @@ public sealed partial class Binding
         return node switch
         {
             _ when LiteralPartCount(node) >= 0 => this.PartsAwait(node),
-            _ when DeliversResult(node) => this.AwaitingOf(node), // What its sources await (DECISIONS R7-M<m>).
+            _ when DeliversResult(node) => this.AwaitingOf(node), // What its sources await (DECISIONS R7-M342).
             _ when this.AwaitsCall(node) => Awaiting.Call, // SPEC 10.5.1: a part its call completes takes the Type there.
             _ => HirTables.State(node) == BindingState.Unvisited && IsUnfittedLiteral(node) ? Awaiting.Literal : Awaiting.None,
         };
@@ -304,7 +304,7 @@ public sealed partial class Binding
     private bool Deferred(Koto source) => this.Deferred(source, null);
 
     // The same with the source's Awaiting (AwaitsFor) when the caller already has it, so the source is not walked twice. BoundSince is
-    // asked first: a Waiting join answers by its outcome, with no walk of what its sources await (DECISIONS R7-M<m>).
+    // asked first: a Waiting join answers by its outcome, with no walk of what its sources await (DECISIONS R7-M342).
     private bool Deferred(Koto source, Awaiting? awaits)
         => !this.PartFailed(source) && (this.AwaitsCall(source) || (HirTables.State(source) is BindingState.Unvisited or BindingState.Unresolved &&
             (this.BoundSince(source) || (awaits ?? this.AwaitsFor(source)) != Awaiting.None)));
@@ -619,7 +619,7 @@ public sealed partial class Binding
         return awaiting;
     }
 
-    // SPEC 14.9.2 steps 3 and 4, 23.1.2 (DECISIONS BU-43, R7-M<m>): the one pass that binds a join's waited sources, each once, a waited
+    // SPEC 14.9.2 steps 3 and 4, 23.1.2 (DECISIONS BU-43, R7-M342): the one pass that binds a join's waited sources, each once, a waited
     // aggregate as a whole that adapts its parts to its element Type. At `type`, the Target Result Type the join or its position decided
     // (a failed join's too): a source that waited is bound at it (step 3, BindWaiting) unless bound already (by its call), which
     // checks its literals, a bound one that bare acquisition

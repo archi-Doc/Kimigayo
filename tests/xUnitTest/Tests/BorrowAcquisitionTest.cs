@@ -127,7 +127,7 @@ public class BorrowAcquisitionTest
     [InlineData("let j = if c => (hs.u, 1) else => (u2, 3)", "TransferRequired_Kd: let j = if c => (hs.u, 1) else => (u2, 3)")]
     [InlineData("let a = [hs.u, u2]", "TransferRequired_Kd: let a = [hs.u, u2]")]
     [InlineData("pq((hs.u, u2))", "TransferRequired_Kd: pq((hs.u, u2))")]
-    // DECISIONS R7-M326 as superseded in part by R7-I2 i-2 (F's ruling 12-13; R7-M<m>): in a join decided position by position, place 0's
+    // DECISIONS R7-M326 as superseded in part by R7-I2 i-2 (F's ruling 12-13; R7-M342): in a join decided position by position, place 0's
     // Type is formed from `hs.u` and `u2` and reads no input of the failed `missing`, so it asks `hs.u` for its Reborrow, whose refusal is
     // `hs.u`'s own record, as with `1` above. Where no decider forms the position's Type from other inputs (an argument, an array), the
     // Place keeps its BareType and the whole's record stands alone.

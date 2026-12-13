@@ -394,7 +394,7 @@ public partial class OriginRelationDiagnosticTest
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
     // R7-I2 d1 (DECISIONS R7-M189; SPEC 14.9.2, 3.2.1, 10.5.1, 10.5.4, 23.1.2): a join's Target Result Type before its sources bind is one
-    // fact with one writer; what a Waiting join awaits is derived from its sources where it is read (R7-I2 i-2, R7-M<m>).
+    // fact with one writer; what a Waiting join awaits is derived from its sources where it is read (R7-I2 i-2, R7-M342).
     // Each form at a declaration and an argument, and the waiting ones under `match` and labeled `do`: step 1 (s1, s1a, s1c, s1w),
     // step 2 and its withdrawals (s2, s2n, s2r, s2f, s2v), literal-only joins (s3, s3n, s3t), Never (s4a, s4b), a call's waiting join
     // (w1; w1x, two anonymous functions with distinct Closure Types, SPEC 3.2.1 with 14.9.2 step 4; w2; w4 and w4j through a
@@ -405,7 +405,7 @@ public partial class OriginRelationDiagnosticTest
     // never decided as a root: beside a reference at `i64`, with a function (r2; r2v typed) or a call's default step (sd; sdk typed)
     // before it, and under a label, whose node the call completes (lif, lif_p, lpl, w1_do, w1_do_p, g1b_do; PLAN G1632); at `ref/F` in
     // parentheses (w1r_p). Two functions stay two Closure Types, the join's own record (lix, lix_p, lix_do, r2x).
-    // R7-I2 i-2 + i-3 (DECISIONS R7-M<m>; SPEC 23.1.2, 14.9.2 steps 2-3): a failed part takes no part in its whole's waiting (BoundSince), so
+    // R7-I2 i-2 + i-3 (DECISIONS R7-M342; SPEC 23.1.2, 14.9.2 steps 2-3): a failed part takes no part in its whole's waiting (BoundSince), so
     // a whole holding a Waiting join beside a failed part waits by the join's outcome: after the call's take, whose callables it bound
     // (tk1, tk4, tk7, tk11), the held join's own conflict is still judged by its root; with no take (tk10, at `kp`'s T; f9 at a `let`) it
     // is found too, and the whole's standing place (f2) and two names (f3) keep their records. The windows between a binder of a Waiting

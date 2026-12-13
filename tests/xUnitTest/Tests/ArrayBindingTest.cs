@@ -160,7 +160,7 @@ public class ArrayBindingTest
     [InlineData("func k(c: bool, g: (i32) -> i32) -> i32\n    let r = [\"k\": (if c => ([[]], func (v) => other) else => ([missing], g@move))]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [[]]; UnresolvedBinding_Kd v; UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
     [InlineData("func k(c: bool, b: i32, g: (i32) -> i32) -> i32\n    let r = if c => ([[]], func (v) => v) else => ([[b]], g@move)\n    return 0\nlet done = 0\n", "")]
     // F's re-review N1: a failed collecting literal root (a name, a conflict) binds such a source with no Type too (RootType), so a call
-    // at a place another part types reports its own unbound T. R7-I2 i-2 (R7-M<m>; F's ruling 12-13): the failed `[missing]` takes no part
+    // at a place another part types reports its own unbound T. R7-I2 i-2 (R7-M342; F's ruling 12-13): the failed `[missing]` takes no part
     // in its whole's waiting (BoundSince), so the root rests on the name's record and `let r` derives no dependent record.
     [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([missing], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([]); UnresolvedBinding_Kd missing")]
     [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([true], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "TypeMismatch_Kd [([[]], keep([])), ([true], [b])]; UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([])")]
