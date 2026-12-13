@@ -4902,6 +4902,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `am` and `bm` in `takeAI(match d` / `true => [2.5]` / `false` + block `if c => am else => bm`, `xs@move`, whose explicit transfer
     records nothing; PLAN G1837), a labeled nested selection, a kept operand source, and a literal's elements (PLAN G1836).
   - Rejected (r1.2): S4 reading its Error call's record or failure to skip the Place it names (F's I2D2-28 (i): another check's record read afterwards; it also loses a part the record does not name, P-two); failing the named Place (I2D2-28 (ii): the failed Place publishes a fact-less record of its own); a row or ResultContext state of the Places a call named (a second representation of the record's fact, a state steering S4); the call resting on its Place for S4 to record (a second copy of S4's domain at the call; it moves the record's node and, at a prepared root, its code).
+  - Amended by G2103 (PLAN G2103, d50f94955): S3's refused capture fails the Closure's creation, which then has no Type, as a
+    failed written entry's (R7-M150) or a failed slot's (R5-M63): `JudgeOmittedCaptures` answers it and `PublishClosure`'s
+    completion reads it, so every reader of the literal rests on S3's record.
 - **BU-88 The validator's Copy rule** (2026-11-03; R6-check Q8-3, after H1, BU-84; the owner's Q8 approval, R5-M23, design
   `docs/archive/Sketches/R5 Step 0/Q8-package.md` §3.9; H0's division, R5-M182)
   - Rule and owner: `MirValidator`, the builder's one validator (`MirValidator.Rvalues.cs`, the operand visitor's `Operand`). A `Copy`
