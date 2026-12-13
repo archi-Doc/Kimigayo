@@ -2659,8 +2659,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4, 15.3.6 (R7-O2 A4-L): `local`'s declaration fixes its regions once its last bound is recorded (BindVariableCore: after
-    // its fit and its Type's well-formedness). (a) Each of its clauses but an equality (whose slot FixedRegion fixed) is recorded as a
-    // region bound, `let` or `var` alike: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation
+    // its fit and its Type's well-formedness). (a) Each of its clauses is recorded as a region bound, `let` or `var` alike, but an equality
+    // with an end that is not an open slot of the local (OpenSlot: no slot, or a region the declaration has fixed already, a slot FixedRegion
+    // fixed, whose value carries the equality, or a `let` initializer's slot with no candidate, ResolveInitializerOrigins): an equality of
+    // two open slots, which SubstituteOriginEqualities substitutes neither, is both relations, so the two are one variable (15.3.6;
+    // DECISIONS R7-M303). Recorded: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation
     // (FormLocalClause forms the row after the body). (b) A `let` local's regions that have no value, the slots its written Type omits (InferLocalOrigins), are
     // published with their candidates (VarCandidate), complete at the declaration (15.4.4), or fixed with none (FixedWithNoCandidate;
     // DECISIONS R4-M112, R7-M305). (c) Its waiting regions' outlives cycles are read first (OutlivesCycles from each in turn; its
@@ -2680,7 +2683,7 @@ public sealed partial class Binding
 
         foreach (var relation in declaration.Relations)
         {
-            if (!relation.Equality)
+            if (!relation.Equality || (OpenSlot(relation.Longer) && OpenSlot(relation.Shorter)))
             {
                 this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, relation)));
             }
@@ -2734,6 +2737,9 @@ public sealed partial class Binding
             this.waitingVisits = 0;
             this.EndOutlivesRun(members, variables, at);
         }
+
+        bool OpenSlot(BoundOrigin end)
+            => this.ResolveOrigin(end, declaration) is var slot && SlotRegion(slot) && ReferenceEquals(slot.Binder, local) && this.Region(slot) is not { FixedBy: RegionFixing.Declaration };
     }
 
     // One waiting variable's visit in a declaration's reading-cycle pass (FixDeclaredRegions; Tarjan's strongly connected sets over the
