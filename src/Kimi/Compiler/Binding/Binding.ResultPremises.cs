@@ -135,7 +135,8 @@ public sealed partial class Binding
 
     // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
     // variable, also a result-only one; an input's relation shortens only Origins that the call already solves (OriginInference.WellFormed);
-    // both in the Semantics cases `condition` that require them. A relation over an Origin that this inference does not solve is no bound.
+    // both in the Semantics cases `condition` that require them. A relation over an Origin that this inference does not solve is no bound,
+    // and one the call's input premises carry in the same cases is read once, as theirs (OriginInference.CarriesInput; SPEC 15.6.4 step 3).
     // An own end (CallBound) is the call's: known, never discovered, and substituted only where it names one of the call's slot variables.
     private static void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, ulong condition = 0)
     {
@@ -146,15 +147,16 @@ public sealed partial class Binding
             return;
         }
 
+        if (inference.CarriesInput(longer, shorter, condition))
+        {
+            return;
+        }
+
         var longerVariable = !bound.LongerOwn || inference.NamesSlotVariable(longer);
         if (!result)
         {
-            if (!inference.WellFormed.Contains((longer, shorter, longerVariable, condition)))
-            {
-                inference.WellFormed.Add((longer, shorter, longerVariable, condition));
-                inference.Conditional |= condition != 0;
-            }
-
+            inference.WellFormed.Add((longer, shorter, longerVariable, condition));
+            inference.Conditional |= condition != 0;
             return;
         }
 
@@ -239,8 +241,8 @@ public sealed partial class Binding
 
     // The bounds the result premises of `function` added to a call's inference, removed again. A premise equal to a declared relation,
     // collected before it (CollectDeclaredRelations), added nothing (OriginInference.Add): that bound is the clause's and stays. Read as
-    // the solve read them (the same walk, BoundsCallSolve, CallBound and flags), each by its ends and Condition: Add keeps bounds with the
-    // same ends apart by Condition, and widens one to a premise's cases.
+    // the solve read them (the same walk, BoundsCallSolve, CarriesInput, CallBound and flags), each by its ends and Condition: Add keeps
+    // bounds with the same ends apart by Condition, and widens one to a premise's cases.
     private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
         var type = HirTables.Symbol(function)!.Type!;
@@ -248,7 +250,7 @@ public sealed partial class Binding
         {
             var (longer, longerOwn, shorter, shorterOwn) = this.CallBound(premise, declaringType);
             var ends = (longer, shorter, !longerOwn || inference.NamesSlotVariable(longer), !shorterOwn || inference.NamesSlotVariable(shorter));
-            var index = BoundsCallSolve(premise, frame) ? inference.IndexOf(ends) : -1;
+            var index = BoundsCallSolve(premise, frame) && !inference.CarriesInput(longer, shorter, premise.Condition) ? inference.IndexOf(ends) : -1;
             while (index >= 0 && inference.Bounds[index].Condition != premise.Condition)
             {
                 index = inference.IndexOf(ends, index + 1);

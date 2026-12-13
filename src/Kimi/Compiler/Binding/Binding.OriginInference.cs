@@ -1050,9 +1050,15 @@ public sealed partial class Binding
 
         // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in the cases
         // its Condition names (a bound's, above), its longer end read at its value where LongerVariable (a bound's flag: an own end of
-        // Binding.CallBound only where it names a slot variable, R7-M<m>, PLAN G2105). Its readers: the limits (Bounding), CaseLimit and
-        // ReadsBound (a marked fact, which an own fixed end never is).
+        // Binding.CallBound only where it names a slot variable, R7-M<m>, PLAN G2105). Its readers: the limits (Bounding), CaseLimit,
+        // ReadsBound (a marked fact, which an own fixed end never is) and CarriesInput.
         internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, ulong Condition)> WellFormed { get; } = new();
+
+        // Whether an input premise `longer outlives shorter` is carried in exactly the cases `condition`, its flag aside (SettleSlotVariables
+        // resolves a value to itself and keeps the flag). Binding.BoundOrigins adds it once and no result bound for it, so RemoveResultBounds
+        // removes none for it.
+        internal bool CarriesInput(BoundOrigin longer, BoundOrigin shorter, ulong condition)
+            => this.WellFormed.Contains((longer, shorter, true, condition)) || this.WellFormed.Contains((longer, shorter, false, condition));
 
         // The indices CaseLimit reads: each bound's, then each input premise's.
         internal int LimitCount => this.Bounds.Count + this.WellFormed.Count;
