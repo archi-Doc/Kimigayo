@@ -1050,7 +1050,7 @@ public sealed partial class Binding
 
         // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in the cases
         // its Condition names (a bound's, above), its longer end read at its value where LongerVariable (a bound's flag: an own end of
-        // Binding.CallBound only where it names a slot variable, R7-M<m>, PLAN G2105). Its readers: the limits (Bounding), CaseLimit,
+        // Binding.CallBound only where it names a slot variable, R7-M354, PLAN G2105). Its readers: the limits (Bounding), CaseLimit,
         // ReadsBound (a marked fact, which an own fixed end never is) and CarriesInput.
         internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, ulong Condition)> WellFormed { get; } = new();
 
@@ -1389,7 +1389,7 @@ public sealed partial class Binding
             => IsSlotVariable(origin) && ReferenceEquals(origin.Binder, this.Use) && SlotVariableIndex(origin) < this.SlotVariableCount;
 
         // Whether `origin` or an operand of its meet is one of the call's slot variables (SolvesSlotVariable): the one variable an own end
-        // of a call's bound may name (Binding.CallBound, R7-M<m>).
+        // of a call's bound may name (Binding.CallBound, R7-M354).
         internal bool NamesSlotVariable(BoundOrigin origin)
         {
             if (this.SolvesSlotVariable(origin))

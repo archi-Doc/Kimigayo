@@ -555,7 +555,7 @@ public sealed partial class Binding
             // Collect the complete parameter structure, including nested slots, through the ordinary call solver, from the evidence parts;
             // a failed part and a waiting one are no evidence (rule W), but a waiting Typed part's adaptation (PLAN G537). Scratch inputs
             // hold these Types until substitution commits the one selected call's contract.
-            // R7-M<m> (SPEC 15.6.4 step 3, 10.5.3): its result premises are read under the Function Item's binding of the callee's slots, as
+            // R7-M354 (SPEC 15.6.4 step 3, 10.5.3): its result premises are read under the Function Item's binding of the callee's slots, as
             // a named call's are under its own; a Closure or a Function Type value binds none.
             var pairs = CallableCore(HirTables.TypeOf(call.Method!)) is { } item && this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default;
             if (ownBinder is not null && this.HasUnsubstitutedInput(signature, ownBinder))

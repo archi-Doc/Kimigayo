@@ -195,7 +195,7 @@ public sealed partial class Binding
     // Types' clauses, where a solution does, so a result over body-local borrows is bounded by every Origin it holds. Otherwise the call is
     // solved without them and the obligation at the selected call reports the relation; a premise never decides applicability (SPEC
     // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder, a function.
-    // A call's result premises are read under its binding (R7-M<m>): `pairs` beside `frame`, the callee's result under the call's Type slots
+    // A call's result premises are read under its binding (R7-M354): `pairs` beside `frame`, the callee's result under the call's Type slots
     // (a value call's, its Function Item's); a comparison, or a call whose frame a slot leaves unformed, passes none (the callee's own walk).
     private bool SolveCallOriginInference(
         OriginInference inference,
