@@ -12836,12 +12836,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     leaves the literal failed, so InfersUnit reads false either way.
   - **Rejected:** InfersUnit reading `InfersResult` for a function and the context otherwise (a clause per form, two stores for one
     fact); clearing the row only where the rebinding fixes the result (a second copy of BindClosureHeader's rule).
-  - Amended by R7-M336 (PLAN G2100, a4c625d31; O-746 (A)) SPEC 10.5.4, 23.1.2: a literal's body binds once per pass. `BindClosure` binds only
-    while the body is unbound in the pass (`BodyBound`, which also replaces `CheckUnselectedClosure`'s inline test); a later binding,
-    such as the argument's adaptation after `BindClosureArgument` for a failed or resting literal, reads the first binding's Type, or
-    none, and resets nothing, so the row stays the body's binding's. Rejected: exempting anonymous literals from BindNodeCore's
-    Invalid-declaration exception (misses the Unresolved members); `BindClosureArgument` adapting a wrapper only (a local patch,
-    parentheses re-enter it anyway); keeping the Conflict-only guard (one case of an open family).
+  - Amended by R7-M336 (PLAN G2100): `BindClosure`'s reset runs only for a binding that finds the body unbound in the pass
+    (`BodyBound`); a later binding in the pass resets nothing, so a Closure's row is the binding that bound its body.
 - **BU-276 A function's own Types are read under its own identity premises: `TyCtxt.Retains` decides the scope once (PLAN G986,
   the Binding half)** (2026-11-28; Front, Binding; Q17 class 1 with A5's storing gate; G986 rulings 1-6 and 10; supersedes BU-40's
   transfer-key parenthesis and BU-231's "(the callee's where it read it under none)") SPEC 8.2.3 ("All Type checking in the scope
@@ -32108,6 +32104,31 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - A filter that suppresses the second record afterwards (AGENTS: never). The doubled record is dev's own kind (g2000 wait-i, g1972 retq-i, G1422's jc1i) and a counted Q13 move.
   - **Removal / follow-up.** PLAN G537 (the Back's R7-I2) follows: alone it newly accepts the 24 cov-wt-n, so it is judged on the merge with `g537/m-consent/judge.sh`. PLAN G2102's removal is RS-3's one value per region; `Unevidenced`'s removal stays RS-3's too.
   - **Amends R7-M278:** delete its sentence "A region its call opened beside its evidence candidate (RecordOpening with no Condition) is not fixed (R7-M279; PLAN G1921)." **Amends R7-M327:** "R7-M279 (`Opened`) stands unchanged." reads "R7-M279 is removed by R7-M334."; and its Consequences, "A variable that a later run opens first has no opening entry, so its region is not marked `Opened` (R7-M279) and `FixCallRegions` fixes it where every case bounds it, where dev had marked it:" reads "A variable that a later run opens first has no opening entry, so `FixCallRegions` fixes its region where every case bounds it (before R7-M334 dev had marked a J2-opened one `Opened` and skipped it; the records on e-clb2-v are the same on both):". **Amends R7-M328:** its `Unevidenced` write no longer reads `Opened` (R7-M334).
+- **R7-M336 A Closure literal's body binds once per pass (PLAN G2100)** (Back, 2026-12-13; class 2, an internal error on
+  invalid programs; Major: it changes BU-275's reset; the owner's O-746 (A) family sweep; Q-1221, D-1868;
+  `artifacts/units/g2100/`: design.md, review.md, p/; a4c625d31) SPEC 10.5.4, 7.7.1, 14.9.2, 23.1.2. Amends BU-275.
+  - **Rule.** A literal's body binds once per pass. `BodyBound` (`Binding.Closures.cs`: the body's state is not Unvisited in
+    the pass) is the one statement of the rule: `BindClosure` returns at its entry, before the reset, when it holds, with the
+    first binding's Type (`HirTables.TypeOf`), or none where that binding rested or failed, and binds nothing;
+    `CheckUnselectedClosure` reads it in place of its inline state test. It replaces `BindClosure`'s Conflict-only guard (a
+    Conflict completes the literal with no Type, so `TypeOf` returns null as before).
+  - **Reason.** `BindClosureArgument` binds a literal at a callee's Type parameter, then `return this.BindNode(argument,
+    scope)` re-entered `BindClosure` for a literal left Invalid (BindNodeCore's declaration exemption) or Unresolved. The
+    re-entry removed the result context and walked the body's cached nodes, so no `return` added its source and
+    FinishResult took the structural end, `Never` after a last `return`: the literal published `closure () -> Never` while
+    its body returns `()`, which the MIR validator reported as `InternalInvariant_Kd` (Type, NeverWrite) at the `return`.
+  - **Moves (Q13).** No acceptance move: every member is invalid and stays rejected. Family (35 twins crossing the capture
+    failure, the callee slot, the result source, the closer's line, parentheses and nesting): the 18 members lose
+    `InternalInvariant_Kd` and keep every other record; the 17 others are unchanged; the corpus (1,764) and the snapshot
+    are unchanged.
+  - **Rows.** `BlockClosureInferenceTest.AClosureArgumentBindsItsBodyOnce` (capture, parenthesized, operand, result-slot
+    fail before; valid). `ClosureReceiverClassificationTest.AUseNoConsumerTakesIsABrokenContract` (R7-M53) reaches the
+    classification by `ClassifyReceiver` over its tampered plan, no longer by binding the literal a second time in the pass;
+    its assertion is unchanged.
+  - **Rejected.** Exempting anonymous literals from BindNodeCore's Invalid-declaration exception (misses the Unresolved
+    members); `BindClosureArgument` adapting a wrapper only (a local patch; parentheses re-enter it anyway); keeping the
+    Conflict-only guard (one case of an open family). `HasBody` (`Hir.Operations.cs`) stays apart: the HIR publisher's
+    after-pass question for declared bodies, another contract over the same body state.
 
 
 ## Tatara (adopted 2026-11-19)
