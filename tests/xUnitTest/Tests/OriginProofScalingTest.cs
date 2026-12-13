@@ -327,7 +327,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // PLAN G1974 (SPEC 15.3.6, 14.8.3; HeldSubject): nested, n held match Subjects, each a waiting call over the previous binding (`match
+    // PLAN G1974 (SPEC 15.3.6, 14.8.3; FormBindingTypes): nested, n held match Subjects, each a waiting call over the previous binding (`match
     // Option.Some(wait(.Some(t{i-1})))`), and arms, n guarded arms binding one held Subject. Each `let`-bound variable is one region of its
     // construct, published once (the CandidateSteps that Reaches and PublishRegionValue take for it): `perMatch` steps per nested construct
     // and `flat` for all the arms of one, at n = 8 to 64 (asserted; the counts and time are printed).

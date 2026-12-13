@@ -496,7 +496,7 @@ public sealed partial class MirBorrowsTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.3.6, 14.8.2 (DECISIONS R7-M305): a `let` Pattern binding or `for` slot stores its construct's region of the Subject's call
-    // region (HeldSubject), so a `let` over it reaches an earlier local's region, whose candidate it is (-v), and a Closure that reads that
+    // region (FormBindingTypes), so a `let` over it reaches an earlier local's region, whose candidate it is (-v), and a Closure that reads that
     // region has no premise for it (-i).
     [Theory]
     [InlineData("c20-pat-refl-v", "func mo() -> Option<ref/i32 during q> => $abort(\"no\")\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k() -> i32\n    match mo()\n        .Some(let t)\n            let r = t\n            let g = func [r] () -> ref/i32 during t => r\n        _ => ()\n    return 0\n", "")]
@@ -510,7 +510,7 @@ public sealed partial class MirBorrowsTest
     public void ALetOverAPatternBindingReachesItsRegion(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): a variable that a `let` local's Subject forms), 14.8.2 (PLAN G1974; HeldSubject): a `let`-bound
+    // SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): a variable that a `let` local's Subject forms), 14.8.2 (PLAN G1974; FormBindingTypes): a `let`-bound
     // part of the value a Pattern takes apart, a match Subject not borrowed in place or a for item: each variable of it that a `let` binding
     // or an immutable for slot stores is one region of the construct with only the candidate its declaration fixes. A later `during t.s = p`
     // gives it none, so a Closure, a nested function or a returned Field that carries t has no premise for it (-own, -i: each accepted before;

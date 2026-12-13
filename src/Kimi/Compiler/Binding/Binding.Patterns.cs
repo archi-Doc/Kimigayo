@@ -709,7 +709,7 @@ public sealed partial class Binding
     // dependency, is one region of `construct` at every position, valued at it (ValuedRegion: PublishRegionValue and Reaches fix it, with no
     // candidate where it reaches nothing, and no later bound gives one), at its first row in `held`, slot -2 on (slot -1 is an in-place
     // Borrow's). Any other Origin stays, a variable only reassignable locals store included (14.8.2, 14.6.1; R7-M305: their bounds are the
-    // body's to complete), and a for slot `_`, a Wildcard (14.8.1), stores nothing. Where a `let` binding stands, `held` is stated well
+    // body's to complete), and a for slot `_`, which binds nothing (SPEC 15.1.6's `_` row, 14.6.1), stores nothing. Where a `let` binding stands, `held` is stated well
     // formed as a local's Type (FormInferredType, R7-M310). The positions keep the Types their layer step selected, before the opening.
     // Linear in distinct parts; never a region per position (identical parts merge, R8-M56) or per binding (two bindings of one variable
     // would differ, 14.8.3).

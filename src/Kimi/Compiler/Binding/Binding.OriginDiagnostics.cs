@@ -113,7 +113,7 @@ public sealed partial class Binding
             case OriginKind.ConstraintSet:
                 return new("expression", SetSlotName(origin)); // SPEC 15.3.4: the set's slot as written, `m.at`.
             case OriginKind.Inference when SubjectOf(origin) is { } subject:
-                // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (HeldSubject)
+                // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (FormBindingTypes)
                 // as the Subject's omitted Origin.
                 return new(origin.Slot == -1 ? "borrow" : "omitted", subject.ToString());
             case OriginKind.Inference when origin.Binder is { } local && IsRegionOwner(local):
