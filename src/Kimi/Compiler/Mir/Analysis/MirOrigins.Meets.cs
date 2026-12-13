@@ -57,7 +57,7 @@ internal sealed partial class MirOrigins
 
     // The meet law over the class's edges formed so far (ClassEdges), in the class's borrow binders; false when its words are over the
     // limit (D20).
-    private bool MeetLaw(ulong borrows)
+    private bool MeetLaw(BorrowPattern borrows)
     {
         var nodes = this.slice.Atoms.Count;
         (this.lawNodes, this.meetWords) = (nodes, 0);

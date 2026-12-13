@@ -29,7 +29,7 @@ internal sealed partial class MirOrigins
     private readonly HashSet<(int Operand, bool InTurn)> splitNodes = []; // The operands one failed source's split has judged (Unproven), reused.
     private readonly Dictionary<(int Node, bool Layer), bool> atStatic = []; // AtStatic's answers in the judged class.
     private ulong classViews; // The judged class's views and the borrow binders they all share, the oracle's condition (SPEC 15.6.5).
-    private ulong condition;
+    private BorrowPattern condition;
     private long arenaWords; // The last arena the chains asked for, with the meet law's words (D20).
     private (int Tail, int Head, int Row, int Pending) lastDirect; // The last failed direct edge and its problem's index.
     private ClassEdge[] classEdges = []; // A class's edges by MeetNode's rule, in order (ClassEdges), reused.

@@ -145,7 +145,7 @@ public sealed partial class Binding
     // as its SourceRef (B7's per-pass memo form), equal exactly when the obligations are, since every such node is numbered when its
     // obligation forms (the probe: none without an id). The set is its pass part's, emptied each pass (ResetPass), so no key outlives a
     // numbering, and a library pass's set keys no library node.
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, SourceRef Clause, bool WellFormed, OriginDischarge Discharge, ulong Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared)
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, SourceRef Clause, bool WellFormed, OriginDischarge Discharge, BorrowPattern Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared)
     {
         internal ObligationKey(in BindingObligation obligation)
             : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, SourceRef.Written(obligation.Clause), obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared)

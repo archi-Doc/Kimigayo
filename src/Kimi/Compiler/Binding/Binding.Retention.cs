@@ -739,12 +739,12 @@ public sealed partial class Binding
             {
                 if ((atoms[j].Input == CallRetention.ResultOutput || atoms[j].Writable) && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment, longer, this.AtomNode(environment, atoms[j]), OriginPremiseRule.Input, 0);
+                    AddPremiseEdge(environment, longer, this.AtomNode(environment, atoms[j]), OriginPremiseRule.Input, BorrowPattern.None);
                 }
 
                 if (atoms[j] is { Input: >= 0, HiddenWritable: true, Carrier: { } carrier } && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment, longer, this.ReachedNode(environment, carrier), OriginPremiseRule.Input, 0);
+                    AddPremiseEdge(environment, longer, this.ReachedNode(environment, carrier), OriginPremiseRule.Input, BorrowPattern.None);
                 }
             }
         }
@@ -792,7 +792,7 @@ public sealed partial class Binding
             nodes[i] = this.AtomNode(environment, atoms[i]);
             if (atoms[i] is { Carrier: not null, Layer: { } layer })
             {
-                AddPremiseEdge(environment, nodes[i], this.PremiseNode(environment, layer), OriginPremiseRule.Input, 0);
+                AddPremiseEdge(environment, nodes[i], this.PremiseNode(environment, layer), OriginPremiseRule.Input, BorrowPattern.None);
             }
 
             this.AddRegionMeet(environment, atoms[i].Origin);
@@ -826,7 +826,7 @@ public sealed partial class Binding
         {
             foreach (var end in ends)
             {
-                AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, end.Origin), OriginPremiseRule.Input, 0);
+                AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, end.Origin), OriginPremiseRule.Input, BorrowPattern.None);
                 this.AddRegionMeet(environment, end.Origin);
             }
         }
@@ -835,15 +835,15 @@ public sealed partial class Binding
         // is no contract claim that they hold in every Semantics case (PLAN G1801; R7-M185 Open).
         if (this.RegionValue(origin) is { } value)
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, value), OriginPremiseRule.Input, 0);
-            AddPremiseEdge(environment, this.PremiseNode(environment, value), this.PremiseNode(environment, origin), OriginPremiseRule.Input, 0);
+            AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, value), OriginPremiseRule.Input, BorrowPattern.None);
+            AddPremiseEdge(environment, this.PremiseNode(environment, value), this.PremiseNode(environment, origin), OriginPremiseRule.Input, BorrowPattern.None);
             this.AddRegionMeet(environment, value);
             return;
         }
 
-        if (this.SourcesValue(origin, ulong.MaxValue) is { } meet)
+        if (this.SourcesValue(origin, BorrowPattern.All) is { } meet)
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, meet), OriginPremiseRule.Input, 0);
+            AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, meet), OriginPremiseRule.Input, BorrowPattern.None);
             this.AddRegionMeet(environment, meet); // a `let` region among them with no candidate reaches its own
         }
     }

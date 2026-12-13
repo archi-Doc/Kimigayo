@@ -49,13 +49,13 @@ public sealed partial class Binding
     }
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
-    // `condition` (0: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
+    // `condition` (None: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
     // erased-callable relations and AddRegionMeet's region values and meets), one case-free family until PLAN G1801's fix, whose 0 is no
     // contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose `condition` is the
     // binder that is no borrow in the edge's case) and retention's relations all write through it; the closure's own I3 edges, an anchor's
     // and its stated Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
-    private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition)
+    private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, BorrowPattern condition)
         => environment.Closure.AddEdge(longer, shorter, rule, condition);
 
     // SPEC 11.4, 11.5, 15.6.1: the getter whose result a computed or requirement Property's header is, reached from that header; a use
@@ -91,7 +91,7 @@ public sealed partial class Binding
     // environment collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
     // and a single closure from `shorter` decides the relation; its work is linear in the graph (OriginPremiseClosure). The closure
     // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body` is the body the request is made in.
-    private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
+    private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
         if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
         {
@@ -181,7 +181,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                closure.Close(target, -1, 0);
+                closure.Close(target, -1, BorrowPattern.None);
                 this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
                 this.OriginProofMetrics?.StaticPremise(closure);
                 for (var i = 0; i < closure.LastWork.Insertions; i++)
@@ -398,10 +398,10 @@ public sealed partial class Binding
     {
         var a = this.PremiseNode(environment, longer);
         var b = this.PremiseNode(environment, shorter);
-        AddPremiseEdge(environment, a, b, rule, 0);
+        AddPremiseEdge(environment, a, b, rule, BorrowPattern.None);
         if (equality)
         {
-            AddPremiseEdge(environment, b, a, rule, 0);
+            AddPremiseEdge(environment, b, a, rule, BorrowPattern.None);
         }
     }
 
@@ -690,11 +690,12 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin, the pair's own `o` or an application's input atom (BorrowCondition), is `static` in
-    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge under the binder's bit, none where
-    // the binder admits borrows alone, for AtStatic's closure.
+    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge under the binder, read as a down-set
+    // (followed only in a one-case closure where it is absent, OriginPremiseClosure.Close), none where the binder admits borrows alone, for
+    // AtStatic's closure.
     private void AddOwnerCase(OriginPremiseEnvironment environment, BoundType input)
     {
-        if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is not 0 and var binder &&
+        if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is { IsNone: false } binder &&
             (outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null))
         {
             AddPremiseEdge(environment, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, binder);
@@ -779,7 +780,7 @@ public sealed partial class Binding
     // while its target is stored in every case (SPEC 15.6.5).
     // Each distinct part is visited once per call and rule (DECISIONS BU-19, PLAN G309): a revisit adds the same edges, which the closure
     // reaches anyway; a part met inside and outside a held Function Type forms the edges of both rules.
-    private void AddStoredPremises(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, ulong condition = 0)
+    private void AddStoredPremises(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, BorrowPattern condition = default)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
@@ -792,7 +793,7 @@ public sealed partial class Binding
         }
     }
 
-    private void StoredPremisePart(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, ulong condition, uint query)
+    private void StoredPremisePart(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, BorrowPattern condition, uint query)
     {
         rule = rule == OriginPremiseRule.Result && type.Kind == BoundTypeKind.Function ? OriginPremiseRule.HeldResult : rule;
         type = this.StoredSignature(type);

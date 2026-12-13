@@ -6,7 +6,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly Dictionary<(BoundConstraint Proposition, BindingScope Scope, bool Derivation, ulong Slot), CapabilityWork> capabilityNodes = new();
+    private readonly Dictionary<(BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot), CapabilityWork> capabilityNodes = new();
 
     private readonly HashSet<(CapabilityWork Source, CapabilityWork Consumer)> capabilityEdges = new();
     private readonly Queue<CapabilityWork> capabilityQueue = new();
@@ -281,7 +281,7 @@ public sealed partial class Binding
     // (ProveProposition's normalization, J1), its subject read as its class's Member (RequestCapability). A reader of the work the judge
     // formed for a proposition it asked reads that key, never the proposition as written (rv.tp3-u: an anonymous function's header
     // under `U is W` forms the erasure subject). `slot` is the request's (CapabilityKey).
-    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, ulong Slot) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope, ulong slot)
+    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope, BorrowPattern slot)
     {
         var judged = this.NormalizeProofConstraint(asked, scope, out _);
         return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _, out _), judged.Contract!, scope, derivation: false, slot);
@@ -289,15 +289,15 @@ public sealed partial class Binding
 
     // The one key of capability works: the judged subject (its class's Member) and the intrinsic Contract in the view, and `slot`, the
     // Condition of the slot the subject's own Origin stands at (SPEC 8.1.2, 8.15.2): for Owned, a pair layer's borrow case judged by
-    // SymbolicCapability, whose Origin is Owned where its value is `static` in the cases that have the slot; 0, every case, otherwise. The
+    // SymbolicCapability, whose Origin is Owned where its value is `static` in the cases that have the slot; None, every case, otherwise. The
     // same Type at another slot is another question.
-    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, ulong Slot) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation, ulong slot)
+    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot)
         => (this.InternConstraint(new(ConstraintKind.Contract, member, contract: intrinsic)), scope, derivation, slot);
 
     // A capability request from `site` (QuerySite; PLAN G651 a1): the outermost request drains the engine (a judgment's, or a
     // proposition's atom inside its proof, JudgeConstraintAtom: QuerySite.Nested), a request inside a work's evaluation is the work's
     // read (QuerySite.Nested). `slot` is the slot the subject stands at (CapabilityKey).
-    private ConstraintProof RequestCapability(BoundType type, BindingSymbol intrinsic, BindingScope scope, QuerySite site, bool derivation = false, ulong slot = 0)
+    private ConstraintProof RequestCapability(BoundType type, BindingSymbol intrinsic, BindingScope scope, QuerySite site, bool derivation = false, BorrowPattern slot = default)
     {
         var contexts = this.OperandContexts(type);
         if (contexts.Unresolved)
@@ -909,7 +909,7 @@ public sealed partial class Binding
             var (part, origin, argument) = parts.Current;
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = part is null ? (work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.StaticOrigin(origin, work.Scope, 0) : ConstraintProof.Proven)
+            var proof = part is null ? (work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.StaticOrigin(origin, work.Scope, BorrowPattern.None) : ConstraintProof.Proven)
                 : argument ? this.RequestCapability(part, work.Intrinsic, work.Scope, QuerySite.Nested)
                 : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, part, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);
@@ -1059,7 +1059,7 @@ public sealed partial class Binding
             // A borrow case's own Origin stands at the layer's slot, so Owned asks of it with the slot's Condition (CapabilityKey); its
             // target, and any other case, is in every case of the layer.
             var use = new UseScope(JudgedAt(work.Scope));
-            var slot = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? RequiredCondition(this.PairSlotCondition(work.Type, ref use, default)) : 0;
+            var slot = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? RequiredCondition(this.PairSlotCondition(work.Type, ref use, default)) : BorrowPattern.None;
             ConstraintProof? cases = null;
             for (var i = 0; i < SemanticsOrder.Length; i++)
             {
@@ -1072,7 +1072,7 @@ public sealed partial class Binding
                 var type = this.CaseType(work.Type, new ReadOnlySpan<PairCase>(in single));
                 var saved = this.ScopeReads.Origin;
                 this.ScopeReads.Origin = null;
-                var at = IsBorrow(SemanticsOrder[i]) ? slot : 0;
+                var at = IsBorrow(SemanticsOrder[i]) ? slot : BorrowPattern.None;
                 var proof = this.RequestCapability(type, work.Intrinsic, work.Scope, QuerySite.Nested, slot: at);
                 this.ScopeReads.Origin = work.Part(i, proof, this.ScopeReads.Origin, saved, type, at);
                 if (proof == ConstraintProof.Error)

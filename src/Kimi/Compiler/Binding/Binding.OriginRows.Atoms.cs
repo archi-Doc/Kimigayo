@@ -66,7 +66,7 @@ public sealed partial class Binding
     // (AnchorReading, the view's anchorReadings; the owner's O-744 (A), DECISIONS R7-M333), read in turn; a region with none there stays. The meet itself
     // where no operand has one. A5's meet law relates the meet's in-edge to it (MirOrigins.Meets.cs): the one form in which a reader's
     // candidate enters the meet (DECISIONS R7-M302).
-    internal int ReadMeetIn(ExecutableBody body, int meet, ulong borrows, SourceRef site)
+    internal int ReadMeetIn(ExecutableBody body, int meet, BorrowPattern borrows, SourceRef site)
     {
         var slice = this.OriginRows(body);
         var held = slice.Atoms[meet].Atom;
@@ -155,7 +155,7 @@ public sealed partial class Binding
     // region fixed with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the
     // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, ValueAt). A value names no
     // region whose value names it back, so the reads end.
-    private BoundOrigin ReadAt(BoundOrigin origin, ulong borrows, ExecutableBody body)
+    private BoundOrigin ReadAt(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
@@ -191,7 +191,7 @@ public sealed partial class Binding
             // stored path (its contract: VarCandidate at that case with no mark, the pass over the mark's regions with one), not the pass
             // by reach of a region with no current mark.
             _ = this.RegionValue(origin);
-            value = this.RegionValue(origin, this.PairBinderMask(origin.Binder!) & ~borrows).Value;
+            value = this.RegionValue(origin, borrows).Value;
         }
         else
         {
