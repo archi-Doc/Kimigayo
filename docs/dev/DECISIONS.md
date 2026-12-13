@@ -20951,6 +20951,12 @@ Closure row of `MirCases.Branch`).
     valid program reaching it owes the located `Unsupported_Kd`, not UnprovenOriginRelation_Kd. No program reaches either on
     commit 2: every `var` row keeps its declaration's Condition-0 bound (item 44 (a): s2_na_i V, na-noprem I). The gate line: ruled
     (c), G1584 lands the entries' test (m-ruling item 12).
+  - **Amended (RS-5, 12-13):** the Open item's two `Bounded` rows (an invariant or unused row whose upper entries are all absent at k; Nb, a
+    carried row read at its upper entries with none present) are closed by R7-M303: `CaseLowers` reads, per case set, whether an upper entry
+    is present in its case (`CaseValue`), so such a row reads its lower bounds there (inv-v accepted since W-552). A covariant row keeps no
+    candidate there, and Na's null `Opposite` stays (rt-upper rejected). RS-5 found no other reader (`artifacts/units/rs-5/design.md` §1);
+    (f-review) the call-region tests `BoundedInEveryCase` and `HasRecordedBound` decide no case's direction: a call region is fixed at the
+    call only where an upper entry is present in every case, and otherwise waits.
 - **R7-M187 Dec(C): a key's decided component, published by IdentityClasses** (Front, 2026-12-01; R7-C2 c3 K1-K4; Major; design
   `artifacts/units/r7-c2c3/design-beta.md`, landing plan §6; F's C2C3-15 to C2C3-17). SPEC 8.2.3 (grounds, replacement,
   order independence), 8.3.3.
@@ -31160,7 +31166,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
 - **R7-M295 A pair binder that mixes and has no bit in a Condition is the located limit of a definition with a body** (Middle,
   2026-12-12; Major, an acceptance narrowing (Q17 class 1 fix); Q-1169, D-1810; PLAN G1943; RegionSolution RS-1b, 123674830, ad4d5c375
   and 8144bc78c; SPEC 8.1.2, 8.15.2, 15.3.4, 15.6.1, 15.6.5, 23.1)
-  - **Rule.** A binder's bit in a Condition is its index in its scope's list (PairBinders), for the first 64. Where a definition has parts
+  - **Rule** (narrowed by R7-M348: the number is the binder's rank among those that mix in their declaring scopes, so the limit takes only a
+    binder past the 64th of them). A binder's bit in a Condition is its index in its scope's list (PairBinders), for the first 64. Where a definition has parts
     (HasParts), each binder of its scope's list at index 64 or above whose admitted set mixes a borrow with another Semantics in the
     binder's declaring scope (PairBinder.MixesBorrow of LayerAdmitted) is one location-only `Unsupported_Kd` at the binder, whatever the
     parts ask and however many definitions read it. Its owner is CheckCaseBound (Binding/Binding.CaseLimits.cs), which already decides
@@ -31194,8 +31201,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     F's review), and a later clause shifts it against a Type an earlier clause formed (program K; measured on the prototype: a V
     rejected, an I accepted, `artifacts/units/rs-1b/check/cl-v`, `cl-i`). A wider word: bits no Condition uses. The limit at each use of
     the slot: a family of sites, and records that depend on what a body asks.
-  - **Removal.** RS-1c, after RS-1: the number comes from the declaring scope and is carried by PairBinder, no Condition is formed from
-    a set whose clauses are not all bound (r-K0o-v, V, rejected before and after at any index), and the limit goes.
+  - **Narrowed** by R7-M348 (RS-1c, d0848dae3): the number comes from the declaring scope and PairBinder carries it, and no Condition is formed
+    before clause binding ends; the limit stays for a binder with no number (PLAN G1943, narrowed).
 
 - **R7-M296 The join a call took is judged again under its call's probe, and is never decided as a root (R7-I2 i-1; PLAN G1632)** (Back,
   2026-12-12; Q-1170, D-1811; a Small diff; F's Q-i2 of 12-12 08:56; `artifacts/units/r7-i2i/step0.md`) SPEC 14.9.2 steps 1 and 4, 10.5.1,
@@ -31432,6 +31439,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected.** The direction joined over every case (accepts q14-mem-i, q14-cyc-i, q15-cyc-i). A `let` slot kept as a member of the `var` region's cycle after its publication (every walk would read a published slot by its bounds in one place and by its value in another; the hand-over needs no reader). The equal region's value without the slot's other bounds (F's C5 as first written: ringlet-leak2-i leaks). A `LowersAbove`-like guard per reader (opp-i is valid; RS-6b judges each case by itself). **Form N** of the re-scope (call `RegionEnds` only where the case-free value is null): fast but drops an independent `ComparisonLoanConflict_Kd` (MirOriginsTest row 13:79), so the ends' edges are needed with a value too. **Form C** (the fixed-finite rule in `CloseChains`' standing-for pass): accepts rawVar-i, rawWay-i, walk-u-i. **Form D** (R7-M300: an end with an anchor never stands for another end): the fallback of form A, same cells. A filter of doubled records after the walk, or a form test (symptom fixes); a Language error at a limited case. The tie "through another region's path first" (c2bj: closed 21 I of G2013/G1968 and lost 14 valid programs; they stay G2013's held class 1, accepted as on dev). A MIR rule in a unit of its own first (O-745 (C): a window and a refresh for the same code); RS-F3 landing with q15-pub-v's false record named (O-745 (B)); an Origin-position name being no use of its binding (re-scope (ii): needs a published HIR fact; PLAN G2093).
   - **Follow-up, not taken** (ruling 16.2): `let` locals under the same walk (letfel-i, letfelval-i first; G1965; the ordinary form `let kb: Sink{b} = ka@move` from a `var ka` is lost there).
   - **Amended by R7-M303:** R7-M166, R7-M128 (superseded as above), R7-M285, R7-M290, R7-M251, R7-M249, R7-M254 and R7-M318 (as above).
+  - **RS-5 (12-13), the oracle's gate:** `Reads` reads the case with every borrow, where an upper entry is present exactly where one is
+    recorded, so the per-case direction leaves its answer as it was. Some case's value still implies a value or lower ends there, since
+    presence and lower ends grow with the borrows, (f-review) with the positions and membership of that case; an Unused member (a local
+    input) that only a larger case makes covariant is RS-F5's and RS-4b's. R7-M291's "RS-5 re-checks it when `Bounded` becomes per case"
+    is done.
 
 
 - **R7-M304 Types are free at `static`, values are not: the Loan requirement leaves the compiler, and one check on a spelling stays** (Front, 2026-12-12; Q-1177; Major; the owner's O-724, form V', answered 12-12 (SPEC Sets 1 and 2); F's rulings 4 and 5 of `g1968/f-ruling.md`; commits 4a50aa724, 660d18a1a, 07e620753, 275f2f170, 39f5fa32c) SPEC 15.2.3, 15.3.5, 15.4.2, 15.4.3.
@@ -32540,6 +32552,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected.** `Case` as the name (PairBinder.Case and PairCase are whole cases); a type for each reading (the same bits and test, with a
     conversion at every join); the non-borrow encoding, typed; an `enum : ulong` (it brings the complement and the literal 0 back); a
     descending enumeration member (the rest of an ascending walk gives the same order).
+  - Amended by R7-M348 (2026-12-14): `Of` is called only by PairBinders' count, which writes PairBinder.Bit, the number every other reader
+    takes (PairSlotCondition, VaryingBinders, EveryBorrow, InBody, PairBinder.Borrows, CheckCaseBound); All as a Condition is a slot whose
+    binder has no number (PairBinder.Bit All: the 65th or later to mix in its declaring chain), or one not in scope at the use.
 - **R7-M344 The region table: one key, one test and one clear point for every kept read of a region's value (RegionSolution Rule 4;
   RS-3 c0, c1, c1b)** (Middle; 2026-12-14; Major (a new canonical component), behaviour unchanged; `ebe512f68` (c0), `9221812e5` (c1),
   `f0adc13e2` (c1b); design `artifacts/units/rs-3/design.md`, rulings `m-ruling.md`; builds on R7-M185, R7-M343; the owner's O-727 (a),
@@ -32629,6 +32644,76 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   (the first at the slot's pattern of its definition's cases, None where it varies by no binder); no ValueIn read asks the case-free value
   (D1), so ValueIn's null branch and RegionTable's T4 M6 exception (a case-free row stored though it set the deferral fact) go." D1's
   reader list (LocalRegions' RegionValue comment) loses "StaticOrigin's case-free request".
+
+- **R7-M347 A `let` region's published value is entries in the floor form (`LocalRegion.Published`; RegionSolution Rule 3, RS-7a; the
+  owner's O-727 (a))** (Middle; 2026-12-14; Major (a new use of a shared representation; rs-7 ruling 1.2), behaviour-preserving; `29411a22e`,
+  `40c6ca501`; design `artifacts/units/rs-7/design-7a.md`; builds on R8-M56, R7-M290, R7-M298, R7-M303, O-725 (a); SPEC 15.3.6, 15.4.4,
+  8.15.2, 15.6.5)
+  - **Rule.** What a `let` region's declaration fixes, or an equality fixes (FixedRegion), is published on its row as `RegionEntry` entries
+    (Origin, Condition), O-727's floor form: in each Semantics case the region's value outlives the meet of the entries present there, and is
+    that meet for a row reading its upper bounds. They are read as a span from the row, which holds the one entry in place; each publication
+    alone writes them (PublishRegionValue; empty: no value), and they are reset with the values. No reader keeps the span across a
+    publication or the pass's reset: Floor's readers append copies, or read the table's completed copy, and the table forbids holding a
+    Floor span across a recorded bound, which a publication records. Entries are raw: each read completes them, since Final's proof of a deferred default
+    completes an atom with no new publication. They live on the row, outside the region table (RS-3's `let` exception): the publication runs
+    while the body is bound, and moves the table's key.
+  - **Reads.** RS-3's published column: `At`, `Ceiling` and `CaseFreeValue` are `PublishedValue`, the equality's arm that needs no premise
+    (the meet of the entries, `EveryEntry`, each present in every case); `Floor` is the entries, completed, with their Conditions, read
+    covariant, their meet `PublishedValue`. "Published with a value" is `Published` non-empty, the one test of OwnPublishedValue,
+    CandidateRegion, ValueRow, ReadPublishedEnd, FixDeclaredRegions and FixedWithNoCandidate. `EveryEntry` reads a span: the one meet of
+    entries.
+  - **Until P2 (RS-7f).** One entry, (the value, None): every read equals the value as before. RS-7f writes per-case entries (an upper row's
+    entries with their Conditions; a lower row's (L_b, b) per enumerated case, with the row's reading, in storage that keeps a warm Bind at
+    0 B), adds the equality's premise-proven
+    arm (AbsentAbove's proof) and the located limit where it fails, and removes P1, `LetValue` and `ValuedInSomeCase`.
+  - **Temporary.** `LocalRegion.Value`, the one entry's Origin, read by the case-free readers (RegionValueIn and ValueRow's readers,
+    PathRegion, RestingPart, AddRegionValueRows, Reaches, RegionValueAtUse's case-free read, FixedRegion); a broken contract (InternalInvariant) on a
+    row with an entry per case. Removed when RS-7b, RS-7d and RS-7f have moved its readers (`[Transitional("RS-7f")]`; RS-7e folded into RS-7d, rs-7 ruling 6.4).
+  - **Cost.** 8 B more per region row (the entry in place of the value's reference), allocated and retained with the row (measured in
+    fb0dc8602: retained +24 B on every --compiler-pipeline Generic row; Bind-allocated +24 B at size 1, within base's run-to-run spread at
+    32-128; Scalar and Branching equal; --origin-proof: codes, censored and graph counters equal on
+    105 cases, no family slower beyond noise; re-measured on 29411a22e vs b8d83bfbe, T-364: 0 of 15 families worse); nothing per publication, and a warm Bind allocates nothing.
+  - **Reason.** P2 needs a per-case published value that every `let` reader reads; one form, already that of bounds, sources and `Floor`,
+    lets each reader move to it with behaviour unchanged before the producer changes (`rs-7/survey.md` §0, §2).
+  - **Rejected.** A new per-case form (G1812's per-case Type: outside R7, O-669); `Sources`/`SourcesValue` (R7-M249: a present-meet does not
+    hold a lower row's exact value per case); entries stored completed; the entries in the table's floor store (cleared at each key move,
+    which a publication is); `Value` stored beside the entries (two copies of one fact); a new array per publication (40 B on every pass,
+    warm passes included: three zero-allocation regressions fail).
+
+- **R7-M348 A pair binder's number is its rank among the binders that mix in their declaring scopes, carried by PairBinder; no Condition
+  is formed before clause binding ends** (Middle, 2026-12-14; Major, an acceptance move (class 3 removals); Q-1237, D-1888; PLAN G1943;
+  RegionSolution RS-1c, d0848dae3; narrows R7-M295, amends R7-M343; SPEC 8.1.2, 8.15.2, 15.6.1, 15.6.5, 23.1.1)
+  - **Rule.** A pair binder's bit in a Condition or a case is BorrowPattern.Of(n) where it is the n-th binder of its chain (PairBinders'
+    order, outer first) whose admitted set mixes a borrow with another Semantics in the binder's own declaring scope, for n below 64; All
+    for such a binder from the 65th on (no number); None for one that does not mix there (no Condition names it). Binding.PairBinders
+    computes it, PairBinder.Bit carries it to every reader (PairSlotCondition, EveryBorrow, InBody, VaryingBinders, PairBinder.Borrows and
+    MIR through it, CheckCaseBound), and it is the one caller of Of(int). One scope for every reader: an enclosing scope's numbers are a
+    prefix of an inner one's, and a member's clause that narrows its Type's binder changes no number.
+  - **Moment.** While clausesBindable is false (from ResetPass to BindDeclarations' write after BindConstraints) RetainLayerOutlives forms
+    no row: it appends to a pass list (deferredLayers) that FormDeferredLayers forms right after that write, and a selection query's
+    rollback truncates it beside its obligations. PairSlotCondition while clausesBindable is false is InternalInvariant_Kd. Both readers
+    join R7-N2d's set, removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger; a later stage delay goes to the owner then).
+  - **InBody** renumbers nothing: it returns its Condition after one test, the Condition within EveryBorrow of the body's root.
+  - **Reason.** An index made a mixing binder after 64 one-case binders lose its bit (R7-M295's Reason), and a number taken in the
+    reader's scope or during clause binding differs between two readers of one row (rs-1b ruling 1: programs H and K).
+  - **Residue (PLAN G1943, open).** A binder with no number stays the located Unsupported_Kd of every definition with parts whose list
+    holds it (R7-M295's soundness reason holds at that width): alone where every definition is within the case bound (res-n-v: a Type
+    with 64 mixing binders whose explicit constructor and method narrow them, the method's own mixing binder), beside OwnershipCaseLimit_Kd
+    where one is past it (res-v).
+  - **Moves** (56 programs, `artifacts/units/rs-1c/impl-f/cells-head.tsv` and `review-impl-m/cells.tsv`). Accepted (29 V; 26 the limit
+    before): q12b-wf-v-64, q5-cv-64, q5-v-64, rc2-nv-63, h64-v, k64-v, m64-v, tm128-v, c64-v, lim-method, lim-method-narrow, acc-v-64,
+    lim-base and the rest of `artifacts/units/rs-1c/design.md` §2; accepted by the moment (V,
+    UnprovenOriginRelation_Kd before at any index): r-K0o-v, r-K64o-v, sk0o-v. q12-wf-v-64 (V) loses the limit and a false
+    UnprovenOriginRelation_Kd and keeps its index-0 twin's UnprovenConstraint_Kd (PLAN G1944, RS-6h's). From the limit to the -63 or
+    index-0 twin's record: q3-i-64, q5-i-64, h64-i, k64-i, q12b-i-64, q3c-i-64, r-nest2-i, init-i-64, acc-i-64 and others (a Proof
+    record), init-let-i-64 (its UnresolvedBinding_Kd alone). Q13 (M's consent, `rs-1c/m-review/m-ruling.md` 7): added 9
+    UnprovenOriginRelation_Kd and 6 UnprovenConstraint_Kd, all on I programs dev rejects, each the -63 or index-0 twin's record at the
+    body's site, SPEC's own (O-665 (2)); removed 63 Unsupported_Kd on 52 programs (the limit), 15 UnprovenOriginRelation_Kd (8 on V
+    programs, the acceptance moves; 7 the limit's every-case record at the signature on I programs, as q5-cv-64 (V) carried it, each
+    program keeping its record at the body) and 1 UnprovenConstraint_Kd (q12b-wf-v-64).
+  - **Rejected.** Numbering in the reader's scope (H: a constructor's narrowing shifts its Type's rows), forming the Condition at judgment
+    (the layer kept in every row), a new flag beside clausesBindable, a wider word (bits no Condition uses), a per-member number for a
+    narrowed binder (unsound for one narrowed to ref).
 
 ## Tatara (adopted 2026-11-19)
 
