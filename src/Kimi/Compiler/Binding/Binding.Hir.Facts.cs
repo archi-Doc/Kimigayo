@@ -51,7 +51,7 @@ public sealed partial class Binding
     /// key resolution its Prepared argument, an assignment or update of a Property its accessors' plans (an update's setter with its
     /// Prepared argument) and, for an update with one standard accessor, the Property's symbol; an interpolation its Type, heap,
     /// adapter (or a <c>$tryWrite</c>'s status) and writes, each with its two arguments and a value's Type; a for loop its Type and
-    /// its entry, step, iterator symbol and decomposition; a match its current plan, settled (not pending), whose Invalid
+    /// its entry, step, iterator symbol and decomposition; a match its current plan, whose Invalid
     /// positions are leaves that test, select and bind nothing and whose other positions are buildable
     /// (<see cref="BoundPatternKind.Invalid"/>); a try its plan (<see cref="TryPlan"/>); a dictionary literal its lookup; a closure's creation its Type, which a failed
     /// environment or a failed slot leaves null, beside its parts (which HirPublisher.Parts publishes: its definition and its slots
