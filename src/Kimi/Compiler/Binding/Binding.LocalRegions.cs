@@ -840,7 +840,7 @@ public sealed partial class Binding
             return (OriginVariance.Covariant, this.SourcesValue(origin, BorrowPattern.All));
         }
 
-        var (members, variables) = this.BeginOutlivesRun();
+        var (members, variables, at) = this.BeginOutlivesRun();
         var body = this.RegionBody(origin);
         try
         {
@@ -848,7 +848,7 @@ public sealed partial class Binding
             var (variable, sets) = (this.regionVariables[origin], this.caseSets.Count);
             borrows &= this.EveryBorrow(origin.Binder!);
             var lowers = this.CaseLowers(this.CaseSet(origin, variable, body, borrows), variable, body);
-            this.EndCaseSets(sets);
+            this.EndCaseSets(sets, at);
             if (lowers)
             {
                 var (lower, every, _) = this.RegionValue(origin, borrows);
@@ -888,7 +888,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.EndOutlivesRun(members, variables);
+            this.EndOutlivesRun(members, variables, at);
         }
     }
 
@@ -1066,10 +1066,10 @@ public sealed partial class Binding
     // The outlives variable of `region` (OutlivesCycles), in a run of its own.
     private OutlivesVariable VariableOf(BoundOrigin region)
     {
-        var (members, variables) = this.BeginOutlivesRun();
+        var (members, variables, at) = this.BeginOutlivesRun();
         this.OutlivesCycles(region, this.RegionBody(region));
         var run = this.outlivesVariables[this.regionVariables[region]];
-        this.EndOutlivesRun(members, variables);
+        this.EndOutlivesRun(members, variables, at);
         return run;
     }
 
@@ -1523,7 +1523,7 @@ public sealed partial class Binding
             return ends;
         }
 
-        var (body, sets, (members, variables)) = (this.RegionBody(origin), this.caseSets.Count, this.BeginOutlivesRun());
+        var (body, sets, (members, variables, at)) = (this.RegionBody(origin), this.caseSets.Count, this.BeginOutlivesRun());
         this.openReads++;
         try
         {
@@ -1562,7 +1562,7 @@ public sealed partial class Binding
             }
 
             ends = (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
-            if (kept && this.TableHolds())
+            if (kept && this.TableHolds() && this.tableAt == at)
             {
                 this.requestRows.TryAdd(read, ends);
             }
@@ -1575,8 +1575,8 @@ public sealed partial class Binding
         }
         finally
         {
-            this.EndCaseSets(sets);
-            this.EndOutlivesRun(members, variables);
+            this.EndCaseSets(sets, at);
+            this.EndOutlivesRun(members, variables, at);
             if (--this.openReads == 0)
             {
                 this.nestedReads.Clear();
@@ -1666,13 +1666,13 @@ public sealed partial class Binding
     // Appended to `into`, the caller's range.
     private void UpperEntries(BoundOrigin member, int variable, Koto? body, BorrowPattern borrows, List<RegionEntry> into)
     {
-        var (work, sets) = (this.caseWork, this.caseSets.Count);
+        var (work, sets, at) = (this.caseWork, this.caseSets.Count, this.tableAt);
         work.Add((member, BorrowPattern.None));
         for (var w = 0; w < work.Count; w++)
         {
             var (reader, joined) = work[w];
-            var at = borrows | joined;
-            var set = this.CaseSet(reader, variable, body, at);
+            var asked = borrows | joined;
+            var set = this.CaseSet(reader, variable, body, asked);
             if (!this.caseReads.Add((set, joined)))
             {
                 continue;
@@ -1688,7 +1688,7 @@ public sealed partial class Binding
                 {
                     into[kept++] = new(atom, condition);
                 }
-                else if (this.caseMembers.GetValueOrDefault((atom, at), -1) != set)
+                else if (this.caseMembers.GetValueOrDefault((atom, asked), -1) != set)
                 {
                     var fellow = this.CaseSet(atom, variable, body, borrows | condition);
                     if (!this.CaseLowers(fellow, variable, body) && this.CaseValue(fellow, variable, body) is not null)
@@ -1707,7 +1707,7 @@ public sealed partial class Binding
 
         work.Clear();
         this.caseReads.Clear();
-        this.EndCaseSets(sets);
+        this.EndCaseSets(sets, at);
     }
 
     // SPEC 15.3.6, 8.15.2 (DECISIONS R7-M285: "Variables connected by a cycle of `outlives` relations are equal and solved as one" in each
@@ -1783,10 +1783,11 @@ public sealed partial class Binding
     }
 
     // The end of a caller's range of case variables, the rows of caseSets from `start`, with their keys: a run nested in another removes
-    // its own alone. Where the region table holds, the range's upper sets first write their members' request rows (HarvestCaseSets).
-    private void EndCaseSets(int start)
+    // its own alone. Where the region table holds at the key the range began at (`at`), the range's upper sets first write their members'
+    // request rows (HarvestCaseSets).
+    private void EndCaseSets(int start, (int Version, int Values, int Defaults) at)
     {
-        if (this.TableHolds())
+        if (this.TableHolds() && this.tableAt == at)
         {
             this.HarvestCaseSets(start);
         }
@@ -2355,10 +2356,10 @@ public sealed partial class Binding
         return own;
     }
 
-    // The start of an outlives-cycle run: the list counts its EndOutlivesRun returns to. A run that begins on the kept variables where
-    // the region table does not hold (TableHolds; a new key, or a body being bound) drops them (KeepTable). Kept variables beyond the lists
-    // are a broken contract (InternalInvariant).
-    private (int Members, int Variables) BeginOutlivesRun()
+    // The start of an outlives-cycle run: the list counts its EndOutlivesRun returns to, and the key it began at (after KeepTable). A run
+    // that begins on the kept variables where the region table does not hold (TableHolds; a new key, or a body being bound) drops them
+    // (KeepTable). Kept variables beyond the lists are a broken contract (InternalInvariant).
+    private (int Members, int Variables, (int Version, int Values, int Defaults) At) BeginOutlivesRun()
     {
         if (this.outlivesKept.Variables > this.outlivesVariables.Count)
         {
@@ -2366,16 +2367,16 @@ public sealed partial class Binding
         }
 
         this.KeepTable();
-        return (this.outlivesMembers.Count, this.outlivesVariables.Count);
+        return (this.outlivesMembers.Count, this.outlivesVariables.Count, this.tableAt);
     }
 
-    // The end of an outlives-cycle run that began at these list counts: a run that began below the kept variables, or on them while they
-    // hold, adds its closed variables to them; any other has the keys of the members it added removed and both lists truncated, so the
-    // enclosing run's entries stay. O(the run's members).
-    private void EndOutlivesRun(int members, int variables)
+    // The end of an outlives-cycle run that began at these list counts and key: a run that began below the kept variables, or on them while
+    // they hold at that key, adds its closed variables to them; any other has the keys of the members it added removed and both lists
+    // truncated, so the enclosing run's entries stay. O(the run's members).
+    private void EndOutlivesRun(int members, int variables, (int Version, int Values, int Defaults) at)
     {
         var kept = this.outlivesKept;
-        if (variables < kept.Variables || (variables == kept.Variables && this.TableHolds()))
+        if (variables < kept.Variables || (variables == kept.Variables && this.TableHolds() && this.tableAt == at))
         {
             this.outlivesKept = (this.outlivesMembers.Count, this.outlivesVariables.Count);
             return;
@@ -2690,7 +2691,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (table, (members, variables), body) = (this.regionVariables, this.BeginOutlivesRun(), BodyOwner(local));
+        var (table, (members, variables, at), body) = (this.regionVariables, this.BeginOutlivesRun(), BodyOwner(local));
         this.fixingLocal = local;
         try
         {
@@ -2731,7 +2732,7 @@ public sealed partial class Binding
             this.waitingSet.Clear();
             this.waitingCandidates.Clear();
             this.waitingVisits = 0;
-            this.EndOutlivesRun(members, variables);
+            this.EndOutlivesRun(members, variables, at);
         }
     }
 
@@ -2772,7 +2773,7 @@ public sealed partial class Binding
             this.waitingCandidates.Add(default);
         }
 
-        var sets = this.caseSets.Count;
+        var (sets, at) = (this.caseSets.Count, this.tableAt);
         this.waitingStart = start;
         this.ClearCycleWalk(); // the partition is this close's (above)
         for (var k = start; k < set.Count; k++)
@@ -2787,7 +2788,7 @@ public sealed partial class Binding
         }
 
         this.ClearCycleWalk();
-        this.EndCaseSets(sets); // before a value is published
+        this.EndCaseSets(sets, at); // before a value is published
         for (var k = start; k < set.Count; k++)
         {
             this.PublishWaiting(set[k]);

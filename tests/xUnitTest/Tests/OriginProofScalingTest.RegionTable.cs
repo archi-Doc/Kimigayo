@@ -180,7 +180,7 @@ public partial class OriginProofScalingTest
                 var region = regions[i];
                 var (value, every, lowers) = b.RegionValue(region, k);
                 var floor = "-";
-                if (b.RegionValue(region, BorrowPattern.None).Value is not null || b.HasLowerEnds(region, BorrowPattern.All))
+                if (b.RegionValue(region, BorrowPattern.All).Value is not null || b.HasLowerEnds(region, BorrowPattern.All))
                 {
                     var entries = new List<Binding.RegionEntry>();
                     var (reading, opposite) = b.CandidateEntries(region, k, entries);

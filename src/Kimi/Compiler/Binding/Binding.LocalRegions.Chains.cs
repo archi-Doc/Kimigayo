@@ -57,7 +57,7 @@ public sealed partial class Binding
     internal bool EveryEnds(BoundOrigin region, List<RegionEntry> into)
     {
         this.KeepTable();
-        var (start, holds) = (into.Count, this.TableHolds());
+        var (start, at, holds) = (into.Count, this.tableAt, this.TableHolds());
         if (holds && this.everyIndex.TryGetValue(region, out var kept))
         {
             into.AddRange(CollectionsMarshal.AsSpan(this.everyEnds).Slice(kept.Start, kept.Count));
@@ -65,7 +65,7 @@ public sealed partial class Binding
         else
         {
             this.ReadEnds(region, BorrowPattern.All, into);
-            if (holds && this.TableHolds())
+            if (holds && this.TableHolds() && this.tableAt == at)
             {
                 this.everyIndex[region] = (this.everyEnds.Count, into.Count - start);
                 this.everyEnds.AddRange(CollectionsMarshal.AsSpan(into).Slice(start, into.Count - start));
@@ -88,7 +88,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (body, sets, (members, variables)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
+        var (body, sets, (members, variables, at)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
         try
         {
             this.OutlivesCycles(region, body);
@@ -112,9 +112,9 @@ public sealed partial class Binding
             this.regionVisited.Clear();
             this.regionVisited.Add(region);
             work.Add(region);
-            for (var at = 0; at < work.Count; at++)
+            for (var w = 0; w < work.Count; w++)
             {
-                var (row, length, set) = (this.Region(work[at]), this.EndLength(work[at], region, candidate, body, k), this.endIndex[(work[at], k)]);
+                var (row, length, set) = (this.Region(work[w]), this.EndLength(work[w], region, candidate, body, k), this.endIndex[(work[w], k)]);
                 for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
                 {
                     var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
@@ -134,8 +134,8 @@ public sealed partial class Binding
         }
         finally
         {
-            this.EndCaseSets(sets);
-            this.EndOutlivesRun(members, variables);
+            this.EndCaseSets(sets, at);
+            this.EndOutlivesRun(members, variables, at);
         }
     }
 
@@ -358,7 +358,7 @@ public sealed partial class Binding
     private (BoundOrigin? End, BoundOrigin? Read) StrongestEnd(BoundOrigin region, Koto? body, BorrowPattern borrows, List<RegionEntry>? floor = null)
     {
         this.KeepTable();
-        var (key, holds) = ((region, borrows, this.endInTurn), this.TableHolds());
+        var (key, at, holds) = ((region, borrows, this.endInTurn), this.tableAt, this.TableHolds());
         if (holds && floor is null && this.strongestRows.TryGetValue(key, out var row))
         {
             return row;
@@ -405,7 +405,7 @@ public sealed partial class Binding
         }
 
         ends.RemoveRange(start, ends.Count - start);
-        if (holds && this.TableHolds())
+        if (holds && this.TableHolds() && this.tableAt == at)
         {
             this.strongestRows.TryAdd(key, strongest);
         }
@@ -442,7 +442,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (body, sets, (members, variables)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
+        var (body, sets, (members, variables, at)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
         try
         {
             this.OutlivesCycles(region, body);
@@ -454,8 +454,8 @@ public sealed partial class Binding
         }
         finally
         {
-            this.EndCaseSets(sets);
-            this.EndOutlivesRun(members, variables);
+            this.EndCaseSets(sets, at);
+            this.EndOutlivesRun(members, variables, at);
         }
     }
 

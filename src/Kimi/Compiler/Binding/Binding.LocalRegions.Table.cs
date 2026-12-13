@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 // (regionVersion, regionValues, completedDefaults)), gates every read and every write of every row; where it fails a read solves in
 // per-read scratch (caseSets ranges, nestedReads, a walk not kept) and neither reads nor writes a row. A completed default (Final's proof of a
 // deferred slot) moves the key: the rows store completed Origins. A row computed through a ring operand read in turn (endInTurn) carries it in
-// its key. KeepTable is the one clear point.
+// its key. KeepTable is the one clear point. A row is written only under the key its read began at: each read (a run, a range of case sets)
+// takes the key after its KeepTable and writes only where the table holds at that same key (TableHolds and tableAt unchanged).
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (one exception until
 // RS-4b removes the ring read: a nested body's kept chain ends whose walk compared an enclosing region read inside a ring read in turn, as
 // before the table; an open row); a value names no region whose value names it back, at any case. A published value is no row of the table:
@@ -103,7 +104,7 @@ public sealed partial class Binding
         var body = SourceRef.Written(function);
         Debug.Assert(function is null || body != default, "A body ValueIn's memo keys is numbered: an unnumbered one would key as no body (SourceRef.Written's default).");
         Debug.Assert(!this.endInTurn, "No solve path reads ValueIn, so no row of it is read under a ring read in turn (design §1.5).");
-        var key = (origin, body, request);
+        var (key, at) = ((origin, body, request), this.tableAt);
         if (this.valueInReads.TryGetValue(key, out var read))
         {
             return read;
@@ -112,7 +113,7 @@ public sealed partial class Binding
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         read = this.ReadValueIn(origin, function, request);
-        if ((request is null || !this.readsUnboundedRegion) && this.TableHolds())
+        if ((request is null || !this.readsUnboundedRegion) && this.TableHolds() && this.tableAt == at)
         {
             this.valueInReads[key] = read;
         }
