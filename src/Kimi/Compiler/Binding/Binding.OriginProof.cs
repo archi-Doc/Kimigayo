@@ -125,9 +125,13 @@ public sealed partial class Binding
     // applied, innermost first, completed (CompletedOrigin), and no receiver resolution: a Borrow's own atom, which a classified Closure's
     // receiver resolution alone turns into ρ (ResolveReceiver, the step after this one). A record's Supplier is this, at its use. A `let`
     // region, written or a declaration's replacement, reads as its value in its own body (RegionValueAtUse; PLAN G492-a (ii)). A meet is
-    // normalized there under the premises at the use (PremiseMeet).
+    // normalized there under the premises at the use (PremiseMeet), entered for a meet alone: this is a hot path, and an Origin of any
+    // other kind returns with no further call (PLAN G2108; DECISIONS R7-M312).
     internal BoundOrigin SuppliedAtUse(BoundOrigin origin, Koto use)
-        => this.PremiseMeet(this.CompletedOrigin(this.RegionValueAtUse(this.DeclaredAtUse(origin, use), use)), use);
+    {
+        var supplied = this.CompletedOrigin(this.RegionValueAtUse(this.DeclaredAtUse(origin, use), use));
+        return supplied.Kind == OriginKind.Intersection ? this.PremiseMeet(supplied, use) : supplied;
+    }
 
     // O-400 (b) (PLAN G492-a (ii) Revision 5): a failed condition of a Callable comparison is the located limit where a direction its
     // ends' values do not prove has, at its shorter end, a region of the use's body published as an inclusion (ReadsLetValue: a `let`
@@ -324,14 +328,10 @@ public sealed partial class Binding
     // SPEC 15.2.2, 15.2.3 (PLAN G2080): a meet read at `use` is normalized under the premises of the declaration being checked: an
     // operand they prove equal to `static` (`origin t outlives static`; their published fact, PremisesProveStatic) outlives every other
     // operand, so it leaves while another remains, as a written `static` leaves in Meet, which forms one Origin for every declaration and
-    // reads no premise. So `x outlives (u and t)` records x as u's source, which every reader of u then reads.
+    // reads no premise. So `x outlives (u and t)` records x as u's source, which every reader of u then reads. `origin` is a meet
+    // (SuppliedAtUse's one call).
     private BoundOrigin PremiseMeet(BoundOrigin origin, Koto use)
     {
-        if (origin.Kind != OriginKind.Intersection)
-        {
-            return origin;
-        }
-
         BoundOrigin? kept = null; // The meet of the operands that stay, once one has left.
         for (var i = 0; i < origin.Operands.Count; i++)
         {
