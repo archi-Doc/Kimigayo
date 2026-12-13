@@ -118,6 +118,12 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 
 - Implement the design, or for a Minor change the fix its cause requires, with focused tests.
 - An implementer who finds the design wrong stops and reports to the planning session.
+- **Revision rounds** (the owner, 2026-12-13). A revision of a change already built (after a review finding, a failed check or
+  a stop) is a diff-only round by the same implementer, resumed: it reads the findings and its own state file, changes only what they
+  require, and measures each candidate on the unit's family set, the programs that moved and the test classes of the changed files. The
+  unit's full checks (its related classes, its program sets and the planning session's gate) run once, on the chosen head, and the gate
+  only after the review accepts. A fresh implementer, briefed from the state file, takes over after an owner question, a session
+  restart, or when the agent's context nears auto-compaction. The reviewer stays a separate agent ([Repeated reviews](#repeated-reviews)).
 
 ## Working-time limit
 
