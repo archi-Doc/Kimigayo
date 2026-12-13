@@ -212,8 +212,7 @@ public sealed partial class Binding
     {
         var (run, mask) = (this.outlivesVariables[variable], this.EveryBorrow(member.Binder!));
         var k = borrows & mask;
-        var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body) : run.Split;
-        var u = mask == k ? BorrowPattern.None : ((this.ChainsOf(member, member, body, mask).Conditions | others) & mask).Less(k);
+        var u = mask == k ? BorrowPattern.None : this.ChainBits(member, variable, body).Less(k);
         var least = this.StrongestEnd(member, body, k);
         if (least.End is null)
         {
@@ -277,6 +276,16 @@ public sealed partial class Binding
                 this.ProvesOriginOutlives(this.ShorterRead(meet, k | s), least.Read!, member.Binder!, this.formingBody, k | s)
                 ? this.ReadEnd(meet, member, body, k | s) : default;
         }
+    }
+
+    // The bits a request of `member`, a `var` region of `variable` that may read its lower bounds, enumerates above its least case
+    // (ChainCandidate's u; RegionTable.Binders of such a row): its pair binders & the Conditions of the relations the walk meets and of what
+    // the variable's membership and direction depend on (VariesBy and UpperConditions where it may read its upper bounds, else its Split).
+    private BorrowPattern ChainBits(BoundOrigin member, int variable, Koto? body)
+    {
+        var (run, mask) = (this.outlivesVariables[variable], this.EveryBorrow(member.Binder!));
+        var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body) : run.Split;
+        return (this.ChainsOf(member, member, body, mask).Conditions | others) & mask;
     }
 
     // SPEC 15.6.5 (a region solved from its lower bounds "outlives each fixed or finite one"), 8.15.2: what a nested body is told that `region`,

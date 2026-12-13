@@ -5,8 +5,8 @@
 // on its first read, a constructor's own rows then its layer's (E4), each row's Site converted once to the SourceRef MIR names syntax by
 // (DECISIONS R4-M113). The slice's atom table is Binding.OriginRows.Atoms.cs's, the body's fixed-fixed oracle Binding.OriginRows.Oracle.cs's.
 // Input: the pass's obligations of the body-origin deadline, and the raw anchors Owned read by their sources (anchorMarks). Output:
-// OriginRows (a body's OriginRowSet; the layer key's is its layer body's, the one source of that slice, DECISIONS R7-M115), and each
-// marked anchor's reading (anchorReadings), formed by the same walk, which ReadMeetIn reads (DECISIONS R7-M333).
+// OriginRows (a body's OriginRowSet with its ValueBinders; the layer key's is its layer body's, the one source of that slice, DECISIONS
+// R7-M115), and each marked anchor's reading (anchorReadings), formed by the same walk, which ReadMeetIn reads (DECISIONS R7-M333).
 // Invariants: a slice is read-only for consumers and filled only through IOriginRowSetBuilder; a row formed with no body is in no slice
 // (DECISIONS BU-26); storage is kept across passes. The view is its own validator (DECISIONS BU-102). Its contract: no row with no body
 // is left (the declaration judge consumes every one whose ends are declaration atoms, and a header or a nested signature's per-call row
@@ -56,6 +56,9 @@ public sealed partial class Binding
 
         List<byte> Parts { get; }
 
+        // The slice's ValueBinders, none until its first read (Binding.ValueBinders).
+        BorrowPattern? ValueBinders { get; set; }
+
         void Reset(ExecutableBody body, ExecutableBody layer);
 
         // Ends the body's own rows: the layer's rows, if any, follow.
@@ -92,6 +95,38 @@ public sealed partial class Binding
 
         this.originSliceIndex.Add(body, this.originSliceCount++); // Once its atoms passed their checks (BU-102).
         return slice;
+    }
+
+    // RS-6b (§2, M's rulings 2.2 and 4.2): a body's ValueBinders, the binders the values its view reads by value depend on: the union of
+    // Table.Binders over the regions its walk carries (CarriedWalk: row 6, in turn included) and over its own call regions fixed at their
+    // calls, a layer's included (CallRegionsFixedIn: row 5), never the slice's atoms, which A5 extends after formation. Formed at its first
+    // read, once no body is being bound, and kept on the slice (a body's table holds once its slice forms; nothing Table.Binders reaches moves
+    // the region-graph version after Bind, so the walk's span stays valid). Read by nothing that decides until RS-6b c2 (A5's classes).
+    internal BorrowPattern ValueBinders(ExecutableBody body)
+    {
+        var slice = this.OriginRows(body);
+        IOriginRowSetBuilder builder = slice;
+        if (builder.ValueBinders is { } formed)
+        {
+            return formed;
+        }
+
+        var binders = BorrowPattern.None;
+        foreach (var (region, _) in this.CarriedWalk(slice.Body.Definition?.Declaration))
+        {
+            binders |= this.Table.Binders(region);
+        }
+
+        for (var part = slice.Body; part.IsBody; part = part == slice.Body ? slice.Layer : default)
+        {
+            foreach (var region in this.CallRegionsFixedIn(part))
+            {
+                binders |= this.Table.Binders(region);
+            }
+        }
+
+        builder.ValueBinders = binders;
+        return binders;
     }
 
     // MIR keys a Getter or Setter by the function its calls target; the formation context names the accessor itself.
@@ -226,6 +261,7 @@ public sealed partial class Binding
         private readonly List<OriginAtomEntry> atoms = [];
         private readonly Dictionary<BoundOrigin, int> index = new(ReferenceEqualityComparer.Instance);
         private readonly List<byte> parts = [];
+        private BorrowPattern? valueBinders; // Binding.ValueBinders, none until its first read.
 
         List<OriginRow> IOriginRowSetBuilder.Rows => this.rows;
 
@@ -234,6 +270,8 @@ public sealed partial class Binding
         Dictionary<BoundOrigin, int> IOriginRowSetBuilder.Index => this.index;
 
         List<byte> IOriginRowSetBuilder.Parts => this.parts;
+
+        BorrowPattern? IOriginRowSetBuilder.ValueBinders { get => this.valueBinders; set => this.valueBinders = value; }
 
         internal ExecutableBody Body { get; private set; }
 
@@ -248,7 +286,7 @@ public sealed partial class Binding
 
         void IOriginRowSetBuilder.Reset(ExecutableBody body, ExecutableBody layer)
         {
-            (this.Body, this.Layer, this.LayerStart) = (body, layer, 0);
+            (this.Body, this.Layer, this.LayerStart, this.valueBinders) = (body, layer, 0, null);
             this.rows.Clear();
             this.atoms.Clear();
             this.index.Clear();

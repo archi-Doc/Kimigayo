@@ -511,6 +511,24 @@ public sealed partial class OriginRowsTest
         int[] Operands(SourceRef site) => [.. Enumerable.Range(0, slice.Atoms[meet].Atom.Operands.Count).Select(i => c.Types.MeetOperand(outer.Key.Body, meet, i, site))];
     }
 
+    // RS-6b (§2; M's ruling 2.2, artifacts/units/rs-6b/labels.md): a body's ValueBinders, the binders the values its view reads by value
+    // depend on (bits by number, `.`-joined): a Closure carrying r, whose value `a and b` has b under s (e1) and under t (e2), both (tb-up-v);
+    // one carrying r, whose value a is the same in every case, none (same-up-v); the function itself, which carries nothing and has no call
+    // region, none; k, whose region of g5's call is fixed at its call with lv's region a source where s is ref (clo-r5u-v), s.
+    [Theory]
+    [InlineData("tb-up-v", true, "0.1")]
+    [InlineData("tb-up-v", false, "")]
+    [InlineData("same-up-v", true, "")]
+    [InlineData("clo-r5u-v", false, "0")]
+    public void ABodysValueBindersAreThoseOfTheValuesItReadsByValue(string program, bool closure, string binders)
+    {
+        var c = MirBuildTest.Compile(ValueBinderProgram(program));
+        Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
+        var body = Bodies(c).Single(x => closure ? IsProgramClosure(x) : !IsProgramClosure(x) && x.Key.Decl?.Name is "f" or "k");
+        var read = c.Types.ValueBinders(body.Key.Body);
+        Assert.Equal(binders, string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(read))));
+    }
+
     // The census sets as MirCensusTest loads them (R4-M12): the library, the milestones, the goldens and the accepting SPEC variants.
     private static IEnumerable<(string Name, Compilation Compilation, bool Library)> Census()
     {
@@ -555,6 +573,19 @@ public sealed partial class OriginRowsTest
         var outer = Bodies(c).Single(static x => x.Key.Decl?.Name == "outer");
         return (c, outer, c.Types.OriginRows(outer.Key.Body));
     }
+
+    // RS-6b's twins (artifacts/units/rs-6b/p/), each valid.
+    private static string ValueBinderProgram(string program) => program switch
+    {
+        "tb-up-v" => "func f<s/T, t/U>(a: ref/i32, b: ref/i32, x: ref/i32, w: ref/Option<s/T during b> during x, w2: ref/Option<t/U during b> during x) -> i32\n" +
+            "    s is owner or ref\n    t is owner or ref\n    origin a outlives x\n    var r: ref/i32 = a\n    let e1: Option<s/(ref/i32 during b) during r> = .None\n" +
+            "    let e2: Option<t/(ref/i32 during b) during r> = .None\n    let d = func [r@move] () -> ref/i32 during x => r\n    return 0\n" + Main,
+        "same-up-v" => "func f<s/T>(a: ref/i32, b: ref/i32, x: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives x\n    var r: ref/i32 = a\n" +
+            "    let d = func [r@move] () -> ref/i32 during x => r\n    return 0\n" + Main,
+        _ => "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+            "func k<s/T>(p: ref/i32, z: s/i32 during m) -> i32\n    s is owner or ref\n    origin m outlives p\n    var lv: s/i32 = z@move\n" +
+            "    let t = g5<s/i32>(.Some(p), lv@move)\n    let d = func [t@move] () -> ref/i32 during p => t\n    return 0\n" + Main,
+    };
 
     // A `let` local's slot in a body's table: its region's own atom, found by identity since no MIR site resolves to it, and the atom its
     // MIR Type's Origin resolves to at the local's declaration, the value's.

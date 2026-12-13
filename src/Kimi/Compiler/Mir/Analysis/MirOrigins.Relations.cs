@@ -87,7 +87,7 @@ internal sealed partial class MirOrigins
         var from = types.OriginAtom(this.key, longer, site);
         var to = types.OriginAtom(this.key, shorter, site);
         var atoms = this.slice.Atoms;
-        if (atoms[from].Kind == OriginAtomKind.Dependent || atoms[to].Kind == OriginAtomKind.Dependent)
+        if (this.ClassKind(from, c) == OriginAtomKind.Dependent || this.ClassKind(to, c) == OriginAtomKind.Dependent)
         {
             return MirRelation.Rests; // Binding's record (SPEC 23.1.2).
         }
@@ -106,7 +106,7 @@ internal sealed partial class MirOrigins
         this.Bounds(to, this.queryOutStart, this.queryOut, this.queryHeads, this.below);
         var part = this.slice.InLayer(from) || this.slice.InLayer(to) ? this.slice.Layer : this.key;
         using var oracle = this.below.Count == 0 ? null : types.UniversalRelations(part);
-        if (this.BelowAtStatic(oracle, this.classes[c].Borrows))
+        if (this.BelowAtStatic(oracle, c))
         {
             return MirRelation.Fails;
         }
@@ -116,12 +116,12 @@ internal sealed partial class MirOrigins
             oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows);
             foreach (var upper in this.above)
             {
-                if (upper == lower || this.ExclusiveRaw(upper))
+                if (upper == lower || this.ExclusiveRaw(upper, c))
                 {
                     continue; // An exclusive raw borrow's atom outlives any other end (BelowAtStatic), by no case of the oracle's.
                 }
 
-                if (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom))
+                if (this.ClassKind(upper, c) != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom))
                 {
                     return MirRelation.Fails;
                 }
@@ -131,23 +131,23 @@ internal sealed partial class MirOrigins
         return MirRelation.Holds;
     }
 
-    // An exclusive raw borrow's atom of the body; one of an enclosing body's is Fixed here.
-    private bool ExclusiveRaw(int node) => this.slice.Atoms[node] is { Kind: OriginAtomKind.Finite, Atom.Exclusive: true };
+    // An exclusive raw borrow's atom of the body in class `c`; one of an enclosing body's is Fixed here.
+    private bool ExclusiveRaw(int node, int c) => this.slice.Atoms[node].Atom.Exclusive && this.ClassKind(node, c) == OriginAtomKind.Finite;
 
     // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises every view
-    // of the class has (its `borrows`): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
+    // of class `c` has (its Borrows): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
     // end at `static` in each view by another premise keeps the pair, and so its Loan.
-    private bool BelowAtStatic(Binding.UniversalRelations? oracle, BorrowPattern borrows)
+    private bool BelowAtStatic(Binding.UniversalRelations? oracle, int c)
     {
         var (raw, fails) = (false, false);
         foreach (var upper in this.above)
         {
-            raw |= oracle is not null && this.ExclusiveRaw(upper);
+            raw |= oracle is not null && this.ExclusiveRaw(upper, c);
         }
 
         if (raw)
         {
-            oracle!.Close(BoundOrigin.Static, borrows);
+            oracle!.Close(BoundOrigin.Static, this.classes[c].Borrows);
             foreach (var lower in this.below)
             {
                 fails |= oracle.Outlives(this.slice.Atoms[lower].Atom);
@@ -194,7 +194,7 @@ internal sealed partial class MirOrigins
         for (var head = 0; head < tail; head++)
         {
             var node = this.reachQueue[head];
-            tail = this.slice.Atoms[node].Kind == OriginAtomKind.Fixed ? tail : this.Expand(node, tail, index, edges, ends);
+            tail = this.ClassKind(node, this.edgesClass) == OriginAtomKind.Fixed ? tail : this.Expand(node, tail, index, edges, ends);
         }
 
         this.work += tail;

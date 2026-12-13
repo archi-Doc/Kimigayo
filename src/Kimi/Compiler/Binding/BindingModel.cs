@@ -128,7 +128,8 @@ internal enum CaptureAcquisition : byte
 /// <see cref="BindingObligation"/> holds a Condition. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
 /// key (<c>All.Less(cycleConditions)</c>) until RS-4b. It does not decide the whole-case numbering (<see cref="PairBinder.Case"/>), the
 /// case bound, which patterns a judgment analyzes (<c>Binding.VaryingBinders</c>), whether a region exists in a case
-/// (<c>Binding.RegionRow</c>, <c>PositionCases</c>) or whether a closure is one case (<c>oneCase</c>).</remarks>
+/// (<c>Binding.RegionRow</c>, <c>PositionCases</c>) or which cases a closure stands for (its case set, the binders it fixes beside its
+/// borrows, RS-6b; F less B, a set of non-borrows, is stated only inside such a set).</remarks>
 public readonly record struct BorrowPattern
 {
     private readonly ulong binders;

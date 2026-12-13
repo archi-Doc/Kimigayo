@@ -18,9 +18,10 @@
 // each condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region that reads its
 // lower bounds outlives each of its entries alone (the owner's O-730 (A): its candidate, or without one each fixed or finite end), so one
 // that outlives the target is enough. A5's split reads a failed carried source as its value in the Close's case (SplitValue; PLAN G1667). A
-// Close of one case (a refusal, MirOrigins.AtStatic; R7-M319) reads a region carried in B's case as its value there, the entries present
-// there alone, where a proof asks every case above B; no value edge is formed for one case. A carried region's value
-// edges read the region graph in the closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (its floor's),
+// Close stands for a case set (B, F) (RS-6b): the cases above B that agree with B on the binders F, none for a proof (every case above B),
+// every binder for a refusal (B's case alone, MirOrigins.AtStatic; R7-M319), which reads a region carried in B's case as its value there,
+// the entries present there alone (an entry with a binder of F outside B is absent); no value edge is formed for one case. A carried
+// region's value edges read the region graph in the closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (its floor's),
 // and have one producer, ValueEdge, under each closed B above which every case carries it: a row reading its upper bounds (covariant) has `r
 // outlives value(0)` (its reading's longer end) and `value(B) outlives r`; a row reading its lower bounds (contravariant) has `every_∅
 // outlives r`, `r outlives` each entry of B's reading and `every_B outlives r` (the two ends of the request with no borrow and of B's,
@@ -82,7 +83,7 @@ public sealed partial class Binding
         private int targetNode;
         private (int Stamp, int Nodes, int Edges) closedAt = (-1, 0, 0); // The graph and closure the live condition's closure left (CloseUnder).
         private bool? atStatic; // Per Close: whether the target is at `static` (AtStatic).
-        private bool oneCase; // Per Close: it asks of its borrows' case alone (a refusal), not of every case above them (a proof).
+        private BorrowPattern fixedBinders; // Per Close: F, the binders its cases take from its borrows (all: that case alone; none: a proof).
         private Koto? carrier; // Per Open: the Closure whose body carries regions (CarriedIn, the one walk); none while a body is being bound.
         private OriginPremiseEnvironment? environment;
         private BoundOrigin target = BoundOrigin.Static;
@@ -101,19 +102,20 @@ public sealed partial class Binding
             }
         }
 
-        // The closure from `target` under `borrows` (of that case alone where `oneCase`): the Close's readings start again,
-        // and the closure is formed unless the live one is the same target's, condition's and case's on the graph it was formed on
+        // The closure from `target` under `borrows` over the cases that agree with them on `fixedBinders` (that case alone where every binder
+        // is fixed): the Close's readings start again,
+        // and the closure is formed unless the live one is the same target's, condition's and case set's on the graph it was formed on
         // (closedAt: no closure, node or edge since), which a new one would equal. A5 asks each edge between two fixed Origins at its
         // head (MirOrigins.Direct), a meet's operands one after another, so a chain of n regions fixed at their calls closes once per
         // head, not once per edge (PLAN G2113: n(n + 5) / 2 closures before, 4.7x the time at n = 800).
-        internal void Close(BoundOrigin target, BorrowPattern borrows, bool oneCase = false)
+        internal void Close(BoundOrigin target, BorrowPattern borrows, BorrowPattern fixedBinders = default)
         {
             var closure = this.Rented().Closure;
-            var held = ReferenceEquals(target, this.target) && borrows == this.live && oneCase == this.oneCase &&
+            var held = ReferenceEquals(target, this.target) && borrows == this.live && fixedBinders == this.fixedBinders &&
                 this.closedAt == (closure.Stamp, closure.NodeCount, closure.EdgeCount);
             this.target = target;
             this.solved.Clear();
-            (this.condition, this.keptWords, this.atStatic, this.oneCase) = (borrows, 0, null, oneCase);
+            (this.condition, this.keptWords, this.atStatic, this.fixedBinders) = (borrows, 0, null, fixedBinders);
             this.kept.Clear();
             if (held)
             {
@@ -216,9 +218,10 @@ public sealed partial class Binding
             // (IsOpenStandIn) is its sources; a `let` region with no candidate has no answer in any body (SPEC 15.3.6, 15.2.3), nor has a
             // region of an enclosing body the body does not carry, an enclosing body's
             // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
-            // per Close and condition. A Close of one case reads each region carried there so.
-            var isCarried = this.Carried(source, k, inTurn) ||
-                (this.oneCase && (binding.CarriedIn(source, this.carrier, out var varying) & PatternAt(varying, k)) != 0);
+            // per Close and condition. A Close whose cases are one pattern of the binders the body varies (F covers them) reads each region
+            // carried in that pattern so.
+            var isCarried = this.Carried(source, k, inTurn) || (!this.fixedBinders.IsNone &&
+                (binding.CarriedIn(source, this.carrier, out var varying) & PatternAt(varying, k)) != 0 && varying.Less(this.fixedBinders).IsNone);
             if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source))
             {
                 if (this.solved.TryGetValue((source, k, inTurn), out var known))
@@ -296,10 +299,10 @@ public sealed partial class Binding
         }
 
         // Outlives of an Origin that exists in the cases whose borrows include `at` (SPEC 15.6.5 (s2), 8.15.2): asked under `k | at`, the cases
-        // the Close stands for where it exists; in a one-case Close where it does not exist, `absent`. The one form of EntriesOutlive's entry
-        // and of the meet arm's operand.
+        // the Close stands for where it exists; where it needs a borrow of a binder the Close's cases fix as no borrow (in F, outside `k`), it
+        // exists in none of them: `absent` (RS-6b rule 5). The one form of EntriesOutlive's entry and of the meet arm's operand.
         private bool OutlivesWhere(BoundOrigin origin, BorrowPattern at, BorrowPattern k, bool inTurn, bool absent)
-            => this.oneCase && !at.PresentIn(k) ? absent : this.Outlives(origin, k | at, inTurn);
+            => !(at & this.fixedBinders).Less(k).IsNone ? absent : this.Outlives(origin, k | at, inTurn);
 
         // Whether the body reads `source` as its candidate (its floor) under the borrows `k` (SPEC 15.6.5, 8.15.2): carried (CarriedIn) in
         // every case above `k`, where the relation holds one proof for them all; reached in turn (`inTurn`), in some case: the region it is
@@ -403,7 +406,7 @@ public sealed partial class Binding
             }
 
             (this.live, this.liveSize) = (k, closure.NodeCount);
-            closure.Close(this.targetNode, -1, k, oneCase: this.oneCase);
+            closure.Close(this.targetNode, -1, k, fixedBinders: this.fixedBinders);
             this.closedAt = (closure.Stamp, closure.NodeCount, closure.EdgeCount);
             binding.OriginProofMetrics?.OracleClosure();
         }

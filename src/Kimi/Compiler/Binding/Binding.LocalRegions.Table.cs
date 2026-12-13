@@ -14,7 +14,10 @@ namespace Kimi.Compiler;
 // value there (for a row reading its lower bounds, only where every case above it has one), Ceiling an Origin proven in each case of the
 // request to outlive that case's value, Lowers whether its least case reads the lower bounds (the floor's reading); Floor(region, least) a
 // ReadOnlySpan over the row's write-once entries (CandidateEntries' fill), each case's value outliving the present meet of them, with the
-// reading and the floor's meet (none for a lower reading); CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
+// reading and the floor's meet (none for a lower reading); Binders(region) the binders At(region, ·) depends on (RS-6b B1: the Conditions
+// of its floor's entries with no borrow for a published value, a region fixed at its call and a row reading its upper bounds; the bits its
+// request enumerates, ChainCandidate's, for a row that may read its lower bounds; none with no answer yet), read from those rows, no store;
+// CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
 // The rows: the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each completed upper
 // case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case, endInTurn)
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows, endInTurn) to (End, Read)), the
@@ -237,6 +240,72 @@ public sealed partial class Binding
         return (block, used, length);
     }
 
+    // RegionTable.Binders (the contract above; RS-6b B1, M's rulings 1.1 and 5.2), by the row kind RegionValue reads, the bits of the facts
+    // its At reads: a region fixed at its call and a published value, the Conditions of its floor's entries (LocalRegionSources, the
+    // published entries); a row reading its upper bounds alone, its entries' joined Conditions (UpperEntries) and its run's Split, which
+    // decides its case variable's members (CaseSet); a row that may read its lower bounds, its request's bits (ChainBits, the Split
+    // included); else none. A frozen row of the library layer reads as any row of its kind.
+    private BorrowPattern RegionBinders(BoundOrigin origin)
+    {
+        var (region, split) = (this.Region(origin), BorrowPattern.None);
+        if (!this.FixedAtCall(origin) && CandidateRegion(origin, region))
+        {
+            if (this.NoAnswerYet(origin))
+            {
+                return BorrowPattern.None;
+            }
+
+            var (body, sets, (members, variables, at)) = (this.RegionBody(origin), this.caseSets.Count, this.BeginOutlivesRun());
+            try
+            {
+                this.OutlivesCycles(origin, body);
+                var variable = this.regionVariables[origin];
+                if (this.outlivesVariables[variable].Lowers)
+                {
+                    return this.ChainBits(origin, variable, body);
+                }
+
+                split = this.outlivesVariables[variable].Split & this.EveryBorrow(origin.Binder!);
+            }
+            finally
+            {
+                this.EndCaseSets(sets, at);
+                this.EndOutlivesRun(members, variables, at);
+            }
+        }
+        else if (region is null || (region.Published.IsEmpty && !this.FixedAtCall(origin)))
+        {
+            return BorrowPattern.None;
+        }
+
+        var binders = split;
+        foreach (var entry in this.FloorOf(origin, BorrowPattern.None).Entries)
+        {
+            binders |= entry.Condition;
+        }
+
+        return binders;
+    }
+
+    // DEBUG (M's ruling 5.2): Binders' check, recomputed over the request's cases: in each case k within the region's pair binders its value
+    // is its value at k's borrows on `binders`, so At differs on no binder outside them, which lie within the pair binders.
+    private bool BindersCover(BoundOrigin origin, BorrowPattern binders)
+    {
+        var (mask, k) = (origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None, BorrowPattern.None);
+        do
+        {
+            if (!Same(this.Table.At(origin, k), this.Table.At(origin, k & binders)))
+            {
+                return false;
+            }
+        }
+        while (!(k = k.Next(mask)).IsNone);
+        return binders.Less(mask).IsNone;
+
+        static bool Same(BoundOrigin? a, BoundOrigin? b)
+            => ReferenceEquals(a, b) || (a is { Kind: OriginKind.Intersection } && b is { Kind: OriginKind.Intersection } && a.Operands.SequenceEqual(b.Operands));
+    }
+
     // The reads of the region table (the contract above; design §1.4): a published value as the value, a region fixed at its call as its
     // sources' meet in the case (SourcesValue), a `var` region as its rows.
     internal readonly struct RegionTable(Binding binding)
@@ -250,6 +319,13 @@ public sealed partial class Binding
         internal BoundOrigin? Ceiling(BoundOrigin region, BorrowPattern least) => this.Request(region, least).Ceiling;
 
         internal RegionFloor Floor(BoundOrigin region, BorrowPattern least) => binding.FloorOf(region, least);
+
+        internal BorrowPattern Binders(BoundOrigin region)
+        {
+            var binders = binding.RegionBinders(region);
+            Debug.Assert(binding.BindersCover(region, binders), "Binders names every binder At(region, ·) depends on (InternalInvariant; RS-6b).");
+            return binders;
+        }
 
         // D1: the case-free value (temporary until RS-4b and RS-6).
         internal BoundOrigin? CaseFreeValue(BoundOrigin region) => binding.RegionValue(region, null).Value;

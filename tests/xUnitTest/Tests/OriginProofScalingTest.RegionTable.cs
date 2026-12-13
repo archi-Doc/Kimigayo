@@ -59,6 +59,53 @@ public partial class OriginProofScalingTest
             { "every", "x1", "Contravariant [Input1]", "Covariant [Input2, Input4]" },
         };
 
+        // RS-6b B1 (the table's Binders column, M's ruling 1.1; SPEC 8.15.2, 15.3.6), one expectation per row kind from design §2 (bits by
+        // number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's x.s: k under
+        // s); a row reading its upper bounds, its entries' joined Conditions (m: k1's s); a published `let` value, none (x1's x.r, fixed at a).
+        public static TheoryData<string, string, string> Binders => new()
+        {
+            { "lower-partner-v", "x1", "0" },
+            { "cf-none-v", "h", "0" },
+            { "mid-ring-v", "m", "0" },
+            { "let-pub-v", "x1", string.Empty },
+        };
+
+        // The programs of Programs and of Values.
+        public static TheoryData<string> AllPrograms => new()
+        {
+            "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
+        };
+
+        [Theory]
+        [MemberData(nameof(Binders))]
+        public void ARowKindsBindersAreWhatItsValueDependsOn(string program, string region, string binders)
+        {
+            var c = Compiled(Source(program));
+            var regions = Regions(c.Binding);
+            var row = Array.Find(regions, x => Label(x) == region);
+            Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
+            Assert.Equal(binders, Bits(c.Binding.Table.Binders(row!)));
+        }
+
+        // RS-6b B1 (the column's contract, "the binders At(region, ·) depends on"): in every case k within a region's pair binders its value
+        // is its value at k's borrows on its Binders, which lie within those binders.
+        [Theory]
+        [MemberData(nameof(AllPrograms))]
+        public void ARegionsValueInEachCaseIsItsValueOnItsBinders(string program)
+        {
+            var b = Compiled(Source(program)).Binding;
+            foreach (var region in Regions(b))
+            {
+                var (mask, binders, k) = (region.Binder is { } binder ? b.EveryBorrow(binder) : BorrowPattern.None, b.Table.Binders(region), BorrowPattern.None);
+                Assert.True(binders.Less(mask).IsNone, $"{Text(region)}: {Bits(binders)} outside {Bits(mask)}");
+                do
+                {
+                    Assert.Equal(Text(b.Table.At(region, k & binders)), Text(b.Table.At(region, k)));
+                }
+                while (!(k = k.Next(mask)).IsNone);
+            }
+        }
+
         [Theory]
         [MemberData(nameof(Programs))]
         public void ARowsValueDoesNotDependOnTheReadThatFilledIt(string program)
