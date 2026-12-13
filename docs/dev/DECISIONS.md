@@ -32589,6 +32589,24 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     at a completed default (it would also stale the sources and D1, a wider invalidation); endInTurn as a conjunct of the test (as a key
     part it keeps today's rows); keeping the case variables' scratch rows across ranges (a later range would read them under a `let` fix
     or a body being bound); allocating the two stores lazily (not simpler).
+- **R7-M345 The entry rule at the Binding judge: each source of a local region is judged in the request's case joined with its
+  Condition (PLAN G1801 (9))** (Middle (RS-6c; Back's design, M's review and rulings 1); 2026-12-13; Major, an acceptance mover (class 3);
+  consent: Middle on c1's head with M's twins; `artifacts/units/rs-6c/`: design.md (rev 1), m-review/review.md, m-review/m-ruling.md,
+  impl-f/; c1 `132dce140`) SPEC 15.6.5, 15.3.6, 8.15.2.
+  - **Rule (the entry rule).** A conjunctive reading of a local region's conditional entries over the up-set of the request's case k
+    judges each entry (o, c) at k | c (BorrowPattern's join, its least case there), never at k alone (dropping c) nor at a case without
+    k. c1: JudgeLocalRegion judges each source at `condition | source.Condition`; the two classification callers of JudgeOriginRelation
+    that dropped k (PositionFits' Regional, ComparedRegionLimit's Proven) pass the conjunct's condition (records only). Numbering: k by the
+    use's pair binders, a Condition by the region's body (InBody, dev's BodyCaseMask), whose list is a prefix of the use's. Named in
+    Binding.LocalRegions' entry contract; the oracle's EntriesOutlive / OutlivesWhere already applied it (R7-M186).
+  - **Moves.** mr-gate-v, mr-gate-wide-v, fa-incomp-v (k = {s}, c = {t}), fn-wide-v, me-wide-v and cl-wide-v (V; a nested function, a
+    method, a Closure's body) accepted through LeavesBodyRows' O-400 (b) gate (UnprovenOriginContract_Kd before); every I twin
+    unchanged; B's generated sets (142,603 programs) 0 moves. tw-own and tw-bind2-v (V) are unchanged: they need F1 (the comparison's per-call input Origin, SPEC 10.7,
+    15.3.7), G1801's F1 part.
+  - **Rejected.** A union of an Origin's Conditions (mr-twopath-i would be accepted); judging at c alone or "in some case"; a helper type
+    for the join (BorrowPattern's join is the representation). `SolvedStatic`'s dropped k is RS-6d's (M's ruling R1 (B)).
+  - Supersedes R7-M186 Open's `JudgeLocalRegion` part (r5-case-b's citation). c2 (A5's split: SplitValue, Split; G1935) amends this
+    entry after RS-3 c3.
 
 ## Tatara (adopted 2026-11-19)
 
