@@ -243,7 +243,13 @@ public partial class OriginProofScalingTest
                 if (b.Table.At(region, BorrowPattern.All) is not null || b.HasLowerEnds(region, BorrowPattern.All))
                 {
                     var read = b.Table.Floor(region, k);
-                    floor = $"{read.Reading} {Text(read.Meet)} [{string.Join(", ", read.Entries.ToArray().Select(static x => $"{Text(x.Origin)} {Bits(x.Condition)}"))}]";
+                    var entries = Entries(read.Entries.ToArray());
+                    floor = $"{read.Reading} {Text(read.Meet)} [{entries}]";
+
+                    // The floor is CandidateEntries' fill (the table's contract): a fill into the solver's scratch list (valueAtoms) lost a
+                    // lower row's told ends, which StrongestEnd removed with its own range (RS-3 c2c).
+                    var own = new List<Binding.RegionEntry>();
+                    Assert.Equal($"{b.CandidateEntries(region, k, own).Reading} [{Entries(own)}]", $"{read.Reading} [{entries}]");
                 }
 
                 reads[(i, k)] = $"{Text(region)}|{Text(value)}|{Text(every)}|{lowers}|{(floor == "-" ? floor : "C" + floor)}";
@@ -256,6 +262,8 @@ public partial class OriginProofScalingTest
         private static string Text(BoundOrigin? origin)
             => origin is null ? "-" : origin.Kind == OriginKind.Intersection ? $"({string.Join(" and ", origin.Operands.Select(Text))})"
                 : $"{origin.Kind}:{origin.Name}:{origin.Slot}:{origin.InputIndex}:{origin.Open}:{origin.IsLocalInput}:{origin.Binder?.GetType().Name}@{origin.Binder?.Span}";
+
+        private static string Entries(IEnumerable<Binding.RegionEntry> entries) => string.Join(", ", entries.Select(static x => $"{Text(x.Origin)} {Bits(x.Condition)}"));
 
         private static string Bits(BorrowPattern condition) => string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(condition)));
     }
