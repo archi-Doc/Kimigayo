@@ -129,8 +129,8 @@ public class BorrowAcquisitionTest
     [InlineData("pq((hs.u, u2))", "TransferRequired_Kd: pq((hs.u, u2))")]
     // DECISIONS R7-M326 as superseded in part by R7-I2 i-2 (F's ruling 12-13; R7-M342): in a join decided position by position, place 0's
     // Type is formed from `hs.u` and `u2` and reads no input of the failed `missing`, so it asks `hs.u` for its Reborrow, whose refusal is
-    // `hs.u`'s own record, as with `1` above. Where no decider forms the position's Type from other inputs (an argument, an array), the
-    // Place keeps its BareType and the whole's record stands alone.
+    // `hs.u`'s own record, as with `1` above. Two forms still keep the whole's record alone, as limits of rule W (F's ruling 12-14): an
+    // argument at a known parameter Type (PLAN G538) and an array literal's elements, whose root forms no Type beside a failed part (PLAN G368).
     [InlineData("let j = if c => (hs.u, missing) else => (u2, 3)", "TransferRequired_Kd: let j = if c => (hs.u, missing) else => (u2, 3) | UnresolvedBinding_Kd: let j = if c => (hs.u, missing) else => (u2, 3)")]
     [InlineData("pq((hs.u, missing))", "UnresolvedBinding_Kd: pq((hs.u, missing))")]
     [InlineData("let a = [(hs.u, missing)]", "UnresolvedBinding_Kd: let a = [(hs.u, missing)]")]
