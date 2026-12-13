@@ -249,7 +249,12 @@ public partial class OriginPremiseCatalogTest
     // conflict derived from that one (a dependent record, DECISIONS Q13).
     [InlineData(Box + Pick + "func g(q: ref/Box<ref/i32 during s> during t) -> ref/i32 during t\n    let m: i32 = 5\n    return f(m@ref, q)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "UnsatisfiedOriginRelation_Kd f(m@ref, q) | ComparisonLoanConflict_Kd let m: i32 = 5")]
     [InlineData(Box + Leak, null)]
-    [InlineData(Box + Leak + "func g(q: ref/i32) -> i32\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return 0\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd))]
+    // O-761 (a) (SPEC 15.6.4 step 3, 15.3.6): the call's `p` has two upper bounds, `q` and the result premise `M outlives p'` of
+    // `ref/Box<ref/i32 during M> during p'`; its solution is their meet `q and M`, which proves that premise, so `g` is valid. The
+    // obligation of each use stays observable at `h`, which returns `pair.1` (`during q and M`) as `during q` (SPEC 15.6.5): A5's
+    // record at the returned value, and the storage end's ComparisonLoanConflict_Kd at `m` derived from it.
+    [InlineData(Box + Leak + "func g(q: ref/i32) -> i32\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return 0\n", null)]
+    [InlineData(Box + Leak + "func h(q: ref/i32) -> ref/i32 during q\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return pair.1\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "UnsatisfiedOriginRelation_Kd pair.1 | ComparisonLoanConflict_Kd let m: i32 = 5")]
     [InlineData(Box + "struct View<s/T> {a}\n    s is owner\n    public let b: ref/Box<s/T> during a\n", null)]
     [InlineData(Box + "struct View<s/T> {a}\n    s is ref\n    public let b: ref/Box<s/T> during a\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Box + "struct View<s/T> {a}\n    s is owner or ref\n    public let b: ref/Box<s/T> during a\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
