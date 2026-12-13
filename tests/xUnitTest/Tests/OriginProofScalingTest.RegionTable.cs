@@ -60,16 +60,18 @@ public partial class OriginProofScalingTest
             { "every", "x1", "Contravariant [Input1]", "Covariant [Input2, Input4]" },
         };
 
-        // RS-6b B1 (the table's Binders column, M's ruling 1.1; SPEC 8.15.2, 15.3.6), one expectation per row kind from design §2 (bits by
-        // number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's x.s: k under
-        // s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the Condition of the
-        // bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r, fixed at a).
+        // RS-6b B1 (the table's Binders column, M's rulings 1.1 and rs-6a 6.2; SPEC 8.15.2, 15.3.6), one expectation per row kind from design
+        // §2 (bits by number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's
+        // x.s: k under s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the
+        // Condition of the bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r,
+        // fixed at a); a raw anchor, read by its sources, their Conditions (la-v's `(*p)@ref`: u2 under s; c1b/labels.md).
         public static TheoryData<string, string, string> Binders => new()
         {
             { "lower-partner-v", "x1", "0" },
             { "cf-none-v", "h", "0" },
             { "mid-ring-v", "m", "0" },
             { "p2a-none-t-i", "b", "0.1" },
+            { "la-v", "Anchor0", "0" },
             { "let-pub-v", "x1", string.Empty },
         };
 
@@ -92,7 +94,8 @@ public partial class OriginProofScalingTest
         }
 
         // RS-6b B1 (the column's contract, "the binders At(region, ·) depends on"): in every case k within a region's pair binders its value
-        // is its value at k's borrows on its Binders, which lie within those binders.
+        // is its value at k's borrows on its Binders, which lie within those binders; for a raw anchor or a call's region, read by its sources,
+        // so is its sources' meet (SourcesValue; rs-6a ruling 6.2).
         [Theory]
         [MemberData(nameof(AllPrograms))]
         public void ARegionsValueInEachCaseIsItsValueOnItsBinders(string program)
@@ -105,6 +108,10 @@ public partial class OriginProofScalingTest
                 do
                 {
                     Assert.Equal(Text(b.Table.At(region, k & binders)), Text(b.Table.At(region, k)));
+                    if (region.Kind == OriginKind.Anchor || region.IsOpenStandIn)
+                    {
+                        Assert.Equal(Text(b.SourcesValue(region, k & binders)), Text(b.SourcesValue(region, k)));
+                    }
                 }
                 while (!(k = k.Next(mask)).IsNone);
             }
@@ -233,6 +240,7 @@ public partial class OriginProofScalingTest
             "floor-let" => PerCaseLowerBounds(2, 2, "let"),
             "every" => EveryFloor(2),
             "ladder" => OwnedLadder(4, 2),
+            "la-v" => AnchorTwin(),
             _ => Named(program),
         };
 
@@ -282,6 +290,16 @@ public partial class OriginProofScalingTest
             return d + body + "public func main() => ()\n";
         }
 
+        // RS-6b c1b's anchor twin (artifacts/units/rs-6b/c1b/p/la-v, labels.md; V): x.s told the meet of y and a raw anchor u, which has the
+        // source u2 under s.
+        private static string AnchorTwin()
+            => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                "func f<s/T>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    origin u1 outlives y\n" +
+                "    origin y outlives w\n    origin w outlives u2\n    var h: Option<C{x}> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n" +
+                "    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n" +
+                "        let b1: Option<s/(ref/i32 during u2) during u> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and y)> = .None\n" +
+                "        let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\npublic func main() => ()\n";
+
         // One Bind, CheckStartup and Analyze of a valid program.
         private static Compilation Compiled(string source)
         {
@@ -290,11 +308,11 @@ public partial class OriginProofScalingTest
             return c;
         }
 
-        // A program by its name compiled: a valid one (Compiled), or one still rejected (`-i`), whose records, A5's alone, are kept (M's
-        // rs-6b ruling 6).
+        // A program by its name compiled: a valid one (Compiled), or one still rejected at this commit, whose records, A5's alone, are kept
+        // (M's rs-6b ruling 6): an I twin (`-i`), or la-v, a V twin rejected until RS-6a c3-1, which moves it to Compiled.
         private static Compilation Read(string program)
         {
-            if (!program.EndsWith("-i", StringComparison.Ordinal))
+            if (!program.EndsWith("-i", StringComparison.Ordinal) && program != "la-v")
             {
                 return Compiled(Source(program));
             }
