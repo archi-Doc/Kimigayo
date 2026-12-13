@@ -409,7 +409,7 @@ public sealed partial class MirOriginsTest
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
     // SPEC 15.3.6 ("variables whose outlives relations form a cycle are one variable"), 8.15.2, 15.6.5, 15.8.2 (PLAN G1504, G1929; the owner's
-    // O-720 (2), O-721, O-722 (a), O-725 (a), O-726 (A); DECISIONS R7-M<n>): in each Semantics case the members whose relations there close a
+    // O-720 (2), O-721, O-722 (a), O-725 (a), O-726 (A); DECISIONS R7-M303): in each Semantics case the members whose relations there close a
     // cycle are one variable, and its candidate is read in the direction of their positions in that case joined (CaseLowers), `let` and
     // `var` alike; a fellow off the cycle there is read in turn; and a Closure's published covariant slot is the meet of its value over the cases.
     // Each I row but the guards (pubcond-i, pubfel-i, letfel-i, q14-*, q15-cyc-i, cycvar-own-i, ruling 24's twins, and the ring rows but
@@ -572,7 +572,7 @@ public sealed partial class MirOriginsTest
     public void ABoundThroughAnExpectedTypeIsTheSlotsRegionsBound(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
-    // SPEC 15.3.6, 15.6.5 (the owner's O-730 (A); DECISIONS R7-M<n>): a `var` region's lower bounds are every fixed Origin, finite Origin and meet
+    // SPEC 15.3.6, 15.6.5 (the owner's O-730 (A); DECISIONS R7-M303): a `var` region's lower bounds are every fixed Origin, finite Origin and meet
     // that the body's relations lead to from it, whatever lies between (ChainsOf); without a candidate a Closure is told each fixed or finite
     // one. Of equal strongest ends the one over the shortest path is taken, the region's own bound first and `static` before another at the
     // same length, and only that path is read in turn (ruling 23.1; tie-*, PLAN G2013's and G1968's valid programs). Lines count main last.
@@ -639,7 +639,7 @@ public sealed partial class MirOriginsTest
     public void AnOmittedSlotsBoundNamesASiblingSlotAsItsRegion(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
-    // SPEC 15.3.6 (the owner's O-721), 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M<n>): a region's positions are those its Semantics
+    // SPEC 15.3.6 (the owner's O-721), 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M339): a region's positions are those its Semantics
     // cases have (RegionRow): a pair layer's outer Origin is one only in its binder's borrow cases, none where the binder admits only
     // owners (q15-none-i), while a declared Type's slot is one in every case. The guards: positions that vary by case, read in each case's
     // own direction (RS-F3), a pair layer's target, and local inputs (SPEC 15.3.4). Lines count main last.
