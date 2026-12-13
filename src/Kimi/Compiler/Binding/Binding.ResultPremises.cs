@@ -511,7 +511,7 @@ public sealed partial class Binding
         bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
 
         BoundOrigin Read(BoundOrigin origin)
-            => this.RegionValueAtUse(origin, value, BorrowPattern.None) is var read && this.FixedAtCall(read) ? this.RegionValue(read) ?? read : read;
+            => this.RegionValueAtUse(origin, value, BorrowPattern.None) is var read && this.FixedAtCall(read) ? this.Table.CaseFreeValue(read) ?? read : read;
     }
 
     // SPEC 15.6.1, 15.8.2, 5.2.2, 15.6.5 (DECISIONS R7-M310): a Closure's body assumes the Type of each binding it carries well formed

@@ -2,6 +2,7 @@
 
 using System.Reflection;
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -9,35 +10,93 @@ namespace XunitTest;
 public partial class OriginProofScalingTest
 {
     // RS-3 (the region table, RegionSolution Rule 4; design §3.2's cross-check; SPEC 15.3.6, 15.6.5, 8.15.2): a row of the table does not depend
-    // on which read filled it. For each local region of a valid program and each case k within its pair binders, the request's value, its
-    // other end and reading (RegionValue(region, k)) and the floor's entries (CandidateEntries, behind the oracle's gate) are read at Final in
-    // one order, then in a fresh compilation after each region's case-free value (D1) and in the reverse order of (region, k): equal.
+    // on which read filled it. For each local region of a valid program and each case k within its pair binders, the request's row (At,
+    // Ceiling and its reading: Binding.Table's Request(region, k)) and the floor (Floor(region, k): its entries, reading and meet, behind the
+    // oracle's gate) are read at Final in one order, then in a fresh compilation after each region's case-free value (D1) and in the reverse
+    // order of (region, k): equal.
     public class RegionTableTest
     {
         // OriginProofScalingTest's programs at small sizes, each valid: a `var` ring under one binder (every slot judged), the lower floor at
         // two bits (x1 a `var`; with a reading-cycle partner; x1 a `let`), the floor whose request is neither exact nor dominated, and the
-        // reading-cycle ladder with kept members.
+        // reading-cycle ladder with kept members; and the design's named kinds (RS-3 ruling 14 C4 (a); labels below): a split ring
+        // (mid-ring-v), the mixed row's V twin (q14-pos-v) and a call-fixed region beside a case with no value (cf-none-v).
         public static TheoryData<string> Programs => new()
         {
-            "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder",
+            "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v",
+        };
+
+        // SPEC 15.3.6, 15.6.5, 8.15.2 (one expectation per row kind from its label; the owner case is BorrowPattern.None, the ref case s's
+        // borrow, All): the value in each case of the region of the local `region` (x.s is h's, y.s b's, x.r x1's), `-` for none; Input0 is
+        // f's first parameter (a, or q in q14-pos-v), Input1 its second (b), a meet its operands.
+        public static TheoryData<string, string, string, string> Values => new()
+        {
+            // A split ring (rs-f5/check.md): where s is ref, k0 and k1 make x.s and m one variable, whose candidate is a (m = a); where s is
+            // owner only x.s outlives m (k0), so m's upper bounds are a and x.s, a bound that is another variable staying it: their meet.
+            { "mid-ring-v", "m", "(Input0 and h)", "Input0" },
+            // The mixed row (rs-f5/coverage.md): y.s outlives q and q outlives y.s, so y.s is q in each case, covariant where s is owner,
+            // invariant where s is ref.
+            { "q14-pos-v", "b", "Input0", "Input0" },
+            // A case with no value (labels.md): where s is ref, k gives `a outlives x.s`, so x.s is a; where s is owner no fixed or finite
+            // Origin reaches x.s (15.3.6: no candidate, never `static`), while g's region is fixed at same's call (R7-M256).
+            { "cf-none-v", "h", "-", "Input0" },
+            // A lower row with a reading-cycle partner (rs-3/impl-c3/labels.md): x.r reads its lower bounds, a in every case and b where s is
+            // ref (k), and wz, whose upper bound x.r is, leads to no end below it; `b outlives a`, so the strongest is a, then b (Input1).
+            { "lower-partner-v", "x1", "Input0", "Input1" },
+            // A published `let` (15.4.4; labels.md): x1's declaration fixes x.r at its one lower bound a in each case, and k's later bound
+            // where s is ref (`a outlives b`) does not reopen it.
+            { "let-pub-v", "x1", "Input0", "Input0" },
+        };
+
+        // SPEC 15.6.5, 15.3.6 (the owner's O-730 (A); labels: rs-3/impl-c4/labels.md): the floor of the region of the local `region` in the
+        // owner and ref cases, what a nested body is told that it outlives there, as `<Reading> [<entries' Origins, a set, sorted>]`, named
+        // as Label names them; `or` separates the texts SPEC allows where equal lower bounds each are the candidate. A floor filled into the
+        // solver's scratch list (valueAtoms) lost a lower row's told ends, which StrongestEnd removed with its own range (RS-3 c2c).
+        public static TheoryData<string, string, string, string> Floors => new()
+        {
+            { "lower-partner-v", "x1", "Contravariant [Input0]", "Contravariant [Input1]" },
+            { "floor-var", "x1", AnyOf("Input0", "Input7", "Input9"), AnyOf("Input0", "Input1", "Input4", "Input7", "Input9") },
+            { "floor-partner", "x1", AnyOf("Input0", "Input7", "Input9"), AnyOf("Input0", "Input1", "Input4", "Input7", "Input9") },
+            { "every", "x1", "Contravariant [Input1]", "Covariant [Input2, Input4]" },
         };
 
         [Theory]
         [MemberData(nameof(Programs))]
         public void ARowsValueDoesNotDependOnTheReadThatFilledIt(string program)
         {
-            var source = program switch
-            {
-                "ring" => VarRing(4, 1, 3),
-                "floor-var" => PerCaseLowerBounds(2, 2, "var"),
-                "floor-partner" => PerCaseLowerBounds(2, 2, "partner"),
-                "floor-let" => PerCaseLowerBounds(2, 2, "let"),
-                "every" => EveryFloor(2),
-                _ => OwnedLadder(4, 2),
-            };
+            var source = Source(program);
             var forward = Reads(Compiled(source), false);
             Assert.Contains(forward.Values, static x => x.Contains("|C"));
             Assert.Equal(forward, Reads(Compiled(source), true));
+        }
+
+        [Theory]
+        [MemberData(nameof(Values))]
+        public void ARowKindsValueInEachCaseIsSpecs(string program, string region, string owner, string reference)
+        {
+            var c = Compiled(Named(program));
+            var regions = Regions(c.Binding);
+            var row = Array.Find(regions, x => Label(x) == region);
+            Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
+            Assert.Equal((owner, reference), (Label(c.Binding.Table.At(row!, BorrowPattern.None)), Label(c.Binding.Table.At(row!, BorrowPattern.All))));
+        }
+
+        [Theory]
+        [MemberData(nameof(Floors))]
+        public void ALowerRowsFloorInEachCaseIsWhatANestedBodyIsTold(string program, string region, string owner, string reference)
+        {
+            var c = Compiled(Source(program));
+            var regions = Regions(c.Binding);
+            var row = Array.Find(regions, x => Label(x) == region);
+            Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
+            Assert.Contains(Floor(BorrowPattern.None), owner.Split(" or "));
+            Assert.Contains(Floor(BorrowPattern.All), reference.Split(" or "));
+
+            string Floor(BorrowPattern k)
+            {
+                var floor = c.Binding.Table.Floor(row!, k);
+                var origins = floor.Entries.ToArray().Select(static x => Label(x.Origin)).Distinct().Order(StringComparer.Ordinal);
+                return $"{floor.Reading} [{string.Join(", ", origins)}]";
+            }
         }
 
         // B1 (design §3.2; SPEC 15.4.3 rule 3, 15.4.4, R7-O2 O2-F): a default completed between two reads. MirBorrowsTest's vb1v, valid: b's
@@ -114,6 +173,59 @@ public partial class OriginProofScalingTest
             Assert.Equal(Reads(Compiled(source), false), Reads(Compiled(source), true));
         }
 
+        // A program by its name: OriginProofScalingTest's at small sizes (Programs) or a named kind's.
+        private static string Source(string program) => program switch
+        {
+            "ring" => VarRing(4, 1, 3),
+            "floor-var" => PerCaseLowerBounds(2, 2, "var"),
+            "floor-partner" => PerCaseLowerBounds(2, 2, "partner"),
+            "floor-let" => PerCaseLowerBounds(2, 2, "let"),
+            "every" => EveryFloor(2),
+            "ladder" => OwnedLadder(4, 2),
+            _ => Named(program),
+        };
+
+        // An Origin by the local whose Type holds it or the parameter it is, a meet by its operands, `-` for none.
+        private static string Label(BoundOrigin? origin) => origin switch
+        {
+            null => "-",
+            { Kind: OriginKind.Intersection } => $"({string.Join(" and ", origin.Operands.Select(Label))})",
+            { Binder: VariableKoto { NameKoto: var name } } => name.ToString()!,
+            { Kind: OriginKind.Input } => $"Input{origin.InputIndex}",
+            _ => $"{origin.Kind}{origin.Slot}",
+        };
+
+        // A one-entry lower floor whose entry may be any of `origins` (equal lower bounds, each the candidate).
+        private static string AnyOf(params string[] origins) => string.Join(" or ", origins.Select(static x => $"Contravariant [{x}]"));
+
+        // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
+        // two), each valid.
+        private static string Named(string program)
+        {
+            const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
+            const string c = "struct C {r}\n    public let keep: (ref/i32 during r) -> i32\n    public init(keep: (ref/i32 during r) -> i32) => self.keep = keep@move\n";
+            const string lower = "    let k: Option<s/(ref/i32 during x.r) during b> = .None\n";
+            var body = program switch
+            {
+                "lower-partner-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32, z: ref/i32) -> i32\n    s is owner or ref\n    origin b outlives a\n" +
+                    "    var x1: Option<C{x}> = .None\n        origin x.r outlives a\n" + lower +
+                    "    var wz: ref/i32 = z\n    let az: Option<ref/(ref/i32 during x.r) during wz> = .None\n    return 0\n",
+                "let-pub-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives b\n" +
+                    "    let x1: Option<C{x}> = .None\n        origin x.r outlives a\n" + lower + "    return 0\n",
+                "mid-ring-v" => "func f<s/T>(a: ref/i32, t0: ref/i32, p2: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives t0\n    var m: ref/i32 = a\n" +
+                    "    var h: Option<D{x}> = .None\n    let k0: Option<ref/(ref/i32 during x.s) during m> = .None\n    let k1: Option<s/(ref/i32 during m) during x.s> = .None\n" +
+                    "    let d = func [h@move] (w: Option<ref/(ref/i32 during p2) during x.s>) -> i32\n        let q: Option<s/(ref/i32 during p2) during t0> = .None\n" +
+                    "        return 0\n    return 0\n",
+                "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
+                    "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
+                    "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",
+                _ => "func same(x: Option<Option<D during q>>) -> Option<D during q> => .None\nfunc f<s/T>(a: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n" +
+                    "    origin a outlives t0\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during a) during x.s> = .None\n" +
+                    "    var g: Option<D during t0> = same(.Some(h@move))\n    return 0\n",
+            };
+            return d + body + "public func main() => ()\n";
+        }
+
         // One Bind, CheckStartup and Analyze of a valid program.
         private static Compilation Compiled(string source)
         {
@@ -170,7 +282,7 @@ public partial class OriginProofScalingTest
 
             if (reverse)
             {
-                Array.ForEach(regions, x => b.RegionValue(x));
+                Array.ForEach(regions, x => b.Table.CaseFreeValue(x));
                 cases.Reverse();
             }
 
@@ -178,13 +290,12 @@ public partial class OriginProofScalingTest
             foreach (var (i, k) in cases)
             {
                 var region = regions[i];
-                var (value, every, lowers) = b.RegionValue(region, k);
+                var (value, every, lowers) = b.Table.Request(region, k);
                 var floor = "-";
-                if (b.RegionValue(region, BorrowPattern.All).Value is not null || b.HasLowerEnds(region, BorrowPattern.All))
+                if (b.Table.At(region, BorrowPattern.All) is not null || b.HasLowerEnds(region, BorrowPattern.All))
                 {
-                    var entries = new List<Binding.RegionEntry>();
-                    var (reading, opposite) = b.CandidateEntries(region, k, entries);
-                    floor = $"{reading} {Text(opposite)} [{string.Join(", ", entries.Select(static x => $"{Text(x.Origin)} {Bits(x.Condition)}"))}]";
+                    var read = b.Table.Floor(region, k);
+                    floor = $"{read.Reading} {Text(read.Meet)} [{Entries(read.Entries.ToArray())}]";
                 }
 
                 reads[(i, k)] = $"{Text(region)}|{Text(value)}|{Text(every)}|{lowers}|{(floor == "-" ? floor : "C" + floor)}";
@@ -197,6 +308,8 @@ public partial class OriginProofScalingTest
         private static string Text(BoundOrigin? origin)
             => origin is null ? "-" : origin.Kind == OriginKind.Intersection ? $"({string.Join(" and ", origin.Operands.Select(Text))})"
                 : $"{origin.Kind}:{origin.Name}:{origin.Slot}:{origin.InputIndex}:{origin.Open}:{origin.IsLocalInput}:{origin.Binder?.GetType().Name}@{origin.Binder?.Span}";
+
+        private static string Entries(IEnumerable<Binding.RegionEntry> entries) => string.Join(", ", entries.Select(static x => $"{Text(x.Origin)} {Bits(x.Condition)}"));
 
         private static string Bits(BorrowPattern condition) => string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(condition)));
     }
