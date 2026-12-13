@@ -483,8 +483,8 @@ public sealed partial class Binding
             // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above.
             for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
             {
-                var (longer, shorter, condition) = inference.WellFormed[i];
-                if (ReferenceEquals(shorter, variable) && Bounding(longer, true, origins, inputs, slotValues) is { } stored &&
+                var (longer, shorter, substitute, condition) = inference.WellFormed[i];
+                if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored &&
                     (upper is null || HasAnchor(this.OriginAtUse(stored, use)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
                 {
                     folds |= condition != 0 && !CaseOpened(variable);
@@ -1049,8 +1049,10 @@ public sealed partial class Binding
         internal List<(BoundOrigin Origin, int Polarity)> Variables { get; } = new();
 
         // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in the cases
-        // its Condition names (a bound's, above).
-        internal List<(BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)> WellFormed { get; } = new();
+        // its Condition names (a bound's, above), its longer end read at its value where LongerVariable (a bound's flag: an own end of
+        // Binding.CallBound only where it names a slot variable, R7-M<m>, PLAN G2105). Its readers: the limits (Bounding), CaseLimit and
+        // ReadsBound (a marked fact, which an own fixed end never is).
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, ulong Condition)> WellFormed { get; } = new();
 
         // The indices CaseLimit reads: each bound's, then each input premise's.
         internal int LimitCount => this.Bounds.Count + this.WellFormed.Count;
@@ -1259,8 +1261,8 @@ public sealed partial class Binding
                     ? (bound.Longer, bound.LongerVariable, bound.Condition) : null;
             }
 
-            var (longer, shorter, condition) = this.WellFormed[index - this.Bounds.Count];
-            return condition != 0 && ReferenceEquals(shorter, variable) ? (longer, true, condition) : null;
+            var (longer, shorter, substitute, condition) = this.WellFormed[index - this.Bounds.Count];
+            return condition != 0 && ReferenceEquals(shorter, variable) ? (longer, substitute, condition) : null;
         }
 
         // A case limit `limit` of the variable `region` stands for, in the cases `condition` names (the solve's CaseOpened), once. One that
@@ -1379,6 +1381,26 @@ public sealed partial class Binding
         // kind of variable (Discover, the solver's Resolve, SlotValue).
         internal bool SolvesSlotVariable(BoundOrigin origin)
             => IsSlotVariable(origin) && ReferenceEquals(origin.Binder, this.Use) && SlotVariableIndex(origin) < this.SlotVariableCount;
+
+        // Whether `origin` or an operand of its meet is one of the call's slot variables (SolvesSlotVariable): the one variable an own end
+        // of a call's bound may name (Binding.CallBound, R7-M<m>).
+        internal bool NamesSlotVariable(BoundOrigin origin)
+        {
+            if (this.SolvesSlotVariable(origin))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.NamesSlotVariable(origin.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // J2 (SPEC 15.3.6; PLAN G936, G1801 (13)): whether `variable` is one the call may open as its region: a covariant Origin parameter
         // or per-call input of the binder (SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.

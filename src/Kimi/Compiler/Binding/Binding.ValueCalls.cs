@@ -555,11 +555,13 @@ public sealed partial class Binding
             // Collect the complete parameter structure, including nested slots, through the ordinary call solver, from the evidence parts;
             // a failed part and a waiting one are no evidence (rule W), but a waiting Typed part's adaptation (PLAN G537). Scratch inputs
             // hold these Types until substitution commits the one selected call's contract.
-            var conditioned = ownBinder is FunctionKoto { IsAnonymous: false } named && this.HasOriginConditions(named) ? named : null;
+            // R7-M<m> (SPEC 15.6.4 step 3, 10.5.3): its result premises are read under the Function Item's binding of the callee's slots, as
+            // a named call's are under its own; a Closure or a Function Type value binds none.
+            var pairs = CallableCore(HirTables.TypeOf(call.Method!)) is { } item && this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default;
             if (ownBinder is not null && this.HasUnsubstitutedInput(signature, ownBinder))
             {
                 this.SolveValueCallOrigins(
-                    ownBinder, parameters, instantiated.AsSpan(0, count), origins, argumentOrigins, call, solution, scope, signature.Components[1], expected);
+                    ownBinder, parameters, instantiated.AsSpan(0, count), origins, argumentOrigins, call, solution, scope, signature.Components[1], expected, pairs);
             }
 
             // SPEC 10.5.1, 10.5.4, 15.6.4 step 2 (PLAN G494): each waiting part is completed at its instantiated parameter, after the solve,
@@ -637,9 +639,9 @@ public sealed partial class Binding
                 }
             }
 
-            if (conditioned is not null)
+            if (ownBinder is FunctionKoto { IsAnonymous: false } named)
             {
-                this.FormCallClauses(call, conditioned, new(conditioned), operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
+                this.FormCallClauses(call, named, new(named), operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
             }
 
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
@@ -655,9 +657,11 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (conditioned is not null)
+            // SPEC 15.3.7, 15.6.4 step 3: the callee's result premises under the Item's binding, as a named call's (RequireResultPremises'
+            // CarriesResultPremises): a premise may exist only under the binding (a slot's solution, an annotated original, SPEC 15.6.1, 8.1.2).
+            if (ownBinder is FunctionKoto callee)
             {
-                this.RequireResultPremises(conditioned, result, call, default); // SPEC 15.3.7: the callee's result premises.
+                this.RequireResultPremises(callee, result, call, pairs);
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).

@@ -203,6 +203,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private const string AnnBox = "struct Bx {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n";
     private const string AnnG = "func g<s2/U>(x: ref/i32 during q, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is ref\n    return x\n";
 
+    // Callees whose result `Option<s2/U during q>` forms its own layer q over U (ACallsResultPremiseBoundsItsRegionUnderItsBinding).
+    private const string AnnR = "func r<s2/U>(x: ref/i32 during q) -> Option<s2/U during q>\n    s2 is ref\n    return .None\n";
+    private const string AnnR2 = "func r2<s2/U>(x: ref/i32 during q) -> (ref/i32 during q, Option<s2/U during q>)\n    s2 is ref\n    return (x, .None)\n";
+
     // s2 applied to the pair target U of r/U: below the layer the application forms, U is a slot.
     private const string AnnG5 = "func g5<s2/W, r/U>(x: ref/i32 during q, d: r/U, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is ref\n    r is owner or ref\n    return x\n";
 
@@ -1423,6 +1427,33 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "func k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let t = go<Bx during o>(p, .None)\n    return t\n",
         "")]
     public void AnAnnotatedOriginalIsJudgedInEveryCaseAndPosition(string program, string records)
+    {
+        var source = program + Main;
+        Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
+    }
+
+    // SPEC 15.6.4 step 3, 15.3.6, 10.5.3 (PLAN G2130): a call's result premise over a slot's solution (`o outlives q'` for
+    // `Option<ref/U during q>`, a pair-free layer, an annotated original, a member's, a value call's, a recursive call's) bounds the call's
+    // region as it obliges it: q' = `e and o`, so a call whose result nothing else uses holds, and a use of q' at e is the use's record (on
+    // dev the solve read no binding: a record at the call; a value call obliged nothing). One candidate of an overload stays applicable.
+    [Theory]
+    [InlineData(AnnBox + "func rn<U>(x: ref/i32 during q) -> Option<ref/U during q>\n    return .None\n" + "func k(p: ref/i32 during e, o: ref/i32) -> i32\n    let t = rn<Bx during o>(p)\n    return 0\n", "")]
+    [InlineData(AnnBox + AnnR + "func k(p: ref/i32 during e, o: ref/i32) -> i32\n    let t = r<ref/(Bx during o) during o>(p)\n    return 0\n", "")]
+    [InlineData(AnnBox + AnnR2 + "func k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let t = r2<ref/(Bx during o) during o>(p)\n    let w = t.0\n    return w\n", "UnprovenOriginRelation_Kd@w")]
+    [InlineData(AnnBox + "struct HM<U>\n    public init() => ()\n    public func r(self: ref/Self, x: ref/i32 during q) -> Option<ref/U during q> => .None\n" + "func k(p: ref/i32 during e, o: ref/i32) -> i32\n    let h = HM<Bx during o>.init()\n    let t = h.r(p)\n    return 0\n", "")]
+    [InlineData(AnnBox + AnnR + "func k(p: ref/i32 during e, o: ref/i32) -> i32\n    let f = r<ref/(Bx during o) during o>\n    let t = f(p)\n    return 0\n", "")]
+    [InlineData(AnnBox + AnnR2 + "func k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let f = r2<ref/(Bx during o) during o>\n    let t = f(p)\n    let w = t.0\n    return w\n", "UnprovenOriginRelation_Kd@w")]
+    [InlineData(
+        AnnBox + "func gr<s2/U>(out: uniq/(ref/i32 during q), x: ref/i32 during q) -> Option<s2/U during q>\n    s2 is ref\n    return .None\n" +
+        "func k(slot: uniq/(ref/i32 during e), p: ref/i32 during e, o: ref/i32) -> i32\n    let f = gr<ref/(Bx during o) during o>\n    let t = f(slot, p)\n    return 0\n",
+        "UnprovenOriginRelation_Kd@f(slot, p)")]
+    [InlineData("func rq<T>(x: ref/i32 during q, d: ref/i32 during b, n: i32) -> Option<ref/T during q>\n    let t = rq<ref/i32 during b>(x, d, n)\n    return .None\n", "")]
+    [InlineData(
+        AnnBox + "func rs<s2/U>(x: ref/i32 during q, n: i32) -> Option<s2/U during q>\n    s2 is ref\n    return .None\n" +
+        "func rs<s2/U>(x: ref/i32 during q, n: bool) -> Option<s2/U during q>\n    s2 is ref\n    return .None\n" +
+        "func k(p: ref/i32 during e, o: ref/i32) -> i32\n    let t = rs<ref/(Bx during o) during o>(p, 1)\n    return 0\n",
+        "")]
+    public void ACallsResultPremiseBoundsItsRegionUnderItsBinding(string program, string records)
     {
         var source = program + Main;
         Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));

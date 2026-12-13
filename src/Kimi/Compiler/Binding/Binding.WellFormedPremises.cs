@@ -19,13 +19,12 @@ namespace Kimi.Compiler;
 // solution) and checked in the use's (Value, Substituted): no comparison meets a pattern Origin with a solution's, so a recursive call's
 // two sets of Origins never meet.
 // Input: the pattern part, the call's substitution (its binding of the pattern's pairs; default for a walk without one, in one set of
-// terms where the pattern is the Type at the use: the value call's named result and NamedResult pass a callee pattern, PLAN G2107), the
+// terms where the pattern is the Type at the use: a whole-contract comparison's NamedResult passes a callee pattern, PLAN G2107), the
 // Type it stands for at the use (the pattern itself or its substitution), the argument's own Type beside it, the subject
 // (WellFormedSubject, with the named function for a result), the use, and the Callable comparison whose scope gives a pair layer's cases
 // (RelationScope; default outside one).
 // Output: WellFormedPremise items, a stored relation or a clause; the entries consume them (Binding.ResultPremises.cs): a whole-contract
-// comparison proves each (Prove, Instance), a call's inference bounds by each or drops it again, a selected call obliges each, and
-// HasOriginConditions asks whether there is one.
+// comparison proves each (Prove, Instance), a call's inference bounds by each or drops it again, and a selected call obliges each.
 // Invariants: lazy: an item is formed when MoveNext reaches it, so what a consumer adds between items (a bound, an obligation) is seen
 // by the holds after it, in the walk's order. A relation is held, and never an item, where it holds by itself, where the argument's
 // kept Origin satisfies it, or where the named function's definition proves it without its result premise (resultPremiseExcluded).
@@ -195,7 +194,7 @@ public sealed partial class Binding
         // s is left to s), never the frame Type; an owner binding gives the target, formed in turn. Then a slot (`slot`: every Type slot the
         // substitution replaces, a Type parameter, an original `s/T` and a pair target `T`), wherever the binding leaves one, is its
         // solution: no pattern Origin in a call's walk (null), the Type at the use in a walk without a substitution (one set of terms only
-        // where the pattern is that Type: the value call's named result and NamedResult read a use Origin there, PLAN G2107). OwnSlot
+        // where the pattern is that Type: a whole-contract comparison's NamedResult reads a use Origin there, PLAN G2107). OwnSlot
         // reads the occurrence's own representation (SPEC 8.1.2's annotation), never what the binding formed, which is read from the
         // binding alone.
         private readonly BoundType? PatternPart(BoundType? pattern, BoundType type, out bool slot)
