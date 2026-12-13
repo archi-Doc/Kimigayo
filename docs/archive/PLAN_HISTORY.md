@@ -463,6 +463,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2007 (Front, class 1):** a Case construction with a waiting payload lost a bound (enuw-i, b35b-i accepted); both rejected at `both(t, q)` (UOR 49:39, 31:38) since W-549. Closed by RS-F11 (Q-1175, DECISIONS R7-M302; W-549 merge f62cd3586). G943 keeps only its class 3 part.
 - **G1923 (Front):** a Closure's published covariant slot of a case-dependent region read its floor, not the meet of its values over the cases (pubcov-i accepted; pubcov-short-i rejected). It no longer reproduces since RS-F3 c2 (Q-1176, W-552); F's attack (`artifacts\units\g1923a\attack.md`) found no leak on dev (71 of 79 I rejected), and RS-6g's design agrees. i-meet-hs-v moved to G2131.
 - **G2113 (Middle):** G1921p's compile-time scaling regression: A5's oracle rebuilt the premise closure it already held at each request (s800 273-286 s). Closed by Q-1227 (W-553, dev 39e34f60d; DECISIONS R7-M341): the oracle keeps the closure it holds (s800 84-91 s).
+- **G2128 (Middle's plan; RS-F3 c3, Front's implementation):** an equality of two omitted local slots was skipped at the fix, so a pair layer over both slots accepted an I (pl-let-i) and the `let` V forms were rejected (cyc-eq-v at the clause, pl-let-v at the return): closed by 763307b6e, DECISIONS R7-M303's c3 amendment.
 
 ## Retired audit records
 
