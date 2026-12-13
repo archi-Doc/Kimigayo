@@ -103,8 +103,7 @@ public class GenericCallFormationBindingTest
     // SPEC 3.6, 13.5.3, 13.5.6, 13.6.1 (PLAN G464's program; R7-P9 U3a, DECISIONS R7-M147): `a@move` is a Temporary Value and
     // `@objref/Base` a shared object Borrow of its materialization, which ends with its selection source, so the borrow cannot leave
     // the source: A5's two ComparisonLoanConflict_Kd. The target's outer Origin is the Borrow's new Loan (13.5.1), so the conversion
-    // binds it (SuppressOuter) and the result survey takes no Type from it (Binding.IndependentTargetType). Borrowing the Places
-    // themselves is valid (14.9.2 step 3).
+    // binds it (SuppressOuter). Borrowing the Places themselves is valid (14.9.2 step 3).
     [Theory]
     [InlineData("a@move@objref/Base else => b@move@objref/Base", "2*ComparisonLoanConflict_Kd")]
     [InlineData("a@objref/Base else => b@objref/Base", "clean")]

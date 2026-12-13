@@ -60,7 +60,6 @@ public sealed partial class Binding
         this.kindRecords.Clear();
         this.dependentChecks.Clear();
         this.argumentProbe = null;
-        this.resultLocalEvidence.Clear();
         this.resultCursor = 0;
         this.ResetStartup();
         this.ResetSpecializations();

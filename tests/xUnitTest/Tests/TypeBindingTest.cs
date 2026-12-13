@@ -48,15 +48,17 @@ public partial class TypeBindingTest
     }
 
     [Fact]
-    public void AppendedStorageChangesInvalidateOriginRequirements()
+    public void AppendedStorageChangesInvalidateSlotProperties()
     {
-        var c = Parse("struct View {source}\n    let shared: ref/i32 during source\nfunc inspect(value: View)\n    origin value.source == static\n    ()");
+        var c = Parse("struct View {source}\n    let count: i32");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var view = c.Kotonoha.RootKoto.NestedContainers.Single();
-        c.Kotonoha.CreateCodeContext().Parse(view, "let exclusive: uniq/i32 during source");
-        Assert.False(c.Bind().IsComplete);
-        Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default, default), view.SymbolOf()!.Schema!.Origins[0].Requirement);
-        Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidOriginBinding_Kd);
+        Assert.Equal((OriginVariance.Invariant, default), (Slot().Variance, Slot().Stored)); // Phantom.
+        c.Kotonoha.CreateCodeContext().Parse(view, "let shared: ref/i32 during source");
+        Assert.True(c.Bind().IsComplete, Describe(c));
+        Assert.Equal((OriginVariance.Covariant, new SlotCases(true, default)), (Slot().Variance, Slot().Stored));
+
+        OriginParameter Slot() => view.SymbolOf()!.Schema!.Origins[0];
     }
 
     [Fact]
@@ -208,7 +210,7 @@ public partial class TypeBindingTest
         var c = Parse("struct A {a}\n    let b: B{bb}\n        origin bb.b == a\nstruct B {b}\n    let a: raw/(A{aa})\n        origin aa.a == b\n    let value: uniq/i32 during b");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var a = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "A");
-        Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default, default), a.SymbolOf()!.Schema!.Origins[0].Requirement);
+        Assert.Equal(new SlotCases(true, default), a.SymbolOf()!.Schema!.Origins[0].Stored);
     }
 
     // PLAN G1553 (SPEC 15.3.5, 15.8.1, 3.8): `obj` is invariant in its target, as `uniq`, `objuniq` and `raw` are, at a value fit and in

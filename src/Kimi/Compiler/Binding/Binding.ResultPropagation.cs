@@ -403,7 +403,7 @@ public sealed partial class Binding
     // SPEC 14.9.2 (DECISIONS BU-43): a result target that waited for its position is decided when its position binds it, honouring
     // the outcome it has: judged by its root as a Conflict, it binds its waited sources at the Type its position decided (none without
     // one) and fails at itself, its own record; as Dependent, it binds them so and rests on its cause (SPEC 23.1.2: their own records
-    // are independent of it), which a match that is not exhaustive withholds (Withheld).
+    // are independent of it), which a match that is not exhaustive withholds (PublishVerdict).
     // Otherwise its sources take the Type the position supplies, as a Target Result Type fixed by an outer expectation, or, without
     // one, it decides as a root (DecideResult); a source bound meanwhile, whoever bound it, supplies the Type it took, and one holding
     // parts bound since is Deferred (BoundSince).
@@ -412,7 +412,7 @@ public sealed partial class Binding
         if (context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
             this.BindWaitedSources(node, context, ResultExpectation(node, expected));
-            return this.Withheld(node, context) ? null : context.Outcome == JoinOutcome.Conflict ? this.FailJoin(node, context.ConflictKind) : this.CompleteDependent(node, context.Cause!);
+            return this.PublishVerdict(node, context, null);
         }
 
         context.Outcome = JoinOutcome.Undecided;
@@ -466,8 +466,8 @@ public sealed partial class Binding
         }
 
         var own = this.ownTypeParts.Count;
-        var common = this.JudgeOwn(node, context, out var shape, out var rooted);
-        if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, shape)))
+        var common = this.JudgeOwn(node, context, out var rooted);
+        if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, context)))
         {
             this.CloseOwnTypes(own);
             context.Wait(this.SourcesAwait(context));
@@ -485,7 +485,7 @@ public sealed partial class Binding
         if (this.TakeOwnTypes(own))
         {
             this.JudgeNested(node, context);
-            common = this.JudgeOwn(node, context, out _, out rooted);
+            common = this.JudgeOwn(node, context, out rooted);
         }
 
         this.CloseOwnTypes(own);
@@ -557,9 +557,11 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 2: the candidates of a join, Never supplying none: a source that awaits its position supplies none and is checked
     // by its late Type (BindWaitedSources), with or without a fixed Target Result Type; a source that waited unbound supplies none either;
-    // a failed source (PartFailed), unbound or typed, is no candidate and what it rests on (RestInput) is the join's cause, on which it
-    // rests at its verdict (SPEC 23.1.2; rule W, DECISIONS BU-79), and any other unbound source makes the join pending. Each candidate's
-    // source node is `values`' element at its index. Returns whether a source awaits.
+    // what a failed source (PartFailed) rests on (RestInput) is the join's cause, on which it rests at its verdict (SPEC 23.1.2; rule W,
+    // DECISIONS BU-79): unbound it is no candidate; typed, a nested join that completed with the Type its other sources formed
+    // (DecideResult), it supplies that Type as a clean one does (nested results propagate the same way), so the Type at which this join
+    // checks it is one it took part in. Any other unbound source makes the join pending. Each candidate's source node is `values`'
+    // element at its index. Returns whether a source awaits.
     private bool ResultCandidates(ResultContext context, List<BoundType> types, List<Koto?> values)
     {
         var awaiting = false;
@@ -582,12 +584,13 @@ public sealed partial class Binding
             {
                 var awaits = context.SourceNodes[i] is { } node && this.AwaitsPosition(node);
                 awaiting |= awaits;
-                if (!awaits && context.SourceNodes[i] is { } typed && this.PartFailed(typed))
+                if (!awaits)
                 {
-                    context.RestOn(this.RestInput(typed));
-                }
-                else if (!awaits)
-                {
+                    if (context.SourceNodes[i] is { } typed && this.PartFailed(typed))
+                    {
+                        context.RestOn(this.RestInput(typed));
+                    }
+
                     types.Add(source);
                     values.Add(context.SourceNodes[i]);
                     context.HasTyped = true;
@@ -677,8 +680,8 @@ public sealed partial class Binding
                 // structurally is converted here for its record. A resting join's bound parts keep their records (DecideWaiting's
                 // contract, rule W: DECISIONS BU-79, G368 (1)); a Conflict join's own record stands for its sources.
                 // R7-O1: a part whose only misfit is Origin positions fits, its positions rows of the body that A5 judges once: at a
-                // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or step 2's
-                // choice from independent evidence) at the source's value, by step 4's check of every source (DecideResult), so here
+                // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or a written
+                // array shape's) at the source's value, by step 4's check of every source (DecideResult), so here
                 // by its structure alone; at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
                 // at `node`: one row per relation).
                 fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Target is not null
@@ -927,11 +930,16 @@ public sealed partial class Binding
         => PartCore(node) is var core && DeliversResult(core) && !this.PartFailed(core) && HirTables.TypeOf(core) is { } own &&
             !this.FitsStructuralPart(own, target) && !this.HoldsOwnerValue(core);
 
-    // A bound part that awaits its position, or is taken through its sources there, takes `type` when it fits it, before its consumer
-    // checks it; its Type, null when unbound.
+    // SPEC 14.9.2 steps 1 and 3: whether a bound part takes its position's Type instead of keeping its own: one that awaits its position,
+    // or a clean join taken through its sources (ThroughSources). PropagateBound, which writes it, and a value call's wait for its solve
+    // (WaitsForValueCallSolve) read it; FitTyped reads its two halves apart, the second ranked by its sources (FitsJoin).
+    private bool TakesPosition(Koto part, BoundType type) => this.AwaitsPosition(part) || this.ThroughSources(part, type);
+
+    // A bound part that takes its position's Type (TakesPosition) takes `type` when it fits it, before its consumer checks it; its Type,
+    // null when unbound.
     private BoundType? PropagateBound(Koto part, BoundType? type)
     {
-        if (type is not null && HirTables.TypeOf(part) is not null && (this.AwaitsPosition(part) || this.ThroughSources(part, type)))
+        if (type is not null && HirTables.TypeOf(part) is not null && this.TakesPosition(part, type))
         {
             this.TryPropagate(part, type, part, out _);
         }

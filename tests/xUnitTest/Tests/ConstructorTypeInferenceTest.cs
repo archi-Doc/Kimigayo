@@ -41,6 +41,38 @@ public class ConstructorTypeInferenceTest
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 10.5.1, 10.8.1, 14.9.2 steps 2 and 3: a construction without Type arguments is a result source as any call is. One whose arguments
+    // fix its Type supplies it; one whose argument is a literal waits for the Type the others supply, and takes its default where none
+    // does (10.2.1). The returned value states the join's Type.
+    [Theory]
+    [InlineData("let j = if c => Box.init(x) else => Box.init(y)", "i64")]
+    [InlineData("let j = if c => Box.init(1) else => Box.init(x)", "i64")]
+    [InlineData("let j = if c => Box.init(1) else => Box.init(2)", "i32")]
+    [InlineData("let j = if c => (if d => Box.init(x) else => Box.init(1)) else => Box.init(y)", "i64")]
+    [InlineData("let j = do => Box.init(x)", "i64")]
+    [InlineData("let g = func () => Box.init(x)\n    let j = g()", "i64")]
+    [InlineData("let j = loop\n        if c => exit Box.init(x)\n        exit Box.init(y)", "i64")]
+    public void AConstructionSuppliesItsOwnTypeToItsJoin(string join, string name)
+    {
+        var c = MinimalEmissionTest.Analyze($"{Box}func f(c: bool, d: bool, x: i64, y: i64) -> {name}\n    {join}\n    return j.value\nlet r = f(true, false, 1, 2)");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
+    }
+
+    // The same, invalid (SPEC 14.9.2, 23.1.2): constructions of two Types are the join's one conflict; an argument that does not fit the
+    // waiting construction's Type, or fails, is that source's own record, on which the join rests, and the other source has none.
+    [Theory]
+    [InlineData("Box.init(x)", "Box.init(s)", "TypeMismatch_Kd: let j = match c")]
+    [InlineData("Box.init(2.5)", "Box.init(x)", "NoApplicableOverload_Kd: true => Box.init(2.5)")]
+    [InlineData("Box.init(1)", "Box.init(c)", "NoApplicableOverload_Kd: true => Box.init(1)")]
+    [InlineData("Box.init(missing)", "Box.init(x)", "UnresolvedBinding_Kd: true => Box.init(missing)")]
+    [InlineData("Box.init(x)", "1", "TypeMismatch_Kd: false => 1")]
+    public void AConstructionThatMisfitsItsJoinHasOneRecord(string first, string second, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            first + " beside " + second,
+            $"{Box}func f(c: bool, x: i64, s: i32) -> ()\n    let j = match c\n        true => {first}\n        false => {second}\n{Main}",
+            records);
+
     // SPEC 10.2.2 step 1, 3.5.3 (valid): a parameter of a read Type binds the terminal referent of a `ref` argument, which is value-read;
     // whether T is a read Type is decided under the binder's Constraints: a constructor's own clause (its conditional member, SPEC 7.5)
     // as its structure's (the solve's binder, SolveBinder).

@@ -190,11 +190,11 @@ public sealed partial class Binding
         this.FormBindingTypes(plan, match, match.Expression, this.BorrowsInPlace(match.Expression, subject) ? null : subject);
         this.AcquireReferenceBindings(plan); // Before the guards and bodies, which state the bindings' atoms.
 
-        // Pattern bindings must have their Subject Types before collecting result evidence.
-        // Otherwise an unfitted literal arm could default to f64 before seeing an f32 binding.
+        // A written array shape binds the arms' elements for its holes (SPEC 4.3.1, InferArrayResult), so the Pattern bindings must have their
+        // Subject Types before it.
         if (resultContext.Target is null)
         {
-            this.InferResultExpected(match, scope, resultContext);
+            this.BeginSources(match, scope, resultContext);
         }
 
         this.CalculateMatchCoverage(plan, subject);
@@ -229,12 +229,14 @@ public sealed partial class Binding
         }
 
         // SPEC 14.8.4, 14.9.2, 23.1.2: the match's own requirements are its coverage and its result join, as an if's, a do's and a loop's
-        // are their joins (FinishResult; Withheld keeps back the Type of one that is not exhaustive). A failed Subject, a failed Pattern
+        // are their joins (FinishResult; PublishVerdict withholds the Type of one that is not exhaustive). A failed Subject, a failed Pattern
         // position, a failed guard and a failed arm body are those parts' own failures, each with its record or resting on one: the join
         // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it. A
-        // Pending plan's guards and bodies are not bound.
+        // Pending plan's guards and bodies are not bound, but their sources are sources all the same (SPEC 14.9.1): their forms reach
+        // their joins unbound (AddUncollectedSources).
         if (plan.Pending)
         {
+            this.AddUncollectedSources(match, scope);
             return this.Fail(match, BindingFailure.Unsupported, true);
         }
 

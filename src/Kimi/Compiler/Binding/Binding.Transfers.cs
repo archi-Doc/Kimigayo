@@ -165,12 +165,14 @@ public sealed partial class Binding
     // the end of the Closure's binding, each capture whose Copy is not proven in every admitted case (the engine's per-case Copy, SPEC
     // 8.14, 8.15.2, 8.3.4: the admitted set is declared evidence) fails the Closure's creation with its own record (RecordCapture's
     // Omitted kind, numbered by its storage row), whatever the Closure's slot already holds (SPEC 7.7.2 "each must be Copy", 23.1.2);
-    // each proven one is a Copy, set explicitly.
-    private void JudgeOmittedCaptures(FunctionKoto function, BoundClosure plan)
+    // each proven one is a Copy, set explicitly. True when a capture failed the creation, which then has no Type (PublishClosure, as a
+    // failed written entry's, R7-M150).
+    private bool JudgeOmittedCaptures(FunctionKoto function, BoundClosure plan)
     {
+        var failed = false;
         if (function.Captures is not null)
         {
-            return;
+            return failed;
         }
 
         for (var i = 0; i < plan.Storage.Count; i++)
@@ -189,7 +191,10 @@ public sealed partial class Binding
             {
                 this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, source);
                 this.RecordCapture(function, BindingFailure.TransferRequired);
+                failed = true;
             }
         }
+
+        return failed;
     }
 }
