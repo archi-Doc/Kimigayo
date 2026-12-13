@@ -31396,6 +31396,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - **N1's form (the outer-let class):** dropping the source in `LocalRegionSources` (2 lines) loses ol-thrux-i, ol-loan*-i and late's checks; the only form found is the 33-code-line prototype `NoBoundOf` at the bound recorder (`impl-b1/r-outerlet.patch`), a second decision place over the limit (ruling 14 (d)):
       O-743 (A): lands without it, the class named in PLAN G2090. An exclusive anchor in `Held`'s finite-end disjunct (X1).
 - **Amended by R7-M305:** R7-M155 and R7-M225 (a `let` over a call's region that reaches nothing publishes no value and marks no region; "no bound recorded" no longer decides a candidate); R4-M112 and R7-M128 (a slot with no candidate is fixed so at its declaration); R8-M56 (a `let` region has a value or none;
+- **Amended by R7-M332:** R7-M305 (its "an Origin written before the declaration (a Pattern binding's, a `for` slot's: an earlier local's)" now names the construct's region that a standing `let` binding or immutable slot stores, FormBindingTypes' HeldOpening; a variable only `var` bindings store keeps the call's region).
 
 
 - **R7-M306 Retention reads the view's whole premises with every Origin set aside (`OneButForOrigins`, `IdentityClasses.OriginsAside`), and
@@ -32026,6 +32027,35 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     then read rc payloads as writable). Keeping the local rc arms in `Borrows` and `Holds` (second and third copies of
     "held").
   - Amends BU-231 (rule R's sources and fits) and R7-M329 (HiddenKind's walk).
+- **R7-M332 A `let`-bound part of the value a Pattern takes apart is a `let` region of its construct** (Middle; 2026-12-13; Major, an acceptance mover (class 1); PLAN G1974's remainder; Q-1216, D-1863;
+  `artifacts/units/g1974r/`: design.md, m-ruling.md (rulings 1 to 11), rescope.md, review-design.md, review-impl.md, review-c3.md, review-r.md, impl3/state.md, attack.md; f5204e435, db4d80047, e899f116e, `3fceab5ba`; merge 68b30ecc0 of dev 0badb446f)
+  SPEC 15.3.6 (O-735 (A)), 14.8.2, 14.8.3, 15.1.6, 14.6.1.
+  - **Rule.** A match Subject that is no bare Place (`match Option.Some(mc())`) and a `for` item kept their call's region q in every binding's Type, so R7-M305's `let` path (PublishRegionValue, Reaches) never fixed it, and a later `let z: ref/i32 during t.s = p` gave q the bound p,
+    which a Closure, a nested function or a returned Field that carried t read (the 8 probes, pl-e01-i, pl-pat-xo/-y, pl-for-xo/-y). Now each variable of the held value that a standing `let` binding or an immutable `for` slot stores (SPEC 15.3.6: "a variable of that declaration, ... one that its
+    initializer or Subject forms"; 14.8.3: one region per variable, shared by every binding of it, a `var` one's included) is one region of its construct, valued at the variable (no candidate where it reaches nothing, R7-M305), at its first row in the held Type, slot -2 on (slot -1 is an in-place
+    Borrow's). A variable that only reassignable locals store keeps the call's region (14.8.2, 14.6.1; R7-M305: their bounds are the body's to complete). A Subject that is a place (held null) forms only its Borrow's region: the opening is the identity (15.1.6). A rested binding (a Case
+    leaf `RestOnFailure` cleared) has no standing position, so it stores nothing and takes no Type.
+  - **Representation.** `BoundPattern` publishes the rest of its layer step's reach: `SelectedType` (the part past the ImplicitFollows layers) and `Dependency` (the reach's Origin), beside `AccessMode` and `OwnedPart`, at every Pattern position and at the `for` item's Tuple and slot positions.
+    `FormBindingTypes` is the one step and the one writer of a binding's and a guard candidate's Type: after a construct's Patterns are bound (BindMatch after the arms, BindIteration after the slots) it reads the standing positions (`BodySymbol`, not an immutable-only `var`), opens the held value
+    (`HeldOpening`: the variables the standing `let` positions and immutable slots store, by `SelectedType` and `Dependency`; one skip predicate `KeepsOrigins`: a Function, Function Item or Type Parameter part keeps its Origins), states the held Type well formed where a `let` binding stands
+    (FormInferredType, R7-M310) and forms every Type through the opening. The positions keep the Types their layer step selected, before the opening. `ReachedRegion`'s "formed by the local's own declaration" reads `DeclaringPart` (a construct's Subject or Iterable); a record names such a region
+    "the omitted Origin of <Subject>". The part walk is `RebuildEachPart<T>` (extracted from `LocalBorrowType`, one walk, no allocation). BindPattern's dead `unsupported` branch is gone (`BindingTypeOf` never returns null).
+  - **The `_` departure.** A `for` slot `_` keeps its Binding position and the `let` test names it: it stores nothing (SPEC 15.1.6's Bindings table gives `_` "Nothing"; 14.6.1: an unnamed binding that cannot be used). `MirBuilder.Match.Bind` moves every `BodySymbol` position into a local, so publishing no
+    position would change generated code, and changing its Kind would drop its acquisition (`AcquireBinding` acts only on Kind Binding). The code comment cites 15.1.6's `_` row and 14.6.1, not "a Wildcard (14.8.1)" as the commit message of e899f116e does (14.8.1 covers match Patterns only; history is not rewritten).
+  - **Cost.** `CandidateSteps` (OriginProofScalingTest.AHeldSubjectsRegionIsPublishedOnce): n for n nested held matches, 1 for n arms binding one Subject, n = 8 to 64.
+  - **Moves (Q13).** Labels from SPEC, written before each run; cells in `impl3/` (1,610 programs, 0 missing), reviews' twins in `review-r/`. Against dev 0badb446f every move is on an invalid program (66), no V moved:
+    - Accepted before, now rejected (class 1): pl-pat-xo, pl-pat-y, pl-for-xo, pl-for-y, a3c-for-ret-i (`UnprovenOriginRelation_Kd`); a19-somepat-owned-i, a3d-for-owned-i (`UnprovenConstraint_Kd`); the 8 leaking probes close with them (rejected at dev's `d(m)` before, now at the Closure or the nested signature).
+    - Q13 by code: added: the four `UnprovenOriginRelation_Kd` in the Closure of pm-clo-ref, pg-fld-ref, pf-clo-ref, pf-fld-ref (independent, 23.1.2: Unknown, not Refuted); a-qj-u5-x (130:15) and a-qj-u5-own (131:15) one record at the held Subject (FormInferredType's clause row), reported twice as dev
+      reports each of their records; moved: `d(m)` to the Closure or signature records of the rest of the 66 (pl-e01-i, a19-somepat-i, a2-tuplepat-i, a3-for-q, app-for-leak-i, app-pat-leak-i and the review-design 14), c-G-pat-x, c-I-pat-x (UOR) and c-G-pat-own, c-I-pat-own (USR) from the return (132:20, 133:20)
+      to the held Subject (128:11, 129:11); replaced: `Unsupported_Kd` -> UOR at the same Closure on the ten LIM rows (ms-clo-i, fs-clo-i, x2-clo-i, x2r-clo-i, xw-clo-i, ns-clo-i, fws-clo-i, gs-clo-i, ss-clo-i, sf-clo-i; I).
+    - Unchanged on purpose: the `var`-only twins stay `Unsupported_Kd` (rl-clo-v LIM; rl-clo-i is UOR against dev's LIM, the I counterpart that guards the boundary); rf-held, rf2-held give `UnresolvedBinding_Kd` alone, as dev.
+  - **Reason.** The held value of a `let`-bound Pattern is a variable of the declaration (15.3.6); reading its region through the call's region let a bound recorded after the declaration reach a Closure that carried it (R7-M305's leak, the Pattern and `for` forms).
+  - **Rejected** (prototyped; design.md, rescope.md):
+    - (a) one region per binding Type (c20-tup-refl-v: a false UOR); (e) one region per position (identical parts merge: `Unsupported_Kd` on 45 tests); (d) the opening in `AcquireSubject` (the `for` forms leak); (h) without FormInferredType (c-G-pat-x, c-I-pat-x accepted).
+    - Per construct instead of per variable (commit 2: `(let a, var b)` moves 8 V from `Unsupported_Kd` to UOR, a new Language error on valid programs, and a second walk of the Pattern syntax beside BindPattern); a deferred side list filled by a moded StoreBinding (commit 3: a rested binding got its Type back,
+      `InternalInvariant_Kd`); opening before binding with a per-region `let` fact (the same timing gap moved onto the region). The cause of all three: which held variables a standing `let` stores is known only after the Patterns are bound, so the step reads the standing positions (re-scope, one cause missed twice).
+    - The `for` `_` slot's position dropped (changes generated code, above).
+    - The deferred side list of per-binding Types: the positions carry `SelectedType` and `Dependency` instead; no second writer.
 
 
 ## Tatara (adopted 2026-11-19)
