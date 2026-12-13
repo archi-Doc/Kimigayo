@@ -725,8 +725,7 @@ public sealed partial class Binding
         }
 
         row.Proven = true;
-        this.completedDefaults++;
-        this.valueInVersion = -1; // ValueIn's reads of the atom so far are stale.
+        this.completedDefaults++; // the region table's key moves: its rows store completed Origins (TableHolds)
     }
 
     // The first deferred slot's atom that Final has not completed in `type`'s Origins (the result's, its arguments', its components'), or

@@ -21,7 +21,8 @@ public sealed partial class Binding
     // The kept walk: each (region, the case's borrows) its set of regions that reach each other there, an index into endSets, complemented
     // endStack position while open; each set's ends, one range of keptEnds, each with the length of the shortest path from the set to it; the
     // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them. everyIndex: each region's ends in the case with every
-    // borrow (EveryEnds), one range of everyEnds.
+    // borrow (EveryEnds), one range of everyEnds. The walk is the region table's (TableHolds, KeepTable): kept where it holds, and while it
+    // does not, nothing is kept past a request, as premises are still formed.
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), int> endIndex = new();
     private readonly List<ChainSet> endSets = new();
     private readonly List<(BoundOrigin End, int Length)> keptEnds = new();
@@ -29,7 +30,6 @@ public sealed partial class Binding
     private readonly List<RegionEntry> everyEnds = new();
     private readonly List<(BoundOrigin End, int Length)> gatheredEnds = new();
     private readonly List<BoundOrigin> endStack = new();
-    private (int Version, int Values) endsAt = (-1, -1);
     private bool endInTurn; // a ring's meet operand is being read in turn: no other ring operand is (LongerRead)
 
     // Whether `region` reads its lower bounds in the case whose borrows are `borrows` and has some (RegionEnds).
@@ -51,21 +51,21 @@ public sealed partial class Binding
         return this.CompleteEnds(into, start);
     }
 
-    // RegionEnds in the case with every borrow, which reads each region's variable whole (its Split is present there), kept with the walk for
-    // its graph version (KeepWalk; not where the graph changed while it was read), so that each retention that reads the region
-    // (AddRegionMeet) builds no case set (PLAN G2055).
+    // RegionEnds in the case with every borrow, which reads each region's variable whole (its Split is present there), kept with the walk
+    // where the region table holds (not where the key moved while it was read), so that each retention that reads the region (AddRegionMeet)
+    // builds no case set (PLAN G2055).
     internal bool EveryEnds(BoundOrigin region, List<RegionEntry> into)
     {
-        this.KeepWalk();
-        var (start, at) = (into.Count, this.endsAt);
-        if (this.everyIndex.TryGetValue(region, out var kept))
+        this.KeepTable();
+        var (start, holds) = (into.Count, this.TableHolds());
+        if (holds && this.everyIndex.TryGetValue(region, out var kept))
         {
             into.AddRange(CollectionsMarshal.AsSpan(this.everyEnds).Slice(kept.Start, kept.Count));
         }
         else
         {
             this.ReadEnds(region, BorrowPattern.All, into);
-            if (!this.formingBody.IsBody && at == (this.regionVersion, this.regionValues))
+            if (holds && this.TableHolds())
             {
                 this.everyIndex[region] = (this.everyEnds.Count, into.Count - start);
                 this.everyEnds.AddRange(CollectionsMarshal.AsSpan(into).Slice(start, into.Count - start));
@@ -353,9 +353,17 @@ public sealed partial class Binding
     // that is is a meet naming the region in turn (NamesInTurn), so that no read of a value ends in itself. One pass leaves the only end that
     // may be it, a second asks it: 2n proofs. Of equal strongest ends the first is taken: the ends are kept in the tie rule's order. `floor`:
     // also what a nested body is told that the region outlives there (15.6.5): that end where it is fixed or finite, else, with none, each
-    // fixed or finite end; a call's region with the meet of all its sources, which it outlives in every case.
+    // fixed or finite end; a call's region with the meet of all its sources, which it outlives in every case. Kept where the region table
+    // holds (strongestRows, keyed by endInTurn: LongerRead's ring Ceiling reads it), read there where no floor is asked.
     private (BoundOrigin? End, BoundOrigin? Read) StrongestEnd(BoundOrigin region, Koto? body, BorrowPattern borrows, List<RegionEntry>? floor = null)
     {
+        this.KeepTable();
+        var (key, holds) = ((region, borrows, this.endInTurn), this.TableHolds());
+        if (holds && floor is null && this.strongestRows.TryGetValue(key, out var row))
+        {
+            return row;
+        }
+
         this.OriginProofMetrics?.CaseSolve();
         var (ends, start) = (this.valueAtoms, this.valueAtoms.Count);
         this.EndsIn(region, body, borrows, ends);
@@ -397,6 +405,11 @@ public sealed partial class Binding
         }
 
         ends.RemoveRange(start, ends.Count - start);
+        if (holds && this.TableHolds())
+        {
+            this.strongestRows.TryAdd(key, strongest);
+        }
+
         return strongest;
 
         (BoundOrigin? End, BoundOrigin? Read) Pair(int i) => (ends[start + i].Origin, ends[start + count + i].Origin);
@@ -613,10 +626,10 @@ public sealed partial class Binding
     private BoundOrigin ReadTarget(BoundOrigin origin, Koto? body) => this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(origin)), body);
 
     // The kept set of `node`, an inner node of `asked`'s body, in the case whose borrows are `borrows` (within the pair binders), walked where it
-    // is not kept (KeepWalk). Its ends are read before any other walk starts.
+    // is not kept (KeepTable). Its ends are read before any other walk starts.
     private ChainSet ChainsOf(BoundOrigin node, BoundOrigin asked, Koto? body, BorrowPattern borrows)
     {
-        this.KeepWalk();
+        this.KeepTable();
         if (!this.endIndex.TryGetValue((node, borrows), out var set))
         {
             this.VisitChains(node, asked, body, borrows);
@@ -624,20 +637,6 @@ public sealed partial class Binding
         }
 
         return this.endSets[set];
-    }
-
-    // The kept walk holds for one graph version; while a body is being bound nothing is kept past a request, as its premises are still formed.
-    private void KeepWalk()
-    {
-        if (this.endStack.Count == 0 && (this.formingBody.IsBody || this.endsAt != (this.regionVersion, this.regionValues)))
-        {
-            this.endIndex.Clear();
-            this.endSets.Clear();
-            this.keptEnds.Clear();
-            this.everyIndex.Clear();
-            this.everyEnds.Clear();
-            this.endsAt = (this.regionVersion, this.regionValues);
-        }
     }
 
     // ChainsOf's walk: Tarjan's strongly connected sets from `node` over the relations present in the case between inner nodes, each closed as a

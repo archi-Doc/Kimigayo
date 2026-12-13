@@ -10,7 +10,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class OriginProofScalingTest(ITestOutputHelper output)
+public partial class OriginProofScalingTest(ITestOutputHelper output)
 {
     // The chain rows' View and Sink (LetChain; Sink is contravariant in input, SPEC 15.3.5's Callback).
     private const string ChainView = "struct View<T> {source}\n    public let data: ref/T during source\n";
@@ -150,15 +150,14 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // RS-0b3 (RegionSolution's baseline: the `var` ring at b = 1; DECISIONS R7-M222, PLAN G1584; SPEC 15.2.3, 15.3.6, 8.15.2): the ring
     // above under b = 0 or 1 `owner or ref` binders, Owned judged over z1 alone or over every slot z1 .. z{n-1}. Each size is valid: in
     // each borrow pattern the ring is one outlives variable whose candidate is `static`. A slot's read reads the slots after it in turn.
-    // At b = 0 each is read once per version (ValueIn's memo), so the counters grow linearly. At b = 1 a pattern's read is read anew
-    // (StaticOrigin): on RS-3's parent (RS-F3's case variable read once per set within a read) one slot's judgment is linear, and every
-    // slot's takes quadratic candidate steps with linear ValueIn reads, each slot's read solving the ring's case variable again (the
-    // parent's classes asserted as upper bounds, n = 16 to 128; every counter and the time are printed). RS-3's table, each case variable
-    // solved once per (component, case), is expected to make every slot's linear.
+    // At b = 0 each is read once per version (ValueIn's memo), so the counters grow linearly. At b = 1 a pattern's read is a row of the
+    // region table (ValueIn's reads per case, each case variable's meet harvested into its members' request rows), so one slot's judgment
+    // and every slot's grow linearly too (n = 16 to 128, asserted; every counter and the time are printed). RS-3 c1 tightened every slot's
+    // from its parent's quadratic candidate steps (factor 4.5).
     [Theory]
     [InlineData(0, true, 2.5)]
     [InlineData(1, false, 2.5)]
-    [InlineData(1, true, 4.5)]
+    [InlineData(1, true, 2.5)]
     public void AVarRingIsReadAnewInEachBorrowPattern(int binders, bool every, double factor)
     {
         int[] sizes = [16, 32, 64, 128];
@@ -283,11 +282,11 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // RS-0b3 (RegionSolution's baseline: reading-cycle size m and kept members K; DECISIONS BU-301, PLAN G1669, G1584; SPEC 15.2.3,
     // 15.3.6, 8.15.2): the ladder above with each h{i}.s `static` by its premise, Owned judged over K independent `var` regions of
     // `static` parameters, then every yk{i}. Each size is valid: y{i}.s's lower bounds besides h{i}.s are its reading-cycle partners w{i}
-    // and w{i-1}, which are not compared, so its value is h{i}.s in each borrow pattern. On RS-3's parent (RS-F3's chain walk, kept per
-    // graph version) the candidate steps, the ValueIn reads and the strongest-end solves grow linearly in m (m = 16 to 128, K = 0) and in K
-    // (K = 16 to 128, m = 16), and the proofs' insertions quadratically in m, as each case request proves its strongest end again (the
-    // parent's classes asserted as upper bounds; every counter and the time are printed). RS-3's table is expected to keep each strongest
-    // end once per (region, case); RS-4b removes the kept prefix.
+    // and w{i-1}, which are not compared, so its value is h{i}.s in each borrow pattern. With the region table each strongest end is solved
+    // once per (region, case) (StrongestEnd's rows): the candidate steps, the ValueIn reads and the strongest-end solves grow linearly in m
+    // (m = 16 to 128, K = 0) and in K (K = 16 to 128, m = 16) (asserted), the solves two per member where RS-3's parent solved four; the
+    // proofs' insertions stay quadratic in m, each proof closing the body's m premises (printed with every counter and the time). RS-4b
+    // removes the kept prefix.
     [Theory]
     [InlineData("m", 2.5)]
     [InlineData("K", 2.5)]
@@ -297,6 +296,8 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(n => Measured(axis == "m" ? OwnedLadder(n, 0) : OwnedLadder(16, n))).ToArray();
         output.WriteLine($"reading set {axis} {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         AssertGrows(rows, factor);
+        var solves = rows.Select(static x => x.CaseSolves).ToArray();
+        Assert.True(solves[0] != 0 && MirBorrowsTest.Grows(solves[..3], factor) && MirBorrowsTest.Grows(solves[1..], factor), string.Join(' ', rows));
     }
 
     // PLAN G1961 (SPEC 15.3.6, 15.6.5): z.s reads hz.s, and d, which carries it, reads its upper end against its chain ends (ChainsOf):
@@ -590,10 +591,11 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // above with x1 a `var`, e.r `static` by a premise and each T_i Owned, Owned judged over x1 (var), and the same with `var wz`, a
     // reading-cycle partner of x.r (partner). Each size is valid: each case's strongest lower bound is e.r, the partner not compared. A
     // borrow pattern's read solves every case above it (ChainCandidate), each over x.r's n + u + 1 lower bounds, and x1 has as many
-    // components. On RS-3's parent ValueInReads and CandidateSteps grow at most 2.5-fold per bit, and the strongest-end solves
-    // (OriginProofMetrics.CaseSolves) and proof requests, 3^u by that polynomial, at most 3.5-fold (u = 1 to 6 at n = 4, asserted; every
-    // counter and the time are printed). RS-3's table is expected to solve each of the 2^u cases once; RS-4b's floor gives a row with
-    // partners one entry per enumerated case.
+    // components. With the region table each of the 2^u cases is solved once (StrongestEnd's rows): the strongest-end solves
+    // (OriginProofMetrics.CaseSolves) at most double per bit, the proof requests (3^u pairs of EndOutlives at most) at most triple, and
+    // ValueInReads and CandidateSteps grow at most 2.5-fold (u = 1 to 6 at n = 4, asserted; every counter and the time are printed). RS-3 c1
+    // tightened the solves and requests from its parent's 3.5-fold (3^u solves). RS-4b's floor gives a row with partners one entry per
+    // enumerated case.
     [Theory]
     [InlineData("var")]
     [InlineData("partner")]
@@ -603,7 +605,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         output.WriteLine($"lower floor ({form}) u 1 to 6 at n 4: {string.Join(' ', rows)}");
         Assert.All(rows.Zip(rows.Skip(1)), x => Assert.True(
             x.Second.ValueInReads <= 2.5 * x.First.ValueInReads && x.Second.CandidateSteps <= 2.5 * x.First.CandidateSteps &&
-            x.Second.CaseSolves <= 3.5 * x.First.CaseSolves && x.Second.Requests <= 3.5 * x.First.Requests,
+            x.Second.CaseSolves <= 2 * x.First.CaseSolves && x.Second.Requests <= 3 * x.First.Requests,
             string.Join(' ', rows)));
     }
 
@@ -613,16 +615,17 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // is invariant with an upper bound present, so its value is the meet of the q_i present; e.r outlives t0 and each q_i outlives e.r, so
     // each case's value outlives t0. The request of the case with no borrow is neither exact (e.r does not outlive a meet of q_i) nor
     // dominated (the meet of every q_i outlives no smaller meet), so ChainCandidate compares each case's end with the others' (its `every`
-    // search, up to 4^u comparisons; Dominates stops at the first case it fails). On RS-3's parent the candidate steps and the proof
-    // requests grow at most 2.5-fold per bit and the strongest-end solves not at all (u = 1 to 6, asserted; every counter and the time are
-    // printed). The search runs at each read; RS-3's table runs it once per (region, case); RS-6a's per-case lower ceiling removes it.
+    // search, up to 4^u comparisons; Dominates stops at the first case it fails). With the region table the search runs once per
+    // (region, case): the candidate steps and the proof requests grow at most 2-fold per bit and the strongest-end solves not at all
+    // (u = 1 to 6, asserted; every counter and the time are printed). RS-3 c1 tightened the steps and requests from its parent's 2.5-fold.
+    // RS-6a's per-case lower ceiling removes the search.
     [Fact]
     public void ALowerFloorNeitherExactNorDominatedSearchesTheCases()
     {
         var rows = Enumerable.Range(1, 6).Select(static u => Measured(EveryFloor(u))).ToArray();
         output.WriteLine($"lower floor (every) u 1 to 6: {string.Join(' ', rows)}");
         Assert.All(rows.Zip(rows.Skip(1)), x => Assert.True(
-            x.Second.CandidateSteps <= 2.5 * x.First.CandidateSteps && x.Second.Requests <= 2.5 * x.First.Requests && x.Second.CaseSolves <= x.First.CaseSolves,
+            x.Second.CandidateSteps <= 2 * x.First.CandidateSteps && x.Second.Requests <= 2 * x.First.Requests && x.Second.CaseSolves <= x.First.CaseSolves,
             string.Join(' ', rows)));
     }
 
