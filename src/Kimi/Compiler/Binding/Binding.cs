@@ -291,7 +291,7 @@ public sealed partial class Binding
 
         this.PrepareStorage();
         // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
-        this.ComputeOriginRequirements();
+        this.ComputeSlotProperties();
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
         this.ValidateSignatures();
@@ -385,8 +385,8 @@ public sealed partial class Binding
         this.ValidateOriginRelations();
         this.ValidateAssociatedApplications();
         this.ValidateCopyDeclarations(mode);
-        this.ComputeOriginRequirements();
-        this.ValidateOriginRequirements();
+        this.ComputeSlotProperties();
+        this.ValidateStorageOrigins();
         this.ValidateApiAccess(mode);
         // Base constraints need capability evidence; propagate failures before certificates.
         this.ValidateBaseDeclarations(mode);

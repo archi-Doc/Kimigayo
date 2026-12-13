@@ -311,7 +311,7 @@ public class UseLookupTest
     public void AnIdentityABoundSuppliesAtDepthIsReadByTheUse(string source, string records) => this.AUseIsResolvedOnceInItsRow(source, records);
 
     // SPEC 9.6, 8.5.2, 14.9.2 (R7-N1 c-b, rulings 24-26): the left of a Case through a projection is bound by the decided reading alone,
-    // whatever asked first: in an `if` join, where ResultSurvey asks before the access binds, every node of the left has the lookup,
+    // whatever asks for it: in an `if` join, whose source waits for no Type, every node of the left has the lookup,
     // selection and Type it has in the plain form (rb81v and rb47v; dq9v and dq7v; dq10v's join), the projection ends its path and the
     // access selects the Case `A` of its class's form M, the call's receiver. The projection's published Type is as ContractType gives
     // it (R7-C3 C3-1: no identity step in a producer; ClassForm forms it at the member step), so the row does not name it.

@@ -4,28 +4,20 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// The result survey (SPEC 14.9.1, 14.9.2 steps 1 and 2): the result sources of a control-flow expression or a function, found without
-// binding them, and the Type they supply independently, read before the sources are bound: the Target Result Type a join infers
-// (InferResultExpected), a control-flow part's argument kind (SurveyResult, ResultSurvey.AllLiteral) and its inverse (ResultTarget).
-// It binds no source and fixes no literal; the join itself is Binding.ControlFlow (BeginResult, FinishResult).
+// The result survey (SPEC 14.9.1): the form walk of unbound result sources, which finds them and reads their syntax forms.
+// - Responsibility: whether an unbound control-flow expression is one value (SPEC 14.9.2 step 3; Materialization) or all literals (SPEC
+//   12.3.3, 13.3.4; an arithmetic operand) (SurveyResult); what the sources in a subtree no join collects give their joins, which Join
+//   formation writes (SurveyWithin; AddUncollectedSources); the start of an inferring result target's collection (BeginSources); a
+//   source's result target (ResultTarget), the walk's inverse.
+// - Inputs: the syntax, its scopes, and a written array shape (SPEC 4.3.1).
+// - Outputs: ResultSurvey, which decides nothing; a written array shape's Type (InferArrayResult), the join's Target Result Type.
+// - Prohibitions: no fact of a bound join here: what its sources give it is Join formation's (AddSource). The walk binds nothing and forms
+//   no Type of an unbound source: step 2 of SPEC 14.9.2 is decided once, over the bound sources (DecideResult). The one exception is a
+//   written array shape's elements (ArrayElementEvidence), until R7-I2 e2.
 public sealed partial class Binding
 {
-    private readonly Dictionary<BindingSymbol, BoundType?> resultLocalEvidence = new(ReferenceEqualityComparer.Instance);
     private readonly List<Koto> resultChildren = new();
     private ResultCollector? resultCollector;
-
-    // Whether each operand of a written `^x` or range is literal-only, already bound or a Name, so binding it while surveying
-    // result sources reaches no syntax the survey cannot bind yet.
-    private static bool SurveyablePosition(Koto node)
-    {
-        node = KotoHelper.UnwrapParentheses(node);
-        return node switch
-        {
-            FromEndIndexKoto fromEnd => SurveyablePosition(fromEnd.Operand),
-            RangeKoto range => (range.Start is null || SurveyablePosition(range.Start)) && (range.End is null || SurveyablePosition(range.End)),
-            _ => IsUnfittedLiteral(node) || HirTables.State(node) == BindingState.Resolved || node is IdentifierNameKoto,
-        };
-    }
 
     // SPEC 14.9: the control-flow expression an argument or operand is, through parentheses and a label, or null.
     private static Koto? ControlFlowExpression(Koto node)
@@ -64,295 +56,80 @@ public sealed partial class Binding
         };
     }
 
-    // SPEC 14.9.1, 10.5.1: the survey of a control-flow expression's result sources without binding them, for its argument or operand
-    // kind; with `fit`, whether every literal source fits it (SPEC 12.3). Its context is released unless a nested result took the next.
-    private ResultSurvey SurveyResult(Koto target, BindingScope scope, BoundType? fit = null)
+    // SPEC 14.9.1: the survey of a control-flow expression's result sources, for a reader that needs it before they bind.
+    private ResultSurvey SurveyResult(Koto target, BindingScope scope) => this.SurveyWithin(target, target, scope);
+
+    // SPEC 14.9.1: what the walk reads of `target`'s sources inside `node`, node being target or below it: all of them where node is the
+    // target; else node itself where it is one of them, through a label as SourceEvidence reads one, and every transfer to target in it.
+    private ResultSurvey SurveyWithin(Koto node, Koto target, BindingScope scope)
     {
-        var cursor = this.resultCursor;
-        var context = this.RentResult();
-        context.LiteralFit = fit;
-        this.resultLocalEvidence.Clear();
-        this.FindResultEvidence(target, scope, context);
-        var survey = new ResultSurvey(
-            context.HasLiteral, context.OneValue, context.Evidence.Count > 0, context.PartialEvidence, context.HasNever, !context.LiteralMisfit, context.LiteralDefault);
-        if (this.resultCursor == cursor + 1)
+        var survey = default(ResultSurvey);
+        if (ReferenceEquals(node, target))
         {
-            this.resultCursor = cursor;
+            this.FindResultEvidence(target, scope, null, ref survey);
+            return survey;
         }
 
+        var source = node.Parent is LabeledKoto label ? label : node;
+        if (ReferenceEquals(ResultTarget(source), target))
+        {
+            this.SourceEvidence(source, scope, null, ref survey);
+        }
+
+        this.TransferEvidence(node, target, scope, null, ref survey);
         return survey;
     }
 
-    private void InferResultExpected(Koto target, BindingScope scope, ResultContext context)
+    // SPEC 14.9.1, 14.9.2: begins the collection of a result target with no expected Type: its Target Result Type is a written array shape's
+    // (step 1, 4.3.1), else none until its sources are bound (step 2).
+    private void BeginSources(Koto target, BindingScope scope, ResultContext context)
     {
-        this.resultLocalEvidence.Clear();
         if (this.arrayInferenceShapes.TryGetValue(target, out var shape))
         {
-            context.ArrayShape = shape;
-            this.FindResultEvidence(target, scope, context);
-            context.ArrayShape = null;
-            context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
-            if (context.Target is null && context.ArrayFailure is null)
-            {
-                var leaf = shape;
-                while (leaf is FixedArrayTypeKoto array)
-                {
-                    leaf = ArrayShapeSyntax(array.ElementType);
-                }
-
-                if (IsArrayHole(leaf))
-                {
-                    this.RecordArrayInference(leaf, ArrayInferenceProblem.Element, target, []);
-                }
-            }
-
-            context.Collecting = true;
-            return;
+            this.InferArrayResult(target, scope, context, shape);
         }
 
-        this.FindResultEvidence(target, scope, context);
-        if (context.HasLiteral)
-        {
-            // Only literal fitting needs early read-conversion evidence. Ordinary borrow results must wait for
-            // block-local declarations and all their Origins before selecting a common reference Type.
-            context.Evidence.Clear();
-            context.PartialEvidence = false;
-            this.resultLocalEvidence.Clear();
-            this.FindResultEvidence(target, scope, context);
-        }
-
-        // SPEC 4.3.1 Places, 14.9.2 step 2: a join that holds a whole takes no step-2 Type from its typed sources here; its root forms it
-        // over its places (DecideResult, JudgeOwn). Sources without a common Type give none either, and that is no verdict: they are the
-        // whole tree's, unbound yet, and the innermost join whose own parts conflict decides once they are bound (DecideResult, JudgeOwn).
-        if (!context.Whole)
-        {
-            context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out _));
-            if (context.PartialEvidence || (!context.HasLiteral && context.Target is { CarriesAnyOrigin: true }))
-            {
-                // SPEC 14.9.2 step 2 with 10.5.1 (R7-M221): the survey's Type is step 2's only when it read every non-literal source;
-                // otherwise each source is classified as at a call argument (AtClassifiedPosition), an independently typable one supplying
-                // step 2's Type and a checked one awaiting it (step 3). SPEC 15.6.5: a borrow result waits for every source; one fixed
-                // source's Origin is not the common Type of a later body-local Borrow.
-                context.SetTarget(null);
-            }
-
-            if (context.Target?.Kind == BoundTypeKind.Function)
-            {
-                // SPEC 10.2: a common-Type search compares each source's own Type; it cannot supply the fixed
-                // Function expectation that enables erasure. The ordinary source pass collects those Types below.
-                context.SetTarget(null);
-            }
-
-            if (context.HasLiteral)
-            {
-                context.SetTarget(this.BesideLiterals(context.Target, scope, target));
-            }
-        }
-
-        // SPEC 10.5.1 ¶1, 14.9.2 step 1, 4.3.1 Places (PLAN G924 B2, F's ruling 46; R7-M212): under a call's argument probe the Target
-        // Result Type is the call's, so a join takes none from its typed sources before they are classified: a part awaiting its call is
-        // checked at the parameter Type (WaitsForItsCall), an aggregate source's parts meet at the parameter's places, and any other join
-        // forms step 2's Type when it decides (DecideResult), literals of its read Type and value reads included.
-        if (this.UnderArgumentProbe(target))
-        {
-            context.SetTarget(null);
-        }
-
-        context.HasTyped = context.Evidence.Count > 0;
-        context.Evidence.Clear();
-        context.Collecting = true; // The survey binds what it reads at once; the sources bound after it collect.
+        context.Collecting = true;
     }
 
-    private BoundType? ResultEvidence(Koto source, BindingScope scope, bool readConversions = false)
+    // SPEC 4.3.1, 14.9.2 step 1: the Target Result Type a join takes from its declaration's written array `shape`, whose holes
+    // its result sources fill.
+    private void InferArrayResult(Koto target, BindingScope scope, ResultContext context, Koto shape)
     {
-        source = KotoHelper.UnwrapParentheses(source);
-        if (HirTables.TypeOf(source) is { } known)
+        var survey = default(ResultSurvey);
+        context.ArrayShape = shape;
+        this.FindResultEvidence(target, scope, context, ref survey);
+        context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
+        if (context.Target is null && context.ArrayFailure is null)
         {
-            // SPEC 14.9.2 step 2: a source that awaits its position, a literal holding a Never part included, supplies no candidate.
-            return this.AwaitsPosition(source) ? null : known;
-        }
+            var leaf = shape;
+            while (leaf is FixedArrayTypeKoto array)
+            {
+                leaf = ArrayShapeSyntax(array.ElementType);
+            }
 
-        switch (source)
-        {
-            case TryKoto propagation:
-                var operand = this.ResultEvidence(propagation.Expression, scope);
-                return operand?.Kind == BoundTypeKind.Constructed && (operand.Symbol == this.Library.Option || operand.Symbol == this.Library.Result) ? operand.Components[0] : null;
-            case JumpKoto:
-                return BoundType.Never; // SPEC 14.5.1: a transfer is an expression of Type Never.
-            case BoolLiteralKoto or IsKoto { IsRuntimeTest: true }:
-                return BoundType.Boolean;
-            case StringLiteralKoto or InterpolatedStringKoto:
-                return BoundType.String;
-            case CharLiteralKoto:
-                return BoundType.Char;
-            case UnitLiteralKoto:
-                return BoundType.Unit;
-            case UnaryKoto { Akind: KotoKind.Not }:
-            case BinaryKoto binary when binary.Akind is KotoKind.And or KotoKind.Or || Parser.IsComparison(binary.Akind):
-                return BoundType.Boolean;
-            case UnaryKoto { Akind: KotoKind.PrefixMinus } negation:
-                return this.BuiltinRouteEvidence(negation.Operand, null, scope);
-            case UnaryKoto { Akind: KotoKind.PrefixPlus } sign:
-                return this.ResultEvidence(sign.Operand, scope);
-            case BinaryKoto binary when binary.Akind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals:
-                return BoundType.Unit;
-            case BinaryKoto binary when binary.Akind is KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan:
-                return this.ResultEvidence(binary.Left, scope);
-            case BinaryKoto binary when binary.Akind is KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent:
-                return this.BuiltinRouteEvidence(binary.Left, binary.Right, scope);
-            case BinaryKoto binary when binary.Akind is KotoKind.Ampersand or KotoKind.Bar or KotoKind.Caret:
-                return this.ResultEvidence(binary.Left, scope) ?? this.ResultEvidence(binary.Right, scope);
-            case ConversionKoto conversion:
-                if (!this.ConversionCanComplete(conversion.Left, scope))
-                {
-                    return BoundType.Never;
-                }
-
-                if (IsCopyOperation(conversion))
-                {
-                    return this.ResultEvidence(conversion.Left, this.NodeScope(source, scope));
-                }
-
-                // A literal branch can use `position@ref` as read-Type evidence, provided its operand is already
-                // known. Do not bind conversions over unavailable block locals while surveying result sources.
-                var conversionScope = this.NodeScope(source, scope);
-                var operandSyntax = KotoHelper.UnwrapParentheses(conversion.Left);
-                if (readConversions && (HirTables.State(operandSyntax) == BindingState.Resolved || operandSyntax is IdentifierNameKoto) &&
-                    this.ResultEvidence(conversion.Left, conversionScope) is { } operandType &&
-                    (this.IsReadType(operandType, conversionScope, source) || this.ReadTypeReferent(operandType, conversionScope, source) is not null))
-                {
-                    return this.BindNode(conversion, conversionScope);
-                }
-
-                return this.IndependentTargetType(conversion, conversionScope);
-            case IdentifierNameKoto name:
-                var symbol = this.Lookup(name.IdentifierName, this.NodeScope(name, scope), name).Symbol;
-                if (symbol?.Kind == BindingSymbolKind.Function)
-                {
-                    // A declaration's Type is its return contract, not the Type of a reference to that declaration.
-                    // Bind the Item in the ordinary source pass; result inference must not invent an erasure signature.
-                    return null;
-                }
-
-                if (symbol?.Type is { } type)
-                {
-                    return type;
-                }
-
-                if (symbol?.Declaration is VariableKoto { TypeKoto: { } declared })
-                {
-                    return this.BindType(declared, symbol.Scope);
-                }
-
-                if (symbol is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } initializer } })
-                {
-                    // Survey only independent evidence, without checking or retyping the initializer. A local numeric
-                    // literal still commits its own default. Memoization avoids rescanning shared local dependency chains;
-                    // the pending entry also stops cycles, which ordinary Name/initialization checking diagnoses.
-                    if (!this.resultLocalEvidence.TryGetValue(symbol, out var evidence))
-                    {
-                        this.resultLocalEvidence.Add(symbol, null);
-                        evidence = this.ResultEvidence(initializer, symbol.Scope, readConversions);
-                        this.resultLocalEvidence[symbol] = evidence;
-                    }
-
-                    return evidence;
-                }
-
-                return null;
-            case InvocationKoto { Method: IdentifierNameKoto callee }:
-                // A declaration's Type is its result; a parameter's or a capture's is the callee's own (its declaration is the function that
-                // holds it), so a call of a value supplies nothing here.
-                var function = this.Lookup(callee.IdentifierName, this.NodeScope(callee, scope), callee).Symbol;
-                return function is { Next: null, Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { GenericArguments.Count: 0 } } ? this.CallResultEvidence(function.Type, scope, source, readConversions) : null;
-            case InvocationKoto { Method: MemberAccessKoto member } when !this.MayBeValueQualifier(member.Left is GenericsKoto generic ? generic.Identifier : member.Left, this.NodeScope(member, scope)):
-                // A Type-qualified, fully formed container supplies its constructor/Case result without surveying arguments
-                // or evaluating a receiver. Unbound qualifiers and overloaded functions still wait for ordinary binding.
-                var selected = this.Member(member, this.NodeScope(member, scope), out _);
-                var declaring = this.memberSelections.GetValueOrDefault(member).DeclaringType ??
-                    (selected?.Declaration is FunctionKoto { IsConstructor: true } ? HirTables.TypeOf(member.Left) : null);
-                if (declaring is not null && (selected?.EnumCase is not null || selected?.Declaration is FunctionKoto { IsConstructor: true }))
-                {
-                    if (declaring.Components.Count != (declaring.Symbol?.Schema?.GenericSlots.Count ?? 0) ||
-                        declaring.OriginArguments.Count != (declaring.Symbol?.Schema?.Origins.Count ?? 0))
-                    {
-                        return null;
-                    }
-
-                    for (var i = 0; i < declaring.Components.Count; i++)
-                    {
-                        if (declaring.Components[i] is null)
-                        {
-                            return null;
-                        }
-                    }
-
-                    return this.CallResultEvidence(declaring, scope, source, readConversions);
-                }
-
-                return selected is { Next: null, Declaration: FunctionKoto { GenericArguments.Count: 0 }, Type: { } result } ? this.CallResultEvidence(this.MemberType(result, declaring), scope, source, readConversions) : null;
-            case RangeKoto or FromEndIndexKoto when !IsUnfittedLiteral(source) && SurveyablePosition(source):
-                // SPEC 4.6.2, 14.9.2: a written `^x` or range with a typed operand has an independent Type, which a
-                // literal-only source such as `0..3` beside `0..n` then fits.
-                return this.BindNode(source, this.NodeScope(source, scope));
-            default:
-                return null;
+            if (IsArrayHole(leaf))
+            {
+                this.RecordArrayInference(leaf, ArrayInferenceProblem.Element, target, []);
+            }
         }
     }
 
-    // SPEC 13.3.4, 14.9.2: an operator a user provider may route (binary +, -, *, /, % and unary -) has its operands' Type only on
-    // the built-in route, which the survey selects when every operand is literal-only or ends, past safe reference layers, in a
-    // built-in numeric Type; that Type is the evidence. A user provider's result is its conformance's Output and an unknown operand
-    // may be one, so either supplies none. Built-in-only operators (bitwise, shift, unary +) keep their operands' Type.
-    private BoundType? BuiltinRouteEvidence(Koto left, Koto? right, BindingScope scope)
-    {
-        BoundType? rightType = null;
-        return this.BuiltinOperandEvidence(left, scope, out var leftType) && (right is null || this.BuiltinOperandEvidence(right, scope, out rightType))
-            ? leftType ?? rightType : null;
-    }
-
-    // A literal-only operand selects nothing; any other operand selects the built-in route by a surveyed built-in numeric terminal.
-    private bool BuiltinOperandEvidence(Koto operand, BindingScope scope, out BoundType? terminal)
-    {
-        terminal = null;
-        if (IsUnfittedLiteral(operand))
-        {
-            return true;
-        }
-
-        if (this.ResultEvidence(operand, scope) is not { } type)
-        {
-            return false;
-        }
-
-        terminal = this.OperandTerminal(operand, type);
-        return this.BuiltinNumeric(terminal, scope, operand);
-    }
-
-    // A signature's result Origins belong to the declaration and must be instantiated by the actual call before a join.
-    // Its terminal read Type can still fit a literal; no borrowed Origin is taken from this survey.
-    private BoundType? CallResultEvidence(BoundType? result, BindingScope scope, QuerySite site, bool readConversions)
-        => result is not { CarriesAnyOrigin: true } ? result : readConversions ? this.ReadTypeReferent(result, scope, site) : null;
-
-    private void FindResultEvidence(Koto target, BindingScope scope, ResultContext context)
+    // The walk, to every source of `target` and of the control flow a source is. With `array`, the context of a join with a written array
+    // shape (ArrayShape), each source gives the shape's holes their evidence, and `survey` nothing.
+    private void FindResultEvidence(Koto target, BindingScope scope, ResultContext? array, ref ResultSurvey survey)
     {
         switch (target)
         {
-            case FunctionKoto function:
-                // SPEC 14.9.1: a single-item body's value and every self-targeted return operand; an indented body supplies no value.
-                var body = (function.Body ?? function.ExpressionBody)!;
-                this.BodyEvidence(body, scope, context);
-                this.TransferEvidence(body, target, scope, context);
-                return;
             case IfKoto conditional:
                 for (var i = 0; i < conditional.Branches.Count; i++)
                 {
-                    this.BodyEvidence(conditional.Branches[i].Body, scope, context);
+                    this.BodyEvidence(conditional.Branches[i].Body, scope, array, ref survey);
                 }
 
                 if (conditional.ElseBody is { } other)
                 {
-                    this.BodyEvidence(other, scope, context);
+                    this.BodyEvidence(other, scope, array, ref survey);
                 }
 
                 break;
@@ -360,41 +137,41 @@ public sealed partial class Binding
                 for (var i = 0; i < match.Arms.Count; i++)
                 {
                     var arm = match.Arms[i];
-                    this.BodyEvidence(arm.Body, this.NodeScope(arm.Pattern, scope), context);
+                    this.BodyEvidence(arm.Body, this.NodeScope(arm.Pattern, scope), array, ref survey);
                 }
 
                 break;
             case DoKoto scoped:
-                this.BodyEvidence(scoped.Body, scope, context);
+                this.BodyEvidence(scoped.Body, scope, array, ref survey);
                 break;
         }
 
-        this.TransferEvidence(target, target, scope, context);
+        this.TransferEvidence(target, target, scope, array, ref survey);
     }
 
-    private void BodyEvidence(Koto body, BindingScope scope, ResultContext context)
+    private void BodyEvidence(Koto body, BindingScope scope, ResultContext? array, ref ResultSurvey survey)
     {
         scope = this.NodeScope(body, scope);
         var expression = body is CodeBlockKoto { IsExpressionBody: true } block ? block.Items[0] : body;
         if (expression is not CodeBlockKoto && IsValueContext(expression))
         {
-            this.SourceEvidence(expression, scope, context);
+            this.SourceEvidence(expression, scope, array, ref survey);
         }
     }
 
-    private void SourceEvidence(Koto expression, BindingScope scope, ResultContext context)
+    private void SourceEvidence(Koto expression, BindingScope scope, ResultContext? array, ref ResultSurvey survey)
     {
         expression = KotoHelper.UnwrapParentheses(expression);
-        if (context.ArrayShape is { } shape)
+        if (array is not null)
         {
-            if (context.ArrayFailure is null)
+            if (array.ArrayFailure is null)
             {
-                var element = context.ArrayElement;
-                var literalDefault = context.ArrayDefault;
-                this.ArrayElementEvidence(shape, expression, this.NodeScope(expression, scope), ref element, ref literalDefault, out var failed);
-                context.ArrayElement = element;
-                context.ArrayDefault = literalDefault;
-                context.ArrayFailure = failed;
+                var element = array.ArrayElement;
+                var literalDefault = array.ArrayDefault;
+                this.ArrayElementEvidence(array.ArrayShape!, expression, this.NodeScope(expression, scope), ref element, ref literalDefault, out var failed);
+                array.ArrayElement = element;
+                array.ArrayDefault = literalDefault;
+                array.ArrayFailure = failed;
             }
 
             return;
@@ -407,41 +184,24 @@ public sealed partial class Binding
 
         if (expression is IfKoto or MatchKoto or LoopKoto or DoKoto)
         {
-            this.FindResultEvidence(expression, scope, context);
+            this.FindResultEvidence(expression, scope, array, ref survey);
             return;
         }
 
-        context.HasValue |= IsAggregateArgument(expression);
-        context.Whole |= LiteralPartCount(PartCore(expression)) >= 0;
-
-        var evidence = this.ResultEvidence(expression, scope, context.HasLiteral);
-        if (evidence is not null && !ReferenceEquals(evidence, BoundType.Never))
-        {
-            context.Evidence.Add(evidence);
-        }
-        else if (evidence is null && IsUnfittedLiteral(expression))
-        {
-            // SPEC 12.3: a survey for a Literal fits each literal source to the surveyed Type; the first one's default is the default.
-            context.HasLiteral = true;
-            context.LiteralDefault ??= this.LiteralDefault(expression);
-            context.LiteralMisfit |= context.LiteralFit is { } fit && !this.FitsInputLiteral(expression, fit, scope);
-        }
-        else if (evidence is null)
-        {
-            context.PartialEvidence = true;
-        }
-        else
-        {
-            context.HasNever = true; // SPEC 14.9.2, 10.5.1: a Never source supplies no candidate and is no Literal.
-        }
+        var (literal, value, whole) = SourceFormOf(expression);
+        survey.Literal |= literal;
+        survey.Value |= value;
+        survey.Whole |= whole;
+        survey.Other |= !literal;
+        survey.Default ??= literal ? this.LiteralDefault(expression) : null;
     }
 
-    private void TransferEvidence(Koto node, Koto target, BindingScope scope, ResultContext context)
+    private void TransferEvidence(Koto node, Koto target, BindingScope scope, ResultContext? array, ref ResultSurvey survey)
     {
         scope = this.NodeScope(node, scope);
         if (node is JumpKoto { Expression: { } expression } jump && jump is not ContinueKoto && TransferTarget(jump) == target)
         {
-            this.SourceEvidence(expression, scope, context);
+            this.SourceEvidence(expression, scope, array, ref survey);
         }
 
         if (node is FunctionKoto or PropertyAccessorKoto or DeferredBlockKoto or CompileTimeSwitchKoto)
@@ -451,7 +211,7 @@ public sealed partial class Binding
 
         if (node is IsKoto { IsRuntimeTest: true } test)
         {
-            this.TransferEvidence(test.Left, target, scope, context);
+            this.TransferEvidence(test.Left, target, scope, array, ref survey);
             return;
         }
 
@@ -460,20 +220,30 @@ public sealed partial class Binding
         var end = this.resultChildren.Count;
         for (var i = start; i < end; i++)
         {
-            this.TransferEvidence(this.resultChildren[i], target, scope, context);
+            this.TransferEvidence(this.resultChildren[i], target, scope, array, ref survey);
         }
 
         this.resultChildren.RemoveRange(start, end - start);
     }
 
-    // A survey of result sources (SPEC 14.9.1): whether one is a literal, whether the target is one value (OneValue, ResultContext's:
-    // Materialization's join row), whether one is typed, whether one is not known without
-    // binding, whether one is Never, whether every literal fits the surveyed Type, and the first literal's default. SPEC 10.5.1's
-    // Literal control flow is every source other than Never a literal (the owner, 2026-10-26: Never supplies nothing at any position);
-    // AllLiteral, an arithmetic operand's Literal control flow (SPEC 12.3.3, 13.3.4), is every source a literal.
-    private readonly record struct ResultSurvey(bool Literal, bool OneValue, bool Typed, bool Unknown, bool Never, bool Fits, BoundType? Default)
+    // What the forms of a target's result sources give, at any depth of nested control flow (SPEC 14.9.1): whether one is an untyped
+    // literal (Literal), an owner value of a literal form (Value), a whole (Whole) (SourceFormOf) or anything but an untyped literal, a
+    // Never source included (Other), and the first literal's default. OneValue is ResultContext's rule: Materialization's join row.
+    // AllLiteral, an arithmetic operand's Literal control flow (SPEC 12.3.3, 13.3.4; the owner's decision (1) of DECISIONS BU-2), is every
+    // source an untyped literal; a call argument's is decided by its bound tree (ClassifiedByCall).
+    private struct ResultSurvey
     {
-        internal bool AllLiteral => this.Literal && !this.Typed && !this.Unknown && !this.Never;
+        internal bool Literal;
+        internal bool Value;
+        internal bool Whole;
+        internal bool Other;
+        internal BoundType? Default;
+
+        internal readonly (bool Literal, bool Value, bool Whole) Forms => (this.Literal, this.Value, this.Whole);
+
+        internal readonly bool OneValue => ResultContext.IsOneValue(this.Literal, this.Value);
+
+        internal readonly bool AllLiteral => this.Literal && !this.Other;
     }
 
     private sealed class ResultCollector(List<Koto> children) : KotoVisitor

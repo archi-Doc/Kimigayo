@@ -17,7 +17,8 @@ namespace Kimi.Compiler;
 // - Outputs: a work's Result, which the fixpoint compares, its Cause, settled after the verdicts as a function of them, and its payload,
 //   which the fixpoint never compares: the erasure's Owned owner reads it, for a call's applicability (SPEC 10.1 step 5,
 //   ErasedArgumentsEnvironment) and for the conversion's record (OwnedMember). A part is kept only when it is not Proven, so premises
-//   that prove a part leave none.
+//   that prove a part leave none. StaticOrigin marks each raw anchor it reads by its sources (anchorMarks), which the C1-F4 view's
+//   walk reads (DECISIONS R7-M333).
 // - Determinism: a dependent is queued again whenever a part's Result changes, so the final evaluation sees each part's final
 //   verdict; a part's Origin can still change without a re-queue, and a Result only rises in the information order (every work starts
 //   Unknown; Binding.Capabilities), so a copied Origin still fails (it may not be the first), as for the U fact; the queue order is
@@ -31,6 +32,10 @@ namespace Kimi.Compiler;
 // - Prohibitions: no proof of the engine reads a payload; nothing here schedules or evaluates a work (Binding.Capabilities).
 public sealed partial class Binding
 {
+    // SPEC 15.6.5 (the owner's O-744 (A), DECISIONS R7-M333): each raw anchor StaticOrigin read by its sources in the run (AnchorWaits' mark;
+    // cleared at each run's start, BeginRun). Its one reader is the C1-F4 view's walk, which gives each its reading (anchorReadings).
+    private readonly HashSet<BoundOrigin> anchorMarks = new(ReferenceEqualityComparer.Instance);
+
     // The node a judgment in `scope` is made at: its owner, or a function's body for the function's own scope (its literal is a node of the
     // enclosing body, so a reading there would take the enclosing body's `let` regions as values).
     private static Koto JudgedAt(BindingScope scope)
@@ -64,8 +69,9 @@ public sealed partial class Binding
     // judgment's cases, from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the judgment's body reads
     // as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, one fixed at its call,
     // a region the body carries; R7-O2 A1+A2), and each raw anchor the body formed as the meet of its sources, itself among them
-    // (AnchorSources; 15.6.5: an inner node of the body's chains, PLAN G1997), which has no answer until the body is bound (AnchorWaits),
-    // a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read, so the deferral
+    // (AnchorSources; 15.6.5: an inner node of the body's chains, PLAN G1997), which has no answer until the body is bound (AnchorWaits)
+    // and is marked as read so (anchorMarks, DECISIONS R7-M333), a region a nested signature names staying the region (SPEC 15.3.4); every
+    // pattern is read, so the deferral
     // fact is ORed over them, and proven until one fails. The judgment varies by case only through a region whose candidate the read takes
     // (LocalRegions.CaseRegion): its cases are that region's declaring definition's (VaryingBinders), and an Origin whose read is one Origin
     // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
@@ -76,11 +82,8 @@ public sealed partial class Binding
     // such Origin, the layer being its target there (8.1.2, 8.15.2), so it is not judged; a judgment that does not vary by case is one
     // whatever its slot is. SPEC 23.1.2 (DECISIONS Q13 rule W; the owner's O-708 (a)): a pattern whose read holds only through an end that rests
     // (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes the judgment, unless another
-    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order. A pattern whose read
-    // takes a limited case (ValueIn's limitedRead; PLAN G1904, RS-F1b) is not judged; where every other pattern holds, the judgment is the
-    // located limit at that region's binder (RegionLimit) and an Error resting on the part its image rests on (RestingPart), ahead of a
-    // resting part, or Unknown where that image rests on nothing (RegionLimit): an unproven pattern gives Unknown, else a limit its Error,
-    // else a resting part its Error, else Proven.
+    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order: an unproven pattern
+    // gives Unknown, else a resting part its Error, else Proven.
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
@@ -97,7 +100,7 @@ public sealed partial class Binding
             return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
         }
 
-        var (proven, limit, outer) = (resolved is not null, default(BoundOrigin), this.limitedRead);
+        var proven = resolved is not null;
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
         if (proven)
         {
@@ -113,31 +116,20 @@ public sealed partial class Binding
                 }
 
                 var cases = varying & ~borrows; // the pattern's non-borrows, the read's request
-                this.limitedRead = null;
                 var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
-                limit ??= this.limitedRead; // RS-F1b: a limited pattern is not judged; it is the limit where every other pattern holds
                 if (this.AnchorWaits(read, body))
                 {
                     (this.readsUnboundedRegion, proven) = (true, false);
                 }
 
                 read = this.AnchorSources(read, body);
-                if (proven && this.limitedRead is null && !leaf.Holds(read, BoundOrigin.Static, borrows))
+                if (proven && !leaf.Holds(read, BoundOrigin.Static, borrows))
                 {
                     proven = this.HoldsResting(read, BoundOrigin.Static, borrows, leaf);
                     rests ??= proven ? this.RestingPart(read) : null;
                 }
             }
             while ((borrows = NextPattern(borrows, varying)) != 0);
-        }
-
-        this.limitedRead = outer;
-        if (proven && limit is not null)
-        {
-            // The located limit at its binder, ahead of a resting part: the judgment rests on the part its image rests on (rule W,
-            // RestingPart), or is Unknown where that image rests on nothing (RegionLimit).
-            rests = this.RestingPart(this.RegionLimit(limit));
-            proven = rests is not null;
         }
 
         if (proven)
@@ -171,22 +163,7 @@ public sealed partial class Binding
 
         using var relations = this.UniversalRelationsOf(region.Body);
         relations.Close(BoundOrigin.Static, 0);
-        if (!relations.Outlives(origin))
-        {
-            return false;
-        }
-
-        // RS-F1b: an answer held only by a limited case is the located limit at each region's binder (RegionLimit), a Binding judgment at
-        // Final, which rests on its image; it is unproven where that image rests on nothing (RegionLimit).
-        foreach (var limited in relations.Limits)
-        {
-            if (!this.Rests(this.RegionLimit(limited)))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return relations.Outlives(origin);
     }
 
     // An Owned query that also returns its subject's rest (R4-M161): the work that judged it, whose parts are those it found not Proven;
@@ -324,17 +301,23 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 15.3.6 (PLAN G1997): whether `origin` is or meets a raw anchor `body` formed while that body is being bound
     // (RegionBounded): a later line can still put a source above it, so StaticOrigin's read of it has no answer yet, as a `var` region's.
+    // Each anchor `body` formed that `origin` is or meets, which StaticOrigin reads by its sources (AnchorSources), is marked as read so
+    // (anchorMarks), waiting or not: that reading is the candidate the Constraint proof takes (AnchorReading; DECISIONS R7-M333).
     private bool AnchorWaits(BoundOrigin origin, ExecutableBody body)
     {
+        var waits = false;
         for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
         {
-            if (this.AnchorWaits(origin.Operands[i], body))
-            {
-                return true;
-            }
+            waits |= this.AnchorWaits(origin.Operands[i], body);
         }
 
-        return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && !this.RegionBounded(origin);
+        if (origin.Kind != OriginKind.Anchor || !FormedIn(origin, body))
+        {
+            return waits;
+        }
+
+        this.anchorMarks.Add(origin);
+        return !this.RegionBounded(origin);
     }
 
     // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region.

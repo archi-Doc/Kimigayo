@@ -67,11 +67,84 @@ public class LiteralExpressionTest
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 10.1, 10.2.1, 10.5.1 bullet 2, 10.8: `null`, which has no default Type, is checked at a parameter Type whose slot another argument's
+    // default binds once the call has selected, and fails there before selection where no binding admits it; a flow of `null` alike.
+    [Theory]
+    [InlineData("raw(", ", 1)", "")]
+    [InlineData("borrowed(", ", 1)", "")]
+    [InlineData("pick(", ")", "")]
+    [InlineData("same(first(", "), x)", "")]
+    [InlineData("option(", ", 1)", "NoApplicableOverload_Kd")]
+    [InlineData("alone(", ")", "UnboundTypeArgument_Kd")]
+    public void ANullArgumentIsCheckedAtAnUnboundSlot(string call, string rest, string record)
+    {
+        const string Prelude = "func raw<T>(v: raw/T, w: T) -> () => ()\nfunc borrowed<T>(v: ref/(raw/T), w: T) -> () => ()\n" +
+            "func pick<T>(r: Range<T, T>) -> ()\n    T is PrimitiveInteger\n    return ()\nfunc pick(p: raw/i64) -> () => ()\n" +
+            "func first<T>(v: raw/T) -> T => $abort(\"x\")\nfunc same<T>(a: T, b: T) -> () => ()\nfunc option<T>(v: Option<T>, w: T) -> () => ()\n" +
+            "func alone<T>(v: raw/T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
+        Assert.All(["null", "if c => null else => null", "if c => null else => $abort(\"x\")"], argument =>
+        {
+            var line = call + argument + rest;
+            CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
+        });
+    }
+
+    // SPEC 3.1.1, 10.2.1 (the owner's O-737 (A)): an integer literal fits `Wrapping<T>` with T unbound, as it fits every `Wrapping<U>`, so
+    // the call waits for its expected result there, and beside an overload of an integer Type it is ambiguous; a flow of literals alike.
+    // SPEC 3.1.1, 10.5.1 (the owner's O-739 (A)): it binds nothing there, in any argument order, so T comes from another argument or the
+    // expected result, else it is unbound.
+    [Theory]
+    [InlineData("same(mv(", "), x)", "1", "2", "")]
+    [InlineData("let j = hw(", ")", "1", "2", "AmbiguousBinding_Kd")]
+    [InlineData("let j = mv(", ")", "1.5", "2.5", "NoApplicableOverload_Kd")]
+    [InlineData("let j = qw(1, ", ")", "2", "3", "")]
+    [InlineData("let j = qr(", ", 1)", "2", "3", "")]
+    [InlineData("let j = qr(", ", x)", "2", "3", "")]
+    [InlineData("let j: i64 = mv(", ")", "1", "2", "")]
+    [InlineData("let j = mv(", ")", "1", "2", "UnboundTypeArgument_Kd")]
+    [InlineData("let j = hf(", ")", "1", "2", "UnboundTypeArgument_Kd")]
+    public void AnIntegerLiteralFitsAnUnboundWrapping(string call, string rest, string first, string second, string record)
+    {
+        const string Prelude = "func mv<T>(v: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc hw(r: i64) -> i64 => 1\n" +
+            "func hw<T>(r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc hf(r: f64) -> i64 => 1\n" +
+            "func hf<T>(r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc qw<T>(w: T, r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return w\n" +
+            "func qr<T>(r: Wrapping<T>, w: T) -> T\n    T is PrimitiveInteger\n    return w\nfunc same<T>(a: T, b: T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
+        Assert.All([first, $"if c => {first} else => {second}"], argument =>
+        {
+            var line = call + argument + rest;
+            CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
+        });
+    }
+
+    // SPEC 10.5.1, 14.9.1 (DECISIONS R7-M314; the owner's O-732 (A)): a control-flow argument whose results other than Never are literals
+    // is a Literal once its tree is bound, whatever its Never sources are and wherever they stand, so it has the verdict its literals have
+    // as arguments of their own: at a range slot beside an overload, at one slot beside a borrow, and in one array beside it.
+    [Theory]
+    [InlineData("let j = start(", ")", "0..3", "1..2", "")]
+    [InlineData("pick(", ")", "0..3", "1..2", "AmbiguousBinding_Kd")]
+    [InlineData("same(", ", m)", "1", "2", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("let j = id([", ", m])", "1", "2", "")]
+    public void AControlFlowArgumentOfLiteralsIsDecidedByItsBoundTree(string call, string rest, string first, string second, string record)
+    {
+        const string Prelude = "func start<T>(range: Range<T, T>) -> T\n    T is PrimitiveInteger\n    return range.start\n" +
+            "func pick<T>(range: Range<T, T>) -> ()\n    T is PrimitiveInteger\n    return ()\nfunc pick(range: Range<i64, i64>) -> () => ()\n" +
+            "func same<T>(a: T, b: T) -> () => ()\nfunc id<T>(v: T) -> T => v@move\nfunc f(c: bool, d: bool, m: ref/i32, nv: (Never, i32)) -> ()\n    ";
+        string[] arguments = [first, $"if c => {first} else => {second}", $"if c => {first} else if d => {second} else => $abort(\"x\")",
+            $"if c => {first} else if d => {second} else => nv.0", $"if c => {first} else if d => {second} else => (return ())",
+            $"if c => (yield {first}) else => (yield {second})", $"loop => if c => (exit {first}) else => (exit {second})"];
+        Assert.All(arguments, argument =>
+        {
+            var line = call + argument + rest;
+            CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
+        });
+    }
+
     // SPEC 14.9.2 step 3, 4.3, 12.3: a literal source of a join, or a literal leaf of a Tuple, array or dictionary literal source or of an
     // array or dictionary literal's element, is not fixed before its position's Type: it waits for the Type the other sources or elements
-    // supply, which no survey typed before binding them, nested too, is bound once at it and generates in it.
+    // supply once they are bound, nested too, is bound once at it and generates in it.
     [Theory]
     [InlineData("let t = if c => p.x else => 1", "1", "i64")]
+    [InlineData("let t = if c => n else => (if d => 1 else => 2)", "2", "i64")]
     [InlineData("let t = if c => p.x + n else => 1", "1", "i64")]
     [InlineData("let t = if c => p.x else => 2 * 3", "2 * 3", "i64")]
     [InlineData("let t = if c => p.x else => (if d => 1 else => 2)", "2", "i64")]
@@ -128,6 +201,7 @@ public class LiteralExpressionTest
     [InlineData("let t = if c => [1, 4000000000] else => [(return)]", nameof(DiagnosticCode.InvalidNumericLiteral_Kd), "4000000000")]
     [InlineData("let t = if c => p.x else => (4000000000)@copy", nameof(DiagnosticCode.InvalidNumericLiteral_Kd), "4000000000")]
     [InlineData("let t = if c => p.x else => (2)@copy", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => p.x else => (2)@copy")]
+    [InlineData("let x = p.x\n    let t = loop\n        if c => exit 0..3\n        exit x", nameof(DiagnosticCode.TypeMismatch_Kd), "loop\n        if c => exit 0..3\n        exit x")]
     public void ALiteralSourceThatDoesNotFitItsJoinsTypeIsItsOwnProblem(string statement, string code, string at)
     {
         var source = "struct P\n    public var y: i8 = 1\n    public var b: bool = true\n    public var x: i64 = 5\nfunc f(c: bool, p: P)\n    " + statement +
@@ -175,5 +249,28 @@ public class LiteralExpressionTest
     {
         string[] expected = valid ? [] : [nameof(DiagnosticCode.InvalidNumericLiteral_Kd)];
         Assert.Equal(expected, CompilationTestHelper.BindInEveryTargetMode(source));
+    }
+
+    // SPEC 10.2 row 2, 10.5.1, 10.8 (PLAN G2095; the owner's O-732 (A)): an integer literal at a borrow is a temporary that ends with its
+    // statement, whose Origin is its own evidence, so beside `m: ref/i32 during a` the slot is m's Type and the temporary does not
+    // outlive a, alone and as control flow of literals. In one array beside m, and as `null` at a raw slot, it takes its position's Type.
+    [Theory]
+    [InlineData("same(1, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("same(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("let j: i32 = pk(1, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("let j: i32 = pk(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("sopt(1, om)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("sopt(if c => 1 else => 2, om)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("pair(1, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("pair(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("let j = id([1, m])", "")]
+    [InlineData("same(null, rp)", "")]
+    [InlineData("same(if c => null else => null, rp)", "")]
+    public void ALiteralsTemporaryIsItsOwnEvidence(string line, string record)
+    {
+        const string Prelude = "func pk<T>(a: T, b: T) -> T => a@move\nfunc same<T>(a: T, b: T) -> () => ()\nfunc sopt<T>(a: T, b: Option<T>) -> () => ()\n" +
+            "func pair<s/T>(a: s/T, b: s/T) -> () => ()\nfunc id<T>(v: T) -> T => v@move\n" +
+            "func f(c: bool, m: ref/i32 during a, om: Option<ref/i32 during a>, rp: raw/i32) -> ()\n    ";
+        CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
     }
 }

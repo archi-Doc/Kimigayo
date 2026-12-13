@@ -65,14 +65,14 @@ public class AssociatedFormationTest
     }
 
     [Theory]
-    [InlineData("", "ref/i32 during step", true)]
-    [InlineData(" is Copy", "ref/i32 during step", true)]
-    [InlineData("", "uniq/i32 during step", false)]
-    public void FormationTypeDoesNotFixTheAssociatedType(string capability, string formation, bool valid)
+    [InlineData("", "ref/i32 during step")]
+    [InlineData(" is Copy", "ref/i32 during step")]
+    [InlineData("", "uniq/i32 during step")]
+    public void FormationTypeDoesNotFixTheAssociatedType(string capability, string formation)
     {
         var source = "contract C\n    associate Item(step)" + capability + " for " + formation + "\nstruct S\n    Self is C\n    associate C.Item(a) is i32\nfunc f() -> S.Item(static) => 42";
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
     [Theory]

@@ -553,8 +553,8 @@ public sealed partial class Binding
             this.AcquireValueCallArguments(call, scope, parameters, operations.AsSpan(0, count), instantiated.AsSpan(0, count), ref solution, ref formed);
 
             // Collect the complete parameter structure, including nested slots, through the ordinary call solver, from the evidence parts;
-            // a failed part and a waiting one are no evidence (rule W). Scratch inputs hold acquired Types until substitution commits the one
-            // selected call's contract.
+            // a failed part and a waiting one are no evidence (rule W), but a waiting Typed part's adaptation (PLAN G537). Scratch inputs
+            // hold these Types until substitution commits the one selected call's contract.
             var conditioned = ownBinder is FunctionKoto { IsAnonymous: false } named && this.HasOriginConditions(named) ? named : null;
             if (ownBinder is not null && this.HasUnsubstitutedInput(signature, ownBinder))
             {
@@ -633,7 +633,7 @@ public sealed partial class Binding
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, parameter, adapted, rows[i].Contribution, solved: null);
+                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), solved: null);
                 }
             }
 
@@ -657,7 +657,7 @@ public sealed partial class Binding
 
             if (conditioned is not null)
             {
-                this.RequireResultPremises(conditioned, result, call); // SPEC 15.3.7: the callee's result premises.
+                this.RequireResultPremises(conditioned, result, call, default); // SPEC 15.3.7: the callee's result premises.
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).
@@ -692,8 +692,9 @@ public sealed partial class Binding
     // SPEC 15.6.4, 10.5.1 (PLAN G494): the first pass over a value call's arguments. Each is prepared, its rows composed, and a part whose
     // Type is the solve's evidence is completed and adapted at its declared parameter (AcquireValueCallPart); a part that waits for the
     // solve (WaitsForValueCallSolve) keeps an operation without an adapted Type, which BindValueCall completes at its instantiated
-    // parameter. Rule W (DECISIONS BU-79; SPEC 23.1.2): a failed part and a misfitting one (the call's record) take no operation and are
-    // no evidence; the pass goes on, and `formed` tells the call that it forms no result.
+    // parameter, a Typed one its adaptation at its declared parameter as the solve's evidence (PLAN G537, G2058). Rule W (DECISIONS
+    // BU-79; SPEC 23.1.2): a failed part and a misfitting one (the call's record) take no operation and are no evidence; the pass goes on,
+    // and `formed` tells the call that it forms no result.
     private void AcquireValueCallArguments(
         InvocationKoto call,
         BindingScope scope,
@@ -713,11 +714,18 @@ public sealed partial class Binding
             }
             else
             {
-                solution.Rows[i] = new(i, -1, 0, source, parameter, parameter, this.PartContribution(source)); // Once the part is recorded.
+                solution.Rows[i] = new(i, -1, 0, source, parameter, parameter, this.PartContribution(source, parameter)); // Once the part is recorded.
                 this.RetainArgumentRows(ref solution, i); // R3: composed while the part is prepared, before its completion.
                 if (this.WaitsForValueCallSolve(source, parameter))
                 {
                     operations[i] = new(source, null, parameter, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: i);
+                    // As the named call's evidence (InferAdapted): a Closure or Function Item at a Function Type, erased after the
+                    // solve, as its own Type; a join taken through its sources after the solve as one value here.
+                    if (this.KindOf(source) == PartKind.Typed && HirTables.TypeOf(source) is { } own &&
+                        this.AdaptInput(source, FixedPattern.Open(parameter), this.ArgumentType(source, own), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
+                    {
+                        instantiated[i] = adapted;
+                    }
                 }
                 else
                 {
@@ -814,7 +822,7 @@ public sealed partial class Binding
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if (resultImage is not null && imaged is not null)
         {
-            this.FormResultPremises(closure!, result, imaged, call);
+            this.FormResultPremises(closure!, result, imaged, call, default);
         }
 
         return imaged;

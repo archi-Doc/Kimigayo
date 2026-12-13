@@ -11,8 +11,9 @@ namespace Kimi.Compiler;
 //   composed once per candidate at its first solve (RetainChildRows, the probe's state) and retained, which every later solve of the
 //   candidate (CollectPositionPremises) and its selected call's judgment (JudgePositionRows) read, each leaf at its own sub-Type; both
 //   readers stay here until U5's shared relation judge. Its evidence leaves (IsEvidenceLeaf) are read by EvidenceNames and by a value
-//   call's solve (SolveValueCallOrigins, PLAN G504); the variables its rows name, by CollectPositionNames (J2, PLAN G936), and
-//   whether a candidate has a position without evidence at all (HasWaitingPosition, the same rows).
+//   call's solve (SolveValueCallOrigins, PLAN G504), an erasure pair's only where it is its place's one part (IsOnePart, PLAN G537); the
+//   variables its rows name, by CollectPositionNames (J2, PLAN G936), and whether a candidate has a position without evidence at all
+//   (HasWaitingPosition, the same rows).
 // - Inputs: the arguments, the candidate's parameter patterns, solution and contributions (SlotSolution.Contribute);
 //   the position composition (Binding.ArgumentKinds.Positions.cs) and each part's contribution (PartContribution) for child rows.
 // - Outputs: PositionRow; SlotSolution.Rows, the candidate's root rows, a slice of CallEvaluation.Rows (rowScratch); childRows, the
@@ -76,6 +77,25 @@ public sealed partial class Binding
     // the one reading of an evidence leaf, for EvidenceNames and a value call's solve (SolveValueCallOrigins).
     private bool IsEvidenceLeaf(in SlotSolution solution, int j, int end)
         => this.IsLeaf(solution.ChildSlice[0], j, end) && this.childRows[j].Contribution == Contribution.Evidence;
+
+    // SPEC 4.3.1 Places, 10.5.1 ¶2 (PLAN G537): whether retained row `j` of the group [start, end) is the one part at its place, and each
+    // row enclosing it at its own: no other row under its parent stands there (ShapeChildren: a join's results and an array's elements
+    // stand at one place), so its own Type is the place's meet. A second reading of who shares a place beside the named call's
+    // EvidencePlaces (both from ShapeChildren): removed when the rows publish the shared-place fact (PLAN G537's rest).
+    private bool IsOnePart(in SlotSolution solution, int j, int start, int end)
+    {
+        var (parent, index) = (this.childRows[j].Parent, this.childRows[j].Index);
+        var one = ShapeChildren(Core(parent < 0 ? solution.Rows[this.childRows[j].Argument].Part : this.childRows[solution.ChildSlice[0] + parent].Part).Node!) == 1;
+        for (var k = start; k < end; k++)
+        {
+            if (k != j && this.childRows[k].Parent == parent && (one || this.childRows[k].Index == index))
+            {
+                return false;
+            }
+        }
+
+        return parent < 0 || this.IsOnePart(solution, solution.ChildSlice[0] + parent, start, end);
+    }
 
     // The retained rows of `argument` in the candidate's slice, [start, end); empty when the argument's root has no child rows.
     private void ChildGroup(in SlotSolution solution, int argument, out int start, out int end)
@@ -406,7 +426,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.CollectInputPremises(pattern, type, inference, solution.Call);
+        this.CollectInputPremises(pattern, type, inference, solution.Call, solution.Pairs);
     }
 
     // C3 (G216 (a) U2.2 U2; SPEC 10.5.1, 15.6.4 step 3; DECISIONS R4-M164, BU-99, BU-104): an argument `at` is judged by its positions'
@@ -425,7 +445,7 @@ public sealed partial class Binding
         this.ChildGroup(solution, root.Argument, out var start, out var end);
         if (start == end)
         {
-            this.JudgeLeafPosition(at, root, solved);
+            this.JudgeLeafPosition(at, root, solution, solved);
             return;
         }
 
@@ -445,7 +465,7 @@ public sealed partial class Binding
         {
             if (this.IsLeaf(sliceStart, j, end) && this.positionRows[first + (j - start)] is { Type: not null } leaf)
             {
-                this.JudgeLeafPosition(at, leaf, solved);
+                this.JudgeLeafPosition(at, leaf, solution, solved);
             }
         }
 
@@ -479,7 +499,7 @@ public sealed partial class Binding
                 var node = this.positionParts[j].Node!;
                 if (!this.PartFailed(KotoHelper.UnwrapParentheses(node)))
                 {
-                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.PartContribution(node)));
+                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.PartContribution(node, element)));
                     element = this.ComposePositionRows(sliceStart, argument, this.childRows.Count - 1 - sliceStart, node, elementPattern!, element) ? element : null;
                 }
             }
@@ -497,15 +517,17 @@ public sealed partial class Binding
         return true;
     }
 
-    // A leaf position's well-formedness at its parameter Type (SPEC 15.6.4 step 3): a typed part only where its fit replaced an Origin;
-    // any other part, and an aggregate whose positions no part fills (`[]`), at every position (RequireInputPremises). A part that failed
-    // after the composition, in its completion, is a wildcard (rule W).
-    private void JudgeLeafPosition(Koto at, in PositionRow row, OriginInference? solved)
+    // A leaf position's well-formedness at its parameter Type (SPEC 15.6.4 step 3), by its part's own Type (OwnContribution): a typed
+    // part only where its fit replaced an Origin; any other part, and an aggregate whose positions no part fills (`[]`), at every
+    // position (RequireInputPremises), its pairs under the call's binding (SlotSolution.Pairs). A part that failed after the composition,
+    // in its completion, is a wildcard (rule W).
+    private void JudgeLeafPosition(Koto at, in PositionRow row, in SlotSolution solution, OriginInference? solved)
     {
         var core = Core(row.Part);
-        if (!this.PartFailed(core) && (row.Contribution == Contribution.Signature || BoundTypeOf(core) is not null))
+        var own = this.OwnContribution(core);
+        if (!this.PartFailed(core) && (own == Contribution.Signature || BoundTypeOf(core) is not null))
         {
-            this.RequireInputPremises(at, row.Pattern!, row.Type!, row.Contribution == Contribution.Evidence ? BoundTypeOf(core) : null, row.Contribution, solved);
+            this.RequireInputPremises(at, row.Pattern!, solution.Pairs, row.Type!, own == Contribution.Evidence ? BoundTypeOf(core) : null, own, solved);
         }
     }
 }

@@ -502,7 +502,7 @@ public sealed partial class Binding
 
     /// <summary>Binds the outer Origin <c>o</c> of a pair through its Type argument in the column the one pass picks for its slot
     /// (SPEC 8.1.1, 8.1.2, 15.6.4; <c>CallSubstitution.Slot</c>, R7-M153): the outer Origin of a borrow binding, nothing for a value
-    /// binding (static, the identity of a meet, which no exclusive slot accepts), and the outer-Origin slot of an abstract binding.</summary>
+    /// binding (static, the identity of a meet), and the outer-Origin slot of an abstract binding.</summary>
     /// <param name="origin">An Origin atom.</param>
     /// <param name="substitution">The substitution.</param>
     /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of the binder owning that column or the column does not
