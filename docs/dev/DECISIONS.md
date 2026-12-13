@@ -20898,6 +20898,7 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M247 (PLAN G1801, 2026-12-05): "Every writer of a region bound states its case" extends to the premise graph's writer: AddPremiseEdge has no default, and R5/J1 read a bound with its Condition (LocalRegionBound returns the entry).
   - Amended by the gate's removal (PLAN G1629, 872442bc7d): the Rule's "2a's `condition == 0` gate stays until S3's answer (item 25)" is done; FitOrigin passes the fit's Condition, so every writer of a region bound states its case.
   - Amended by R7-M343 (2026-12-14): the one presence test is BorrowPattern.PresentIn, BodyCaseMask is InBody, and a candidate is read for a case's borrows (None: no borrow), not for `cases`.
+  - Amended by R7-M344 (2026-12-14): the kept outlives variables are the region table's. `outlivesKept` holds the member and variable counts (no version); a run keeps its closed variables where the table holds at the key the run began at (TableHolds), and they are dropped at its one clear point (KeepTable) when no run is open beyond them. `ReadsAtVersion` and `KeptHold` are gone. A run that begins on kept variables beyond the lists still throws (InternalInvariant).
 - **R7-M186 A conditional entry of a carried region is judged under the class's borrows joined with its Condition (PLAN G1581)**
   (Middle; Major; builds on R7-M185; SPEC 15.3.6 :436-444, 15.6.1 :617, 15.6.5 :913, :921, 23.1.2).
   - **Rule.** The fixed-fixed oracle reads a local region its closure did not reach at its longer end as entries `(Origin,
@@ -32538,6 +32539,56 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected.** `Case` as the name (PairBinder.Case and PairCase are whole cases); a type for each reading (the same bits and test, with a
     conversion at every join); the non-borrow encoding, typed; an `enum : ulong` (it brings the complement and the literal 0 back); a
     descending enumeration member (the rest of an ascending walk gives the same order).
+- **R7-M344 The region table: one key, one test and one clear point for every kept read of a region's value (RegionSolution Rule 4;
+  RS-3 c0, c1, c1b)** (Middle; 2026-12-14; Major (a new canonical component), behaviour unchanged; `ebe512f68` (c0), `9221812e5` (c1),
+  `f0adc13e2` (c1b); design `artifacts/units/rs-3/design.md`, rulings `m-ruling.md`; builds on R7-M185, R7-M343; the owner's O-727 (a),
+  O-752 (A); SPEC 8.15.2, 15.3.6, 15.6.5)
+  - **Rule.** `Binding.LocalRegions.Table.cs` (its contract heads the file) holds, for one key of the region graph, what LocalRegions'
+    solver answered for one executable body's regions, so each (component, case) is solved once and each later read is a lookup. The key
+    is `TableKey` = (regionVersion, regionValues, completedDefaults): a completed default (Final's proof of a deferred slot) moves it, as
+    the rows store completed Origins. `TableHolds` is the one test of every read and every write of a row: no body being bound, no
+    reading-cycle pass open, no `let` fix running (`TableContext`), and the stores at the current key. Where it fails, a read solves in
+    per-read scratch (the caseSets ranges, nestedReads, a walk not kept) and neither reads nor writes a row. `KeepTable` is the one clear
+    point, at each entry of the stores (ValueIn, the private RegionValue, ChainsOf, EveryEnds, BeginOutlivesRun, StrongestEnd): where the
+    table does not hold, each store with no read of it open is cleared, capacity kept, and the stores take the key only where all were
+    cleared in a context that keeps rows; BeginRun and ResetLocalRegions set it to none. A row is written only under the key its read began at: each read (a run, a range of case sets) takes the key after its
+    KeepTable and writes only where the table holds at that same key, so a key that a nested read moved and kept again is never written under.
+  - **Rows.** T2, `requestRows`: the private RegionValue's case requests, (region, least case, endInTurn) to (Value, Every, Lowers). T1a:
+    EndCaseSets' harvest writes each completed upper case set's meet as the T2 row of each candidate member at the set's own case, so a
+    case variable is solved once per (component, case); the scratch rows still end with their range. T1b: the kept walk (endIndex,
+    endSets, keptEnds, everyIndex, everyEnds) and `strongestRows`, StrongestEnd's (region, borrows, endInTurn) to (End, Read). T4,
+    `valueInReads`: ValueIn's reads per (Origin, reading body, case or none), case requests included, since an unmemoized read of a
+    region DAG is exponential in its depth; a case read that set the deferral fact is not stored, a case-free one is, as before (M6). A row
+    computed through a ring operand read in turn carries endInTurn in its key; no ring read in turn reads ValueIn (DEBUG asserts it). The
+    kept outlives variables (`outlivesKept`) hold while the table does. T3, the case-free value (D1), keeps its own rule and validity
+    (LocalRegion.Solution at SolutionVersion; M2's fallback) until RS-4b and RS-6. A published value is no row: it is read from
+    LocalRegion.Value, completed at each read.
+  - **Sources.** `LocalRegionSources` also goes stale at a completed default (`LocalRegion.SourcesDefaults`), the event of the key's
+    third part, under its own per-region test: sources are kept while a body is bound, where TableHolds fails (M8; no program moved).
+  - **Replaced.** valueInVersion and ReadsAtVersion, Annotations' `valueInVersion = -1`, KeptHold and outlivesKept's version, Chains'
+    endsAt and KeepWalk: each kept memo's own validity. valueInReads is T4.
+  - **Temporary.** `nestedReads` (RegionValue's answers within its outermost open read, for a case request where the table does not
+    hold) and `positionReads` (PositionValue's reads per root): RS-4b removes both (the owner's O-752 (A), 12-13 16:59) once a nested
+    body's table holds during its enclosing body's binding, RS-4b's added scope (a nested body's proofs read its own premises with the
+    enclosing regions as fixed atoms), and no row depends on endInTurn (the ring read). `LocalRegion.Unevidenced` (R7-M328): RS-3 c4
+    removes it.
+  - **Open (no witness).** A nested body's kept chain ends whose walk compared an enclosing region read inside a ring read in turn
+    (ChainsOf to LongerRead to ValueAt to the ring operand's ceiling) depend on the read that filled them, as before the table. No program
+    is known to reach that path. RS-4b removes it with the ring read. It gets no key part, since keying it could move a verdict.
+  - **Not yet built.** T5 (the floors) and their block store, and the RegionTable struct with At, Ceiling, Floor, CaseFreeValue and
+    TableOf, come with their first reader (c2, c3); M2's and M6's one-rule prototypes come with c2.
+  - **Guard.** OriginProofScalingTest+RegionTableTest: every (region, case) of a valid program read at Final (RegionValue(region, k),
+    and CandidateEntries behind A5's oracle's gate, the case with every borrow) in one order, and in a fresh compilation in the reverse
+    order after each D1, is equal; with a default completed between two reads (B1), a ring operand read in turn and then its plain request
+    (B2), and a `let` fix (none reaches a row). RS-1's corpus, read forward and in reverse against the parent, takes the place of
+    design §4 risk 3's DEBUG comparison of a harvested row with a fresh solve.
+  - **Reason.** Each kept memo of a region's value had its own validity and a case request was never memoized, so the every-slot ring
+    solved its chain again per slot (quadratic, now linear) and the lower floor solved the cases above each borrow pattern again (3^u,
+    now 2^u). The two stores cost a constant per compilation (+176 B), an allocation that makes equivalent work faster (AGENTS).
+  - **Rejected.** Storing T2 and T1b raw and completing them at each read (the solve itself reads completed inputs); a regionVersion move
+    at a completed default (it would also stale the sources and D1, a wider invalidation); endInTurn as a conjunct of the test (as a key
+    part it keeps today's rows); keeping the case variables' scratch rows across ranges (a later range would read them under a `let` fix
+    or a body being bound); allocating the two stores lazily (not simpler).
 
 ## Tatara (adopted 2026-11-19)
 
