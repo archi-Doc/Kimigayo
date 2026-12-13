@@ -343,7 +343,7 @@ public class ArchitectureRulesTest
         "Binding.Lints.cs:HasValue=2 kind",
         "Binding.LocalRegions.Paths.cs:PathRegion=1 unchanged", // PLAN G922 U2: the walk's layer against the layer ProjectedSlot peeled from the same chain, an identity test, no verdict.
         "Binding.LocalRegions.Paths.cs:SubjectNode=2 unchanged", // PLAN G922 U2: the published SubjectBorrow's referent against the SubjectType it was formed over, and a Copy's or Move's Type against its operand's: identity tests, no verdict.
-        "Binding.Materialization.cs:Materialization=1 unchanged",
+        "Binding.Materialization.cs:TemporaryAt=1 unchanged", // PLAN G2095: Materialization's position test, moved with its comparison.
         "Binding.MemberLookup.cs:LookupMember=1 unchanged",
         "Binding.MemberLookup.cs:SuppliesIdentity=1 declared",
         "Binding.NumericConversions.cs:BindBitConversion=3 kind",
