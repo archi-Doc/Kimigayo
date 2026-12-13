@@ -59,8 +59,13 @@ public sealed partial class Binding
         InferredType,
     }
 
-    private static bool SameLayer(BoundType actual, BoundType result)
-        => actual.Kind == result.Kind && actual.Components.Count == result.Components.Count && actual.OriginArguments.Count == result.OriginArguments.Count;
+    // SPEC 13.5.5 (PLAN G2134): two pair layers are shaped alike whatever their representation (TryPairLayer: the original or its
+    // annotated occurrence, an application), and so are two other Types of one kind and arity; the walk reads their parts (Part).
+    private static bool Shaped(BoundType pattern, BoundType type)
+        => TryPairLayer(pattern, out _, out _) ? TryPairLayer(type, out _, out _)
+            : !TryPairLayer(type, out _, out _) && pattern.Kind == type.Kind && pattern.Components.Count == type.Components.Count;
+
+    private static bool SameLayer(BoundType actual, BoundType result) => Shaped(actual, result) && actual.OriginArguments.Count == result.OriginArguments.Count;
 
     // Whether a query of an enumeration meets a pattern part beside these parts for the first time; a leaf, or a part that stores no
     // Origin, is cheaper to walk again than to record.
@@ -180,8 +185,6 @@ public sealed partial class Binding
             return true;
         }
 
-        private static bool Shaped(BoundType pattern, BoundType type) => pattern.Kind == type.Kind && pattern.Components.Count == type.Components.Count;
-
         // SPEC 8.1.2: a pair occurrence with an outer-Origin slot of its own: an application `s/U`, or the original annotated `s/T during b`
         // (one Annotation rule for both); the original `s/T` is the pair's binding itself.
         private static bool OwnSlot(BoundType? pattern)
@@ -295,33 +298,35 @@ public sealed partial class Binding
             if (step == 0)
             {
                 var at = new UseScope(this.use);
-                if (shape.Components.Count != 0 && shape.Origin is not null && this.binding.WellFormedLayer(frame.Type, ref at, this.comparison) is { } formed)
+                if (PartCount(shape) != 0 && this.binding.OuterOrigin(shape) is not null && this.binding.WellFormedLayer(frame.Type, ref at, this.comparison) is { } formed)
                 {
                     if (this.layer.Query != 0)
                     {
                         this.binding.wellFormedParts.End(this.layer.Query); // The previous layer's stored walk has ended.
                     }
 
-                    this.layer = (pattern?.Origin, formed.Outer, RequiredCondition(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
+                    var outer = pattern is null ? null : this.binding.OuterOrigin(pattern);
+                    this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
                     var evidence = frame.Argument;
                     if (evidence is not null && this.binding.OuterOrigin(evidence) is { } own && this.binding.EndsAtAnchor(own, this.use))
                     {
                         evidence = null;
                     }
 
-                    this.EnterStored(pattern?.Components[0], formed.Target, evidence?.Components[0], signature: false); // The frame moves.
+                    this.EnterStored(pattern is null ? null : Part(pattern, 0), formed.Target, evidence is null ? null : Part(evidence, 0), signature: false); // The frame moves.
                 }
 
                 return false;
             }
 
             var i = step - 1;
-            if (i < shape.Components.Count)
+            if (i < PartCount(shape))
             {
-                var argument = frame.Argument?.Components[i];
-                if (FirstMet(this.binding.wellFormedParts, shape.Components[i], frame.Type.Components[i], argument, this.query))
+                var argument = frame.Argument is null ? null : Part(frame.Argument, i);
+                var type = Part(frame.Type, i);
+                if (FirstMet(this.binding.wellFormedParts, Part(shape, i), type, argument, this.query))
                 {
-                    this.EnterPart(pattern?.Components[i], frame.Type.Components[i], argument); // The frame moves.
+                    this.EnterPart(pattern is null ? null : Part(pattern, i), type, argument); // The frame moves.
                 }
 
                 return false;
@@ -363,12 +368,13 @@ public sealed partial class Binding
             }
 
             var i = step - arguments - 1;
-            if (i < shape.Components.Count)
+            if (i < PartCount(shape))
             {
-                var child = argument?.Components[i];
-                if (FirstMet(this.binding.wellFormedParts, shape.Components[i], type.Components[i], child, this.layer.Query))
+                var child = argument is null ? null : Part(argument, i);
+                var part = Part(type, i);
+                if (FirstMet(this.binding.wellFormedParts, Part(shape, i), part, child, this.layer.Query))
                 {
-                    this.EnterStored(pattern?.Components[i], type.Components[i], child, frame.Signature); // The frame moves.
+                    this.EnterStored(pattern is null ? null : Part(pattern, i), part, child, frame.Signature); // The frame moves.
                 }
 
                 return false;

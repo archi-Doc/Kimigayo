@@ -397,9 +397,9 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < inner.Components.Count; i++)
+        for (var i = 0; i < PartCount(inner); i++)
         {
-            this.RetainInnerOutlives(inner.Components[i], outer, ref use, below, condition);
+            this.RetainInnerOutlives(Part(inner, i), outer, ref use, below, condition);
         }
     }
 
