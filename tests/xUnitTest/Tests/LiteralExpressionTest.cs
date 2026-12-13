@@ -141,9 +141,10 @@ public class LiteralExpressionTest
 
     // SPEC 14.9.2 step 3, 4.3, 12.3: a literal source of a join, or a literal leaf of a Tuple, array or dictionary literal source or of an
     // array or dictionary literal's element, is not fixed before its position's Type: it waits for the Type the other sources or elements
-    // supply, which no survey typed before binding them, nested too, is bound once at it and generates in it.
+    // supply once they are bound, nested too, is bound once at it and generates in it.
     [Theory]
     [InlineData("let t = if c => p.x else => 1", "1", "i64")]
+    [InlineData("let t = if c => n else => (if d => 1 else => 2)", "2", "i64")]
     [InlineData("let t = if c => p.x + n else => 1", "1", "i64")]
     [InlineData("let t = if c => p.x else => 2 * 3", "2 * 3", "i64")]
     [InlineData("let t = if c => p.x else => (if d => 1 else => 2)", "2", "i64")]
@@ -200,6 +201,7 @@ public class LiteralExpressionTest
     [InlineData("let t = if c => [1, 4000000000] else => [(return)]", nameof(DiagnosticCode.InvalidNumericLiteral_Kd), "4000000000")]
     [InlineData("let t = if c => p.x else => (4000000000)@copy", nameof(DiagnosticCode.InvalidNumericLiteral_Kd), "4000000000")]
     [InlineData("let t = if c => p.x else => (2)@copy", nameof(DiagnosticCode.TypeMismatch_Kd), "if c => p.x else => (2)@copy")]
+    [InlineData("let x = p.x\n    let t = loop\n        if c => exit 0..3\n        exit x", nameof(DiagnosticCode.TypeMismatch_Kd), "loop\n        if c => exit 0..3\n        exit x")]
     public void ALiteralSourceThatDoesNotFitItsJoinsTypeIsItsOwnProblem(string statement, string code, string at)
     {
         var source = "struct P\n    public var y: i8 = 1\n    public var b: bool = true\n    public var x: i64 = 5\nfunc f(c: bool, p: P)\n    " + statement +

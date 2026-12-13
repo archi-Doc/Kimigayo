@@ -557,9 +557,11 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 2: the candidates of a join, Never supplying none: a source that awaits its position supplies none and is checked
     // by its late Type (BindWaitedSources), with or without a fixed Target Result Type; a source that waited unbound supplies none either;
-    // a failed source (PartFailed), unbound or typed, is no candidate and what it rests on (RestInput) is the join's cause, on which it
-    // rests at its verdict (SPEC 23.1.2; rule W, DECISIONS BU-79), and any other unbound source makes the join pending. Each candidate's
-    // source node is `values`' element at its index. Returns whether a source awaits.
+    // what a failed source (PartFailed) rests on (RestInput) is the join's cause, on which it rests at its verdict (SPEC 23.1.2; rule W,
+    // DECISIONS BU-79): unbound it is no candidate; typed, a nested join that completed with the Type its other sources formed
+    // (DecideResult), it supplies that Type as a clean one does (nested results propagate the same way), so the Type at which this join
+    // checks it is one it took part in. Any other unbound source makes the join pending. Each candidate's source node is `values`'
+    // element at its index. Returns whether a source awaits.
     private bool ResultCandidates(ResultContext context, List<BoundType> types, List<Koto?> values)
     {
         var awaiting = false;
@@ -582,12 +584,13 @@ public sealed partial class Binding
             {
                 var awaits = context.SourceNodes[i] is { } node && this.AwaitsPosition(node);
                 awaiting |= awaits;
-                if (!awaits && context.SourceNodes[i] is { } typed && this.PartFailed(typed))
+                if (!awaits)
                 {
-                    context.RestOn(this.RestInput(typed));
-                }
-                else if (!awaits)
-                {
+                    if (context.SourceNodes[i] is { } typed && this.PartFailed(typed))
+                    {
+                        context.RestOn(this.RestInput(typed));
+                    }
+
                     types.Add(source);
                     values.Add(context.SourceNodes[i]);
                     context.HasTyped = true;
@@ -677,8 +680,8 @@ public sealed partial class Binding
                 // structurally is converted here for its record. A resting join's bound parts keep their records (DecideWaiting's
                 // contract, rule W: DECISIONS BU-79, G368 (1)); a Conflict join's own record stands for its sources.
                 // R7-O1: a part whose only misfit is Origin positions fits, its positions rows of the body that A5 judges once: at a
-                // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or step 2's
-                // choice from independent evidence) at the source's value, by step 4's check of every source (DecideResult), so here
+                // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or a written
+                // array shape's) at the source's value, by step 4's check of every source (DecideResult), so here
                 // by its structure alone; at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
                 // at `node`: one row per relation).
                 fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Target is not null
