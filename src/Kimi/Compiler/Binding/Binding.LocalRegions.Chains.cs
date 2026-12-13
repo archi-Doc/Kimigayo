@@ -623,7 +623,7 @@ public sealed partial class Binding
     }
 
     // An Origin recorded on a row as the region's own body reads it: its receivers resolved, a `let` region of `body` as its value.
-    private BoundOrigin ReadTarget(BoundOrigin origin, Koto? body) => this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(origin)), body);
+    private BoundOrigin ReadTarget(BoundOrigin origin, Koto? body) => this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(origin)), body, BorrowPattern.None);
 
     // The kept set of `node`, an inner node of `asked`'s body, in the case whose borrows are `borrows` (within the pair binders), walked where it
     // is not kept (KeepTable). Its ends are read before any other walk starts.

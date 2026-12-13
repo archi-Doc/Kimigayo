@@ -24,7 +24,7 @@ public sealed partial class Binding
     private readonly List<BoundType> partTypes = new();
 
     // The parts a source holds at its positions (PLAN G368 (3)), appended by the one held-part walk (AddHeldParts) for its readers
-    // (HoldsWaitedResult, JudgeHeld, ReportHeldConflicts, PublishAwaiting); each reader closes its own range, so a nested walk's range
+    // (HoldsWaitedResult, JudgeHeld, ReportHeldConflicts); each reader closes its own range, so a nested walk's range
     // stacks above it.
     private readonly List<Koto> heldParts = new();
 
@@ -103,7 +103,7 @@ public sealed partial class Binding
     // U1.6g); else its first failed part is its cause (RestOn), on which it rests at its verdict (DecideRest). A conflict among
     // literal defaults, or a standing Type's disagreement with a place below it (Standing, SPEC 4.3.1 P1), is reported (`rooted`), not
     // judged: neither is fixed before outer constraints (step 3; P3), so it is the whole's root's (AwaitsByParts); a standing one
-    // is not reported where a decider judges the join's places (JudgedByDecider). Idempotent: called at the join's own decision and again
+    // is not reported where a decider judges the join's places (AtClassifiedPosition). Idempotent: called at the join's own decision and again
     // by its root (JudgeNested). Returns the Type formed over the parts that are no conflict and no failure, null when none or when its
     // conflict waits for its call (ConflictWaits).
     private BoundType? JudgeOwn(Koto join, ResultContext context, out bool rooted)
@@ -116,7 +116,7 @@ public sealed partial class Binding
         var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, ref conflict, ref failure, ref cause);
         this.ClosePosition(start);
         var waits = (failure != ComparisonFailureKind.None || (conflict & PartsConflict.Standing) != 0) && this.ConflictWaits(join);
-        rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.JudgedByDecider(join));
+        rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.AtClassifiedPosition(join));
         if (failure != ComparisonFailureKind.None && !waits)
         {
             context.Conflict(failure);

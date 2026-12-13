@@ -580,7 +580,7 @@ public sealed partial class MirBuildTest
         var refs = f.Statements.ToArray().Where(static x => x is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.Ref }).Select(static x => x.Rvalue.Type!)
             .Where(static x => x.Semantics == SemanticsKind.Uniq).ToArray();
         Assert.True(refs.Length >= reborrows);
-        Assert.All(refs, x => Assert.Equal(OriginKind.Intersection, (x.Origin is { Kind: OriginKind.Inference, Binder: { } local } region ? c.Binding.RegionValueAtUse(region, local) : x.Origin)?.Kind));
+        Assert.All(refs, x => Assert.Equal(OriginKind.Intersection, (x.Origin is { Kind: OriginKind.Inference, Binder: { } local } region ? c.Binding.RegionValueAtUse(region, local, BorrowPattern.None) : x.Origin)?.Kind));
     }
 
     // SPEC 15.1.6 (DECISIONS BU-270): a bare stored `ref` Subject of a match or a `for` forms no borrow, so its Subject Place holds the
