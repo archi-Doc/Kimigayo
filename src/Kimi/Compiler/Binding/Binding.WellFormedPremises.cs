@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 // signature part is walked as the premise is formed: never into a nested Function Type (AddResultPremises; below a borrow layer too, but
 // for a body's inferred Type, EnterStored); beside an Evidence position's own Type, which is well formed, only where the fit replaced an
 // Origin, or below a raw Borrow's own layer, which its formation does not state (EndsAtAnchor); a slot of the pattern only beside such a
-// Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99).
+// Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99); a pair application as the Type at the use (Formed).
 // Input: the pattern part, the Type it stands for at the use (the pattern itself or its substitution), the argument's own Type beside it,
 // the subject (WellFormedSubject, with the named function for a result), the use, and the Callable comparison whose scope gives a pair
 // layer's cases (RelationScope; default outside one).
@@ -171,6 +171,12 @@ public sealed partial class Binding
 
         private static bool Shaped(BoundType pattern, BoundType type) => pattern.Kind == type.Kind && pattern.Components.Count == type.Components.Count;
 
+        // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pattern part as the walk reads it beside its Type at the use. A pair application
+        // `s/U during o` is the Type that its binder's binding forms there (a layer of that Semantics over U, U itself for owner, an
+        // application of a caller's pair, or the application itself where s is left to s): its layer and its target are the use's, and the
+        // walk reads no shape of the pattern to decide which.
+        private static BoundType Formed(BoundType pattern, BoundType type) => pattern.Kind == BoundTypeKind.SemanticsApplication ? type : pattern;
+
         // A part above a borrow layer, as the walk meets it. A slot of the pattern is its contributor's beside no argument, and beside an
         // Evidence position's own Type the walk goes on over the slot's solution; a part that stores no Origin, a nested Function Type and
         // a Type of another shape add nothing, and an argument of another shape covers every position.
@@ -187,6 +193,7 @@ public sealed partial class Binding
                 pattern = type;
             }
 
+            pattern = Formed(pattern, type);
             if (!pattern.StoresOrigin || pattern.Kind == BoundTypeKind.Function || !Shaped(pattern, type))
             {
                 return;
@@ -201,7 +208,7 @@ public sealed partial class Binding
         }
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
-        // DECISIONS BU-99). A pair layer of the pattern stores its slot whatever its substitution is, any other layer only beside the same
+        // DECISIONS BU-99). A pair layer of the pattern stores what its formation stores (Formed), any other layer only beside the same
         // shape. A held Function Type adds none here, although its fixed Origins are stored (SPEC 15.2.3; StoredSignature, which the
         // definition's premises and the judged relations read): reading StoredSignature here forms a use's input well-formedness
         // obligation over it inside a whole-contract comparison, which the comparison does not discharge over the implementation's
@@ -215,8 +222,8 @@ public sealed partial class Binding
             this.binding.OriginProofMetrics?.WellFormedPart();
             var inferred = this.subject == WellFormedSubject.InferredType;
             type = inferred ? this.binding.StoredSignature(type) : type;
-            pattern = inferred || pattern.Kind == BoundTypeKind.Parameter ? type : pattern;
-            if (!type.StoresOrigin || (pattern.Kind == BoundTypeKind.Function && !inferred) || (!Shaped(pattern, type) && !TryPairLayer(pattern, out _, out _)))
+            pattern = inferred || pattern.Kind == BoundTypeKind.Parameter ? type : Formed(pattern, type);
+            if (!type.StoresOrigin || (pattern.Kind == BoundTypeKind.Function && !inferred) || !Shaped(pattern, type))
             {
                 return;
             }
@@ -289,19 +296,18 @@ public sealed partial class Binding
             return false;
         }
 
-        // One step of a part below a borrow layer: the Origin it stores itself, then, beside the pattern's shape, its Origin arguments and
-        // its components; whether the step formed an item. A pair layer's slot, the implicit `o` of an original `s/T` included, is stored
-        // only in its binder's borrow cases; at a use it is the slot its substitution stores: a borrow's Origin, a caller's pair slot in
-        // that pair's borrow cases, and none for a value binding, which leaves the relation vacuous (SPEC 8.1.1, 8.1.2, 15.6.5). An inferred
-        // Type's part that is a layer in every case ends the walk below it: its own walk (NextPart) relates what it stores to it, so a chain
-        // of n borrows has one relation per layer, not n of them.
+        // One step of a part below a borrow layer: the Origin it stores itself, then its Origin arguments and its components (EnterStored
+        // entered only a part shaped as its Type); whether the step formed an item. A pair layer's slot, the implicit `o` of an original
+        // `s/T` included, is stored only in its binder's borrow cases; at a use it is the slot its substitution stores: a borrow's Origin, a
+        // caller's pair slot in that pair's borrow cases, and none for a value binding, which leaves the relation vacuous (SPEC 8.1.1, 8.1.2,
+        // 15.6.5). An inferred Type's part that is a layer in every case ends the walk below it: its own walk (NextPart) relates what it
+        // stores to it, so a chain of n borrows has one relation per layer, not n of them.
         private bool NextStored(ref WellFormedFrame frame)
         {
             var pattern = frame.Pattern;
             var type = frame.Type;
             var argument = frame.Argument;
-            var shaped = Shaped(pattern, type);
-            var arguments = shaped ? Math.Min(pattern.OriginArguments.Count, type.OriginArguments.Count) : 0;
+            var arguments = Math.Min(pattern.OriginArguments.Count, type.OriginArguments.Count);
             var step = frame.Step++;
             if (step == 0)
             {
@@ -321,7 +327,7 @@ public sealed partial class Binding
             }
 
             var i = step - arguments - 1;
-            if (shaped && i < pattern.Components.Count)
+            if (i < pattern.Components.Count)
             {
                 var child = argument?.Components[i];
                 if (FirstMet(this.binding.wellFormedParts, pattern.Components[i], type.Components[i], child, this.layer.Query))

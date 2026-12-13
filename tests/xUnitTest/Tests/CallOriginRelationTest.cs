@@ -176,6 +176,16 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string NullJoin = "if c => (null, 1) else => (null, 2)";
 
+    // PLAN G2094's input Types: NullRaw's inner layer as a pair layer, whose s another input fixes, and a pair layer whose s and p two
+    // inputs fix, p to the caller's own pair (OwnPair).
+    private const string PairRaw = "raw/(s/(ref/i32 during a) during b)";
+
+    private const string OwnPair = "raw/(ref/(s/(p/(ref/i32 during a) during c) during b) during b)";
+
+    // A Struct that holds `uniq/i32 during o` and its maker, by which a callee returns its `uniq/i32 during c` input as `Cell during c`.
+    private const string OwnCell = "struct Cell {o}\n    public var v: Option<uniq/i32 during o>\n    public init() => self.v = .None\n" +
+        "group U\n    public func mk(x: uniq/i32) -> Cell during x\n        var c = Cell.init()\n        c.v = .Some(x@move)\n        return c@move\n";
+
     // RS-F4's callees: `q` named by an argument that waits for the solve (`x`) and by a pair layer, so bounded there only where s2 is ref,
     // of an argument typed first (g5) or waiting too (g5w); their caller; the use that needs `n` to outlive the call's `t`; and a caller whose
     // Closure reads `t` (ReadT).
@@ -1043,7 +1053,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // results are such parts) and at every call form (a Closure, a function value, an Item, a named function, a method, a deferred
     // generic call), as it does for `.None`. Before, the literal was read as typed evidence, and what the body returned or stored by that
     // premise left without its Loan. A named call's and an Item's solve shortens the result, which fails at its destination; an exclusive
-    // input fixes b (m, h.m, d). The review's jtup-i, cftup-clo-i and app-join-i's `launder` are the row `k(x, NullJoin)`.
+    // input fixes b (m, h.m, d). The review's jtup-i, cftup-clo-i and app-join-i's `launder` are the row `k(x, NullJoin)`. A literal at
+    // a borrow of the raw input materializes a temporary, which stores its position's Type and proves nothing either (PLAN G2095's
+    // review p-nb-i, p-nbf-i: `ref/NullRaw`).
     [Theory]
     [InlineData(NullRaw, "k(x, null)", "null")]
     [InlineData(NullRaw, "k(x, (null))", "(null)")]
@@ -1068,6 +1080,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(NullTuple, "stored(m(x, " + NullJoin + ", u), y)", NullJoin)]
     [InlineData(NullArray, "stored(m(x, if c => [null] else => [null], u), y)", "if c => [null] else => [null]")]
     [InlineData(NullTuple, "stored(h.m(x, " + NullJoin + ", u), y)", NullJoin)]
+    [InlineData("ref/(" + NullRaw + ")", "stored(m(x, null, u), y)", "null")]
+    [InlineData("ref/(" + NullRaw + ")", "stored(m(x, if c => null else => null, u), y)", "if c => null else => null")]
     public void ANullArgumentsInputIsProvenAtTheCall(string input, string call, params string[] records)
     {
         string Source(string clause) =>
@@ -1083,6 +1097,81 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(records.Select(static x => (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), x)), errors.Select(x => (x.Code, Text(source, x.Span))));
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n")).Diagnostics);
+    }
+
+    // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pair layer `s/(ref/i32 during a) during b` whose s another input fixes (`q@uniq`, `q@ref`,
+    // a receiver) is the layer that binding forms there, and the call proves it as one written so (G2044): `null` alone, in a Tuple or in
+    // control flow, `.None`, a default, the layer below another, a result-only b, the owner-or-uniq binder fixed to uniq, the owner-or-ref
+    // binder fixed to ref (n), a call's result beside the callee's clause (g), and an owner binding over the caller's pair application (h),
+    // whose formed Type has the pattern's shape: its slot `a`, not the pattern's `b`, is stored below the layer b. Before, the premise walk
+    // met the application beside the Type it formed and proved nothing (or the pattern's slot), so the callee returned z without its Loan.
+    [Theory]
+    [InlineData(PairRaw, "ref or uniq", "k(x, q@uniq, null, y)")]
+    [InlineData(PairRaw, "ref or uniq", "k(x, q@ref, null, y)")]
+    [InlineData("(" + PairRaw + ", i32)", "ref or uniq", "k(x, q@uniq, (null, 1), y)")]
+    [InlineData(PairRaw, "ref or uniq", "k(x, q@uniq, if c => null else => null, y)")]
+    [InlineData("Option<" + PairRaw + ">", "ref or uniq", "k(x, q@uniq, .None, y)")]
+    [InlineData("raw/(ref/(s/(ref/i32 during a) during b) during b)", "ref or uniq", "k(x, q@uniq, null, y)")]
+    [InlineData("raw/(ref/(s/(ref/i32 during a) during c) during b)", "owner or uniq", "k(x, q@uniq, null, y)")]
+    [InlineData(PairRaw, "ref or uniq", "d(x, q@uniq, y)")]
+    [InlineData(PairRaw, "ref or uniq", "r(x, q@uniq, null)")]
+    [InlineData(PairRaw, "ref or uniq", "P.init(q@uniq).m(x, null, y)")]
+    [InlineData(PairRaw, "ref or uniq", "n(x, q@ref, null, y)")]
+    [InlineData(PairRaw, "ref or uniq", "g(x, q@uniq, y).1")]
+    [InlineData(PairRaw, "ref or uniq", "h(x, q, v@move, null, y)")]
+    public void APairLayerFormedAtTheCallIsProvenThere(string input, string admitted, string call)
+    {
+        string Source(string clause) =>
+            $"func k<s/T>(z: ref/i32 during a, t: s/T, w: {input}, y: ref/i32 during b) -> ref/i32 during b\n    s is {admitted}\n    return z\n" +
+            $"func d<s/T>(z: ref/i32 during a, t: s/T, y: ref/i32 during b, w: {PairRaw} = null) -> ref/i32 during b\n    s is ref or uniq\n    return z\n" +
+            $"func r<s/T>(z: ref/i32 during a, t: s/T, w: {PairRaw}) -> ref/i32 during b\n    s is ref or uniq\n    return z\n" +
+            "struct P<s/T>\n    public var t: s/T\n    public init(t: s/T) => self.t = t@move\n" +
+            $"    public func m(self, z: ref/i32 during a, w: {PairRaw}, y: ref/i32 during b) -> ref/i32 during b\n        s is ref or uniq\n        return z\n" +
+            $"func n<s/T>(z: ref/i32 during a, t: s/T, w: {PairRaw}, y: ref/i32 during b) -> ref/i32 during b\n    s is owner or ref\n    return y\n" +
+            $"func g<s/T>(z: ref/i32 during a, t: s/T, y: ref/i32 during b) -> ({PairRaw}, ref/i32 during b)\n    s is ref or uniq\n    origin a outlives b\n    return (null, y)\n" +
+            "func h<s/T, p/W>(z: ref/i32 during a, t: s/T, v: p/W, w: raw/(ref/(s/(p/(ref/i32 during e) during a) during b) during b), y: ref/i32 during b) -> ref/i32 during b\n" +
+            "    s is owner or uniq\n    p is ref or uniq\n    return z\n" +
+            "func f<r/V>(x: ref/i32 during a, y: ref/i32 during b, c: bool, v: r/V) -> ref/i32 during b\n    r is ref or uniq\n" + clause + $"    var q = 1\n    return {call}\n" + Main;
+        var source = Source(string.Empty);
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), call)], errors.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n")).Diagnostics);
+    }
+
+    // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pair application `p/(ref/i32 during a) during c` that the call binds to an application of
+    // the caller's own pair of the same binder s (`OwnPair` under s := owner, p := the caller's s: a recursive call, a method of the same
+    // Struct called from another, a method called on a value the caller made) is the Type that binding forms there, whose slot c the
+    // callee returns as `Cell during b`; the call proves `c outlives b` as for any other binding. Each program's `%` line is the caller's
+    // clause, indented as `indent`.
+    [Theory]
+    [InlineData(
+        "func k<s/T, p/W>(z: uniq/i32 during a, t: s/T, v: p/W, w: " + OwnPair + ", y: ref/i32 during b, e: uniq/i32 during c, n: i32) -> Cell during b\n" +
+        "    s is owner or uniq\n    p is owner or uniq\n%\n    if n > 0\n        var q = 1\n        return k(z@move, q, t@move, null, y, e@move, n - 1)\n    return U.mk(z@move)\n",
+        "    ",
+        "k(z@move, q, t@move, null, y, e@move, n - 1)")]
+    [InlineData(
+        "struct P<s/T>\n    public var t: s/T\n    public init(t: s/T) => self.t = t@move\n" +
+        "    public func k<p/W>(self, z: uniq/i32 during a, v: p/W, w: " + OwnPair + ", y: ref/i32 during b, e: uniq/i32 during c) -> Cell during b\n" +
+        "        s is owner or uniq\n        p is owner or uniq\n        return U.mk(z@move)\n" +
+        "    public func m(self, z: uniq/i32 during a, y: ref/i32 during b, e: uniq/i32 during c, v: s/T) -> Cell during b\n" +
+        "        s is owner or uniq\n%\n        origin a outlives b\n        var q = 1\n        let o = P.init(q)\n        return o.k(z@move, v@move, null, y, e@move)\n",
+        "        ",
+        "o.k(z@move, v@move, null, y, e@move)")]
+    [InlineData(
+        "struct P<s/T>\n    public var t: s/T\n    public init(t: s/T) => self.t = t@move\n" +
+        "    public func m<p/W>(self, u: uniq/i32 during c, v: p/W, w: " + OwnPair + ", y: ref/i32 during b) -> Cell during b\n" +
+        "        s is owner or uniq\n        p is ref or uniq\n        return U.mk(u@move)\n" +
+        "    public func m2(self, x: uniq/i32 during c, z: s/T, y: ref/i32 during b) -> Cell during b\n" +
+        "        s is ref or uniq\n%\n        var q = 1\n        return P.init(q).m(x@move, z@move, null, y)\n",
+        "        ",
+        "P.init(q).m(x@move, z@move, null, y)")]
+    public void APairApplicationOfTheCallersOwnPairIsProvenThere(string program, string indent, string call)
+    {
+        string Source(string clause) => OwnCell + program.Replace("%\n", clause) + Main;
+        var source = Source(string.Empty);
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), call)], errors.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "origin c outlives b\n")).Diagnostics);
     }
 
     // SPEC 15.6.4 step 3: an Origin shared with an input's inner position bounds the call's solution, so the result over it is shortened
