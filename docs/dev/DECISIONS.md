@@ -31345,6 +31345,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Amended (W-550, G2080 commit 1, Front): two valid programs that RS-F11 (W-549) rejected, j1nk-v and dnk-v (`artifacts/units/g2080-rsf11/p/`),
     are accepted again by R7-M312's commit-1 fold (SPEC 15.2.2: an operand the premises prove `static` (q has `origin q outlives static`, so q equals
     `static`, SPEC 15.2.3) leaves the meet before the meet law reads it); they were RS-F11's interim loss, named to the owner with W-549 (O-678).
+  - Amended (W-551, G2080 (A), Front; R7-M333): the read node is the one representation of an operand's candidate in the meet; `ReadAt`
+    also reads a raw anchor that `Owned` read by its sources (StaticOrigin's mark) as its reading (`AnchorReading`; `static` where it has no
+    other source).
 
 
 - **R7-M305 A `let` region whose declaration reaches nothing has no candidate, for every reader and for good** (Middle; 2026-12-12; Major, an acceptance mover (class 1); PLAN G1974, G1544; Q-1178, D-1823;
@@ -32054,6 +32057,34 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - The `for` `_` slot's position dropped (changes generated code, above).
     - The deferred side list of per-binding Types: the positions carry `SelectedType` and `Dependency` instead; no second writer.
 - **Amended by R7-M332:** R7-M305 (its "an Origin written before the declaration (a Pattern binding's, a `for` slot's: an earlier local's)" now names the construct's region that a standing `let` binding or immutable slot stores, FormBindingTypes' HeldOpening; a variable only `var` bindings store keeps the call's region).
+- **R7-M333 RS-F11's read takes Owned's anchor reading** (Front, 2026-12-13; PLAN G2080, G2097, class 1, leaks in safe code; Major, an
+  acceptance mover; the owner's O-744 (A); `artifacts/units/g1997/`: design-b1.md, proto-g2080.md, f-ruling.md 16 and 23 to 26,
+  family-g2080a.md; `artifacts/units/g2080-anchor/trace.md`; `artifacts/units/g2080a-rsf11/`: design.md, attack.md) SPEC 15.6.5, 15.3.6,
+  15.2.3. Amends R7-M302.
+  - **Rule.** The meet law's read (`Binding.ReadMeetIn` with `ReadAt`, `TyCtxt.ReadMeet`; R7-M302) is the one form in which a reader's
+    candidate enters a meet. Besides each inferred operand's candidate it reads a raw anchor that `Owned` read by its sources as that
+    reading: `AnchorReading` (Binding.ClosureResults.cs, beside `AnchorSources`, the one owner of an anchor's reading), `AnchorSources`'
+    reading in the anchor's own body without the anchor itself, `static` where it has no other source (R7-M312: an anchor with no source
+    is proven against `static`). So `x outlives (u and v)` with u a raw shared anchor beside a `var` region or a second anchor asks
+    `x outlives static`: one UnprovenOriginRelation_Kd at `= x`.
+  - **New representation: the anchor marks** (`anchorMarks`, Binding.Capabilities.Facts.cs): each raw anchor `StaticOrigin` read by its
+    sources in the run, marked by `AnchorWaits` (its walk over the anchors its body formed, every operand, waiting or not); cleared at each
+    run's start (`BeginRun`). Its one reader is the C1-F4 view's walk.
+  - **New representation: the anchor readings** (`anchorReadings`, Binding.OriginRows.cs), the view's fact: the view's walk
+    (`PrepareOriginRows`) gives each marked anchor its `AnchorReading`, formed with the rows, and `ReadAt` reads it (`ReadMeetIn` reads at
+    a body's slice, so the view is current). No run-scoped set is read lazily at A5 (F's ruling 25.2 (a)).
+  - **Reason.** In `let m: ref/i32 during (u and v) = x` with u `(*p)@ref`, x outlives the meet's own row, so the anchor has no source;
+    `Owned` read it by its sources as `static`, trusting "the value's fit asks it", while the meet law found no fixed end for the anchor and
+    asked nothing of x, and RS-F11's read left an anchor (no region variable, no call's region) as it was. `Owned` over m, or over a `var`
+    or a struct m is stored into, kept a caller's ended local: keep-var and keep-anc read 32759 for 63 natively on dev (g2080-anchor). The
+    region forms of G2080 (a `var` region read as its candidate by a Closure body or `Owned`, by its chains by the meet) are already closed
+    by RS-F11's read (W-549), which takes every inferred operand's candidate as a choice.
+  - **Rejected:** a row `region outlives its candidate` labelled for A5's walks and not judged (8bc96d073, 05c65e174; never landed): with
+    RS-F11 in it was the read node's fact in a second representation (2^n mixed choices, `AMeetsInferredOperandsAreReadOncePerClass(ends)`
+    over the storage limit; 31 duplicate or mixed records), and under the read alone it changed no program (3,856 cells, 5,077 tests) and
+    had no other consumer (attack.md: 217 programs, Outlives without it stricter or equal); the row replacing the read node (13 RS-F11 rows
+    lost, 159 programs newly accepted: M's conditions (1) and (3)); the anchor's row kept in the walk beside the read (loses both G2097
+    rows: the read gives `(u and static)` = u, an inferred node, and the chains take no such row's edge); the marks read lazily at A5 (ruling 25.2 (a)).
 - **R7-M334 A region J2 opened beside its evidence candidate is fixed at its call like any other; R7-M279's `Opened` is removed (PLAN G1921; the cost guard restated by O-749 (A))** (Middle; 2026-12-13; Major, an acceptance mover (class 1); Q-1219, D-1866; F's review ACCEPT, no conditions; `artifacts/units/g1921p/`: design.md, design2.md, rescope.md, m-ruling.md (rulings 3 to 10), owner-q-guard.md, review-f.md, impl2/d-row.md; `e2df36138`, `d4e0e35b1`) SPEC 15.3.6, 10.8.1, 15.6.4 step 3. Supersedes R7-M279 by removal; amends R7-M278 and R7-M327.
   - **Rule.** `FixCallRegions` fixes each open region of a formed call whose call recorded an upper bound on it in every case, after the call's last relation (R7-M278). J2's opening records E on the region (`RecordOpening`, Condition 0), so a region opened beside its evidence candidate meets that rule and is fixed at its call, every waiting fit in its value. A later relation of another call over it is judged against that value, SPEC 15.3.6's candidate: `X outlives t` is a bound of the call's region only while it is free, and a fixed one gives no bound (the leak of PLAN G1921: a `var`'s region as the waiting part, a value call, a join, a Closure's `during t`, an assignment, a loop, case limits).
   - **Representation.** `LocalRegion.Opened`, its write in `RecordOpening`, its reset with `Solved` and `FixCallRegions`' skip (`!row.Opened`) are removed (src +30 -32 in all). RS-F4's `LocalRegion.Unevidenced` keeps its meaning, its one reader (`FixCallRegions`) and its RS-3 removal (R7-M328). Its write read `!row.Opened && Folded`; it is now written by `RecordOpenings` alone, in two steps of one method: first `Unevidenced = Folded.Contains(variable)` for each region the call opens, then each opening beside E (`RecordOpening`, whose one caller is `RecordOpenings`) clears it. The order is the rule "E means evidenced", stated once in `RecordOpening`; nothing fails and nothing falls back. The recomputed mark equals the old `Opened` by reading and by cells (11,540 programs). Judged by F's review: one owner, not a coupling by order. Rejected: one assignment `Folded && !<a Condition-0 entry for this region>`: about four lines more, or a lambda that allocates on every warm call (`AWarmRebindOfCallsAllocatesNothing` forbids it).
