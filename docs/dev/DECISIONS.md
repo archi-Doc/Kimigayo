@@ -22504,6 +22504,7 @@ Closure row of `MirCases.Branch`).
     premise, hiding a definite Proof failure behind a Resource record); 2^m patterns at a Type's scope (ruling 13 item 2,
     superseded by ruling 14); all 2^b subsets of a mask (SPEC 8.15.2; cost; N6).
   - Amended by R7-M298 (2026-12-12): `Every` is also proven to outlive the region's chain ends.
+  - Superseded in part by R7-M346 (RS-6d c1): ValueIn's reading publishes the judgment's case variation (`Cased`), not LocalRegions' CaseRegion.
 - **R7-M225 A `let`-fixed call region is never forming; FormingCallRegion is the one predicate for a call region still forming (FCR)**
   (Front, Binding, 2026-12-03; Major, an acceptance mover and a record mover; PLAN G1589, G1544, G936, G1629; F's FCR-1 to FCR-4;
   design `artifacts\units\f-fcr\design.md` d2 and its re-anchor, review `review-d2.md`, the Middle's read `m-read-d2.md`) SPEC 15.3.6,
@@ -32607,6 +32608,27 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     for the join (BorrowPattern's join is the representation). `SolvedStatic`'s dropped k is RS-6d's (M's ruling R1 (B)).
   - Supersedes R7-M186 Open's `JudgeLocalRegion` part (r5-case-b's citation). c2 (A5's split: SplitValue, Split; G1935) amends this
     entry after RS-3 c3.
+- **R7-M346 RS-6d c1: an Owned judgment's case variation is published by ValueIn's one reading (`Cased`), not by CaseRegion's second walk**
+  (Front, 2026-12-13; RS-6d c1, behaviour unchanged; design `artifacts/units/rs-6d/design.md` §2.2, M's review ACCEPT WITH CONDITIONS,
+  ruling 1 B1/N1). Supersedes part of R7-M222's bullet "An Owned judgment's cases": "LocalRegions publishes it (CaseRegion), walking
+  ValueIn's atoms by ValueIn's own tests" becomes "ValueIn's reading publishes it (`Cased`), stored in RegionTable's T4 row beside the
+  read": one walk, not two. The reason that no longer holds: CaseRegion was a second copy of ValueIn's tests, kept apart because the read
+  was made after the cases were chosen. `Cased` is derived exactly as CaseRegion derived it (B1): a region carried in some cases alone or
+  an own call region is Cased; an own published value, an own `var` or a region carried in every case is Cased iff it has a candidate
+  (CandidateRegion), else as its value's read; a meet when an operand is (so a carried `let` with a published value follows its value,
+  m6-clolet-v/-i). "The judgment's cases are that region's declaring definition's (`CaseLimits.Definition(binder)`)" becomes "the
+  judgment's node's definition's (`Definition(JudgedAt(scope))`)", equal wherever Cased (N1; asserted over the Unit set, the family and
+  B's generated sets before CaseRegion was deleted). StaticOrigin reads first at the first judged pattern (the slot's, `slot & cases`; the
+  null request where the definition varies by no binder); a read that is not Cased where the definition varies is read again at the null
+  request (today's case-free value), until c1b removes the null request (Q2/N2). R7-M222's case-free judgment under condition 0 and its
+  independence of the case bound are unchanged by c1 (c2 judges it under the slot's Condition). Rejected: a first read always at the null
+  request (adds a case-free read to every Cased judgment with a varying binder: OriginProofScalingTest's exact doubling); keeping
+  CaseRegion beside `Cased` (two walks of one rule).
+
+- **c1b (eaf456e42, on the same branch):** the same entry adds: "StaticOrigin reads every Origin at a borrow pattern's case
+  (the first at the slot's pattern of its definition's cases, None where it varies by no binder); no ValueIn read asks the case-free value
+  (D1), so ValueIn's null branch and RegionTable's T4 M6 exception (a case-free row stored though it set the deferral fact) go." D1's
+  reader list (LocalRegions' RegionValue comment) loses "StaticOrigin's case-free request".
 
 ## Tatara (adopted 2026-11-19)
 
