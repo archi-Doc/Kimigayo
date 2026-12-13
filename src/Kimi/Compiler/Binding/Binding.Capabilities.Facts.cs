@@ -78,10 +78,10 @@ public sealed partial class Binding
     // alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes at the
     // relation's scope, within that definition): so one pattern is one read, not one Semantics case, whose borrows (ResolvedCases.Borrows,
     // MirCases.Borrows) also hold the binders that admit only borrows. The first read is the first pattern's that has the slot (Next's
-    // ascending order), case-free where the definition varies by no binder. An Origin whose read is one Origin
+    // ascending order; the one pattern None where the definition varies by no binder). An Origin whose read is one Origin
     // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
-    // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D): where the definition varies, it is read again case-free (the null
-    // request, until RS-6d c1b reads it at the first pattern). A null Origin argument and an unproven Origin are Unknown; where that
+    // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D), its first read being the same at every pattern (not Cased). A null
+    // Origin argument and an unproven Origin are Unknown; where that
     // definition has no analyzed case (VaryingBinders null) a Cased judgment is an Error carrying what it rests on through the proof channel
     // (NoCaseCause): the emptying environment, or the definition's failure (CheckCaseBound), so a use resting on a CaseLimit record is its
     // dependent. `slot` is the Condition of the slot the Origin stands at (CapabilityKey; None: every case): a pattern without it has no
@@ -105,7 +105,7 @@ public sealed partial class Binding
         {
             var definition = Definition(JudgedAt(scope));
             var cases = this.VaryingBinders(definition);
-            var (read, cased) = this.ValueIn(resolved!, scope.Function, cases is { IsNone: false } every ? slot & every : null);
+            var (read, cased) = this.ValueIn(resolved!, scope.Function, slot & cases.GetValueOrDefault());
             if (cased && cases is null)
             {
                 this.readsUnboundedRegion = held;
@@ -113,11 +113,6 @@ public sealed partial class Binding
             }
 
             var varying = cased ? cases.GetValueOrDefault() : BorrowPattern.None;
-            if (!cased && cases is { IsNone: false })
-            {
-                this.readsUnboundedRegion = false; // the first read is not the judgment's: its deferral fact is dropped
-                read = this.ValueIn(resolved!, scope.Function, null).Read;
-            }
 
             var use = JudgedAt(scope);
             var body = this.JudgedBody(scope);

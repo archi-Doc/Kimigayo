@@ -413,14 +413,14 @@ public sealed partial class Binding
     // (b)); a region a nested signature only names (SPEC 15.3.4) and a region with no value stay, and so does a region with no answer yet
     // (NoAnswerYet), which sets the deferral fact (readsUnboundedRegion). A value names no region whose value names it back (RegionValue), so
     // each read in turn ends; where the region table holds each is read once per key (valueInReads, ValueInRow). StaticOrigin's Owned
-    // judgment reads it for a `request`: the case-free value (null; RegionValue(origin)), or a borrow pattern's case, whose borrows the
-    // request is (RegionValue(origin, request)). SPEC 15.3.6, 8.15.2 (PLAN G1667, D; G1942): `Cased`, whether the read takes a per-case
+    // judgment reads it for a `request`, a borrow pattern's case, whose borrows the request is (RegionValue(origin, request)): no reader
+    // asks the case-free value (D1). SPEC 15.3.6, 8.15.2 (PLAN G1667, D; G1942): `Cased`, whether the read takes a per-case
     // value, whatever the request: a region the body carries in some cases alone (CarriedIn) or one of that body fixed at its call
     // (OwnCallRegion), a `var` region of that body or a region the body carries in every case that has a candidate (CandidateRegion), or one
     // whose value, a published value included, is read so in turn; a meet where an operand is. Not Cased, the read is one Origin in every
     // case: a parameter's, `static`, a Type's or a signature's universal, a call's open region, a published value, a region a nested body
     // only names (SPEC 15.3.4, 15.6.5). StaticOrigin judges a Cased read in each borrow pattern of its definition's cases.
-    internal (BoundOrigin Read, bool Cased) ValueIn(BoundOrigin origin, Koto? function, BorrowPattern? request)
+    internal (BoundOrigin Read, bool Cased) ValueIn(BoundOrigin origin, Koto? function, BorrowPattern request)
     {
         this.KeepTable();
         return this.TableHolds() ? this.ValueInRow(origin, function, request) : this.ReadValueIn(origin, function, request);
@@ -448,7 +448,7 @@ public sealed partial class Binding
     // reads it, its receivers resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2),
     // as stored values are raw: so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified
     // Closure's receiver atoms by its receiver.
-    // Read at the row's own polarity and for reach (the carried walk, row 6, retention's equality, StaticOrigin's case-free request): every
+    // Read at the row's own polarity and for reach (the carried walk, row 6, retention's equality): every
     // entry for an upper row, L_∅ for a lower one. A Closure's published position reads PositionValue (DECISIONS R7-M249).
     internal BoundOrigin? RegionValue(BoundOrigin origin) => this.RegionValue(origin, (BorrowPattern?)null).Value;
 
@@ -1395,7 +1395,7 @@ public sealed partial class Binding
 
     // ValueIn's one reading of `origin` in the body of `function`, for `request`, and whether it is Cased (ValueIn). A region of that body is
     // carried by none (CarriedIn reads an enclosing body's).
-    private (BoundOrigin Read, bool Cased) ReadValueIn(BoundOrigin origin, Koto? function, BorrowPattern? request)
+    private (BoundOrigin Read, bool Cased) ReadValueIn(BoundOrigin origin, Koto? function, BorrowPattern request)
     {
         this.OriginProofMetrics?.ValueInRead();
         if (origin.Kind != OriginKind.Intersection)
@@ -1408,14 +1408,13 @@ public sealed partial class Binding
                 return (value.Read, call || value.Cased);
             }
 
-            // A region the body carries is read as its value in the cases that carry it: the request's own (the case-free one is asked where
-            // no case varies: the case with every binder a borrow).
+            // A region the body carries is read as its value in the cases that carry it: the request's own.
             var own = this.OwnVarRegion(origin, function);
             var varying = BorrowPattern.None;
             var carried = own || call ? 0 : this.CarriedIn(origin, function, out varying);
             var cased = call || (carried != 0 && carried != PatternsAbove(varying, BorrowPattern.None)) ||
                 ((own || carried != 0) && CandidateRegion(origin, region));
-            var reads = own || call || (carried & PatternAt(varying, request ?? BorrowPattern.All)) != 0;
+            var reads = own || call || (carried & PatternAt(varying, request)) != 0;
             if ((reads ? this.RegionValue(origin, request).Value : null) is { } candidate)
             {
                 var value = this.ValueIn(candidate, function, request);
