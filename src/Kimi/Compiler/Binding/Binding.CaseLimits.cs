@@ -187,8 +187,8 @@ public sealed partial class Binding
         return PairBinder.CaseProduct(binders);
     }
 
-    // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the definition declaring the region whose
-    // candidate the read takes, LocalRegions.CaseRegion; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
+    // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the judgment's definition, declaring every
+    // region a Cased read takes, ValueIn; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
     // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; bit i in PairBinders' order, PairSlotCondition's
     // number): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
     // for no definition: a read that is one Origin in every case has the one case-free judgment, under Condition None, which holds in every
