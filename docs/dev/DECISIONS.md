@@ -32223,6 +32223,74 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     after-pass question for declared bodies, another contract over the same body state.
 
 
+- **R7-M337 A nested join that rests on a failed source supplies its formed Type to the enclosing join** (Back, 2026-12-12; R7-I2 g-3, first commit; records
+  only) SPEC 14.9.2 step 2, 23.1.2; DECISIONS Q13, O-665 (2).
+  - Rule: option C (PLAN G103 R1, BU-79): a Dependent join with a candidate completes with the Type it formed, which its consumers check. An enclosing join is
+    such a consumer: it takes that Type as a candidate and rests on the failed source (`ResultCandidates`).
+  - Supersedes in part BU-78's reading "a failed source, unbound or typed, is no candidate" for that typed one. Its reason, that a failed part is no evidence,
+    does not hold there: the Type comes from the sources that did not fail, so a typed sibling that conflicts with it is an independent failure (R7-M212's
+    fa1-jc). Excluded from step 2's Type but fitted to it, it gave a false `TypeMismatch_Kd` beside a literal sibling, and at a call it left `HasTyped` false, so
+    an independent misfit was lost (htuk).
+  - Moves (records only, no acceptance move): `TypeMismatch_Kd` -437, each the enclosing result's duplicate misfit at the nested join (r151's 139 among
+    them); dependent records `PrerequisiteUnavailable_Kd` -16, `UnprovenOriginRelation_Kd` -9, `NoApplicableOverload_Kd` -6, `UnresolvedBinding_Kd` -6;
+    gains `NoApplicableOverload_Kd` +114 and `UnsatisfiedOriginRelation_Kd` +5 (BU-79's consumer check, dev's `let` and declared-result spellings),
+    `TransferRequired_Kd` +114, `InvalidAssignment_Kd` +138, `ComparisonLoanConflict_Kd` +275 and `MovedPlace_Kd` +170 (independent failures the untyped
+    anonymous function hid, or dev's places in the `if` and `nest` shapes).
+  - Rejected: resting without a check in `BindWaitedSources` (loses the independent conflict with a typed sibling); a check only where the Type came from
+    defaults (a mode by how the Type was formed).
+  - Open (PLAN G2119): an element of a whole that is such a join is still left out of its place's Type and then fitted to it (`FormPlaces`).
+- **R7-M338 No Type of a result source exists before it binds** (Back, 2026-12-12; R7-I2 g-3; Major, an acceptance mover by two classes; consent: Middle) SPEC
+  10.5.1, 10.8.1, 14.9.1, 14.9.2 steps 1 to 3, 4.3.1, 15.8.2.
+  - A join's, or an inferring anonymous function's, Target before its sources bind is step 1's: the expectation, or a written array shape's Type until R7-I2 e2
+    (PLAN G1947). Step 2 is decided once, over the bound sources (DecideResult). A context's sources have one writer, `AddSource` (3b), and what their forms
+    give the join (HasLiteral, HasValue, Whole) one writer, `ResultContext.AddForms`, whose callers are `AddSource` and `AddUncollectedSources`. `AddSource`
+    adds a collected source's form, or a nested selection's, `do`'s or `loop`'s context facts; one without a context in the pass is a recovery, whose form
+    gives nothing. `AddUncollectedSources` adds the forms of a subtree no join collects, which SPEC 14.9.1 counts: a Pending plan's arms, which BindMatch does
+    not bind, and a parser recovery (a misplaced nested `if`, a transfer kept with its operand), bound without its meaning. The form walk reads them before
+    any of the subtree binds (`SurveyWithin`), for the subtree's own context and each enclosing target's that takes forms, up to its function; its callers are
+    BindMatch's Pending branch and the first statement of BindNodeCore's recovery case. HasTyped is ResultCandidates'. `SourceFormOf` is the one reading of a
+    source's form, shared with the form walk, which serves unbound sources alone: is an unbound join one value (Materialization), are all its sources
+    literals (TryArithmetic), what an uncollected subtree's sources give their joins. The walk has no function row any more.
+  - Deleted: ResultEvidence with BuiltinRouteEvidence, BuiltinOperandEvidence, CallResultEvidence, SurveyablePosition and resultLocalEvidence;
+    InferResultExpected's scalar part; ResultNeverEvidence, ConversionCanComplete, conversionEvidenceScope, IndependentTargetType; MayBeValueQualifier;
+    ResultContext's Evidence, PartialEvidence, HasNever and LiteralDefault.
+  - Acceptance (class 3 fixed): a construction without Type arguments as a source (`if c => Box.init(x) else => Box.init(y)`, `do => Box.init(x)`): the survey
+    gave the join the open `Box` as its Type and each source was checked against it. PLAN G1319 (closed): a by-case Closure whose omitted result is inferred
+    (`var h = func [value] () => value`, `s is owner or uniq`) is valid by SPEC 15.8.2; the survey's Type fixed the result at the binder's Origin.
+  - Supersedes in part:
+    - R7-M221, "The survey's early step-2 Type (J) is kept only when the survey read every non-literal source": its classified path serves every join;
+    - R7-M189, the survey's writes of `Target` (the array shape's is left), and its amendment of BU-254, "or step 2's choice from independent evidence";
+    - R7-M268, "Its one writer is the survey's `SourceEvidence`" (now `AddSource`) and "the survey writes no step-2 Type";
+    - R7-M212, "the survey takes no J from typed sources" (there is none anywhere);
+    - BU-5 (1) "`BeginResult` surveys ... the body takes the surveyed Type" and (2) whole: the operator arms of `ResultEvidence`;
+    - BU-43, "The survey takes a bound source that awaits as no evidence (`ResultEvidence`), and a transfer as Never" (the bound source says both);
+    - BU-78 as amended (G368 (1)), "its survey found one at any depth": a nested typed part counts through the nested join's Type (R7-M337) or its wait;
+    - R7-M176, R7-M211 and R7-M147: `IndependentTargetType` as a reader of `HoldsTargetOmission` and `IsBorrowTarget`; R9-M39: the same as a reader of
+      `WrittenTarget`;
+    - R7-M297, its "Until R7-I2 g-3" line: met.
+  - Records (3a against 3z, the eight sets, 278,832 programs; 3b moves none: its cells, hand probes and the repository's programs equal 3a's byte for
+    byte, and VERIFICATION's three comparisons hold): acceptance only the 47 construction tuples (78 programs, spellings a 47
+    and c 31), rejected -> accepted; on the rejected constructions `NoApplicableOverload_Kd` -364 (each source checked at the open `Box`),
+    `TypeMismatch_Kd` -42 and `TransferRequired_Kd` -4 resting on it, and the join's one `TypeMismatch_Kd` +46. Elsewhere only spelling a (and c in 2)
+    moves, each to its other spellings' records: `TypeMismatch_Kd` -251 (a source's misfit recorded at the source and at the join),
+    `UnprovenOriginRelation_Kd` -98 (a source checked at the survey's Type: `ou.k.*` bodies 90, `func () => (if c => wu else => 1)` 8), `TypeMismatch_Kd`
+    +6 and `NoApplicableOverload_Kd` +2 (a takes the record b and c have; `237:nam.wr|{one,nul}|if|rtb`). Spellings now agree in every set but BU-2's
+    decision (1) (9 acceptance tuples, 6 record tuples) and spelling c's call form in ctx (108 tuples, unchanged since dev).
+  - Outside the sets: R7-M297's t9 (`pk(func (q: bool) => try mo())`) loses `InvalidTryReturn_Kd`: no call is selected, so no result is decided.
+    PLAN G1319's Closures (x4-x6: called directly, through `h@uniq` or a payload callee; j1, m1, d1 and their uniq-only rows) lose the false
+    `UnprovenOriginRelation_Kd` and are valid, their SPEC 15.8.2 label: the survey's Type fixed the result at the binder's Origin (8.1.1's stored `o`).
+    The annotated twin (`func [value] () -> s/T => value`: ta, tau, e3, e3u) keeps it, the uniq case invalid; the owner and concrete twins stay valid;
+    x4if (`=> (if true => value else => w)`) loses its dependent `UnprovenOriginRelation_Kd` beside `InvalidCaptureBinding_Kd`. The hand probes move
+    only in these classes; the repository's 1,803 programs do not move.
+  - Depth (3b): ten joins nested n deep, n = 80, 160, 240: the typed leaf `x` 56, 75, 121 ms and `t.0` 53, 86, 108 ms against the base's `x` 59, 124, 164 and
+    `t.0` 209, 2412, 7847 (one walk of each source, no walk per level; `impl-g3\depth-b2.txt`, the base's `t.0` from `depth-b.txt`).
+  - Rejected: keeping J where the survey reads everything (a second inference with its own withdrawals, O(n^3) at depth); deleting J but keeping the per-join
+    walk (the depth cost stays; so the deletion and the move land in one row); a Pending plan's unbound sources in `Sources` (no Type, and RestValue and
+    HoldsErasedSource read a nested join's sources), or none collected (prep §6's departure from design r1.1 §G: beside such a match the join took `ref/i32`
+    for `i32`, the implementation review's B1); the form of a recovery read in `AddSource`, after it bound (BindUnknownChildren gives its literals their
+    defaults first, so beside `r` the join took `ref/i32` for 3a's `i32`: rescope-g3b.md); a nested merge of HasTyped in `AddSource` (no program reads it: a nested join that
+    waits makes its outer join wait by AwaitsByParts, any other has a Type).
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
