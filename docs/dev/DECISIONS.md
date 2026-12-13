@@ -20899,6 +20899,7 @@ Closure row of `MirCases.Branch`).
   - Amended by the gate's removal (PLAN G1629, 872442bc7d): the Rule's "2a's `condition == 0` gate stays until S3's answer (item 25)" is done; FitOrigin passes the fit's Condition, so every writer of a region bound states its case.
   - Amended by R7-M343 (2026-12-14): the one presence test is BorrowPattern.PresentIn, BodyCaseMask is InBody, and a candidate is read for a case's borrows (None: no borrow), not for `cases`.
   - Amended by R7-M344 (2026-12-14): the kept outlives variables are the region table's. `outlivesKept` holds the member and variable counts (no version); a run keeps its closed variables where the table holds at the key the run began at (TableHolds), and they are dropped at its one clear point (KeepTable) when no run is open beyond them. `ReadsAtVersion` and `KeptHold` are gone. A run that begins on kept variables beyond the lists still throws (InternalInvariant).
+  - Amended by R7-M350 (2026-12-14): the kept outlives variables are the region table's. `outlivesKept` holds the member and variable counts (no version); a run keeps its closed variables where the table holds at the key the run began at (TableHolds), and they are dropped at its one clear point (KeepTable) when no run is open beyond them. `ReadsAtVersion` and `KeptHold` are gone. A run that begins on kept variables beyond the lists still throws (InternalInvariant).
 - **R7-M186 A conditional entry of a carried region is judged under the class's borrows joined with its Condition (PLAN G1581)**
   (Middle; Major; builds on R7-M185; SPEC 15.3.6 :436-444, 15.6.1 :617, 15.6.5 :913, :921, 23.1.2).
   - **Rule.** The fixed-fixed oracle reads a local region its closure did not reach at its longer end as entries `(Origin,
@@ -32138,6 +32139,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Held for RS-3, accepted as before, no leak found** (`artifacts/units/g1957/attack.md`): q13-r5u-i (the limit a `var`'s region), f4-kind-i, f4-kvar-i, f4-kchain-i, f4-kfit-i, G1948's, G1957's and G1958's programs. The valid s-wait-v, r-varw-v, c-vcww-v, f4-free3-v and f4-pvcall-v stay rejected (class 3).
   - **Rejected.** Fixing every region without E: the V of "Without E" and r-vcw-v. Leaving a limit that is not fixed to the region as well (r-vcw-v stays accepted through the open region): a Closure then reads the region without the `var`'s, so b2-vc-i (I, rejected before) is accepted until RS-F11. The region's value per case as A5's reading (commits 3 and 5 of `claude/f-rs-f4`): correct, but it is RS-3's representation, and no leak needs it. Publishing the limits beside E for waited variables: the region would be fixed
     before a value call's waiting part completes. Dropping the departure's mark with the lower bound: f4-dep-cmp-v, valid, takes tw-g944-dep-inc-i's Language error.
+  - Amended by R7-M350 (2026-12-14): `LocalRegion.Unevidenced` stays through RS-3 (its one reader, `FixCallRegions`, still decides a call-fixed region's class from its sources); it is removed with RegionSolution's class of a region's value, RS-6b (the owner's O-760 (A)).
 - **R7-M329 A handed callable takes an input whose Type, or a part it holds by value, a parameter holds (PLAN G1080, G2064)** (Front's
   ground, built by the Middle's seat, 2026-12-13; class 1, a leak in safe code; an acceptance mover, invalid accepted to rejected; F's
   condition 12-13 00:14; `artifacts/units/part-arg/`: cause.md, state.md) SPEC 15.6.4 ("a value of its Type, of a part it holds by
@@ -32640,6 +32642,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   independence of the case bound are unchanged by c1 (c2 judges it under the slot's Condition). Rejected: a first read always at the null
   request (adds a case-free read to every Cased judgment with a varying binder: OriginProofScalingTest's exact doubling); keeping
   CaseRegion beside `Cased` (two walks of one rule).
+  - Amended by R7-M350 (2026-12-14): T4: every read stored with its deferral fact, RS-3 c2's one rule; RS-6d c1b's "not stored" branch goes. Its row is (Read, Unbounded, Cased), and a hit sets the fact again (RS-3's merge of RS-7a, b4321e319; no program moved).
 
 - **c1b (eaf456e42, on the same branch):** the same entry adds: "StaticOrigin reads every Origin at a borrow pattern's case
   (the first at the slot's pattern of its definition's cases, None where it varies by no binder); no ValueIn read asks the case-free value
@@ -32727,6 +32730,81 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     12-12 (d2c5213fe, D-1793, R7-M287), "a proof made in a case reads the well-formedness premises of that case's Types", gives `a outlives
     static` in the `ref` case from b's Type, and the owner case has no Origin. c2 changes the row to accepted (Q13: a newly valid program).
   - Not rejected anew: R7-M222's "2^m patterns at a Type's scope" stays rejected (the case-free arm enumerates nothing).
+
+- **R7-M350 The region table: one key, one test and one clear point for every kept read of a region's value (RegionSolution Rule 4;
+  RS-3 c0, c1, c1b, c2, c2b, c2c, c3, c4)** (Middle; 2026-12-14; Major (a new canonical component), behaviour unchanged; `ebe512f68` (c0), `9221812e5` (c1),
+  `f0adc13e2` (c1b), `0942b6b48` (c2), `98e4267df` (c2b), `b4321e319` (c2 on RS-7a), `f848c0e4c` (c2c), `0bfc00b49` (c3), `6879e59d2` (c4); design `artifacts/units/rs-3/design.md`, rulings `m-ruling.md`; builds on R7-M185, R7-M343; the owner's O-727 (a),
+  O-752 (A); SPEC 8.15.2, 15.3.6, 15.6.5)
+  - **Rule.** `Binding.LocalRegions.Table.cs` (its contract heads the file) holds, for one key of the region graph, what LocalRegions'
+    solver answered for one executable body's regions, so each (component, case) is solved once and each later read is a lookup. The key
+    is `TableKey` = (regionVersion, regionValues, completedDefaults): a completed default (Final's proof of a deferred slot) moves it, as
+    the rows store completed Origins. `TableHolds` is the one test of every read and every write of a row: no body being bound, no
+    reading-cycle pass open, no `let` fix running (`TableContext`), and the stores at the current key. Where it fails, a read solves in
+    per-read scratch (the caseSets ranges, nestedReads, a walk not kept) and neither reads nor writes a row. `KeepTable` is the one clear
+    point, at each entry of the stores (ValueIn, the private RegionValue, ChainsOf, EveryEnds, BeginOutlivesRun, StrongestEnd): where the
+    table does not hold, each store with no read of it open is cleared, capacity kept, and the stores take the key only where all were
+    cleared in a context that keeps rows; BeginRun and ResetLocalRegions set it to none. A row is written only under the key its read began at: each read (a run, a range of case sets,
+    a floor) takes the key at its start, after its KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current key or none), and
+    writes only where the table holds at that same key, so a key that a nested read moved and kept again is never written under.
+  - **Reads (c2).** `RegionTable` (Binding.Table) is the table's read surface: `Request(region, least)` the T2 row (At, Ceiling, and Lowers,
+    the floor's reading), `At`, `Floor` (a `RegionFloor`: a ReadOnlySpan over the row's write-once entries, the reading and the meet, none
+    for a lower reading) and `CaseFreeValue` (D1). A published value and a call-fixed region's value are read through them as before
+    (the value; SourcesValue). The Binding readers (ValueIn's reading, PositionValue's parts, ResultPremises' Read) read through it,
+    and A5's (c3): the oracle (SplitValue, Outlives' carried arm, ValueEdge, the Reads gate, Equate, which reads `Ceiling`, Request's other
+    end), Atoms' rows 5 and 6 and ReadAt, Retention's AddRegionMeet and OriginClasses' CarriedRegions, and OriginRows' AddRegionValueRows
+    (`CaseFreeValue`, c4; RS-7b's rewrite reads the published row). The table's reads are the one surface (c4): the entry forms
+    `RegionValue(origin)`, `RegionValue(origin, borrows)` and the oracle's `CarriedReading` are gone, the private RegionValue is the
+    solver's one request, and `CandidateEntries` is the floor's private fill (FloorOf, its one caller, into `floorAtoms`).
+    A floor is filled once per key between clears: a fill that found its own row stored (it would have read its
+    own floor; no solver step reads one) is a broken contract (InternalInvariant; c2b).
+  - **Rows.** T2, `requestRows`: the private RegionValue's case requests, (region, least case, endInTurn) to (Value, Every, Lowers). T1a:
+    EndCaseSets' harvest writes each completed upper case set's meet as the T2 row of each candidate member at the set's own case, so a
+    case variable is solved once per (component, case); the scratch rows still end with their range. T1b: the kept walk (endIndex,
+    endSets, keptEnds, everyIndex, everyEnds) and `strongestRows`, StrongestEnd's (region, borrows, endInTurn) to (End, Read). T4,
+    `valueInReads`: ValueIn's reads per (Origin, reading body, case) (no null request after RS-6d c1b), since an unmemoized read of a
+    region DAG is exponential in its depth; every read is a row (Read, Unbounded, Cased) with whether it set the deferral fact, and a hit
+    sets the fact again (M6's one rule, c2; no program moved; RS-6d c1b's "not stored" branch goes, R7-M346 as amended). T5, `floorRows`: (region, least case, endInTurn) to a range of `floorBlocks` (fixed blocks kept across
+    runs, a longer floor a block of its own; appended at the key, never moved, reset at the first store at a new key or run; where the
+    table does not hold, the same fill writes a scratch range indexed by no row; a floor fills a list of its own, `floorAtoms`, not the
+    solver's scratch valueAtoms, whose ranges the fill's steps open and remove: StrongestEnd removed a lower floor's told ends with its own
+    range, latent until c3's oracle read them; c2c), with the reading and the meet. A row
+    computed through a ring operand read in turn carries endInTurn in its key; no ring read in turn reads ValueIn (DEBUG asserts it). The
+    kept outlives variables (`outlivesKept`) hold while the table does. T3, the case-free value (D1), is the null request's T2 row (M2's
+    one rule, c2; no program moved), until RS-4b and RS-6. A frozen library region's rows are rows like any other's (c2b; no program
+    moved): contract C protects the frozen LocalRegion row, which no table write touches. A published value is no row: it is read from
+    LocalRegion.Published (RS-7a), its entries completed at each read.
+  - **Sources.** `LocalRegionSources` also goes stale at a completed default (`LocalRegion.SourcesDefaults`), the event of the key's
+    third part, under its own per-region test: sources are kept while a body is bound, where TableHolds fails (M8; no program moved).
+  - **Replaced.** valueInVersion and ReadsAtVersion, Annotations' `valueInVersion = -1`, KeptHold and outlivesKept's version, Chains'
+    endsAt and KeepWalk: each kept memo's own validity; LocalRegion.Solution and SolutionVersion (c2). valueInReads is T4.
+  - **Temporary.** `nestedReads` (RegionValue's answers within its outermost open read, for a case request where the table does not
+    hold) and `positionReads` (PositionValue's reads per root): RS-4b removes both (the owner's O-752 (A), 12-13 16:59) once a nested
+    body's table holds during its enclosing body's binding, RS-4b's added scope (a nested body's proofs read its own premises with the
+    enclosing regions as fixed atoms), and no row depends on endInTurn (the ring read). `LocalRegion.Unevidenced` (R7-M328): its removal
+    is postponed to RS-6b (O-760; M's ruling 23: its one reader still decides a call-fixed region's class from its sources), so RS-3
+    keeps it.
+  - **Open (no witness).** A nested body's kept chain ends whose walk compared an enclosing region read inside a ring read in turn
+    (ChainsOf to LongerRead to ValueAt to the ring operand's ceiling) depend on the read that filled them, as before the table. No program
+    is known to reach that path. RS-4b removes it with the ring read. It gets no key part, since keying it could move a verdict.
+  - **Not built.** TableOf's null table (the plan's "no table yet"): in RS-3 a published value and a call-fixed region's value are read
+    during their body's binding through the same reads (ResultPremises' Read, ValueIn's reading of its own call region), where a null
+    table would drop them, so the reads keep RegionBounded's gate (NoAnswerYet) and the null table is RS-4b's, with its one fact.
+  - **Guard.** OriginProofScalingTest+RegionTableTest: every (region, case) of a valid program read at Final (the table's Request(region,
+    k), and its Floor behind A5's oracle's gate, the case with every borrow) in one order, and in a fresh compilation in the reverse
+    order after each D1, is equal, a split ring, the mixed row's V twin and a call-fixed region beside a case with no value among them,
+    each of those three with its SPEC value in each case, and a lower row with a reading-cycle partner and a published `let` (c3), each
+    lower row's floor in the owner and ref cases its SPEC 15.6.5 value, a lower bound proven to outlive every other where a larger case
+    keeps it (c4, `ALowerRowsFloorInEachCaseIsWhatANestedBodyIsTold`, four rows; it fails with the shared-list defect put back; it replaces
+    c2c's comparison with CandidateEntries' fill, which failed before c2c's fix); with a default completed between two reads (B1), a ring operand read in turn and then its plain request
+    (B2), and a `let` fix (none reaches a row). RS-1's corpus, read forward and in reverse against the parent, takes the place of
+    design §4 risk 3's DEBUG comparison of a harvested row with a fresh solve.
+  - **Reason.** Each kept memo of a region's value had its own validity and a case request was never memoized, so the every-slot ring
+    solved its chain again per slot (quadratic, now linear) and the lower floor solved the cases above each borrow pattern again (3^u,
+    now 2^u). The two stores cost a constant per compilation (+176 B), an allocation that makes equivalent work faster (AGENTS).
+  - **Rejected.** Storing T2 and T1b raw and completing them at each read (the solve itself reads completed inputs); a regionVersion move
+    at a completed default (it would also stale the sources and D1, a wider invalidation); endInTurn as a conjunct of the test (as a key
+    part it keeps today's rows); keeping the case variables' scratch rows across ranges (a later range would read them under a `let` fix
+    or a body being bound); allocating the two stores lazily (not simpler).
 
 ## Tatara (adopted 2026-11-19)
 
