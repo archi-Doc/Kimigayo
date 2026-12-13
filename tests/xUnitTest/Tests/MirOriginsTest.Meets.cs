@@ -6,7 +6,7 @@ using Xunit;
 namespace XunitTest;
 
 // A5's meet law at a shorter end (SPEC 15.3.6; U3-design.md's twelfth amendment) and the nested-body limit, on the view's rows: each
-// operand has one bound here, so each in-edge takes one choice and its record is that edge's.
+// operand has one bound here, so each in-edge takes one choice and its record is that edge's, where a row does not say otherwise.
 public sealed partial class MirOriginsTest
 {
     // The caller's parameters of the meet-law family (U3-design.md's `gen-meets.py`): three free Origins, static, and a forcing reference
@@ -20,8 +20,50 @@ public sealed partial class MirOriginsTest
     // `a outlives static` over the enclosing call's region `a` holds only if `short outlives static`, Refuted (SPEC 15.6.5).
     internal const string Hole9 = "func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n";
 
+    // A holder D{x} of one reference, and a Closure that carries c's region x.s and returns its parameter during (x.s and q) as during q.
+    internal const string Slot = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
+
+    internal const string Carried = "    let d = func [c@move] (w: ref/i32 during (x.s and q)) -> ref/i32 during q => w\n";
+
     // `x: (a and d)` with a call region `a` bounded by r1 (a forcing reference) and `d` taken from a parameter: one literal Fixed operand.
     private const string LiteralMk = "func mk(p: Option<ref/(ref/i32 during a) during r1>, y: uniq/(ref/i32 during r1), w: ref/i32 during d, x: ref/i32 during (a and d)) -> i32 => 0\n";
+
+    // A function whose `var c: D{x}` gives x.s one upper bound, p, so the candidate p (SPEC 15.3.6); `#`: the place of one more premise.
+    private const string Inferred = Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    var c: D{x} = D.init(v: p)\n";
+
+    // x.s with the bounds p and a, so the candidate (p and a), one node of the meet law: a outlives (p and a and q).
+    private const string TwoBounds = Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32) -> ref/i32 during g\n    origin p outlives g\n    origin q outlives g\n" +
+        "    origin a outlives g\n    var c: D{x} = D.init(v: p)\n    c = D.init(v: a)\n    let d = func [c@move] (w: ref/i32 during (x.s and q)) -> ref/i32 during g => w\n    return d(a)\n";
+
+    // y.s with the candidate q where t is owner and (q and x.s) where t is ref, `#` the place of one more premise.
+    private const string CaseBounds = Slot + "func f<t/U>(p: ref/i32, q: ref/i32, r: ref/i32, g: ref/i32, a: ref/i32, e: Option<t/(t/i32 during p) during g>) -> ref/i32 during g\n" +
+        "    t is owner or ref\n    origin q outlives g\n    origin r outlives g\n    origin a outlives p\n#    var c: D{x} = D.init(v: p)\n" +
+        "    var k: (D{y}, Option<t/(t/i32 during x.s) during y.s>) = (D.init(v: q), .None)\n" +
+        "    let d = func [k@move] (w: ref/i32 during (y.s and r)) -> ref/i32 during g => w\n    return d(a)\n";
+
+    // A holder of two references whose method takes a value during the meet of its two slots.
+    private const string Merge = "struct Merge {s, t}\n    public let l: ref/i32 during s\n    public let r: ref/i32 during t\n    public var last: ref/i32 during (s and t)\n    public init(l: ref/i32 during s, r: ref/i32 during t)\n" +
+        "        self.l = l\n        self.r = r\n        self.last = l\n    public func push(self: uniq/Self, w: ref/i32 during (s and t)) => self.last = w\n";
+
+    // Calls whose region J2 opens: one argument bounds it by p, and the other one waits (First) or bounds it in one Semantics case alone
+    // (G5, Paired).
+    private const string First = "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\n";
+
+    private const string G5 = "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n";
+
+    private const string Paired = G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, r: ref/i32, n: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    origin m outlives r\n    origin p outlives r\n" +
+        "#    let t = g5<s/i32>(.Some(p), z@move)\n";
+
+    // A Closure that carries t and returns its parameter during (t and r) as during r, called with n.
+    private const string CarriedCall = "    let d = func [t] (w: ref/i32 during (t and r)) -> ref/i32 during r => w\n    return d(n)\n";
+
+    // A holder whose region is contravariant, so that its candidate is its strongest lower bound.
+    private const string Lower = "struct D {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
+
+    private const string Both = "func both(a: ref/i32, b: ref/i32) -> ref/i32 => a\n";
+
+    // A holder whose region equals the call region q, which an owner-or-ref argument beside it bounds in one Semantics case alone (G2033).
+    private const string EqualMk = Slot + "func mk<s/T>(n: ref/i32 during q, x: Option<s/T during q>) -> D{r}\n    origin r.s == q\n    s is owner or ref\n    return D.init(n)\n";
 
     // A callee whose Closure argument's input and result lie during the call region `a`, which is Fixed in the Closure's body.
     private const string RegionMk = "func mk(p: Option<ref/(ref/i32 during a) during b>, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during a) -> i32 => 0\n";
@@ -30,7 +72,9 @@ public sealed partial class MirOriginsTest
     // operand, at the in-edge's site: a literal Fixed operand (q) beside a call region bounded by r; distinct ends (r and q), Refuted for
     // a local's Borrow and Unknown for a third parameter (C-49's mx_bad, mx_fix); a nested meet (the bound of a call region bounded by
     // a meet, the record at p's row); a cycle of two meets through two locals; two in-edges into one meet, each judged; and an operand
-    // whose only edge is its axiom edge into its own meet, which is never walked, so it has no bound and a finite source is valid.
+    // whose only edge is its axiom edge into its own meet, which is never walked, so it has no bound and a finite source is valid; two
+    // `var` regions with the candidates p and q (PLAN G1975), which a local's Borrow pushed into a holder's meet does not outlive; and the
+    // same two, each also with the chain end g: a record for (p and q) and one for g, none for (p and g), which g implies (SPEC 23.1.2).
     [Theory]
     [InlineData(LiteralMk + "func k(r: ref/i32, q: ref/i32, ur: uniq/(ref/i32 during r)) -> i32\n    let short = 2\n    return mk(.None, ur, q, short@ref)\n", "UnsatisfiedOriginRelation_Kd short@ref")]
     [InlineData(LiteralMk + "func k(r: ref/i32, q: ref/i32, e: ref/i32, ur: uniq/(ref/i32 during r)) -> i32\n    return mk(.None, ur, q, e)\n", "UnprovenOriginRelation_Kd e")]
@@ -44,8 +88,120 @@ public sealed partial class MirOriginsTest
     [InlineData("func mk(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d), x2: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MeetParams + ") -> i32\n    let short = 2\n    return mk(.None, ur, .None, uq, r, e)\n", "UnprovenOriginRelation_Kd e")]
     [InlineData("func mk(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d), x2: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MeetParams + ") -> i32\n    let short = 2\n    return mk(.None, ur, .None, uq, r, r)\n")]
     [InlineData("func mk(w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MeetParams + ") -> i32\n    let short = 2\n    return mk(.None, uq, short@ref)\n")]
+    [InlineData(Merge + "func f(p: ref/i32, q: ref/i32) -> i32\n    let n: i32 = 1\n    var h = Merge.init(l: p, r: q)\n    h.push(n@ref)\n    return h.last@follow\n", "UnsatisfiedOriginRelation_Kd n@ref")]
+    [InlineData(Merge + "func f(p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32) -> i32\n    origin p outlives g\n    origin q outlives g\n    var h = Merge.init(l: p, r: q)\n    let e: ref/i32 during g = h.l\n    let k: ref/i32 during g = h.r\n    h.push(a)\n    return h.last@follow\n", "UnprovenOriginRelation_Kd a", "UnprovenOriginRelation_Kd a")]
+    [InlineData(Slot + "func f(x: ref/i32, y: ref/i32) -> i32\n    var v: D{a} = D.init(v: x)\n    let p: D{w} = v@move\n        origin w.s outlives a.s\n        origin x outlives w.s\n    let e: Option<ref/(ref/i32 during y) during w.s> = .None\n    return 0\n", "UnprovenOriginRelation_Kd ref/(ref/i32 during y) during w.s")] // varlet-v: valid by the owner's O-725 (a) (w.s is a.s, which reaches nothing fixed), a named narrowing of PLAN G1975: p's published value is still the meet (a.s and x), whose operand a.s gives its candidate x; RS-F3's c2 publishes a.s alone and restores it
     public void AMeetAtAShorterEndOutlivesOneBoundPerOperand(string source, params string[] problems)
         => Assert.Equal(problems, Origins(MirBuildTest.Compile(source + Main)));
+
+    // PLAN G1975 (SPEC 15.3.6: "Each variable's other bounds are then checked against its candidate"; 15.6.5): an inferred region on the
+    // right of a relation in a meet also reaches its candidate, at the place where the value enters the meet; each program leaked a value
+    // out during q, or was read as static, when a reader outside the chains (the Closure, `Owned`, the published result) took the region as
+    // its candidate, and each twin's premise makes it valid. The meet: written at a Closure's parameter (meetarg), with a chain end g
+    // beside the candidate (gend), over a region the Closure carries in turn (turnc), reached through a source variable (srcvar), of two
+    // regions (two), a `let` region's published value (letmeet), an equality's other end (eq), over a call's region (callu), an invariant
+    // region (inv), in one Semantics case alone (casep, casevar); read by `Owned` (own) and by an inferred result (pub). Where nothing
+    // reads the region outside the body the rule is the same (noread; carry, where the Closure is written after the relation), so a line's
+    // validity does not depend on a later Closure (carrynest: one that reads a value alone); nor on where the meet is written: a method's
+    // parameter (push, pushcap), a join under a `let` name (join), a parameter's invariant slot (puteq). An operand that only the meet
+    // names, its one bound `static`, gives it too (stat2, stat2two); a candidate is read in turn (deep), through a ring of two regions
+    // (ring); and it is an operand's alone, so a local that the operand also bounds adds no choice, and no record, of its own candidate
+    // (ladder, ladder2). A call's open region that a `let` holds is read outside the body as the meet of its call's bounds, and so here:
+    // beside a waiting argument (mn, whose meet only its call forms; none; arg, which the waiting argument bounds too), and beside an
+    // argument that bounds it in one Semantics case alone (the rows on g5), read by a Closure, through a second call, by a `let`, by
+    // `Owned` and by a published result, its callee called by value, with two such arguments, through a clause, and over another call's
+    // region. So is one that a `var` holds, which no declaration fixes, as the candidate (p and that region) names it (the rows with
+    // `var t`: no reader, a Closure, a published result, `Owned`, and a bound that a later use gives), and one that a region read by its
+    // lower bound names (the rows on Lower, the last of them over two such regions, and `inner`'s, whose header reads k.s before its
+    // variance is known; PLAN G1973). A region that a candidate names gives its own candidate and not its ends g and h besides (sib).
+    // A holder's region equal to such a call's region, read by a Closure, gives that call's bounds: a `var` holder's region at the owner
+    // argument (G2033's a-lm-w-i; a-lm-v its twin), and a call's open region met with q there (a-cr3-i; a-cr2-v's premise). A `var`
+    // holder's region read by a Closure whose written result is a meet gives its candidate k too (cap, PLAN G2034: n outlives (k and q),
+    // O-728 (A)); beside a region with no candidate, whose ends well-formedness gives, the choice is (those ends, the other's candidate)
+    // (mix-clo: a outlives (g and p)). A Closure whose inferred result is the value (`return u`) also has the record at `u` (`at`: the
+    // records' sites, split at `|`), the same failure found again (SPEC 23.1.2; DECISIONS Q13); on g5's region, which the Closure's own
+    // call opens (RS-F4), `= n`'s record alone, as on dev. The rows on Lower and Slot over `j1(y, .None)` record `q outlives y` twice at
+    // `q` since PLAN G1921 fixes j1's region at its call: one failure, read through the region as itself and as its value (`q|q`), a
+    // dependent record on a program already rejected, counted (DECISIONS Q13; a class-4 PLAN row, removal RS-3's one value per region).
+    [Theory]
+    [InlineData(Inferred + Carried + "    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32) -> ref/i32 during q\n    origin p outlives q\n    origin p outlives g\n    origin a outlives g\n#    var c: D{x} = D.init(v: p)\n    let e: ref/i32 during g = c.v\n" + Carried + "    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData(Inferred + "    var b: D{y} = D.init(v: c.v)\n    let d = func [b@move] (w: ref/i32 during (x.s and q)) -> ref/i32 during q => w\n    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData(Inferred + Carried + "    var r = a\n    return d(r)\n", "r", "origin a outlives q")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32, r: ref/i32) -> ref/i32 during q\n    origin p outlives q\n    origin r outlives q\n#    var c: D{x} = D.init(v: p)\n    var h: D{y} = D.init(v: r)\n    let d = func [c@move, h@move] (w: ref/i32 during (x.s and y.s)) -> ref/i32 during q => w\n    return d(a)\n", "a", "origin a outlives p")]
+    [InlineData(Both + Inferred + "    let k: D{y} = D.init(v: both(c.v, q))\n    let u: ref/i32 during y.s = a\n    let g = func [u] () -> ref/i32 during q => u\n    return g()\n", "a", "origin a outlives q")]
+    [InlineData(Both + Inferred + "    var k: D{y} = D.init(v: both(c.v, q))\n        origin y.s == (x.s and q)\n    k = D.init(v: a)\n    let d = func [k@move] () -> ref/i32 during q => k.v\n    return d()\n", "D.init(v: a)", "origin a outlives q")]
+    [InlineData("func two(x: Option<ref/i32 during u>, y: Option<ref/i32 during u>) -> ref/i32 during u => $abort(\"no\")\n" + Inferred + "    var t = two(.Some(c.v), .Some(q))\n    let d = func [t] (w: ref/i32 during (t and q)) -> ref/i32 during q => w\n    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData("struct Cell {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func set(self: uniq/Self, w: ref/i32 during s) => self.v = w\nfunc f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    var c: Cell{x} = Cell.init(v: p)\n    c.set(p)\n" + Carried + "    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData(Slot + "func f<t/U>(p: ref/i32, q: ref/i32, a: ref/i32, e: Option<t/(t/i32 during a) during q>) -> ref/i32 during q\n    t is owner or ref\n    origin p outlives q\n#    var c: D{x} = D.init(v: p)\n" + Carried + "    return d(a)\n", "a", "t is ref")]
+    [InlineData(CaseBounds, "a", "origin a outlives q")]
+    [InlineData(Slot + "func keep<T>(v: T) -> i32\n    T is Owned\n    return 0\nfunc f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n#    var c: D{x} = D.init(v: p)\n    let u: ref/i32 during (x.s and q) = a\n    return keep(u)\n", "a", "origin a outlives static")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    let h = func [p, q, a] ()\n        var c: D{x} = D.init(v: p)\n        let u: ref/i32 during (x.s and q) = a\n        return u\n    return h()\n", "a|u", "origin a outlives q")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n#    var c: D{x} = D.init(v: p)\n    let u: ref/i32 during (x.s and q) = a\n    return u@follow\n", "a", "origin a outlives p", "origin a outlives q")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n#    var c: D{x} = D.init(v: p)\n    let u: ref/i32 during (x.s and q) = a\n    let d = func [c@move] () -> i32 => c.v@follow\n    return d() + u@follow\n", "a", "origin a outlives p", "origin a outlives q")]
+    [InlineData(Merge + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n#    var h = Merge.init(l: p, r: q)\n    h.push(a)\n    return h.last@follow\n", "a", "origin a outlives p", "origin a outlives q")]
+    [InlineData(Slot + "func f(z: ref/i32 during static, q: ref/i32, a: ref/i32) -> ref/i32 during q\n#    var c: D{x} = D.init(v: z)\n" + Carried + "    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    var r = p\n    var s = r\n    var t = s\n    let d = func [t] (w: ref/i32 during (t and q)) -> ref/i32 during q => w\n    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during q\n    origin p outlives q\n    origin b outlives q\n#    var r1 = p\n    var r2 = b\n    r2 = r1\n    r1 = r2\n    let d = func [r1] (w: ref/i32 during (r1 and q)) -> ref/i32 during q => w\n    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    var r = p\n    var s = r\n    s = b\n    let d = func [r] (w: ref/i32 during (r and q)) -> ref/i32 during q => w\n    let n = s@follow\n    return d(a)\n", "a", "origin a outlives q")]
+    [InlineData(Merge + "func f(p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32) -> ref/i32 during g\n    origin p outlives g\n    origin q outlives g\n#    var h = Merge.init(l: p, r: q)\n    h.push(a)\n    let d = func [h@move] () -> ref/i32 during g => h.last\n    return d()\n", "a", "origin a outlives p", "origin a outlives q")]
+    [InlineData(Slot + "func f(z: ref/i32 during static, q: ref/i32, a: ref/i32) -> ref/i32 during q\n#    var c: D{x} = D.init(v: z)\n    var b: D{y} = D.init(v: z)\n    let d = func [c@move, b@move] (w: ref/i32 during (x.s and y.s)) -> ref/i32 during q => w\n    return d(a)\n", "a", "origin a outlives static")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32) -> i32\n#    var r1 = p\n    var r2 = r1\n    r2 = b\n    var r3 = r2\n    r3 = c\n    let u: ref/i32 during (r1 and q) = a\n    return u@follow + r3@follow\n", "a", "origin a outlives q", "origin a outlives p")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, a: ref/i32, c: bool) -> i32\n#    var r = p\n    let t = if c => r else => q\n    let e = func [] (w: ref/i32 during t) -> i32 => w@follow\n    return e(a)\n", "a", "origin a outlives p", "origin a outlives q")]
+    [InlineData("func put(out: uniq/(ref/i32 during (a and b)), x: ref/i32 during a, y: ref/i32 during b) => out@follow = x\nfunc f(p: ref/i32, q: ref/i32, r: ref/i32) -> i32\n#    var o = r\n    var x1 = p\n    var y1 = q\n    put(o@uniq, x1, y1)\n    return o@follow\n", "o@uniq", "origin r outlives p", "origin r outlives q")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n#    var c: D{x} = D.init(v: p)\n    let d = func [c@move] (w: ref/i32 during (x.s and q)) -> i32 => w@follow\n    return d(a)\n", "a", "origin a outlives p")]
+    [InlineData(First + "func mn(a: ref/i32 during q, b: ref/i32 during q) -> ref/i32 during q => a\nfunc f(p: ref/i32, r: ref/i32, n: ref/i32) -> ref/i32 during r\n    origin p outlives r\n#    let t = j1(p, .None)\n    let w = mn(t, r)\n    let u: ref/i32 during w = n\n    let g = func [u] () -> ref/i32 during r => u\n    return g()\n", "n", "origin n outlives r")]
+    [InlineData(First + "func f(p: ref/i32, r: ref/i32, n: ref/i32) -> ref/i32 during r\n    origin p outlives r\n#    let t = j1(p, .None)\n" + CarriedCall, "n", "origin n outlives r")]
+    [InlineData(First + "func f(p: ref/i32, d: ref/i32, r: ref/i32, n: ref/i32) -> ref/i32 during r\n    origin p outlives r\n    origin d outlives r\n#    let t = j1(p, .Some(d))\n" + CarriedCall, "n", "origin n outlives r", "origin n outlives d")]
+    [InlineData(Paired + CarriedCall, "n", "origin n outlives r")]
+    [InlineData("func mn(a: ref/i32 during q, b: ref/i32 during q) -> ref/i32 during q => a\n" + Paired + "    let w = mn(t, r)\n    let u: ref/i32 during w = n\n    let g = func [u] () -> ref/i32 during r => u\n    return g()\n", "n", "origin n outlives r")]
+    [InlineData(Paired + "    let u: ref/i32 during (t and r) = n\n    let g = func [u] () -> ref/i32 during r => u\n    return g()\n", "n", "origin n outlives r")]
+    [InlineData(G5 + "func own<A>(x: A) -> i32\n    A is Owned\n    return 0\nfunc k<s/T>(p: ref/i32 during static, z: s/i32 during static, z2: s/i32 during static, n: ref/i32 during x) -> i32\n    s is owner or ref\n#    let t = g5<s/i32>(.Some(p), z@move)\n    let t2 = g5<s/i32>(.Some(p), z2@move)\n    let u: ref/i32 during (t and t2) = n\n    return own(u)\n", "n", "origin x outlives static")]
+    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    origin m outlives r\n    origin p outlives r\n#    let f = func [p, r, n] (x2: s/i32 during m)\n        let t = g5<s/i32>(.Some(p), x2@move)\n        let u: ref/i32 during (t and r) = n\n        return u\n    return f(z@move)\n", "n", "origin n outlives r")]
+    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    origin m outlives r\n    origin p outlives r\n#    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + CarriedCall, "n", "origin n outlives r")]
+    [InlineData("func p2w<s1/U1, s2/U2>(x: Option<ref/i32 during q>, a: s1/U1 during q, b: s2/U2 during q) -> ref/i32 during q\n    s1 is owner or ref\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T, u/V>(p: ref/i32, z: s/i32 during m, y: u/i32 during o, n: ref/i32, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    u is owner or ref\n    origin m outlives r\n    origin o outlives r\n    origin p outlives r\n#    let t = p2w<s/i32, u/i32>(.Some(p), z@move, y@move)\n" + CarriedCall, "n", "origin n outlives r")]
+    [InlineData("func gc<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during r\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    origin m outlives r\n    origin p outlives r\n#    let t = gc<s/i32>(.Some(p), z@move)\n" + CarriedCall, "n", "origin n outlives r")]
+    [InlineData(G5 + "func p1<s1/U1>(a: s1/U1 during q) -> ref/i32 during q\n    s1 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T, u/V>(z: s/i32 during m, y: u/i32 during o, n: ref/i32, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    u is owner or ref\n    origin m outlives r\n    origin o outlives r\n#    let a = p1<u/i32>(y@move)\n    let t = g5<s/i32>(.Some(a), z@move)\n" + CarriedCall, "n", "origin n outlives r")]
+    [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> i32\n#    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    return u@follow\n", "n", "origin n outlives q")]
+    [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    var t = j1(p, .None)\n    let d = func [t] (w: ref/i32 during (t and q)) -> ref/i32 during q => w\n    return d(n)\n", "n", "origin n outlives q")]
+    [InlineData(First + "func f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    let h = func [p, q, n] ()\n        var t = j1(p, .None)\n        let u: ref/i32 during (t and q) = n\n        return u\n    return h()\n", "n|u", "origin n outlives q")]
+    [InlineData(First + "func keep<T>(v: T) -> i32\n    T is Owned\n    return 0\nfunc f(p: ref/i32, q: ref/i32, n: ref/i32) -> i32\n    origin p outlives static\n    origin q outlives static\n#    var t = j1(p, .None)\n    let u: ref/i32 during (t and q) = n\n    return keep(u)\n", "n", "origin n outlives static")]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mc() -> C during q => C.init()\nfunc f(p: ref/i32, q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin p outlives q\n#    let h = func [p, q, n] ()\n        var t = mc()\n        let z: ref/i32 during t.s = p\n        let u: ref/i32 during (t.s and q) = n\n        return u\n    return h()\n", "n|u", "origin n outlives q")]
+    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, u] () -> ref/i32 during y => u\n    return e()\n", "q|q", "origin q outlives y")]
+    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    let e = func [g@move] (w: ref/i32 during (k.s and y)) -> ref/i32 during y => w\n    return e(q)\n", "q|q", "origin q outlives y")]
+    [InlineData(First + Lower + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var h: Option<D{j}> = .None\n        origin j.s outlives t\n    var g: Option<D{k}> = .None\n        origin k.s outlives j.s\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, h@move, u] () -> ref/i32 during y => u\n    return e()\n", "q|q", "origin q outlives y")]
+    [InlineData(First + Slot + "func mid(q: ref/i32, y: ref/i32) -> ref/i32 during y\n#    let t = j1(y, .None)\n    var g: Option<D{k}> = .None\n        origin k.s outlives t\n    func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n    let u: ref/i32 during (k.s and y) = q\n    let e = func [g@move, u] () -> ref/i32 during y => u\n    return e()\n", "q|q", "origin q outlives y")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, b: ref/i32, g: ref/i32, h: ref/i32, a: ref/i32) -> ref/i32 during g\n    origin b outlives g\n    origin b outlives h\n#    var s = b\n    var r = p\n    r = s\n    let e: ref/i32 during h = s\n    let u: ref/i32 during (r and q) = a\n    return s\n", "a", "origin a outlives q", "origin a outlives b")]
+    [InlineData(EqualMk + "func f<t/U>(p: ref/i32, q: ref/i32, m: ref/i32) -> ref/i32 during q\n    t is owner\n    origin p outlives q\n#    var h: D{y} = D.init(p)\n    let x: Option<t/i32 during y.s> = .None\n    let c: D{z} = mk(p, x@move)\n    let w: ref/i32 during z.s = m\n    let g = func [w] () -> ref/i32 during q => w\n    return g()\n", "m", "origin m outlives p")]
+    [InlineData(EqualMk + First + "func mn(a: ref/i32 during q, b: ref/i32 during q) -> ref/i32 during q => a\nfunc f<t/U>(p: ref/i32, q: ref/i32, m: ref/i32) -> ref/i32 during q\n    t is owner\n    origin p outlives q\n#    let k = j1(p, .None)\n    let w2 = mn(k, q)\n    let x: Option<t/i32 during w2> = .None\n    let c: D{z} = mk(p, x@move)\n    let w: ref/i32 during z.s = m\n    let g = func [w] () -> ref/i32 during q => w\n    return g()\n", "m", "origin m outlives p")]
+    [InlineData("struct H {a}\n    public var x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc f(n: ref/i32, k: ref/i32, q: ref/i32) -> ref/i32 during (k and q)\n#    var t = H.init(k)\n    let u: ref/i32 during (t.a and q) = n\n    let g = func [u] () -> ref/i32 during (k and q) => u\n    return g()\n", "n", "origin n outlives k")]
+    [InlineData("struct D {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct E {s}\n    public var o: Option<ref/i32 during s>\n    public init() => self.o = .None\nfunc f(p: ref/i32, g: ref/i32, a: ref/i32) -> ref/i32 during g\n    origin p outlives g\n#    var y = D.init(v: p)\n    var x = E.init()\n    let e: Option<ref/(ref/i32 during x.s) during g> = .None\n    let d = func [x@move, y@move] (w: ref/i32 during (x.s and y.s)) -> ref/i32 during (x.s and g) => w\n    return d(a)\n", "a", "origin a outlives g")]
+    public void AMeetsInferredOperandReachesItsCandidate(string source, string at, params string[] twins)
+    {
+        Assert.Equal([.. at.Split('|').Select(static x => $"UnprovenOriginRelation_Kd {x}")], Origins(MirBuildTest.Compile(source.Replace("#", string.Empty, StringComparison.Ordinal) + Main)));
+        Assert.All(twins, x => Assert.Empty(Origins(MirBuildTest.Compile(source.Replace("#", $"    {x}\n", StringComparison.Ordinal) + Main))));
+    }
+
+    // The candidate is the region's value and no more (SPEC 15.3.6, 15.3.3): the meet of all its bounds, one node, where a is one of them
+    // (TwoBounds); the meet on the right records no bound, so x.s stays p and c.v outlives p where a outlives q alone (cand-v); and what
+    // the region itself outlives holds by its candidate (selfturn-v, r's value within x.s). A candidate that is or holds a local's borrow
+    // gives no choice (pushfin, pushmix), one that holds a gives a (pusha), one slot takes a later value as its bound (push1loc), as the
+    // exclusive borrow of a join's local does (letuniq), and a well-formedness relation whose shorter end is a call's omitted meet holds
+    // (wf, wfarr); a call's open region whose one bound is a local's borrow gives no choice either (callfin).
+    [Theory]
+    [InlineData(TwoBounds)]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref/i32 during p\n    origin p outlives q\n    origin a outlives q\n    var c: D{x} = D.init(v: p)\n    let d = func [c@move] (w: ref/i32 during (x.s and q)) -> ref/i32 during p => c.v\n    return d(a)\n")]
+    [InlineData(Slot + "func f(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    origin p outlives q\n    var c: D{x} = D.init(v: p)\n    var r = c.v\n" + Carried + "    return d(r)\n")]
+    [InlineData(Merge + "func f() -> i32\n    let m: i32 = 1\n    let n: i32 = 2\n    var h = Merge.init(l: m@ref, r: m@ref)\n    h.push(n@ref)\n    return h.last@follow\n")]
+    [InlineData(Merge + "func f(p: ref/i32) -> i32\n    let m: i32 = 1\n    let n: i32 = 2\n    var h = Merge.init(l: p, r: m@ref)\n    h.push(n@ref)\n    return h.last@follow\n")]
+    [InlineData(Merge + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    var h = Merge.init(l: p, r: q)\n    h = Merge.init(l: a, r: q)\n    h.push(a)\n    return h.last@follow\n")]
+    [InlineData(Slot + "func pick2<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc f(bx: ref/(D{x}), by: ref/(D{y})) -> i32\n    var m1 = bx\n    var m2 = by\n    let t = pick2(m1, m2)\n    return t@follow.v@follow\n")]
+    [InlineData("struct Cell {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func set(self: uniq/Self, w: ref/i32 during s) => self.v = w\nfunc f(p: ref/i32) -> i32\n    let n: i32 = 1\n    var h = Cell.init(v: p)\n    h.set(n@ref)\n    return h.v@follow\n")]
+    [InlineData("func both(a: ref/i32, b: ref/i32) -> ref/i32 => a\nfunc f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    var r = p\n    var slot = both(r, q)\n    let w = slot@uniq\n    w@follow = a\n    return slot@follow\n")]
+    [InlineData("func pick2<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc f(xs: ref/Array<ref/i32 during s> during a, ys: ref/Array<ref/i32 during t> during b) -> i32\n    origin s outlives a\n    origin t outlives b\n    var m1 = xs\n    var m2 = ys\n    var t = pick2(m1, m2)\n    t = m2\n    return t@follow.length@i32\n")]
+    [InlineData(First + "func f(r: ref/i32, n: ref/i32) -> i32\n    let one: i32 = 1\n    let t = j1(one@ref, .None)\n    let u: ref/i32 during (t and r) = n\n    return u@follow\n")]
+    public void ACandidateIsNoBoundOfItsRegion(string source)
+        => Assert.Empty(Origins(MirBuildTest.Compile(source + Main)));
 
     // The nested-body limit (U3-design.md's N4): an enclosing body's call region is Fixed in a Closure's body, where only the enclosing
     // body's rows decide it, so a failing chain with such an end is the located Unsupported_Kd at the chain's site: Refuted at a target
@@ -67,14 +223,15 @@ public sealed partial class MirOriginsTest
     // annotated local (`let k: ref/i32`, its declared region fixed to the call's), a meet's operand (`choose` fixes k's region to the
     // meet of the call's region and p), a region with a recorded bound (keep0's waiting fit, WaitedSolution's cap12) and an enclosing
     // call region fixed at its call (hole9's `a outlives static` at the inner call's `v`, labelled Unknown in
-    // artifacts/units/g1862/out-r/census-labels.md; also OriginRelationDiagnosticTest's row).
+    // artifacts/units/g1862/out-r/census-labels.md; also OriginRelationDiagnosticTest's row; and at the inner call's Closure argument,
+    // where the meet law's read meet adds a record, PLAN G1975, Q13).
     [Theory]
     [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k: ref/i32 = constant()\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
     [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc choose(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during (a and b) => x\nfunc f(p: ref/i32) -> i32\n    let k = choose(constant(), p)\n    let g = func () -> ref/i32 during p => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
     [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc f(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] (q: ref/i32) -> ref/i32 during q => r\n    return 0\n", "UnprovenOriginRelation_Kd r")]
-    [InlineData(Hole9, "UnprovenOriginRelation_Kd v")]
-    public void AFailingChainAtAFixedCallRegionIsItsOwnRecord(string source, string problem)
-        => Assert.Equal([problem], Origins(MirBuildTest.Compile(source + Main)));
+    [InlineData(Hole9, "UnprovenOriginRelation_Kd func [](t: ref/i32 during static) => 0", "UnprovenOriginRelation_Kd v")]
+    public void AFailingChainAtAFixedCallRegionIsItsOwnRecord(string source, params string[] problems)
+        => Assert.Equal(problems, Origins(MirBuildTest.Compile(source + Main)));
 
     // The law's cost (MirOrigins.Meets.cs): Work grows linearly in a close's choices, the product of its operands' bound counts (the
     // product row, C-49 re-check N1: `a` with k bounds and `d` with 8, so 8k choices); in the calls with a meet argument in one body; and
@@ -93,14 +250,17 @@ public sealed partial class MirOriginsTest
     }
 
     // +warm: the stratum on meet-law bodies it judged before allocates nothing: a Refuted and an Unknown derived edge (mx_bad, mx_fix), a
-    // product of 16 choices and a chain of nested meets (the view interns each canonical meet once; the law's storage is pooled).
+    // product of 16 choices, a chain of nested meets and regions whose candidate is a meet, of fixed Origins and, in one case, of a region
+    // (the view interns each canonical meet and each candidate once; the law's storage is pooled).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmMeetLawJudgmentAllocatesNothing()
     {
         var c = MirBuildTest.Compile(DistinctMk + "func k1(r: ref/i32, q: ref/i32, ur: uniq/(ref/i32 during r), uq: uniq/(ref/i32 during q)) -> i32\n" +
             "    let short = 2\n    return mk(.None, .None, short@ref, ur, uq)\nfunc k2(r: ref/i32, q: ref/i32, e: ref/i32, ur: uniq/(ref/i32 during r), " +
-            "uq: uniq/(ref/i32 during q)) -> i32\n    return mk(.None, .None, e, ur, uq)\n" + Product(4, 4) + Nested(4) + Main);
+            "uq: uniq/(ref/i32 during q)) -> i32\n    return mk(.None, .None, e, ur, uq)\n" + Product(4, 4) + Nested(4) +
+            TwoBounds.Replace("func f", "func h1", StringComparison.Ordinal) +
+            CaseBounds[Slot.Length..].Replace("func f", "func h2", StringComparison.Ordinal).Replace("#", "    origin a outlives q\n", StringComparison.Ordinal) + Main);
         var bodies = c.BuildMir().Bodies.ToArray();
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
         var report = new MirReport();

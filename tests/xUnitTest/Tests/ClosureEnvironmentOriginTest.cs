@@ -243,6 +243,10 @@ public class ClosureEnvironmentOriginTest
     private const string LocalAnnotatedConsuming = Consume + EnvBorrow + "    let t = \"a\"\n    let c = func [n, t@move] () -> i32\n        consumeText(t@move)\n" +
         "        let r: ref/i32 during p = n@ref\n        return 0\n    return 0\n";
 
+    // AJoinOfCapturesIsBorrowedInTheCallReceiver's callees and the body whose Closure joins its captures n and m.
+    private const string CapturedJoin = "func rr32(v: ref/i32) -> i32 => v\nfunc kst32(v: ref/i32 during static) -> ref/i32 during static => v\n" +
+        "func kf32(v: ref/i32 during x) -> ref/i32 during x => v\nfunc use(b: bool) -> i32\n    let n: i32 = 1\n    let m: i32 = 2\n";
+
     private const string SpecInvalid = "func makeText() -> string => \"a\"\nfunc use() -> i32\n    let other = makeText()\n" +
         "    let invalid = func [other@move] () -> ref/string => other@ref\n    return 0\n";
 
@@ -1178,6 +1182,15 @@ public class ClosureEnvironmentOriginTest
             Assert.Equal((beside ? 2 : 1) + (conflict is null ? 0 : 1), records.Length);
         }
     }
+
+    // SPEC 14.9.2 step 3, 15.8.2, 15.6.1 (PLAN G2058): a join of captured Places at a call is no one value: each source is borrowed at
+    // the parameter, a Borrow of an environment binding in the call receiver as `n@ref` above, so `during static` needs the receiver to
+    // outlive static (a9c); a parameter `during x` is the call's own (a9cv).
+    [Theory]
+    [InlineData("a9c", "kst32", "UnprovenOriginRelation_Kd: let c = func [n, m, b] () -> i32 => rr32(kst32(if b => n else => m))")]
+    [InlineData("a9cv", "kf32", "")]
+    public void AJoinOfCapturesIsBorrowedInTheCallReceiver(string form, string callee, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, CapturedJoin + $"    let c = func [n, m, b] () -> i32 => rr32({callee}(if b => n else => m))\n    return 0\npublic func main() => ()\n", records);
 
     // SPEC 23.1 (DECISIONS R4-M126 §8; 2c-3B reviews B2, F1): a record's end ρ shows as the closure's call receiver, related at the
     // Closure literal; a Borrow of an environment binding, whose Origin resolves to ρ at its use, stays the shown and related borrow (g65a,

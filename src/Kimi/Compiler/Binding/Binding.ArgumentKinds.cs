@@ -290,11 +290,11 @@ public sealed partial class Binding
     // deferred Call not yet completed and with no failure of its own (KindOf).
     private bool IsCheckedCall(Koto node) => this.KindOf(node) == PartKind.Call;
 
-    // SPEC 10.5.1, 14.9.2: whether the part is the argument probe's, or a result source of a control-flow expression that is: nested
-    // results propagate the same way.
+    // SPEC 10.5.1, 14.9.2: whether the part is the argument probe's, its parentheses included (the probe is the node inside them), or a
+    // result source of a control-flow expression that is: nested results propagate the same way.
     private bool UnderArgumentProbe(Koto part)
     {
-        for (Koto? node = part; this.argumentProbe is not null && node is not null and not FunctionKoto; node = PartParent(node))
+        for (Koto? node = KotoHelper.UnwrapParentheses(part); this.argumentProbe is not null && node is not null and not FunctionKoto; node = PartParent(node))
         {
             if (ReferenceEquals(this.argumentProbe, node))
             {

@@ -96,6 +96,27 @@ public class RangeDiagnosticTest(ITestOutputHelper output)
     public void PrerequisitesAndIndependentErrorsRemainExplained(string source, string codes)
         => Assert.Equal(codes.Split(',').Order(StringComparer.Ordinal), Errors(Analyze(source)).Select(static x => x.Code).Order(StringComparer.Ordinal));
 
+    // SPEC 4.6.1, 4.6.2, 9.5, 6.5.2, 14.9.2, 23.1.2 (PLAN G1698): a range or `^x` resting on a failed or misfitting boundary constructs no
+    // value, so the boundary's record stands alone, the range discarded, bound, a key, under an expected Type or a join's arm, nested or
+    // not; the valid forms, constructed or applied directly as keys, keep none.
+    [Theory]
+    [InlineData("func f() -> ()\n    _ = ..nope", "UnresolvedBinding_Kd@2:11")]
+    [InlineData("func f(values: ref/[4 of i32]) -> ()\n    _ = values[..nope]", "UnresolvedBinding_Kd@2:18")]
+    [InlineData("func f() -> ()\n    let r = ..(.b)", "UnresolvedBinding_Kd@2:16")]
+    [InlineData("func f() -> ()\n    _ = nope..", "UnresolvedBinding_Kd@2:9")]
+    [InlineData("func f(b: isize) -> ()\n    _ = ..(.b)", "UnresolvedBinding_Kd@2:12")]
+    [InlineData("func f() -> ()\n    _ = ^nope", "UnresolvedBinding_Kd@2:10")]
+    [InlineData("func f() -> ()\n    _ = 0..2.5", "TypeMismatch_Kd@2:12")]
+    [InlineData("func f() -> ()\n    let j: Range<i32, i32> = 0..missing", "UnresolvedBinding_Kd@2:33")]
+    [InlineData("func f() -> ()\n    let j: FromEnd<i32> = ^missing", "UnresolvedBinding_Kd@2:28")]
+    [InlineData("func f(c: bool) -> ()\n    let j = if c => 0..true else => 0..3", "TypeMismatch_Kd@2:24")]
+    [InlineData("func f(b: bool, x: i64) -> ()\n    let j = if b => 0..^x else => 0..3", "TypeMismatch_Kd@2:38")]
+    [InlineData("func f(c: bool, b: bool, x: i64) -> ()\n    let j = if c => (if b => 0..^x else => 0..3) else => 0..^x", "TypeMismatch_Kd@2:47")]
+    [InlineData("func f(c: bool, b: bool, x: i64) -> ()\n    let j = if c => (if b => 0..^x else => 0..3) else => 1", "TypeMismatch_Kd@2:47 | TypeMismatch_Kd@2:58")]
+    [InlineData("func f(c: bool, x: i32, y: i64, values: ref/[4 of i32]) -> ()\n    let r = 0..3\n    let j = if c => 0..3 else => 0..x\n    let k = 0..^y\n    let e: Range<i32, i32> = 0..3\n    _ = 0..3\n    _ = values[1..^y]\n    _ = values[^y]", "")]
+    public void ARangeRestingOnABoundaryKeepsTheBoundaryRecordAlone(string source, string sites)
+        => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source, output: OutputKind.Library), source));
+
     [Theory]
     [InlineData("func take(r: Range<i32, i32>) => ()\ntake(1..=3)")]
     [InlineData("func take<T>(r: Range<T, T>)\n    T is PrimitiveInteger\n    ()\ntake(1..=3)")]

@@ -34,8 +34,10 @@ namespace Kimi.Compiler;
 // is also its untie (StorageAt.Untie), so a state is entered at most three times in an output's walk.
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
-// The walk's by-value criterion (ByValue) also serves the key walk (OwnParts, Binding.Retention.PlaceKeys.cs); the walked signature's
-// declared counterparts are paired by the one rule in Binding.Retention.Declared.cs.
+// The walk's two by-value criteria: a part held by value (HeldByValue, an rc or arc payload's included) for the input fold's parts, which
+// HiddenKind, InForm and the fits read too, and one a write of the value writes (ByValue) for the positions' leaves, which also serves the
+// key walk (OwnParts, Binding.Retention.PlaceKeys.cs); the walked signature's declared counterparts are paired by the one rule in
+// Binding.Retention.Declared.cs.
 
 public sealed partial class Binding
 {
@@ -237,10 +239,11 @@ public sealed partial class Binding
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
     }
 
-    // What a Type's entries reach, by the first: a pair layer's one reading, until U3b reads its cases (G416 D2); what a borrow or shared
-    // handle refers to (Past, written where the layer's step, VisitStep's, StepWrites); what a raw layer reaches as RawReach reads it (the
-    // input fold through it, the output fold its `during self` content as Admitted); its parts by value (Parts); an abstract part or a
-    // callable, nothing.
+    // What a Type's entries reach, by the first: a pair layer's one reading, until U3b reads its cases (G416 D2); what a borrow refers to
+    // and, for the output fold, an rc or arc handle (Past, written where the layer's step, VisitStep's, StepWrites: a shared layer, its
+    // payload no position); what a raw layer reaches as RawReach reads it (the input fold through it, the output fold its `during self`
+    // content as Admitted); its parts held by value (Parts; in the input fold an rc or arc payload's too, an own step, SPEC 15.6.2, 15.6.4;
+    // PLAN G2082); an abstract part or a callable, nothing.
     private void Reach(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run, HoldStep step, int layer)
     {
         var below = at with { Written = null, Holder = null, Depth = at.Depth + 1, Signature = null };
@@ -271,7 +274,7 @@ public sealed partial class Binding
             var written = this.SignaturePast(at.Signature, type, first);
             this.Borrowed(this.Past(environment, first.Part!, at.Targets, StepWrites(step), layer, below with { Signature = written }));
         }
-        else if ((first.Flags & HoldFlags.ReadOnly) != 0)
+        else if ((first.Flags & HoldFlags.ReadOnly) != 0 && at.Source.Input < 0)
         {
             this.Past(environment, first.Part!, at.Targets, StepWrites(step), layer: -1, below with { Signature = this.SignaturePast(at.Signature, type, first) });
         }
@@ -389,9 +392,10 @@ public sealed partial class Binding
         return past;
     }
 
-    // A value's parts by value (StorageWalk; `run`, its entries), walked in the same state with the Type each part's declaration writes
-    // there and the instance holding it; a Type argument, which has no address (a Loan entry), brings the output fold only targets.
-    // For the input fold, after them, the content of each `during self` Field or payload (SelfContent).
+    // A value's parts held by value (StorageWalk; `run`, its entries; HeldByValue, which meets an rc or arc payload in the input fold only,
+    // Reach), walked in the same state with the Type each part's declaration writes there and the instance holding it; a Type argument,
+    // which has no address (a Loan entry), brings the output fold only targets. For the input fold, after them, the content of each
+    // `during self` Field or payload (SelfContent).
     private void Parts(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run)
     {
         var captured = at.Captured || type.Kind == BoundTypeKind.Closure; // A Closure's parts are its environment's bindings.
@@ -399,7 +403,7 @@ public sealed partial class Binding
         for (var i = run.Start; i < run.End; i++)
         {
             var part = this.retentionHeld[i];
-            if (this.ByValue(type, part))
+            if (this.HeldByValue(type, part))
             {
                 var signature = this.DeclaredPart(at.Signature, declared, run, i);
                 var holder = type.Kind == BoundTypeKind.Closure ? at.Holder : part.Holder; // A binding lies in the storage holding the Closure.
@@ -774,6 +778,27 @@ public sealed partial class Binding
         return new(start, this.retentionHeld.Count);
     }
 
+    // HeldRun of a declared Type in `view`, and where it is abstract each form a body of the view can give its value (PremiseForms: a
+    // deep or an Origin-bound identity View does not show), as a part at its own address: a body that makes `T` an `(E, i32)` stores the E
+    // (SPEC 15.6.4 "a part it holds by value"). Read by the walks that judge a kept Type (HiddenKind, WrittenThrough, InForm) and by
+    // HiddenKind's walk of an input's parts for a handed callable (Takes).
+    private HeldRange FormRun(BoundType type, RetentionView view, out bool complete)
+    {
+        var run = this.HeldRun(type, null, null, view.Cases, out complete);
+        if (view.Premises is { } premises)
+        {
+            this.PremiseForms(type, premises, this.retentionPremiseForms);
+            foreach (var form in this.retentionPremiseForms)
+            {
+                this.retentionHeld.Add(new(form, HoldStep.Inline, HoldContent.Its, default, null, null));
+            }
+
+            this.retentionPremiseForms.Clear();
+        }
+
+        return new(run.Start, this.retentionHeld.Count);
+    }
+
     // HeldRun of a value a contract reads as its body sees it (BodySees); a Closure whose environment does not substitute is the Limit.
     private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
     {
@@ -800,16 +825,18 @@ public sealed partial class Binding
     // (TyCtxt.ClosureEnvironment), null where it does not substitute; any other Type itself. The storage walk (BodyRun) and OwnLayers read it.
     private BoundType? BodySees(BoundType type) => type.Kind == BoundTypeKind.Closure ? this.types.ClosureEnvironment(type) : type;
 
-    // Whether a value of a Type has an entry at its own address or past an own step: no dereference, raw step, or erased or abstract part.
-    // A Type argument has no address (SPEC 15.3.5), but a Loan<T>'s until U3a (G416 D4; row 10). The one by-value criterion, at any holder:
-    // the storage walk's parts (Parts) and the parts an input holds at its own address (OwnLayers) read it.
-    private bool ByValue(BoundType type, in Hold entry) => entry.Step switch
-    {
-        HoldStep.Loan => type.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan,
-        HoldStep.Own => (entry.Flags & (HoldFlags.Raw | HoldFlags.ReadOnly)) == 0,
-        HoldStep.Inline => true,
-        _ => false,
-    };
+    // SPEC 15.6.4 "a part it holds by value", read with 15.6's Holders (a value read from a part carries every Loan its holder carries; the
+    // storage an obj, rc or arc handle owns is part of the value) and 15.6.2 (a payload step is an own step): an entry that passes a holding
+    // walk on (Hold.PassesOn) and has an address (a Type argument has none, SPEC 15.3.5, but Loan<T>'s until U3a, G416 D4; row 10). The
+    // retention readers' criterion (G2082): the input fold (Reach, Parts), HiddenKind, InForm and the fits (Holds, Borrows); it decides no
+    // write.
+    private bool HeldByValue(BoundType type, in Hold entry)
+        => entry.PassesOn && (entry.Step != HoldStep.Loan || type.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan);
+
+    // A part held by value that a write of the value writes: no rc or arc payload (HoldFlags.ReadOnly; SPEC 15.6.2: past a shared layer only
+    // reads). The storage walk's leaves (Leaf, ResultLeaves), the key walk (OwnParts, OwnLayers), the write tests (WriteReach, FreshBelow),
+    // the raw sources' "through no shared layer" (StoredRawSources), an exclusive ask's fit (Holds) and the hold walk's Loan row read it.
+    private bool ByValue(BoundType type, in Hold entry) => this.HeldByValue(type, entry) && (entry.Flags & HoldFlags.ReadOnly) == 0;
 
     // A run of retentionHeld (HeldRun).
     private record struct HeldRange(int Start, int End);

@@ -228,8 +228,8 @@ public sealed partial class Binding
     // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit), no region is carried in turn through a value
     // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Value), so that no premise proves
     // what the limit leaves open, until G936's late solve. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
-    // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, or as
-    // a fixed Origin with no premise where it has none (15.3.6), and a failing chain there is its own record. Read once no body is being
+    // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, and a
+    // failing chain there is its own record. Read once no body is being
     // bound, when every bound of the pass is recorded. A call fixes its regions in RecordOpening and FixCallRegions (PLAN G1862).
     internal bool FormingCallRegion(BoundOrigin origin)
     {

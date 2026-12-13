@@ -45,21 +45,22 @@ public class AssociatedBindingSetTest
     }
 
     // SPEC 8.5.4 ("A use proves the substituted conditions"), 15.6.4 step 3, 8.2.3: a call proves the instantiated domain, in the applied
-    // and the direct spelling alike. A caller returning t.right as `ref/i32 during q` pins b to q while a stays below p, so `f(p, q)` needs
-    // p outlives q: its clause proves it, else the call has the record; with one Origin both relations hold.
+    // and the direct spelling alike. The domain bounds the call's solve as its result's other relations do (SPEC 15.3.6; PLAN G990's D2,
+    // DECISIONS R7-M318), so `f(p, q)` gives b = (p and q) and is well formed; returning t.right as `ref/i32 during q` then needs p outlives
+    // q: the caller's clause proves it, else the read has the record, once; with one Origin both relations hold.
     [Theory]
     [InlineData("", false, Proving, null)]
     [InlineData("", true, Proving, null)]
-    [InlineData("", false, Unproving, "f(p, q)")]
-    [InlineData("", true, Unproving, "f(p, q)")]
+    [InlineData("", false, Unproving, "t.right")]
+    [InlineData("", true, Unproving, "t.right")]
     [InlineData("origin b outlives a", false, OneOrigin, null)]
     [InlineData("origin b outlives a", true, OneOrigin, null)]
-    [InlineData("origin b outlives a", false, Unproving, "f(p, q)")]
-    [InlineData("origin b outlives a", true, Unproving, "f(p, q)")]
+    [InlineData("origin b outlives a", false, Unproving, "t.right")]
+    [InlineData("origin b outlives a", true, Unproving, "t.right")]
     public void ACallProvesTheBoundNominalDomain(string relation, bool direct, string caller, string? at)
     {
         var source = Related + Family + (direct ? Direct : Applied) + "    " + relation + "\n    $abort(\"unused\")\n" + caller + Main;
-        (string, string)[] expected = at is null ? [] : [(nameof(DiagnosticCode.UnprovenConstraint_Kd), at)];
+        (string, string)[] expected = at is null ? [] : [(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at)];
         Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
     }
 
