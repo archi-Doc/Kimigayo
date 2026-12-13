@@ -5,7 +5,7 @@
 // Input: a body as an ExecutableBody (MIR's key form, MirDefKey.Body; a Getter's or Setter's execution function names its accessor), after
 // Bind, and for an atom MIR reads the MIR site it is read at.
 // Output: OriginRows, OriginAtom (an atom's index in the body's table), MeetAtom (a canonical meet's), MeetOperand (an operand of a table
-// meet, as the meet holds it) and UniversalRelations.
+// meet, as the meet holds it), ReadMeet (a table meet with its regions read as their candidates) and UniversalRelations.
 // Every site the view publishes or takes is a SourceRef, the one way MIR names syntax (ARCH rows 29 and 90; DECISIONS R4-M113): the view
 // converts its rows' sites once and reads a MIR site's syntax itself.
 // Invariants: built on a pass's first read and immutable after Bind but for the atoms MIR appends; every end and atom resolved once, at its
@@ -117,6 +117,10 @@ internal sealed partial class TyCtxt
     // is Fixed, and its part is its operands' union (PartOf), as for every meet, also when their parts differ (a layer atom beside a body
     // atom): A5 chooses a derived edge's oracle by its in-edge's row, as for every row edge, and by the ends only for a containment in-edge.
     internal int MeetAtom(ExecutableBody body, int a, int b, SourceRef site) => binding.MeetAtomIn(body, a, b, site);
+
+    // SPEC 15.3.6, 15.6.5 (O-728 (A)): the index of a table meet with each region of the body it names read as its candidate in the class's
+    // case, in turn (A5's meet law); the meet itself where none has one.
+    internal int ReadMeet(ExecutableBody body, int meet, ulong borrows, SourceRef site) => binding.ReadMeetIn(body, meet, borrows, site);
 
     // SPEC 15.3.6, 15.6.5: the body's fixed-fixed oracle, extracted at its root (a layer's at its struct); disposed after use.
     internal Binding.UniversalRelations UniversalRelations(ExecutableBody body) => binding.UniversalRelationsOf(body);
