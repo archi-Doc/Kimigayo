@@ -6,7 +6,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.3.5: Kimi.Loan<T> is a zero-sized struct over a complete ref, uniq, objref or objuniq borrow Type. A Loan<T> Field is
-// analyzed as storing a T, so the slot it uses keeps that borrow's Loan requirement and is not a Phantom Origin; it is Copy exactly
+// analyzed as storing a T, so the slot it uses takes its variance from it and is not a Phantom Origin; it is Copy exactly
 // when T is Copy, has no address and grants no access.
 public class LoanFieldTest
 {

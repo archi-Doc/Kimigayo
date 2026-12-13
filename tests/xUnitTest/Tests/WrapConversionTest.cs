@@ -162,7 +162,7 @@ public class WrapConversionTest
 
     // SPEC 13.5.4, F.9.4, 14.9.2, 23.1.2 (R9-M39): `wrap<...>` and `bits<...>` write F.9.4's TypeArguments. Another number than one is
     // the operation's own record at the conversion, each argument keeps its own, a list whose closer failed rests on its syntax record, and a
-    // join's survey reads only the one U (probes cw1i-cw9i).
+    // join's source is read at the one U alone (probes cw1i-cw9i).
     [Theory]
     [InlineData("func f(x: i32) -> u8 => x@wrap<u8, u16>", "InvalidWrapConversion_Kd: x@wrap<u8, u16>")]
     [InlineData("func f(x: f32) -> u32 => x@bits<u32, i32>", "InvalidBitConversion_Kd: x@bits<u32, i32>")]

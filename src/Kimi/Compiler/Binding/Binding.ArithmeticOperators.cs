@@ -54,7 +54,7 @@ public sealed partial class Binding
     }
 
     // Type independent expressions once. Candidate trials inspect only their structure or literal syntax. The right operand's independent
-    // Type leaves as `right` (none for a literal, the survey path or another operator) for the built-in route's one decision (BindBinary).
+    // Type leaves as `right` (none for a literal, a control flow of literals or another operator) for the built-in route's one decision (BindBinary).
     private bool TryArithmetic(BinaryKoto binary, BindingScope scope, out BoundType? result, out BoundType? right)
     {
         result = right = null;
@@ -73,8 +73,8 @@ public sealed partial class Binding
         // SPEC 13.3.4 row 1, before any premise: both operands numeric (built-in numeric terminal Types, or numeric literal-only operands,
         // SPEC 12.3.3), whatever arithmetic premise is stated or supplied.
         var leftNumeric = this.NumericOperand(leftLiteral ? binary.Left : null, leftCore, scope, binary);
-        // SPEC 14.9.2, 10.5.1: a built-in input Type still guides a Literal control-flow operand of numeric literals, surveyed without
-        // committing their defaults.
+        // SPEC 14.9.2, 12.3.3: a built-in input Type still guides a control-flow operand of numeric literals, whose defaults its form walk
+        // does not commit.
         if (leftCore is not null && leftNumeric && ControlFlowExpression(binary.Right) is { } operand &&
             this.SurveyResult(operand, scope) is { AllLiteral: true, Default.IsNumeric: true })
         {

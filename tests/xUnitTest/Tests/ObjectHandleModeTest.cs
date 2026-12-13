@@ -13,16 +13,16 @@ namespace XunitTest;
 public class ObjectHandleModeTest(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData(SemanticsKind.Obj, LoanRequirement.Uniq, (int)ObjectCountingStep.None)]
-    [InlineData(SemanticsKind.Rc, LoanRequirement.Ref, (int)ObjectCountingStep.NonAtomic)]
-    [InlineData(SemanticsKind.Arc, LoanRequirement.Ref, (int)ObjectCountingStep.Atomic)]
-    public void StaticModesSeparateAuthorityFromCounting(SemanticsKind semantics, LoanRequirement authority, int counting)
+    [InlineData(SemanticsKind.Obj, true, (int)ObjectCountingStep.None)]
+    [InlineData(SemanticsKind.Rc, false, (int)ObjectCountingStep.NonAtomic)]
+    [InlineData(SemanticsKind.Arc, false, (int)ObjectCountingStep.Atomic)]
+    public void StaticModesSeparateAuthorityFromCounting(SemanticsKind semantics, bool exclusive, int counting)
     {
         var type = CompilationTestHelper.BindSuccess("()").Types.Reference(semantics, BoundType.I32);
         var mode = type.HandleMode;
         Assert.NotNull(mode);
         Assert.Equal(semantics, mode.Value.Semantics);
-        Assert.Equal(authority, mode.Value.PayloadAuthority);
+        Assert.Equal(exclusive, mode.Value.ExclusivePayload);
         Assert.Equal(counting, (int)mode.Value.Counting);
     }
 

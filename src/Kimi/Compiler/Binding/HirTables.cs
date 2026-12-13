@@ -342,7 +342,7 @@ internal struct NodeColumns
     internal StampedColumn<int, Binding.PassCounter> ShapeContractHeads; // Pass: a function's first shape contract as the later of an overload pair, its index + 1 (Binding.ShapeContracts.cs).
     internal PagedColumn<Binding.OriginDeclaration?> OriginDeclarations; // Kept: an owner's declared Origins (Binding.OriginDeclarations.cs).
     internal PagedColumn<List<string>?> DiscoveredOrigins; // Kept: a binder's discovered Origin names (Binding.OriginDeclarations.cs).
-    internal PagedColumn<Binding.OriginRequirementWork?> OriginRequirementNodes; // Kept: a declaration's Origin requirement work (Binding.OriginRequirements.cs).
+    internal PagedColumn<Binding.SlotPropertyWork?> SlotPropertyNodes; // Kept: a declaration's slot property work (Binding.SlotProperties.cs).
     internal PagedColumn<Binding.OriginDeclaration?> InitializerOrigins; // Kept: the Origins a local's initializer omits (Binding.LocalOrigins.cs).
     internal PagedColumn<InvocationKoto?[]?> PropertyCalls; // Kept: a property access's synthesized accessor calls (Binding.PropertyCalls.cs).
     internal PagedColumn<MemberAccessKoto?> StorageProjections; // Kept: an accessor body's synthesized `self` storage projection (Binding.PropertyCalls.cs).
@@ -418,7 +418,7 @@ internal struct NodeColumns
         this.DeferredDefaults.Grow(length);
         this.OriginDeclarations.Grow(length);
         this.DiscoveredOrigins.Grow(length);
-        this.OriginRequirementNodes.Grow(length);
+        this.SlotPropertyNodes.Grow(length);
         this.InitializerOrigins.Grow(length);
         this.PropertyCalls.Grow(length);
         this.StorageProjections.Grow(length);
@@ -549,7 +549,7 @@ internal struct NodeColumns
             DeferredDefaults = this.DeferredDefaults.Renumbered(length),
             OriginDeclarations = this.OriginDeclarations.Renumbered(length),
             DiscoveredOrigins = this.DiscoveredOrigins.Renumbered(length),
-            OriginRequirementNodes = this.OriginRequirementNodes.Renumbered(length),
+            SlotPropertyNodes = this.SlotPropertyNodes.Renumbered(length),
             InitializerOrigins = this.InitializerOrigins.Renumbered(length),
             PropertyCalls = this.PropertyCalls.Renumbered(length),
             StorageProjections = this.StorageProjections.Renumbered(length),
@@ -618,7 +618,7 @@ internal struct NodeColumns
         this.OpenOrigins.Retire();
         this.OriginDeclarations.Retire();
         this.DiscoveredOrigins.Retire();
-        this.OriginRequirementNodes.Retire();
+        this.SlotPropertyNodes.Retire();
         this.InitializerOrigins.Retire();
         this.PropertyCalls.Retire();
         this.StorageProjections.Retire();
@@ -654,7 +654,7 @@ internal struct NodeColumns
         this.OpenOrigins.MoveTo(ref target.OpenOrigins, from, to);
         this.OriginDeclarations.MoveTo(ref target.OriginDeclarations, from, to);
         this.DiscoveredOrigins.MoveTo(ref target.DiscoveredOrigins, from, to);
-        this.OriginRequirementNodes.MoveTo(ref target.OriginRequirementNodes, from, to);
+        this.SlotPropertyNodes.MoveTo(ref target.SlotPropertyNodes, from, to);
         this.InitializerOrigins.MoveTo(ref target.InitializerOrigins, from, to);
         this.PropertyCalls.MoveTo(ref target.PropertyCalls, from, to);
         this.StorageProjections.MoveTo(ref target.StorageProjections, from, to);

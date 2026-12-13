@@ -82,16 +82,18 @@ public sealed partial class Binding
 
     // A well-formedness premise: a relation a borrow layer stores, `Longer outlives Outer` in the pattern (none where the walk reads a
     // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Condition (None for every case), stored
-    // in Type; or a declared clause of Type (Clause), its substituted ends as both pairs, an equality where Equality.
+    // in Type; or a declared clause of Type (Clause), its ends in the same two pairs of terms, an equality where Equality.
     private readonly record struct WellFormedPremise(
         BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, BorrowPattern Condition, BoundType Type, OriginRelationKoto? Clause, bool Equality);
 
     // A part of an enumeration's walk: a pattern part as the walk reads it (PatternPart; none inside a slot's solution) beside its Type at
     // the use and the argument part beside them, above a borrow layer or below one (Stored), with the step it resumes at and, above a
-    // layer, the next of the clauses its Type adds (NextClause).
+    // layer, the next of the clauses its Type adds (NextClause), and the same clause of the pattern part (PatternClauses).
     private record struct WellFormedFrame(BoundType? Pattern, BoundType Type, BoundType? Argument, bool Stored)
     {
         internal (Koto? Declaration, int Next) Clauses;
+
+        internal (Koto? Declaration, int Next) PatternClauses;
 
         internal bool Signature { get; init; } // Below a layer, whether the part lies in a held Function Type's signature.
 
@@ -224,7 +226,8 @@ public sealed partial class Binding
                 argument = null;
             }
 
-            this.Push(new(pattern, type, argument, Stored: false) { Clauses = this.TypeClauses(type, argument) });
+            var clauses = this.TypeClauses(type, argument);
+            this.Push(new(pattern, type, argument, Stored: false) { Clauses = clauses, PatternClauses = clauses.Declaration is null || pattern is null ? default : ClausesOf(pattern) });
         }
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
@@ -262,21 +265,23 @@ public sealed partial class Binding
         private readonly (Koto? Declaration, int Next) TypeClauses(BoundType type, BoundType? argument)
             => this.subject == WellFormedSubject.NamedResult || type.OriginArguments.Count == 0 || SameOriginArguments(type, argument) ? default : ClausesOf(type);
 
-        // One step of a part above a borrow layer: its Type's next clause, then the stored walk of the layer it forms at the use, then its
-        // components; whether the step formed an item. The layer is the one the substituted part forms (WellFormedLayer), its pair layer's
+        // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
+        // part; none inside a slot's solution) and the use's, then the stored walk of the layer it forms at the use, then its components;
+        // whether the step formed an item. The layer is the one the substituted part forms (WellFormedLayer), its pair layer's
         // slot in the borrow cases its binder has in the enumeration's relation (its comparison's scope, else the use's: RelationScope).
         // What an argument stores below a raw Borrow's own layer is no evidence, whatever layer the parameter has: nobody stated that it
         // outlives the anchor (EndsAtAnchor), so the call states what its parameter needs. The same holds of a comparison's required input
         // over an anchor, whose relations the comparison then proves.
         private bool NextPart(ref WellFormedFrame frame)
         {
+            var pattern = frame.Pattern;
             if (this.binding.NextClause(frame.Type, ref frame.Clauses, out var clause))
             {
-                this.Current = new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, BorrowPattern.None, frame.Type, clause.Syntax, clause.Equality);
+                var own = pattern is not null && this.binding.NextClause(pattern, ref frame.PatternClauses, out var stated) ? stated : (OriginRelation?)null;
+                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, BorrowPattern.None, frame.Type, clause.Syntax, clause.Equality);
                 return true;
             }
 
-            var pattern = frame.Pattern;
             var shape = pattern ?? frame.Type;
             var step = frame.Step++;
             if (step == 0)

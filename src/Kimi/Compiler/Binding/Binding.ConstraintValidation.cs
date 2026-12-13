@@ -43,11 +43,8 @@ public sealed partial class Binding
         // SPEC 8.1.2: no outer-Origin slot, although a borrow binding is admitted (MissingOriginBinding_Kd).
         MissingSlot = 1,
 
-        // SPEC 8.1.2: a static outer-Origin slot, although an exclusive borrow binding is admitted (InvalidOriginBinding_Kd).
-        StaticExclusive = 2,
-
         // SPEC 8.7.3: the target is not proven a value Type or an Object Target (UnprovenConstraint_Kd).
-        Role = 4,
+        Role = 2,
     }
 
     /// <summary>
@@ -191,8 +188,8 @@ public sealed partial class Binding
     // Type's declaration; one bound to a function is a reference or a callee).
     private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto || (node is GenericsKoto generics && HirTables.Symbol(generics) is { Kind: BindingSymbolKind.Type });
 
-    // SPEC 8.1.2: the evidence of a pair occurrence failed with a Language cause, decoded from FailTypeRole's Reason (the causes, the
-    // admitted set above bit 8); no scope is read. FailTypeRole records only where TypeRoleCauses read the occurrence's pair, so a node
+    // SPEC 8.1.2: the evidence of a pair occurrence failed with a Language cause, decoded from FailTypeRole's Reason (the admitted
+    // set); no scope is read. FailTypeRole records only where TypeRoleCauses read the occurrence's pair, so a node
     // without one is a broken contract.
     private static void ReportFormationCause(Koto node, DiagnosticCollection? store, in BindingProblem problem, long reason)
     {
@@ -202,17 +199,9 @@ public sealed partial class Binding
             return;
         }
 
-        var (causes, admitted) = ((TypeRoleCause)(byte)reason, (SemanticsMask)(reason >> 8));
         var text = new StringBuilder();
-        AppendSemantics(text, admitted & ((causes & TypeRoleCause.MissingSlot) != 0 ? SemanticsMask.Borrow : SemanticsMask.Uniq | SemanticsMask.ObjUniq), " or ");
-        if ((causes & TypeRoleCause.MissingSlot) != 0)
-        {
-            node.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"{name} admits {text}, and a borrow needs an outer-Origin slot"], note: "A pair layer stores an outer Origin in its binder's borrow cases, which this occurrence does not name (SPEC 8.1.2)", condition: problem.Condition);
-        }
-        else
-        {
-            node.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"{name} admits {text}, which a static Origin never admits"], note: "A static outer-Origin slot admits no exclusive borrow (SPEC 8.1.2)", condition: problem.Condition);
-        }
+        AppendSemantics(text, (SemanticsMask)reason & SemanticsMask.Borrow, " or ");
+        node.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"{name} admits {text}, and a borrow needs an outer-Origin slot"], note: "A pair layer stores an outer Origin in its binder's borrow cases, which this occurrence does not name (SPEC 8.1.2)", condition: problem.Condition);
     }
 
     // The argument a selected call binds a Callable clause's slot with (CallableOriginFailure's ArgumentBinding).
@@ -923,11 +912,10 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot before a static exclusive one, with
-    // the causes and the binder's admitted set as its Reason (TypeRoleCause bits, the SemanticsMask above bit 8), judged here, and
-    // keeps an unproven target role of the same occurrence as a separate record; every final check recomputes the causes. The role is
-    // a proof in the use's declaration context, so in a failed one (ReadFailedDeclaration) it rests on that declaration's record and
-    // keeps none of its own; a Language cause stays the occurrence's own.
+    // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot, with the binder's admitted set as its
+    // Reason (a SemanticsMask), judged here, and keeps an unproven target role of the same occurrence as a separate record; every final
+    // check recomputes the causes. The role is a proof in the use's declaration context, so in a failed one (ReadFailedDeclaration) it
+    // rests on that declaration's record and keeps none of its own; a Language cause stays the occurrence's own.
     private void FailTypeRole(BindingObligation obligation)
     {
         var causes = this.TypeRoleCauses(obligation, out var admitted);
@@ -941,19 +929,16 @@ public sealed partial class Binding
             }
         }
 
-        var failure = (causes & TypeRoleCause.MissingSlot) != 0 ? BindingFailure.MissingOrigin
-            : (causes & TypeRoleCause.StaticExclusive) != 0 ? BindingFailure.InvalidOrigin
-            : BindingFailure.UnprovenConstraint;
-        if (failure == BindingFailure.UnprovenConstraint)
+        if ((causes & TypeRoleCause.MissingSlot) == 0)
         {
-            this.Fail(obligation.Use, failure);
+            this.Fail(obligation.Use, BindingFailure.UnprovenConstraint);
             return;
         }
 
         this.formationCauses[obligation.Use] = causes;
         if (this.RecordedFailure(obligation.Use) == BindingFailure.None)
         {
-            this.Record(obligation.Use, failure, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)causes | ((long)admitted << 8))]);
+            this.Record(obligation.Use, BindingFailure.MissingOrigin, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)admitted)]);
         }
         else
         {
@@ -961,7 +946,7 @@ public sealed partial class Binding
             // record, so the formation cause is not recorded (a Record would add a record under the other code and be a Defect under
             // the same one), until RecordNumbered per failure. The guard takes every earlier failure at the use: L11's meet (the
             // occurrence's own Origin row recorded first), CheckBound's recheck (F14: the first check's record stands) and any other.
-            this.Fail(obligation.Use, failure);
+            this.Fail(obligation.Use, BindingFailure.MissingOrigin);
         }
 
         if ((causes & TypeRoleCause.Role) != 0)
@@ -1151,8 +1136,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.1.1, 8.1.2, 8.7.3: the independent causes for which a Type occurrence's role or pair formation is not proven, None when
-    // it is. A missing outer-Origin slot under an admitted borrow and a static slot under an admitted exclusive borrow are Language
-    // causes; a target that is not proven a value Type or an Object Target is a Proof cause, judged separately.
+    // it is. A missing outer-Origin slot under an admitted borrow is a Language cause; a target that is not proven a value Type or an
+    // Object Target is a Proof cause, judged separately.
     private TypeRoleCause TypeRoleCauses(BindingObligation obligation, out SemanticsMask admitted)
     {
         admitted = SemanticsMask.None;
@@ -1189,12 +1174,7 @@ public sealed partial class Binding
         if (application.OriginExpression is not null || application.OriginName is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
         {
             // SPEC 8.1.2: an outer-Origin slot, written or recorded for a direct input, is active only for the admitted borrow
-            // bindings and contributes nothing for the others. A static Origin admits no exclusive borrow.
-            if (applied.Origin?.Kind == OriginKind.Static && (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0)
-            {
-                causes |= TypeRoleCause.StaticExclusive;
-            }
-
+            // bindings and contributes nothing for the others.
             if (!(applied.Kind == BoundTypeKind.Parameter || (admitted & ~objectFamily) == 0 || this.HasValueRole(type, scope, obligation.Use, false)) ||
                 ((admitted & objectFamily) != 0 && !this.HasValueRole(type, scope, obligation.Use, true)))
             {

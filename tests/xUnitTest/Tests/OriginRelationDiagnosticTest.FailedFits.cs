@@ -58,6 +58,8 @@ public partial class OriginRelationDiagnosticTest
 
     private const string GCounts = "func g<T>(x: T, y: Option<i64>) -> i32 => 0\nfunc g(x: i64, y: Option<bool>) -> i32 => 1\n";
 
+    private const string PendingArm = "func same<T>(a: T, b: T) -> () => ()\nfunc keepu<T>(v: uniq/T) -> () => ()\nstruct Bx<T>\n    T is i32\n";
+
     private const string GSelectorA = "func g<s/T, U>(x: (U, T), y: Option<i64>) -> i32 => 0\n";
 
     private const string GNameCall = KHead + "    return g(if c => undefinedName else => identity(3), .None)\n";
@@ -292,8 +294,8 @@ public partial class OriginRelationDiagnosticTest
     public void AFailedSourceRestsItsJoinOnlyAtItsVerdict(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
-    // G368 (1) (SPEC 14.9.2 step 2, 10.5.1, 23.1.2; DECISIONS BU-78 as amended): a typed join whose survey found a typed part and which
-    // holds a failed source is its call's Join, as a literal one is (site 4): the call selects with the failed part a wildcard, and the
+    // G368 (1) (SPEC 14.9.2 step 2, 10.5.1, 23.1.2; DECISIONS BU-78 as amended): a typed join, one of whose sources supplied a candidate
+    // and one failed, is its call's Join, as a literal one is (site 4): the call selects with the failed part a wildcard, and the
     // typed source meets the selected candidate's Type on its own, at a named and a value call, a Tuple and an array element and beside a
     // failed operator source. A typed join nested in it rests at its verdict, and its typed sources meet the selected Type when the root
     // binds it (BindWaitedSources: a resting join's bound sources keep their records), also where every typed part lies in nested joins
@@ -357,16 +359,48 @@ public partial class OriginRelationDiagnosticTest
     // G103 R1 option C (SPEC 14.9.2, 23.1.2; DECISIONS BU-79): a Dependent join one of whose sources supplied a candidate, with none
     // pending, completes with the Type it formed, so the checks that read it report their own records: the result's (P10, and D1 above
     // a nested join resting on its failed part), the operator's (T3) and the double move's (T7). D1v is D1's valid twin. A join whose
-    // sources supply no candidate (P1n, P11) or whose Type is its annotation's (P1f) keeps the names' records alone.
+    // sources supply no candidate (P1n, P11) or whose Type is its annotation's (P1f) keeps the names' records alone. An enclosing join is
+    // such a reader (R7-I2 g-3): the nested join supplies it the Type it formed, at which a literal sibling is checked (N1, N1n: no
+    // record beside the failed source's) and with which a typed sibling conflicts at the enclosing join (N2); its own formed Type is read
+    // as any join's (N3), and under a call it waits for the parameter Type, which the nested join's typed source does not fit (N4).
     [Theory]
     [InlineData("P10", "func f(c: bool, x: bool) -> i32\n    let v = if c => undefinedName else => x\n    return v\n", "TypeMismatch_Kd v; UnresolvedBinding_Kd undefinedName")]
     [InlineData("T3", "func f(c: bool) -> i32\n    return (if c => undefinedName else => 1) + true\n", "NonNumericOperand_Kd (if c => undefinedName else => 1) + true; UnresolvedBinding_Kd undefinedName")]
     [InlineData("T7", "func take(v: string) -> i32 => 0\nfunc f(c: bool, s: string) -> i32\n    return other + (if c => take(s@move) + take(s@move) else => missing)\n", "MovedPlace_Kd s; UnresolvedBinding_Kd missing; UnresolvedBinding_Kd other")]
     [InlineData("D1", "func f(c: bool, d: bool) -> bool\n    let v = if c => (if d => 1 else => missing) else => missing2\n    return v\n", "TypeMismatch_Kd v; UnresolvedBinding_Kd missing; UnresolvedBinding_Kd missing2")]
     [InlineData("D1v", "func f(c: bool, d: bool) -> i32\n    let v = if c => (if d => 1 else => 2) else => 3\n    return v\n", "")]
+    [InlineData("N1", "func f(c: bool, d: bool, x: i64)\n    let v = if c => (if d => x else => missing) else => 1\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("N1n", "func f(c: bool, d: bool, t: (i64, i32))\n    let v = if c => (if d => t.0 else => null) else => 1\n", "UnresolvedBinding_Kd null")]
+    [InlineData("N2", "func f(c: bool, d: bool, x: i64, y: i32)\n    let v = if c => (if d => x else => missing) else => y\n", "TypeMismatch_Kd if c => (if d => x else => missing) else => y; UnresolvedBinding_Kd missing")]
+    [InlineData("N3", "func f(c: bool, d: bool, x: i64) -> bool\n    let v = if c => (if d => x else => missing) else => missing2\n    return v\n", "TypeMismatch_Kd v; UnresolvedBinding_Kd missing; UnresolvedBinding_Kd missing2")]
+    [InlineData("N4", "func use(v: i32) => ()\nfunc f(c: bool, d: bool, t: (i64, i32))\n    use(if c => (if d => t.0 else => null) else => missing)\n", "TypeMismatch_Kd (if d => t.0 else => null); UnresolvedBinding_Kd missing; UnresolvedBinding_Kd null")]
     [InlineData("P1f", "func f(c: bool)\n    let v: i32 = if c => 1 else => missing\n", "UnresolvedBinding_Kd missing")]
     [InlineData("P1n", "func f(c: bool) -> i32\n    let v: i32 = if c => missing else => missing2\n    return v\n", "UnresolvedBinding_Kd missing; UnresolvedBinding_Kd missing2")]
     [InlineData("P11", "func f(c: bool) -> Option<i32>\n    let v: i32 = try missing()\n    return .Some(v)\n", "UnresolvedBinding_Kd missing")]
     public void ADependentJoinWithACandidateIsTypedByTheTypeItFormed(string form, string body, string records)
         => AssertRecords($"{form} [G103 C]", body, records, null);
+
+    // SPEC 14.9.1, 14.9.2 step 2 (R7-I2 g-3): a source no join collects is its join's source all the same, by its form. A Pending plan's
+    // arms (here for an Unknown Subject proof: UnprovenConstraint_Kd at `Bx<U>`, Unsupported_Kd at the arm) are not bound. The literal
+    // beside `r` makes the enclosing join i32 (step 2's read Type), so `return v` does not fit ref/i32 (pa1), `same(v, x)` applies (pa2) and
+    // `keepu(v@move)` does not (pa3); so does a literal join in the arm (pa5). A transfer in the arm is its target's source: `return 1`
+    // its anonymous function's (pa4), `exit 1` its loop's (pa6). A recovery is bound without its meaning (DIAGNOSTICS §4.3): a misplaced
+    // nested `if` (MisplacedSyntax_Kd) as a body value (ra1-ra3) or a `return` operand (ra6), and a transfer the parser kept with its
+    // operand (TransferOperandExpected_Kd), `return : 1` (ra4) and `exit : 1` (ra5). A recovery's program does not parse clean, so the
+    // records are positions.
+    [Theory]
+    [InlineData("pa1", "func f1<U>(d: i32, value: Bx<U>, r: ref/i32) -> ref/i32\n    let v = match d\n        0 => match value\n            _ => 1\n        _ => r\n    return v\n", "UnprovenConstraint@5:27 ComparisonLoanConflict@6:5 Unsupported@8:18 UnsatisfiedOriginRelation@10:12")]
+    [InlineData("pa2", "func f2<U>(d: i32, value: Bx<U>, r: ref/i32, x: i32) -> ()\n    let v = match d\n        0 => match value\n            _ => 1\n        _ => r\n    same(v, x)\n", "UnprovenConstraint@5:27 Unsupported@8:18")]
+    [InlineData("pa3", "func f3<U>(d: i32, value: Bx<U>, r: uniq/i32) -> ()\n    let v = match d\n        0 => match value\n            _ => 1\n        _ => r@move\n    keepu(v@move)\n", "UnprovenConstraint@5:27 Unsupported@8:18 NoApplicableOverload@10:5")]
+    [InlineData("pa4", "func f4<U>(value: Bx<U>, r: ref/i32, x: i32) -> ()\n    let g = func ()\n        match value\n            _ => return 1\n        return r\n    same(g(), x)\n", "UnprovenConstraint@5:19 TransferRequired@6:13 Unsupported@8:18")]
+    [InlineData("pa5", "func f5<U>(c: bool, d: i32, value: Bx<U>, r: ref/i32, x: i32) -> ()\n    let v = match d\n        0 => match value\n            _ => if c => 1 else => 2\n        _ => r\n    same(v, x)\n", "UnprovenConstraint@5:36 Unsupported@8:18")]
+    [InlineData("pa6", "func f6<U>(c: bool, value: Bx<U>, r: ref/i32, x: i32) -> ()\n    let v = loop\n        if c => exit r\n        match value\n            _ => exit 1\n    same(v, x)\n", "UnprovenConstraint@5:28 Unsupported@9:18")]
+    [InlineData("ra1", "func r1(c: bool, q: bool, r: ref/i32) -> ref/i32\n    let v = if c => r else => if q => 1 else => 2\n    return v\n", "ComparisonLoanConflict@6:5 MisplacedSyntax@6:31 UnsatisfiedOriginRelation@7:12")]
+    [InlineData("ra2", "func r1k(c: bool, q: bool, r: uniq/i32) -> ()\n    let v = if c => r@move else => if q => 1 else => 2\n    keepu(v@move)\n", "MisplacedSyntax@6:36 NoApplicableOverload@7:5")]
+    [InlineData("ra3", "func m1(c: bool, q: bool, r: ref/i32, x: i32) -> ()\n    let v = if c => r else => if q => 1 else => 2\n    same(v, x)\n", "MisplacedSyntax@6:31")]
+    [InlineData("ra4", "func r2s(c: bool, r: ref/i32, x: i32) -> ()\n    let g = func ()\n        if c => return : 1\n        return r\n    same(g(), x)\n", "TransferOperandExpected@7:24")]
+    [InlineData("ra5", "func r4(c: bool, r: ref/i32, x: i32) -> ()\n    let v = loop\n        if c => exit r\n        exit : 1\n    same(v, x)\n", "TransferOperandExpected@8:14")]
+    [InlineData("ra6", "func r3(c: bool, q: bool, r: ref/i32, x: i32) -> ()\n    let g = func ()\n        if c => return if q => 1 else => 2\n        return r\n    same(g(), x)\n", "MisplacedSyntax@7:24")]
+    public void ASourceNoJoinCollectsIsItsJoinsSourceByItsForm(string form, string body, string records)
+        => AssertPositions($"{form} [R7-I2 g-3]", PendingArm + body, records);
 }

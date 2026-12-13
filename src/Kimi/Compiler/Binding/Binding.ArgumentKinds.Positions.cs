@@ -224,9 +224,11 @@ public sealed partial class Binding
     }
 
     // The join of a control-flow part its call completes by its results: a Join (ClassifiedByCall), or a nested join that waits for its
-    // position (WaitingResult), walked as a result source's is (AddResultPart); null otherwise.
+    // position (WaitingResult), walked as a result source's is (AddResultPart); null otherwise, a Literal one included, which its call
+    // completes as one literal (ClassifiedByCall).
     private Koto? ComposedJoin(Koto part)
-        => this.KindOf(part) == PartKind.Join || this.WaitingResult(PartCore(part)) is not null ? ControlFlowExpression(part) : null;
+        => this.KindOf(part) is var kind && (kind == PartKind.Join || (kind != PartKind.Literal && this.WaitingResult(PartCore(part)) is not null))
+            ? ControlFlowExpression(part) : null;
 
     // The kind of a position of several parts, a join's, typed first (SPEC 14.9.2 step 2): Typed at the common Type of its typed parts,
     // whatever else it holds, or with no Type when it has no part; Call when its typed parts have no common Type (U1.6g (a)) or, with
@@ -279,18 +281,25 @@ public sealed partial class Binding
         };
     }
 
-    // The first literal part of [start, end), whose default a Literal position, or a waiting one beside its literals, takes (SPEC
-    // 10.5.1, 10.2.1); null when it holds none.
+    // The literal part of [start, end) whose default a Literal position, or a waiting one beside its literals, takes (SPEC 10.5.1,
+    // 10.2.1): the first that has one, since a literal without a default (`null`) binds nothing and is checked at the Type the others
+    // give, else the first; null when it holds none.
     private Koto? FirstLiteral(int start, int end)
     {
+        Koto? first = null;
         for (var i = start; i < end; i++)
         {
-            if (IsUnfittedLiteral(this.positionParts[i].Node!))
+            if (this.positionParts[i].Node! is var part && IsUnfittedLiteral(part))
             {
-                return this.positionParts[i].Node!;
+                if (this.LiteralDefault(part) is not null)
+                {
+                    return part;
+                }
+
+                first ??= part;
             }
         }
 
-        return null;
+        return first;
     }
 }
