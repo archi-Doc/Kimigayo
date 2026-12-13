@@ -250,12 +250,12 @@ blocking findings above stand:
 - Reviews count per unit, separately for design reviews and implementation reviews, and accumulate: revising the design, returning
   to a design review or an owner answer resets neither count. The diff review after a failed completion check is an implementation
   review.
-- A unit does not converge when two reviews' blocking findings share a cause (as two members of one family do),
-  when its third design review or third implementation review does not ACCEPT, or at its third stop under the
-  [working-time limit](#working-time-limit), by time or by design revisions. The planning session then suspends the unit and asks
-  the owner how to proceed ([Owner decisions](#owner-decisions)), unless the cause is record selection only, which it decides itself
-  (DECISIONS Q13). The change stays on a `held/…` branch with its evidence and merges into neither dev nor main; the unit resumes
-  only on the owner's answer or, for record selection, the planning session's decision.
+- A unit does not converge when two reviews' blocking findings share a cause, when its third design review or third implementation
+  review does not ACCEPT, or at its third stop under the [working-time limit](#working-time-limit), by time or by design revisions.
+  The planning session then suspends the unit and asks the owner how to proceed ([Owner decisions](#owner-decisions)), unless the
+  cause is record selection only, which it decides itself (DECISIONS Q13). The change stays on a `held/…` branch with its evidence and
+  merges into neither dev nor main; the unit resumes only on the owner's answer or, for record selection, the planning session's
+  decision.
 - A review count is never a reason to ACCEPT a change with a blocking defect.
 
 ## Owner decisions

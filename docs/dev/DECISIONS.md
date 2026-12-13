@@ -692,6 +692,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     labels every row they move from SPEC. Reason: G1862's accepted prototype (2026-12-11) and O-639 (e)'s Reach c0b (2026-12-08)
     measured only their own rows, and a later whole-suite run showed valid programs rejected (k3d and nest_uque_r; four AIT rows).
     It ends the 2026-12-08 limit of this rule to O-639 (e) (「(e)計画の作業のみを対象にしてください。」).
+  - Amended (the owner, 2026-12-13): a revision round (WORKFLOW, Implementation, Revision rounds) is diff-only by the same implementer,
+    resumed, and runs the unit's gate once on the chosen head after the review accepts; (3) holds for the first implementation review.
 
 - **Q32 A window may take two acceptance movers of one area that share files** (2026-12-11, the owner in K's dialog, O-707 (A),
   verbatim 「(A) で進める」, to the owner's question 「危険の少ない範囲で、作業効率を上げたい。」; [WORKFLOW](WORKFLOW.md) "Windows").
