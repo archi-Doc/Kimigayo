@@ -801,7 +801,7 @@ public sealed partial class Binding
         return nodes;
     }
 
-    // SPEC 15.3.6, 15.6.4, 15.6.5, 8.15.2 (DECISIONS: G570, R7-M<6f>): a local region, or one in a meet, is read at each borrow pattern b its
+    // SPEC 15.3.6, 15.6.4, 15.6.5, 8.15.2 (DECISIONS: G570, R7-M351): a local region, or one in a meet, is read at each borrow pattern b its
     // retention view admits (ViewPatterns over its binder's cases: a binder the view fixes to a borrow is in b, one fixed to another
     // Semantics is not, a varying one it leaves free gives both), its value's regions in turn. At b it outlives each of its ends there
     // (RegionEnds; the owner's O-730 (A)); where its variable reads its lower bounds there it equals its strongest end (StrongestEnd, the

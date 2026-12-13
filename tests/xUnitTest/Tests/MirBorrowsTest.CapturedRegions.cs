@@ -689,7 +689,7 @@ public sealed partial class MirBorrowsTest
     public void RelatedSlotsWithNoCandidateKeepTheirRelation(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // SPEC 15.6.4, 8.15.2 (DECISIONS R7-M<6f>; PLAN G1801 (8)): retention reads a captured region at each borrow pattern of the call's view,
+    // SPEC 15.6.4, 8.15.2 (DECISIONS R7-M351; PLAN G1801 (8)): retention reads a captured region at each borrow pattern of the call's view,
     // never at its case-free value. `var r = z1` is `o1` where s is owner and `o1 and o` where it is ref, so in the owner case h's result
     // `during o1` may retain the receiver and carries m's Loan (rvf-par-i; with two binders, rvf-par2-i); without the write nothing
     // conflicts (rvf-par-v).
@@ -701,7 +701,7 @@ public sealed partial class MirBorrowsTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.6.5 (a region solved from its lower bounds with no candidate outlives only its fixed or finite ends), 15.3.6 (DECISIONS
-    // R7-M<6f>): where x.s reads its lower bounds and has no strongest end (s ref, v owner: q and w), it outlives only q and w there, never its
+    // R7-M351): where x.s reads its lower bounds and has no strongest end (s ref, v owner: q and w), it outlives only q and w there, never its
     // upper bound `static`, so g's result `during t` retains nothing of the receiver (rvl-e3-v), while `during w`, an end of every case, does
     // (rvl-e3-i).
     [Theory]
