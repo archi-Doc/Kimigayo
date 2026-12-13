@@ -20951,6 +20951,12 @@ Closure row of `MirCases.Branch`).
     valid program reaching it owes the located `Unsupported_Kd`, not UnprovenOriginRelation_Kd. No program reaches either on
     commit 2: every `var` row keeps its declaration's Condition-0 bound (item 44 (a): s2_na_i V, na-noprem I). The gate line: ruled
     (c), G1584 lands the entries' test (m-ruling item 12).
+  - **Amended (RS-5, 12-13):** the Open item's two `Bounded` rows (an invariant or unused row whose upper entries are all absent at k; Nb, a
+    carried row read at its upper entries with none present) are closed by R7-M303: `CaseLowers` reads, per case set, whether an upper entry
+    is present in its case (`CaseValue`), so such a row reads its lower bounds there (inv-v accepted since W-552). A covariant row keeps no
+    candidate there, and Na's null `Opposite` stays (rt-upper rejected). RS-5 found no other reader (`artifacts/units/rs-5/design.md` §1);
+    (f-review) the call-region tests `BoundedInEveryCase` and `HasRecordedBound` decide no case's direction: a call region is fixed at the
+    call only where an upper entry is present in every case, and otherwise waits.
 - **R7-M187 Dec(C): a key's decided component, published by IdentityClasses** (Front, 2026-12-01; R7-C2 c3 K1-K4; Major; design
   `artifacts/units/r7-c2c3/design-beta.md`, landing plan §6; F's C2C3-15 to C2C3-17). SPEC 8.2.3 (grounds, replacement,
   order independence), 8.3.3.
@@ -31432,6 +31438,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected.** The direction joined over every case (accepts q14-mem-i, q14-cyc-i, q15-cyc-i). A `let` slot kept as a member of the `var` region's cycle after its publication (every walk would read a published slot by its bounds in one place and by its value in another; the hand-over needs no reader). The equal region's value without the slot's other bounds (F's C5 as first written: ringlet-leak2-i leaks). A `LowersAbove`-like guard per reader (opp-i is valid; RS-6b judges each case by itself). **Form N** of the re-scope (call `RegionEnds` only where the case-free value is null): fast but drops an independent `ComparisonLoanConflict_Kd` (MirOriginsTest row 13:79), so the ends' edges are needed with a value too. **Form C** (the fixed-finite rule in `CloseChains`' standing-for pass): accepts rawVar-i, rawWay-i, walk-u-i. **Form D** (R7-M300: an end with an anchor never stands for another end): the fallback of form A, same cells. A filter of doubled records after the walk, or a form test (symptom fixes); a Language error at a limited case. The tie "through another region's path first" (c2bj: closed 21 I of G2013/G1968 and lost 14 valid programs; they stay G2013's held class 1, accepted as on dev). A MIR rule in a unit of its own first (O-745 (C): a window and a refresh for the same code); RS-F3 landing with q15-pub-v's false record named (O-745 (B)); an Origin-position name being no use of its binding (re-scope (ii): needs a published HIR fact; PLAN G2093).
   - **Follow-up, not taken** (ruling 16.2): `let` locals under the same walk (letfel-i, letfelval-i first; G1965; the ordinary form `let kb: Sink{b} = ka@move` from a `var ka` is lost there).
   - **Amended by R7-M303:** R7-M166, R7-M128 (superseded as above), R7-M285, R7-M290, R7-M251, R7-M249, R7-M254 and R7-M318 (as above).
+  - **RS-5 (12-13), the oracle's gate:** `Reads` reads the case with every borrow, where an upper entry is present exactly where one is
+    recorded, so the per-case direction leaves its answer as it was. Some case's value still implies a value or lower ends there, since
+    presence and lower ends grow with the borrows, (f-review) with the positions and membership of that case; an Unused member (a local
+    input) that only a larger case makes covariant is RS-F5's and RS-4b's. R7-M291's "RS-5 re-checks it when `Bounded` becomes per case"
+    is done.
 
 
 - **R7-M304 Types are free at `static`, values are not: the Loan requirement leaves the compiler, and one check on a spelling stays** (Front, 2026-12-12; Q-1177; Major; the owner's O-724, form V', answered 12-12 (SPEC Sets 1 and 2); F's rulings 4 and 5 of `g1968/f-ruling.md`; commits 4a50aa724, 660d18a1a, 07e620753, 275f2f170, 39f5fa32c) SPEC 15.2.3, 15.3.5, 15.4.2, 15.4.3.
