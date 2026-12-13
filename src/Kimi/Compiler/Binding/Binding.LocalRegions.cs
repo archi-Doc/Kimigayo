@@ -413,44 +413,17 @@ public sealed partial class Binding
     // (b)); a region a nested signature only names (SPEC 15.3.4) and a region with no value stay, and so does a region with no answer yet
     // (NoAnswerYet), which sets the deferral fact (readsUnboundedRegion). A value names no region whose value names it back (RegionValue), so
     // each read in turn ends; where the region table holds each is read once per key (valueInReads, ValueInRow). StaticOrigin's Owned
-    // judgment reads it for a `request`: the case-free value (null; RegionValue(origin)), or a borrow pattern's case, whose borrows the
-    // request is (RegionValue(origin, request)).
-    internal BoundOrigin ValueIn(BoundOrigin origin, Koto? function, BorrowPattern? request)
+    // judgment reads it for a `request`, a borrow pattern's case, whose borrows the request is (RegionValue(origin, request)): no reader
+    // asks the case-free value (D1). SPEC 15.3.6, 8.15.2 (PLAN G1667, D; G1942): `Cased`, whether the read takes a per-case
+    // value, whatever the request: a region the body carries in some cases alone (CarriedIn) or one of that body fixed at its call
+    // (OwnCallRegion), a `var` region of that body or a region the body carries in every case that has a candidate (CandidateRegion), or one
+    // whose value, a published value included, is read so in turn; a meet where an operand is. Not Cased, the read is one Origin in every
+    // case: a parameter's, `static`, a Type's or a signature's universal, a call's open region, a published value, a region a nested body
+    // only names (SPEC 15.3.4, 15.6.5). StaticOrigin judges a Cased read in each borrow pattern of its definition's cases.
+    internal (BoundOrigin Read, bool Cased) ValueIn(BoundOrigin origin, Koto? function, BorrowPattern request)
     {
         this.KeepTable();
         return this.TableHolds() ? this.ValueInRow(origin, function, request) : this.ReadValueIn(origin, function, request);
-    }
-
-    // SPEC 15.3.6, 8.15.2 (PLAN G1667, D): the region whose candidate ValueIn's read of `origin` in the body of `function` takes, by
-    // ValueIn's tests and with no pass: a `var` region of that body or a region the body carries that has a candidate (CandidateRegion),
-    // itself or a meet's operand, or one that a published value read so names in turn. Its value alone is read per Semantics case, so the
-    // read varies by case only through it, in the cases of its declaring definition (StaticOrigin, VaryingBinders). Null where the read is
-    // one Origin in every case: a parameter's, `static`, a Type's or a signature's universal, a call's open region, a published value, and a
-    // region a nested body only names (SPEC 15.3.4, 15.6.5). A region the body carries in some cases alone (CarriedIn) is itself, a published
-    // value too: its read is that value in those cases and the region in the others. So is a region of that body fixed at its call
-    // (OwnCallRegion): its value in each case is the meet of its call's bounds there, which may name such a region in turn.
-    internal BoundOrigin? CaseRegion(BoundOrigin origin, Koto? function)
-    {
-        if (origin.Kind != OriginKind.Intersection)
-        {
-            var region = this.Region(origin);
-            var carried = this.CarriedIn(origin, function, out var varying);
-            var read = (carried != 0 && carried != PatternsAbove(varying, BorrowPattern.None)) || this.OwnCallRegion(origin, function) ? origin
-                : OwnPublishedValue(region, function) || this.OwnVarRegion(origin, function) || carried != 0
-                    ? (CandidateRegion(origin, region) ? origin : this.Table.CaseFreeValue(origin))
-                : null;
-            return read is null || ReferenceEquals(read, origin) ? read : this.CaseRegion(read, function);
-        }
-
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            if (this.CaseRegion(origin.Operands[i], function) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
     }
 
     // SPEC 15.3.6's value of a local region (R7-O2 A1: the one reading; DECISIONS BU-127, the owner's O-422 (a), O-466 (b)), null for any
@@ -475,7 +448,7 @@ public sealed partial class Binding
     // reads it, its receivers resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2),
     // as stored values are raw: so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified
     // Closure's receiver atoms by its receiver.
-    // Read at the row's own polarity and for reach (the carried walk, row 6, retention's equality, StaticOrigin's case-free request): every
+    // Read at the row's own polarity and for reach (the carried walk, row 6, retention's equality): every
     // entry for an upper row, L_∅ for a lower one. A Closure's published position reads PositionValue (DECISIONS R7-M249).
     internal BoundOrigin? RegionValue(BoundOrigin origin) => this.RegionValue(origin, (BorrowPattern?)null).Value;
 
@@ -817,19 +790,23 @@ public sealed partial class Binding
     // the region's pair binders where it enters, as RegionValue's request), appended to `into` (the caller's list: each reader reads its
     // own range by index and removes it, as readers nest). Returns `Reading`, the candidate's polarity in the request's least case
     // (CaseLowers, as VarCandidate reads it), and `Opposite`, its other end in every case (r4.1). A published value (`let`, or fixed by
-    // equality): [(value, 0)], Covariant, `Opposite` the value. A row reading its upper bounds: its upper entries (UpperEntries), `Opposite` their meet (EveryEntry), value(0), only where some entry is present in the
-    // request's least case; none otherwise. A row reading its lower bounds (SPEC
-    // 15.6.5; the owner's O-730 (A)): what the region is told to outlive there, each entry alone (ToldEnds, with the request's
-    // value where that is a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. Read only
-    // where RegionValue answers or HasLowerEnds does (the oracle's Reads).
+    // equality): its entries, completed (LocalRegion.Published), Covariant, `Opposite` their value (PublishedValue). A row reading its
+    // upper bounds: its upper entries (UpperEntries), `Opposite` their meet (EveryEntry), value(0), only where some entry is present in
+    // the request's least case; none otherwise. A row reading its lower bounds (SPEC 15.6.5; the owner's O-730 (A)): what the region is
+    // told to outlive there, each entry alone (ToldEnds, with the request's value where that is a meet), with Condition 0, also where it
+    // has no candidate; `Opposite` that request's every-case end. Read only where RegionValue answers or HasLowerEnds does (the oracle's
+    // Reads).
     internal (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
     {
         var region = this.Region(origin)!;
-        if (region.Value is { } value)
+        if (!region.Published.IsEmpty)
         {
-            var published = this.ResolveReceiver(this.CompletedOrigin(value));
-            into.Add(new(published, BorrowPattern.None));
-            return (OriginVariance.Covariant, published);
+            foreach (var entry in region.Published)
+            {
+                into.Add(new(this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), entry.Condition));
+            }
+
+            return (OriginVariance.Covariant, this.PublishedValue(region));
         }
 
         if (this.FixedAtCall(origin))
@@ -875,7 +852,7 @@ public sealed partial class Binding
             // and a covariant or invariant position has both in every larger case too.
             var (start, some) = (into.Count, false);
             this.UpperEntries(origin, variable, body, borrows, into);
-            var meet = this.EveryEntry(into, start);
+            var meet = this.EveryEntry(CollectionsMarshal.AsSpan(into)[start..]);
             for (var i = start; i < into.Count; i++)
             {
                 some |= into[i].Condition.PresentIn(borrows);
@@ -919,15 +896,15 @@ public sealed partial class Binding
     private static bool VarRegion(BoundOrigin origin) => origin.IsLocalInput || IsMutableDeclaration(origin.Binder!);
 
     // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
-    // ReadValueIn and of CaseRegion.
+    // ReadValueIn.
     private static bool OwnPublishedValue(LocalRegion? region, Koto? body)
-        => region is { Value: not null } && ReferenceEquals(region.Body, body);
+        => region is { Published.IsEmpty: false } && ReferenceEquals(region.Body, body);
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
     // case (RegionValue's pass): a region variable on the `var` path that publishes no value. Any other Origin's value is fixed: a published
-    // value, or none. The one test of RegionValue's gate and of CaseRegion.
+    // value, or none. The one test of RegionValue's gate and of ValueIn's Cased.
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
-        => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Value is null;
+        => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Published.IsEmpty;
 
     // Whether a region variable has a row: a local input's is written where its declaration binds its Type (LocalInputRows), so a missing or
     // Unused one is no position there (the Type failed, or normalised the part away; PLAN G1964): no candidate, never read as a covariant row
@@ -1170,7 +1147,7 @@ public sealed partial class Binding
     private (BoundOrigin? Value, bool Differs) ReadPublishedEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
         var table = this.Table;
-        if (!this.VariableOf(region).Lowers || this.Region(region) is { Value: not null })
+        if (!this.VariableOf(region).Lowers || this.Region(region) is { Published.IsEmpty: false })
         {
             var whole = table.CaseFreeValue(region);
             return this.RegionInTurn(whole, body) is { } turn && this.PublishedEnd(turn, borrows, body) is (_, true) read ? read : (whole, false);
@@ -1179,10 +1156,7 @@ public sealed partial class Binding
         var (value, _, lowers) = table.Request(region, borrows);
         if (!lowers)
         {
-            var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
-            entries.AddRange(table.Floor(region, borrows).Entries);
-            value = this.EveryEntry(entries, start);
-            entries.RemoveRange(start, entries.Count - start);
+            value = this.EveryEntry(table.Floor(region, borrows).Entries);
         }
 
         if (value is null)
@@ -1427,42 +1401,51 @@ public sealed partial class Binding
         return true;
     }
 
-    // ValueIn's one reading of `origin` in the body of `function`, for `request` (ValueIn).
-    private BoundOrigin ReadValueIn(BoundOrigin origin, Koto? function, BorrowPattern? request)
+    // ValueIn's one reading of `origin` in the body of `function`, for `request`, and whether it is Cased (ValueIn). A region of that body is
+    // carried by none (CarriedIn reads an enclosing body's).
+    private (BoundOrigin Read, bool Cased) ReadValueIn(BoundOrigin origin, Koto? function, BorrowPattern request)
     {
         this.OriginProofMetrics?.ValueInRead();
         if (origin.Kind != OriginKind.Intersection)
         {
-            if (OwnPublishedValue(this.Region(origin), function))
+            var region = this.Region(origin);
+            var call = this.OwnCallRegion(origin, function);
+            if (OwnPublishedValue(region, function))
             {
-                return this.ValueIn(this.Table.CaseFreeValue(origin)!, function, request);
+                var value = this.ValueIn(this.Table.CaseFreeValue(origin)!, function, request);
+                return (value.Read, call || value.Cased);
             }
 
-            // A region the body carries is read as its value in the cases that carry it: the request's own (the case-free one is asked where
-            // no case varies: the case with every binder a borrow).
-            var reads = this.OwnVarRegion(origin, function) || this.OwnCallRegion(origin, function) ||
-                (this.CarriedIn(origin, function, out var varying) & PatternAt(varying, request ?? BorrowPattern.All)) != 0;
-            if ((!reads ? null : request is { } least ? this.Table.At(origin, least) : this.Table.CaseFreeValue(origin)) is { } candidate)
+            // A region the body carries is read as its value in the cases that carry it: the request's own.
+            var own = this.OwnVarRegion(origin, function);
+            var varying = BorrowPattern.None;
+            var carried = own || call ? 0 : this.CarriedIn(origin, function, out varying);
+            var cased = call || (carried != 0 && carried != PatternsAbove(varying, BorrowPattern.None)) ||
+                ((own || carried != 0) && CandidateRegion(origin, region));
+            var reads = own || call || (carried & PatternAt(varying, request)) != 0;
+            if ((reads ? this.Table.At(origin, request) : null) is { } candidate)
             {
-                return this.ValueIn(candidate, function, request);
+                var value = this.ValueIn(candidate, function, request);
+                return (value.Read, cased || value.Cased);
             }
 
             // R7-O2 O2-F: a deferred slot's atom Final has not proven has no answer yet (DeferredIn), as a local region with no bound; a
             // proven one was read completed by its reader (StaticOrigin) or by RegionValue.
             this.readsUnboundedRegion |= this.NoAnswerYet(origin);
-            return origin;
+            return (origin, cased);
         }
 
         var read = BoundOrigin.Static;
-        var changed = false;
+        var (changed, anyCased) = (false, false);
         for (var i = 0; i < origin.Operands.Count; i++)
         {
             var operand = this.ValueIn(origin.Operands[i], function, request);
-            changed |= !ReferenceEquals(operand, origin.Operands[i]);
-            read = this.Meet(read, operand);
+            changed |= !ReferenceEquals(operand.Read, origin.Operands[i]);
+            anyCased |= operand.Cased;
+            read = this.Meet(read, operand.Read);
         }
 
-        return changed ? read : origin;
+        return (changed ? read : origin, anyCased);
     }
 
     // SPEC 15.3.6 (R7-O2 A1): whether a local region's recorded bounds are complete, so that its candidate has an answer: its body is not
@@ -1509,7 +1492,7 @@ public sealed partial class Binding
 
         if (!CandidateRegion(origin, region))
         {
-            return Both(region?.Value is { } value ? this.ResolveReceiver(this.CompletedOrigin(value)) : null);
+            return Both(region is null ? null : this.PublishedValue(region));
         }
 
         if (this.NoAnswerYet(origin))
@@ -1539,7 +1522,7 @@ public sealed partial class Binding
                 // SPEC 15.6.5 (D1): the meet of every entry read with no borrow (UpperEntries), present there or not.
                 var start = this.valueAtoms.Count;
                 this.UpperEntries(origin, variable, body, BorrowPattern.None, this.valueAtoms);
-                ends.Value = ends.Every = this.EveryEntry(this.valueAtoms, start);
+                ends.Value = ends.Every = this.EveryEntry(CollectionsMarshal.AsSpan(this.valueAtoms)[start..]);
                 this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
             }
 
@@ -1638,15 +1621,16 @@ public sealed partial class Binding
         return names;
     }
 
-    // SPEC 15.6.5 (D1), 15.8.2: the meet of every upper entry of a region read in one request, from `start` in `entries`, present in
-    // that request's case or not; null with none. The one meet of RegionValue's case-free value where a variable may name a fellow
-    // (NamesFellow), of CandidateEntries' `Opposite` and of PublishedEnd's value at a covariant position (ReadPublishedEnd).
-    private BoundOrigin? EveryEntry(List<RegionEntry> entries, int start)
+    // SPEC 15.6.5 (D1), 15.8.2: the meet of every upper entry of a region read in one request, `entries`, present in that request's
+    // case or not; null with none. The one meet of RegionValue's case-free value where a variable may name a fellow (NamesFellow), of
+    // CandidateEntries' `Opposite`, of PublishedEnd's value at a covariant position (ReadPublishedEnd) and of a published row's value
+    // (PublishedValue).
+    private BoundOrigin? EveryEntry(ReadOnlySpan<RegionEntry> entries)
     {
         BoundOrigin? meet = null;
-        for (var i = start; i < entries.Count; i++)
+        foreach (var entry in entries)
         {
-            meet = this.Meet(meet ?? BoundOrigin.Static, entries[i].Origin);
+            meet = this.Meet(meet ?? BoundOrigin.Static, entry.Origin);
         }
 
         return meet;
@@ -2500,7 +2484,14 @@ public sealed partial class Binding
 
     // The row of `origin` where it is a region of `body` with a published value, which that body reads as the value; null otherwise.
     private LocalRegion? ValueRow(BoundOrigin origin, Koto? body)
-        => this.Region(origin) is { Value: not null } region && ReferenceEquals(region.Body, body) ? region : null;
+        => this.Region(origin) is { Published.IsEmpty: false } region && ReferenceEquals(region.Body, body) ? region : null;
+
+    // SPEC 15.3.6, 15.4.4, 8.15.2 (Rule 3's equality over an up-set; RS-7a): a published row's one value in every case, its receivers
+    // resolved and its defaults completed: the meet of its entries (EveryEntry), each present in every case until P2 (the equality's arm
+    // that needs no premise); null with none. RS-7f adds the request's least case and, for an entry absent there, the premise-proven arm
+    // (AbsentAbove's proof), else the located limit.
+    private BoundOrigin? PublishedValue(LocalRegion region)
+        => this.EveryEntry(region.Published) is { } meet ? this.ResolveReceiver(this.CompletedOrigin(meet)) : null;
 
     // What a `let` region's declaration fixes (SPEC 15.3.6: "a `let` local's region has only the candidate its declaration fixes"; 15.4.4),
     // once per binding of it: the region's value (RegionValueAtUse), `value` read through the earlier regions of the same body, also the
@@ -2517,7 +2508,8 @@ public sealed partial class Binding
     {
         var record = this.WrittenRegion(region);
         record.Body = BodyOwner(region.Binder!);
-        (record.Value, record.Equality, record.Merged) = (null, false, false);
+        record.Publish(null);
+        (record.Equality, record.Merged) = (false, false);
         record.FixedBy = this.RecordedFailure(region.Binder!) == BindingFailure.None ? RegionFixing.Declaration : RegionFixing.None;
         if (value is null)
         {
@@ -2539,7 +2531,7 @@ public sealed partial class Binding
 
         if (this.Reaches(region, read))
         {
-            record.Value = read;
+            record.Publish(read);
             Debug.Assert(this.formingBody.IsBody, "A value is published only while a body is being bound (RS-3 R2).");
             this.regionValues++;
             for (var i = 0; i < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); i++)
@@ -2694,7 +2686,7 @@ public sealed partial class Binding
         {
             foreach (var (_, region) in declaration.SubstitutionPairs)
             {
-                if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && this.Region(region) is { Value: null })
+                if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && this.Region(region) is { Published.IsEmpty: true })
                 {
                     table.TryAdd(region, Unvisited);
                 }
@@ -3037,7 +3029,8 @@ public sealed partial class Binding
             region.Sources.Clear();
             region.Row = default;
             region.Version = -1;
-            (region.Value, region.Equality, region.Merged, region.FixedBy) = (null, false, false, RegionFixing.None);
+            region.Publish(null);
+            (region.Equality, region.Merged, region.FixedBy) = (false, false, RegionFixing.None);
             region.Body = null;
             (region.Solved, region.Unevidenced) = (null, false);
         }
@@ -3089,7 +3082,7 @@ public sealed partial class Binding
     // with no premise (15.6.5). A `let` fact: a `var` slot that PublishRegionValue fixes with no value (FixedRegion's equality) stays a
     // `var` region, whose candidate RegionValue reads over its recorded bounds. A failed declaration fixes none.
     private bool FixedWithNoCandidate(BoundOrigin origin)
-        => SlotRegion(origin) && !IsMutableDeclaration(origin.Binder) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Value: null };
+        => SlotRegion(origin) && !IsMutableDeclaration(origin.Binder) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Published.IsEmpty: true };
 
     // SPEC 15.8.2 ("outlived by every source of the returned values"): whether a region of a Closure's body reads, at a position the Closure
     // publishes, as the meet of its sources, all that its values may hold: a call's open region, and a `let` region with no candidate.
@@ -3495,6 +3488,8 @@ public sealed partial class Binding
 
     internal sealed class LocalRegion
     {
+        private RegionEntry published; // Published's one entry until P2 (RS-7f); an Origin of null: no entry (default)
+
         internal List<RegionBound> Parents { get; } = new();
 
         internal List<RegionEntry> Targets { get; } = new();
@@ -3509,7 +3504,25 @@ public sealed partial class Binding
 
         internal List<RegionEntry> Sources { get; } = new();
 
-        internal BoundOrigin? Value { get; set; }
+        // SPEC 15.3.6, 15.4.4, 8.15.2 (RegionSolution Rule 3's floor form, the owner's O-727 (a); RS-7a, DECISIONS R7-M<n>): what a `let`
+        // region's declaration fixes (or an equality, FixedRegion), as entries (Origin, Condition): in each Semantics case the region's
+        // value outlives the meet of the entries present there, and is that meet for a row reading its upper bounds (every published row
+        // until P2, RS-7f, which adds a lower row's entries per enumerated case with the reading that tells them apart). Written by each
+        // publication alone (Publish: PublishRegionValue, reset with the values by ResetLocalRegions); empty where the declaration fixes no
+        // value or none is published. No reader keeps the span across a publication or the pass's reset. Raw: each read completes its
+        // entries (CompletedOrigin), as Final's proof of a deferred default completes an atom with no new publication. Until P2: one entry,
+        // (the value, None), held in the row.
+        internal ReadOnlySpan<RegionEntry> Published => this.published.Origin is null ? [] : new(in this.published);
+
+        // The one entry's Origin, null with none, for the case-free readers RS-7b to RS-7f move to the entries; a row with an entry per
+        // case is a broken contract there.
+        [Transitional("RS-7f", Reason = "RegionValueIn and ValueRow's readers (RS-7c), PathRegion, RestingPart, AddRegionValueRows and Reaches (RS-7b), RegionValueAtUse's case-free read (RS-7e) and FixedRegion (RS-7f) read the one value until each reads the entries.")]
+        internal BoundOrigin? Value => this.Published switch
+        {
+            [] => null,
+            [{ Condition.IsNone: true } one] => one.Origin,
+            _ => throw new InvalidOperationException("A case-free reader read a published row with a value per case (InternalInvariant; RS-7a)."),
+        };
 
         // How the value is published (DECISIONS R8-M56 as amended, PLAN G1369, C-548): an inclusion (false: the value outlives the region,
         // which may lie inside it), or an equality (true: a slot fixed by equality, FixedRegion, bounded both ways, SPEC 15.3.6 "Unless
@@ -3548,5 +3561,8 @@ public sealed partial class Binding
         // FixCallRegions, the one reader, fixes only where each recorded bound is fixed. Reset with Solved. Removed with RegionSolution's
         // class of a region's value (PLAN RS-3).
         internal bool Unevidenced { get; set; }
+
+        // Published's one writer (PublishRegionValue, ResetLocalRegions): the value the declaration fixes, or null with none.
+        internal void Publish(BoundOrigin? value) => this.published = value is null ? default : new(value, BorrowPattern.None);
     }
 }

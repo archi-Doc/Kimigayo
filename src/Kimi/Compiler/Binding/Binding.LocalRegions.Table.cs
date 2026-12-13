@@ -19,10 +19,10 @@ namespace Kimi.Compiler;
 // case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case, endInTurn)
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows, endInTurn) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds, everyIndex, everyEnds), the kept outlives variables (outlivesKept) and ValueIn's reads
-// (valueInReads: (Origin, reading body, case or none), each with whether it set the deferral fact). The case-free value (D1) is the null
-// request's row (M2's one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in RS-3 a published
-// value and a call-fixed region's value are read through the same reads during their body's binding (ResultPremises' Read, ReadValueIn's
-// own call region), so the reads keep RegionBounded's gate inside them (NoAnswerYet).
+// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased). The case-free value
+// (D1) is the null request's row (M2's one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in
+// RS-3 a published value and a call-fixed region's value are read through the same reads during their body's binding (ResultPremises'
+// Read, ReadValueIn's own call region), so the reads keep RegionBounded's gate inside them (NoAnswerYet).
 // Validity: one test, TableHolds (no body being bound, no reading-cycle pass open, no `let` fix running, the stores at the current key
 // (regionVersion, regionValues, completedDefaults)), gates every read and every write of every row; where it fails a read solves in
 // per-read scratch (caseSets ranges, nestedReads, a walk not kept) and neither reads nor writes a row. A completed default (Final's proof of a
@@ -33,11 +33,11 @@ namespace Kimi.Compiler;
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (one exception until
 // RS-4b removes the ring read: a nested body's kept chain ends whose walk compared an enclosing region read inside a ring read in turn, as
 // before the table; an open row); a value names no region whose value names it back, at any case. A published value is no row of the table:
-// it is read from LocalRegion.Value, completed at each read (ResolveReceiver over CompletedOrigin), so a reader that keeps it keeps it per
-// key. A read of ValueIn keeps whether it set the deferral fact, and a hit sets it again (M6's one rule), until RS-4b's "no table yet"
-// replaces the fact's arms. A Floor span stays valid until the key moves: a floor's entries take one range of one block, appended at the
-// current key, never moved, and the blocks are reset (kept) at the first store at a new key or run; where the table does not hold the same
-// fill writes a scratch range, indexed by no row.
+// it is read from LocalRegion.Published, its entries completed at each read (ResolveReceiver over CompletedOrigin), so a reader that keeps
+// it keeps it per key. A read of ValueIn keeps whether it set the deferral fact, and a hit sets it again (M6's one rule), until RS-4b's
+// "no table yet" replaces the fact's arms. A Floor span stays valid until the key moves: a floor's entries take one range of one block,
+// appended at the current key, never moved, and the blocks are reset (kept) at the first store at a new key or run; where the table does
+// not hold the same fill writes a scratch range, indexed by no row.
 // Prohibitions: no row read or written where TableHolds fails (its proofs read premises still forming, or its inputs are a pass's); no write
 // to a frozen LocalRegion row of the library layer (contract C): its values are the table's rows as any other region's are; no read of a
 // region of another body (a carried region is read from its own body's table); no bound recorded and no default completed while a reader
@@ -59,10 +59,10 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Least, bool InTurn), ((int Block, int Start, int Length) Range, OriginVariance Reading, BoundOrigin? Meet)> floorRows = new();
     private readonly List<RegionEntry[]> floorBlocks = new();
 
-    // ValueIn's reads (T4), per (Origin, reading body, case or none): a DAG of regions is read in turn, so an unmemoized reading is exponential
+    // ValueIn's reads (T4), per (Origin, reading body, case): a DAG of regions is read in turn, so an unmemoized reading is exponential
     // in its depth; reused. The body is keyed by its SourceRef (R7-N5 B8; DECISIONS BU-220: one run's memo, within one numbering; a module's
     // top-level statements have no symbol).
-    private readonly Dictionary<(BoundOrigin Origin, SourceRef Body, BorrowPattern? Request), (BoundOrigin Read, bool Unbounded)> valueInReads = new();
+    private readonly Dictionary<(BoundOrigin Origin, SourceRef Body, BorrowPattern Request), (BoundOrigin Read, bool Unbounded, bool Cased)> valueInReads = new();
 
     private (int Version, int Values, int Defaults) tableAt = NoTableKey; // the key the stores were cleared at
     private (int Block, int Used, (int Version, int Values, int Defaults) At) floorFill = (0, 0, NoTableKey); // floorBlocks' fill (above)
@@ -124,8 +124,9 @@ public sealed partial class Binding
     }
 
     // ValueIn's reading of `origin` in `body` for `request` kept where the table holds, with whether it set the deferral fact, which a hit
-    // sets again; the fact is detected per read, the caller's own kept apart (R1), as StaticOrigin does.
-    private BoundOrigin ValueInRow(BoundOrigin origin, Koto? function, BorrowPattern? request)
+    // sets again (M6's one rule), and whether it is Cased; the fact is detected per read, the caller's own kept apart (R1), as StaticOrigin
+    // does.
+    private (BoundOrigin Read, bool Cased) ValueInRow(BoundOrigin origin, Koto? function, BorrowPattern request)
     {
         var body = SourceRef.Written(function);
         Debug.Assert(function is null || body != default, "A body ValueIn's memo keys is numbered: an unnumbered one would key as no body (SourceRef.Written's default).");
@@ -134,7 +135,7 @@ public sealed partial class Binding
         if (this.valueInReads.TryGetValue(key, out var row))
         {
             this.readsUnboundedRegion |= row.Unbounded;
-            return row.Read;
+            return (row.Read, row.Cased);
         }
 
         var held = this.readsUnboundedRegion;
@@ -142,7 +143,7 @@ public sealed partial class Binding
         var read = this.ReadValueIn(origin, function, request);
         if (this.TableHolds() && this.tableAt == at)
         {
-            this.valueInReads[key] = (read, this.readsUnboundedRegion);
+            this.valueInReads[key] = (read.Read, this.readsUnboundedRegion, read.Cased);
         }
 
         this.readsUnboundedRegion |= held;
