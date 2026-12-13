@@ -20897,6 +20897,7 @@ Closure row of `MirCases.Branch`).
     R5's value edge and R3 read it as present in every case, though a premise under it is "never usable" (N3).
   - Amended by R7-M247 (PLAN G1801, 2026-12-05): "Every writer of a region bound states its case" extends to the premise graph's writer: AddPremiseEdge has no default, and R5/J1 read a bound with its Condition (LocalRegionBound returns the entry).
   - Amended by the gate's removal (PLAN G1629, 872442bc7d): the Rule's "2a's `condition == 0` gate stays until S3's answer (item 25)" is done; FitOrigin passes the fit's Condition, so every writer of a region bound states its case.
+  - Amended by R7-M343 (2026-12-14): the one presence test is BorrowPattern.PresentIn, BodyCaseMask is InBody, and a candidate is read for a case's borrows (None: no borrow), not for `cases`.
 - **R7-M186 A conditional entry of a carried region is judged under the class's borrows joined with its Condition (PLAN G1581)**
   (Middle; Major; builds on R7-M185; SPEC 15.3.6 :436-444, 15.6.1 :617, 15.6.5 :913, :921, 23.1.2).
   - **Rule.** The fixed-fixed oracle reads a local region its closure did not reach at its longer end as entries `(Origin,
@@ -32504,6 +32505,38 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     form); keeping J2's earlier awaiting (the column); a wall-clock pass rule for the depth row (check's wall time is dominated by work
     other than the join walks, review B2).
   - **Temporary:** none.
+- **R7-M343 A borrow pattern and a Condition are one type, `BorrowPattern` (RegionSolution Rule 1; RS-1).** (Middle; 2026-12-14; Major (a shared
+  representation), behaviour-preserving; `d3247d6f8` (c2), `dd24f3fb8` (c3); design `artifacts/units/rs-1/design.md`, re-base `rebase.md`; builds on
+  R7-M185, R7-M211; SPEC 8.1.2, 8.15.2, 15.6.1, 15.6.5)
+  - **Rule.** The Origin analysis reads a Semantics case only through the pair binders that are borrows in it: its borrow pattern.
+    `BorrowPattern` (Binding/BindingModel.cs, beside PairBinder and PairCase) is the one form of it in Binding and Mir. A Condition (a
+    region bound's, an obligation's, a row's, a premise edge's) is a borrow pattern read as every case whose pattern contains it, so `None` is
+    every case. `PresentIn` is the one presence test, `|` the one join, `Next` the one enumeration (each descending subset loop is the
+    within-set rest of an ascending `Next` walk, the same order), `Lowest` the one walk by binder, `Of` the one way a bit is formed, called only
+    by the numbering's owners (PairSlotCondition, VaryingBinders, EveryBorrow, InBody, PairBinder.Borrows). A third reading has the same bits:
+    a set of binders each its own weakest case (PositionCases.Binders), whose one test is `In` ("some binder a borrow"), never PresentIn.
+  - **Requests.** A request to LocalRegions, the oracle or a premise closure names its case by its borrows, never its non-borrows (c2). The
+    one complement left is the cycle walk's key, `All.Less(cycleConditions)`, until RS-4b.
+  - **All** is the case with every pair binder a borrow. As a Condition it is the one of a slot whose binder has no number at the use
+    (PairSlotCondition): present only in All, so its premise is unusable, and a relation required under it is judged in every case
+    (RequiredCondition). Requests are clipped to the region's own binders (EveryBorrow) where they enter, so every value below the entry is
+    one key per case (an entry's own memo keys the request before the clip; the clipped value read below is the same); condition 4's six
+    downstream clips stay for reads that do not pass an entry.
+  - **Not decided by it.** The whole-case numbering (PairBinder.Case), the case bound, which patterns a judgment analyzes (VaryingBinders),
+    whether a region exists in a case (RegionRow, PositionCases) and whether a closure is one case (`oneCase`).
+  - **Replaced.** The raw `ulong` cases and Conditions; the non-borrow requests (`cases`, `~k & mask`, the oracle's `mask`, `owners`);
+    RegionEntry.PresentIn and six inline copies (MirOrigins.Classify, OriginPremiseClosure.Close, ProvesBorrowedTypeLifetime, the chain
+    judge's ends, OriginInference's two); ResolvedCases' and MirCases' own decoders (PairBinder.Borrows); CaseLimits.NextPattern (Next);
+    PositionValue's Case(k) (Lowest). Renamed: PairBinderMask is EveryBorrow, BodyCaseMask is InBody, `OriginRow.CaseMask` is `Condition`,
+    `PositionCases.Bits` is `Binders`.
+  - **Temporary.** `BorrowPattern?` as a request, whose null is the case-free value (D1): RS-3's CaseFreeValue removes it with EveryCase.
+    OriginPremiseClosure.Close's and Entails' `oneCase` flag (G1968's `owners` word, narrowed by c2): RS-6a removes it with the oracle's split
+    of a proof's up-set from one case (rebase.md §3 f).
+  - **Reason.** Two encodings of one fact under one primitive type: a borrow mask passed for a non-borrow mask compiled, each reader
+    converted for itself, and the presence rule had seven texts.
+  - **Rejected.** `Case` as the name (PairBinder.Case and PairCase are whole cases); a type for each reading (the same bits and test, with a
+    conversion at every join); the non-borrow encoding, typed; an `enum : ulong` (it brings the complement and the literal 0 back); a
+    descending enumeration member (the rest of an ascending walk gives the same order).
 
 ## Tatara (adopted 2026-11-19)
 
