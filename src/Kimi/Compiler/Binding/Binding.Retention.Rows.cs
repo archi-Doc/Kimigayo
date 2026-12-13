@@ -592,10 +592,10 @@ public sealed partial class Binding
             this.Filled(null, signature, input) != Fill.None;
 
     // How a declared Type holds a Type `holds` picks out against `target` (HiddenKinds: one Identical with the abstract Type `target`; Takes:
-    // one a parameter of the callable `target` holds), read in `view`: `kind` where it is one; through a part by value the same kind,
-    // through a borrow or raw layer a read (Content), and past a second layer a chain (Chain), never past a raw layer stating no Origin
-    // (HoldStep.Address: no borrow, so nothing below it is held, SPEC 15.6.4); each (Type, kind) entered at the shallowest depth it is met
-    // at (Enters), so the depth bound cuts no row a shallower route reaches.
+    // one a parameter of the callable `target` holds), read in `view`: `kind` where it is one; through a part held by value (HeldByValue,
+    // an rc or arc payload's included, PLAN G2082) the same kind, through a borrow or raw layer a read (Content), and past a second layer a
+    // chain (Chain), never past a raw layer stating no Origin (HoldStep.Address: no borrow, so nothing below it is held, SPEC 15.6.4); each
+    // (Type, kind) entered at the shallowest depth it is met at (Enters), so the depth bound cuts no row a shallower route reaches.
     private RetentionKind HiddenKind(BoundType? declared, BoundType target, Func<Binding, BoundType, BoundType, RetentionView, bool> holds, RetentionKind kind, int depth, RetentionView view)
     {
         if (declared is null)
@@ -621,7 +621,7 @@ public sealed partial class Binding
         {
             var entry = this.retentionHeld[i];
             var layer = ((entry.Flags & HoldFlags.Raw) != 0 && entry.Step != HoldStep.Address) || entry.Step is HoldStep.Shared or HoldStep.Exclusive;
-            var next = this.ByValue(declared, entry) ? kind : layer ? (kind == RetentionKind.Value ? RetentionKind.Content : RetentionKind.Chain) : RetentionKind.None;
+            var next = this.HeldByValue(declared, entry) ? kind : layer ? (kind == RetentionKind.Value ? RetentionKind.Content : RetentionKind.Chain) : RetentionKind.None;
             found |= next == RetentionKind.None ? RetentionKind.None : this.HiddenKind(entry.Part, target, holds, next, depth + 1, view);
         }
 
@@ -643,8 +643,9 @@ public sealed partial class Binding
         => this.Fits(declared, hidden) || (view.Premises is { } premises &&
             (this.OneButForOrigins(declared, hidden, premises) || (hidden.IsAbstractType && this.CanCarryLoan(declared) && this.InForm(declared, hidden, premises, view))));
 
-    // Whether a form of `whole` (FormRun) holds a value of `part`'s Type by value, at any depth of forms and parts, each Type entered once
-    // (retentionFormed); past StorageBound Types it may (SPEC 15.6.4: an unproven absence of retention never permits access).
+    // Whether a form of `whole` (FormRun) holds a value of `part`'s Type by value (HeldByValue, an rc or arc payload's included: SPEC
+    // 15.6.4's "a part it holds by value", PLAN G2082), at any depth of forms and parts, each Type entered once (retentionFormed); past
+    // StorageBound Types it may (SPEC 15.6.4: an unproven absence of retention never permits access).
     private bool InForm(BoundType part, BoundType whole, BindingScope premises, RetentionView view)
     {
         var found = Walk(whole);
@@ -663,7 +664,7 @@ public sealed partial class Binding
             var found = this.retentionFormed.Count > StorageBound;
             for (var i = run.Start; !found && i < run.End; i++)
             {
-                found = this.retentionHeld[i] is { Part: { } held } entry && this.ByValue(type, entry) &&
+                found = this.retentionHeld[i] is { Part: { } held } entry && this.HeldByValue(type, entry) &&
                     (this.Fits(part, held) || this.OneButForOrigins(part, held, premises) || Walk(held));
             }
 
