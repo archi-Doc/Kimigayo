@@ -222,7 +222,8 @@ public class ScalarTemporaryBorrowTest
     // SPEC 10.2 row 2, 14.4, 14.9.2: a group (a label, parentheses) delivers the temporary its operand is, so the group's Type is that
     // value, which the group's one borrow takes: a labelled `do` or `loop` whose join its call decides at `ref/U`, also in parentheses,
     // and a value in parentheses at an annotated `ref/U` are built at U. Kept past its statement, the temporary is the Loan record; a
-    // missing source is its own record alone. A Place in parentheses is that Place, borrowed where it is, so its borrow outlives the let.
+    // missing source is its own record alone. A Place in parentheses is that Place, borrowed where it is, so its borrow outlives the let;
+    // a stored `uniq` one takes the shared-reference row in its own place (paren-uniq: SPEC 3.4.1, 10.2; PLAN G2109).
     [Theory]
     [InlineData("do", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 rq\n    )\n", "")]
     [InlineData("loop", Groups + "    let r = rr(label l9: loop\n        if a => exit to l9 p\n        exit to l9 rq\n    )\n", "")]
@@ -230,6 +231,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("paren-let", Groups + "    let y: ref/i64 = (v + 1)\n", "")]
     [InlineData("paren-let-use", Groups + "    let y: ref/i64 = (v + 1)\n    let b: i64 = y\n", "ComparisonLoanConflict_Kd: let y: ref/i64 = (v + 1)")]
     [InlineData("paren-place", Groups + "    let y: ref/i64 = (v)\n    let b: i64 = y\n", "")]
+    [InlineData("paren-uniq", "func t2(u: uniq/i64) -> i32\n    let y: ref/i64 = (u)\n    let b: i64 = y\n    return 0\n" + Groups, "")]
     [InlineData("do-missing", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 missing\n    )\n", "UnresolvedBinding_Kd: exit to l9 missing")]
     public void AGroupDeliversItsOperandsTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
@@ -238,10 +240,12 @@ public class ScalarTemporaryBorrowTest
     // `ref/i64` each source is borrowed or passed, so a cleanup's write meets the live borrow of `n`, a returned borrow keeps `n`'s Loan
     // and returned `during sr` cannot (kept-escape, as `n@ref` would: SPEC 15.6.1). A join with an owner value source (`mk()`) is one
     // value, read before the cleanup. A stored `uniq` source takes the shared-reference row at `ref/i32` beside a borrow value or another
-    // `uniq` (pu-ref, pu-ref2, pu-uu: SPEC 10.2; PLAN G814-L's twins). A function value's call takes the verdict of its named twin: a
-    // Closure, a Function Type value and a second input (value-*), a retaining Closure (value-kept*), and an input Origin another argument
-    // bounds too is solved from the join's evidence as well (value-meet, SPEC 15.3.6, 10.5.1), also where the join is an array's element
-    // beside another (value-arr, value-arr-tup, value-arr-kept-write; a Tuple's component, value-tup: SPEC 4.3.1, 10.5.1).
+    // `uniq` (pu-ref, pu-ref2, pu-uu: SPEC 10.2; PLAN G814-L's twins), also in parentheses, which keep a Place expression's classification
+    // (pu-uu-paren, pu-uu-paren2, pu-uu-fail-paren, value-pu-uu-paren: SPEC 3.4.1; PLAN G2109). A function value's call takes the verdict
+    // of its named twin: a Closure, a Function Type value and a second input (value-*), a retaining Closure (value-kept*), and an input
+    // Origin another argument bounds too is solved from the join's evidence as well (value-meet, SPEC 15.3.6, 10.5.1), also where the join
+    // is an array's element beside another (value-arr, value-arr-tup, value-arr-kept-write; a Tuple's component, value-tup: SPEC 4.3.1,
+    // 10.5.1).
     [Theory]
     [InlineData("loop", Sources + "    us(rr(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
     [InlineData("loop-ref", Sources + "    us(rr(loop\n        defer => n += 10\n        if a => exit n\n        exit sr\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
@@ -253,6 +257,10 @@ public class ScalarTemporaryBorrowTest
     [InlineData("pu-ref", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk(if c => n else => u)\n" + Sources, "")]
     [InlineData("pu-ref2", "func pk2(p: ref/i32 during a, q: ref/i32 during b) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk2(if c => n else => u, u)\n" + Sources, "")]
     [InlineData("pu-uu", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => u else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-paren", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => (u) else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-paren2", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => ((u)) else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-fail-paren", "func fail() -> Never => $abort(\"x\")\nfunc pk(p: ref/i32 during a) -> i32 => 0\nfunc k(d: i32, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(match d\n        0 => (u)\n        1 => w\n        _ => fail()\n    )\n" + Sources, "")]
+    [InlineData("value-pu-uu-paren", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    let g = pk\n    return g(if c => (u) else => w)\n" + Sources, "")]
     [InlineData("value-loop", Sources + "    let gr = func (x: ref/i64) -> i64 => x\n    us(gr(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
     [InlineData("value-fn", Sources + "    let gg: (ref/i64) -> i64 = rr\n    us(gg(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
     [InlineData("value-two", Sources + "    let gt = func (x: i64, y: ref/i64) -> i64 => y\n    us(gt(1, loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]

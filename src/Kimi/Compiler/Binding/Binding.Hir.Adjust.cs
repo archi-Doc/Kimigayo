@@ -312,20 +312,21 @@ public sealed partial class Binding
     }
 
     // The Adjust of a child its consumer acquires or uses: an adaptation Binding recorded for the node (at it or at an operand its group
-    // delivers: one row, AdaptationRows; at its fixed expected Type, or as a receiver) wins over its consumer's operation, except Binding's in-place read of a selection (a shared borrow of the child's
-    // own stored Type, IsSynthesizedAccess), which this use's exclusive borrow of the child or the child's claim overrides
-    // (claimed: this use's operation's target or an earlier use needed exclusive capability of it, as the contract states, in some admitted
-    // case or in every one, since the child has one Adjust; SPEC 4.7.1, 7.3). An erasure to its Function Type (SPEC 7.7.4) is the node's
-    // own record, its ErasedType: that column, never a consumer's
-    // operation, owns where an erasure is applied (DECISIONS BU-83). A Place adapted or used in place is not acquired, an adapted value is
-    // a Temporary, and an unadapted one acquired by value, or erased, is acquired by the bare rule. A built-in operator's operand that is
-    // not Copy, a comparison's, is inspected through a shared Loan from its evaluation instead (SPEC 13.4): a Place in place, a value
-    // other than a literal in its temporary.
+    // delivers: one row, AdaptationRows; at its fixed expected Type, or as a receiver; its Reborrow's mode is that of the Place the row
+    // reads, a group's operand, since a group that is a bare Place has the Type its operation delivers, CompleteGroup; PLAN G2109) wins
+    // over its consumer's operation, except Binding's in-place read of a selection (a shared borrow of the child's own stored Type,
+    // IsSynthesizedAccess), which this use's exclusive borrow of the child or the child's claim overrides (claimed: this use's operation's
+    // target or an earlier use needed exclusive capability of it, as the contract states, in some admitted case or in every one, since the
+    // child has one Adjust; SPEC 4.7.1, 7.3). An erasure to its Function Type (SPEC 7.7.4) is the node's own record, its ErasedType: that
+    // column, never a consumer's operation, owns where an erasure is applied (DECISIONS BU-83). A Place adapted or used in place is not
+    // acquired, an adapted value is a Temporary, and an unadapted one acquired by value, or erased, is acquired by the bare rule. A
+    // built-in operator's operand that is not Copy, a comparison's, is inspected through a shared Loan from its evaluation instead (SPEC
+    // 13.4): a Place in place, a value other than a literal in its temporary.
     private HirAdjust ChildAdjust(Koto child, HirAdaptation adaptation, UseKind kind, PlaceUse claimed)
     {
         var recordedWins = this.adaptations.TryGetValue(child, out var recorded) && !(this.IsSynthesizedAccess(child) &&
             (adaptation == HirAdaptation.ExclusiveBorrow || claimed != PlaceUse.Shared));
-        adaptation = recordedWins ? HirAdjust.Of(recorded, HirTables.TypeOf(child))
+        adaptation = recordedWins ? HirAdjust.Of(recorded, HirTables.TypeOf(KotoHelper.UnwrapParentheses(child)))
             : HirTables.ErasedType(child) is not null ? HirAdaptation.Erasure : adaptation;
         var acquire = adaptation is not (HirAdaptation.None or HirAdaptation.Erasure) || kind == UseKind.InPlace
             ? this.IsPlace(child) ? HirAcquire.None : HirAcquire.Temporary : this.BareOf(child);
