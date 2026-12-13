@@ -56,7 +56,8 @@ namespace Kimi.Compiler;
 // and CandidateEntries clip it to the region's pair binders once where it enters (EveryBorrow), so the case with every pair binder
 // an owner is None and every value below the entry is one key per case (an entry's own memo, nestedReads, keys the request before the
 // clip, and LetValue's CaseSet may pass All; the clipped value read below is the same). Cases and Conditions are BorrowPatterns, tested by its one
-// presence test (PresentIn); the one complement is the cycle walk's key (All.Less(cycleConditions)).
+// presence test (PresentIn); the one complement is the cycle walk's key (All.Less(cycleConditions)). The entry rule (SPEC 15.6.5): a
+// conjunctive reading over the up-set of a request's case k judges each entry (o, c) at k | c (the join, its least case there).
 // An outlives cycle is one variable only in the cases whose bounds close it (CaseSet, the one membership test): a case request's upper
 // entries are those of the members on the reader's cycle of that case's bounds, a member off it read in turn where its bound holds
 // (UpperEntries, CaseValue), so no upper entry names a member of its own outlives variable at any case. Its direction is the case's too
@@ -3393,6 +3394,9 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.5: `longer`, a region judged through its sources, outlives `shorter` in the request's case `condition` (k) when each source
+    // does, each at the entry rule's k | its Condition. k is numbered by the use's pair binders, a source's Condition by the region's body
+    // (InBody), whose list is a prefix of the use's, so the join reads one numbering.
     private OriginJudgment JudgeLocalRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, BorrowPattern condition = default)
     {
         if (!FixedIn(shorter, body))
@@ -3404,8 +3408,8 @@ public sealed partial class Binding
         var result = OriginJudgment.Proven;
         foreach (var source in sources)
         {
-            var judgment = this.ReachedRegion(source.Origin, longer) ? this.JudgeLocalRegion(source.Origin, shorter, use, body, condition)
-                : this.JudgeOriginAtoms(source.Origin, shorter, use, body, condition);
+            var judgment = this.ReachedRegion(source.Origin, longer) ? this.JudgeLocalRegion(source.Origin, shorter, use, body, condition | source.Condition)
+                : this.JudgeOriginAtoms(source.Origin, shorter, use, body, condition | source.Condition);
             if (judgment == OriginJudgment.Refuted)
             {
                 return judgment;
