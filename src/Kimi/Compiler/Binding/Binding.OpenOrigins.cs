@@ -181,8 +181,8 @@ public sealed partial class Binding
     // At a covariant position a meet is opened unless it holds a region of this call: its candidate is the meet of every binding's Origin
     // (SPEC 10.8, 15.3.6), so a region that another call opened and its `let` fixed is an operand like any other (PLAN G2000: kept, it
     // left a binding's Origin out). Elsewhere a meet is opened only where each operand is: the other candidates compare bounds by premises,
-    // which relate no region, so two bindings `(p and r1)` and `(p and r2)` with r1 = r2 = p would give none (conc2-v, pc2-v). PLAN G1921
-    // removes the difference: an opened region read as its value once its `let` has fixed it.
+    // which relate no region, so two bindings `(p and r1)` and `(p and r2)` with r1 = r2 = p would give none (conc2-v, pc2-v). Removed
+    // when that comparison reads a region fixed at its call as its value; PLAN G1921's fixing alone does not (conc2-v, conc2m-v, pc2-v).
     private static bool OpensAsSlotRegion(BoundOrigin origin, int polarity, Koto call)
     {
         switch (origin.Kind)

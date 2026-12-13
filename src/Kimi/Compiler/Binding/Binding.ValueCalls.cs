@@ -633,7 +633,7 @@ public sealed partial class Binding
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, parameter, adapted, rows[i].Contribution, solved: null);
+                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), solved: null);
                 }
             }
 
@@ -657,7 +657,7 @@ public sealed partial class Binding
 
             if (conditioned is not null)
             {
-                this.RequireResultPremises(conditioned, result, call); // SPEC 15.3.7: the callee's result premises.
+                this.RequireResultPremises(conditioned, result, call, default); // SPEC 15.3.7: the callee's result premises.
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).
@@ -713,7 +713,7 @@ public sealed partial class Binding
             }
             else
             {
-                solution.Rows[i] = new(i, -1, 0, source, parameter, parameter, this.PartContribution(source)); // Once the part is recorded.
+                solution.Rows[i] = new(i, -1, 0, source, parameter, parameter, this.PartContribution(source, parameter)); // Once the part is recorded.
                 this.RetainArgumentRows(ref solution, i); // R3: composed while the part is prepared, before its completion.
                 if (this.WaitsForValueCallSolve(source, parameter))
                 {
@@ -814,7 +814,7 @@ public sealed partial class Binding
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if (resultImage is not null && imaged is not null)
         {
-            this.FormResultPremises(closure!, result, imaged, call);
+            this.FormResultPremises(closure!, result, imaged, call, default);
         }
 
         return imaged;
