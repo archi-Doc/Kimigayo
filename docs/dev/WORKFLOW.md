@@ -72,11 +72,10 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 1. Establish the failing condition and its cause from the code and a reproducer. Label an unverified hypothesis as one.
    Every defect fix, of any class and a [Small diff](#change-classes) included, then sweeps the defect's **family** before its first
    prototype (the owner's O-746 (A)): it names the decision the defect passes through and the component that owns it, every path into
-   that decision (its callers and sibling forms) and the axes on which those paths differ, covering every input the decision reads
-   (the value's Origin kinds such as `static`, its arguments, call candidates and captures); it crosses the axes pairwise into twins
-   labelled from SPEC before any output is read, adds the program sets generated from owner decisions on that decision, and runs them
-   on the base. The set is complete before any owner question about the decision, so no member found after an answer asks it again.
-   The members the base gets wrong are fixed together, by one rule in the owning component; a member beyond the unit, and a local
+   that decision (its callers and sibling forms) and the axes on which those paths differ, covering every input the decision reads (the
+   value's Origin kinds such as `static`, its arguments, call candidates and captures); it crosses the axes pairwise into twins labelled
+   from SPEC before any output is read, adds the program sets generated from owner decisions on that decision, and runs them on the
+   base. The members the base gets wrong are fixed together, by one rule in the owning component; a member beyond the unit, and a local
    patch for wrong code that cannot wait, follow AGENTS (Implementation Design). The family set joins the unit's checks and the checks
    of every later change to that decision. The sweep is bounded by the decision, not the compiler.
 2. The planning session classifies the change; a reviewer who finds the class wrong reports it as a blocking finding.
