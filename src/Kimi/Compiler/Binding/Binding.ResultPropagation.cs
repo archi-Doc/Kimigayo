@@ -76,6 +76,12 @@ public sealed partial class Binding
     // The collecting literal whose places are being formed, the decider of its parts (DecidedLater, SPEC 4.3.1).
     private Koto? collectingElements;
 
+    // The sources the join walk (SourcesAwait) visited in the latest pass: one per source it reads, a nested join's own walk included.
+    private long awaitSourceVisits;
+
+    /// <summary>Gets the sources the join walk (SourcesAwait) visited in the latest pass, which the scaling checks read.</summary>
+    internal long AwaitSourceWork => this.awaitSourceVisits;
+
     // SPEC 14.9.1: a result target whose value is its result, a selection, `do` or `loop`; a function's value is itself, not its result.
     private static bool DeliversResult(Koto node) => node is IfKoto or MatchKoto or DoKoto or LoopKoto;
 
@@ -197,6 +203,7 @@ public sealed partial class Binding
         var awaiting = Awaiting.None;
         for (var i = 0; i < context.Sources.Count; i++)
         {
+            this.awaitSourceVisits++;
             if (context.SourceNodes[i] is not { } source)
             {
                 return Awaiting.None;
