@@ -90,7 +90,7 @@ public sealed partial class MirOriginsTest
     [InlineData("func mk(w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)) -> i32 => 0\nfunc k(" + MeetParams + ") -> i32\n    let short = 2\n    return mk(.None, uq, short@ref)\n")]
     [InlineData(Merge + "func f(p: ref/i32, q: ref/i32) -> i32\n    let n: i32 = 1\n    var h = Merge.init(l: p, r: q)\n    h.push(n@ref)\n    return h.last@follow\n", "UnsatisfiedOriginRelation_Kd n@ref")]
     [InlineData(Merge + "func f(p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32) -> i32\n    origin p outlives g\n    origin q outlives g\n    var h = Merge.init(l: p, r: q)\n    let e: ref/i32 during g = h.l\n    let k: ref/i32 during g = h.r\n    h.push(a)\n    return h.last@follow\n", "UnprovenOriginRelation_Kd a", "UnprovenOriginRelation_Kd a")]
-    [InlineData(Slot + "func f(x: ref/i32, y: ref/i32) -> i32\n    var v: D{a} = D.init(v: x)\n    let p: D{w} = v@move\n        origin w.s outlives a.s\n        origin x outlives w.s\n    let e: Option<ref/(ref/i32 during y) during w.s> = .None\n    return 0\n", "UnprovenOriginRelation_Kd ref/(ref/i32 during y) during w.s")] // varlet-v: valid by the owner's O-725 (a) (w.s is a.s, which reaches nothing fixed), a named narrowing of PLAN G1975: p's published value is still the meet (a.s and x), whose operand a.s gives its candidate x; RS-F3's c2 publishes a.s alone and restores it
+    [InlineData(Slot + "func f(x: ref/i32, y: ref/i32) -> i32\n    var v: D{a} = D.init(v: x)\n    let p: D{w} = v@move\n        origin w.s outlives a.s\n        origin x outlives w.s\n    let e: Option<ref/(ref/i32 during y) during w.s> = .None\n    return 0\n")] // varlet-v: valid by the owner's O-725 (a) (w.s is a.s, which reaches nothing fixed), accepted: p's published value is a.s alone, so RS-F3's c2 undoes RS-F11's named narrowing of PLAN G1975 (the meet (a.s and x), whose operand a.s gave its candidate x)
     public void AMeetAtAShorterEndOutlivesOneBoundPerOperand(string source, params string[] problems)
         => Assert.Equal(problems, Origins(MirBuildTest.Compile(source + Main)));
 
@@ -113,7 +113,9 @@ public sealed partial class MirOriginsTest
     // region. So is one that a `var` holds, which no declaration fixes, as the candidate (p and that region) names it (the rows with
     // `var t`: no reader, a Closure, a published result, `Owned`, and a bound that a later use gives), and one that a region read by its
     // lower bound names (the rows on Lower, the last of them over two such regions, and `inner`'s, whose header reads k.s before its
-    // variance is known; PLAN G1973). A region that a candidate names gives its own candidate and not its ends g and h besides (sib).
+    // variance is known; PLAN G1973): j1's region, which t's `let` fixes, takes no later bound through t's solution (SPEC 15.3.6,
+    // O-747 (A)), so k.s keeps its value y in the Closure and each Lower row's premise twin holds there. A region that a candidate names
+    // gives its own candidate and not its ends g and h besides (sib).
     // A holder's region equal to such a call's region, read by a Closure, gives that call's bounds: a `var` holder's region at the owner
     // argument (G2033's a-lm-w-i; a-lm-v its twin), and a call's open region met with q there (a-cr3-i; a-cr2-v's premise). A `var`
     // holder's region read by a Closure whose written result is a meet gives its candidate k too (cap, PLAN G2034: n outlives (k and q),
