@@ -31733,7 +31733,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (KimiLibraryShapeTest's disposition `Rule.Program`). A read makes no proof request: no premise session's
     environment is built inside `SuppliedAtUse` (R7-M120 F-1), and a signature's reads cost its one closure. A signature whose header is being bound (its Origin declaration not
     completed, a Closure's header) has no fact yet and drops nothing. `OriginProofMetrics.StaticPremises` counts the facts formed with a closure and their insertions. The environment's body is the
-    declaration frame, where every anchor is top, as in a declaration's own requests.
+    declaration frame, where every anchor is top, as in a declaration's own requests. `SuppliedAtUse` calls `PremiseMeet` only where
+    the supplied Origin is a meet. An Origin of any other kind, the hot path, returns with no further call (PLAN G2108, the owner's
+    O-750 (A)). In commit 1, `SuppliedAtUse` entered `PremiseMeet` on every supply, and W-550 measured warm Hello Bind at 1.050 and
+    1.057. T-W550c, with that call removed, read 1.014. The fact's premise environments were not the cost: 4 per run on Hello, about
+    0.02 ms (`artifacts/units/o750/design.md`).
     **Rejected:** a premise proof per meet read (the first try: one environment per read, seven `OriginProofScalingTest` rows quadratic, and a request inside an open premise
     session between region-graph writes, R7-M120 F-1, on `CallOriginRelationTest`'s ws20 row); folding in `Meet` (one interned Origin for every declaration, no premises); the meet
     law's reader (`LowerReach`, A5's `MirOrigins.Meets`: dropping t there leaves u with no choice, and fold-i asks `Owned` of u with no meet at the use); the obligation storing the
