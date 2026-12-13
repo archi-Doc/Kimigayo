@@ -191,6 +191,16 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private const string ResultPair = "func g<s/T>(t: s/T, z: uniq/(ref/i32 during a), w: raw/(ref/(ref/i32 during a) during b), y: uniq/(ref/i32 during b)) -> Option<s/(ref/i32 during a) during b>\n" +
         "    s is ref or uniq\n    return .None\n";
 
+    // A callee whose pair application `s/V during e` an owner binding of s leaves as the slot V below w's layer b
+    // (ASlotTheCallsBindingLeavesIsItsSolutionBelowTheLayer).
+    private const string OwnerSlot = "func k<s/T, V>(t: s/T, u: V, w: raw/(ref/(s/V during e) during b), y: uniq/(ref/i32 during b)) -> i32\n    s is owner or ref\n    return 0\n";
+
+    // Its caller's header: pa fixes V := `ref/i32 during a`, yb the layer b; `%` is the place of its twin's clause.
+    private const string OwnerSlotCaller = "func f(pa: ref/i32 during a, yb: uniq/(ref/i32 during b)) -> i32\n%";
+
+    // A Struct whose s its declaring occurrence `P<i32>` binds to owner.
+    private const string OwnerOrRefP = "struct P<s/T>\n    s is owner or ref\n    public var t: s/T\n    public init(t: s/T) => self.t = t@move\n";
+
     // A Struct that holds `uniq/i32 during o` and its maker, by which a callee returns its `uniq/i32 during c` input as `Cell during c`.
     private const string OwnCell = "struct Cell {o}\n    public var v: Option<uniq/i32 during o>\n    public init() => self.v = .None\n" +
         "group U\n    public func mk(x: uniq/i32) -> Cell during x\n        var c = Cell.init()\n        c.v = .Some(x@move)\n        return c@move\n";
@@ -1272,6 +1282,66 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         string Source(string twin) => program.Replace("%", twin) + Main;
         var source = Source(string.Empty);
         Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "null")], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source(clause)).Diagnostics);
+    }
+
+    // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): the walk applies the call's binding first, then the structure, so a slot the binding leaves
+    // (an owner binding of `s/V during e` is V, formed in turn) is its solution `ref/i32 during a`, walked below the layer: `a outlives b`
+    // at w's argument, one record (in recursion `c outlives d`, the callee's c := the caller's d). s := owner by 7, by P<i32>'s declaring
+    // occurrence, by a caller's PrimitiveInteger X; an array child; recursion; an owner, a ref or a caller's pair over the owner (dev asked
+    // none of the nested ref forms). Each program's `%` is the place of its twin's clause (accepted).
+    [Theory]
+    [InlineData(OwnerSlot + OwnerSlotCaller + "    let z = 7\n    return k(z, pa, null, yb@move)\n", "    origin a outlives b\n", "null")]
+    [InlineData(
+        OwnerOrRefP + "    public func m<V>(self, u: V, w: raw/(ref/(s/V during e) during b), y: uniq/(ref/i32 during b)) -> i32\n        return 0\n" +
+        OwnerSlotCaller + "    let p = P.init(7)\n    return p.m(pa, null, yb@move)\n",
+        "    origin a outlives b\n",
+        "null")]
+    [InlineData(
+        "func k<s/T, V>(t: s/T, u: V, w: [1 of raw/(ref/(s/V during e) during b)], y: uniq/(ref/i32 during b)) -> i32\n    s is owner or ref\n    return 0\n" +
+        OwnerSlotCaller + "    let z = 7\n    return k(z, pa, [null], yb@move)\n",
+        "    origin a outlives b\n",
+        "[null]")]
+    [InlineData(
+        "func k<s/T, V>(t: s/T, u: V, w: raw/(ref/(s/V during e) during c), m: uniq/(ref/i32 during c), md: uniq/(ref/i32 during d), pc: ref/i32 during c, pd: ref/i32 during d, n: i32) -> i32\n" +
+        "    s is owner or ref\n%    if n > 0\n        let z = 7\n        return k(z, pc, null, md@move, m@move, pd, pc, n - 1)\n    return 0\n",
+        "    origin c == d\n",
+        "null")]
+    [InlineData(
+        "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/(ref/(s/(r/V during e2) during e) during b), y: uniq/(ref/i32 during b)) -> i32\n" +
+        "    s is owner or ref\n    r is owner or ref\n    return 0\n" + OwnerSlotCaller + "    var q = 1\n    let z = 7\n    return k(z, z, pa, null, yb@move)\n",
+        "    origin a outlives b\n",
+        "null")]
+    [InlineData(
+        "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/(s/(r/V during e) during b), y: uniq/(ref/i32 during b)) -> i32\n" +
+        "    s is owner or ref\n    r is owner or ref\n    return 0\n" + OwnerSlotCaller + "    var q = 1\n    let z = 7\n    return k(q@ref, z, pa, null, yb@move)\n",
+        "    origin a outlives b\n",
+        "null")]
+    [InlineData(
+        OwnerOrRefP + "    public func m<r/X, V>(self, x: r/X, u: V, w: raw/(r/(s/V during e) during b), y: uniq/(ref/i32 during b)) -> i32\n        r is owner or ref\n        return 0\n" +
+        OwnerSlotCaller + "    let p = P.init(7)\n    var q = 1\n    return p.m(q@ref, pa, null, yb@move)\n",
+        "    origin a outlives b\n",
+        "null")]
+    [InlineData(
+        "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/(r/(s/V during e) during c), m: uniq/(ref/i32 during c), md: uniq/(ref/i32 during d), pc: ref/i32 during c, pd: ref/i32 during d, n: i32) -> i32\n" +
+        "    s is owner or ref\n    r is owner or ref\n%    if n > 0\n        let z = 7\n        return k(z, pc, pc, null, md@move, m@move, pd, pc, n - 1)\n    return 0\n",
+        "    origin c == d\n",
+        "null")]
+    [InlineData(
+        "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/(s/(r/V during e) during b), y: uniq/(ref/i32 during b)) -> i32\n" +
+        "    s is owner or ref or uniq\n    r is owner or ref\n    return 0\n" +
+        "func f<q/Y>(v: q/Y, pa: ref/i32 during a, yb: uniq/(ref/i32 during b)) -> i32\n    q is ref or uniq\n%    let z = 7\n    return k(v@move, z, pa, null, yb@move)\n",
+        "    origin a outlives b\n",
+        "null")]
+    [InlineData(
+        OwnerSlot + "func f<X>(x: X, pa: ref/i32 during a, yb: uniq/(ref/i32 during b)) -> i32\n    X is PrimitiveInteger\n%    return k(x@move, pa, null, yb@move)\n",
+        "    origin a outlives b\n",
+        "null")]
+    public void ASlotTheCallsBindingLeavesIsItsSolutionBelowTheLayer(string program, string clause, string at)
+    {
+        string Source(string twin) => program.Replace("%", twin) + Main;
+        var source = Source(string.Empty);
+        Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at)], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
         Assert.Empty(DiagnosticCorpus.Check(Source(clause)).Diagnostics);
     }
 

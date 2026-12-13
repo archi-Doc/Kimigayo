@@ -11,12 +11,14 @@ namespace Kimi.Compiler;
 // function's result, each declared clause of its Types, substituted with the Origins of its occurrence, in the order the walk meets them. A
 // signature part is walked as the premise is formed: never into a nested Function Type (AddResultPremises; below a borrow layer too, but
 // for a body's inferred Type, EnterStored); beside an Evidence position's own Type, which is well formed, only where the fit replaced an
-// Origin, or below a raw Borrow's own layer, which its formation does not state (EndsAtAnchor); a slot of the pattern only beside such a
-// Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99); a pair application as the call's binding of its binder
-// formed it over the pattern's own target and Origin (PatternPart), whose slots' solutions are walked at every position. A premise is
+// Origin, or below a raw Borrow's own layer, which its formation does not state (EndsAtAnchor). Each part takes the call's binding
+// first, then the structure (PatternPart): a pair application is what the call's binding of its binder forms over the pattern's own
+// target and Origin; a slot, wherever the binding leaves one, is its solution, above every layer walked only beside such a Type, whose
+// solution its contributor proves otherwise (R1, DECISIONS BU-99), and below a layer at every position. A premise is
 // stated in the callee pattern's own terms (Longer, Outer; none where the walk reads a slot's solution) and checked in the use's (Value,
 // Substituted): no comparison meets a pattern Origin with a solution's, so a recursive call's two sets of Origins never meet.
-// Input: the pattern part, the call's substitution (its binding of the pattern's pairs; default for a walk in one set of terms), the
+// Input: the pattern part, the call's substitution (its binding of the pattern's pairs; default for a walk without one, in one set of
+// terms where the pattern is the Type at the use: the value call's named result and NamedResult pass a callee pattern, PLAN G2107), the
 // Type it stands for at the use (the pattern itself or its substitution), the argument's own Type beside it, the subject
 // (WellFormedSubject, with the named function for a result), the use, and the Callable comparison whose scope gives a pair layer's cases
 // (RelationScope; default outside one).
@@ -179,46 +181,40 @@ public sealed partial class Binding
         private static bool Shaped(BoundType pattern, BoundType type) => pattern.Kind == type.Kind && pattern.Components.Count == type.Components.Count;
 
         // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pattern part beside its Type at the use `type`, as the walk reads it, in the callee
-        // pattern's own terms. A walk without a substitution is in one set of terms: a slot is its Type's. In a call's walk a slot is its
-        // solution, which states no pattern Origin (null), and a pair application `s/U during o` is the Type the call's binding of s forms
-        // over the pattern's own U and o (ApplySemantics: a layer of its Semantics, an application of a caller's pair, or the application
-        // itself where s is left to s), never the frame Type, so a slot inside it stays a slot, walked at every position (R1 stops at none
-        // there); an owner binding gives U, formed in turn. No shape, symbol or Origin of the pattern decides which.
-        private readonly BoundType? PatternPart(BoundType? pattern, BoundType type)
+        // pattern's own terms: the call's binding first, then the structure. A pair application `s/U during o` whose binder the call binds
+        // is the Type that binding forms over the pattern's own U and o (ApplySemantics: a layer of its Semantics, an application of a
+        // caller's pair, a family case by case, or the application itself where s is left to s), never the frame Type; an owner binding
+        // gives U, formed in turn. Then a slot (`slot`), wherever the binding leaves one, is its solution: no pattern Origin in a call's walk
+        // (null), the Type at the use in a walk without a substitution (one set of terms only where the pattern is that Type: the value
+        // call's named result and NamedResult read a use Origin there, PLAN G2107). No shape, symbol or Origin of the pattern decides which.
+        private readonly BoundType? PatternPart(BoundType? pattern, BoundType type, out bool slot)
         {
-            if (pattern?.Kind == BoundTypeKind.Parameter)
-            {
-                return this.pairs.Binder is null ? type : null;
-            }
-
             while (pattern is { Kind: BoundTypeKind.SemanticsApplication } && this.pairs.Binder is not null &&
-                this.pairs.Slot(pattern.Symbol, out var column, out _) is var slot && (uint)slot < (uint)column.Length && column[slot] is { } whole)
+                this.pairs.Slot(pattern.Symbol, out var column, out _) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
             {
                 if (whole.Semantics != SemanticsKind.Owner || this.binding.IsAbstractBinding(whole))
                 {
-                    return this.binding.ApplySemantics(whole, pattern.Components[0], pattern.Origin) ?? pattern;
+                    pattern = this.binding.ApplySemantics(whole, pattern.Components[0], pattern.Origin) ?? pattern;
+                    break;
                 }
 
                 pattern = pattern.Components[0];
             }
 
-            return pattern;
+            slot = pattern?.Kind == BoundTypeKind.Parameter;
+            return !slot ? pattern : this.pairs.Binder is null ? type : null;
         }
 
-        // A part above a borrow layer, as the walk meets it. A slot of the pattern is its contributor's beside no argument, and beside an
-        // Evidence position's own Type the walk goes on over the slot's solution; a part that stores no Origin, a nested Function Type and
-        // a Type of another shape add nothing, and an argument of another shape covers every position.
+        // A part above a borrow layer, as the walk meets it. A slot of the pattern (after the call's binding: PatternPart) is its
+        // contributor's beside no argument, and beside an Evidence position's own Type the walk goes on over the slot's solution; a part
+        // that stores no Origin, a nested Function Type and a Type of another shape add nothing, and an argument of another shape covers
+        // every position.
         private void EnterPart(BoundType? pattern, BoundType type, BoundType? argument)
         {
             this.binding.OriginProofMetrics?.WellFormedPart();
-            if (pattern?.Kind == BoundTypeKind.Parameter && argument is null)
-            {
-                return;
-            }
-
-            pattern = this.PatternPart(pattern, type);
+            pattern = this.PatternPart(pattern, type, out var slot);
             var shape = pattern ?? type;
-            if (!shape.StoresOrigin || shape.Kind == BoundTypeKind.Function || !Shaped(shape, type))
+            if ((slot && argument is null) || !shape.StoresOrigin || shape.Kind == BoundTypeKind.Function || !Shaped(shape, type))
             {
                 return;
             }
@@ -246,7 +242,7 @@ public sealed partial class Binding
             this.binding.OriginProofMetrics?.WellFormedPart();
             var inferred = this.subject == WellFormedSubject.InferredType;
             type = inferred ? this.binding.StoredSignature(type) : type;
-            pattern = inferred ? type : this.PatternPart(pattern, type);
+            pattern = inferred ? type : this.PatternPart(pattern, type, out _);
             var shape = pattern ?? type;
             if (!type.StoresOrigin || (shape.Kind == BoundTypeKind.Function && !inferred) || !Shaped(shape, type))
             {

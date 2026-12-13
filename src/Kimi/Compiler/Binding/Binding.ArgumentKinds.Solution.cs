@@ -151,7 +151,7 @@ public sealed partial class Binding
         // The solution's Type and length slots, read-only: the frame's writes are InferCtxt's (DECISIONS R7-I2).
         internal readonly ReadOnlySpan<BoundType?> Types => this.Frame.Types;
 
-        // The call's binding of its pair binders as the premise walk reads them (WellFormedPremises.Formed): its substitution; a call
+        // The call's binding of its pair binders as the premise walk reads them (WellFormedPremises.PatternPart): its substitution; a call
         // without a frame (a getter's) has its declaring occurrence's alone.
         internal readonly CallSubstitution Pairs => this.Frame.IsSet ? this.Substitution(this.Types) : SubstitutionOf(this.Binder, this.DeclaringType, default, default);
 
