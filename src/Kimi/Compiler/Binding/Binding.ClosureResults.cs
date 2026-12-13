@@ -141,7 +141,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 15.8.2, 15.2.3: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
     // put above it, itself among them (SourcesValue). A source above a meet alone is none of its operands': the meet law's read takes it
-    // (ReadMeetIn, which reads an anchor Owned read so as its AnchorReading; PLAN G2097). Read by the published position, by Owned
+    // (ReadMeetIn, which reads an anchor Owned read so as its AnchorReading; DECISIONS R7-M333). Read by the published position, by Owned
     // (StaticOrigin) and by AnchorReading.
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
@@ -159,7 +159,7 @@ public sealed partial class Binding
         return meet;
     }
 
-    // SPEC 15.6.5, 15.2.3 (PLAN G2097): the candidate Owned takes for `anchor`, a raw anchor it read by its sources (StaticOrigin's mark,
+    // SPEC 15.6.5, 15.2.3 (DECISIONS R7-M333): the candidate Owned takes for `anchor`, a raw anchor it read by its sources (StaticOrigin's mark,
     // AnchorWaits): AnchorSources' reading in its own body without the anchor itself, `static` where it has no other source (an anchor
     // with no source is proven against `static`, DECISIONS R7-M312). Read once per marked anchor by the C1-F4 view's walk
     // (anchorReadings), whose fact ReadMeetIn reads: the meet law takes it as the anchor's candidate (SPEC 15.6.5; DECISIONS R7-M302).

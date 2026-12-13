@@ -63,7 +63,7 @@ public sealed partial class Binding
     // G1975, G2006, G2034): the index of a table meet with each region of `body` it names read as its candidate in the Semantics case whose
     // borrow binders are `borrows`, the value a reader outside the body's chains takes for it (a Closure body, a published result, `Owned`):
     // a region variable's RegionValue, a call's open region's SourcesValue, a raw anchor that Owned read by its sources that reading
-    // (AnchorReading, the view's anchorReadings; the owner's O-744 (A), PLAN G2097), read in turn; a region with none there stays. The meet itself
+    // (AnchorReading, the view's anchorReadings; the owner's O-744 (A), DECISIONS R7-M333), read in turn; a region with none there stays. The meet itself
     // where no operand has one. A5's meet law relates the meet's in-edge to it (MirOrigins.Meets.cs): the one form in which a reader's
     // candidate enters the meet (DECISIONS R7-M302).
     internal int ReadMeetIn(ExecutableBody body, int meet, ulong borrows, SourceRef site)
