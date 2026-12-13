@@ -312,7 +312,8 @@ public sealed partial class Binding
     // fixes: under a call's argument probe (UnderArgumentProbe) the call's, and at a source position of a result target that decides later
     // (DecidesLater: it collects its sources without a Target Result Type) that target's step-2 Type, at which its step 3 binds the
     // part (BindStepThree); and at an element, key or value place of a collecting literal's root, which reads its parts (SPEC 4.3.1),
-    // the Type its places form. A whole literal there waits whole (WaitsAsWhole). Its decider is DecidedLater's.
+    // the Type its places form. A whole literal there waits whole (WaitsAsWhole). Its decider is DecidedLater's, and it judges a join's
+    // places there, so the join is never its whole's root (JudgeOwn's Standing; SPEC 4.3.1).
     private bool AtClassifiedPosition(Koto part) => this.UnderArgumentProbe(part) || this.DecidedLater(part);
 
     // SPEC 10.5.1, 14.9.2: whether a join is a waiting control-flow part under the argument probe, or nested in one, so that its call
@@ -369,15 +370,6 @@ public sealed partial class Binding
         this.RecordPart(join, PartKind.Join);
         return true;
     }
-
-    // SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-2 (R7-M221): whether a decider judges a join's places, so that the join is never its
-    // whole's root: at a classified position (AtClassifiedPosition: its call's argument probe, a result target that decides later or a
-    // collecting literal's root reads its parts), or classified by its call (its Join record, ClassifiedByCall's or ConflictWaits', kept
-    // once the call selects: the selection judged the slot's places, whole by WholeEvidence or below a slot by its bindings
-    // (SlotSolution.InferParts, PLAN G1841), or fixes them, step 1), as where DecideTaken decides outside the probe a join whose only
-    // waiting parts were callables the take completed (R7-M197).
-    private bool JudgedByDecider(Koto join)
-        => this.AtClassifiedPosition(join) || this.RecordedPart(join).Kind == PartKind.Join;
 
     // SPEC 10.5.1, 12.3, 14.9.2: the default of a Literal part; a control-flow one takes the default of its first literal that has one
     // (FirstLiteral), which each of its literals must fit once it applies.

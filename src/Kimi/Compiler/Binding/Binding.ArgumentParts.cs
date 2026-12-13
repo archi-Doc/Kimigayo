@@ -170,14 +170,6 @@ public sealed partial class Binding
         where T : IWaitingTaker, allows ref struct
         => part.Node is not { } node || this.TakeWaiting(node, pattern, owner, taker);
 
-    private void PublishAwaiting(in ArgumentPart part)
-    {
-        if (part.Node is { } node)
-        {
-            this.PublishAwaiting(node);
-        }
-    }
-
     private BoundType? PropagateBound(in ArgumentPart part, BoundType? type) => part.Node is { } node ? this.PropagateBound(node, type) : part.PreparedType;
 
     private void TakeArgument(in ArgumentPart part)

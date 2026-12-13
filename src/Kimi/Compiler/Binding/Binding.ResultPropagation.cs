@@ -24,9 +24,8 @@ namespace Kimi.Compiler;
 //   (AwaitsByParts; DECISIONS BU-43), whose late fit takes a waiting literal and a waiting list or fill literal by the shape
 //   it constructs, writing nothing; an anonymous function among its results waits for the call, which completes it (TakeWaiting) and
 //   then decides the join part by part, the sources holding it waiting until then (BoundSince, DecideTaken); (5) the join's one
-//   outcome (ResultContext.Outcome, DECISIONS BU-43), written once where it becomes true: Waiting, with what it awaits (Awaiting, by
-//   its one writer Wait, republished by each binder of its held parts: PublishAwaiting; DECISIONS BU-87, R7-M189); Conflict, its own
-//   record;
+//   outcome (ResultContext.Outcome, DECISIONS BU-43), written once where it becomes true: Waiting, what it awaits derived from its
+//   sources where it is read (AwaitingOf; DECISIONS R7-M<m>); Conflict, its own record;
 //   Dependent, resting on its first failed part or on the join it waited for (Cause), with no record (SPEC 23.1.2), written only at the
 //   join's verdict (DecideRest; U1.6h: a recorded cause decides nothing before, so a failed source takes no part in its join's kind),
 //   typed by the Type it formed where a source supplied a candidate (DecideResult; its consumers' checks read it);
@@ -39,7 +38,7 @@ namespace Kimi.Compiler;
 //   it and every enclosing join resting on it as on a failed part; a conflict among literal defaults, which are not fixed before outer
 //   constraints (SPEC 14.9.2 step 3), found over every position of the flattened tree where no typed part decides, is the root's own
 //   record (AwaitsByParts), as is a standing Type's disagreement with a place below it, found where a typed part stands beside
-//   an aggregate (4.3.1 P1, PlaceType's), which a decider of the join's places judges instead (JudgedByDecider). A failed part stops no
+//   an aggregate (4.3.1 P1, PlaceType's), which a decider of the join's places judges instead (AtClassifiedPosition). A failed part stops no
 //   formation: the others are still judged. Every waited source is bound exactly once, by the root's pass (BindWaitedSources), and a
 //   nested join bound there honours the outcome of the join it waited for (DecideWaiting); no join decides by itself while an enclosing
 //   join still decides, and one bound with no Type under no failed join is a root.
@@ -172,7 +171,7 @@ public sealed partial class Binding
         return node switch
         {
             _ when LiteralPartCount(node) >= 0 => this.PartsAwait(node),
-            _ when DeliversResult(node) => this.AwaitingOf(node), // DECISIONS BU-87: published while Waiting.
+            _ when DeliversResult(node) => this.AwaitingOf(node), // What its sources await (DECISIONS R7-M<m>).
             _ when this.AwaitsCall(node) => Awaiting.Call, // SPEC 10.5.1: a part its call completes takes the Type there.
             _ => HirTables.State(node) == BindingState.Unvisited && IsUnfittedLiteral(node) ? Awaiting.Literal : Awaiting.None,
         };
@@ -304,10 +303,11 @@ public sealed partial class Binding
     // call (DECISIONS BU-74; its reconstruction from BoundType is PLAN G335's).
     private bool Deferred(Koto source) => this.Deferred(source, null);
 
-    // The same with the source's Awaiting (AwaitsFor) when the caller already has it, so the source is not walked twice.
+    // The same with the source's Awaiting (AwaitsFor) when the caller already has it, so the source is not walked twice. BoundSince is
+    // asked first: a Waiting join answers by its outcome, with no walk of what its sources await (DECISIONS R7-M<m>).
     private bool Deferred(Koto source, Awaiting? awaits)
         => !this.PartFailed(source) && (this.AwaitsCall(source) || (HirTables.State(source) is BindingState.Unvisited or BindingState.Unresolved &&
-            ((awaits ?? this.AwaitsFor(source)) != Awaiting.None || this.BoundSince(source))));
+            (this.BoundSince(source) || (awaits ?? this.AwaitsFor(source)) != Awaiting.None)));
 
     // A result target that waits for its position's Type (AwaitsByParts): WaitedResult's Waiting row (a Waiting join is completed with no
     // Type, so it is unresolved until its position binds it).
@@ -461,7 +461,7 @@ public sealed partial class Binding
     // its call classifies it (ClassifiedByCall, SPEC 10.5.1) and completes it at the selected candidate's Type. Otherwise it is the root
     // of its tree: a conflict among the literal defaults of the flattened tree, or a standing Type's disagreement with a place below it
     // (SPEC 4.3.1 P1; none where a decider judges its places,
-    // JudgedByDecider), is its own record (step 3); where its formation found no Type only for want of its waiting parts' own Types
+    // AtClassifiedPosition), is its own record (step 3); where its formation found no Type only for want of its waiting parts' own Types
     // (JoinOwnTypeRows), it takes them first, whether or not it failed (TakeOwnTypes; so does a nested join that failed, whose gathered
     // parts no enclosing formation reads, BU-9 r1), and judges its tree and itself again (JudgeNested, JudgeOwn); else the formed Type
     // is the join's one candidate, at which its waited sources are bound (DecideResult, BindWaitedSources); failed or forming nothing,
@@ -488,7 +488,7 @@ public sealed partial class Binding
         if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, context)))
         {
             this.CloseOwnTypes(own);
-            context.Wait(this.SourcesAwait(context));
+            context.Wait();
             return true;
         }
 
@@ -659,11 +659,6 @@ public sealed partial class Binding
             }
 
             var waited = context.Sources[i] is null;
-            if (waited && stepped)
-            {
-                this.PublishAwaiting(source); // Step 3 bound parts of its tree (DECISIONS R7-M189).
-            }
-
             var bound = waited && HirTables.TypeOf(source) is not null && !this.Deferred(source); // Bound since it waited: fitted below, not rebound.
             var held = waited && this.HoldsWaitedResult(source, null);
             if (waited && !bound && !held && this.RestOnFailedCore(source))
