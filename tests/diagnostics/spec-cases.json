@@ -109,9 +109,8 @@
     {"Uncomment": "U.(Source).Item is (Cursor{k}).Item", "Expected": [{"Code": "DuplicateBinding_Kd", "Line": "U.(Source).Item is (Cursor{k}).Item", "Basis": "The record a repeated set name gets (SPEC 15.3.1, 15.3.4)."}, {"Code": "InvalidConstraint_Kd", "Line": "U.(Source).Item is (Cursor{k}).Item", "Dependent": true}, {"Code": "InvalidConstraint_Kd", "Line": "func check<T, U>", "Dependent": true}, {"Code": "InvalidConstraint_Kd", "Line": "T.(Source).Item is (Cursor{k}).Item", "Dependent": true}, {"Code": "InvalidConstraint_Kd", "Line": "T.(Source).Item is (Cursor{k}).Item", "Dependent": true}]},
     {"Uncomment": "public let v: ref/i32 during j.at", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "public let v: ref/i32 during j.at", "Basis": "DIAGNOSTICS Origin slots: an unrelated set's slot in storage is a hidden Origin (SPEC 15.3.2, 15.3.4)."}]},
     {"Uncomment": "func read(self: ref/Self) -> ref/i32 during n.at", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "func read(self: ref/Self) -> ref/i32 during n.at", "Basis": "The record an Origin name that resolves to nothing gets in a signature."}]}]},
-  {"Name": "15.3.5-conditional-slot", "Section": "15.3.5", "Anchor": "struct Holder<s/T> {a}", "Family": "Binding", "Prelude": "()\n", "Variants": [
-    {"Uncomment": null, "Expected": []},
-    {"Uncomment": "func lent(h:", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "func lent", "Basis": "The record the concrete twin gives a slot whose Loan requirement is uniq bound to static (SPEC 15.2.3; Binding.ValidateOriginRequirements)."}]}]},
+  {"Name": "15.3.5-conditional-slot", "Section": "15.3.5", "Anchor": "struct Holder<s/T> {a}", "Family": "Binding", "Prelude": "()\n", "Omitted": {"func lent(h:": "Valid by the owner's O-724 (DeclaredOriginSlotTest.StaticBindsASlotWhateverItsTypeStores); the SPEC text that says so lands beside this change, and then this entry goes."}, "Variants": [
+    {"Uncomment": null, "Expected": []}]},
   {"Name": "15.3.6-inference", "Section": "15.3.6", "Anchor": "func choose<T>(x: ref/T, y: ref/T) -> ref/T", "Family": "F4", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "15.5-exclusive-origins", "Section": "15.5", "Anchor": "struct UniqView<T> {source}", "Family": "F4", "Prelude": "()\n", "Variants": [

@@ -35,8 +35,8 @@ namespace XunitTest;
 // multiset. How a store compares
 // is its disposition (S1-0b r2: the dispositions' §2 with the review's C1, C2 and C5), named in one table (LibraryLayer.Disposition);
 // a store not in it is a fact:
-// - fact: each program's rows equal the empty program's. Call scratch (suppliedExpansions, activeOriginRequirements and an Origin
-//   requirement work's Dependents) is a fact once its call empties it at its end (G949 S1-e), so a leftover is a difference;
+// - fact: each program's rows equal the empty program's. Call scratch (suppliedExpansions, activeSlotWorks and a slot
+//   property work's Dependents) is a fact once its call empties it at its end (G949 S1-e), so a leftover is a difference;
 //   storedCases, storedFields and the Origin summaries' forming lists likewise (G949 S1-r1b, ACallsScratchIsEmptyAfterABind);
 // - subset: a content interner or Type-keyed memo keeps every row of the empty program's unchanged, and a program's extra row is the
 //   program's level (D2b-d §1.1, §1.5). The table classes each subset store (G949 ruling 167 Q4): a Type interner's extra row is
@@ -54,7 +54,7 @@ namespace XunitTest;
 //   live-prefix rule stays a row: inlineSummaryPool's live prefix is inlineSummaries' values after every Bind (AssertLivePrefix).
 // Any other difference is a program fact in the library layer, never filtered: it moves to the program overlay by design (F decides).
 // The layer is clean since G949 S1-e (S1-r1 waited for it): before it the rows differed in the lazy library facts S1-e makes eager (the
-// dispositions' rows 1, 1b and 2), in the call scratch it empties (rows 8 and 17, and a library Origin requirement work's Dependents,
+// dispositions' rows 1, 1b and 2), in the call scratch it empties (rows 8 and 17, and a library slot property work's Dependents,
 // which held the program's consumers) and in the synthesized nodes' HIR rows, which Milestones 27 and 30 numbered by their uses (R8-M32's
 // Temporary 1). The fast row runs in every Unit, about 0.4 s per program; the corpus row (593 programs, a few minutes) is Explicit,
 // run by each G949 unit and window.
@@ -245,7 +245,7 @@ public partial class KimiLibraryShapeTest
         "List`1._version", // A List's mutation counter, in list-valued rows.
         "ConstraintEnvironment.Version", // An environment's change counter, which the contract solver's view serial reads.
         "BindingScope.LinkVersion", // A scope's link counter, read with it.
-        "OriginRequirementWork.Pass", // The requirement call that last visited a work.
+        "SlotPropertyWork.Pass", // The requirement call that last visited a work.
         "BoundConformance.Stamp", // A conformance identity's reset stamp, the run's counter.
         "BoundConformancePath.Stamp", // A conformance path's reset stamp, the run's counter.
         "InstanceStorage.Version", // The run whose substitution formed an instance (Binding.instances, a Type-keyed memo): from S1-1's freeze a restart reruns the program pass alone, so an instance the library pass formed keeps the first run's.
@@ -440,7 +440,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.identityReadings"] = Rule.Epoch, // the readings' kept tables
             ["Binding.identityReadingClosures"] = Rule.Epoch, // and their closure sets
 
-            // Numbers: Tarjan's visit order. A scope's view serial and the chain state it names, and an Origin requirement work's
+            // Numbers: Tarjan's visit order. A scope's view serial and the chain state it names, and a slot property work's
             // Consumer mark, compare by value (PLAN G949 S1-1, ruling 205 C2): the library pass settles every library scope's serial
             // (SettleViewSerials) and a frozen work is never active, so a later step's write to a library one is a difference.
             ["InlineSummary.Index"] = Rule.Number,
