@@ -22504,7 +22504,7 @@ Closure row of `MirCases.Branch`).
     premise, hiding a definite Proof failure behind a Resource record); 2^m patterns at a Type's scope (ruling 13 item 2,
     superseded by ruling 14); all 2^b subsets of a mask (SPEC 8.15.2; cost; N6).
   - Amended by R7-M298 (2026-12-12): `Every` is also proven to outlive the region's chain ends.
-  - Superseded in part by R7-M346 (RS-6d c1): ValueIn's reading publishes the judgment's case variation (`Cased`), not LocalRegions' CaseRegion.
+  - Superseded in part by R7-M346 (RS-6d c1 and c1b): ValueIn's reading publishes the judgment's case variation (`Cased`), not LocalRegions' CaseRegion, and the judgment's cases are its node's definition's (`Definition(JudgedAt(scope))`); StaticOrigin reads every Origin at a borrow pattern's case, so no ValueIn read asks the case-free value and its memoized case-free row goes.
 - **R7-M225 A `let`-fixed call region is never forming; FormingCallRegion is the one predicate for a call region still forming (FCR)**
   (Front, Binding, 2026-12-03; Major, an acceptance mover and a record mover; PLAN G1589, G1544, G936, G1629; F's FCR-1 to FCR-4;
   design `artifacts\units\f-fcr\design.md` d2 and its re-anchor, review `review-d2.md`, the Middle's read `m-read-d2.md`) SPEC 15.3.6,
