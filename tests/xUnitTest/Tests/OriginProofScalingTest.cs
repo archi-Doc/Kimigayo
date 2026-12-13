@@ -327,6 +327,26 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // PLAN G1974 (SPEC 15.3.6, 14.8.3; HeldSubject): nested, n held match Subjects, each a waiting call over the previous binding (`match
+    // Option.Some(wait(.Some(t{i-1})))`), and arms, n guarded arms binding one held Subject. Each `let`-bound variable is one region of its
+    // construct, published once (the CandidateSteps that Reaches and PublishRegionValue take for it): `perMatch` steps per nested construct
+    // and `flat` for all the arms of one, at n = 8 to 64 (asserted; the counts and time are printed).
+    [Theory]
+    [InlineData("nested", 1, 0)]
+    [InlineData("arms", 0, 1)]
+    public void AHeldSubjectsRegionIsPublishedOnce(string form, int perMatch, int flat)
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(Carried(HeldMatches(form, n)));
+            return (Matches: n, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"held subjects ({form}): {string.Join(' ', rows)}");
+        Assert.All(rows, x => Assert.Equal((perMatch * x.Matches) + flat, x.Steps));
+    }
+
     // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} during raw{i} = m{i-1}, the last returned at t. Each borrow adds
     // two rows to the body, its own at raw{i} and m{i}'s fit, so A5's work grows linearly with n = 8 to 64 (asserted; the counts are
     // printed). Each size is valid, by `x outlives t`.
@@ -1611,6 +1631,40 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     private static string LetFan(int n)
         => "func nn() -> ref/i32 during q => $abort(\"no\")\nfunc f() -> i32\n    let r = nn()\n" +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i} = r\n")) + "    return 0\npublic func main() => ()\n";
+
+    // AHeldSubjectsRegionIsPublishedOnce's program at n.
+    private static string HeldMatches(string form, int n)
+    {
+        var source = new StringBuilder("func nn() -> ref/i32 during q => $abort(\"no\")\nfunc wait(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f(p: ref/i32) -> i32\n    var count: i32 = 0\n");
+        if (form == "arms")
+        {
+            source.Append("    match Option.Some(nn())\n");
+            for (var i = 0; i < n; i++)
+            {
+                source.Append(CultureInfo.InvariantCulture, $"        .Some(let t{i}) if p@follow > {i}\n            count = count + t{i}@follow\n");
+            }
+
+            source.Append("        _ => ()\n");
+        }
+        else
+        {
+            var indent = "    ";
+            for (var i = 0; i < n; i++)
+            {
+                source.Append(CultureInfo.InvariantCulture, $"{indent}match Option.Some({(i == 0 ? "nn()" : $"wait(.Some(t{i - 1}))")})\n{indent}    .Some(let t{i})\n");
+                indent += "        ";
+            }
+
+            source.Append(CultureInfo.InvariantCulture, $"{indent}count = count + t{n - 1}@follow\n");
+            for (var i = 0; i < n; i++)
+            {
+                indent = indent[8..];
+                source.Append(CultureInfo.InvariantCulture, $"{indent}    .None => ()\n");
+            }
+        }
+
+        return source.Append("    return count\npublic func main() => ()\n").ToString();
+    }
 
     // AChainOfRawBorrowsHasItsRowsOnce's program at n.
     private static string RawChain(int n)

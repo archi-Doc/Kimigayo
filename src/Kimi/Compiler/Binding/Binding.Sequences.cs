@@ -170,7 +170,7 @@ public sealed partial class Binding
 
         if (decomposition is not null)
         {
-            this.FormBindingTypes(decomposition);
+            this.FormBindingTypes(decomposition, source, source.Iterable, element);
             this.EndIterationStep(source, decomposition, tuple);
             this.AcquireReferenceBindings(decomposition); // Before the body, which states the item bindings' atoms.
         }

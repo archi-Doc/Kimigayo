@@ -251,7 +251,7 @@ public sealed partial class Binding
 
     // SPEC 15.4.2, 6.1.3 (O-560 (a); design-b23-stop7 §1): `current` rebuilt over every part, its held row's included (PartsOf), each at
     // its variance (OriginArgumentVariance, PartVariance) composed with `variance`, through `rewrite` and RebuildParts: the one walk of a
-    // Type opened into regions (LocalBorrowType's LocalOpening), whose callers decide which parts it enters.
+    // Type opened into regions (LocalBorrowType's LocalOpening, HeldSubject's HeldOpening), whose callers decide which parts it enters.
     private BoundType RebuildEachPart<T>(BoundType current, OriginVariance variance, ref T rewrite)
         where T : struct, IPartRewrite
     {
