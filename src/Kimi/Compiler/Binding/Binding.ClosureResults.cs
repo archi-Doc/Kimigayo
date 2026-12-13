@@ -139,8 +139,10 @@ public sealed partial class Binding
         return omitted ? this.CallResultOrigin(function) : BoundOrigin.Static;
     }
 
-    // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations put
-    // above it, itself among them (SourcesValue). A source above a meet alone is none of its operands': the value's fit asks it.
+    // SPEC 15.6.5, 15.8.2, 15.2.3: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
+    // put above it, itself among them (SourcesValue). A source above a meet alone is none of its operands': the meet law's read takes it
+    // (ReadMeetIn, which reads an anchor Owned read so as its AnchorReading; DECISIONS R7-M333). Read by the published position, by Owned
+    // (StaticOrigin) and by AnchorReading.
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind != OriginKind.Intersection)
@@ -155,6 +157,27 @@ public sealed partial class Binding
         }
 
         return meet;
+    }
+
+    // SPEC 15.6.5, 15.2.3 (DECISIONS R7-M333): the candidate Owned takes for `anchor`, a raw anchor it read by its sources (StaticOrigin's mark,
+    // AnchorWaits): AnchorSources' reading in its own body without the anchor itself, `static` where it has no other source (an anchor
+    // with no source is proven against `static`, DECISIONS R7-M312). Read once per marked anchor by the C1-F4 view's walk
+    // (anchorReadings), whose fact ReadMeetIn reads: the meet law takes it as the anchor's candidate (SPEC 15.6.5; DECISIONS R7-M302).
+    private BoundOrigin AnchorReading(BoundOrigin anchor)
+    {
+        var sources = this.AnchorSources(anchor, anchor.Body);
+        var reading = BoundOrigin.Static;
+        var count = sources.Kind == OriginKind.Intersection ? sources.Operands.Count : 1;
+        for (var i = 0; i < count; i++)
+        {
+            var source = sources.Kind == OriginKind.Intersection ? sources.Operands[i] : sources;
+            if (!ReferenceEquals(source, anchor))
+            {
+                reading = this.Meet(reading, source);
+            }
+        }
+
+        return reading;
     }
 
     // SPEC 15.8.2, 15.6.1, 23.1 (DECISIONS R4-M126 P8, OQ-F7-2 (a)): each returned value of the Closure's result context, its local

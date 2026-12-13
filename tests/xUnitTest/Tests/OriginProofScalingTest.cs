@@ -177,6 +177,37 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // PLAN G1975 (SPEC 15.3.6, 15.6.5): A5's meet law relates each in-edge of a meet also to the meet read, each region it names read as
+    // its candidate in turn, each region once per read (Binding.ReadMeetIn): n `var` regions in a chain, r{i} over r{i-1}, the last an
+    // operand of the meet a Closure's parameter is during (chain), n regions over n Origins, all operands of that one meet (fan), the same
+    // n regions each also with a chain end of its own (ends: the read meet is one node beside the meet's choice of ends), two operands
+    // that each also bound n reassigned locals, whose own candidates are no choice (spread), and n levels of two `var` regions, each over
+    // both of the level below (tw: 2^n paths of reading in turn, each region read once; valid by `n outlives g`, which the candidate (p
+    // and q) of a{n} met with g needs). Each size is valid. A5's Origin work and the candidate steps grow linearly with n = 8 to 64
+    // (asserted; the time is printed); ends to 32 alone, since from n = 64 its class's chains take a second bitset word, a step that dev's
+    // law shows alike without the read (ruling 8.3; both builds' 64 and 128 are in the commit).
+    [Theory]
+    [InlineData("chain", new[] { 8, 16, 32, 64 })]
+    [InlineData("fan", new[] { 8, 16, 32, 64 })]
+    [InlineData("ends", new[] { 8, 16, 32 })]
+    [InlineData("spread", new[] { 8, 16, 32, 64 })]
+    [InlineData("tw", new[] { 8, 16, 32, 64 })]
+    public void AMeetsInferredOperandsAreReadOncePerClass(string form, int[] sizes)
+    {
+        var rows = sizes.Select(n =>
+        {
+            var source = InferredOperands(form, n);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(source);
+            return (Regions: n, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds, Work: OriginWork(source));
+        }).ToArray();
+        output.WriteLine($"inferred operands {form} {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Work).ToArray() })
+        {
+            Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[^3..], 2.5), string.Join(' ', rows));
+        }
+    }
+
     // RS-F1b c1 (PLAN G1904, Q3r; SPEC 15.3.6, 8.15.2): rc2-own-v's reading-cycle set with w as a chain w0 .. w{n-1} (y.s over w0 in every
     // case, w{i} under w{i-1}, x.s over w{n-1} where t is ref, y.s over x.s where s is ref), read by need(yk@move) in each borrow pattern:
     // where s is ref and t owner x.s waits off y.s's cycle, the limited case (Owned's located limit, the same record at each size). Limited
@@ -251,6 +282,69 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         {
             Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
         }
+    }
+
+    // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at
+    // an Origin or another local's region (Reaches): calls, one `let` over n nested calls, each waiting for the next, whose innermost
+    // region nothing bounds, lets, n `let` locals each a waiting call over the last, the first with no candidate, and slots, one `let` whose
+    // n slots are one call region of n waiting inputs, none bounded (one region: ValuedRegion). The regions read (CandidateSteps) grow
+    // linearly with n (asserted; the counts and time are printed).
+    [Theory]
+    [InlineData("calls", new[] { 2, 4, 8, 16 })]
+    [InlineData("lets", new[] { 8, 16, 32, 64 })]
+    [InlineData("slots", new[] { 8, 16, 32 })]
+    public void ALetOverNestedCallsIsFollowedOnce(string form, int[] sizes)
+    {
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(NoCandidate(form, n));
+            return (Slots: n, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"no candidate ({form}): {string.Join(' ', rows)}");
+        var work = rows.Select(static x => x.Steps).ToArray();
+        Assert.True(work[^1] >= sizes[^1] && work[^1] <= 2.5 * work[^2] && work[^2] <= 2.5 * work[^3], string.Join(' ', rows));
+    }
+
+    // DECISIONS R7-M305 (SPEC 15.3.6): n `let` locals over one `let` region with no candidate, each publish reading that region's Targets
+    // for an earlier slot of its own declaration (PublishRegionValue). The Type walks (OccurrenceWork) and the regions and Targets read
+    // (CandidateSteps) grow linearly with n = 8 to 64 (asserted; the counts and time are printed).
+    [Fact]
+    public void ALetsTargetsAreReadLinearly()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = Carried(LetFan(n));
+            var metrics = CarriedMetrics(c);
+            return (Lets: n, Walks: (long)c.Binding.OccurrenceWork, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"let fan: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Steps).ToArray() })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        }
+    }
+
+    // PLAN G1974 (SPEC 15.3.6, 14.8.3; FormBindingTypes): nested, n held match Subjects, each a waiting call over the previous binding (`match
+    // Option.Some(wait(.Some(t{i-1})))`), and arms, n guarded arms binding one held Subject. Each `let`-bound variable is one region of its
+    // construct, published once (the CandidateSteps that Reaches and PublishRegionValue take for it): `perMatch` steps per nested construct
+    // and `flat` for all the arms of one, at n = 8 to 64 (asserted; the counts and time are printed).
+    [Theory]
+    [InlineData("nested", 1, 0)]
+    [InlineData("arms", 0, 1)]
+    public void AHeldSubjectsRegionIsPublishedOnce(string form, int perMatch, int flat)
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(Carried(HeldMatches(form, n)));
+            return (Matches: n, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"held subjects ({form}): {string.Join(' ', rows)}");
+        Assert.All(rows, x => Assert.Equal((perMatch * x.Matches) + flat, x.Steps));
     }
 
     // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} during raw{i} = m{i-1}, the last returned at t. Each borrow adds
@@ -485,15 +579,38 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Insertions)], 2.5), string.Join(' ', rows));
     }
 
+    // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): n declaration Origins t{i}, each `static` by its own premise, each met with a
+    // `var` region u at a fit, `let m{i}: ref/i32 during (u and t{i}) = x`, where t{i} leaves the meet. Which Origins the premises prove
+    // `static` is their fact, formed with a closure once per signature and BindDeclarations run whose premises end at `static`, not per
+    // meet read: at every size f's alone, the one such signature the program reads a meet in, so its closure's insertions grow linearly
+    // with n = 16 to 128 (asserted; the counts are printed). Each size is valid, by `x outlives static` (CarriedMetrics asserts no record).
+    [Fact]
+    public void TheOriginsPremisesProveStaticAreFormedOncePerSignature()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n => CarriedMetrics(StaticMeets(n)).StaticPremises).ToArray();
+        output.WriteLine($"static meets N {string.Join(", ", sizes)}: facts, insertions {string.Join(' ', rows)}");
+        long[] work = [.. rows.Select(static x => x.Insertions)];
+        Assert.True(rows.All(static x => x.Facts == 1) && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+
+        static string StaticMeets(int n)
+            => $"func f(x: ref/i32, s: ref/i32 during static, {string.Join(", ", Enumerable.Range(0, n).Select(static i => $"t{i}: ref/i32"))})\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    origin t{i} outlives static\n")) + "    origin x outlives static\n    var u: ref/i32 = s\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    let m{i}: ref/i32 during (u and t{i}) = x\n")) + "public func main() => ()\n";
+    }
+
     // PLAN G2000 (SPEC 10.8, 15.3.6): in a chain `let k1 = pickw(k0, n, .None)`, ... each call opens its own region for the waiting part, so
     // the i-th result is a meet with i regions, as in a chain over an Origin parameter (`j1(k0, .None)`, ...). The slot step's walks and the
-    // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's. That work grows about eightfold when n doubles
-    // (PLAN G2009): counted on dev e0b8753bb at n = 50, 100, 200, the j1 chain takes 95,080, 712,655 and 5,515,305 steps with and without
-    // G2000's rule, the pickw chain 95,381, 713,256 and 5,516,506 with it, and 125, 225 and 425 without it, its later regions left out.
+    // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's plus pickw's own second argument: at most
+    // j1's + 4n, and j1's grows at most 4.5x when n doubles (the owner's O-749 (A), 12-13). Since PLAN G1921 fixes each J2 region at its
+    // call, both chains are quadratic: j1 n^2 + 3n + 5 (135, 465, 1,725), pickw exactly 4n more (175, 545, 1,885), about 7.5x less than
+    // before at n = 10 and 67x at 100, where both grew about eightfold per doubling (PLAN G2009; dev e0b8753bb at n = 50, 100, 200: j1
+    // 95,080, 712,655 and 5,515,305 steps, pickw 95,381, 713,256 and 5,516,506).
     [Fact]
     public void AGenericCallChainsRegionsCostWhatAnOriginParameterChainsCost()
     {
-        var rows = new[] { 10, 20, 40 }.Select(static n =>
+        int[] sizes = [10, 20, 40];
+        var rows = sizes.Select(static n =>
         {
             var c = MirBuildTest.Compile(Chain(n, "pickw", ", n"));
             return (Walks: c.Binding.SlotWalkWork, Relation: c.Binding.RelationVisitWork, Work: OriginWork(c), Twin: OriginWork(Chain(n, "j1", string.Empty)));
@@ -501,7 +618,8 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         output.WriteLine(string.Join(' ', rows));
         Assert.Equal(2 * (rows[1].Walks - rows[0].Walks), rows[2].Walks - rows[1].Walks);
         Assert.Equal(2 * (rows[1].Relation - rows[0].Relation), rows[2].Relation - rows[1].Relation);
-        Assert.All(rows, static x => Assert.True(x.Walks > 0 && x.Work <= 1.1 * x.Twin, x.ToString()));
+        Assert.All(Enumerable.Range(0, sizes.Length), i => Assert.True(rows[i].Walks > 0 && rows[i].Work <= rows[i].Twin + (4 * sizes[i]), rows[i].ToString()));
+        Assert.All(Enumerable.Range(1, sizes.Length - 1), i => Assert.True(rows[i].Twin <= 4.5 * rows[i - 1].Twin, $"{rows[i - 1]} {rows[i]}"));
 
         static string Chain(int n, string call, string argument)
             => "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n" +
@@ -922,6 +1040,35 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.Equal(["MissingOriginBinding_Kd", "UnprovenOriginRelation_Kd"], codes.Order());
         Assert.NotEqual(0, metrics.ChainWork);
         return metrics.ChainWork;
+    }
+
+    // AMeetsInferredOperandsAreReadOncePerClass' programs.
+    private static string InferredOperands(string form, int n)
+    {
+        var regions = Enumerable.Range(1, n).ToArray();
+        if (form == "spread")
+        {
+            return $"func f(q: ref/i32, a: ref/i32, p1: ref/i32, p2: ref/i32, {string.Join(", ", regions.Select(static i => $"b{i}: ref/i32"))}) -> ref/i32 during q\n" +
+                "    origin p1 outlives q\n    origin p2 outlives q\n    origin a outlives p1\n    var r1 = p1\n    var r2 = p2\n" +
+                string.Concat(regions.Select(static i => $"    var s{i} = r1\n    s{i} = r2\n    s{i} = b{i}\n")) +
+                "    let d = func [r1, r2] (w: ref/i32 during (r1 and r2)) -> ref/i32 during q => w\n    return d(a)\npublic func main() => ()\n";
+        }
+
+        if (form == "tw")
+        {
+            return "func f(p: ref/i32, q: ref/i32, n: ref/i32, g: ref/i32) -> i32\n    origin p outlives g\n    origin q outlives g\n    origin n outlives g\n    var a0 = p\n    var b0 = q\n" +
+                string.Concat(regions.Select(static k => $"    var a{k} = a{k - 1}\n    a{k} = b{k - 1}\n    var b{k} = b{k - 1}\n    b{k} = a{k - 1}\n")) +
+                $"    let u: ref/i32 during (a{n} and g) = n\n    return 0\npublic func main() => ()\n";
+        }
+
+        var (chain, meet) = (form == "chain", string.Join(" and ", regions.Select(static i => $"r{i}")));
+        var ends = form == "ends" ? string.Concat(regions.Select(static i => $", g{i}: ref/i32")) : string.Empty;
+        return $"func f(q: ref/i32, a: ref/i32, {string.Join(", ", regions.Select(static i => $"p{i}: ref/i32"))}{ends}) -> ref/i32 during q\n" +
+            string.Concat(regions.Select(i => $"    origin p{i} outlives q\n" + (form == "ends" ? $"    origin p{i} outlives g{i}\n" : string.Empty))) + "    origin a outlives p1\n" +
+            string.Concat(regions.Select(i => $"    var r{i} = {(chain && i > 1 ? $"r{i - 1}" : $"p{i}")}\n")) +
+            (form == "ends" ? string.Concat(regions.Select(static i => $"    let e{i}: ref/i32 during g{i} = r{i}\n")) : string.Empty) +
+            $"    let d = func [{(chain ? $"r{n}" : string.Join(", ", regions.Select(static i => $"r{i}")))}] (w: ref/i32 during ({(chain ? $"r{n} and q" : meet)})) -> ref/i32 during q => w\n" +
+            "    return d(a)\npublic func main() => ()\n";
     }
 
     // A5's Origin work over a program's bodies, each body's Judge summed (MirOriginsTest.AShorterMeetsOperandEdgesFormOncePerClass).
@@ -1485,6 +1632,62 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             .Append("    var zk: C{z} = hz@move\n    let d = func [zk@move] (y: ref/i32 during x) -> ref/i32 during z.s => y\n    var r0 = d(x)\n")
             .AppendJoin(string.Empty, all.Skip(1).Select(i => hops ? $"    var r{i} = r{i - 1}\n" : $"    let e{i}: Option<ref/(ref/i32 during r0) during t{i}> = .None\n"));
         return source.Append(CultureInfo.InvariantCulture, $"    return r{(hops ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
+    }
+
+    // ALetOverNestedCallsIsFollowedOnce's program at n.
+    private static string NoCandidate(string form, int n)
+    {
+        if (form == "slots")
+        {
+            string Each(string separator, Func<int, string> at) => string.Join(separator, Enumerable.Range(0, n).Select(at));
+            return "func nn() -> ref/i32 during q => $abort(\"no\")\nstruct S {" + Each(", ", static i => $"a{i}") + "}\n" + Each(string.Empty, static i => $"    public let v{i}: Option<ref/i32 during a{i}>\n") +
+                "    public init()\n" + Each(string.Empty, static i => $"        self.v{i} = .None\n") + "func mk(" + Each(", ", static i => $"x{i}: Option<ref/i32 during s>") + ") -> S{d}\n" +
+                Each(string.Empty, static i => $"    origin d.a{i} == s\n") + "    return $abort(\"no\")\nfunc f() -> i32\n    let t = mk(" + Each(", ", static _ => ".Some(nn())") + ")\n    return 0\npublic func main() => ()\n";
+        }
+
+        var source = new StringBuilder("func nn() -> ref/i32 during q => $abort(\"no\")\nfunc wait(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f() -> i32\n    let t0 = ");
+        source = form == "calls" ? source.Insert(source.Length, "wait(.Some(", n).Append("nn()").Insert(source.Length, "))", n).Append('\n')
+            : source.Append("nn()\n").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $"    let t{i} = wait(.Some(t{i - 1}))\n"));
+        return source.Append("    return 0\npublic func main() => ()\n").ToString();
+    }
+
+    // ALetsTargetsAreReadLinearly's program at n.
+    private static string LetFan(int n)
+        => "func nn() -> ref/i32 during q => $abort(\"no\")\nfunc f() -> i32\n    let r = nn()\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i} = r\n")) + "    return 0\npublic func main() => ()\n";
+
+    // AHeldSubjectsRegionIsPublishedOnce's program at n.
+    private static string HeldMatches(string form, int n)
+    {
+        var source = new StringBuilder("func nn() -> ref/i32 during q => $abort(\"no\")\nfunc wait(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f(p: ref/i32) -> i32\n    var count: i32 = 0\n");
+        if (form == "arms")
+        {
+            source.Append("    match Option.Some(nn())\n");
+            for (var i = 0; i < n; i++)
+            {
+                source.Append(CultureInfo.InvariantCulture, $"        .Some(let t{i}) if p@follow > {i}\n            count = count + t{i}@follow\n");
+            }
+
+            source.Append("        _ => ()\n");
+        }
+        else
+        {
+            var indent = "    ";
+            for (var i = 0; i < n; i++)
+            {
+                source.Append(CultureInfo.InvariantCulture, $"{indent}match Option.Some({(i == 0 ? "nn()" : $"wait(.Some(t{i - 1}))")})\n{indent}    .Some(let t{i})\n");
+                indent += "        ";
+            }
+
+            source.Append(CultureInfo.InvariantCulture, $"{indent}count = count + t{n - 1}@follow\n");
+            for (var i = 0; i < n; i++)
+            {
+                indent = indent[8..];
+                source.Append(CultureInfo.InvariantCulture, $"{indent}    .None => ()\n");
+            }
+        }
+
+        return source.Append("    return count\npublic func main() => ()\n").ToString();
     }
 
     // AChainOfRawBorrowsHasItsRowsOnce's program at n.

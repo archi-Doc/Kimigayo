@@ -33,21 +33,33 @@ public sealed partial class Binding
     // formation proof, MIR) read the Origins the solve read; a `let` region of the part's body is read as its value (RegionValuesAt).
     private BoundType? ArgumentTypeAt(in ArgumentPart part) => BoundTypeOf(part) is { } type ? this.RegionValuesAt(type, part.Location) : null;
 
-    // The contribution of a part by its producer's record (RecordPart), which its completion keeps, unlike KindOf: a typed part is
-    // Evidence, and a part recorded as waiting (Case, Call, Function, Reference) or a Literal that took its default a Signature
-    // position; a Literal that took none is Evidence, as a literal is before its default applies (no record). An aggregate (by its
-    // form, ClassifyPart) is a Signature position whose child positions contribute each by its parts (G216 (a) U2.2 U2, the child
-    // rows, ComposePositionRows; `[]` has none). A control-flow part is Evidence: one position with a Type of its own, read only where
-    // its root has no child rows (R4', DECISIONS BU-104); a join whose results are positions is judged by its leaves. A receiver is
-    // Evidence; a default is a Signature position.
-    private Contribution PartContribution(Koto part)
+    // SPEC 15.6.1, 15.6.4 step 3, 10.5.1 (PLAN G2044, G2094, G2095): what a part proves of its input's premises by its own Type, which its
+    // completion keeps, the one rule every premise reader of an argument reads (RequireInputPremises' callers). A part whose Type it formed
+    // itself is well formed where it was formed, so the call proves only what the fit replaced (Evidence): a typed part, by its producer's
+    // record (RecordPart, which its completion keeps, unlike KindOf), and a control-flow part (one position with a Type of its own, read
+    // only where its root has no child rows: R4', DECISIONS BU-104; a join whose results are positions is judged by its leaves). A literal
+    // (its form, IsLiteralForm, or its record: control flow whose sources are literals) takes its position's Type, also where it
+    // materializes a temporary (SPEC 10.2 row 2: the temporary stores its position's Type U, below its own Place Origin), an aggregate
+    // (ClassifyPart) contributes by its child positions (G216 (a) U2.2 U2, ComposePositionRows; `[]` has none), and a part recorded as
+    // waiting (Case, Call, Function, Reference) has its callee's Type: each proves nothing (Signature). A receiver is Evidence; a default is
+    // a Signature position.
+    private Contribution OwnContribution(Koto part)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        return ClassifyPart(core) == PartKind.Aggregate ? Contribution.Signature : this.RecordedPart(core) switch
+        return ClassifyPart(core) == PartKind.Aggregate || IsLiteralForm(core) ? Contribution.Signature : this.RecordedPart(core).Kind switch
         {
-            { Kind: PartKind.Typed or PartKind.Aggregate or PartKind.Join } or { Kind: PartKind.Literal, Default: null } => Contribution.Evidence,
+            PartKind.Typed or PartKind.Aggregate or PartKind.Join => Contribution.Evidence,
             _ => Contribution.Signature,
         };
+    }
+
+    // The contribution of a part to its candidate's solve at its position's Type `type` (SPEC 10.5.1, 10.8): its own Type's
+    // (OwnContribution), and a literal's that materializes a value of its own there, whose temporary's Place Origin is its own evidence
+    // (TemporaryAt, SPEC 10.2 row 2; the owner's O-732 (A)); a function of the part and that Type, which its completion keeps (BU-99).
+    private Contribution PartContribution(Koto part, BoundType? type)
+    {
+        var core = KotoHelper.UnwrapParentheses(part);
+        return this.TemporaryAt(type) is not null && (IsLiteralForm(core) || this.RecordedPart(core).Kind == PartKind.Literal) ? Contribution.Evidence : this.OwnContribution(core);
     }
 
     // SPEC 10.8, 10.5.1: the evidence walk of a candidate's solution, by each argument part's kind at its position. A typed part is
@@ -60,9 +72,9 @@ public sealed partial class Binding
     private ref partial struct SlotSolution
     {
         // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter pattern as the candidate reads it
-        // (Pattern), the pattern's instantiation by the slots solved so far and its part's contribution (PartContribution), a function of
-        // the part and the pattern, so every run of the candidate writes the same contribution (DECISIONS BU-99). A Case construction's
-        // row is the same rule (FnSig(BoundEnumCase)).
+        // (Pattern), the pattern's instantiation by the slots solved so far and its part's contribution there (PartContribution), a
+        // function of the part and that Type, so every run of the candidate writes the same contribution (DECISIONS BU-99). A Case
+        // construction's row is the same rule (FnSig(BoundEnumCase)).
         internal readonly void Contribute()
         {
             for (var i = 0; i < this.Mapping.Length; i++)
@@ -70,7 +82,7 @@ public sealed partial class Binding
                 var part = PartAt(this.Call, i);
                 var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
                 var type = pattern is null ? null : this.FrameType(pattern);
-                this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.PartContribution(part));
+                this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.PartContribution(part, type));
             }
         }
 
@@ -325,7 +337,7 @@ public sealed partial class Binding
         // SPEC 10.8, 10.2: a Type at the pattern of its position, through the common adaptation.
         private bool InferAdapted(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
             => this.AdaptPart(pattern, actual, source, path, receiver) is { } adapted &&
-                this.InferFrom(pattern, adapted, new(source, this.Binding.PartContribution(source), this.Binding.WasDeferred(source)));
+                this.InferFrom(pattern, adapted, new(source, this.Binding.WasDeferred(source)));
 
         // SPEC 10.2.2 step 1, 10.8, 6.5.2 step 2: one argument part's Type adapted at its pattern (AdaptationPattern); a Type slot that
         // evidence binds stays a slot, so no argument's adaptation follows another's Type binding. Null where it does not adapt.
@@ -389,12 +401,12 @@ public sealed partial class Binding
             }
 
             adapted.Clear();
-            return common is not null && this.InferFrom(pattern, common, new(null, Contribution.Evidence, Relations: false));
+            return common is not null && this.InferFrom(pattern, common, new(null, Relations: false));
         }
 
         // SPEC 10.8: the evidence of an adapted Type at the pattern of its position. `part` carries the facts the adapted part gives: its
-        // node, whose known call signature binds a Function pattern (none for a position of several parts), its contribution, and
-        // whether it is a nested call checked against this candidate, which supplies relations for checking, never outer slot evidence.
+        // node, whose known call signature binds a Function pattern (none for a position of several parts), and whether it is a nested
+        // call checked against this candidate, which supplies relations for checking, never outer slot evidence.
         private bool InferFrom(BoundType pattern, BoundType actual, PartEvidence part)
         {
             var binding = this.Binding;
@@ -548,7 +560,7 @@ public sealed partial class Binding
         // evidence, in the late pass, for slots no other evidence binds; a nested call's is no relation-only input then.
         private bool InferOwnType(BoundType pattern, Koto part)
             => this.Binding.DefaultOf(part) is not { } own ||
-                (this.AdaptPart(pattern, own, part) is { } adapted && this.InferFrom(pattern, adapted, new(part, this.Binding.PartContribution(part), false)));
+                (this.AdaptPart(pattern, own, part) is { } adapted && this.InferFrom(pattern, adapted, new(part, false)));
 
         // SPEC 10.2 row 2, 15.3.6: a temporary borrowed at `ref/U during a` (a Literal fitted at U, a Tuple or array literal or a mixed range)
         // supplies its Place Origin as an input of `a`, at the root and at every nested position: matched (MatchInputOrigin) and a bound of
@@ -888,7 +900,7 @@ public sealed partial class Binding
                 "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (BoundClosure.Of).") : actual);
 
     // What an adapted Type's evidence reads of the part it comes from (SlotSolution.InferFrom): the node whose known call signature binds
-    // a Function pattern (none for a position of several parts), its contribution (Contribution), and whether it only supplies relations
-    // (a nested call checked against the candidate, WasDeferred).
-    private readonly record struct PartEvidence(ArgumentPart? Part, Contribution Contribution, bool Relations);
+    // a Function pattern (none for a position of several parts) and whether it only supplies relations (a nested call checked against
+    // the candidate, WasDeferred).
+    private readonly record struct PartEvidence(ArgumentPart? Part, bool Relations);
 }

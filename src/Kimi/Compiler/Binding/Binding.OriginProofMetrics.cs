@@ -80,7 +80,8 @@ internal sealed class OriginProofMetrics
     internal long ClassifyMoves { get; private set; }
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
-    /// recorded bounds OutlivesCycles, UpperEntries or UpperBounds reads); at most 2W per FixDeclaredRegions close of W waiting regions,
+    /// recorded bounds OutlivesCycles, UpperEntries or UpperBounds reads, Reaches follows, or whose Targets PublishRegionValue reads, one
+    /// per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
 
@@ -103,6 +104,10 @@ internal sealed class OriginProofMetrics
 
     /// <summary>Gets the time spent building environments and closing them, in Stopwatch ticks.</summary>
     internal long ClosureTicks { get; private set; }
+
+    /// <summary>Gets the published facts of the Origins premises prove `static` (Binding.PremisesProveStatic): those formed, and their
+    /// closures' insertions.</summary>
+    internal (long Facts, long Insertions) StaticPremises { get; private set; }
 
     /// <summary>Gets the closures whose work exceeded their graph: insertions over nodes, activations over edges or decrements over
     /// meet incidences (proposal §3.7); always zero.</summary>
@@ -194,6 +199,8 @@ internal sealed class OriginProofMetrics
             this.Environments++;
         }
     }
+
+    internal void StaticPremise(OriginPremiseClosure closure) => this.StaticPremises = (this.StaticPremises.Facts + 1, this.StaticPremises.Insertions + closure.LastWork.Insertions);
 
     internal void Closure(OriginPremiseClosure closure, bool nested, long ticks)
     {

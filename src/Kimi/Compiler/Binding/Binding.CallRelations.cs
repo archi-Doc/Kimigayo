@@ -97,7 +97,7 @@ public sealed partial class Binding
             {
                 // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
                 var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
-                this.RequireInputPremises(at, pattern!, parameter, adapted, i < argumentCount ? solution.Rows[i].Contribution : Contribution.Evidence, solved);
+                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
@@ -115,7 +115,7 @@ public sealed partial class Binding
 
         foreach (var argument in defaults)
         {
-            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, argument.ParameterType, null, Contribution.Signature, solved);
+            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, solved);
         }
 
         this.FormCallClauses(call, selected, solution.Signature, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);
@@ -124,11 +124,18 @@ public sealed partial class Binding
 
     // J2 (PLAN G936, G1801 (13)): the selected candidate's openings (OriginInference.Opened: a waited or case-limited variable's and a
     // Type slot's) become the region graph's records (RecordOpening), before its fits and clauses are judged; a candidate that opened
-    // nothing has none (its state is rented clean).
+    // nothing has none (its state is rented clean). An opened variable whose typed bounds are all case limits has no E and no opening
+    // (Folded: they are left to its region), so that region is marked here (LocalRegion.Unevidenced; an opening beside E clears the mark):
+    // the bounds recorded on it are the same as a region's whose arguments all waited.
     private void RecordOpenings(Koto call, in SlotSolution solution)
     {
-        if (solution.Kept is [{ Opened.Count: > 0 } inference])
+        if (solution.Kept is [{ } inference])
         {
+            foreach (var variable in inference.OpensRegion)
+            {
+                this.WrittenRegion(this.CallRegion(call, variable)).Unevidenced = inference.Folded.Contains(variable);
+            }
+
             foreach (var (region, bound, condition) in inference.Opened)
             {
                 this.RecordOpening(region, bound, condition, call);

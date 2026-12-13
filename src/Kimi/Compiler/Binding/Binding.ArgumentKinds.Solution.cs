@@ -151,6 +151,10 @@ public sealed partial class Binding
         // The solution's Type and length slots, read-only: the frame's writes are InferCtxt's (DECISIONS R7-I2).
         internal readonly ReadOnlySpan<BoundType?> Types => this.Frame.Types;
 
+        // The call's binding of its pair binders as the premise walk reads them (WellFormedPremises.PatternPart): its substitution; a call
+        // without a frame (a getter's) has its declaring occurrence's alone.
+        internal readonly CallSubstitution Pairs => this.Frame.IsSet ? this.Substitution(this.Types) : SubstitutionOf(this.Binder, this.DeclaringType, default, default);
+
         internal readonly ReadOnlySpan<BoundLength?> Lengths => this.Frame.Lengths;
 
         // Publishes Left in `left`, the caller's scratch. Contract: nothing writes that scratch between this call and the end of the
@@ -327,7 +331,7 @@ public sealed partial class Binding
                     binding.slotCollectTable.Clear();
                 }
 
-                binding.CollectInputPremises(skeleton, skeleton, inference, this.Call); // SPEC 15.6.4 step 3: the solution is well formed.
+                binding.CollectInputPremises(skeleton, skeleton, inference, this.Call, default); // SPEC 15.6.4 step 3: the solution is well formed.
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {
@@ -392,11 +396,10 @@ public sealed partial class Binding
         // uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
         // explicit or declaring Type, takes its solution with the Origins at its covariant positions opened (OpenSlotOrigins); its
         // structure and Semantics stay the evidence's, so applicability and ranking are unchanged and no candidate is solved twice. Such
-        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.OpensRegion, by its CallRegion
-        // index: a parameter k at k, an input i at -1 - i, as OpenUnsolvedOrigins keys them), which writes a covariant one as its evidence
-        // candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`, SPEC 15.3.6's candidate
-        // with the region for the bounds not known yet, and E is kept in the candidate's openings (OriginInference.Opened), which
-        // start empty at its first solve. The same rule opens an Origin parameter or per-call input whose limits only some Semantics
+        // an Origin parameter or per-call input (SPEC 15.3.4), a variable of the solve, is published to it (OriginInference.OpensRegion),
+        // which writes it as its evidence candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`,
+        // SPEC 15.3.6's candidate with the region for the bounds not known yet, and E is kept in the candidate's openings
+        // (OriginInference.Opened), which start empty at its first solve. The same rule opens an Origin parameter or per-call input whose limits only some Semantics
         // cases require the solve would fold into one value for every case (OriginInference.CaseLimited, collected here first; SPEC
         // 8.15.2; PLAN G1801 (13)): it names into `waiting` as a position without evidence does. A candidate with neither
         // (HasWaitingPosition, the rows CollectPositionNames reads; CaseLimited) reads nothing more. The Origin parameters' half runs
@@ -421,12 +424,11 @@ public sealed partial class Binding
                 opened.Opened.Clear();
             }
 
-            var inputs = InputOriginCount(this.Binder);
-            for (var k = 0; this.OriginInference is not null && k < this.OriginCount + inputs; k++)
+            for (var v = 0; this.OriginInference is { } solve && v < solve.Variables.Count; v++)
             {
-                if (waited.Opens(CallSlotCount(this.Binder) + k))
+                if (solve.Openable(solve.Variables[v]) && waited.Opens(OriginNameIndex(this.Binder, solve.Variables[v].Origin)))
                 {
-                    this.OriginInference.OpensRegion.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
+                    solve.OpensRegion.Add(solve.Variables[v].Origin);
                 }
             }
 

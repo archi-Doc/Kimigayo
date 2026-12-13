@@ -1033,8 +1033,10 @@ public partial class ApplicabilityChainRegressionTest
     // Tuple or array literals is one value (SPEC 14.9.2 step 3) and ranks as that value, by the Expected-Type fitting row, never by the
     // operations inside its sources (PLAN G814-V): where both candidates fit it so, step 2 decides (e8, e9 with its Never element, e17-e19,
     // e20 as a literal's part, e21 a `match`, e22 an array); a position elsewhere decides (e24), the borrow of its one temporary loses to
-    // Expected-Type fitting (e25), and a `let` holding it is a Place (e23). e16's join of Places stays a guard (PLAN G814-L). The result
-    // Type shows the selected candidate; the n rows tie, oppose or meet an erasure.
+    // Expected-Type fitting (e25), and a `let` holding it is a Place (e23). e16's join of Places stays a guard (PLAN G814-L). A join of
+    // Places or borrow values taken through its sources ranks by the least favourable of its sources' fits (10.4 step 1, PLAN G2058):
+    // e16v's two borrow values read at `i32` lose to both passed at `ref/i32`, and gq's two Places taken at `i32` win over both borrowed
+    // at `ref/i32`. The result Type shows the selected candidate; the n rows tie, oppose or meet an erasure.
     [Theory]
     [InlineData("guard", "e1", ElementRanks + "    let q = fq((n, 1))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e2", ElementRanks + "    let q = fq((v, 1))\n    let z: bool = q\n    return 0\n", "")]
@@ -1052,6 +1054,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "e14", ElementRanks + "    let q = fq((n, sel((m, 1))))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e15", ElementRanks + "    let s = P.init((n, 1))\n    return s.k\n", "")]
     [InlineData("guard", "e16", ElementRanks + "    let q = fq((if c => n else => v, 1))\n    let z: bool = q\n    return 0\n", "")]
+    [InlineData("G2058", "e16v", ElementRanks + "    let q = fq((if c => n else => m, 1))\n    let z: i32 = q\n    return z\n", "")]
+    [InlineData("G2058", "gq", ElementRanks + "    var x: i32 = 1\n    var y: i32 = 2\n    let q = fq((if c => x else => y, 1))\n    let z: bool = q\n    return 0\n", "")]
     [InlineData("G814-V", "e17", ElementRanks + "    let q = fq(if c => (n, 1) else => (v, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(if c => (n, 1) else => (v, 2))")]
     [InlineData("G814-V", "e18", ElementRanks + "    let q = fq(if c => (v, 1) else => (v, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(if c => (v, 1) else => (v, 2))")]
     [InlineData("G814-V", "e19", ElementRanks + "    var x: i32 = 1\n    var y: i32 = 2\n    let q = fq(if c => (x, 1) else => (y, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(if c => (x, 1) else => (y, 2))")]

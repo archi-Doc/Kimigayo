@@ -35,6 +35,12 @@ public class ScalarTemporaryBorrowTest
 
     private const string Groups = "func rr(v: ref/i64) -> i64 => 1\nfunc t<s/T>(a: bool, rq: ref/i64, p: s/i64, x: s/T, v: i64) -> i32\n    s is owner or uniq\n";
 
+    private const string SourceCallees = "func rr(v: ref/i64) -> i64 => v\nfunc kf(v: ref/i64 during x) -> ref/i64 during x => v\nfunc mk() -> i64 => 5\nfunc us(v: i64) -> () => ()\n";
+
+    private const string SourceBody = "func t(a: bool, m: i64, sr: ref/i64) -> i32\n    var n: i64 = 1\n";
+
+    private const string Sources = SourceCallees + SourceBody;
+
     // SPEC 10.2: an owner scalar temporary is materialized once and shared-borrowed for a ref/T argument.
     [Theory]
     [InlineData("Call", Read + "require read(one()) else => $abort(\"value\")", "called\n")]
@@ -226,6 +232,25 @@ public class ScalarTemporaryBorrowTest
     [InlineData("paren-place", Groups + "    let y: ref/i64 = (v)\n    let b: i64 = y\n", "")]
     [InlineData("do-missing", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 missing\n    )\n", "UnresolvedBinding_Kd: exit to l9 missing")]
     public void AGroupDeliversItsOperandsTemporary(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 steps 1 and 3, 15.6.3 (PLAN G2058): a join argument whose sources are all Places or borrow values is no one value: at
+    // `ref/i64` each source is borrowed or passed, so a cleanup's write meets the live borrow of `n`, a returned borrow keeps `n`'s Loan
+    // and returned `during sr` cannot (kept-escape, as `n@ref` would: SPEC 15.6.1). A join with an owner value source (`mk()`) is one
+    // value, read before the cleanup. A stored `uniq` source takes the shared-reference row at `ref/i32` beside a borrow value or another
+    // `uniq` (pu-ref, pu-ref2, pu-uu: SPEC 10.2; PLAN G814-L's twins).
+    [Theory]
+    [InlineData("loop", Sources + "    us(rr(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
+    [InlineData("loop-ref", Sources + "    us(rr(loop\n        defer => n += 10\n        if a => exit n\n        exit sr\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
+    [InlineData("loop-value", Sources + "    us(rr(loop\n        defer => n += 10\n        if a => exit n\n        exit mk()\n    ))\n", "")]
+    [InlineData("kept", Sources + "    let k = kf(if a => n else => m)\n    us(k)\n", "")]
+    [InlineData("kept-write", Sources + "    let k = kf(if a => n else => m)\n    n = 4\n    us(k)\n", "ComparisonLoanConflict_Kd: n = 4")]
+    [InlineData("nested", Sources + "    us(rr(if a => (if a => n else => m) else => sr))\n", "")]
+    [InlineData("kept-escape", SourceCallees + "func e(a: bool, sr: ref/i64) -> ref/i64 during sr\n    var n: i64 = 1\n    return kf(if a => n else => sr)\n" + SourceBody, "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => sr)")]
+    [InlineData("pu-ref", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk(if c => n else => u)\n" + Sources, "")]
+    [InlineData("pu-ref2", "func pk2(p: ref/i32 during a, q: ref/i32 during b) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk2(if c => n else => u, u)\n" + Sources, "")]
+    [InlineData("pu-uu", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => u else => w)\n" + Sources, "")]
+    public void AJoinOfPlacesIsBorrowedSourceBySource(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 10.2 row 2, 15.3.6 (PLAN G585): a function value's call takes the Place Origin of every borrowed temporary that waits for its

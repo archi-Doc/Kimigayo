@@ -81,10 +81,13 @@ public sealed partial class Binding
     private static bool IsUnfittedLiteral(Koto node)
     {
         node = KotoHelper.UnwrapParentheses(node);
-        return HirTables.TypeOf(node) is null &&
-            (node is NullLiteralKoto || KotoHelper.SignedNumber(node, out _) is not null ||
-            IsLiteralOnlyOperation(node) || IsLiteralOnlyFromEnd(node) || IsLiteralOnlyRange(node));
+        return HirTables.TypeOf(node) is null && IsLiteralForm(node);
     }
+
+    // SPEC 12.3, 10.5.1: a literal or literal-only expression by its form, fitted or not, whose Type is always its position's.
+    private static bool IsLiteralForm(Koto node)
+        => node is NullLiteralKoto || KotoHelper.SignedNumber(node, out _) is not null ||
+            IsLiteralOnlyOperation(node) || IsLiteralOnlyFromEnd(node) || IsLiteralOnlyRange(node);
 
     // SPEC 4.6.2, 12.3: a range whose written boundaries, at least one, are all literal-only is itself literal-only.
     private static bool IsLiteralOnlyRange(Koto node)

@@ -878,7 +878,7 @@ public sealed partial class Binding
             for (var i = adaptations; i < this.lateAdaptations.Count; i++)
             {
                 var (part, type) = this.lateAdaptations[i];
-                if (!this.AdaptAtPosition(part, HirTables.TypeOf(part)!, type))
+                if (!this.AdaptAtPosition(part, HirTables.TypeOf(part)!, type, use))
                 {
                     failedConversion ??= part;
                 }
@@ -900,23 +900,41 @@ public sealed partial class Binding
         this.lateAdaptations.RemoveRange(adaptations, this.lateAdaptations.Count - adaptations);
     }
 
-    // SPEC 10.2, 7.7.4: a bound part takes the Type at its position as a Tuple argument's part does: a Closure or Function Item by its
-    // erasure, decided once, now, as at a selected call (ErasePart), any other part by its one implicit operation (ExpectedAdaptation).
-    // False when the erasure failed: the part's own record.
-    private bool AdaptAtPosition(Koto part, BoundType actual, BoundType type)
+    // SPEC 10.2, 7.7.4, 15.6.1: a bound part takes the Type at its position as a Tuple argument's part does: a Closure or Function Item by
+    // its erasure, decided once, now, as at a selected call (ErasePart), any other part by its one implicit operation (ExpectedAdaptation),
+    // what that delivers taking the use-site fit at the position's Type as a source does at a Type known first (FitsValueAt at the part,
+    // as in DecideResult's step 4; R7-O1: its Origin positions are rows A5 judges). False when the erasure, the acquisition or its located
+    // limits (no fit formed then, rule W, as JudgeCallFit) or that fit failed: the part's own record.
+    private bool AdaptAtPosition(Koto part, BoundType actual, BoundType type, Koto use)
     {
         if (actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && type.Kind == BoundTypeKind.Function)
         {
             return this.ErasePart(part, actual, type);
         }
 
-        return this.ExpectedAdaptation(part, actual, type) is not null; // The selected destination writes its own row.
+        var delivered = this.ExpectedAdaptation(part, actual, type); // The selected destination writes its own row.
+        if (delivered is null || this.FitsValueAt(delivered, type, use, part, out var failure))
+        {
+            return delivered is not null;
+        }
+
+        this.FailMismatch(part, part, delivered, type, failure);
+        return false;
     }
 
-    // A bound part that awaits its position takes `type` when it fits it, before its consumer checks it; its Type, null when unbound.
+    // SPEC 14.9.2 steps 1 and 3, "nested results propagate the same way": a clean bound join that is no one value (HoldsOwnerValue) is
+    // taken through its sources where its own Type misfits its position's structural part (as the read Type its references end in, or
+    // `ref/U` over its own U): each source is read or borrowed there as at a Type known first, and the join is of that Type (LateType;
+    // TryPropagate writes it, each source taking its use-site fit, AdaptAtPosition). At a call it ranks by its sources (FitTyped).
+    private bool ThroughSources(Koto node, BoundType target)
+        => PartCore(node) is var core && DeliversResult(core) && !this.PartFailed(core) && HirTables.TypeOf(core) is { } own &&
+            !this.FitsStructuralPart(own, target) && !this.HoldsOwnerValue(core);
+
+    // A bound part that awaits its position, or is taken through its sources there, takes `type` when it fits it, before its consumer
+    // checks it; its Type, null when unbound.
     private BoundType? PropagateBound(Koto part, BoundType? type)
     {
-        if (type is not null && HirTables.TypeOf(part) is not null && this.AwaitsPosition(part))
+        if (type is not null && HirTables.TypeOf(part) is not null && (this.AwaitsPosition(part) || this.ThroughSources(part, type)))
         {
             this.TryPropagate(part, type, part, out _);
         }
@@ -944,11 +962,8 @@ public sealed partial class Binding
             return target; // SPEC 3.8: a Never expression fits; the literal around it takes its position's Type.
         }
 
-        // SPEC 14.9.2 step 3, "nested results propagate the same way": where `target` is the read Type that a clean nested join's reference
-        // Type ends in (`read`), each of the join's sources is read there, as at a Type known first, and the join is of that Type.
         var bound = !this.AwaitsCall(node) && !this.AwaitsPosition(node) && !this.Deferred(node);
-        var read = bound && PartCore(node) is var core && DeliversResult(core) && !this.PartFailed(core) &&
-            this.ReadTypeReferent(HirTables.TypeOf(core), core) is { } end && this.FitsType(end, target);
+        var read = bound && this.ThroughSources(node, target);
         if (DeliveredOperand(node) is { } operand && (!bound || read || !IsGroup(node) || this.IsBarePlace(node)))
         {
             return this.LateWrite(node, this.LateType(operand, target));
@@ -1108,14 +1123,16 @@ public sealed partial class Binding
 
     private bool LateFits(Koto part, BoundType target) => this.LateType(part, target) is { } late && this.FitsTypeAt(late, target, part, out _);
 
-    // SPEC 14.9.2: nested results propagate the same way; each value source of an awaiting result target takes the target Type.
+    // SPEC 14.9.2: nested results propagate the same way; each value source of an awaiting result target, or of a join taken through its
+    // sources (ThroughSources), takes the target Type, fitted by its structural part only (also a pre-selection trial, FitTyped): its
+    // Origins take the use-site fit where the late Type is applied (AdaptAtPosition).
     private BoundType? LateResultType(Koto node, BoundType target)
     {
         var context = this.resultContexts[node];
         for (var i = 0; i < context.Sources.Count; i++)
         {
             if (!ReferenceEquals(context.Sources[i], BoundType.Never) &&
-                (this.LateType(context.SourceNodes[i]!, target) is not { } source || !this.FitsTypeAt(source, target, node, out _)))
+                (this.LateType(context.SourceNodes[i]!, target) is not { } source || !this.FitsStructuralPartAt(source, target, node)))
             {
                 return null;
             }

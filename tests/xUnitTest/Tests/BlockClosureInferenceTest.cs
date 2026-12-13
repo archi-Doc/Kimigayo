@@ -57,6 +57,19 @@ public sealed class BlockClosureInferenceTest
     public void AFailedReturnSuppliesNoResultType(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
+    // SPEC 10.5.4, 7.7.1, 23.1.2 (PLAN G2100): a literal's body binds once per pass. A Closure argument at a callee's Type parameter whose
+    // capture or returned operand fails is not bound again by the argument's adaptation, so its result stays the `return` sources' and
+    // no later phase reports an Internal record at the `return`; the failures are the program's records. `parenthesized` pins the rule in
+    // BindClosure, which every re-entry passes, not in BindClosureArgument; `valid` is the guard.
+    [Theory]
+    [InlineData("capture", "func s1(value: Bx) -> ()\n    let h = id(func ()\n        let q = value.x\n        return ()\n    )\n", "TransferRequired_Kd: let h = id(func ()")]
+    [InlineData("parenthesized", "func s1(value: Bx) -> ()\n    let h = id((func ()\n        let q = value.x\n        return ()\n    ))\n", "TransferRequired_Kd: let h = id((func ()")]
+    [InlineData("operand", "func s1(value: Bx, w: i32) -> ()\n    let h = id(func [value@move] ()\n        return w\n    )\n", "InvalidCaptureBinding_Kd: return w")]
+    [InlineData("result-slot", "func ag<T>(f: () -> T) -> () => ()\nfunc s1(value: Bx) -> ()\n    ag(func ()\n        let q = value.x\n        return ()\n    )\n", "TransferRequired_Kd: ag(func () | UnboundTypeArgument_Kd: ag(func ()")]
+    [InlineData("valid", "func s1(value: i32) -> ()\n    let h = id(func ()\n        let q = value\n        return q\n    )\n", "")]
+    public void AClosureArgumentBindsItsBodyOnce(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "func id<T>(v: T) -> T => v@move\nstruct Bx\n    public var x: i32 = 1\n" + program + "()", records);
+
     [Theory]
     [InlineData("let f = func [] ()\n    $abort(\"unused\")", true)]
     [InlineData("let f = func [] ()\n    loop => continue", true)]

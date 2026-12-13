@@ -71,6 +71,8 @@ public sealed partial class Binding
 
         internal ReadOnlySpan<BoundType?> Types => this.store.Types(this.id);
 
+        internal bool IsSet => this.store is not null;
+
         internal ReadOnlySpan<BoundLength?> Lengths => this.store.Lengths(this.id);
 
         // SPEC 8.1.2, 10.8: per pair slot, the first source of its binder (an occurrence of the original or an application), the
