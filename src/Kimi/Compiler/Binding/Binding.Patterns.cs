@@ -229,7 +229,7 @@ public sealed partial class Binding
         }
 
         // SPEC 14.8.4, 14.9.2, 23.1.2: the match's own requirements are its coverage and its result join, as an if's, a do's and a loop's
-        // are their joins (FinishResult; Withheld keeps back the Type of one that is not exhaustive). A failed Subject, a failed Pattern
+        // are their joins (FinishResult; PublishVerdict withholds the Type of one that is not exhaustive). A failed Subject, a failed Pattern
         // position, a failed guard and a failed arm body are those parts' own failures, each with its record or resting on one: the join
         // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it. A
         // Pending plan's guards and bodies are not bound.

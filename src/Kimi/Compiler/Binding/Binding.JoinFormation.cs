@@ -31,7 +31,7 @@ namespace Kimi.Compiler;
 //   one that is withdrawn since: so a Cause leads through verdicts made before it to a failed part or a Conflict, never in a cycle
 //   (RestInput).
 // - Prohibitions: no join decision here: the verdict writers (Conflict, RestOn, DecideRest, Withhold) are members whose callers
-//   decide (DecideResult and Withheld in Binding.ControlFlow.cs; AwaitsByParts, DecideWaiting and BindWaitedSources in
+//   decide (DecideResult and PublishVerdict in Binding.ControlFlow.cs; AwaitsByParts, DecideWaiting and BindWaitedSources in
 //   Binding.ResultPropagation.cs; JudgeOwn in Binding.ResultPropagation.Parts.cs); no republication from a query walk.
 public sealed partial class Binding
 {
@@ -209,17 +209,13 @@ public sealed partial class Binding
 
         internal bool HasNever { get; set; }
 
-        // A survey's Type for the literal sources, whether one does not fit it, and the first literal's default.
-        internal BoundType? LiteralFit { get; set; }
-
-        internal bool LiteralMisfit { get; set; }
-
+        // A survey's default of the first literal source.
         internal BoundType? LiteralDefault { get; set; }
 
         internal void Clear()
         {
-            this.HasLiteral = this.HasValue = this.Whole = this.HasTyped = this.PartialEvidence = this.HasNever = this.LiteralMisfit = false;
-            this.LiteralFit = this.LiteralDefault = null;
+            this.HasLiteral = this.HasValue = this.Whole = this.HasTyped = this.PartialEvidence = this.HasNever = false;
+            this.LiteralDefault = null;
             this.SetTarget(null);
             this.Inferred = true;
             this.Pending = this.Collecting = false;
@@ -255,7 +251,7 @@ public sealed partial class Binding
             this.Awaiting = awaiting;
         }
 
-        // The join publishes no Type and no rest (SPEC 14.8.4, 23.1.2: a match that is not exhaustive, Withheld): undecided for its readers.
+        // The join publishes no Type and no rest (SPEC 14.8.4, 23.1.2: a match that is not exhaustive, PublishVerdict): undecided for its readers.
         internal void Withhold() => this.Outcome = JoinOutcome.Undecided;
 
         // Records the join's own conflict, whose record it writes, with its kind (SPEC 14.9.2 step 2, JoinFailure); it prevails over a

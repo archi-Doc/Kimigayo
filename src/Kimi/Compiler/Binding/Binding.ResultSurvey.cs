@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 // The result survey (SPEC 14.9.1, 14.9.2 steps 1 and 2): the result sources of a control-flow expression or a function, found without
 // binding them, and the Type they supply independently, read before the sources are bound: the Target Result Type a join infers
-// (InferResultExpected), a control-flow part's argument kind (SurveyResult, ResultSurvey.AllLiteral) and its inverse (ResultTarget).
+// (InferResultExpected), what an unbound control-flow expression is to the reader that needs it before it binds (SurveyResult: an
+// arithmetic operand of literals, AllLiteral; one value, Materialization) and its inverse (ResultTarget).
 // It binds no source and fixes no literal; the join itself is Binding.ControlFlow (BeginResult, FinishResult).
 public sealed partial class Binding
 {
@@ -64,17 +65,16 @@ public sealed partial class Binding
         };
     }
 
-    // SPEC 14.9.1, 10.5.1: the survey of a control-flow expression's result sources without binding them, for its argument or operand
-    // kind; with `fit`, whether every literal source fits it (SPEC 12.3). Its context is released unless a nested result took the next.
-    private ResultSurvey SurveyResult(Koto target, BindingScope scope, BoundType? fit = null)
+    // SPEC 14.9.1: the survey of a control-flow expression's result sources without binding them, for an arithmetic operand (TryArithmetic)
+    // and Materialization. Its context is released unless a nested result took the next.
+    private ResultSurvey SurveyResult(Koto target, BindingScope scope)
     {
         var cursor = this.resultCursor;
         var context = this.RentResult();
-        context.LiteralFit = fit;
         this.resultLocalEvidence.Clear();
         this.FindResultEvidence(target, scope, context);
         var survey = new ResultSurvey(
-            context.HasLiteral, context.OneValue, context.Evidence.Count > 0, context.PartialEvidence, context.HasNever, !context.LiteralMisfit, context.LiteralDefault);
+            context.HasLiteral, context.OneValue, context.Evidence.Count > 0, context.PartialEvidence, context.HasNever, context.LiteralDefault);
         if (this.resultCursor == cursor + 1)
         {
             this.resultCursor = cursor;
@@ -88,24 +88,7 @@ public sealed partial class Binding
         this.resultLocalEvidence.Clear();
         if (this.arrayInferenceShapes.TryGetValue(target, out var shape))
         {
-            context.ArrayShape = shape;
-            this.FindResultEvidence(target, scope, context);
-            context.ArrayShape = null;
-            context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
-            if (context.Target is null && context.ArrayFailure is null)
-            {
-                var leaf = shape;
-                while (leaf is FixedArrayTypeKoto array)
-                {
-                    leaf = ArrayShapeSyntax(array.ElementType);
-                }
-
-                if (IsArrayHole(leaf))
-                {
-                    this.RecordArrayInference(leaf, ArrayInferenceProblem.Element, target, []);
-                }
-            }
-
+            this.InferArrayResult(target, scope, context, shape);
             context.Collecting = true;
             return;
         }
@@ -161,6 +144,29 @@ public sealed partial class Binding
         context.HasTyped = context.Evidence.Count > 0;
         context.Evidence.Clear();
         context.Collecting = true; // The survey binds what it reads at once; the sources bound after it collect.
+    }
+
+    // SPEC 4.3.1, 14.9.2 step 1: the Target Result Type a join takes from its declaration's written array `shape`, whose holes
+    // its result sources fill.
+    private void InferArrayResult(Koto target, BindingScope scope, ResultContext context, Koto shape)
+    {
+        context.ArrayShape = shape;
+        this.FindResultEvidence(target, scope, context);
+        context.ArrayShape = null;
+        context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
+        if (context.Target is null && context.ArrayFailure is null)
+        {
+            var leaf = shape;
+            while (leaf is FixedArrayTypeKoto array)
+            {
+                leaf = ArrayShapeSyntax(array.ElementType);
+            }
+
+            if (IsArrayHole(leaf))
+            {
+                this.RecordArrayInference(leaf, ArrayInferenceProblem.Element, target, []);
+            }
+        }
     }
 
     private BoundType? ResultEvidence(Koto source, BindingScope scope, bool readConversions = false)
@@ -421,10 +427,8 @@ public sealed partial class Binding
         }
         else if (evidence is null && IsUnfittedLiteral(expression))
         {
-            // SPEC 12.3: a survey for a Literal fits each literal source to the surveyed Type; the first one's default is the default.
             context.HasLiteral = true;
             context.LiteralDefault ??= this.LiteralDefault(expression);
-            context.LiteralMisfit |= context.LiteralFit is { } fit && !this.FitsInputLiteral(expression, fit, scope);
         }
         else if (evidence is null)
         {
@@ -467,11 +471,10 @@ public sealed partial class Binding
     }
 
     // A survey of result sources (SPEC 14.9.1): whether one is a literal, whether the target is one value (OneValue, ResultContext's:
-    // Materialization's join row), whether one is typed, whether one is not known without
-    // binding, whether one is Never, whether every literal fits the surveyed Type, and the first literal's default. SPEC 10.5.1's
-    // Literal control flow is every source other than Never a literal (the owner, 2026-10-26: Never supplies nothing at any position);
-    // AllLiteral, an arithmetic operand's Literal control flow (SPEC 12.3.3, 13.3.4), is every source a literal.
-    private readonly record struct ResultSurvey(bool Literal, bool OneValue, bool Typed, bool Unknown, bool Never, bool Fits, BoundType? Default)
+    // Materialization's join row), whether one is typed, whether one is not known without binding, whether one is Never, and the first
+    // literal's default. AllLiteral, an arithmetic operand's Literal control flow (SPEC 12.3.3, 13.3.4; the owner's decision (1) of
+    // DECISIONS BU-2), is every source a literal, none Never; a call argument's is decided by its bound tree (ClassifiedByCall).
+    private readonly record struct ResultSurvey(bool Literal, bool OneValue, bool Typed, bool Unknown, bool Never, BoundType? Default)
     {
         internal bool AllLiteral => this.Literal && !this.Typed && !this.Unknown && !this.Never;
     }
