@@ -1175,6 +1175,49 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source(indent + "origin c outlives b\n")).Diagnostics);
     }
 
+    // SPEC 15.6.1, 15.6.4 step 3 (PLAN G2094): a Type slot V inside a pair application at a Signature position (`null`, in control
+    // flow, at a temporary) is the formed Type's, walked over its solution `ref/i32 during e` (the typed input r): the call proves both
+    // relations of e and a to the layer b, one record each, the one of e alone where the caller states `a outlives b`. Before, the walk
+    // met the application beside its Type at the use and proved neither, so the callee returned z without its Loan.
+    [Theory]
+    [InlineData("raw/(s/(ref/V during a) during b)", "null")]
+    [InlineData("raw/(s/(ref/V during a) during b)", "if c => null else => null")]
+    [InlineData("ref/(raw/(s/(ref/V during a) during b))", "null")]
+    public void ATypeSlotInsideAPairApplicationIsProvenAtTheCall(string input, string argument)
+    {
+        var call = $"k(x@move, q@uniq, r, {argument}, y)";
+        string Source(string clause) => OwnCell +
+            $"func k<s/T, V>(z: uniq/i32 during a, t: s/T, u: V, w: {input}, y: ref/i32 during b) -> Cell during b\n    s is ref or uniq\n    return U.mk(z@move)\n" +
+            "func f(x: uniq/i32 during a, r: ref/i32 during e, y: ref/i32 during b) -> Cell during b\n" + clause + $"    var q = 1\n    let c = q > 0\n    return {call}\n" + Main;
+        var source = Source(string.Empty);
+        var unproven = (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), call);
+        Assert.Equal([unproven, unproven], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
+        source = Source("    origin a outlives b\n");
+        Assert.Equal([unproven], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n    origin e outlives a\n")).Diagnostics);
+    }
+
+    // SPEC 15.3.6, 15.6.4, 23.1.2 (rule W; PLAN G2094): a is fixed to c and to d at invariant inputs, so `d == c` fails, and `a outlives b`
+    // at `null` reads a, the failed equality's variable: at a pair layer as at a plain one, the call reports x's outlives and the equality,
+    // one record each at its place, and nothing that rests on them, since the premise walk keeps the pattern's Origins at a pair
+    // application (WellFormedPremise's contract, which the solve's Marked fact reads).
+    [Theory]
+    [InlineData(PairRaw, "null")]
+    [InlineData(PairRaw, "if q > 0 => null else => null")]
+    [InlineData("raw/(ref/(ref/i32 during a) during b)", "null")]
+    public void APremiseOverAFailedEqualityRestsOnItAtAPairLayer(string input, string argument)
+    {
+        string Source(string clause) => OwnCell +
+            $"func k<s/T>(z: uniq/i32 during a, e1: uniq/(ref/i32 during a), e2: uniq/(ref/i32 during a), t: s/T, w: {input}, y: ref/i32 during b) -> Cell during b\n" +
+            "    s is ref or uniq\n    return U.mk(z@move)\n" +
+            "func f(x: uniq/i32 during a, m1: uniq/(ref/i32 during c), m2: uniq/(ref/i32 during d), y: ref/i32 during b) -> Cell during b\n" + clause +
+            $"    var q = 1\n    return k(x@move, m1@move, m2@move, q@uniq, {argument}, y)\n" + Main;
+        var source = Source(string.Empty);
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "x@move"), (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "m2@move")], errors.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin c == a\n    origin a outlives b\n")).Diagnostics);
+    }
+
     // SPEC 15.6.4 step 3: an Origin shared with an input's inner position bounds the call's solution, so the result over it is shortened
     // to the borrow and fails at its destination (PLAN G85: these programs read a dead local before): A5's one record at the call (R7-O1
     // H; its twin at the return statement, R6-check H5, R4-M108, H3b T50, went with Binding's record there).

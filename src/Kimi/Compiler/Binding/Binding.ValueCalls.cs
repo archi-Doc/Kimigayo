@@ -629,11 +629,11 @@ public sealed partial class Binding
                 this.ChildGroup(solution, i, out var childStart, out var childEnd);
                 if (childStart != childEnd && operations[i] is { Source: { } whole, ParameterType: { } type })
                 {
-                    this.JudgePositionRows(whole, rows[i] with { Type = type }, solution, solved: null); // R4: by its rows.
+                    this.JudgePositionRows(whole, rows[i] with { Type = type }, rows[i].Type!, solution, solved: null); // R4: by its rows.
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, parameter, adapted, this.OwnContribution(at), solved: null);
+                    this.RequireInputPremises(at, parameter, parameter, parameter, adapted, this.OwnContribution(at), solved: null);
                 }
             }
 

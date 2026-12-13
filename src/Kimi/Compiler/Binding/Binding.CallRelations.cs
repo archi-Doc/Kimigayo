@@ -95,27 +95,33 @@ public sealed partial class Binding
             // R4 (DECISIONS BU-104): an argument whose root has child rows is judged by them, whether or not its operation adapted it.
             if (childStart == childEnd && operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
             {
-                // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
+                // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99), and the Type it forms: an
+                // argument's frame Type (its root row's), the receiver's Type at the use.
                 var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
-                this.RequireInputPremises(at, pattern!, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, solved);
+                var formed = i < argumentCount ? solution.Rows[i].Type! : parameter;
+                this.RequireInputPremises(at, pattern!, formed, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
                 // SPEC 10.2: a composite borrowed at `ref/T` (its cross-semantics borrow) is walked at its value Type T, the operation's
                 // SourceType (FitComposite), beside the pattern's referent; a slot's solution stays its contributor's (BU-99).
                 var root = solution.Rows[i] with { Type = type };
+                var formed = solution.Rows[i].Type!;
                 if (operations[i] is { Adaptation: ArgumentAdaptation.CrossSemanticsBorrow, SourceType: { } value })
                 {
-                    root = root with { Pattern = IsBorrow(root.Pattern!.Semantics) ? root.Pattern.Components[0] : root.Pattern, Type = value };
+                    var referent = IsBorrow(root.Pattern!.Semantics);
+                    root = root with { Pattern = referent ? root.Pattern.Components[0] : root.Pattern, Type = value };
+                    formed = referent ? formed.Components[0] : formed;
                 }
 
-                this.JudgePositionRows(whole, root, solution, solved);
+                this.JudgePositionRows(whole, root, formed, solution, solved);
             }
         }
 
         foreach (var argument in defaults)
         {
-            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, argument.ParameterType, null, Contribution.Signature, solved);
+            var pattern = solution.Pattern(argument.Parameter.Type!)!;
+            this.RequireInputPremises(call, pattern, solution.FrameType(pattern)!, argument.ParameterType, null, Contribution.Signature, solved);
         }
 
         this.FormCallClauses(call, selected, solution.Signature, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);

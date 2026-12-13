@@ -590,11 +590,11 @@ public sealed partial class Binding
                 this.ChildGroup(solution, done, out var childStart, out var childEnd);
                 if (childStart != childEnd)
                 {
-                    this.JudgePositionRows(source, rows[done] with { Type = operations[done].ParameterType }, solution, solution.OriginInference);
+                    this.JudgePositionRows(source, rows[done] with { Type = operations[done].ParameterType }, rows[done].Type!, solution, solution.OriginInference);
                 }
                 else
                 {
-                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.OriginInference);
+                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, rows[done].Type!, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.OriginInference);
                 }
             }
 

@@ -12,10 +12,12 @@ namespace Kimi.Compiler;
 // signature part is walked as the premise is formed: never into a nested Function Type (AddResultPremises; below a borrow layer too, but
 // for a body's inferred Type, EnterStored); beside an Evidence position's own Type, which is well formed, only where the fit replaced an
 // Origin, or below a raw Borrow's own layer, which its formation does not state (EndsAtAnchor); a slot of the pattern only beside such a
-// Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99); a pair application as the Type at the use (Formed).
-// Input: the pattern part, the Type it stands for at the use (the pattern itself or its substitution), the argument's own Type beside it,
-// the subject (WellFormedSubject, with the named function for a result), the use, and the Callable comparison whose scope gives a pair
-// layer's cases (RelationScope; default outside one).
+// Type, whose solution its contributor proves otherwise (R1, DECISIONS BU-99); a pair application as the Type its binding formed (Formed),
+// which holds the solutions of the slots inside it, so these are walked at every position.
+// Input: the pattern part, the Type it forms under the use's binding with the pattern's own Origins (a call's input: its frame Type;
+// any other subject: the Type at the use), the Type it stands for at the use (the pattern itself or its substitution), the argument's
+// own Type beside it, the subject (WellFormedSubject, with the named function for a result), the use, and the Callable comparison whose
+// scope gives a pair layer's cases (RelationScope; default outside one).
 // Output: WellFormedPremise items, a stored relation or a clause; the entries consume them (Binding.ResultPremises.cs): a whole-contract
 // comparison proves each (Prove, Instance), a call's inference bounds by each or drops it again, a selected call obliges each, and
 // HasOriginConditions asks whether there is one.
@@ -80,9 +82,10 @@ public sealed partial class Binding
     private readonly record struct WellFormedPremise(
         BoundOrigin Longer, BoundOrigin Outer, BoundOrigin Value, BoundOrigin Substituted, ulong Condition, BoundType Type, OriginRelationKoto? Clause, bool Equality);
 
-    // A part of an enumeration's walk: a pattern part beside its Type at the use and the argument part beside them, above a borrow layer
-    // or below one (Stored), with the step it resumes at and, above a layer, the next of the clauses its Type adds (NextClause).
-    private record struct WellFormedFrame(BoundType Pattern, BoundType Type, BoundType? Argument, bool Stored)
+    // A part of an enumeration's walk: a pattern part beside the Type it forms (Formed) and its Type at the use, and the argument part
+    // beside them, above a borrow layer or below one (Stored), with the step it resumes at and, above a layer, the next of the clauses its
+    // Type adds (NextClause).
+    private record struct WellFormedFrame(BoundType Pattern, BoundType Formed, BoundType Type, BoundType? Argument, bool Stored)
     {
         internal (Koto? Declaration, int Next) Clauses;
 
@@ -107,7 +110,7 @@ public sealed partial class Binding
         private (BoundOrigin Outer, BoundOrigin Substituted, ulong Condition, uint Query) layer;
 
         internal WellFormedPremises(
-            Binding binding, BoundType pattern, BoundType type, BoundType? argument, WellFormedSubject subject, FunctionKoto? named, Koto use, in CallableInstance comparison)
+            Binding binding, BoundType pattern, BoundType formed, BoundType type, BoundType? argument, WellFormedSubject subject, FunctionKoto? named, Koto use, in CallableInstance comparison)
         {
             this.binding = binding;
             this.subject = subject;
@@ -117,7 +120,7 @@ public sealed partial class Binding
             this.session = binding.OpenPremiseSession();
             this.query = binding.wellFormedParts.Begin(binding.storageVersion);
             this.frames = binding.wellFormedFrames.Rent(16);
-            this.EnterPart(pattern, type, argument);
+            this.EnterPart(pattern, formed, type, argument);
         }
 
         public WellFormedPremise Current { readonly get; private set; }
@@ -171,16 +174,17 @@ public sealed partial class Binding
 
         private static bool Shaped(BoundType pattern, BoundType type) => pattern.Kind == type.Kind && pattern.Components.Count == type.Components.Count;
 
-        // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pattern part as the walk reads it beside its Type at the use. A pair application
-        // `s/U during o` is the Type that its binder's binding forms there (a layer of that Semantics over U, U itself for owner, an
-        // application of a caller's pair, or the application itself where s is left to s): its layer and its target are the use's, and the
-        // walk reads no shape of the pattern to decide which.
-        private static BoundType Formed(BoundType pattern, BoundType type) => pattern.Kind == BoundTypeKind.SemanticsApplication ? type : pattern;
+        // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pattern part as the walk reads it. A pair application `s/U during o` is the Type that
+        // its binder's binding forms at the use, `formed` (a layer of that Semantics over U, U itself for owner, an application of a
+        // caller's pair, or the application itself where s is left to s), with the pattern's own Origins, so a premise's ends stay the
+        // callee's (OriginInference.ReadsMarked), and a slot inside it is that Type's solution, walked as any part (R1 stops at no slot
+        // there); the walk reads no shape of the pattern to decide which.
+        private static BoundType Formed(BoundType pattern, BoundType formed) => pattern.Kind == BoundTypeKind.SemanticsApplication ? formed : pattern;
 
         // A part above a borrow layer, as the walk meets it. A slot of the pattern is its contributor's beside no argument, and beside an
         // Evidence position's own Type the walk goes on over the slot's solution; a part that stores no Origin, a nested Function Type and
         // a Type of another shape add nothing, and an argument of another shape covers every position.
-        private void EnterPart(BoundType pattern, BoundType type, BoundType? argument)
+        private void EnterPart(BoundType pattern, BoundType formed, BoundType type, BoundType? argument)
         {
             this.binding.OriginProofMetrics?.WellFormedPart();
             if (pattern.Kind == BoundTypeKind.Parameter)
@@ -190,10 +194,10 @@ public sealed partial class Binding
                     return;
                 }
 
-                pattern = type;
+                pattern = formed = type;
             }
 
-            pattern = Formed(pattern, type);
+            pattern = Formed(pattern, formed);
             if (!pattern.StoresOrigin || pattern.Kind == BoundTypeKind.Function || !Shaped(pattern, type))
             {
                 return;
@@ -204,7 +208,7 @@ public sealed partial class Binding
                 argument = null;
             }
 
-            this.Push(new(pattern, type, argument, Stored: false) { Clauses = this.TypeClauses(type, argument) });
+            this.Push(new(pattern, formed, type, argument, Stored: false) { Clauses = this.TypeClauses(type, argument) });
         }
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
@@ -217,12 +221,17 @@ public sealed partial class Binding
         // not oblige a held Function Type's fixed Origins either (SPEC 15.6.4 step 3), so the definition proves them without that part of
         // its result premise (OriginPremiseRule.HeldResult) or is the located limit (OriginDischarge.HeldResult; ResultPremiseTest call_bad).
         // A body's inferred Type is in no comparison, so its held signature is read (StoredSignature), as a written Type's is.
-        private void EnterStored(BoundType pattern, BoundType type, BoundType? argument, bool signature)
+        private void EnterStored(BoundType pattern, BoundType formed, BoundType type, BoundType? argument, bool signature)
         {
             this.binding.OriginProofMetrics?.WellFormedPart();
             var inferred = this.subject == WellFormedSubject.InferredType;
             type = inferred ? this.binding.StoredSignature(type) : type;
-            pattern = inferred || pattern.Kind == BoundTypeKind.Parameter ? type : Formed(pattern, type);
+            if (inferred || pattern.Kind == BoundTypeKind.Parameter)
+            {
+                pattern = formed = type;
+            }
+
+            pattern = Formed(pattern, formed);
             if (!type.StoresOrigin || (pattern.Kind == BoundTypeKind.Function && !inferred) || !Shaped(pattern, type))
             {
                 return;
@@ -233,7 +242,7 @@ public sealed partial class Binding
                 argument = null;
             }
 
-            this.Push(new(pattern, type, argument, Stored: true) { Signature = signature || type.Kind == BoundTypeKind.Function });
+            this.Push(new(pattern, formed, type, argument, Stored: true) { Signature = signature || type.Kind == BoundTypeKind.Function });
         }
 
         // The clauses a part's Type adds (SPEC 15.3.3; NextClause): an input's or a selected call's result's, with Origin arguments other
@@ -274,7 +283,7 @@ public sealed partial class Binding
                         evidence = null;
                     }
 
-                    this.EnterStored(pattern.Components[0], formed.Target, evidence?.Components[0], signature: false); // The frame moves.
+                    this.EnterStored(pattern.Components[0], frame.Formed.Components[0], formed.Target, evidence?.Components[0], signature: false); // The frame moves.
                 }
 
                 return false;
@@ -286,7 +295,7 @@ public sealed partial class Binding
                 var argument = frame.Argument?.Components[i];
                 if (FirstMet(this.binding.wellFormedParts, pattern.Components[i], frame.Type.Components[i], argument, this.query))
                 {
-                    this.EnterPart(pattern.Components[i], frame.Type.Components[i], argument); // The frame moves.
+                    this.EnterPart(pattern.Components[i], frame.Formed.Components[i], frame.Type.Components[i], argument); // The frame moves.
                 }
 
                 return false;
@@ -332,7 +341,7 @@ public sealed partial class Binding
                 var child = argument?.Components[i];
                 if (FirstMet(this.binding.wellFormedParts, pattern.Components[i], type.Components[i], child, this.layer.Query))
                 {
-                    this.EnterStored(pattern.Components[i], type.Components[i], child, frame.Signature); // The frame moves.
+                    this.EnterStored(pattern.Components[i], frame.Formed.Components[i], type.Components[i], child, frame.Signature); // The frame moves.
                 }
 
                 return false;
