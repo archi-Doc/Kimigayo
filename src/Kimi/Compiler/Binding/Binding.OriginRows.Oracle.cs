@@ -81,6 +81,7 @@ public sealed partial class Binding
         private int liveSize;
         private ulong mask; // The body's pair binders (R5: ~B masked to them).
         private int targetNode;
+        private (int Stamp, int Nodes, int Edges) closedAt = (-1, 0, 0); // The graph and closure the live condition's closure left (CloseUnder).
         private bool? atStatic; // Per Close: whether the target is at `static` (AtStatic).
         private bool oneCase; // Per Close: it asks of its borrows' case alone (a refusal), not of every case above them (a proof).
         private Koto? carrier; // Per Open: the Closure whose body carries regions (CarriedIn, the one walk); none while a body is being bound.
@@ -101,13 +102,25 @@ public sealed partial class Binding
             }
         }
 
+        // The closure from `target` under the borrows `caseBits` (of that case alone where `oneCase`): the Close's readings start again,
+        // and the closure is formed unless the live one is the same target's, condition's and case's on the graph it was formed on
+        // (closedAt: no closure, node or edge since), which a new one would equal. A5 asks each edge between two fixed Origins at its
+        // head (MirOrigins.Direct), a meet's operands one after another, so a chain of n regions fixed at their calls closes once per
+        // head, not once per edge (PLAN G2113: n(n + 5) / 2 closures before, 4.7x the time at n = 800).
         internal void Close(BoundOrigin target, ulong caseBits, bool oneCase = false)
         {
             var closure = this.Rented().Closure;
+            var held = ReferenceEquals(target, this.target) && caseBits == this.live && oneCase == this.oneCase &&
+                this.closedAt == (closure.Stamp, closure.NodeCount, closure.EdgeCount);
             this.target = target;
             this.solved.Clear();
             (this.condition, this.keptWords, this.atStatic, this.oneCase) = (caseBits, 0, null, oneCase);
             this.kept.Clear();
+            if (held)
+            {
+                return;
+            }
+
             var from = closure.NodeCount;
             this.targetNode = closure.Node(target, out _);
             this.Equate(from);
@@ -120,6 +133,7 @@ public sealed partial class Binding
             this.body = body;
             this.equated.Clear();
             this.closedConditions.Clear();
+            this.closedAt = (-1, 0, 0);
             this.mask = binding.PairBinderMask(root);
             this.carrier = binding.formingBody.IsBody ? null : body.Definition?.Declaration;
             binding.CollectOriginResolvers(this.environment);
@@ -396,6 +410,8 @@ public sealed partial class Binding
 
             (this.live, this.liveSize) = (k, closure.NodeCount);
             closure.Close(this.targetNode, -1, k, owners: this.oneCase ? ~k : 0);
+            this.closedAt = (closure.Stamp, closure.NodeCount, closure.EdgeCount);
+            binding.OriginProofMetrics?.OracleClosure();
         }
 
         // R5: an equated region's edges under the borrows `k`, the one producer of value edges: its reading's other end in every case
