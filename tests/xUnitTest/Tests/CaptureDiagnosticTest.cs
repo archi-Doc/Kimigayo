@@ -29,6 +29,9 @@ public class CaptureDiagnosticTest
 
     private const string StructOfT = "struct S<T>\n    var v: i32\n";
 
+    // A Non-Copy struct without Fields, a Non-Copy struct with a Copy Field and a fixed common Function parameter.
+    private const string Boxes = "struct Bx<T>\n    T is i32\nstruct By\n    public var x: i32 = 1\nfunc ap(f: () -> ()) -> () => ()\n";
+
     // A method whose own premise validates the projection it captures; the capture is Unsupported for its own reason.
     private const string ValidatedCapture = "    public func good(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        T is Iter<i32>\n        let c = func [t@move] () -> () => ()\n        return";
 
@@ -207,6 +210,20 @@ public class CaptureDiagnosticTest
             Assert.Equal(source.LastIndexOf("(text)", StringComparison.Ordinal) + 1, output.Diagnostics[1].Span!.Value.Start);
         }
     }
+
+    // SPEC 7.7.2, 7.7.4, 23.1.2 (PLAN G2103): a literal whose omitted list cannot Copy a capture fails its creation and has no Type, as a
+    // failed written entry's does (R7-M150). A reader of it, whether a fit at a fixed Function Type or a binding that holds it, rests (it
+    // was a TypeMismatch_Kd at the literal, or a NoApplicableOverload_Kd at the call through `h`). A valid literal's own erasure failure
+    // stays its record.
+    [Theory]
+    [InlineData("argument", "func s1(value: Bx<i32>) -> ()\n    ap(func ()\n        let q = value\n        return ()\n    )\n", "TransferRequired_Kd: ap(func () | TransferRequired_Kd: let q = value")]
+    [InlineData("let", "func s1(value: Bx<i32>) -> ()\n    let f: () -> () = func ()\n        let q = value\n        return ()\n", "TransferRequired_Kd: let f: () -> () = func () | TransferRequired_Kd: let q = value")]
+    [InlineData("binding", "func s1(value: Bx<i32>) -> ()\n    let h = func ()\n        let q = value\n        return ()\n    ap(h@move)\n", "TransferRequired_Kd: let h = func () | TransferRequired_Kd: let q = value")]
+    [InlineData("return", "func s1(value: Bx<i32>) -> () -> ()\n    return func ()\n        let q = value\n        return ()\n", "TransferRequired_Kd: return func () | TransferRequired_Kd: let q = value")]
+    [InlineData("written", "func s1(value: Bx<i32>) -> ()\n    ap(func [value@move] ()\n        let q = value@move\n        return ()\n    )\n", "TypeMismatch_Kd: ap(func [value@move] ()")]
+    [InlineData("shared", "func s1(value: By) -> ()\n    ap(func ()\n        let q = value.x\n        return ()\n    )\n", "TransferRequired_Kd: ap(func ()")]
+    public void AFailedOmittedCaptureLeavesTheLiteralWithNoType(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Boxes + program + "()", records);
 
     // SPEC 7.7.2, 23.1.2 (PLAN G260): an omitted list captures no binding whose Type failed, and the use rests on the binding's
     // declaration, as a written entry does: a local's failed initializer, a loop's failed iterable, a parameter's failed Type, also
