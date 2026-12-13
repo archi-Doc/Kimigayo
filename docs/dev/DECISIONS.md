@@ -5475,7 +5475,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       and each in-edge whose tail is not an operand, an edge to the canonical meet of each choice of one bound per operand, at the
       in-edge's site and row, judged as any edge into a Fixed node. An operand's bounds are the operand when Fixed, else each Fixed
       node its walk meets and each bound of a meet it enters; the walk stops at Fixed nodes and never follows an operand's edge into
-      its own meet (`o outlives (o and ...)` bounds nothing). `TyCtxt.MeetAtom` (the view's `Meet` and `InternAtom`) gives the
+      its own meet (`o outlives (o and ...)` bounds nothing). An operand that is an inferred region also gives its candidate as a bound of the meet it enters (R7-M302). `TyCtxt.MeetAtom` (the view's `Meet` and `InternAtom`) gives the
       canonical meet, Fixed, its part the operands' union.
     - The nested-body limit: the view publishes on an atom's entry that it is an enclosing body's call region
       (`OriginAtomEntry.EnclosingCallRegion`, set at `ClassifyAtom`'s row 6 and carried by a meet from an operand). A5 reads it at
@@ -31343,7 +31343,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - **A choice mixing a candidate with another operand's ends** (2^n choices for n operands, over the storage limit in `AJ2ChainOfClauseReaderCallsGrowsAtMostQuadratically`; a mixed choice follows from the candidate choice, whose operands' candidates outlive their own ends by relations judged themselves); a fold of candidates with ends.
     - The unmemoized read (p1: exponential in nested `var` regions); the bound recorded on the region and checked in Binding (a second copy of A5's judgment); the meet's left as an upper bound of each operand (loses cand-v; 15.3.6 never splits a meet on the right); the reader losing the equality where the check fails (about 70 lines, reports at the reader); an edge from every
       inferred region to its candidate in the class's graph (a product of choices over the regions a walk enters, extra records); a guard for `FormingCallRegion` in `CandidateAtomIn` (at A5 every bound is recorded); a flag or a case for one form (a call's open region, a Function Type, a two-slot holder: the one read serves all).
-- **Amended by R7-M302:** BU-104's twelfth amendment, after "(`o outlives (o and ...)` bounds nothing).": an operand that is an inferred region also gives its candidate as a bound of the meet it enters.
+  - Amended (W-550, G2080 commit 1, Front): two valid programs that RS-F11 (W-549) rejected, j1nk-v and dnk-v (`artifacts/units/g2080-rsf11/p/`),
+    are accepted again by R7-M312's commit-1 fold (SPEC 15.2.2: an operand the premises prove `static` (q has `origin q outlives static`, so q equals
+    `static`, SPEC 15.2.3) leaves the meet before the meet law reads it); they were RS-F11's interim loss, named to the owner with W-549 (O-678).
 
 
 - **R7-M305 A `let` region whose declaration reaches nothing has no candidate, for every reader and for good** (Middle; 2026-12-12; Major, an acceptance mover (class 1); PLAN G1974, G1544; Q-1178, D-1823;
@@ -31633,6 +31635,28 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     later line can still put x above the anchor (ownlate-i). `T is Owned` over `ref/i32 during u` held x and erased it with no Loan: a generic body returned it in a Function value,
     wrote it to a `var` outside the block or kept it in an Array, and a caller's ended local was read natively (g1997/atk2: 32758 for 41). An anchor with no source stays `static`
     (ownone-v). A source above a meet alone stays the meet's (R7-M312, An inferred result); where an operand reaches no fixed Origin, no fit asks it (PLAN G2080). The Function Type erasure's own Owned (`OwnedConversions`) already refused it (atk2/a5-i; it also refuses the valid twins a5v-v and a5u-v, PLAN G2081).
+  - **A meet under the premises (PLAN G2080 commit 1; SPEC 15.2.2, 15.2.3).** `static` is the meet's identity also where the premises of the declaration being checked make an
+    operand equal to it (`origin t outlives static`, and what their closure derives): `SuppliedAtUse` (the atom that supplies an Origin at its use, which `OriginAtUse`, every judgment,
+    the region graph's record and the C1-F4 view read) drops such an operand, a declaration's Origin, while another remains (`PremiseMeet`), as `Meet` drops a written `static`. So
+    `let m: ref/i32 during (u and t) = x` records x as u's source, and every reader of u (`Owned` through `ValueIn` and `AnchorSources`, the chains) reads it; before, the meet law's
+    choice for u was vacuous (u reaches no fixed Origin), x went unasked, and a generic `T is Owned` kept x past its end (meetvarrun-i in safe code, meetrun-i: natively 0 for 57,
+    0 for 55).
+    **New representation: the premises' published fact** (`PremisesProveStatic`, Binding.OriginPremises.cs, the premise environment's owner): which declaration Origins the
+    premises of a signature prove `static` in every Semantics case, formed once per signature and BindDeclarations run where the premises are formed (one environment rented at the
+    signature, `ExtractOriginPremises` from it outward with the result premise never set aside, one `Close` from `static` only where a premise of every case ends at
+    `static`, `OriginPremiseClosure.Bounded`; elsewhere none can be proven `static` and the fact is empty without a closure), kept as `staticPremises` (the signature by
+    `SourceRef`, each reached Parameter or Input Origin) and cleared with the declarations (`PrepareOriginDeclarations`): a per-pass cache both passes use
+    (KimiLibraryShapeTest's disposition `Rule.Program`). A read makes no proof request: no premise session's
+    environment is built inside `SuppliedAtUse` (R7-M120 F-1), and a signature's reads cost its one closure. A signature whose header is being bound (its Origin declaration not
+    completed, a Closure's header) has no fact yet and drops nothing. `OriginProofMetrics.StaticPremises` counts the facts formed with a closure and their insertions. The environment's body is the
+    declaration frame, where every anchor is top, as in a declaration's own requests.
+    **Rejected:** a premise proof per meet read (the first try: one environment per read, seven `OriginProofScalingTest` rows quadratic, and a request inside an open premise
+    session between region-graph writes, R7-M120 F-1, on `CallOriginRelationTest`'s ws20 row); folding in `Meet` (one interned Origin for every declaration, no premises); the meet
+    law's reader (`LowerReach`, A5's `MirOrigins.Meets`: dropping t there leaves u with no choice, and fold-i asks `Owned` of u with no meet at the use); the obligation storing the
+    folded end (F's (b): one more per-site store). The wider cause, a region read as its candidate by one reader and by its chains by another, is G2080's open row (the owner's question).
+    **Recheck condition (F's ruling 15):** the fact is formed in the declaration frame (every anchor top); no anchor enters a fact today (`artifacts/units/g1997/attack-n1.md`:
+    61 programs, no leak). When a shared anchor can enter a premise graph (RegionSolution), re-run `attack-n1/list-all.txt`; forming the fact from `static` without top seeds
+    removes the question.
   - **Reason.** `AnchorsTopIn` is a fact of the anchor alone. Its readers took it as the answer for the whole relation `u outlives b` and dropped the edge, so
     `x -> u -> t` was never asked: `let u = (*p)@ref`, `let m: ref/i32 during u = x`, `return m` returned any x during t, a caller's own local included, and
     `mk((*p)@ref)(x)` did so with no annotation and no local.
