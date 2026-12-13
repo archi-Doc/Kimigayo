@@ -436,6 +436,11 @@ public sealed partial class Binding
     // or the declaration judge's own re-formed row) is tested against its use's binders. A binder outside the body is a broken contract.
     private BorrowPattern InBody(BorrowPattern condition, Koto use, ExecutableBody body)
     {
+        if (condition.IsNone)
+        {
+            return condition;
+        }
+
         if (!condition.Less(this.EveryBorrow(this.BodyRoot(body) ?? use)).IsNone)
         {
             this.BrokenContract(use);

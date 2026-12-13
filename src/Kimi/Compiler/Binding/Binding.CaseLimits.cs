@@ -7,8 +7,8 @@
 // the bound but without a record of its own, so every pair binder of a published part admits a case; a Semantics requirement read from
 // that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None) rests on the environment too
 // (RestOnEmptiedSet).
-// It also owns the located limit of a binder in the definition's scope that no Condition can name (beyond the 64th and mixing a borrow with
-// another Semantics; PairSlotCondition): Unsupported at the binder, whatever the count and however many definitions read it.
+// It also owns the located limit of a binder in the definition's scope that no Condition can name (PairBinder.Bit All: the 65th or later to
+// mix in its declaring chain): Unsupported at the binder, whatever the count and however many definitions read it.
 // Decided once per definition and pass, before its parts (defaults, base initializer, bodies, initializer, accessor bodies) are bound, or
 // at its first demand (NoCaseCause); beyond the bound the definition records CaseLimit, which takes its slot only as its first failure
 // (R7-E5 b2-case). Its parts are still
