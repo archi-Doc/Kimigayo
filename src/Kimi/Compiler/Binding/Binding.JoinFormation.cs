@@ -73,11 +73,11 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 14.9.1, 14.9.2 steps 2-3: what the sources in a subtree no join collects give the joins they belong to: a Pending plan's arms,
-    // which are not bound (BindMatch), and a recovery, bound without its meaning, whose selection has no context and whose literals take
-    // their own Types (BindNodeCore). They are sources whether bound or not: the walk reads them before any of them binds (SurveyWithin),
-    // for the subtree's own context and each enclosing target's that takes forms, up to its function (no transfer goes past it). They add
-    // no Type and no node to Sources: an uncollected source takes no part in a decision.
+    // SPEC 14.9.1, 14.9.2 steps 2-3: what the sources in a subtree no join collects give the joins they belong to: a recovery, bound
+    // without its meaning, whose selection has no context and whose literals take their own Types (BindNodeCore). They are sources
+    // whether bound or not: the walk reads them before any of them binds (SurveyWithin), for the subtree's own context and each enclosing
+    // target's that takes forms, up to its function (no transfer goes past it). They add no Type and no node to Sources: an uncollected
+    // source takes no part in a decision.
     private void AddUncollectedSources(Koto node, BindingScope scope)
     {
         for (var target = node; target is not null; target = target.Parent)

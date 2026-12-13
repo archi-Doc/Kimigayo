@@ -101,7 +101,7 @@ public sealed partial class Binding
                     CallPlan.Of(this, node, 1) is { Receiver: { } receiver } step && Complete(entry) && Complete(step) && HirTables.Symbol(receiver) is not null &&
                     this.SlotsStated(node);
             case HirOp.Match:
-                return BoundMatch.Of(this, node) is { IsCurrent: true, Pending: false } && this.SlotsStated(node);
+                return BoundMatch.Of(this, node) is { IsCurrent: true } && this.SlotsStated(node);
             case HirOp.Try: // A failure path not rejected has its Target by construction (Binding.CheckFailurePath).
                 return HirTables.TryPlanOf((TryKoto)node) is not null && HirTables.TypeOf(node) is not null;
             case HirOp.DictionaryLiteral:
