@@ -336,7 +336,7 @@ is restricted to Parsing/Binding.
     LowerEnds compares a call's region as an atom; it joins `Targets` when LowerEnds reads a call's region in turn (PLAN G1589, RegionSolution
     RS-4b).
   - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by the case-free readers, removed by RS-7f
-    once RS-7b (Reaches among them) and RS-7d have moved them.
+    once RS-7b (Reaches among them) has moved them.
   - G966's (DECISIONS R7-M321): `JoinOwnerClauses` (`Binding.Structs.cs`), removed with `ConstructorType`'s match by PLAN G1957's C4.
 - **Performance and allocation.** Generated native code may not regress in O2 run time or allocation counts (plan §18
   P1, P2); O0 run time and compiler processing time may, when recorded (P1, P3). A timing regression exceeds the
