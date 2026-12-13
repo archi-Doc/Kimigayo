@@ -41,7 +41,7 @@ public sealed partial class Binding
     // ValueIn's reads (T4), per (Origin, reading body, case or none): a DAG of regions is read in turn, so an unmemoized reading is exponential
     // in its depth; reused. The body is keyed by its SourceRef (R7-N5 B8; DECISIONS BU-220: one run's memo, within one numbering; a module's
     // top-level statements have no symbol).
-    private readonly Dictionary<(BoundOrigin Origin, SourceRef Body, BorrowPattern? Request), BoundOrigin> valueInReads = new();
+    private readonly Dictionary<(BoundOrigin Origin, SourceRef Body, BorrowPattern? Request), (BoundOrigin Read, bool Cased)> valueInReads = new();
 
     private (int Version, int Values, int Defaults) tableAt = NoTableKey; // the key the stores were cleared at
 
@@ -99,7 +99,7 @@ public sealed partial class Binding
 
     // ValueIn's reading of `origin` in `body` for `request` kept where the table holds. A case read that set the deferral fact is not
     // stored (each such read sets it again); the fact is detected per read, the caller's own kept apart (R1), as StaticOrigin does.
-    private BoundOrigin ValueInRow(BoundOrigin origin, Koto? function, BorrowPattern? request)
+    private (BoundOrigin Read, bool Cased) ValueInRow(BoundOrigin origin, Koto? function, BorrowPattern? request)
     {
         var body = SourceRef.Written(function);
         Debug.Assert(function is null || body != default, "A body ValueIn's memo keys is numbered: an unnumbered one would key as no body (SourceRef.Written's default).");

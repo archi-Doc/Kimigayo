@@ -72,14 +72,17 @@ public sealed partial class Binding
     // (AnchorSources; 15.6.5: an inner node of the body's chains, PLAN G1997), which has no answer until the body is bound (AnchorWaits)
     // and is marked as read so (anchorMarks, DECISIONS R7-M333), a region a nested signature names staying the region (SPEC 15.3.4); every
     // pattern is read, so the deferral
-    // fact is ORed over them, and proven until one fails. The judgment varies by case only through a region whose candidate the read takes
-    // (LocalRegions.CaseRegion): its cases are that region's declaring definition's (VaryingBinders), each read at the pattern's borrows
+    // fact is ORed over them, and proven until one fails. The judgment varies by case only where its read takes a per-case value (ValueIn's
+    // Cased, published by its one reading): its cases are its definition's (VaryingBinders of the judgment's node's definition, the
+    // definition of every region such a read takes), each read at the pattern's borrows
     // alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes at the
     // relation's scope, within that definition): so one pattern is one read, not one Semantics case, whose borrows (ResolvedCases.Borrows,
-    // MirCases.Borrows) also hold the binders that admit only borrows. An Origin whose read is one Origin
+    // MirCases.Borrows) also hold the binders that admit only borrows. The first read is the first pattern's that has the slot (Next's
+    // ascending order), case-free where the definition varies by no binder. An Origin whose read is one Origin
     // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
-    // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D). A null Origin argument and an unproven Origin are Unknown; where that
-    // definition has no analyzed case (VaryingBinders null) the judgment is an Error carrying what it rests on through the proof channel
+    // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D): where the definition varies, it is read again case-free (the null
+    // request, until RS-6d c1b reads it at the first pattern). A null Origin argument and an unproven Origin are Unknown; where that
+    // definition has no analyzed case (VaryingBinders null) a Cased judgment is an Error carrying what it rests on through the proof channel
     // (NoCaseCause): the emptying environment, or the definition's failure (CheckCaseBound), so a use resting on a CaseLimit record is its
     // dependent. `slot` is the Condition of the slot the Origin stands at (CapabilityKey; None: every case): a pattern without it has no
     // such Origin, the layer being its target there (8.1.2, 8.15.2), so it is not judged; a judgment that does not vary by case is one
@@ -96,29 +99,32 @@ public sealed partial class Binding
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));
-        var definition = resolved is not null && this.CaseRegion(resolved, scope.Function) is { Binder: { } binder } ? Definition(binder) : null;
-        if (this.VaryingBinders(definition) is not { } varying)
-        {
-            this.readsUnboundedRegion = held;
-            return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
-        }
-
         var proven = resolved is not null;
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
         if (proven)
         {
+            var definition = Definition(JudgedAt(scope));
+            var cases = this.VaryingBinders(definition);
+            var (read, cased) = this.ValueIn(resolved!, scope.Function, cases is { IsNone: false } every ? slot & every : null);
+            if (cased && cases is null)
+            {
+                this.readsUnboundedRegion = held;
+                return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
+            }
+
+            var varying = cased ? cases.GetValueOrDefault() : BorrowPattern.None;
+            if (!cased && cases is { IsNone: false })
+            {
+                this.readsUnboundedRegion = false; // the first read is not the judgment's: its deferral fact is dropped
+                read = this.ValueIn(resolved!, scope.Function, null).Read;
+            }
+
             var use = JudgedAt(scope);
             var body = this.JudgedBody(scope);
             var leaf = new StaticLeaf(this, use, body, scope.Function);
-            var borrows = BorrowPattern.None;
-            do
+            var borrows = slot & varying;
+            while (true)
             {
-                if (!(slot & varying).PresentIn(borrows))
-                {
-                    continue;
-                }
-
-                var read = this.ValueIn(resolved!, scope.Function, varying.IsNone ? null : borrows); // no varying binder: the case-free value
                 if (this.AnchorWaits(read, body))
                 {
                     (this.readsUnboundedRegion, proven) = (true, false);
@@ -130,8 +136,19 @@ public sealed partial class Binding
                     proven = this.HoldsResting(read, BoundOrigin.Static, borrows, leaf);
                     rests ??= proven ? this.RestingPart(read) : null;
                 }
+
+                do
+                {
+                    borrows = borrows.Next(varying);
+                }
+                while (!borrows.IsNone && !(slot & varying).PresentIn(borrows));
+                if (borrows.IsNone)
+                {
+                    break;
+                }
+
+                read = this.ValueIn(resolved!, scope.Function, borrows).Read;
             }
-            while (!(borrows = borrows.Next(varying)).IsNone);
         }
 
         if (proven)
