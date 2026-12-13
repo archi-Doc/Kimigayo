@@ -47,7 +47,9 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, string.Join(" | ", ValueCalls(Bind(ReceiverHolders + $"func f(y: ref/i32)\n    {body}\n"))));
 
     // A Closure contract states the premises of its environment alone (SPEC 15.6.4): no edge over no capture and over scalars, as a named
-    // function's, and 8 for each captured holder, in one premise closure.
+    // function's; for each captured holder, whose slots have no candidate, one receiver edge per slot and its clause's two, none to D.init's
+    // region, which is no slot's candidate (O-735 (A), DECISIONS R7-M305); and 2 more where the input names t0.a, which has no value and is
+    // read through its sources (AddRegionMeet), in one premise closure.
     [Fact]
     public void AClosureReceiversPremisesAreThoseOfItsEnvironment()
     {
@@ -55,7 +57,7 @@ public sealed partial class RetentionTest
         Assert.Equal((1, 0), Work(Scalars + "pass\n"));
         Assert.Equal((1, 0), Work(Scalars + "func (z: ref/i32) -> ref/i32 => z\n"));
         Assert.Equal((1, 0), Work(Scalars + "func [n] (z: ref/i32) -> ref/i32 => z\n"));
-        Assert.All([1, 2, 16], static size => Assert.Equal((1, 8 * size), Work(Over(size))));
+        Assert.All([1, 2, 16], static size => Assert.Equal((1, (4 * size) + 2), Work(Over(size))));
 
         static string Over(int size)
         {

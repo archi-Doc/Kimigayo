@@ -594,8 +594,13 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, operations[done].ParameterType!, adapted[done], rows[done].Contribution, solution.OriginInference);
+                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.OriginInference);
                 }
+            }
+
+            if (forms)
+            {
+                this.FormOwnClauses(result, use); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
             }
 
             // A construction that holds its own record (a payload's Type mismatch or acquisition) has no second one: R7-E1's one record

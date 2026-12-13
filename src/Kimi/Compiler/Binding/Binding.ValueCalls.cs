@@ -633,7 +633,7 @@ public sealed partial class Binding
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, parameter, adapted, rows[i].Contribution, solved: null);
+                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), solved: null);
                 }
             }
 
@@ -657,7 +657,7 @@ public sealed partial class Binding
 
             if (conditioned is not null)
             {
-                this.RequireResultPremises(conditioned, result, call); // SPEC 15.3.7: the callee's result premises.
+                this.RequireResultPremises(conditioned, result, call, default); // SPEC 15.3.7: the callee's result premises.
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).
@@ -713,7 +713,7 @@ public sealed partial class Binding
             }
             else
             {
-                solution.Rows[i] = new(i, -1, 0, source, parameter, parameter, this.PartContribution(source)); // Once the part is recorded.
+                solution.Rows[i] = new(i, -1, 0, source, parameter, parameter, this.PartContribution(source, parameter)); // Once the part is recorded.
                 this.RetainArgumentRows(ref solution, i); // R3: composed while the part is prepared, before its completion.
                 if (this.WaitsForValueCallSolve(source, parameter))
                 {
@@ -783,7 +783,7 @@ public sealed partial class Binding
     // acquisition's Origin, and one naming its call result atom (P8's per-call result Origin, SPEC 15.8.2) takes this call's own call
     // result region in the calling body (CallResultRegion, B1; the region of a callee Origin no evidence supplies, 15.6.4, BU-104), each
     // image built only where the result names its atom; one naming another Closure's atom is a broken contract (F1's residue, R7-M53).
-    // That region's relations are the call's rows (CallRowRelation), so a result naming it is proven well formed here, as a named
+    // That region's relations are the call's rows (RequireClause), so a result naming it is proven well formed here, as a named
     // callee's is (FormResultPremises; 15.6.4 step 3, R7-M307).
     private BoundType? ValueCallResult(
         InvocationKoto call,
@@ -814,7 +814,7 @@ public sealed partial class Binding
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if (resultImage is not null && imaged is not null)
         {
-            this.FormResultPremises(closure!, result, imaged, call);
+            this.FormResultPremises(closure!, result, imaged, call, default);
         }
 
         return imaged;

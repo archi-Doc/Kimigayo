@@ -103,7 +103,7 @@ internal sealed partial class MirOrigins
             this.chains.Relate(ref judge, edge.Tail, edge.Head);
         }
 
-        return this.MeetLaw();
+        return this.MeetLaw(known.Borrows);
     }
 
     private void Related(int tail, int head, SourceRef site, int row)

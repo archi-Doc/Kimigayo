@@ -54,6 +54,11 @@ public sealed partial class Binding
         return slice.AsSpan(0, 2);
     }
 
+    // CollectPositionNames' index of `origin`, an Origin parameter or per-call input of the callee `binder`: CallSlotCount + its slot, an
+    // input after the Origin parameters.
+    private static int OriginNameIndex(Koto binder, BoundOrigin origin)
+        => CallSlotCount(binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(binder) : 0) + origin.Slot;
+
     // A callee variable's name into `names` where its polarity names it (AddNames): 1 or EveryPosition.
     private static void AddName(int index, int polarity, ref SlotSet names)
     {
@@ -361,8 +366,7 @@ public sealed partial class Binding
         }
     }
 
-    // The callee's own Origin parameters and per-call inputs `origin` names (a meet's operands included), at CallSlotCount + its slot,
-    // an input after the Origin parameters.
+    // The callee's own Origin parameters and per-call inputs `origin` names (a meet's operands included), at OriginNameIndex.
     private void AddOriginNames(BoundOrigin? origin, int polarity, in SlotSolution solution, ref SlotSet names)
     {
         if (origin is null)
@@ -372,7 +376,7 @@ public sealed partial class Binding
 
         if (origin.Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(origin.Binder, solution.Binder))
         {
-            AddName(CallSlotCount(solution.Binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(solution.Binder) : 0) + origin.Slot, polarity, ref names);
+            AddName(OriginNameIndex(solution.Binder, origin), polarity, ref names);
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -402,7 +406,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.CollectInputPremises(pattern, type, inference, solution.Call);
+        this.CollectInputPremises(pattern, type, inference, solution.Call, solution.Pairs);
     }
 
     // C3 (G216 (a) U2.2 U2; SPEC 10.5.1, 15.6.4 step 3; DECISIONS R4-M164, BU-99, BU-104): an argument `at` is judged by its positions'
@@ -421,7 +425,7 @@ public sealed partial class Binding
         this.ChildGroup(solution, root.Argument, out var start, out var end);
         if (start == end)
         {
-            this.JudgeLeafPosition(at, root, solved);
+            this.JudgeLeafPosition(at, root, solution, solved);
             return;
         }
 
@@ -441,7 +445,7 @@ public sealed partial class Binding
         {
             if (this.IsLeaf(sliceStart, j, end) && this.positionRows[first + (j - start)] is { Type: not null } leaf)
             {
-                this.JudgeLeafPosition(at, leaf, solved);
+                this.JudgeLeafPosition(at, leaf, solution, solved);
             }
         }
 
@@ -475,7 +479,7 @@ public sealed partial class Binding
                 var node = this.positionParts[j].Node!;
                 if (!this.PartFailed(KotoHelper.UnwrapParentheses(node)))
                 {
-                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.PartContribution(node)));
+                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.PartContribution(node, element)));
                     element = this.ComposePositionRows(sliceStart, argument, this.childRows.Count - 1 - sliceStart, node, elementPattern!, element) ? element : null;
                 }
             }
@@ -493,15 +497,17 @@ public sealed partial class Binding
         return true;
     }
 
-    // A leaf position's well-formedness at its parameter Type (SPEC 15.6.4 step 3): a typed part only where its fit replaced an Origin;
-    // any other part, and an aggregate whose positions no part fills (`[]`), at every position (RequireInputPremises). A part that failed
-    // after the composition, in its completion, is a wildcard (rule W).
-    private void JudgeLeafPosition(Koto at, in PositionRow row, OriginInference? solved)
+    // A leaf position's well-formedness at its parameter Type (SPEC 15.6.4 step 3), by its part's own Type (OwnContribution): a typed
+    // part only where its fit replaced an Origin; any other part, and an aggregate whose positions no part fills (`[]`), at every
+    // position (RequireInputPremises), its pairs under the call's binding (SlotSolution.Pairs). A part that failed after the composition,
+    // in its completion, is a wildcard (rule W).
+    private void JudgeLeafPosition(Koto at, in PositionRow row, in SlotSolution solution, OriginInference? solved)
     {
         var core = Core(row.Part);
-        if (!this.PartFailed(core) && (row.Contribution == Contribution.Signature || BoundTypeOf(core) is not null))
+        var own = this.OwnContribution(core);
+        if (!this.PartFailed(core) && (own == Contribution.Signature || BoundTypeOf(core) is not null))
         {
-            this.RequireInputPremises(at, row.Pattern!, row.Type!, row.Contribution == Contribution.Evidence ? BoundTypeOf(core) : null, row.Contribution, solved);
+            this.RequireInputPremises(at, row.Pattern!, solution.Pairs, row.Type!, own == Contribution.Evidence ? BoundTypeOf(core) : null, own, solved);
         }
     }
 }

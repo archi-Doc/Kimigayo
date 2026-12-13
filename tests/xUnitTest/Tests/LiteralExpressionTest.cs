@@ -248,4 +248,27 @@ public class LiteralExpressionTest
         string[] expected = valid ? [] : [nameof(DiagnosticCode.InvalidNumericLiteral_Kd)];
         Assert.Equal(expected, CompilationTestHelper.BindInEveryTargetMode(source));
     }
+
+    // SPEC 10.2 row 2, 10.5.1, 10.8 (PLAN G2095; the owner's O-732 (A)): an integer literal at a borrow is a temporary that ends with its
+    // statement, whose Origin is its own evidence, so beside `m: ref/i32 during a` the slot is m's Type and the temporary does not
+    // outlive a, alone and as control flow of literals. In one array beside m, and as `null` at a raw slot, it takes its position's Type.
+    [Theory]
+    [InlineData("same(1, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("same(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("let j: i32 = pk(1, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("let j: i32 = pk(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("sopt(1, om)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("sopt(if c => 1 else => 2, om)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("pair(1, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("pair(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("let j = id([1, m])", "")]
+    [InlineData("same(null, rp)", "")]
+    [InlineData("same(if c => null else => null, rp)", "")]
+    public void ALiteralsTemporaryIsItsOwnEvidence(string line, string record)
+    {
+        const string Prelude = "func pk<T>(a: T, b: T) -> T => a@move\nfunc same<T>(a: T, b: T) -> () => ()\nfunc sopt<T>(a: T, b: Option<T>) -> () => ()\n" +
+            "func pair<s/T>(a: s/T, b: s/T) -> () => ()\nfunc id<T>(v: T) -> T => v@move\n" +
+            "func f(c: bool, m: ref/i32 during a, om: Option<ref/i32 during a>, rp: raw/i32) -> ()\n    ";
+        CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
+    }
 }

@@ -132,32 +132,6 @@ public sealed partial class Binding
         => SlotVariableIndex(origin) is var index && (uint)index < (uint)slotValues.Length ? index
             : throw new InvalidOperationException("A slot variable is read only within its solve's span of SlotVariableCount values (InternalInvariant).");
 
-    // DECISIONS BU-104 (twelfth amendment), SPEC 15.6.1: whether a declared Origin relation is a row of a call: an end is a call's
-    // region, or a meet holding one. "Every relation of the call over [its region] is a body row: Binding neither judges nor drops
-    // it", so the formation walk leaves it (CheckTypeOriginRelations) to the row the call's step 3 forms for the Type the call
-    // instantiates: an input's (RequireInputPremises, JudgePositionRows) or its result's, a constructor's construction Type included
-    // (RequireResultClause, the other caller: FormResultPremises, FormCallClauses). A Type derived from these holds the call's region
-    // only through them and rests on their rows. Every other declared relation keeps the formation proof.
-    private static bool CallRowRelation(BoundOrigin longer, BoundOrigin shorter) => HoldsCallRegion(longer) || HoldsCallRegion(shorter);
-
-    private static bool HoldsCallRegion(BoundOrigin origin)
-    {
-        if (IsCallRegion(origin))
-        {
-            return true;
-        }
-
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            if (HoldsCallRegion(origin.Operands[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // Whether `origin` is `part` or a meet holding it.
     private static bool HoldsOrigin(BoundOrigin origin, BoundOrigin part)
     {
@@ -207,8 +181,8 @@ public sealed partial class Binding
     // At a covariant position a meet is opened unless it holds a region of this call: its candidate is the meet of every binding's Origin
     // (SPEC 10.8, 15.3.6), so a region that another call opened and its `let` fixed is an operand like any other (PLAN G2000: kept, it
     // left a binding's Origin out). Elsewhere a meet is opened only where each operand is: the other candidates compare bounds by premises,
-    // which relate no region, so two bindings `(p and r1)` and `(p and r2)` with r1 = r2 = p would give none (conc2-v, pc2-v). PLAN G1921
-    // removes the difference: an opened region read as its value once its `let` has fixed it.
+    // which relate no region, so two bindings `(p and r1)` and `(p and r2)` with r1 = r2 = p would give none (conc2-v, pc2-v). Removed
+    // when that comparison reads a region fixed at its call as its value; PLAN G1921's fixing alone does not (conc2-v, conc2m-v, pc2-v).
     private static bool OpensAsSlotRegion(BoundOrigin origin, int polarity, Koto call)
     {
         switch (origin.Kind)
@@ -296,7 +270,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (DECISIONS BU-104, superseding BU-51's region clause): after a candidate's solve, every Origin of
     // the callee that the solve leaves unsolved (no evidence, no equality, no result and no representative), whatever names it, a
     // supplied parameter's premise included, is a local region of the call, solved with the body's other local regions by its uses
-    // until a `let` declaration fixes it (SPEC 15.4.4) where its call recorded no upper bound on it, and fixed at its call where it did
+    // until a `let` declaration fixes it (SPEC 15.4.4: the local's own region then, with no candidate where none is recorded, Reaches)
+    // where its call recorded no upper bound on it, and fixed at its call where it did
     // (FixCallRegions, PLAN G1862); the premises the call's judgment visits over it, the waiting part's fit
     // included, are that region's bounds, recorded on its row (a result-only `s` of `constant() -> ref/i32 during s`, one only a default
     // names, the Origins only a join's or an aggregate's `.None` leaves name), and whether it has a candidate (SPEC 15.3.6) is read
@@ -323,6 +298,11 @@ public sealed partial class Binding
     // input Origin `-1 - index`, or a Never `$tryWrite` writer's Origin argument `index` (BindTryWrite). Keyed apart from argument
     // evidence by UnsolvedKey, parameters up and inputs down, all below UnsolvedKey / 2, so IsCallRegion holds for every one.
     private BoundOrigin CallRegion(Koto call, int index) => this.OpenOrigin(call, UnsolvedKey + index);
+
+    // The region of `call` for an opened variable (OriginInference.OpensRegion), an Origin parameter or a per-call input of the callee. By
+    // design it is BU-104's region for the call's unsolved Origins (OpenUnsolvedOrigins), so the call has one region per (call, Origin): an
+    // input that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
+    private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot);
 
     // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of construction `call` for its declaring Type's own slot `index` that
     // no argument and no expected owner Type fixes (ConstructorType), keyed by the call, so that the call is its binder as for every other
