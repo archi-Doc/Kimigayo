@@ -17,6 +17,15 @@ public sealed partial class Binding
     //   entry a demand completed for a declaration that did not bind outlives no pass.
     private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
 
+    // The layers whose rows wait for clause binding to end (SPEC 15.6.1, 15.6.5; DECISIONS R7-M<m>).
+    // - Contract: RetainLayerOutlives, while clausesBindable is false, appends its layer here in place of forming the rows (no Condition is
+    //   formed from an admitted set whose clauses are not all bound, PairSlotCondition); FormDeferredLayers forms them, in order, right
+    //   after BindDeclarations sets clausesBindable, the same formation moved in time, never in site.
+    // - Invariants: a selection query's rollback truncates it beside its obligations (EndSelectionQuery); ResetPass clears it.
+    // - Removal: at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at once
+    //   or at its own end.
+    private readonly List<(BoundType Type, Koto Use, OriginDischarge Discharge)> deferredLayers = new();
+
     private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
 
     internal BoundType SelfType(BindingSymbol symbol)
@@ -324,6 +333,12 @@ public sealed partial class Binding
     // (RetainLocalWellFormedness).
     private void RetainLayerOutlives(BoundType type, Koto use, OriginDischarge discharge)
     {
+        if (!this.clausesBindable)
+        {
+            this.deferredLayers.Add((type, use, discharge)); // Removed at R7-D2 d3 with clausesBindable (deferredLayers).
+            return;
+        }
+
         if (IsOriginLayer(type) && type.Origin is { } origin &&
             type.Components.Count != 0 && !this.InactiveOuterOrigin(type, this, use, use, default))
         {
@@ -331,6 +346,18 @@ public sealed partial class Binding
             var formation = new UseScope(use);
             this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, RequiredCondition(this.PairSlotCondition(type, ref formation, default)));
         }
+    }
+
+    // The rows of the layers completed before clause binding ended (deferredLayers), formed once clausesBindable is set.
+    private void FormDeferredLayers()
+    {
+        for (var i = 0; i < this.deferredLayers.Count; i++)
+        {
+            var (type, use, discharge) = this.deferredLayers[i];
+            this.RetainLayerOutlives(type, use, discharge);
+        }
+
+        this.deferredLayers.Clear();
     }
 
     // SPEC 15.6.1, 15.4.4 (R7-O2 A4-L): `local`'s annotation's layer rows, formed by its declaration (BindVariableCore, after

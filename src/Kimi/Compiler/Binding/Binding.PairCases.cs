@@ -8,8 +8,9 @@ namespace Kimi.Compiler;
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
 /// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
-/// (<c>Cases</c>, <c>ResolvedCases</c>), a binder's number as a <see cref="BorrowPattern"/> (<c>PairSlotCondition</c>, <c>EveryBorrow</c>)
-/// and the one renumbering of a Condition to a body's binders (<c>InBody</c>).</summary>
+/// (<c>Cases</c>, <c>ResolvedCases</c>), a binder's number as a <see cref="BorrowPattern"/> (<see cref="PairBinder.Bit"/>, written by
+/// <c>PairBinders</c> alone and read by <c>PairSlotCondition</c> and <c>EveryBorrow</c>) and a Condition's contract test in a body
+/// (<c>InBody</c>).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
@@ -168,11 +169,12 @@ public sealed partial class Binding
         => occurrence.Origin ?? (occurrence.Kind == BoundTypeKind.Parameter && occurrence.Symbol is { Kind: BindingSymbolKind.SemanticsTarget } target ? this.PairOuterOrigin(target) : null);
 
     /// <summary>Gets the Semantics-case condition under which a pair layer's outer-Origin slot exists at a use (SPEC 8.1.2, 15.6.5):
-    /// no condition when every admitted case of its binder is a borrow, the binder's bit in the order of
-    /// <see cref="PairBinders(BindingScope, List{PairBinder})"/> in the use's scope when its admitted set mixes borrows with other
-    /// Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that is not in scope, or beyond the 64th
-    /// (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is <see cref="BorrowPattern.All"/>: a premise under it
-    /// is never usable, and a relation required under it is judged unconditionally.</summary>
+    /// no condition when every admitted case of its binder is a borrow, the binder's number (<see cref="PairBinder.Bit"/>) when its
+    /// admitted set mixes borrows with other Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that
+    /// is not in scope, or has no number (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is
+    /// <see cref="BorrowPattern.All"/>: a premise under it is never usable, and a relation required under it is judged unconditionally. No
+    /// Condition is formed before clause binding ends (<c>clausesBindable</c>; RetainLayerOutlives defers its rows): a call before is a broken
+    /// contract.</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits; only a pair layer finds its scope.</param>
     /// <param name="comparison">The comparison the relation belongs to, whose scope gives the admitted set
@@ -186,7 +188,14 @@ public sealed partial class Binding
             return BorrowPattern.None;
         }
 
-        // The relation's scope gives the admitted set; the use's scope the bits.
+        // Removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at
+        // once or at its own end.
+        if (!this.clausesBindable)
+        {
+            throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M<m>).");
+        }
+
+        // The relation's scope gives the admitted set; the use's list the binder's number.
         var admitted = this.AdmittedSemantics(whole, AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison)));
         if ((admitted & SemanticsMask.Borrow) == 0)
         {
@@ -202,11 +211,11 @@ public sealed partial class Binding
         try
         {
             this.PairBinders(use.Scope(this), binders);
-            for (var i = 0; i < binders.Count && i < 64; i++)
+            for (var i = 0; i < binders.Count; i++)
             {
                 if (ReferenceEquals(binders[i].Target.WholeType, whole))
                 {
-                    return BorrowPattern.Of(i);
+                    return binders[i].Bit;
                 }
             }
 
@@ -351,7 +360,9 @@ public sealed partial class Binding
     // PairBinder.Collect.
     internal void PairBinders(Koto entry, List<PairBinder> binders) => this.PairBinders(this.ConstraintScope(entry), binders);
 
-    // The pair binders in scope of a constraint scope, outer to inner in slot order, each with its admitted set (PairBinder.Collect).
+    // The pair binders in scope of a constraint scope, outer to inner in slot order, each with its admitted set and its number
+    // (PairBinder.Collect). The count is the numbering's one owner and the one caller of BorrowPattern.Of(int): the n-th binder whose set in
+    // its own declaring scope mixes (PairBinder.MixesBorrow) is Of(n) below 64 and All from the 65th on (no number), one that does not mix None.
     internal void PairBinders(BindingScope scope, List<PairBinder> binders)
     {
         binders.Clear();
@@ -377,14 +388,25 @@ public sealed partial class Binding
                     at++;
                 }
 
-                binders.Insert(at, new(symbol, this.AdmittedSemantics(whole, scope)));
+                binders.Insert(at, new(symbol, this.AdmittedSemantics(whole, scope), BorrowPattern.None));
                 count++;
             }
         }
+
+        var number = 0;
+        for (var i = 0; i < binders.Count; i++)
+        {
+            var (target, admitted) = (binders[i].Target, binders[i].Admitted);
+            var declared = ReferenceEquals(target.Scope, scope) ? admitted : this.AdmittedSemantics(target.WholeType!, target.Scope);
+            binders[i] = binders[i] with
+            {
+                Bit = !PairBinder.MixesBorrow(declared) ? BorrowPattern.None : number < 64 ? BorrowPattern.Of(number++) : BorrowPattern.All,
+            };
+        }
     }
 
-    // The case with every pair binder in scope of `entry` a borrow, one binder per PairBinders' number (All from 64 binders on): a
-    // Condition of `entry`'s numbering is within it, and a case of its binders is too (a request is clipped to it once where it enters).
+    // The case with every pair binder in scope of `entry` a borrow, the join of their numbers (PairBinder.Bit; All with a binder that has
+    // none): a Condition at `entry` is within it, and a case of its binders is too (a request is clipped to it once where it enters).
     internal BorrowPattern EveryBorrow(Koto entry)
     {
         var binders = this.RentBinders();
@@ -394,7 +416,7 @@ public sealed partial class Binding
             var every = BorrowPattern.None;
             for (var i = 0; i < binders.Count; i++)
             {
-                every |= i < 64 ? BorrowPattern.Of(i) : BorrowPattern.All;
+                every |= binders[i].Bit;
             }
 
             return every;
@@ -408,67 +430,18 @@ public sealed partial class Binding
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
     private static BorrowPattern RequiredCondition(BorrowPattern? condition) => condition is { } value && value != BorrowPattern.All ? value : BorrowPattern.None;
 
-    private static int BodyBinder(List<PairBinder> binders, BindingSymbol target)
-    {
-        for (var i = 0; i < binders.Count; i++)
-        {
-            if (ReferenceEquals(binders[i].Target, target))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    // A Condition or a case (the pair binders in scope of `use`, PairBinders' order) renumbered to `body`'s binders, MirBody.Binders'
-    // order, binder by binder: its root's, a prefix of the use's list (outer scopes first). A row with no body root (a header's, or one stamped
-    // Declarations: a body's per-call row, or the declaration judge's own re-formed row) is numbered by its use's binders, as the
-    // declaration judge and the region rows it writes read it. A binder outside the body is a broken contract.
+    // A Condition or a case (the pair binders in scope of `use`) in `body`'s binders, MirBody.Binders' order: one numbering in every scope
+    // (PairBinder.Bit), so it is returned as is after its contract test, within the case with every binder of the body's root a borrow (a
+    // prefix of the use's list, outer scopes first). A row with no body root (a header's, or one stamped Declarations: a body's per-call row,
+    // or the declaration judge's own re-formed row) is tested against its use's binders. A binder outside the body is a broken contract.
     private BorrowPattern InBody(BorrowPattern condition, Koto use, ExecutableBody body)
     {
-        if (condition.IsNone)
+        if (!condition.Less(this.EveryBorrow(this.BodyRoot(body) ?? use)).IsNone)
         {
-            return BorrowPattern.None;
+            this.BrokenContract(use);
         }
 
-        var useBinders = this.RentBinders();
-        var bodyBinders = this.RentBinders();
-        try
-        {
-            this.PairBinders(use, useBinders);
-            this.PairBinders(this.BodyRoot(body) ?? use, bodyBinders);
-            var (mask, numbered) = (BorrowPattern.None, BorrowPattern.None);
-            for (var i = 0; i < useBinders.Count && i < 64; i++)
-            {
-                numbered |= BorrowPattern.Of(i);
-                if (!BorrowPattern.Of(i).PresentIn(condition))
-                {
-                    continue;
-                }
-
-                var at = BodyBinder(bodyBinders, useBinders[i].Target);
-                if (at < 0)
-                {
-                    this.BrokenContract(use);
-                    continue;
-                }
-
-                mask |= BorrowPattern.Of(at);
-            }
-
-            if (!condition.Less(numbered).IsNone)
-            {
-                this.BrokenContract(use);
-            }
-
-            return mask;
-        }
-        finally
-        {
-            this.ReturnBinders(bodyBinders);
-            this.ReturnBinders(useBinders);
-        }
+        return condition;
     }
 
     private List<PairBinder> RentBinders()

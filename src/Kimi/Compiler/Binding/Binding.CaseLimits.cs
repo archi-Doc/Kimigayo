@@ -96,20 +96,18 @@ public sealed partial class Binding
 
         var count = this.CaseCount(definition);
 
-        // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder without a bit in a Condition whose slot exists only in its borrow cases
-        // (PairSlotCondition). A relation required under it is judged in every case, which is only stricter, but a bound of a local region
-        // recorded under it would be a premise in every case, and only a definition's parts have local regions (15.3.4): the binder is the
-        // located limit of a definition with parts. Its index and set are its declaring scope's: an inner scope's list continues the outer
-        // one's and its clauses only narrow a set, so every reader agrees. Numbers carried from the declaring scopes remove the limit.
+        // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder with no number (PairBinder.Bit All: the 65th or later to mix in its declaring
+        // chain), whose slot exists only in its borrow cases (PairSlotCondition). A relation required under it is judged in every case, which
+        // is only stricter, but a bound of a local region recorded under it would be a premise in every case, and only a definition's parts
+        // have local regions (15.3.4): the binder is the located limit of a definition with parts.
         // A baseless implicit constructor's one part is an empty body: its Fields' initializers are their Properties' parts (6.3.6).
         if (definition is not FunctionKoto { IsImplicitConstructor: true, BaseInitializer: null })
         {
-            for (var i = 64; i < this.caseBinders!.Count; i++)
+            foreach (var binder in this.caseBinders!)
             {
-                var binder = this.caseBinders[i].Target;
-                if (PairBinder.MixesBorrow(this.LayerAdmitted(binder.WholeType!)))
+                if (binder.Bit == BorrowPattern.All)
                 {
-                    this.Fail(binder.Declaration, BindingFailure.Unsupported);
+                    this.Fail(binder.Target.Declaration, BindingFailure.Unsupported);
                 }
             }
         }
@@ -189,8 +187,8 @@ public sealed partial class Binding
 
     // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the definition declaring the region whose
     // candidate the read takes, LocalRegions.CaseRegion; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
-    // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; bit i in PairBinders' order, PairSlotCondition's
-    // number): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
+    // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; each by its number, PairBinder.Bit, a binder with
+    // none excluded): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
     // for no definition: a read that is one Origin in every case has the one case-free judgment, under Condition None, which holds in every
     // admitted binding (8.1.2; PLAN G1667, D). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
     // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound at most 6 binders vary.
@@ -211,9 +209,9 @@ public sealed partial class Binding
             }
 
             var varying = BorrowPattern.None;
-            for (var i = 0; i < binders.Count && i < 64; i++)
+            foreach (var binder in binders)
             {
-                varying |= PairBinder.MixesBorrow(binders[i].Admitted) ? BorrowPattern.Of(i) : BorrowPattern.None;
+                varying |= PairBinder.MixesBorrow(binder.Admitted) && binder.Bit != BorrowPattern.All ? binder.Bit : BorrowPattern.None;
             }
 
             return varying;
