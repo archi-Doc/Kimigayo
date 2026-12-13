@@ -958,12 +958,14 @@ public sealed partial class Binding
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Value is null;
 
-    // Whether a region variable has a row: a local input's is written at its declaration before any reader (LocalInputRows), so a missing
-    // or Unused one is a broken contract (InternalInvariant), never read as a covariant row (ReadsLowerBounds).
+    // Whether a region variable has a row: a local input's is written where its declaration binds its Type (LocalInputRows), so a missing or
+    // Unused one is no position there (the Type failed, or normalised the part away; PLAN G1964): no candidate, never read as a covariant row
+    // (ReadsLowerBounds). Read before its declaration bound its occurrence (Unvisited), it is a broken contract (InternalInvariant).
     private static bool WrittenRow(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
-        => origin.IsLocalInput && (region is null || region.Row == default)
-            ? throw new InvalidOperationException("A local input's row was read before its declaration wrote it (InternalInvariant; PLAN G1756 B).")
-            : region is not null;
+        => !origin.IsLocalInput || (region is not null && region.Row != default) ? region is not null
+            : HirTables.State(origin.Binder!) == BindingState.Unvisited
+            ? throw new InvalidOperationException("A local input's row was read before its declaration bound its Type (InternalInvariant; PLAN G1756 B).")
+            : false;
 
     // SPEC 15.3.6: whether a candidate read at a position of variance `at` is the strongest lower bound rather than the meet of the upper
     // bounds: at a contravariant position, and at an invariant one or at none without an upper bound (`bounded` false); a covariant one
@@ -3193,18 +3195,20 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4, 15.3.5 (PLAN G1756 B): the row of each local input `type` names (BoundOrigin.IsLocalInput: a body inference variable
-    // of a local's initialized Type or of an anonymous function's parameter), written where its declaration binds that Type, in every pass
-    // that binds it (ResetLocalRegions empties the rows), before any bound or reader meets the region: its positions in `type`
-    // (RowOf; a set names an omitted slot again, also at a pair layer's outer slot and in another parameter, SPEC 15.3.4) at `position`,
-    // the Type's own position in its declaration (a local's Type covariant, an anonymous function's parameter contravariant). Each
-    // distinct part once (DECISIONS BU-19).
-    private void LocalInputRows(BoundType type, OriginVariance position)
+    // SPEC 15.3.4, 15.3.5, 15.4.4 (PLAN G1756 B, G1964): the one writer of a local input's row (BoundOrigin.IsLocalInput: a body inference
+    // variable of a local's initialized Type or of an anonymous function's parameter), for each one `declaration` declares (OriginOwner of
+    // its occurrence: the local, or the literal, whose parameters' rows join), written where `declaration` binds `type`, in every pass that
+    // binds it (ResetLocalRegions empties the rows), before any bound or reader meets the region: its positions in `type` (RowOf; a set
+    // names an omitted slot again, also at a pair layer's outer slot and in another parameter, SPEC 15.3.4) at the Type's own position in
+    // its declaration (a local's Type covariant, an anonymous function's parameter contravariant). A Type that names another declaration's
+    // local input gives it bounds, no position (15.4.4: later uses constrain it without reopening inference). Each distinct part once
+    // (DECISIONS BU-19).
+    private void LocalInputRows(BoundType type, Koto declaration)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.LocalInputRows(type, type, position, query);
+            this.LocalInputRows(type, type, declaration, query);
         }
         finally
         {
@@ -3212,7 +3216,7 @@ public sealed partial class Binding
         }
     }
 
-    private void LocalInputRows(BoundType declared, BoundType type, OriginVariance position, uint query)
+    private void LocalInputRows(BoundType declared, BoundType type, Koto declaration, uint query)
     {
         if (!type.CarriesAnyOrigin)
         {
@@ -3222,10 +3226,10 @@ public sealed partial class Binding
         var parts = this.PartsOf(type);
         for (var i = -1; i < parts.Origins.Count; i++)
         {
-            if ((i < 0 ? type.Origin : parts.Origins[i]) is { IsLocalInput: true } input)
+            if ((i < 0 ? type.Origin : parts.Origins[i]) is { IsLocalInput: true, Binder: { } occurrence } input && ReferenceEquals(OriginOwner(occurrence), declaration))
             {
                 var row = this.RowOf(declared, input);
-                this.JoinRow(input, position == OriginVariance.Contravariant ? new(row.Contravariant, row.Covariant) : row);
+                this.JoinRow(input, declaration is FunctionKoto ? new(row.Contravariant, row.Covariant) : row);
             }
         }
 
@@ -3233,7 +3237,7 @@ public sealed partial class Binding
         {
             if (this.FirstVisit(parts.Types[i], query))
             {
-                this.LocalInputRows(declared, parts.Types[i], position, query);
+                this.LocalInputRows(declared, parts.Types[i], declaration, query);
             }
         }
     }
