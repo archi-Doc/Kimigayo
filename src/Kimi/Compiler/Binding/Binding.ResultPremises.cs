@@ -247,7 +247,7 @@ public sealed partial class Binding
         {
             if (premise.Clause is { } clause)
             {
-                this.RequireClause(use, premise.Longer!, premise.Outer!, premise.Equality, clause);
+                this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause);
             }
             else
             {
@@ -381,15 +381,16 @@ public sealed partial class Binding
             // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origin (a layer's premise its
             // layer's, by the enumeration; a clause relates Origin arguments of its own Type, since no SPEC form names a component's
             // Origin in a clause), so the variables one key shares have one solution (Release check).
-            if (premise.Clause is not null && (Foreign(inference, premise.Type, premise.Longer!) || Foreign(inference, premise.Type, premise.Outer!)))
+            var (longer, outer) = (premise.Longer ?? premise.Value, premise.Outer ?? premise.Substituted);
+            if (premise.Clause is not null && (Foreign(inference, premise.Type, longer) || Foreign(inference, premise.Type, outer)))
             {
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
             }
 
-            BoundOrigins(inference, premise.Longer ?? premise.Value, premise.Outer ?? premise.Substituted, result: false, premise.Condition);
+            BoundOrigins(inference, longer, outer, result: false, premise.Condition);
             if (premise.Equality)
             {
-                BoundOrigins(inference, premise.Outer!, premise.Longer!, result: false, premise.Condition);
+                BoundOrigins(inference, outer, longer, result: false, premise.Condition);
             }
         }
 

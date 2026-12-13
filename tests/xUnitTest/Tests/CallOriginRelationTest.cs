@@ -1242,6 +1242,25 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin c == a\n    origin a outlives b\n")).Diagnostics);
     }
 
+    // SPEC 10.1 step 5, 15.6.4, 23.1.2 (rule W; PLAN G2106): v.a is fixed to c and to d at invariant inputs, so `c == d` fails at m2, and
+    // P's clause `v.a outlives v.b` at q reads v.a, the failed equality's variable: the call reports the equality alone, since a clause
+    // premise states its ends in the callee pattern's terms, as a layer's does (WellFormedPremise's contract, which the solve's Marked
+    // fact reads). Before, the clause's ends were the Type's at the use (c), and the call also reported q's record, which rests on it.
+    [Fact]
+    public void AClausePremiseOverAFailedEqualityRestsOnIt()
+    {
+        string Source(string clauses) =>
+            "struct P {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
+            "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
+            "func k(q: P{v}, e1: uniq/(ref/i32 during v.a), e2: uniq/(ref/i32 during v.a), y: ref/i32 during v.b) -> i32\n    return 0\n" +
+            "func f(q: P{w}, m1: uniq/(ref/i32 during c), m2: uniq/(ref/i32 during d), y: ref/i32 during w.b) -> i32\n" + clauses +
+            "    return k(q@move, m1@move, m2@move, y)\n" + Main;
+        var source = Source("    origin w.a outlives c\n    origin w.a outlives d\n");
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "m2@move")], errors.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin w.a outlives c\n    origin c outlives w.b\n")).Diagnostics);
+    }
+
     // SPEC 15.6.4 step 3 (PLAN G2094): at a recursive call V := `ref/i32 during c` (the caller's c) and the callee's c := the caller's d
     // (m's invariant fit), so w stores the caller's c below the callee's c: `c outlives d` at `null`, one record. The premise is stated in
     // the callee pattern's own terms (none inside V's solution) and checked in the use's, so the caller's c and the callee's c, one
