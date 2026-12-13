@@ -209,7 +209,7 @@ measure(if ready => (1, 2) else => (3, identity(4))) // measure((i32, i32)): the
 - Local Types are fixed at their declaration; fixed-array annotation holes ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)) are resolved from that initializer.
 - Named functions have a written result or Unit ([§7.1](07-functions-and-callable-values.md#71-declarations-bodies-and-results)); bodies and callers never infer their signatures. Anonymous functions are inferred ([§7.7.1](07-functions-and-callable-values.md#771-syntax-and-inference)).
 - Explicit specializations take no part in inference or applicability; one is chosen after the original declaration and its arguments are determined.
-- Substitution preserves bound Origins and Loan requirements, including nested ones, and creates no borrow ([§15](15-ownership-and-lifetime-analysis.md#15-ownership-and-lifetime-analysis)).
+- Substitution preserves bound Origins, including nested ones, and creates no borrow ([§15](15-ownership-and-lifetime-analysis.md#15-ownership-and-lifetime-analysis)).
 - A `try` operand has no expected Type ([§17.3](17-failure-handling.md#173-try-propagation)), nor does an explicitly discarded expression ([§14.2.4](14-control-flow.md#1424-explicit-discard)).
 
 ### 10.5.1. Argument kinds
