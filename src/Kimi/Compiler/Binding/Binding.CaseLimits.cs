@@ -189,8 +189,8 @@ public sealed partial class Binding
     // region a Cased read takes, ValueIn; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
     // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; each by its number, PairBinder.Bit, a binder with
     // none excluded): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
-    // for no definition: a read that is one Origin in every case has the one case-free judgment, under Condition None, which holds in every
-    // admitted binding (8.1.2; PLAN G1667, D). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
+    // for no definition: a read that is one Origin in every case has the one case-free judgment, under its slot's Condition (StaticOrigin;
+    // 8.1.2, 15.6.5). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
     // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound at most 6 binders vary.
     private BorrowPattern? VaryingBinders(Koto? definition)
     {
