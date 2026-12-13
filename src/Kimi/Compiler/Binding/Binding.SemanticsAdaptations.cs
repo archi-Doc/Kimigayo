@@ -249,8 +249,8 @@ public sealed partial class Binding
     // SPEC 8.1.2, 8.2.3, 8.7.3: whether a pair slot's binding is abstract, its outer Semantics not yet known: a pair's original or
     // occurrence, an application (Semantics Parameter), or an abstract Type (a Type parameter, a pair target alone, an unresolved
     // projection: its Semantics field is the constructor default, never an outer Semantics) unless its premises (PremiseScope) prove it
-    // owner (ResultSemantics; the owner's O-311 (a)), when it binds as an owner Type. ApplySemantics, the substitution of a family and
-    // HasOuterSlot read it.
+    // owner (ResultSemantics; the owner's O-311 (a)), when it binds as an owner Type. ApplySemantics, the substitution of a family,
+    // HasOuterSlot and the premise walk's owner binding (WellFormedPremises.PatternPart) read it.
     private bool IsAbstractBinding(BoundType binding) => binding.IsAbstractType
         ? this.ResultSemantics(binding, this.PremiseScope(binding), QuerySite.Nested) != SemanticsMask.Owner
         : HasOwnSelector(binding);

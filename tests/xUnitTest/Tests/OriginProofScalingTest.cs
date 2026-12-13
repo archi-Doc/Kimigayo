@@ -335,6 +335,26 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // PLAN G1974 (SPEC 15.3.6, 14.8.3; FormBindingTypes): nested, n held match Subjects, each a waiting call over the previous binding (`match
+    // Option.Some(wait(.Some(t{i-1})))`), and arms, n guarded arms binding one held Subject. Each `let`-bound variable is one region of its
+    // construct, published once (the CandidateSteps that Reaches and PublishRegionValue take for it): `perMatch` steps per nested construct
+    // and `flat` for all the arms of one, at n = 8 to 64 (asserted; the counts and time are printed).
+    [Theory]
+    [InlineData("nested", 1, 0)]
+    [InlineData("arms", 0, 1)]
+    public void AHeldSubjectsRegionIsPublishedOnce(string form, int perMatch, int flat)
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(Carried(HeldMatches(form, n)));
+            return (Matches: n, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"held subjects ({form}): {string.Join(' ', rows)}");
+        Assert.All(rows, x => Assert.Equal((perMatch * x.Matches) + flat, x.Steps));
+    }
+
     // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} during raw{i} = m{i-1}, the last returned at t. Each borrow adds
     // two rows to the body, its own at raw{i} and m{i}'s fit, so A5's work grows linearly with n = 8 to 64 (asserted; the counts are
     // printed). Each size is valid, by `x outlives t`.
@@ -586,13 +606,16 @@ public class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G2000 (SPEC 10.8, 15.3.6): in a chain `let k1 = pickw(k0, n, .None)`, ... each call opens its own region for the waiting part, so
     // the i-th result is a meet with i regions, as in a chain over an Origin parameter (`j1(k0, .None)`, ...). The slot step's walks and the
-    // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's. That work grows about eightfold when n doubles
-    // (PLAN G2009): counted on dev e0b8753bb at n = 50, 100, 200, the j1 chain takes 95,080, 712,655 and 5,515,305 steps with and without
-    // G2000's rule, the pickw chain 95,381, 713,256 and 5,516,506 with it, and 125, 225 and 425 without it, its later regions left out.
+    // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's plus pickw's own second argument: at most
+    // j1's + 4n, and j1's grows at most 4.5x when n doubles (the owner's O-749 (A), 12-13). Since PLAN G1921 fixes each J2 region at its
+    // call, both chains are quadratic: j1 n^2 + 3n + 5 (135, 465, 1,725), pickw exactly 4n more (175, 545, 1,885), about 7.5x less than
+    // before at n = 10 and 67x at 100, where both grew about eightfold per doubling (PLAN G2009; dev e0b8753bb at n = 50, 100, 200: j1
+    // 95,080, 712,655 and 5,515,305 steps, pickw 95,381, 713,256 and 5,516,506).
     [Fact]
     public void AGenericCallChainsRegionsCostWhatAnOriginParameterChainsCost()
     {
-        var rows = new[] { 10, 20, 40 }.Select(static n =>
+        int[] sizes = [10, 20, 40];
+        var rows = sizes.Select(static n =>
         {
             var c = MirBuildTest.Compile(Chain(n, "pickw", ", n"));
             return (Walks: c.Binding.SlotWalkWork, Relation: c.Binding.RelationVisitWork, Work: OriginWork(c), Twin: OriginWork(Chain(n, "j1", string.Empty)));
@@ -600,7 +623,8 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         output.WriteLine(string.Join(' ', rows));
         Assert.Equal(2 * (rows[1].Walks - rows[0].Walks), rows[2].Walks - rows[1].Walks);
         Assert.Equal(2 * (rows[1].Relation - rows[0].Relation), rows[2].Relation - rows[1].Relation);
-        Assert.All(rows, static x => Assert.True(x.Walks > 0 && x.Work <= 1.1 * x.Twin, x.ToString()));
+        Assert.All(Enumerable.Range(0, sizes.Length), i => Assert.True(rows[i].Walks > 0 && rows[i].Work <= rows[i].Twin + (4 * sizes[i]), rows[i].ToString()));
+        Assert.All(Enumerable.Range(1, sizes.Length - 1), i => Assert.True(rows[i].Twin <= 4.5 * rows[i - 1].Twin, $"{rows[i - 1]} {rows[i]}"));
 
         static string Chain(int n, string call, string argument)
             => "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n" +
@@ -1650,6 +1674,40 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     private static string LetFan(int n)
         => "func nn() -> ref/i32 during q => $abort(\"no\")\nfunc f() -> i32\n    let r = nn()\n" +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i} = r\n")) + "    return 0\npublic func main() => ()\n";
+
+    // AHeldSubjectsRegionIsPublishedOnce's program at n.
+    private static string HeldMatches(string form, int n)
+    {
+        var source = new StringBuilder("func nn() -> ref/i32 during q => $abort(\"no\")\nfunc wait(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f(p: ref/i32) -> i32\n    var count: i32 = 0\n");
+        if (form == "arms")
+        {
+            source.Append("    match Option.Some(nn())\n");
+            for (var i = 0; i < n; i++)
+            {
+                source.Append(CultureInfo.InvariantCulture, $"        .Some(let t{i}) if p@follow > {i}\n            count = count + t{i}@follow\n");
+            }
+
+            source.Append("        _ => ()\n");
+        }
+        else
+        {
+            var indent = "    ";
+            for (var i = 0; i < n; i++)
+            {
+                source.Append(CultureInfo.InvariantCulture, $"{indent}match Option.Some({(i == 0 ? "nn()" : $"wait(.Some(t{i - 1}))")})\n{indent}    .Some(let t{i})\n");
+                indent += "        ";
+            }
+
+            source.Append(CultureInfo.InvariantCulture, $"{indent}count = count + t{n - 1}@follow\n");
+            for (var i = 0; i < n; i++)
+            {
+                indent = indent[8..];
+                source.Append(CultureInfo.InvariantCulture, $"{indent}    .None => ()\n");
+            }
+        }
+
+        return source.Append("    return count\npublic func main() => ()\n").ToString();
+    }
 
     // AChainOfRawBorrowsHasItsRowsOnce's program at n.
     private static string RawChain(int n)
