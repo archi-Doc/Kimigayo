@@ -512,19 +512,24 @@ public sealed partial class Binding
 
         return meet;
 
-        BoundOrigin? Ceiling(BoundOrigin operand)
-        {
-            var (held, ring) = (this.endInTurn, this.NamesInTurn(operand, region, body, borrows));
-            if (ring && held)
-            {
-                return null;
-            }
+        BoundOrigin? Ceiling(BoundOrigin operand) => this.OperandEnds(operand, region, body, borrows).Ends is (_, var every, true) ? every : null;
+    }
 
-            this.endInTurn = held || ring;
-            var (_, every, lowers) = this.CaseEnds(operand, borrows);
-            this.endInTurn = held;
-            return lowers ? every : null;
+    // `operand`, a region of the body that an end of `region` names, as its request from the case whose borrows are `borrows` reads it
+    // (CaseEnds), with whether it names `region` in turn there; such a read only where no other is open (endInTurn), none otherwise.
+    private ((BoundOrigin? Value, BoundOrigin? Every, bool Lowers) Ends, bool Ring) OperandEnds(
+        BoundOrigin operand, BoundOrigin region, Koto? body, BorrowPattern borrows)
+    {
+        var (held, ring) = (this.endInTurn, this.NamesInTurn(operand, region, body, borrows));
+        if (ring && held)
+        {
+            return (default, true);
         }
+
+        this.endInTurn = held || ring;
+        var ends = this.CaseEnds(operand, borrows);
+        this.endInTurn = held;
+        return (ends, ring);
     }
 
     // Whether `origin`, an end of `region` or an operand of one, names `region` in turn in the case: a region of the body it names leads to it
