@@ -22,6 +22,9 @@ public sealed partial class Binding
     // ResetPass clears both, after a walk a fault aborted too.
     private readonly Dictionary<BoundType, (int Height, int Open, BoundType? Refused)> storageMarks = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> storageStack = new();
+
+    // JoinOwnerBounds' relations, `Longer outlives Shorter`, collected once per construction; a nested construction's stack above them.
+    private readonly List<(BoundOrigin Longer, BoundOrigin Shorter)> ownerBounds = new();
     private BoundType? storageRefused; // The first instance whose HeightLimit refused the walk, which its refused marks keep (PLAN G651 U2b R3.5).
     private HelperCaptures? helperCaptures;
     private ulong storageVersion;
@@ -605,7 +608,7 @@ public sealed partial class Binding
             }
 
             var supplied = ExpectedConstructionOrigins(expected, type.Symbol);
-            this.JoinOwnerClauses(call, type, supplied, origins.AsSpan(0, count));
+            this.JoinOwnerBounds(call, function, type, supplied, origins.AsSpan(0, count));
             for (var i = 0; i < count; i++)
             {
                 origins[i] ??= i < supplied?.Count ? supplied[i] : this.ConstructionRegion(call, i);
@@ -620,44 +623,75 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.3.6 (PLAN G966; DECISIONS R7-M321): the clauses of the constructed Type `type` (NextClause) as bounds of its
-    // Origins `origins`, as a function's and an Enum's solve take theirs (CollectDeclaredRelations). A slot that the arguments gave becomes the
-    // meet of all its upper bounds: a clause's longer end joins its shorter slot, read in turn through the other slots (`static`, the
-    // meet's identity, for one without a bound). A longer end that the premises at `call` prove to outlive the slot's bound is no
-    // operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let` region's value, outlives every
-    // Origin and always joins, as in Meet: no premise bounds what it holds. A slot that the written Type or the expected result
-    // (`supplied`) fixes, and one that nothing gives (null), keeps its value, and the clause is judged there (FormCallClauses). Removed
-    // with the match before it, once the owner's slots are variables of the constructor's own solve (PLAN G1957, C4).
-    private void JoinOwnerClauses(InvocationKoto call, BoundType type, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)
+    // SPEC 10.8.1, 15.6.4 step 3, 15.3.6 (PLAN G966, G2143; DECISIONS R7-M321): the upper bounds of the constructed Type `type`'s Origins
+    // `origins`, as a function's and an Enum's solve take them (CollectDeclaredRelations, CollectInputPremises): its Type's clauses
+    // (NextClause) and the well-formedness premises of each instantiated input of `function`, a default's too, the parameter's Type at the
+    // use with the owner's unsupplied slots kept, read in one set of terms as a walk without a substitution reads them, but for a longer
+    // end that names an Origin the constructor quantifies (its own Origins, a nested Function Type's, also as an operand of a meet): callee
+    // terms, which the trial solves, are no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it). A slot that the
+    // arguments gave becomes the meet of all its upper bounds: a bound's longer end joins its shorter slot (a meet is none), read in turn
+    // through the other slots (`static`, the meet's identity, for one without a bound). A longer end that the premises at `call` prove to
+    // outlive the slot's bound is no operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let`
+    // region's value, outlives every Origin and always joins, as in Meet: no premise bounds what it holds. A premise of some Semantics
+    // cases joins the one value every case reads, and an invariant slot joins as a covariant one. A slot that the written Type or the
+    // expected result (`supplied`) fixes, and one that nothing gives (null), keeps its value, and the bound is judged there
+    // (FormCallClauses, RequireInputPremises). The bounds are collected once (one walk per input) and joined in passes. Removed with the
+    // match before it, once the owner's slots are variables of the constructor's own solve (PLAN G1957, C4), whose CollectInputPremises
+    // then bounds them.
+    private void JoinOwnerBounds(InvocationKoto call, FunctionKoto function, BoundType type, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)
     {
         var owner = type.Symbol!;
         var self = this.SelfType(owner); // Its Origin arguments are the slots themselves, so a clause of it reads as it is stated.
-        var cursor = ClausesOf(self);
-        if (!this.NextClause(self, ref cursor, out _))
-        {
-            return;
-        }
-
+        var start = this.ownerBounds.Count;
         var rented = this.originScratch.Rent(origins.Length);
         try
         {
+            var cursor = ClausesOf(self);
+            while (this.NextClause(self, ref cursor, out var clause))
+            {
+                this.ownerBounds.Add((clause.Longer, clause.Shorter));
+                if (clause.Equality)
+                {
+                    this.ownerBounds.Add((clause.Shorter, clause.Longer));
+                }
+            }
+
+            for (var p = 0; p < function.Parameters.Count; p++)
+            {
+                if (HirTables.TypeOf(function.Parameters[p].Type) is { } pattern && this.StoredType(pattern, type) is { StoresOrigin: true } stored)
+                {
+                    foreach (var premise in new WellFormedPremises(this, stored, default, stored, null, WellFormedSubject.Input, null, call, default))
+                    {
+                        // SPEC 10.8: an Origin the constructor quantifies is no bound for the construction's (as CollectOriginInference's).
+                        var (longer, outer) = (premise.Longer ?? premise.Value, premise.Outer ?? premise.Substituted);
+                        if (!QuantifiedBy(longer, function))
+                        {
+                            this.ownerBounds.Add((longer, outer));
+                        }
+
+                        if (premise.Equality && !QuantifiedBy(outer, function))
+                        {
+                            this.ownerBounds.Add((outer, longer));
+                        }
+                    }
+                }
+            }
+
             var bounds = rented.AsSpan(0, origins.Length);
             for (var i = 0; i < bounds.Length; i++)
             {
                 bounds[i] = origins[i] ?? (i < supplied?.Count ? supplied[i] : null) ?? BoundOrigin.Static;
             }
 
-            // A chain of n slots settles in n - 1 passes.
-            for (var pass = 1; pass < bounds.Length; pass++)
+            // A chain of n slots, each also bounded by an input, settles in n passes.
+            for (var pass = 0; pass < bounds.Length && this.ownerBounds.Count > start; pass++)
             {
-                cursor = ClausesOf(self);
-                while (this.NextClause(self, ref cursor, out var clause))
+                for (var r = start; r < this.ownerBounds.Count; r++)
                 {
+                    var (longer, shorter) = this.ownerBounds[r];
                     for (var i = 0; i < bounds.Length; i++)
                     {
-                        var slot = owner.Schema!.Origins[i].Origin;
-                        var longer = ReferenceEquals(clause.Shorter, slot) ? clause.Longer : clause.Equality && ReferenceEquals(clause.Longer, slot) ? clause.Shorter : null;
-                        if (longer is not null && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
+                        if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
                             (HasAnchor(this.OriginAtUse(bound, call)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
                         {
                             bounds[i] = this.Meet(bounds[i], bound);
@@ -677,6 +711,7 @@ public sealed partial class Binding
         finally
         {
             this.originScratch.Return(rented, clearArray: true);
+            this.ownerBounds.RemoveRange(start, this.ownerBounds.Count - start);
         }
     }
 
