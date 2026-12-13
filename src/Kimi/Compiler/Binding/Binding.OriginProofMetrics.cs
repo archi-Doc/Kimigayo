@@ -97,6 +97,10 @@ internal sealed class OriginProofMetrics
     /// below one (R7-O1 d).</summary>
     internal long WellFormedParts { get; private set; }
 
+    /// <summary>Gets the premise closures the fixed-fixed oracle formed (<c>Binding.UniversalRelations</c>, A5's and the published
+    /// readings'), which <see cref="Closures"/> does not count: one per target, condition and case while its graph stands.</summary>
+    internal long OracleClosures { get; private set; }
+
     /// <summary>Gets the worklist insertions of all closures.</summary>
     internal long Insertions { get; private set; }
 
@@ -150,6 +154,7 @@ internal sealed class OriginProofMetrics
         this.CaseSolves = 0;
         (this.toReceiver, this.toStatic, this.unchanged) = (0, 0, 0);
         this.ClassifyMoves = 0;
+        this.OracleClosures = 0;
         Array.Clear(this.edges);
     }
 
@@ -158,6 +163,8 @@ internal sealed class OriginProofMetrics
     internal void CarriedWalk() => this.CarriedWalks++;
 
     internal void Union() => this.Unions++;
+
+    internal void OracleClosure() => this.OracleClosures++;
 
     internal void CarriedAdmission() => this.CarriedAdmissions++;
 

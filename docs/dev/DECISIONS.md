@@ -11475,6 +11475,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     the Subject" and D4's "the Case Pattern with what no position bound rests on that payload Pattern" hold except at a qualified
     Case Pattern whose qualifier names no enum (`CaseQualifier`): it keeps the record a bound position gives it, and its parts rest
     on it.
+  - Amended by R7-M340 (PLAN G2104, 2026-12-13): an unproven Subject Type is the coverage's prerequisite as a refuted one is, so
+    no plan is Pending: D1 reads "`BindMatch` keeps a match unavailable for a non-exhaustive coverage", D3 "a current plan", the
+    R4-M88 narrowing drops "Pending", and G1278-A's "an unproven one `Pending`" reads "or unproven" beside "refuted".
 - **BU-252 A part checked against the expected Type is checked at each candidate's Type, closed or open, once per distinct Type
   (PLAN G924 AF-3b)** (Front, 2026-11-24; Binding; Major, an acceptance mover (Q-731, D-1215); designs
   `front\notes\ArgFlow\design-af3.md` Revision 2 with its short check ACCEPT WITH NOTES (C1-C3, F's ArgFlow ruling 42),
@@ -16303,6 +16306,8 @@ Closure row of `MirCases.Branch`).
   - Amended by BU-251 (D-1163, Q-732, 2026-11-24): `HasFacts` publishes a match or a try without a current, settled plan as Error,
     not one without a valid plan: an Invalid position is a leaf the builder builds as an untested link. The reason that no longer
     holds: the builder could not build an Invalid position.
+  - Amended by R7-M340 (PLAN G2104, 2026-12-13): `HasFacts` publishes a match or a try without a current plan as Error; no match
+    plan is Pending any more.
 - **R7-M66 A body's Origin relations are judged by A5 alone; Binding forms their rows** (Middle, 2026-11-21; R7-O1 H, H1 and H2 as
   one unit, Q-588, D-944; Major, an acceptance mover by record class; R7-M51 extended from call positions to every body relation; the
   owner's H11b §11 approval with R5-M192's amendment, R7 plan revision 99) SPEC 15.6.1, 15.6.4, 15.6.5, 23.1.2, 8.13.2.
@@ -31728,7 +31733,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (KimiLibraryShapeTest's disposition `Rule.Program`). A read makes no proof request: no premise session's
     environment is built inside `SuppliedAtUse` (R7-M120 F-1), and a signature's reads cost its one closure. A signature whose header is being bound (its Origin declaration not
     completed, a Closure's header) has no fact yet and drops nothing. `OriginProofMetrics.StaticPremises` counts the facts formed with a closure and their insertions. The environment's body is the
-    declaration frame, where every anchor is top, as in a declaration's own requests.
+    declaration frame, where every anchor is top, as in a declaration's own requests. `SuppliedAtUse` calls `PremiseMeet` only where
+    the supplied Origin is a meet. An Origin of any other kind, the hot path, returns with no further call (PLAN G2108, the owner's
+    O-750 (A)). In commit 1, `SuppliedAtUse` entered `PremiseMeet` on every supply, and W-550 measured warm Hello Bind at 1.050 and
+    1.057. T-W550c, with that call removed, read 1.014. The fact's premise environments were not the cost: 4 per run on Hello, about
+    0.02 ms (`artifacts/units/o750/design.md`).
     **Rejected:** a premise proof per meet read (the first try: one environment per read, seven `OriginProofScalingTest` rows quadratic, and a request inside an open premise
     session between region-graph writes, R7-M120 F-1, on `CallOriginRelationTest`'s ws20 row); folding in `Meet` (one interned Origin for every declaration, no premises); the meet
     law's reader (`LowerReach`, A5's `MirOrigins.Meets`: dropping t there leaves u with no choice, and fold-i asks `Owned` of u with no meet at the use); the obligation storing the
@@ -32347,6 +32356,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     for `i32`, the implementation review's B1); the form of a recovery read in `AddSource`, after it bound (BindUnknownChildren gives its literals their
     defaults first, so beside `r` the join took `ref/i32` for 3a's `i32`: rescope-g3b.md); a nested merge of HasTyped in `AddSource` (no program reads it: a nested join that
     waits makes its outer join wait by AwaitsByParts, any other has a Type).
+  - Amended by R7-M340 (PLAN G2104, 2026-12-13): no match plan is Pending; the arms over an unproven Subject Type bind and
+    `AddSource` collects their sources, so the subtree no join collects is a parser recovery's and `AddUncollectedSources`' one
+    caller is the first statement of BindNodeCore's recovery case.
 - **R7-M339 A region's positions with the cases that have them: `RegionRow` (RS-F5a; the owner's O-720 (2) (a), O-721).** (Middle;
   2026-12-12; Major (a new representation, acceptance changes); `b623f4d25`, `31ba8c243` (F's A2); design `artifacts/units/rs-f5/design.md` §1,
   §2, §5 as amended by F's `review-design.md` §1; rulings `m-ruling.md`; PLAN G1904's plan-r8 Q14, Q15; SPEC 8.1.2, 8.15.2, 15.3.1, 15.3.4,
@@ -32382,6 +32394,51 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     temporary arm for a landing order. A per-case `Bounded` here: the shapes that vary do not read it where this changes the reading
     (RS-4a's and RS-5's). λ, or a limit, for q15-lt-v's `var` form: it would replace SPEC's record of q15-lt-var-ref-i. RS-F5b before RS-F3
     with a guard for joined members: solver code that RS-F3 deletes.
+- **R7-M340 An unproven Subject Type is only the coverage's prerequisite, as a refuted one is; a match plan has no Pending state**
+  (Back, 2026-12-13; PLAN G2104; class 4, records only; design `artifacts\units\g2104\design.md`; the owner's O-746 (A)) SPEC 8.3.3,
+  14.8.4, 14.9.2, 23.1.2.
+  - Rule: a match reads its Subject Type's formation verdict once, at its root position, with no record (`ReadSubjectTypeVerdict`);
+    a verdict other than Proven, refuted or unproven, makes the plan Invalid (its coverage Invalid), and the plan is built: every guard
+    and arm body binds and the match decides by its result join (`FinishResult`). The record is at the formation site (8.3.3: where
+    proof is required, Unknown is an error). The late recheck (`CompletePatternAcquisitions`) sets the coverage Invalid on the same
+    verdict and leaves a root-level Binding the Check acquires unacquired, as for a refuted one. Deleted: `BoundMatch.Pending`,
+    `BindMatch`'s Pending branch (each guard and arm body failed `Unsupported`, and the match), `MarkUnsupportedTree` and
+    `UnsupportedMarker`; `HasFacts`' Match row reads a current plan.
+  - Reason: the arm forms are supported (accepted over a Proven Subject Type, bound over a refuted one), and the one input that set the
+    members apart is the Unknown verdict, a failed input whose record is reported: the arms' `Unsupported_Kd` was a dependent record
+    (rule W) that took the place of their independent ones. The rule rests on `ReadSubjectTypeVerdict`'s invariant, as the refuted
+    case does: this proof is never less decided than the formation site's judgment, recorded at Final.
+  - Amends **BU-251**: D1's "`BindMatch` rejects a match only for a Pending plan (its guards and bodies are not bound) or keeps it
+    unavailable for a non-exhaustive coverage" reads "`BindMatch` keeps a match unavailable for a non-exhaustive coverage"; D3's "a
+    current, settled (not Pending) plan" reads "a current plan"; its narrowing of R4-M88 drops "Pending" from the list; its amendment
+    of R7-M65 reads "a match or a try without a current plan, as Error".
+  - Amends **G1278-A** (BU-251's amendment): "a refuted one is the coverage's prerequisite (`BoundMatch.Invalid`, the coverage
+    Invalid; an unproven one `Pending`)" reads "a refuted or unproven one is the coverage's prerequisite (`BoundMatch.Invalid`, the
+    coverage Invalid)", and its R4-M179 line "... or a Subject Type refuted at its formation site" reads "... refuted or unproven
+    ...".
+  - Amends **R7-M338**: `AddUncollectedSources` has one caller, the first statement of BindNodeCore's recovery case, and the
+    uncollected sources are a parser recovery's; a Pending plan's arms are gone (bound, `AddSource` collects them).
+  - Records (Q13; base g-3's 95aa3e3ca): the design's 1,452 twins move in exactly the 456 members, with no acceptance move and no
+    `InternalInvariant_Kd`: `Unsupported_Kd` -832; the arms' own records return, `UnresolvedBinding_Kd` +160, `TypeMismatch_Kd` +20
+    and the required `DiscardedValue_Kd` warning +60. g-3's pa1-pa6 lose only their `Unsupported_Kd`; of its family-3b twins p_a_o
+    gains its consumer's `TypeMismatch_Kd` (it rested on the failed match) and p_v_r's join, over its bound `return y`, is `i32`.
+    The A5 corpus (1,764 programs) is unchanged; the review's 51 twins add one A5 record on a member, o1-ua's
+    `UnprovenOriginRelation_Kd` (the arm's own, as its proven twin o1-pa has; the Middle's consent, Q23 rule 2).
+  - Rejected: keeping Pending and binding the bodies (the match's own `Fail(match, Unsupported)` would no longer rest on a body's
+    record: one `Unsupported_Kd` moved to the match); completing a Pending match by `FinishResult` while `HasFacts` refuses it (a
+    resolved node without facts, `InternalInvariant_Kd`); reading the verdict only in the late recheck (under a refuted root a
+    non-exhaustive list would withhold the match's Type, changing the refuted twins); filtering the arm's record when reporting
+    (suppression afterwards); restating the `UnprovenConstraint_Kd` at the match (G1278-A removed restating records).
+- **R7-M341 G2113: A5's oracle keeps the closure it holds** (Binding.UniversalRelations.Close; SPEC unchanged, an implementation contract).
+  A Close of the target, condition and case of the closure the oracle holds live, on the graph it was formed on, keeps that closure: a new
+  one would equal it. The graph is named by `closedAt` (the closure's `Stamp`, `NodeCount` and `EdgeCount` right after CloseUnder; reset at
+  Open); `OriginPremiseClosure.Stamp` publishes the last closure's number. The Close's readings (solved, lambdaReads, kept, atStatic) start
+  again as before. `OriginProofMetrics.OracleClosures` counts A5's oracle closures (recorded at CloseUnder), which no metric counted before
+  (Closures counts Binding's proof requests). Reason: with G1921p every region of a chain is fixed at its call, so A5 judged each of n(n +
+  5) / 2 fixed-to-fixed edges with a full premise closure over about n² / 4 meet incidences (quartic: 3,378M closure steps at s400); 5,149
+  of 5,250 edges repeat the previous head. Guard: OriginProofScalingTest.AChainOfRegionsFixedAtTheirCallsClosesTheOracleOncePerHead (11 / 21
+  / 41 oracle closures at n = 10 / 20 / 40; 75 / 250 / 900 before). Rejected: a cache over every closure (unbounded retained memory, and the
+  head-after-head pattern needs only the live one). (Middle, 2026-12-13; PLAN G2113 (board row); Q-1227, D-1875.)
 
 ## Tatara (adopted 2026-11-19)
 

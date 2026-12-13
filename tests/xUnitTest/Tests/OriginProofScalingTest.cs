@@ -708,12 +708,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.Equal(2 * (rows[1].Relation - rows[0].Relation), rows[2].Relation - rows[1].Relation);
         Assert.All(Enumerable.Range(0, sizes.Length), i => Assert.True(rows[i].Walks > 0 && rows[i].Work <= rows[i].Twin + (4 * sizes[i]), rows[i].ToString()));
         Assert.All(Enumerable.Range(1, sizes.Length - 1), i => Assert.True(rows[i].Twin <= 4.5 * rows[i - 1].Twin, $"{rows[i - 1]} {rows[i]}"));
+    }
 
-        static string Chain(int n, string call, string argument)
-            => "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n" +
-                "func f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin p outlives m\n    origin n outlives m\n    let k0 = p\n" +
-                string.Concat(Enumerable.Range(1, n).Select(i => $"    let k{i} = {call}(k{i - 1}{argument}, .None)\n")) +
-                $"    let g = func [k{n}] () -> ref/i32 during m => k{n}\n    return g()\npublic func main() => ()\n";
+    // PLAN G2113 (SPEC 15.6.5; DECISIONS R7-M278): in the same pickw chain each call's region is fixed at its call (PLAN G1921), so A5
+    // judges each edge between two fixed Origins by the body's oracle (MirOrigins.Direct), n(n + 5) / 2 of them, a meet's operands one
+    // after another at one head. The oracle closes once per head while its graph stands (UniversalRelations.Close), so its closures grow
+    // linearly with n = 10, 20, 40; one per edge before (fail-first on f8d659ca9: 4.7x the time of `check` at n = 800, s800-v).
+    [Fact]
+    public void AChainOfRegionsFixedAtTheirCallsClosesTheOracleOncePerHead()
+    {
+        int[] sizes = [10, 20, 40];
+        var closures = sizes.Select(static n => CarriedMetrics(Chain(n, "pickw", ", n")).OracleClosures).ToArray();
+        output.WriteLine($"oracle closures N {string.Join(", ", sizes)}: {string.Join(' ', closures)}");
+        Assert.Equal(2 * (closures[1] - closures[0]), closures[2] - closures[1]);
     }
 
     // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
@@ -1174,6 +1181,13 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             $"    let d = func [{(chain ? $"r{n}" : string.Join(", ", regions.Select(static i => $"r{i}")))}] (w: ref/i32 during ({(chain ? $"r{n} and q" : meet)})) -> ref/i32 during q => w\n" +
             "    return d(a)\npublic func main() => ()\n";
     }
+
+    // The chain of AGenericCallChainsRegionsCostWhatAnOriginParameterChainsCost: `let k{i} = call(k{i - 1}{argument}, .None)`, i = 1 to n.
+    private static string Chain(int n, string call, string argument)
+        => "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n" +
+            "func f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin p outlives m\n    origin n outlives m\n    let k0 = p\n" +
+            string.Concat(Enumerable.Range(1, n).Select(i => $"    let k{i} = {call}(k{i - 1}{argument}, .None)\n")) +
+            $"    let g = func [k{n}] () -> ref/i32 during m => k{n}\n    return g()\npublic func main() => ()\n";
 
     // A5's Origin work over a program's bodies, each body's Judge summed (MirOriginsTest.AShorterMeetsOperandEdgesFormOncePerClass).
     private static long OriginWork(string source) => OriginWork(MirBuildTest.Compile(source));

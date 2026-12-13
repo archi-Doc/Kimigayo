@@ -98,6 +98,9 @@ internal sealed class OriginPremiseClosure
     /// <summary>Gets the nodes of the current graph.</summary>
     internal int NodeCount => this.nodeCount;
 
+    /// <summary>Gets the number of the last closure (Close, AtStatic): a reader that kept its own closure's number finds it still live.</summary>
+    internal int Stamp => this.stamp;
+
     /// <summary>Gets the premise edges of the current graph.</summary>
     internal int EdgeCount => this.edgeCount;
 
