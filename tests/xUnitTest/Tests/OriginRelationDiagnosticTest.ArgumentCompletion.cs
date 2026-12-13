@@ -524,6 +524,21 @@ public partial class OriginRelationDiagnosticTest
         Assert.DoesNotContain(nodes, static x => x.ErasedTypeOf() is not null);
     }
 
+    // R7-I2 i-2 (SPEC 14.9.2 step 1, 10.5.1; review C2): a join whose waiting parts the call's default step bound (window A) is decided at
+    // its parameter Type, nested or not, whether DecideTaken judges it again under the probe (dev) or the call completes it there (i-2).
+    [Theory]
+    [InlineData("s1", "kq2(if c => (idf(1), y) else => (idf(2), z), func (k) => k)", "(i32, i64)")]
+    [InlineData("s1m", "kq2(if c => (idf(1), y) else => (idf(2), a64), func (k) => k)", "(i32, i64)")]
+    [InlineData("a4", "kq2(if c => (if d => idf(1) else => idf(2), y) else => (idf(3), z), func (k) => k)", "(i32, i64)")]
+    [InlineData("ra1", "kq2(if c => (if d => (idf(1), y) else => (idf(2), z)) else => (idf(3), y), func (k) => k)", "(i32, i64)")]
+    [InlineData("s2m", "kq(if c => idf(1) else => a64, func (k) => k)", "i64")]
+    public void ADefaultSteppedJoinTakesItsParameterType(string form, string call, string type)
+    {
+        var c = MinimalEmissionTest.Analyze(D1Decls + I23Probe + "    return " + call + "\nfunc kq<T, F>(t: T, f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" + Main);
+        Assert.True(c.Binding.Result.IsComplete, $"{form}: {MinimalEmissionTest.Describe(c)}");
+        Assert.Equal(type, TyCtxt.Name(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().First().TypeOf()!));
+    }
+
     // B4 (R4's design review): a join inside a Tuple inside a join, nested to depth 1 to 32, at a named call and a value call, is valid
     // with `.None` leaves and, with one `.Some(true)` leaf, a Language error (SPEC 10.5.1 last paragraph, 14.9.2 step 4), the named call's
     // NoApplicableOverload_Kd (its one candidate inapplicable at the leaf, design-af3 R1.7) or the value call's leaf's own; with
