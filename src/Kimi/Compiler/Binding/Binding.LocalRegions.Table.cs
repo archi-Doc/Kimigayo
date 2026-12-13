@@ -197,7 +197,7 @@ public sealed partial class Binding
             {
                 // The lookup missed at this key, so the row exists only if the fill read its own floor: no solver step reads a floor
                 // (Floor's readers are PositionValue's parts and the body's oracle, UniversalRelations, which the solver never opens: it
-                // reads no ValueIn or Owned, so no SolvedStatic, as ValueInRow asserts), so that is a broken contract.
+                // reads no ValueIn or Owned, so no SolvedStatic), so that is a broken contract.
                 throw new InvalidOperationException("A floor's fill read that floor (InternalInvariant; RS-3: one floor per key between clears).");
             }
         }
@@ -243,7 +243,7 @@ public sealed partial class Binding
     {
         // The request's row: At, its value in the least case `least`; Ceiling, its other end in every case of the request; Lowers, whether
         // the least case reads the lower bounds (the floor's reading).
-        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, BorrowPattern least) => binding.RegionValue(region, (BorrowPattern?)least);
+        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, BorrowPattern least) => binding.RegionValue(region, least);
 
         internal BoundOrigin? At(BoundOrigin region, BorrowPattern least) => this.Request(region, least).At;
 

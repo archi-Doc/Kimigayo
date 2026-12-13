@@ -47,20 +47,23 @@ public partial class OriginProofScalingTest
             { "let-pub-v", "x1", "Input0", "Input0" },
         };
 
+        // SPEC 15.6.5, 15.3.6 (the owner's O-730 (A); labels: rs-3/impl-c4/labels.md): the floor of the region of the local `region` in the
+        // owner and ref cases, what a nested body is told that it outlives there, as `<Reading> [<entries' Origins, a set, sorted>]`, named
+        // as Label names them; `or` separates the texts SPEC allows where equal lower bounds each are the candidate. A floor filled into the
+        // solver's scratch list (valueAtoms) lost a lower row's told ends, which StrongestEnd removed with its own range (RS-3 c2c).
+        public static TheoryData<string, string, string, string> Floors => new()
+        {
+            { "lower-partner-v", "x1", "Contravariant [Input0]", "Contravariant [Input1]" },
+            { "floor-var", "x1", AnyOf("Input0", "Input7", "Input9"), AnyOf("Input0", "Input1", "Input4", "Input7", "Input9") },
+            { "floor-partner", "x1", AnyOf("Input0", "Input7", "Input9"), AnyOf("Input0", "Input1", "Input4", "Input7", "Input9") },
+            { "every", "x1", "Contravariant [Input1]", "Covariant [Input2, Input4]" },
+        };
+
         [Theory]
         [MemberData(nameof(Programs))]
         public void ARowsValueDoesNotDependOnTheReadThatFilledIt(string program)
         {
-            var source = program switch
-            {
-                "ring" => VarRing(4, 1, 3),
-                "floor-var" => PerCaseLowerBounds(2, 2, "var"),
-                "floor-partner" => PerCaseLowerBounds(2, 2, "partner"),
-                "floor-let" => PerCaseLowerBounds(2, 2, "let"),
-                "every" => EveryFloor(2),
-                "ladder" => OwnedLadder(4, 2),
-                _ => Named(program),
-            };
+            var source = Source(program);
             var forward = Reads(Compiled(source), false);
             Assert.Contains(forward.Values, static x => x.Contains("|C"));
             Assert.Equal(forward, Reads(Compiled(source), true));
@@ -75,15 +78,25 @@ public partial class OriginProofScalingTest
             var row = Array.Find(regions, x => Label(x) == region);
             Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
             Assert.Equal((owner, reference), (Label(c.Binding.Table.At(row!, BorrowPattern.None)), Label(c.Binding.Table.At(row!, BorrowPattern.All))));
+        }
 
-            // An Origin by the local whose Type holds it or the parameter it is, a meet by its operands, `-` for none.
-            static string Label(BoundOrigin? origin) => origin switch
+        [Theory]
+        [MemberData(nameof(Floors))]
+        public void ALowerRowsFloorInEachCaseIsWhatANestedBodyIsTold(string program, string region, string owner, string reference)
+        {
+            var c = Compiled(Source(program));
+            var regions = Regions(c.Binding);
+            var row = Array.Find(regions, x => Label(x) == region);
+            Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
+            Assert.Contains(Floor(BorrowPattern.None), owner.Split(" or "));
+            Assert.Contains(Floor(BorrowPattern.All), reference.Split(" or "));
+
+            string Floor(BorrowPattern k)
             {
-                null => "-",
-                { Kind: OriginKind.Intersection } => $"({string.Join(" and ", origin.Operands.Select(Label))})",
-                { Binder: VariableKoto { NameKoto: var name } } => name.ToString()!,
-                _ => $"{origin.Kind}{origin.Slot}",
-            };
+                var floor = c.Binding.Table.Floor(row!, k);
+                var origins = floor.Entries.ToArray().Select(static x => Label(x.Origin)).Distinct().Order(StringComparer.Ordinal);
+                return $"{floor.Reading} [{string.Join(", ", origins)}]";
+            }
         }
 
         // B1 (design §3.2; SPEC 15.4.3 rule 3, 15.4.4, R7-O2 O2-F): a default completed between two reads. MirBorrowsTest's vb1v, valid: b's
@@ -159,6 +172,31 @@ public partial class OriginProofScalingTest
                 "        let r: Option<ref/i32 during y.s> = .None\n        return r\n    let u: Option<ref/i32 during t0> = d@move()\n    return 0\npublic func main() => ()\n";
             Assert.Equal(Reads(Compiled(source), false), Reads(Compiled(source), true));
         }
+
+        // A program by its name: OriginProofScalingTest's at small sizes (Programs) or a named kind's.
+        private static string Source(string program) => program switch
+        {
+            "ring" => VarRing(4, 1, 3),
+            "floor-var" => PerCaseLowerBounds(2, 2, "var"),
+            "floor-partner" => PerCaseLowerBounds(2, 2, "partner"),
+            "floor-let" => PerCaseLowerBounds(2, 2, "let"),
+            "every" => EveryFloor(2),
+            "ladder" => OwnedLadder(4, 2),
+            _ => Named(program),
+        };
+
+        // An Origin by the local whose Type holds it or the parameter it is, a meet by its operands, `-` for none.
+        private static string Label(BoundOrigin? origin) => origin switch
+        {
+            null => "-",
+            { Kind: OriginKind.Intersection } => $"({string.Join(" and ", origin.Operands.Select(Label))})",
+            { Binder: VariableKoto { NameKoto: var name } } => name.ToString()!,
+            { Kind: OriginKind.Input } => $"Input{origin.InputIndex}",
+            _ => $"{origin.Kind}{origin.Slot}",
+        };
+
+        // A one-entry lower floor whose entry may be any of `origins` (equal lower bounds, each the candidate).
+        private static string AnyOf(params string[] origins) => string.Join(" or ", origins.Select(static x => $"Contravariant [{x}]"));
 
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
         // two), each valid.
@@ -257,13 +295,7 @@ public partial class OriginProofScalingTest
                 if (b.Table.At(region, BorrowPattern.All) is not null || b.HasLowerEnds(region, BorrowPattern.All))
                 {
                     var read = b.Table.Floor(region, k);
-                    var entries = Entries(read.Entries.ToArray());
-                    floor = $"{read.Reading} {Text(read.Meet)} [{entries}]";
-
-                    // The floor is CandidateEntries' fill (the table's contract): a fill into the solver's scratch list (valueAtoms) lost a
-                    // lower row's told ends, which StrongestEnd removed with its own range (RS-3 c2c).
-                    var own = new List<Binding.RegionEntry>();
-                    Assert.Equal($"{b.CandidateEntries(region, k, own).Reading} [{Entries(own)}]", $"{read.Reading} [{entries}]");
+                    floor = $"{read.Reading} {Text(read.Meet)} [{Entries(read.Entries.ToArray())}]";
                 }
 
                 reads[(i, k)] = $"{Text(region)}|{Text(value)}|{Text(every)}|{lowers}|{(floor == "-" ? floor : "C" + floor)}";
