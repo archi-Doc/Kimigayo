@@ -31166,7 +31166,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
 - **R7-M295 A pair binder that mixes and has no bit in a Condition is the located limit of a definition with a body** (Middle,
   2026-12-12; Major, an acceptance narrowing (Q17 class 1 fix); Q-1169, D-1810; PLAN G1943; RegionSolution RS-1b, 123674830, ad4d5c375
   and 8144bc78c; SPEC 8.1.2, 8.15.2, 15.3.4, 15.6.1, 15.6.5, 23.1)
-  - **Rule.** A binder's bit in a Condition is its index in its scope's list (PairBinders), for the first 64. Where a definition has parts
+  - **Rule** (narrowed by R7-M348: the number is the binder's rank among those that mix in their declaring scopes, so the limit takes only a
+    binder past the 64th of them). A binder's bit in a Condition is its index in its scope's list (PairBinders), for the first 64. Where a definition has parts
     (HasParts), each binder of its scope's list at index 64 or above whose admitted set mixes a borrow with another Semantics in the
     binder's declaring scope (PairBinder.MixesBorrow of LayerAdmitted) is one location-only `Unsupported_Kd` at the binder, whatever the
     parts ask and however many definitions read it. Its owner is CheckCaseBound (Binding/Binding.CaseLimits.cs), which already decides
@@ -31200,8 +31201,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     F's review), and a later clause shifts it against a Type an earlier clause formed (program K; measured on the prototype: a V
     rejected, an I accepted, `artifacts/units/rs-1b/check/cl-v`, `cl-i`). A wider word: bits no Condition uses. The limit at each use of
     the slot: a family of sites, and records that depend on what a body asks.
-  - **Removal.** RS-1c, after RS-1: the number comes from the declaring scope and is carried by PairBinder, no Condition is formed from
-    a set whose clauses are not all bound (r-K0o-v, V, rejected before and after at any index), and the limit goes.
+  - **Narrowed** by R7-M348 (RS-1c, d0848dae3): the number comes from the declaring scope and PairBinder carries it, and no Condition is formed
+    before clause binding ends; the limit stays for a binder with no number (PLAN G1943, narrowed).
 
 - **R7-M296 The join a call took is judged again under its call's probe, and is never decided as a root (R7-I2 i-1; PLAN G1632)** (Back,
   2026-12-12; Q-1170, D-1811; a Small diff; F's Q-i2 of 12-12 08:56; `artifacts/units/r7-i2i/step0.md`) SPEC 14.9.2 steps 1 and 4, 10.5.1,
@@ -32551,6 +32552,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected.** `Case` as the name (PairBinder.Case and PairCase are whole cases); a type for each reading (the same bits and test, with a
     conversion at every join); the non-borrow encoding, typed; an `enum : ulong` (it brings the complement and the literal 0 back); a
     descending enumeration member (the rest of an ascending walk gives the same order).
+  - Amended by R7-M348 (2026-12-14): `Of` is called only by PairBinders' count, which writes PairBinder.Bit, the number every other reader
+    takes (PairSlotCondition, VaryingBinders, EveryBorrow, InBody, PairBinder.Borrows, CheckCaseBound); All as a Condition is a slot whose
+    binder has no number (PairBinder.Bit All: the 65th or later to mix in its declaring chain), or one not in scope at the use.
 - **R7-M344 The region table: one key, one test and one clear point for every kept read of a region's value (RegionSolution Rule 4;
   RS-3 c0, c1, c1b)** (Middle; 2026-12-14; Major (a new canonical component), behaviour unchanged; `ebe512f68` (c0), `9221812e5` (c1),
   `f0adc13e2` (c1b); design `artifacts/units/rs-3/design.md`, rulings `m-ruling.md`; builds on R7-M185, R7-M343; the owner's O-727 (a),
@@ -32675,6 +32679,41 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     hold a lower row's exact value per case); entries stored completed; the entries in the table's floor store (cleared at each key move,
     which a publication is); `Value` stored beside the entries (two copies of one fact); a new array per publication (40 B on every pass,
     warm passes included: three zero-allocation regressions fail).
+
+- **R7-M348 A pair binder's number is its rank among the binders that mix in their declaring scopes, carried by PairBinder; no Condition
+  is formed before clause binding ends** (Middle, 2026-12-14; Major, an acceptance move (class 3 removals); Q-1237, D-1888; PLAN G1943;
+  RegionSolution RS-1c, d0848dae3; narrows R7-M295, amends R7-M343; SPEC 8.1.2, 8.15.2, 15.6.1, 15.6.5, 23.1.1)
+  - **Rule.** A pair binder's bit in a Condition or a case is BorrowPattern.Of(n) where it is the n-th binder of its chain (PairBinders'
+    order, outer first) whose admitted set mixes a borrow with another Semantics in the binder's own declaring scope, for n below 64; All
+    for such a binder from the 65th on (no number); None for one that does not mix there (no Condition names it). Binding.PairBinders
+    computes it, PairBinder.Bit carries it to every reader (PairSlotCondition, EveryBorrow, InBody, VaryingBinders, PairBinder.Borrows and
+    MIR through it, CheckCaseBound), and it is the one caller of Of(int). One scope for every reader: an enclosing scope's numbers are a
+    prefix of an inner one's, and a member's clause that narrows its Type's binder changes no number.
+  - **Moment.** While clausesBindable is false (from ResetPass to BindDeclarations' write after BindConstraints) RetainLayerOutlives forms
+    no row: it appends to a pass list (deferredLayers) that FormDeferredLayers forms right after that write, and a selection query's
+    rollback truncates it beside its obligations. PairSlotCondition while clausesBindable is false is InternalInvariant_Kd. Both readers
+    join R7-N2d's set, removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger; a later stage delay goes to the owner then).
+  - **InBody** renumbers nothing: it returns its Condition after one test, the Condition within EveryBorrow of the body's root.
+  - **Reason.** An index made a mixing binder after 64 one-case binders lose its bit (R7-M295's Reason), and a number taken in the
+    reader's scope or during clause binding differs between two readers of one row (rs-1b ruling 1: programs H and K).
+  - **Residue (PLAN G1943, open).** A binder with no number stays the located Unsupported_Kd of every definition with parts whose list
+    holds it (R7-M295's soundness reason holds at that width): alone where every definition is within the case bound (res-n-v: a Type
+    with 64 mixing binders whose explicit constructor and method narrow them, the method's own mixing binder), beside OwnershipCaseLimit_Kd
+    where one is past it (res-v).
+  - **Moves** (56 programs, `artifacts/units/rs-1c/impl-f/cells-head.tsv` and `review-impl-m/cells.tsv`). Accepted (29 V; 26 the limit
+    before): q12b-wf-v-64, q5-cv-64, q5-v-64, rc2-nv-63, h64-v, k64-v, m64-v, tm128-v, c64-v, lim-method, lim-method-narrow, acc-v-64,
+    lim-base and the rest of `artifacts/units/rs-1c/design.md` §2; accepted by the moment (V,
+    UnprovenOriginRelation_Kd before at any index): r-K0o-v, r-K64o-v, sk0o-v. q12-wf-v-64 (V) loses the limit and a false
+    UnprovenOriginRelation_Kd and keeps its index-0 twin's UnprovenConstraint_Kd (PLAN G1944, RS-6h's). From the limit to the -63 or
+    index-0 twin's record: q3-i-64, q5-i-64, h64-i, k64-i, q12b-i-64, q3c-i-64, r-nest2-i, init-i-64, acc-i-64 and others (a Proof
+    record), init-let-i-64 (its UnresolvedBinding_Kd alone). Q13 (M's consent, `rs-1c/m-review/m-ruling.md` 7): added 9
+    UnprovenOriginRelation_Kd and 6 UnprovenConstraint_Kd, all on I programs dev rejects, each the -63 or index-0 twin's record at the
+    body's site, SPEC's own (O-665 (2)); removed 63 Unsupported_Kd on 52 programs (the limit), 15 UnprovenOriginRelation_Kd (8 on V
+    programs, the acceptance moves; 7 the limit's every-case record at the signature on I programs, as q5-cv-64 (V) carried it, each
+    program keeping its record at the body) and 1 UnprovenConstraint_Kd (q12b-wf-v-64).
+  - **Rejected.** Numbering in the reader's scope (H: a constructor's narrowing shifts its Type's rows), forming the Condition at judgment
+    (the layer kept in every row), a new flag beside clausesBindable, a wider word (bits no Condition uses), a per-member number for a
+    narrowed binder (unsound for one narrowed to ref).
 
 ## Tatara (adopted 2026-11-19)
 
