@@ -3488,9 +3488,13 @@ public sealed partial class Binding
         internal RegionRow Join(RegionRow other) => new(this.Covariant.Join(other.Covariant), this.Contravariant.Join(other.Contravariant));
 
         // SPEC 8.15.2, 15.6.5 (O-751 (a)): whether the region has a position in the case whose borrows are `borrows`, so exists there: a pair
-        // layer's slot exists only where its binder is a borrow. The one existence test: At reads it, and the oracle's meet arm (a region
-        // with a position in some case, ExistsIn(ulong.MaxValue), is no operand of a meet where it does not exist).
+        // layer's slot exists only where its binder is a borrow. The one existence test: At reads it, and Missing.
         internal bool ExistsIn(ulong borrows) => this.Covariant.In(borrows) || this.Contravariant.In(borrows);
+
+        // SPEC 8.15.2, 15.6.5 (O-751 (a)): the binders beyond `borrows` whose borrow cases have the region, where the case of `borrows` has
+        // it not (ExistsIn): each position is a pair slot of one binder, so it exists where one of them is a borrow. None where it exists
+        // there or has no position. Read by the oracle's meet arm, which asks an operand in those cases (Oracle.OutlivesWhere).
+        internal ulong Missing(ulong borrows) => this.ExistsIn(borrows) ? 0 : (this.Covariant.Bits | this.Contravariant.Bits) & ~borrows;
 
         // The variance in the case whose borrows are `borrows`; with no position there (ExistsIn), the one with every borrow (Unused: none
         // at all).

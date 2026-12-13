@@ -220,15 +220,23 @@ public sealed partial class Binding
             }
 
             // A meet outlives the target exactly where each operand does, one the graph names too: an operand carried in some cases alone has
-            // no edge in the others (ValueEdge), so a closure that does not reach the meet does not decide it (lo3-long-v). An operand that
-            // does not exist in the case (its row, RegionRow.ExistsIn) is no operand there (SPEC 8.15.2, 15.6.5; O-751 (a)).
+            // no edge in the others (ValueEdge), so a closure that does not reach the meet does not decide it (lo3-long-v). An operand is
+            // asked where it exists among the cases the Close stands for, as an entry is (OutlivesWhere; SPEC 8.15.2, 15.6.5; O-751 (a)): under
+            // `k` where it exists there, else under `k` joined with each binder whose borrow case has it (its row, RegionRow.Missing), so a
+            // one-case Close without it has it as no operand.
             for (var i = 0; i < source.Operands.Count; i++)
             {
-                if (!(binding.Region(source.Operands[i]) is { Row: var row } && row.ExistsIn(ulong.MaxValue) && !row.ExistsIn(k)) &&
-                    !this.Outlives(source.Operands[i], k, inTurn))
+                var (operand, missing) = (source.Operands[i], binding.Region(source.Operands[i])?.Row.Missing(k) ?? 0);
+                do
                 {
-                    return false;
+                    if (!this.OutlivesWhere(operand, missing & (~missing + 1), k, inTurn, true))
+                    {
+                        return false;
+                    }
+
+                    missing &= missing - 1;
                 }
+                while (missing != 0);
             }
 
             return true;
@@ -258,7 +266,8 @@ public sealed partial class Binding
         }
 
         // Outlives of an Origin that exists in the cases whose borrows include `at` (SPEC 15.6.5 (s2), 8.15.2): asked under `k | at`, the cases
-        // the Close stands for where it exists; in a one-case Close where it does not exist, `absent`. The one form of EntriesOutlive's entry.
+        // the Close stands for where it exists; in a one-case Close where it does not exist, `absent`. The one form of EntriesOutlive's entry
+        // and of the meet arm's operand.
         private bool OutlivesWhere(BoundOrigin origin, ulong at, ulong k, bool inTurn, bool absent)
             => this.oneCase && !RegionEntry.PresentIn(at, k) ? absent : this.Outlives(origin, k | at, inTurn);
 
