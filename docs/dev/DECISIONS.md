@@ -1066,6 +1066,7 @@ resumed by R4-M86 (2026-10-20).
     source beside literals makes the part wait rather than be typed (`keep(if c => foo.bar() else => 2)` leaves `T` unbound, where SPEC
     14.9.2 gives `foo.bar()`'s Type); it goes with G129's late fit (BU decision E13: a join propagates its decided Type into its
     literal sources, after which such a part can be bound and is Typed).
+  - Amended by R7-M314 (R7-I2 g-2): for a control-flow argument the kind is decided by its root join once its tree is bound, not by the survey; the arithmetic half of owner decision (1) stands.
   - U4b, the parts of a call that completes none (SPEC 23.1.2, 10.1): a Literal or waiting part is bound only once its call selects a
     candidate. A call that ends unresolved, with no selected candidate or one that failed before completing its arguments, binds each
     argument part still unbound on its own under the argument probe (`CompleteUnselected`, from `BindCall`), so the part's own problems
@@ -3331,6 +3332,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     the outcome rule's "when that one failed, is `Dependent` on it" and `DefaultWaitingSources`.
   - ③: a control-flow part is Literal when every result source other than Never is a literal, at least one (`ResultSurvey.Unknown` and
     `Never` split `Other`); an arithmetic operand's `AllLiteral` keeps Never as not literal (SPEC 12.3.3, 13.3.4).
+  - Amended by R7-M314 (R7-I2 g-2): ③'s words stand; for a control-flow argument they are read from the bound tree (`ClassifiedByCall`), so every Never source counts, `nv.0` and `$abort("x")` too.
   - Supersedes BU-2's owner decision (1), "a control-flow argument is Literal only when all its result sources are Literal", and the
     Never half of its U4 sentence "Literals beside only Never or unknown sources (...) need an expectation or a default, so the part
     waits" (③; an unknown source beside literals still waits); BU-4 U3's "when none supplies one, the sources' own Types compete", U4's
@@ -31679,6 +31681,68 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     cc4, cinv, cjoin1 to cjoin3, the joins with jarg, jarg2 and jarr2, and others; keepcvar, rejected before, is a guard), rawPlain-i, rawVar-i; by SPEC's letter also cinfmr (a Closure's inferred result met with t, only read by its caller; accepted before) and, with R7-M300, stclos-u-v and cinfs-u-v (a Closure publishes x, which outlives
     `static`, held during an exclusive raw borrow: the borrow reaches the published x, at `static`; invalid by the owner's A4, accepted by each unit alone). Q13: loc and cown, a Refuted relation for the Loan
     conflict at the local's end; two records on m1, mv, mn, mm, meet3, cinfm, callmeet, joinlet and the joins, as their `var` twins. Whole suite on the merge with dev 65e58f468: 53,739 tests, 0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
+- **R7-M313 A join's verdict has one publisher; the array arm and the collection of a join each have one member** (Back, 2026-12-12; R7-I2 g-0,
+  behavior unchanged; design `artifacts/units/r7-i2g/design-g.md` §1) SPEC 14.9.1, 14.9.2, 23.1.2. `PublishVerdict` publishes a join's conflict
+  record, Type, rest or nothing. Before, DecideResult, DecideWaiting's judged row and the failed array evidence's row each chose among these, and
+  each asked `Withheld`, which is deleted. `CollectResults` ends a result target's collection, and `InferArrayResult` is the survey's array arm,
+  which R7-I2 e2 deletes. No verdict, record or text moves on the 975 twins, the 60 borrow forms or 17,636 pair tuples.
+- **R7-M314 A control-flow argument is Literal once its bound tree gives unfitted literals alone; its call decides the kind** (Back, 2026-12-12;
+  R7-I2 g-2, Q-1186, D-1831; the owner's O-723 (A), O-732 (A), O-737 (A), 2026-12-12 and O-739 (A), 2026-12-13; Major, an acceptance mover; design
+  `artifacts/units/r7-i2g/rescope-g2.md` (B)) SPEC 3.1.1, 10.1, 10.2.1, 10.5.1, 14.9.1, 14.9.2 steps 1 and 3.
+  - Rule: a selection, `do` or `loop` argument is bound under its call's argument probe, with its literals waiting for the call. Its root join
+    decides the kind once JudgeNested and JudgeOwn have run (`ClassifiedByCall`). It is Literal when its results other than Never are unfitted
+    literals alone, at least one, with nested waiting joins flattened (`AddResults`), and when it rests on no failed part (`Cause`). Otherwise
+    it is Join. A Literal flow is the literal on every path, whatever its Never sources are and wherever they stand: `nv.0`, `$abort("x")`,
+    `fail()`, `(return ())` as an arm, `yield` and `exit` operands. It is prepared once, as a Join is.
+  - Readers: `PartDefault`, `FitsLiteralPart` and `SlotSolution.Default` read the flow's bound literals through one walk (`AddLiterals`,
+    `LiteralFlow`). The default is that of the first literal that has one (`FirstLiteral`; `null` has none, SPEC 10.2.1). Each literal is fitted,
+    and `Default` binds each literal that misfits, not the flow. `ComposedJoin` is null for a Literal flow; what a Literal flow contributes
+    is R7-M331's (`OwnContribution`: a literal never proves a premise), as for a direct literal.
+  - Deleted: PrepareArgument's survey arm; the survey's fit (`fit`, `LiteralFit`, `LiteralMisfit`, `ResultSurvey.Fits`); JudgeOwn's `shape`;
+    WaitsForCall's Literal row. The survey keeps two readers: an arithmetic operand (`AllLiteral`, `Default`) and Materialization (`OneValue`).
+  - Supersedes, for control-flow arguments: BU-2 U4, "an `if`, `match`, `loop` or `do` part is Literal exactly when every result source is a
+    literal, as ControlFlow's one source enumeration finds it", and the moment of BU-43 ③, whose words stay ("a control-flow part is Literal
+    when every result source other than Never is a literal, at least one"). The reason that no longer holds: the kind could be read only
+    before binding. Since R7-M221 the Join path reads a flow bound, and the survey cannot read every Never source, so `fail()` and `nv.0` gave
+    one flow two kinds. Kept: BU-2's owner decision (1) for arithmetic operands (`x + (if c => 1 else => stop())`, `x: i64`, stays
+    `TypeMismatch_Kd`).
+  - A literal without a default (`null`) is fitted at a parameter Type that holds an unbound slot (`TryCandidateCore`: `OpenType`, `FitArgument`),
+    and a misfit makes the candidate inapplicable. Valid now: `raw(null, 1)` (`raw<T>(v: raw/T, w: T)`), `pick(null)` beside `pick(p: raw/i64)`,
+    `same(first(null), x)` (SPEC 10.1, 10.5.1).
+  - O-737 (A), SPEC 3.1.1 as written, for an open T too: an integer literal fits `Wrapping<T>` with T unbound (`ShapeTarget` in
+    `FitsLiteralShape`). With `mv<T>(v: Wrapping<T>) -> T`, `hw<T>(r: Wrapping<T>) -> T` beside `hw(r: i64)`, `x: i64`, the moves on R7-I2's
+    generated sets (g2c 138, g2b 51), each by one rule:
+    - I -> V (g2c 90, g2b 14): the generic candidate now applies, beside an `f64`, Range or FromEnd overload that the literal does not fit,
+      and `same(mv(1), x)` (the call waits for its expected result).
+    - V -> I, `AmbiguousBinding_Kd` (g2b 27, g2c 9): `let j = hw(1)` and `keep(hw(1))`, where both overloads take the literal ("A literal
+      argument that fits overloads for both is ambiguous", 3.1.1).
+    - V -> I, `InvalidNumericLiteral_Kd` (g2b 10, g2c 18): `same(hw(1), 3000000000)`. `hw(1)` is no longer independently typable, so
+      3000000000 takes the default i32 (12.3.1).
+    - V -> I, `NoApplicableOverload_Kd` (g2c 21): `same(hw(1), x)` with the nested call ambiguous; the outer call has no candidate.
+  - O-739 (A), SPEC 3.1.1, 10.5.1: no default is a wrapping Type, so an integer literal (or a Literal flow) at a Wrapping layer whose
+    Type is not fixed binds nothing in the late pass (`InferLiteral`: `ShapeTarget` over `LiteralInputType`); the selected candidate's
+    checks, run once more after the pass, meet it at `Wrapping<U>` once another argument, the expected result or a Type argument bound
+    the slot, in any argument order, and a slot still unbound is the call's `UnboundTypeArgument_Kd` (10.2.1). Before, the literal's
+    default i32 was evidence at `Wrapping<T>` and failed there when the literal came first: `qw<T>(w: T, r: Wrapping<T>)` accepted
+    `qw(1, 2)` while `qr<T>(r: Wrapping<T>, w: T)` rejected `qr(2, 1)`. Moves on R7-I2's generated sets (commit 4 alone):
+    - I -> V (g2b 42): the order-reversed forms `qr(F, 1)`, `qr(F, id(1))` and `qd(1, 2, 1)` with
+      `qd<T>(r: Wrapping<T>, r2: Wrapping<T>, w: T)`.
+    - Record move on rejected programs (g2c 24, g2b 147; Q13, counted): `mv(1)`, `hf(1)` beside `hf(r: f64)`, their flows and `q(F, null)`
+      at `q<T>(r: Wrapping<T>, w: T)`: `NoApplicableOverload_Kd` -> `UnboundTypeArgument_Kd`.
+  - O-732 (A): a flow of literals beside a sibling whose Type holds a borrow gets what the same literals give as arguments of their own. With
+    `F` = `(if c => 1 else => 2)` and `m: ref/i32`: `same(F, m)` and `tri(F, m, F)` become `UnsatisfiedOriginRelation_Kd`, as `same(1, m)` is
+    (10.8 Solving); `id([F, m])`, `keep([F, um])` and `keep([F, m, id(1)])` become valid, as `id([1, m])` is (4.3.1, 10.5.1). The same holds at
+    Tuple elements and Dictionary places.
+  - Late Never (the reason for the new moment): with `start<T>(range: Range<T, T>)`, `start(if c => 0..3 else if d => 1..2 else => $abort("x"))`
+    becomes valid as its `fail()` spelling was, and `pick(...)` beside `pick(range: Range<i64, i64>)` becomes `AmbiguousBinding_Kd`. On
+    the generated sets, every `nv.0`, `$abort`, `fail()` and plain spelling now has one verdict and one set of record codes. g2b's 473
+    `InternalInvariant_Kd` on dev (two ranges that misfit each other) are gone.
+  - Records (O-723 (A); one rule): a flow of literals has the records its `nv.0` spelling has. A misfit leaves the enclosing call
+    `PrerequisiteUnavailable_Kd` instead of `UnresolvedBinding_Kd`. Where the flow's first default binds a slot, the call loses
+    `UnboundTypeArgument_Kd` and the misfitting literal keeps its own record. The `yield` and `exit` arms of a flow at a closed Type
+    keep the join's record alone, as its `if` arms and its `nv.0` spelling had on dev.
+  - Rejected: (A) a fit of its own per place (g-2, g-2a, O1). It needs four places taught, and a plain flow never equals its literals there.
+    (C) one fit with two kinds: the same four places. (D) g-3 without g-2: it leaves the late-Never verdicts open and undoes O-732 (A).
 - **R7-M315 Where every binding of a slot is covariant, a meet that holds another call's region is opened (PLAN G2000)** (Middle; 2026-12-12; Major, an acceptance mover (class 1); Q-1187,
   D-1832; F's agreement for its component, board 12-12 13:56; `artifacts/units/g2000/`: design.md, coverage.md, labels.md, M's m-ruling.md, review/review.md (384 programs, ACCEPT WITH CONDITIONS)) SPEC 10.8, 15.3.6, 15.6.4
   step 1.
