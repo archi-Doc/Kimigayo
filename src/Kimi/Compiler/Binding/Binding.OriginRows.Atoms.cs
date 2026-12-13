@@ -30,7 +30,7 @@ public sealed partial class Binding
     {
         var slice = this.OriginRows(body);
         var use = this.compilation.SyntaxOf(site);
-        var atom = this.CanonicalOrigin(this.OriginAtUse(origin, use));
+        var atom = this.CanonicalOrigin(this.OriginAtUse(origin, use, BorrowPattern.None));
         return this.InternAtom(slice, atom, use, PartOf(atom, slice));
     }
 

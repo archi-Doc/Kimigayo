@@ -475,7 +475,7 @@ public sealed partial class Binding
         bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
 
         BoundOrigin Read(BoundOrigin origin)
-            => this.RegionValueAtUse(origin, value) is var read && this.FixedAtCall(read) ? this.RegionValue(read) ?? read : read;
+            => this.RegionValueAtUse(origin, value, BorrowPattern.None) is var read && this.FixedAtCall(read) ? this.RegionValue(read) ?? read : read;
     }
 
     // SPEC 15.6.1, 15.8.2, 5.2.2, 15.6.5 (DECISIONS R7-M310): a Closure's body assumes the Type of each binding it carries well formed
@@ -507,7 +507,7 @@ public sealed partial class Binding
     // the one that nobody stated (WellFormedPremises.NextPart), and a Closure's creation (RelateCarriedAnchors). The one owner of "a relation
     // ends at a raw anchor": FormInferredType's Held asks it, so a binding's relation is held there exactly where a reader states it, and
     // is a row where none does. Removed with both readers and Held's test when a raw Borrow is a region with a source (RegionSolution).
-    private bool EndsAtAnchor(BoundOrigin end, Koto use) => this.RegionValueAtUse(end, use) is var read && HasAnchor(read) && !FixedIn(read, this.formingBody);
+    private bool EndsAtAnchor(BoundOrigin end, Koto use) => this.RegionValueAtUse(end, use, BorrowPattern.None) is var read && HasAnchor(read) && !FixedIn(read, this.formingBody);
 
     // SPEC 15.3.7: a whole-contract comparison proves the implementation's instantiated input well formed from the premises at `use`
     // wherever its solve replaced an Origin of the required input, whose own well-formedness covers every position it kept.
