@@ -192,7 +192,6 @@ public class ArchitectureRulesTest
         "Binding.AsWritten.cs:WrittenEnvironment=1 unchanged",
         "Binding.AsWritten.cs:WrittenProjection=1 kind",
         "Binding.AsWritten.cs:WrittenProjection=2 unchanged",
-        "Binding.AssociatedFormation.cs:StoresTypeArgument=2 declared",
         "Binding.AssociatedInference.Demand.cs:SameEvidence=1 sufficient", // O-639 (e) AD: one object, else the head's HeadIdentityProven
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 declared",
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 key",
@@ -379,6 +378,8 @@ public class ArchitectureRulesTest
         "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
         "Binding.OwnedConversions.cs:JudgeErasedOwned=1 key",
         "Binding.PairCases.cs:CaseType=1 unchanged",
+        "Binding.PairCases.cs:OwnedImage=1 unchanged", // O-757 C1 (o757 ruling 15.4): a formation row's end keeps its owned atom where the occurrence's substitution leaves its Type as it is (the identity occurrence).
+        "Binding.PairCases.cs:OwnedOrigin=2 key", // O-757 C1 (o757 ruling 15.4; PLAN G2134): the owned atom's key, slot 0 for the root parameter itself, and its interned entry's Type.
         "Binding.PairCases.cs:PairSlotCondition=1 key",
         "Binding.ParameterShapes.cs:SameBinding=1 sufficient",
         "Binding.Patterns.cs:BindPattern=1 kind",
