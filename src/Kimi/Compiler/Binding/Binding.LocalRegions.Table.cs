@@ -26,7 +26,7 @@ namespace Kimi.Compiler;
 // The rows: the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each completed upper
 // case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case, endInTurn)
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows, endInTurn) to (End, Read)), the
-// kept walk (Chains: endIndex, endSets, keptEnds, everyIndex, everyEnds), the kept outlives variables (outlivesKept) and ValueIn's reads
+// kept walk (Chains: endIndex, endSets, keptEnds), the kept outlives variables (outlivesKept) and ValueIn's reads
 // (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased). The case-free value
 // (D1) is the null request's row (M2's one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in
 // RS-3 a published value and a call-fixed region's value are read through the same reads during their body's binding (ResultPremises'
@@ -95,7 +95,7 @@ public sealed partial class Binding
         return !this.formingBody.IsBody && this.waitingSet.Count == 0 && this.fixingLocal is null;
     }
 
-    // The one clear point, at each entry of the stores (ValueIn, a request, ChainsOf and EveryEnds, BeginOutlivesRun, StrongestEnd): where
+    // The one clear point, at each entry of the stores (ValueIn, a request, ChainsOf, BeginOutlivesRun, StrongestEnd): where
     // the table does not hold, each store with no read of it open is cleared, capacity kept (the walk with no walk open, the kept outlives
     // variables with no run open beyond them), and the stores take the current key where all were cleared and the context keeps rows.
     private void KeepTable()
@@ -115,8 +115,6 @@ public sealed partial class Binding
             this.endIndex.Clear();
             this.endSets.Clear();
             this.keptEnds.Clear();
-            this.everyIndex.Clear();
-            this.everyEnds.Clear();
         }
 
         var runs = this.outlivesVariables.Count == this.outlivesKept.Variables;

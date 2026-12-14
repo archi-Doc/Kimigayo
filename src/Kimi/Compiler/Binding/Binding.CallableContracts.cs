@@ -80,7 +80,7 @@ public sealed partial class Binding
             // SPEC 15.3.7: only the implementation's call Origins are solved, also under its result premises and its declared relations.
             this.CollectDeclaredRelations(inference, declaringType);
             if (!(implementation.Binder is FunctionKoto
-                ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType)
+                ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType, default, null)
                 : this.SolveOriginInference(inference, origins, inputs, [])))
             {
                 // SPEC 15.3.6: no candidate or a conflict may rest on a skipped held pair. An early verdict (R7-C2e2 e2-5b R2.1): every
