@@ -17,8 +17,10 @@ namespace Kimi.Compiler;
 //   inference obligations of resolved Origins, and the region bounds that publish their resolutions.
 // - Invariants: a local's Origins are resolved once, when its initializer is bound, before any later use reads its Type; the
 //   initializer's declaration is closed (State 3) before the annotation's is matched. A local whose initializer failed or rests (no
-//   Type from it) gives each omitted Origin the Unbound image of the region it would have, keyed on the local (never on the occurrence,
-//   whose pending atom it would be), resting on the initializer (RestPendingOn's path c): every reader rests on it (PLAN G2166).
+//   Type from it) gives each Origin its Type omits the Unbound image of the region it would have instead, keyed on the local
+//   (never on the occurrence, whose pending atom it would be), whose declaration's cause is then the initializer (RestPendingOn, after
+//   that declaration's own completion, begun or not): every Binding reader of the image rests on it through UnboundCause (RestingPart,
+//   the declaration rows), and A5's view classes it Dependent (DECISIONS R4-M118); its inference obligation stays unresolved (PLAN G2166).
 // - Prohibitions: no judgment of a relation (Binding.OriginClauses.cs and the proof judge them); no region value (Binding.LocalRegions.cs
 //   publishes it, and that a region has none); no message text.
 public sealed partial class Binding
@@ -93,6 +95,8 @@ public sealed partial class Binding
     // construction's clause and its call's solution, DECISIONS R7-M318), which no walk from the slot's region reaches, are handed to that
     // region once every omitted slot has one, each end read as the declaration resolves it (ResolveOrigin, as a row's end is read at its
     // use, DeclaredAtUse): a sibling slot such a bound names is that slot's region, never the omitted Origin, which no reader resolves.
+    // `actual` is the input the rule reads, not a mode: with none (the initializer failed or rests), each omitted slot is the Unbound image
+    // of its region, resting on the initializer, and its inference stays unresolved (IsVerifiedOriginObligation) with no record (IsUnjudged).
     private BoundType InferLocalOrigins(BoundType declared, BoundType? actual, VariableKoto owner, BindingScope scope, int slot)
     {
         OriginDeclaration? declaration = null;
@@ -126,8 +130,11 @@ public sealed partial class Binding
                 Bind(pending);
             }
 
-            this.obligationSet.Remove(new(obligation));
-            this.obligations.RemoveAt(i);
+            if (actual is not null)
+            {
+                this.obligationSet.Remove(new(obligation));
+                this.obligations.RemoveAt(i);
+            }
         }
 
         if (declaration is null)

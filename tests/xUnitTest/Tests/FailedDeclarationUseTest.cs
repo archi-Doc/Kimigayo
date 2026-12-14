@@ -24,13 +24,18 @@ public sealed class FailedDeclarationUseTest
     // PLAN G2166 (SPEC 23.1.2, 15.3.6): a local whose initializer failed gives each Origin its written Type omits the Unbound
     // image of its region, resting on the initializer, so a relation over it adds no record (xV `var` slot, vL `let`, vProj a projection,
     // vRef a borrow layer: dev added UnprovenOriginRelation_Kd at the Closure's `=> w`); with a valid initializer (vOk, vRefOk) the relation
-    // keeps its own record.
+    // keeps its own record. Binding's readers rest on the image's cause, for a local whose declaration was begun (owB, `C{x}`) as for one
+    // whose was not (owU): the Owned judgment at the call adds no UnprovenConstraint_Kd, which owB kept while a begun declaration's image
+    // had no cause (owBOk: a valid initializer keeps it).
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    var t: C{x} = nosuch()\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    let t: C{x} = nosuch()\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    var t: C = nosuch()\n    let g = func (w: ref/i32 during (t.s and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("func f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    let k: ref/i32 = nosuch()\n    let g = func (w: ref/i32 during (k and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    var t: C{x} = C.init()\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData("func f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    let k: ref/i32 = r\n    let g = func (w: ref/i32 during (k and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc own<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc f() -> i32\n    var t: C{x} = nosuch()\n    return own(t@move)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc own<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc f() -> i32\n    var t: C = nosuch()\n    return own(t@move)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc own<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc f() -> i32\n    var t: C{x} = C.init()\n    return own(t@move)\npublic func main() => ()\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;

@@ -120,9 +120,9 @@ public sealed partial class Binding
                 inferred = this.ResolveInitializerOrigins(inferred, initializerOrigins, variable, scope, ref slot);
             }
 
-            // PLAN G2166: a local whose initializer failed or rests (an initializer and no Type from it) completes its
-            // omitted Origins too, each resting on that initializer (InferLocalOrigins).
-            if (symbol.Kind == BindingSymbolKind.Local && declared is not null && (inferred is not null || variable.InitializerKoto is not null))
+            // PLAN G2166: with no Type from its initializer (it failed or rests), the local's omitted Origins rest on that initializer
+            // (InferLocalOrigins).
+            if (symbol.Kind == BindingSymbolKind.Local && declared is not null && variable.InitializerKoto is not null)
             {
                 declared = this.InferLocalOrigins(declared, inferred, variable, scope, slot);
             }
