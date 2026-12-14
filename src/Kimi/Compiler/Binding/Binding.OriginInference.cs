@@ -224,8 +224,9 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 step 3: the declared relations of the solve's binder (a callee's clauses, an enum's, an implementation's) as
     // bounds of its solve (OriginInference.Bounds), each with its clause as its source, a constructor's owner Type's stored Origins
     // projected onto `declaringType`. The one reader of the declarations for a solve; each producer collects them after its other bounds
-    // and before its solve, a call before its opening too, which reads them (SlotSolution.OpenWaited: CollectCaseLimits). A run's bounds
-    // are cleared at its begin (BeginOriginInference), so a run collects them once; a second collection in a run adds nothing (Add).
+    // but a call's result premises (AddResultBounds) and before its solve, a call before its opening too, which reads them
+    // (SlotSolution.OpenWaited: CollectCaseLimits). A run's bounds are cleared at its begin (BeginOriginInference), so a run collects them
+    // once; a second collection in a run adds nothing (Add).
     private void CollectDeclaredRelations(OriginInference inference, BoundType? declaringType)
     {
         if (!this.originDeclarations.TryGetValue(inference.Binder, out var declaration))
@@ -914,8 +915,9 @@ public sealed partial class Binding
     }
 
     // G1801 (13) (SPEC 8.15.2, 15.6.5; PLAN G834): at a call's opening (SlotSolution.OpenWaited), from the bounds its run collected
-    // so far (the arguments', the inputs' premises and the callee's declared relations, CollectDeclaredRelations), each variable the call
-    // may open (OriginInference.Openable) whose fold (Conditional) would make one value of limits that differ by case: it has a limit in
+    // so far (the arguments', the inputs' premises, the callee's declared relations and its result premises: CollectDeclaredRelations,
+    // AddResultBounds), each variable the call may open (OriginInference.Openable) whose fold (Conditional) would make one value of limits
+    // that differ by case: it has a limit in
     // every case, and a limit only some cases require (CaseLimit) that is not proven there to outlive the meet of its every-case limits
     // that name no variable (a case limit's longer end is the argument's Origin as collected, CollectOriginInference, or, an input
     // premise's, a variable, read through its own limits: Outlives; an every-case limit whose
