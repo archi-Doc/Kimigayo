@@ -2665,12 +2665,17 @@ public sealed partial class Binding
                 return true;
             }
 
+            // An earlier slot of the same body published at `origin`: some entry of its row is `origin` (one entry until P2; RS-7f keeps or
+            // changes this meaning, since an entry present in some cases only does not say `origin` was followed alone).
             this.OriginProofMetrics?.CandidateStep();
             for (var i = 0; row is not null && i < row.Targets.Count; i++)
             {
-                if (SlotRegion(row.Targets[i].Origin) && ReferenceEquals(this.Region(row.Targets[i].Origin)?.Value, origin))
+                foreach (var entry in SlotRegion(row.Targets[i].Origin) && this.Region(row.Targets[i].Origin) is { } target ? target.Published : [])
                 {
-                    return true;
+                    if (ReferenceEquals(entry.Origin, origin))
+                    {
+                        return true;
+                    }
                 }
             }
 
@@ -3579,9 +3584,9 @@ public sealed partial class Binding
         // (the value, None), held in the row.
         internal ReadOnlySpan<RegionEntry> Published => this.published.Origin is null ? [] : new(in this.published);
 
-        // The one entry's Origin, null with none, for the case-free readers RS-7b and RS-7f move to the entries; a row with an entry per
+        // The one entry's Origin, null with none, for FixedRegion, the case-free reader RS-7f moves to the entries; a row with an entry per
         // case is a broken contract there.
-        [Transitional("RS-7f", Reason = "PathRegion, RestingPart, AddRegionValueRows and Reaches (RS-7b) and FixedRegion (RS-7f) read the one value until each reads the entries.")]
+        [Transitional("RS-7f", Reason = "FixedRegion (RS-7f) reads the one value until it reads the entries.")]
         internal BoundOrigin? Value => this.Published switch
         {
             [] => null,
