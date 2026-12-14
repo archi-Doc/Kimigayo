@@ -173,17 +173,13 @@ internal sealed partial class MirBuilder(Compilation compilation)
     // statement's, its Meaning; none (unknown) for a statement whose value Binding failed, a failed declaration's or an Error's (PLAN G1073).
     private static BoundType? Held(Koto node) => HirTables.PlanOf(node).DiscardedType ?? KnownType(node);
 
-    // Whether the HIR publishes a definition's node (an Op written; a synthesized executing function, which shares its accessor's body, has
-    // none) and evaluates its value node (its body, expression body or initializer, not Syntax).
-    private static bool Evaluates(Koto node, Koto? value) => value is not null && HirTables.Op(node) != HirOp.Unset && HirTables.Op(value) != HirOp.Syntax;
-
-    // Whether the HIR publishes a definition its walk reached and evaluates its value (Evaluates): exactly a Body's or a Closure's, and a
-    // closure definition's whatever its creation (DECISIONS R5-M63); a struct's where its Field initializers have a layer body (Layered).
+    // Whether the HIR publishes a definition its walk reached and evaluates its value (HirTables.Evaluates): exactly a Body's or a Closure's,
+    // and a closure definition's whatever its creation (DECISIONS R5-M63); a struct's where its Field initializers have a layer body (Layered).
     private bool Published(Koto node) => node switch
     {
-        FunctionKoto function => Evaluates(node, (Koto?)function.Body ?? function.ExpressionBody),
-        PropertyAccessorKoto accessor => Evaluates(node, accessor.Body),
-        PropertyKoto property => Evaluates(node, property.InitializerKoto),
+        FunctionKoto function => HirTables.Evaluates(node, (Koto?)function.Body ?? function.ExpressionBody),
+        PropertyAccessorKoto accessor => HirTables.Evaluates(node, accessor.Body),
+        PropertyKoto property => HirTables.Evaluates(node, property.InitializerKoto),
         StructKoto structure => this.Layered(structure),
         _ => false,
     };
