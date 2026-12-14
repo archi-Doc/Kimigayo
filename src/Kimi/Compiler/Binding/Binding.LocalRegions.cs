@@ -774,7 +774,11 @@ public sealed partial class Binding
     // region of the body (RegionIn), a raw anchor of it (15.6.5: an inner node of a chain; PLAN G1997), or an Origin that a
     // local's annotation or initializer omitted, an alias of the bounds that solved it (ResolveInitializerOrigins), which a relation formed
     // before its solution names.
-    private static bool FollowedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind is OriginKind.Inference or OriginKind.Anchor && !EnclosingAtom(origin, body);
+    private static bool FollowedIn(BoundOrigin origin, ExecutableBody body) => FollowedKind(origin) && !EnclosingAtom(origin, body);
+
+    // The kinds whose recorded relations are followed (FollowedIn) and whose readers may read them by their sources (RegionTable.Binders'
+    // SourcesRow; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
+    private static bool FollowedKind(BoundOrigin origin) => origin.Kind is OriginKind.Inference or OriginKind.Anchor;
 
     // SPEC 15.3.4, 15.3.6 (PLAN G1756 B): whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue
     // owns: a region slot (SlotRegion) or a local input (BoundOrigin.IsLocalInput: a body inference variable of a local's initialized Type or
