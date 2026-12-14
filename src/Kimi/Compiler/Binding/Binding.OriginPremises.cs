@@ -51,8 +51,8 @@ public sealed partial class Binding
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
     // `condition` (None: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
-    // erased-callable relations and AddRegionMeet's region values and meets), one case-free family until PLAN G1801's fix, whose 0 is no
-    // contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose `condition` is the
+    // erased-callable relations, one case-free family until PLAN G1801's fix, and AddRegionMeet's, each pattern of the view in one graph
+    // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose `condition` is the
     // binder that is no borrow in the edge's case) and retention's relations all write through it; the closure's own I3 edges, an anchor's
     // and its stated Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, BorrowPattern condition)
@@ -812,11 +812,12 @@ public sealed partial class Binding
             AddPremiseEdge(environment, this.PremiseNode(environment, type.OriginArguments[i]), shorter, rule, condition);
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < PartCount(type); i++)
         {
-            if (this.FirstVisit(type.Components[i], query, rule == OriginPremiseRule.HeldResult ? (byte)2 : (byte)1))
+            var part = Part(type, i);
+            if (this.FirstVisit(part, query, rule == OriginPremiseRule.HeldResult ? (byte)2 : (byte)1))
             {
-                this.StoredPremisePart(environment, type.Components[i], shorter, rule, condition, query);
+                this.StoredPremisePart(environment, part, shorter, rule, condition, query);
             }
         }
     }

@@ -260,8 +260,8 @@ public sealed partial class Binding
 
         for (var i = 0; i < inference.WellFormed.Count; i++)
         {
-            var (longer, shorter, condition) = inference.WellFormed[i];
-            inference.WellFormed[i] = (this.SlotValue(longer, inference, slotValues), this.SlotValue(shorter, inference, slotValues), condition);
+            var (longer, shorter, substitute, condition) = inference.WellFormed[i];
+            inference.WellFormed[i] = (this.SlotValue(longer, inference, slotValues), this.SlotValue(shorter, inference, slotValues), substitute, condition);
         }
 
         var kept = 0;

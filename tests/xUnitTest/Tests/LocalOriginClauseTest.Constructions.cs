@@ -4,9 +4,9 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.6.4 steps 1 and 3, 15.3.6 (PLAN G966; DECISIONS R7-M321): the Origins that a construction's arguments give are the meet of all
-// their upper bounds, its Type's own clauses among them, as a function's and an Enum Case's are. Labels from SPEC before the runs
-// (artifacts/units/g966/coverage.md; the rows' names are its programs').
+// SPEC 15.6.4 steps 1 and 3, 15.3.6 (PLAN G966, G2143; DECISIONS R7-M321): the Origins that a construction's arguments give are the meet
+// of all their upper bounds, its Type's own clauses and its inputs' well-formedness among them, as a function's and an Enum Case's are.
+// Labels from SPEC before the runs (artifacts/units/g966/coverage.md, artifacts/units/g2143/labels.md; the rows' names are their programs').
 public partial class LocalOriginClauseTest
 {
     private const string RelHeader = "    Self is Copy\n    origin a outlives b\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n";
@@ -41,6 +41,32 @@ public partial class LocalOriginClauseTest
     private const string RawBorrow = "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n{o}    unsafe\n        let u = (*p)@ref\n";
 
     private const string Unproven = "UnprovenOriginRelation_Kd: ";
+
+    // G2143: `q` takes `e` from x's argument and `o` from y's instantiated Type (`ref/(Bx during o) during q` needs `o outlives q`); a value
+    // read at `o` is valid, one read at `e` needs `o outlives e`, unknown at the read.
+    private const string Bx = "struct Bx {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n";
+
+    private const string Gn = Bx + "struct Gn<U> {q}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, y: Option<ref/U during q>) => self.x = x\n";
+
+    private const string Taker = "func k(p: ref/i32 during e, o: ref/i32) -> i32\n";
+
+    private const string AtO = "    let t = g.x\n    let u: ref/i32 during t = o\n    return 0\n";
+
+    private const string AtE = "    let t = g.x\n    let w: ref/i32 during e = t\n    return 0\n";
+
+    // `s is owner or ref`: y's premise exists in the ref case only.
+    private const string PairTarget = Bx + "struct Gt<s2/W, r/U> {q}\n    s2 is owner or ref\n    r is owner or ref\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, d: r/U, y: Option<s2/U during q>) => self.x = x\n" +
+        "func k<s/T>(e0: s/T, p: ref/i32 during e, o: ref/i32) -> i32\n    s is owner or ref\n    let g = Gt<s/T, Bx during o>.init(p, Bx.init(o), .None)\n";
+
+    // `q` is invariant: it is `e`, and y needs `o outlives e`.
+    private const string Gu = Bx + "struct Gu<U> {q, w}\n    origin q outlives w\n    public let x: uniq/(ref/i32 during q) during w\n    public init(x: uniq/(ref/i32 during q) during w, y: Option<ref/U during q>) => self.x = x@move\n";
+
+    private const string InvariantInput = Gu + "func k(p: uniq/(ref/i32 during e) during m, o: ref/i32) -> i32\n{o}    let g = Gu<Bx during o>.init(p@move, .None)\n    return 0\n";
+
+    // y's layer stores the constructor's own Origin b: callee terms, which the trial solves, so no bound of q.
+    private const string OwnOrigin = "struct Gp {q}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, y: Option<ref/(ref/i32 during b) during q>{d}) => self.x = x\n";
+
+    private const string OwnTaker = "func k(p: ref/i32 during e, w: Option<ref/(ref/i32 during o) during e>) -> i32\n    let g = Gp.init(p, w)\n";
 
     // Each row: its program without `main`, and its records.
     public static TheoryData<string, string, string> ConstructionRows => new()
@@ -109,19 +135,46 @@ public partial class LocalOriginClauseTest
         { "clow-i", Rel.Replace("public let v", "public var v") + "func mix(r: Rel{s}) -> ref/i32 during s.b => r.v\nfunc f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (t and x)\n    var r = Rel.init(v: x, w: t)\n    r.v = z\n    let c = func [r] () -> ref/i32 during (t and x) => mix(r)\n    return c()\n", Unproven + "let c = func [r] () -> ref/i32 during (t and x) => mix(r)" },
         { "ancclo", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r] () -> ref/i32 during t => low(r)\n        return c()\n", Unproven + "let c = func [r] () -> ref/i32 during t => low(r)" },
         { "constclo", Rel + Low + "func mkc() -> ref/i32 during s => $abort(\"n\")\nfunc f(t: ref/i32) -> ref/i32 during t\n    let r = Rel.init(v: mkc(), w: t)\n    let c = func [r] () -> ref/i32 during t => low(r)\n    return c()\n", Unproven + "let c = func [r] () -> ref/i32 during t => low(r)" },
+
+        // G2143: an input's well-formedness bounds the slot too, through another slot (two), a default (def), an Array layer (arr), a premise
+        // of one Semantics case (aptc) and a nested read (n-ret); the longer read is judged where it reads. Kept: an invariant slot, whose
+        // premise is judged at the call (inv3), also valued by a `var`'s region (rf-invl), a slot that no argument gives (n-reg), and the
+        // constructor's own Origin, no bound (rf-own).
+        { "nz-ctor-low-v", Gn + Taker + "    let g = Gn<Bx during o>.init(p, .None)\n" + AtO, string.Empty },
+        { "nz-ctor-i", Gn + Taker + "    let g = Gn<Bx during o>.init(p, .None)\n" + AtE, Unproven + "let w: ref/i32 during e = t" },
+        { "two-v", "struct Gs {q, r}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, z: ref/i32 during r, y: Option<ref/(ref/i32 during r) during q>) => self.x = x\n" + Taker + "    let g = Gs.init(p, o, .None)\n" + AtO, string.Empty },
+        { "two-i", "struct Gs {q, r}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, z: ref/i32 during r, y: Option<ref/(ref/i32 during r) during q>) => self.x = x\n" + Taker + "    let g = Gs.init(p, o, .None)\n" + AtE, Unproven + "let w: ref/i32 during e = t" },
+        { "def-v", Bx + "struct Gf<U> {q}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, y: Option<ref/U during q> = .None) => self.x = x\n" + Taker + "    let g = Gf<Bx during o>.init(p)\n" + AtO, string.Empty },
+        { "def-i", Bx + "struct Gf<U> {q}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, y: Option<ref/U during q> = .None) => self.x = x\n" + Taker + "    let g = Gf<Bx during o>.init(p)\n" + AtE, Unproven + "let w: ref/i32 during e = t" },
+        { "arr-v", Bx + "struct Ga<U> {q}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, y: Array<ref/U during q>) => self.x = x\n" + Taker + "    let g = Ga<Bx during o>.init(p, [])\n" + AtO, string.Empty },
+        { "aptc-v", PairTarget + AtO, string.Empty },
+        { "aptc-i", PairTarget + AtE, Unproven + "let w: ref/i32 during e = t" },
+        { "n-ret-v", Gn + "func k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during (e and o)\n    return Gn<Bx during o>.init(p, .None).x\n", string.Empty },
+        { "inv3-v", InvariantInput.Replace("{o}", "    origin o outlives e\n"), string.Empty },
+        { "inv3-i", InvariantInput.Replace("{o}", string.Empty), Unproven + "let g = Gu<Bx during o>.init(p@move, .None)" },
+        { "n-reg-v", Bx + "struct Gr<U> {q}\n    public let y: Option<ref/U during q>\n    public init(y: Option<ref/U during q>) => self.y = y\n" + Taker + "    let g = Gr<Bx during o>.init(.None)\n    let h: Option<ref/(Bx during o) during o> = g.y\n    return 0\n", string.Empty },
+        { "rf-invl-v", Gu + "func k(o: ref/i32) -> i32\n    var r: ref/i32 = o\n    let g = Gu<Bx during o>.init(r@uniq, .None)\n    return 0\n", string.Empty },
+        { "rf-ownn-v", OwnOrigin.Replace("{d}", string.Empty) + OwnTaker + "    let u: ref/i32 during e = g.x\n    return 0\n", string.Empty },
+        { "rf-ownd-v", OwnOrigin.Replace("{d}", " = .None") + "func k(p: ref/i32 during e) -> i32\n    let g = Gp.init(p)\n    let u: ref/i32 during e = g.x\n    return 0\n", string.Empty },
+        { "rf-ownn-i", OwnOrigin.Replace("{d}", string.Empty) + OwnTaker + "    let u: ref/i32 during o = g.x\n    return 0\n", Unproven + "let u: ref/i32 during o = g.x" },
+
+        // PLAN G2143 (open): U is inferred by the trial after ConstructorType values the slots, so y's premise bounds no slot (G1957 C4).
+        { "rf-inf-v", Bx + "struct Gi<U> {q}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, d: U, y: Option<ref/U during q>) => self.x = x\n" + Taker + "    let g = Gi.init(p, Bx.init(o), .None)\n" + AtO, Unproven + "let g = Gi.init(p, Bx.init(o), .None) | " + Unproven + "let u: ref/i32 during t = o" },
     };
 
     [Theory]
     [MemberData(nameof(ConstructionRows))]
-    public void AConstructionsOriginsAreBoundedByItsTypesClauses(string name, string body, string records)
+    public void AConstructionsOriginsAreTheMeetOfItsUpperBounds(string name, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, body + Main, records);
 
-    // A warm rebind of a construction whose Type's clauses bound its Origins, a chain of three slots too, allocates nothing.
+    // A warm rebind of a construction whose Type's clauses or inputs' well-formedness bound its Origins, a chain of three slots too,
+    // allocates nothing.
     [Theory]
     [InlineData(Rel + "func f(x: ref/i32, t: ref/i32) -> i32 => Rel.init(v: x, w: t).n()\n")]
     [InlineData(ChainOfThree + "func f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (x and t and z) => Th.init(v: x, w: t, u: z).pick(z)\n")]
+    [InlineData(Gn + Taker + "    let g = Gn<Bx during o>.init(p, .None)\n" + AtO)]
     [Trait("Purpose", "Allocation")]
-    public void WarmConstructionClauseBindingAllocatesNothing(string body)
+    public void WarmConstructionBoundBindingAllocatesNothing(string body)
     {
         var c = CompilationTestHelper.Parse(body + Main);
         var valid = true;
