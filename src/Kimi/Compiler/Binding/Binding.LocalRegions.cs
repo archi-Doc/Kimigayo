@@ -2477,8 +2477,8 @@ public sealed partial class Binding
     // local's body is being bound (TableContext), so RegionBounded's body arms are false for its members (the local's waiting `let` slots
     // and local inputs; a Closure's body is classified only once bound) and none is a call region. Its per-region arm bounds one member, a
     // `let` initializer slot fixed with no candidate before the close (ResolveInitializerOrigins; FixedWithNoCandidate): it is no
-    // CandidateRegion (RegionValue, PathRegions, ReadEnds and HarvestCaseSets ask none), and the close reads no ValueIn (ReadValueIn)
-    // and no PositionValue (its NoAnswer).
+    // CandidateRegion (RegionValue, PathRegions, ReadEnds, HarvestCaseSets and the oracle gate's DEBUG assert, Reads, ask none), and the
+    // close reads no ValueIn (ReadValueIn) and no PositionValue (its NoAnswer).
     private bool NoAnswerYet(BoundOrigin origin)
     {
         var none = this.DeferredIn(origin) is not null || (IsLocalRegion(origin) && !this.RegionBounded(origin));
