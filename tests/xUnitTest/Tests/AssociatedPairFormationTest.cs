@@ -76,7 +76,9 @@ public class AssociatedPairFormationTest
     [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item(a) is s/U during a\n", new string[0])]
     [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item(a) for s/U during a\n", new string[0])]
     [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd" })]
-    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd" })]
+    // M's o757 ruling 31 (reading F; owner question O-782), O-774 (A); SPEC 15.3.2 / 15.3.3: the uniq case's `U outlives static` names
+    // no Origin parameter of the family, so it is published as H's formation, a premise in H's frame, proven where H is formed. Valid.
+    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new string[0])]
     [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    U is Owned\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new string[0])]
     // M's o757 ruling 31, O-774 (A); SPEC 15.3.2 / 15.3.3: the Field `other` publishes `U outlives b` as H's formation, a premise in H's
     // own frame, the specification's included; the domain gives the conditions naming `a`. Valid.
