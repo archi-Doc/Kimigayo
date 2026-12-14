@@ -7,8 +7,8 @@
 // the bound but without a record of its own, so every pair binder of a published part admits a case; a Semantics requirement read from
 // that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None) rests on the environment too
 // (RestOnEmptiedSet).
-// It also owns the located limit of a binder in the definition's scope that no Condition can name (beyond the 64th and mixing a borrow with
-// another Semantics; PairSlotCondition): Unsupported at the binder, whatever the count and however many definitions read it.
+// It also owns the located limit of a binder in the definition's scope that no Condition can name (PairBinder.Bit All: the 65th or later to
+// mix in its declaring chain): Unsupported at the binder, whatever the count and however many definitions read it.
 // Decided once per definition and pass, before its parts (defaults, base initializer, bodies, initializer, accessor bodies) are bound, or
 // at its first demand (NoCaseCause); beyond the bound the definition records CaseLimit, which takes its slot only as its first failure
 // (R7-E5 b2-case). Its parts are still
@@ -17,8 +17,8 @@
 // its calls are checked normally. A definition without parts is never bounded; Closures, default templates and accessors share their
 // definition's binders.
 // It publishes the borrow patterns a judgment that reads a region of a definition analyzes (VaryingBinders: the definition's cases,
-// CaseCount's list) and, where that definition has no analyzed case, what the judgment rests on (NoCaseCause), read by StaticOrigin's
-// Owned judgment.
+// CaseCount's list; those a retention view admits, ViewPatterns) and, where that definition has no analyzed case, what the judgment rests
+// on (NoCaseCause), read by StaticOrigin's Owned judgment.
 // Must not bound an operation or keep the case count in a table: the report recomputes it.
 
 using Kimi.Compiler.Parsing;
@@ -96,20 +96,18 @@ public sealed partial class Binding
 
         var count = this.CaseCount(definition);
 
-        // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder without a bit in a Condition whose slot exists only in its borrow cases
-        // (PairSlotCondition). A relation required under it is judged in every case, which is only stricter, but a bound of a local region
-        // recorded under it would be a premise in every case, and only a definition's parts have local regions (15.3.4): the binder is the
-        // located limit of a definition with parts. Its index and set are its declaring scope's: an inner scope's list continues the outer
-        // one's and its clauses only narrow a set, so every reader agrees. Numbers carried from the declaring scopes remove the limit.
+        // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder with no number (PairBinder.Bit All: the 65th or later to mix in its declaring
+        // chain), whose slot exists only in its borrow cases (PairSlotCondition). A relation required under it is judged in every case, which
+        // is only stricter, but a bound of a local region recorded under it would be a premise in every case, and only a definition's parts
+        // have local regions (15.3.4): the binder is the located limit of a definition with parts.
         // A baseless implicit constructor's one part is an empty body: its Fields' initializers are their Properties' parts (6.3.6).
         if (definition is not FunctionKoto { IsImplicitConstructor: true, BaseInitializer: null })
         {
-            for (var i = 64; i < this.caseBinders!.Count; i++)
+            foreach (var binder in this.caseBinders!)
             {
-                var binder = this.caseBinders[i].Target;
-                if (PairBinder.MixesBorrow(this.LayerAdmitted(binder.WholeType!)))
+                if (binder.Bit == BorrowPattern.All)
                 {
-                    this.Fail(binder.Declaration, BindingFailure.Unsupported);
+                    this.Fail(binder.Target.Declaration, BindingFailure.Unsupported);
                 }
             }
         }
@@ -189,16 +187,23 @@ public sealed partial class Binding
 
     // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the judgment's definition, declaring every
     // region a Cased read takes, ValueIn; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
-    // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; bit i in PairBinders' order, PairSlotCondition's
-    // number): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
-    // for no definition: a read that is one Origin in every case has the one case-free judgment, under Condition None, which holds in every
-    // admitted binding (8.1.2; PLAN G1667, D). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
+    // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; each by its number, PairBinder.Bit, a binder with
+    // none excluded): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
+    // for no definition: a read that is one Origin in every case has the one case-free judgment, under its slot's Condition (StaticOrigin;
+    // 8.1.2, 15.6.5). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
     // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound at most 6 binders vary.
-    private BorrowPattern? VaryingBinders(Koto? definition)
+    private BorrowPattern? VaryingBinders(Koto? definition) => this.ViewPatterns(definition, [])?.Free;
+
+    // SPEC 8.15.2: the borrow patterns a retention view (`view`: a partial assignment of whole Semantics by target) admits for a region of
+    // `definition`, over VaryingBinders' binders and bits: each is in Fixed where the view assigns it a borrow, in neither where it assigns
+    // another Semantics, and in Free where it assigns none, so the patterns are Fixed | f for each f within Free (BorrowPattern.Next). A
+    // view's binder of no definition the region belongs to is not read (by target). (None, None) for no definition; null outside
+    // 1..CaseBound cases, as VaryingBinders: no case is analyzed, so no pattern. Read by Retention (AddRegionMeet).
+    private (BorrowPattern Fixed, BorrowPattern Free)? ViewPatterns(Koto? definition, ReadOnlySpan<PairCase> view)
     {
         if (definition is null)
         {
-            return BorrowPattern.None;
+            return (BorrowPattern.None, BorrowPattern.None);
         }
 
         var binders = this.RentBinders();
@@ -210,13 +215,18 @@ public sealed partial class Binding
                 return null;
             }
 
-            var varying = BorrowPattern.None;
-            for (var i = 0; i < binders.Count && i < 64; i++)
+            var (borrows, free) = (BorrowPattern.None, BorrowPattern.None);
+            foreach (var binder in binders)
             {
-                varying |= PairBinder.MixesBorrow(binders[i].Admitted) ? BorrowPattern.Of(i) : BorrowPattern.None;
+                if (PairBinder.MixesBorrow(binder.Admitted) && binder.Bit != BorrowPattern.All)
+                {
+                    var assigned = PairCase.Of(view, binder.Target);
+                    borrows |= assigned is { } semantics && IsBorrow(semantics) ? binder.Bit : BorrowPattern.None;
+                    free |= assigned is null ? binder.Bit : BorrowPattern.None;
+                }
             }
 
-            return varying;
+            return (borrows, free);
         }
         finally
         {

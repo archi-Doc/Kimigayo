@@ -469,7 +469,7 @@ public sealed partial class Binding
             {
                 var bound = inference.Bounds[i];
                 if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
-                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use)) || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
+                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use, bound.Condition)) || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
                 {
                     (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.Meet(upper, limit), true);
                 }
@@ -483,9 +483,9 @@ public sealed partial class Binding
             // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above.
             for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
             {
-                var (longer, shorter, condition) = inference.WellFormed[i];
-                if (ReferenceEquals(shorter, variable) && Bounding(longer, true, origins, inputs, slotValues) is { } stored &&
-                    (upper is null || HasAnchor(this.OriginAtUse(stored, use)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
+                var (longer, shorter, substitute, condition) = inference.WellFormed[i];
+                if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored &&
+                    (upper is null || HasAnchor(this.OriginAtUse(stored, use, condition)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
                     upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.Meet(upper, stored);
@@ -1049,8 +1049,16 @@ public sealed partial class Binding
         internal List<(BoundOrigin Origin, int Polarity)> Variables { get; } = new();
 
         // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in the cases
-        // its Condition names (a bound's, above).
-        internal List<(BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)> WellFormed { get; } = new();
+        // its Condition names (a bound's, above), its longer end read at its value where LongerVariable (a bound's flag: an own end of
+        // Binding.CallBound only where it names a slot variable, R7-M354, PLAN G2105). Its readers: the limits (Bounding), CaseLimit,
+        // ReadsBound (a marked fact, which an own fixed end never is) and CarriesInput.
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, BorrowPattern Condition)> WellFormed { get; } = new();
+
+        // Whether an input premise `longer outlives shorter` is carried in exactly the cases `condition`, its flag aside (SettleSlotVariables
+        // resolves a value to itself and keeps the flag). Binding.BoundOrigins adds it once and no result bound for it, so RemoveResultBounds
+        // removes none for it.
+        internal bool CarriesInput(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+            => this.WellFormed.Contains((longer, shorter, true, condition)) || this.WellFormed.Contains((longer, shorter, false, condition));
 
         // The indices CaseLimit reads: each bound's, then each input premise's.
         internal int LimitCount => this.Bounds.Count + this.WellFormed.Count;
@@ -1259,8 +1267,8 @@ public sealed partial class Binding
                     ? (bound.Longer, bound.LongerVariable, bound.Condition) : null;
             }
 
-            var (longer, shorter, condition) = this.WellFormed[index - this.Bounds.Count];
-            return !condition.IsNone && ReferenceEquals(shorter, variable) ? (longer, true, condition) : null;
+            var (longer, shorter, substitute, condition) = this.WellFormed[index - this.Bounds.Count];
+            return !condition.IsNone && ReferenceEquals(shorter, variable) ? (longer, substitute, condition) : null;
         }
 
         // A case limit `limit` of the variable `region` stands for, in the cases `condition` names (the solve's CaseOpened), once. One that
@@ -1351,10 +1359,10 @@ public sealed partial class Binding
             return false;
         }
 
-        // The index of the bound with these ends (its source aside), or -1.
-        internal int IndexOf((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable) ends)
+        // The index of the first bound from `start` with these ends (its source and Condition aside), or -1.
+        internal int IndexOf((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable) ends, int start = 0)
         {
-            for (var i = 0; i < this.Bounds.Count; i++)
+            for (var i = start; i < this.Bounds.Count; i++)
             {
                 var bound = this.Bounds[i];
                 if (ReferenceEquals(bound.Longer, ends.Longer) && ReferenceEquals(bound.Shorter, ends.Shorter) &&
@@ -1379,6 +1387,26 @@ public sealed partial class Binding
         // kind of variable (Discover, the solver's Resolve, SlotValue).
         internal bool SolvesSlotVariable(BoundOrigin origin)
             => IsSlotVariable(origin) && ReferenceEquals(origin.Binder, this.Use) && SlotVariableIndex(origin) < this.SlotVariableCount;
+
+        // Whether `origin` or an operand of its meet is one of the call's slot variables (SolvesSlotVariable): the one variable an own end
+        // of a call's bound may name (Binding.CallBound, R7-M354).
+        internal bool NamesSlotVariable(BoundOrigin origin)
+        {
+            if (this.SolvesSlotVariable(origin))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.NamesSlotVariable(origin.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // J2 (SPEC 15.3.6; PLAN G936, G1801 (13)): whether `variable` is one the call may open as its region: a covariant Origin parameter
         // or per-call input of the binder (SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.

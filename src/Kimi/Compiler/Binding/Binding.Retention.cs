@@ -801,14 +801,18 @@ public sealed partial class Binding
         return nodes;
     }
 
-    // SPEC 15.3.6, 15.6.4 (DECISIONS: G570): a local region, or one in a meet, is solved over all its bounds. One with BU-127's solved value
-    // (RegionValue: a `let` region's value, a `var` region's meet of its recorded bounds; PLAN G492-a (ii), the owner's O-422 (a)) equals
-    // it, the value's regions read the same way (each step one body outward or down its body's definitions, as RegionValue says), so a
-    // Closure's contract naming an enclosing region retains what its value holds (a capture and a result over one value). Any other
-    // (a call's open region) reaches the meet of its sources, read here in the tense of Binding's fit (JudgeLocalRegion): a position
-    // reaching that meet may hold a value of the region, and one naming a source of several cannot. A region that reads its lower bounds
-    // outlives each of its ends (EveryEnds; the owner's O-730 (A)), also with no candidate. Retention's own edges: its
-    // environment is per computation, so no proof reads them.
+    // SPEC 15.3.6, 15.6.4, 15.6.5, 8.15.2 (DECISIONS: G570, R7-M351): a local region, or one in a meet, is read at each borrow pattern b its
+    // retention view admits (ViewPatterns over its binder's cases: a binder the view fixes to a borrow is in b, one fixed to another
+    // Semantics is not, a varying one it leaves free gives both), its value's regions in turn. At b it outlives each of its ends there
+    // (RegionEnds; the owner's O-730 (A)); where its variable reads its lower bounds there it equals its strongest end (StrongestEnd, the
+    // region table's row, also where At is null only by E3), and with none outlives only those ends (15.6.5's Closure sentence: never its
+    // sources, which are its upper bounds); else it equals its value there (At: a `let` region's published value, a `var` region's meet of
+    // its upper bounds, a call's open region's sources present there), or with none outlives the meet of its sources present at b, read in
+    // the tense of Binding's fit (JudgeLocalRegion). So a Closure's contract naming an enclosing region retains what its value holds in
+    // each case (a capture and a result over one value). A region with no analyzed case (ViewPatterns null) adds no edge. Every pattern's
+    // edges are at Condition 0 in the one retention graph, each relation once: a temporary structure, removed when a retention view fixes the
+    // varying binders of every region its contract names (TyCtxt.CasesOf keys them, a Semantics cases component change) or when one closure
+    // per pattern group lands. Retention's own edges: its environment is per computation, so no proof reads them.
     private void AddRegionMeet(OriginPremiseEnvironment environment, BoundOrigin? origin)
     {
         for (var i = 0; origin is not null && i < origin.Operands.Count; i++)
@@ -816,35 +820,63 @@ public sealed partial class Binding
             this.AddRegionMeet(environment, origin.Operands[i]);
         }
 
-        if (origin is null || !IsLocalRegion(origin) || !this.retentionRegions.Add(origin))
+        if (origin is null || !IsLocalRegion(origin) || !this.retentionRegions.Add(origin) ||
+            this.ViewPatterns(origin.Binder, this.retentionViews.Instantiated.Cases) is not { } patterns)
         {
             return; // A region is read once per retention computation (the owner's O-426 (a); the Front's C1).
         }
 
-        var ends = new List<RegionEntry>();
-        if (this.EveryEnds(origin, ends))
+        // The relations' Origins from `start` (valueAtoms, each once): what the region outlives; `equal`, the first value it equals.
+        var ((borrows, free), region, atoms, start) = (patterns, this.PremiseNode(environment, origin), this.valueAtoms, this.valueAtoms.Count);
+        BoundOrigin? equal = null;
+        var pattern = BorrowPattern.None;
+        do
         {
-            foreach (var end in ends)
+            var (inCase, ends) = (borrows | pattern, atoms.Count);
+            this.RegionEnds(origin, inCase, atoms);
+            for (var i = ends; i < atoms.Count;)
             {
-                AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, end.Origin), OriginPremiseRule.Input, BorrowPattern.None);
-                this.AddRegionMeet(environment, end.Origin);
+                i = AddOutlives(atoms[i].Origin, i, ends) ? i + 1 : i;
+            }
+
+            var (value, _, lowers) = this.Table.Request(origin, inCase);
+            if (lowers)
+            {
+                var (end, read) = this.StrongestEnd(origin, this.RegionBody(origin), inCase);
+                value = end is null ? null : this.ResolveReceiver(this.CompletedOrigin(this.FixedAtCall(end) ? read! : end));
+            }
+
+            if ((value ?? (lowers ? null : this.SourcesValue(origin, inCase))) is { } longer)
+            {
+                atoms.Add(new(longer, BorrowPattern.None));
+                AddOutlives(longer, atoms.Count - 1, atoms.Count - 1);
+            }
+
+            if (value is not null && !ReferenceEquals(value, equal))
+            {
+                equal ??= value;
+                AddPremiseEdge(environment, this.PremiseNode(environment, value), region, OriginPremiseRule.Input, BorrowPattern.None);
             }
         }
+        while (!(pattern = pattern.Next(free)).IsNone);
+        atoms.RemoveRange(start, atoms.Count - start);
 
-        // The value and the sources' meet below are case-free (RegionValue; SourcesValue over every source): their edges' explicit 0
-        // is no contract claim that they hold in every Semantics case (PLAN G1801; R7-M185 Open).
-        if (this.RegionValue(origin) is { } value)
+        // The edge `region outlives` the Origin at `i` and its read in turn, unless an earlier relation from `start` named it (then it is
+        // removed); whether it is kept. A `let` region among a meet's sources with no candidate reaches its own.
+        bool AddOutlives(BoundOrigin shorter, int i, int checkedTo)
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, value), OriginPremiseRule.Input, BorrowPattern.None);
-            AddPremiseEdge(environment, this.PremiseNode(environment, value), this.PremiseNode(environment, origin), OriginPremiseRule.Input, BorrowPattern.None);
-            this.AddRegionMeet(environment, value);
-            return;
-        }
+            for (var j = start; j < checkedTo; j++)
+            {
+                if (ReferenceEquals(atoms[j].Origin, shorter))
+                {
+                    atoms.RemoveAt(i);
+                    return false;
+                }
+            }
 
-        if (this.SourcesValue(origin, BorrowPattern.All) is { } meet)
-        {
-            AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, meet), OriginPremiseRule.Input, BorrowPattern.None);
-            this.AddRegionMeet(environment, meet); // a `let` region among them with no candidate reaches its own
+            AddPremiseEdge(environment, region, this.PremiseNode(environment, shorter), OriginPremiseRule.Input, BorrowPattern.None);
+            this.AddRegionMeet(environment, shorter);
+            return true;
         }
     }
 

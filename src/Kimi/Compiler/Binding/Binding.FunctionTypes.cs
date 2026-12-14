@@ -530,7 +530,7 @@ public sealed partial class Binding
                 // The solver's own failure: the first bound, a member's position or a declared clause, that no solution satisfies.
                 inference.Source = default;
                 this.CollectDeclaredRelations(inference, null);
-                if (!this.SolveCallOriginInference(inference, origins, inputs, [], null))
+                if (!this.SolveCallOriginInference(inference, origins, inputs, [], null, default, null))
                 {
                     // SPEC 15.3.6: no solution may rest on a held pair it read (CallableContracts' reading): then Unknown, failure none.
                     this.contractFailure = this.RestsOnHeld(heldMark, ConstraintProof.Refuted) == ConstraintProof.Refuted ? inference.Failure : default;

@@ -136,7 +136,7 @@ public sealed partial class Binding
         }
 
         var at = row.Use;
-        if (!row.Equality && longer.Kind == OriginKind.Intersection && !this.FitOriginOutlives(this.OriginAtUse(longer, at), this.OriginAtUse(shorter, at), at, default, condition))
+        if (!row.Equality && longer.Kind == OriginKind.Intersection && !this.FitOriginOutlives(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition))
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
@@ -146,8 +146,8 @@ public sealed partial class Binding
             return;
         }
 
-        var forwardProven = this.FitOriginOutlives(this.OriginAtUse(longer, at), this.OriginAtUse(shorter, at), at, default, condition);
-        var backwardProven = !row.Equality || this.FitOriginOutlives(this.OriginAtUse(shorter, at), this.OriginAtUse(longer, at), at, default, condition);
+        var forwardProven = this.FitOriginOutlives(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition);
+        var backwardProven = !row.Equality || this.FitOriginOutlives(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition);
         if (ConstrainsRegions(longer, shorter, this.formingBody))
         {
             this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: row.Equality, WellFormed: row.WellFormed, Condition: condition));
@@ -159,7 +159,7 @@ public sealed partial class Binding
         if (forward is OriginJudgment.Refuted or OriginJudgment.Unknown || backward is OriginJudgment.Refuted or OriginJudgment.Unknown)
         {
             var refuted = forward == OriginJudgment.Refuted || backward == OriginJudgment.Refuted;
-            var fact = new OriginRelationFact(at, longer, this.SuppliedAtUse(longer, at), shorter, row.Equality, null, refuted, row.Clause, WellFormed: row.WellFormed);
+            var fact = new OriginRelationFact(at, longer, this.SuppliedAtUse(longer, at, condition), shorter, row.Equality, null, refuted, row.Clause, WellFormed: row.WellFormed);
             this.callRelationScratch.Add((at, fact));
             return;
         }
@@ -240,8 +240,8 @@ public sealed partial class Binding
             {
                 var obligation = this.obligations[i];
                 if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: false, Longer: { } longer, Shorter: { } shorter } ||
-                    !DeclarationAtom(longer = this.OriginAtUse(longer, obligation.Use)) ||
-                    !DeclarationAtom(shorter = this.OriginAtUse(shorter, obligation.Use)))
+                    !DeclarationAtom(longer = this.OriginAtUse(longer, obligation.Use, obligation.Condition)) ||
+                    !DeclarationAtom(shorter = this.OriginAtUse(shorter, obligation.Use, obligation.Condition)))
                 {
                     this.obligations[remaining++] = obligation;
                     continue;
@@ -311,7 +311,7 @@ public sealed partial class Binding
         // (FormBodyRelation's rule (3)): an anchor is above every Origin of the body (DECISIONS R7-M318, PLAN G2002).
         bool Chains(OriginRelation relation)
         {
-            var (longer, shorter) = (this.OriginAtUse(relation.Longer, relation.Syntax), this.OriginAtUse(relation.Shorter, relation.Syntax));
+            var (longer, shorter) = (this.OriginAtUse(relation.Longer, relation.Syntax, BorrowPattern.None), this.OriginAtUse(relation.Shorter, relation.Syntax, BorrowPattern.None));
             return !ReferenceEquals(longer, shorter) && ConstrainsRegions(longer, shorter, this.formingBody);
         }
     }
@@ -324,8 +324,8 @@ public sealed partial class Binding
         var use = relation.Syntax;
         var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, relation.Longer, relation.Shorter, Equality: relation.Equality);
         obligation = obligation with { Body = this.formingBody }; // Judged in the body that forms it (SPEC 15.6.5; DECISIONS BU-28).
-        var resolvedLonger = this.OriginAtUse(relation.Longer, use);
-        var resolvedShorter = this.OriginAtUse(relation.Shorter, use);
+        var resolvedLonger = this.OriginAtUse(relation.Longer, use, BorrowPattern.None);
+        var resolvedShorter = this.OriginAtUse(relation.Shorter, use, BorrowPattern.None);
         if (RegionChain(resolvedLonger, resolvedShorter, this.formingBody) || !FixedIn(resolvedShorter, this.formingBody))
         {
             this.AddObligation(obligation with { Longer = resolvedLonger, Shorter = resolvedShorter, Clause = use });
@@ -345,10 +345,10 @@ public sealed partial class Binding
         }
 
         var written = reversed ? relation.Shorter : relation.Longer;
-        var longer = this.OriginAtUse(written, use);
-        var shorter = this.OriginAtUse(reversed ? relation.Longer : relation.Shorter, use);
+        var longer = this.OriginAtUse(written, use, BorrowPattern.None);
+        var shorter = this.OriginAtUse(reversed ? relation.Longer : relation.Shorter, use, BorrowPattern.None);
         var refuted = RefutesOriginRelation(longer, shorter, this.formingBody);
-        return new OriginRelationFact(use, longer, this.SuppliedAtUse(written, use), shorter, relation.Equality, null, refuted, use);
+        return new OriginRelationFact(use, longer, this.SuppliedAtUse(written, use, BorrowPattern.None), shorter, relation.Equality, null, refuted, use);
     }
 
     // The declaration part: a Field's, Case's, alias's or associated formation's own clause, which Binding alone judges, is recorded

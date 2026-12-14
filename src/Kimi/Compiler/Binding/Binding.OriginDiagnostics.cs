@@ -26,7 +26,7 @@ public sealed partial class Binding
     // DECISIONS R4-M133 (R7-O1 F-H1-3): the supplier of a row's record's longer end `resolved`: of the row's longer end as formed,
     // supplied at the record's site (SuppliedAtUse), the part whose receiver resolution holds `resolved`, a meet's first such operand; or
     // `resolved` itself when no part does (the record's end is another row's, or a reversed `==` row's shorter end).
-    internal BoundOrigin RowSupplier(BoundOrigin formed, BoundOrigin resolved, Koto at) => this.SuppliedPart(this.SuppliedAtUse(formed, at), resolved) ?? resolved;
+    internal BoundOrigin RowSupplier(BoundOrigin formed, BoundOrigin resolved, Koto at) => this.SuppliedPart(this.SuppliedAtUse(formed, at, BorrowPattern.None), resolved) ?? resolved;
 
     // The Name of a struct or enum in its first declaration line, the related location of a Type without a header.
     private static SourceSpan TypeNameSpan(DeclarationContainerKoto type)
@@ -237,7 +237,7 @@ public sealed partial class Binding
     private Koto? BorrowSource(Koto value, BoundOrigin supplier)
     {
         var unwrapped = KotoHelper.UnwrapParentheses(value);
-        if (HirTables.TypeOf(unwrapped)?.Origin is { } written && this.RegionValueAtUse(written, unwrapped) is var region && IsLocalRegion(region) &&
+        if (HirTables.TypeOf(unwrapped)?.Origin is { } written && this.RegionValueAtUse(written, unwrapped, BorrowPattern.None) is var region && IsLocalRegion(region) &&
             this.LocalRegionSourceUse(region, supplier) is { } bound && !ReferenceEquals(bound.Value, value))
         {
             return this.BorrowSource(bound.Value, bound.Parent);
@@ -318,7 +318,7 @@ public sealed partial class Binding
     // comparison (R4-M133).
     private bool Supplies(Koto at, BoundOrigin borrowed, BoundOrigin supplier)
     {
-        borrowed = this.RegionValueAtUse(borrowed, at);
+        borrowed = this.RegionValueAtUse(borrowed, at, BorrowPattern.None);
         return OriginIncludes(borrowed, supplier) || OriginIncludes(supplier, borrowed);
     }
 

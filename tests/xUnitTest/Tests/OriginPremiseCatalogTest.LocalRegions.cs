@@ -41,6 +41,10 @@ public partial class OriginPremiseCatalogTest
 
     private const string CaseG = "    let g = func [r] () -> ref/i32 during static => r\n";
 
+    // RS-6c's wide path: o enters r through r1 only where s and t are ref.
+    private const string GateWide = "    var r1: ref/i32 = x\n    var r: ref/i32 = x\n    let w1: Option<s/(ref/i32 during o) during r1> = .None\n" +
+        "    let w2: Option<t/(ref/i32 during r1) during r> = .None\n";
+
     // The class 1 family (invalid rows accepted before (ii)), their annotated and `var` twins, and the forms beside them; pl1, a chain of
     // `let` locals named in a Closure's signature with no comparison, has its `var` twin's record (review-ii-r4 N2). a1p and a1s3
     // take their `var` twin's records (a1pv, a1s3v): a named nested function's signature names the local's region, fixed there with no
@@ -472,6 +476,18 @@ public partial class OriginPremiseCatalogTest
         { "tw-meet-v", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n    origin o outlives static\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", string.Empty },
         { "tw-nested", Idr + CaseK + ") -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", string.Empty },
         { "tw-nested-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", string.Empty },
+
+        // RS-6c c1 (SPEC 15.6.5's entry rule, 8.15.2; `artifacts\units\rs-6c\m-review\p\`, `impl-f\family\`): the O-400 (b) gate judges
+        // `l outlives q` through r's sources, each at the conjunct's case k joined with its Condition c. mr-gate-v (o under {s}, k = None)
+        // and mr-gate-wide-v (o through r1 on {s, t}) are V, UnprovenOriginContract_Kd while c was dropped; fa-incomp-v (k = {s}, c =
+        // {t}) too. Their I twins move h's premise to a binder the entry's case does not have; mr-gate-0-i's source is in every case.
+        { "mr-gate-v", Gate("ref", "s", "    var r: ref/i32 = x\n    let w1: Option<s/(ref/i32 during o) during r> = .None\n"), string.Empty },
+        { "mr-gate-i", Gate("ref", "t", "    var r: ref/i32 = x\n    let w1: Option<s/(ref/i32 during o) during r> = .None\n"), "UnprovenOriginContract_Kd@9:40" },
+        { "mr-gate-wide-v", Gate("ref", "t", GateWide), string.Empty },
+        { "mr-gate-wide-i", Gate("ref", "u", GateWide), "UnprovenOriginContract_Kd@11:40" },
+        { "mr-gate-0-i", Gate("ref", "s", "    var r: ref/i32 = o\n"), "UnprovenOriginContract_Kd@8:40" },
+        { "fa-incomp-v", Gate("s", "t", "    var r: ref/i32 = x\n    let w1: Option<t/(ref/i32 during o) during r> = .None\n"), string.Empty },
+        { "fa-incomp-i", Gate("s", "u", "    var r: ref/i32 = x\n    let w1: Option<t/(ref/i32 during o) during r> = .None\n"), "UnprovenOriginContract_Kd@9:38" },
     };
 
     [Theory]
@@ -498,4 +514,11 @@ public partial class OriginPremiseCatalogTest
     [MemberData(nameof(StoredReadingRows))]
     public void AStoredOriginKeepsItsProducersReading(string row, string body, string records)
         => Assert.True(records == LocalOriginClauseTest.Records(body + Main), $"{row}: {LocalOriginClauseTest.Records(body + Main)}");
+
+    // RS-6c's gate frame: f compares w, whose input is q, to `(slot/i32 during l) -> i32`, l a `let` region valued r (`bounds`); x
+    // outlives q in every case, and h gives `o outlives q` where `premise` is ref.
+    private static string Gate(string slot, string premise, string bounds)
+        => $"func f<s/T, t/U, u/V>(x: ref/i32, o: ref/i32, q: ref/i32, w: ({slot}/i32 during q) -> i32, h: Option<{premise}/(ref/i32 during o) during q>) -> i32\n" +
+            "    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    origin x outlives q\n" + bounds +
+            $"    let l = r\n    let b: ({slot}/i32 during l) -> i32 = w@move\n    return 0\n";
 }

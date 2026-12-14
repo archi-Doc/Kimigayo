@@ -147,7 +147,7 @@ public sealed partial class Binding
         }
 
         this.regionVersion = 0;
-        this.tableAt = NoTableKey;
+        (this.tableAt, this.floorFill) = (NoTableKey, (0, 0, NoTableKey));
         this.anchorMarks.Clear();
         this.signatureWalks = 0;
         this.duplicateSteps = 0;
@@ -155,6 +155,7 @@ public sealed partial class Binding
         this.unreadIdentityWork = 0;
         this.termWalks = 0;
         this.relationVisits = 0;
+        this.awaitSourceVisits = 0;
         this.substitutedPartVisits = 0;
         this.occurrenceVisits = 0;
         this.slotWalks = 0;

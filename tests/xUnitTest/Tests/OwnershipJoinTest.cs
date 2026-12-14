@@ -57,7 +57,7 @@ public class OwnershipJoinTest
             var selected = Assert.Single(body.Locals.ToArray(), static x => x.Name == "selected");
             var region = selected.Type!.Origin!; // The `let` local's slot is its region, whose value is the join's meet (PLAN G492-a (ii)).
             Assert.Equal(OriginKind.Inference, region.Kind);
-            var value = c.Binding.RegionValueAtUse(region, region.Binder!);
+            var value = c.Binding.RegionValueAtUse(region, region.Binder!, BorrowPattern.None);
             Assert.Equal(OriginKind.Intersection, value.Kind);
             Assert.Equal(operands, value.Operands.Count);
             Assert.DoesNotContain(program.Problems.All.ToArray(), static x => x.Code.IsLoanConflict());

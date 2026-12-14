@@ -241,6 +241,7 @@ public sealed partial class Binding
     // the waiting parts the enclosing fit met (its own fits start theirs above them: waitingBase). The one owner of that set for every
     // query (ProbeSelection, OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M181); a part
     // checked against its expected Type, SelectCallAt and FitConstructionAt).
+    // The layers its trials defer (deferredLayers) are saved and truncated with its obligations.
     private SelectionQuery BeginSelectionQuery()
     {
         var query = new SelectionQuery(this.obligations.Count, this.acquisitionFailure, this.failedCause, this.activeRequirementContract, (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks))
@@ -254,6 +255,7 @@ public sealed partial class Binding
             FailedClause = this.failedClause,
             PositionParts = this.positionParts.Count,
             Waiting = (this.waitingBase, this.waitingParts.Count),
+            DeferredLayers = this.deferredLayers.Count,
         };
         this.activeRequirementContract = null;
         this.waitingBase = this.waitingParts.Count;
@@ -268,6 +270,7 @@ public sealed partial class Binding
         }
 
         this.obligations.RemoveRange(query.Obligations, this.obligations.Count - query.Obligations);
+        this.deferredLayers.RemoveRange(query.DeferredLayers, this.deferredLayers.Count - query.DeferredLayers);
         this.acquisitionFailure = query.Acquisition;
         this.failedCause = query.Cause;
         this.activeRequirementContract = query.Contract;
@@ -746,6 +749,9 @@ public sealed partial class Binding
 
         // The enclosing fit's waiting parts: their base and count (waitingBase, waitingParts).
         internal (int Base, int Count) Waiting { get; init; }
+
+        // The layers deferred before the query (deferredLayers).
+        internal int DeferredLayers { get; init; }
     }
 
     // The inputs and rented scratch of one call's candidate evaluation, and the facts it accumulates for the selection. Each candidate's

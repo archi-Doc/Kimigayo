@@ -110,7 +110,7 @@ internal sealed class MirCases(TyCtxt types)
     internal void Deselect() => this.width = 0;
 
     /// <summary>Gets the binders the selected view makes borrows, in the body's binder order (<see cref="PairBinder.Borrows"/>, the one
-    /// decoder; a validated body's every binder is resolved): a row whose Condition (Binding's, renumbered to the body) is present in them
+    /// decoder; a validated body's every binder is resolved): a row whose Condition (Binding's, in the one numbering, PairBinder.Bit) is present in them
     /// is checked in the view (SPEC 15.6.5).</summary>
     /// <returns>The view's borrow binders.</returns>
     internal BorrowPattern Borrows() => PairBinder.Borrows(this.Body.Binders, this.View);

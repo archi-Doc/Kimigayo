@@ -301,8 +301,8 @@ public sealed partial class Binding
     // A Type's own Origin under its slot's Condition (StoredSlot: None but for a pair layer's outer slot; none where the slot never exists), and
     // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). A Closure Type names its
     // signature's fixed Origins (15.2.3), so its signature (ClosureSignature) is one more part; its own Origin arguments are atoms the
-    // signature names, read there at their slots. A binder beyond the 64th has no number (PairSlotCondition's BorrowPattern.All, the case with every
-    // binder a borrow): its definition is a located limit (CheckCaseBound).
+    // signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
+    // definition is a located limit (CheckCaseBound).
     private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
     {
         if (!type.CarriesAnyOrigin)
