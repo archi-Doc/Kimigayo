@@ -343,6 +343,8 @@ is restricted to Parsing/Binding.
     Transitional `RS-6a c3-3`), the second read of a chain end, which keeps the one Origin ChainCandidate returns as Every and proves
     above each case's end (the top fallback, the M_k loop, `Dominates`) on today's ceiling once LongerRead reads each end at its case;
     removed at RS-6a c3-3 with the top fallback, the M_k loop and `Dominates`, c3-2's assertion its proof.
+  - RS-6a c3-2's (DECISIONS R7-M370): `UniversalRelations.ValueEdge`'s DEBUG assertion (a lower reading's ceiling edge only in a Close that
+    fixes the region's binders), removed with the top fallback at RS-6a c3-3.
   - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by its one case-free reader, FixedRegion (RS-7b moved PathRegion, RestingPart, AddRegionValueRows and Reaches to the entries), removed by RS-7f
     once RS-7b (Reaches among them) has moved them.
   - G966's (DECISIONS R7-M321): `JoinOwnerClauses` (`Binding.Structs.cs`), removed with `ConstructorType`'s match by PLAN G1957's C4.

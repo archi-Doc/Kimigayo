@@ -33374,6 +33374,18 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     Value (t), so `Every = Value` is no invariant; c3-4 keeps the Every Origin (rs-6a ruling 24) and decides any bool form only on c2's
     final head, with m5x-v / m5x2-v / m5x3-v and its g2175 twins as guards; c3-2's F2 is re-checked against these rows before code.
     (c2 final: M 00:03)
+- **R7-M370 RS-6a c3-2: a lower reading's ceiling edge is formed only in a Close that fixes the region's binders** (Front, 2026-12-15; Q-1258, D-1909; F's ruling (c) on S3's result). A lower reading's ceiling edge (`every outlives r`, the Opposite or the
+  request's) is formed only in a Close whose case set fixes `Table.Binders(r)`. This is a DEBUG assertion in
+  `UniversalRelations.ValueEdge`. In such a Close the edge is a proven ceiling of r's one value over the class. After PLAN G2175, Every
+  may be another Origin than `At(r, (B, F))` (rs-6a ruling 25's F2 check).
+  - Removed with the top fallback (RS-6a c3-3), whose proof it is.
+  - **S3** (rs-6a ruling 14.1): 0 hits over 216 programs and RS-1's 10,485 on c2a's head. The antecedent is reached in 133 programs,
+    all under A5 Closes, and holds in every one. `SolvedStatic`'s gate (IsOpenStandIn) stops before its Close in every c3-2 twin and
+    passes in 5 corpus programs only.
+  - So design-c3's R3 (SolvedStatic per class case over `ValueBinders`, ruling 3.4) is not built. This supersedes rs-6a ruling 3.4's
+    item 4 and ruling 14.1's (b). Reason: no program reaches SolvedStatic's Close with a carried lower row, so R3 would judge nothing.
+  - Rejected: (b) `ValueBinders` without the slice cache plus R3 (nothing to judge; it costs a recompute per read); (a) R3 keyed by the
+    judgment's `VaryingBinders` (a second binder source); an exact bit on the request row (a side table for one check).
 
 ## Tatara (adopted 2026-11-19)
 
