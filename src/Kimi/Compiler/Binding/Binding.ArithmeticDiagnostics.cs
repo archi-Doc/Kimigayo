@@ -204,7 +204,8 @@ public sealed partial class Binding
 
     // SPEC 8.2.3 (identical Types are one Type; reported once where the premises first meet, x41n's Reading 1): whether this judgment met
     // the pair already (directionPairs from `first`): the same ordinary Contract over operands each one Type in the view by the identity
-    // judge (IdentityProven), so a pair met from either operand's seed (a0n) or through two spellings of an operand (d5s; x41p's, which only supplies form) is one record.
+    // judge (IdentityProven), so a pair met from either operand's seed (a0n) or through two spellings of an operand is one record: written
+    // spellings (d5s) or spellings that only a supply forms (x41p).
     private bool MetPair(int first, BoundType left, BoundType right, KimiDeclarationId id, BindingScope scope)
     {
         for (var p = first; p < this.directionPairs.Count; p++)

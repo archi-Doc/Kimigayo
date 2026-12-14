@@ -301,7 +301,8 @@ public class UserArithmeticOperatorTest
     // premises below the premises' Types.
     // R7-E5 c2-ard: one judgment per scope and pass meets every pair: two pairs at one owner are two records (d5p; d5d, whose pairs share the
     // left operand; d5o, whose pairs swap the operands), one beside the owner's other failure (e1), one pair through two spellings is one
-    // (d5s; x41p and x41c, whose two spellings only supplies form, x41c's by Contract arguments under `V is i32`), and a pair the scope writes and its Contract premise supplies is not met again by a later walk (k2w).
+    // (written spellings, d5s; spellings that only a supply forms, x41p by projection subjects and x41c by Contract arguments under
+    // `V is i32`), and a pair the scope writes and its Contract premise supplies is not met again by a later walk (k2w).
     [Theory]
     [InlineData("a0n", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("a0r", "func f<L, R>(left: ref/L, right: ref/R)\n    R is LeftAddable<L>\n    L is Addable<R>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
