@@ -49,8 +49,11 @@ public class ArchitectureRulesTest
 
     private const string UseLookups = "NamePath|TypeName|LookupAdaptationTarget|PublishLookup|ReadLeft";
 
+    // Binding.Constraints.cs=4 (G2187, DECISIONS R7-M<m>; F's implementation review approves the row): the clause order query's two sites, the
+    // Semantics row's subject lookup and NamesContract's requirement-leaf lookup, are the same uses' one lookup under BU-144 (published at
+    // the query, read again by BindConstraintClause and BindRequirement); both go with those rows at R7-D2 d3, back to 2.
     private const string UseLookupSites = "Binding.Aliases.cs=1;Binding.AssociatedInference.Discovery.cs=1;Binding.AssociatedTypes.cs=3;" +
-        "Binding.Constraints.Requirements.cs=1;Binding.Constraints.cs=2;Binding.ContainerReferences.cs=1;Binding.Contracts.cs=1;" +
+        "Binding.Constraints.Requirements.cs=1;Binding.Constraints.cs=4;Binding.ContainerReferences.cs=1;Binding.Contracts.cs=1;" +
         "Binding.Conversions.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;" +
         "Binding.Lengths.cs=1;Binding.MemberLookup.cs=1;Binding.OriginDeclarations.cs=1;Binding.Patterns.cs=1;Binding.ResolvePath.cs=4;" +
         "Binding.Structs.cs=1;Binding.Types.cs=3";

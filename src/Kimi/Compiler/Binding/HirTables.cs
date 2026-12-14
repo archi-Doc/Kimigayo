@@ -336,7 +336,7 @@ internal struct NodeColumns
     internal StampedColumn<Binding.ObjectErasureEvidence, Binding.PassCounter> ObjectErasures; // Pass: an operation's or immutable alias's erased-view evidence (Binding.ObjectViews.cs).
     internal StampedColumn<Binding.DeferredDefault?, Binding.PassCounter> DeferredDefaults; // Pass: a result slot's deferred default, its atom and inputs (Binding.Origins.Annotations.cs).
     internal StampedColumn<BoundType?, Binding.PassCounter> InheritedOriginTypes; // Pass: the inherited contract's Type an omitted Origin takes (Binding.OriginInheritance.cs).
-    internal StampedColumn<bool?, Binding.PassCounter> DeferredConstraints; // Pass: whether a clause waits for the conformances (Binding.Constraints.cs).
+    internal StampedColumn<Binding.ClauseOrder?, Binding.PassCounter> DeferredConstraints; // Pass: a clause's pre-binding decisions, its binding order and whether it names a non-intrinsic Contract (Binding.Constraints.cs).
     internal StampedColumn<BoundMatch?, Binding.PassCounter> Matches; // Pass: the plan of a match the pass indexed (Binding.Patterns.cs).
     internal StampedColumn<BoundAdaptation, Binding.PassCounter> Adaptations; // Pass: the implicit adaptation selected for an expression (Binding.ArgumentOperations.cs).
     internal StampedColumn<int, Binding.PassCounter> ShapeContractHeads; // Pass: a function's first shape contract as the later of an overload pair, its index + 1 (Binding.ShapeContracts.cs).

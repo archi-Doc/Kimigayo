@@ -8,8 +8,8 @@ namespace Kimi.Compiler;
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
 /// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
-/// (<c>Cases</c>, <c>ResolvedCases</c>), the cases a pair layer's slot exists in (<c>PairSlotCases</c>, read by <c>PairSlotCondition</c>),
-/// a binder's number as a <see cref="BorrowPattern"/> (<see cref="PairBinder.Bit"/>, written by
+/// (<c>Cases</c>, <c>ResolvedCases</c>), the cases a pair layer's slot exists in (<c>PairSlotCases</c>, read by <c>PairSlotCondition</c>
+/// and a result default), a binder's number as a <see cref="BorrowPattern"/> (<see cref="PairBinder.Bit"/>, written by
 /// <c>PairBinders</c> alone and read by <c>PairSlotCondition</c> and <c>EveryBorrow</c>) and a Condition's contract test in a body
 /// (<c>InBody</c>).</summary>
 public sealed partial class Binding
@@ -26,12 +26,18 @@ public sealed partial class Binding
     private readonly List<List<PairBinder>> binderLists = new();
     private int binderDepth;
 
-    /// <summary>The admitted cases of its binder a pair layer's outer-Origin slot exists in (<see cref="PairSlotCases"/>).</summary>
+    // PairSlotCases' moment before clausesBindable (DECISIONS R7-M<m>): set when BindConstraints has bound every Semantics premise
+    // (BindSemanticsPremises), cleared by ResetPass, read by PairSlotCases alone; removed at R7-D2 d3 with clausesBindable.
+    private bool semanticsBound;
+
+    /// <summary>The admitted cases of its binder a pair layer's outer-Origin slot exists in (<see cref="PairSlotCases"/>); Unsettled while
+    /// clause binding may still narrow the set (removed at R7-D2 d3).</summary>
     internal enum SlotPresence : byte
     {
         Never,
         Every,
         Some,
+        Unsettled,
     }
 
     /// <summary>Appends the Semantics of a mask in bit order, separated.</summary>
@@ -234,7 +240,12 @@ public sealed partial class Binding
     /// <summary>Gets the admitted cases of its binder a pair layer's outer-Origin slot exists in at a use (SPEC 8.1.2, 15.6.5), from the
     /// admitted set at the relation's scope (<see cref="RelationScope(ref UseScope, in CallableInstance)"/>): none when no admitted case is
     /// a borrow, every one when each is (the slot of a Type that is no pair layer is the same in every case), and some when the binder
-    /// mixes a borrow with another Semantics. It is <see cref="PairSlotCondition"/>'s admitted-set half and needs no number.</summary>
+    /// mixes a borrow with another Semantics. It is <see cref="PairSlotCondition"/>'s admitted-set half and needs no number, so a result
+    /// default formed during clause binding reads it (SPEC 15.4.3). The answer is settled from <c>clausesBindable</c> on. Before, it is
+    /// settled once every Semantics premise is bound (<c>semanticsBound</c>) where no premise bound later can change it: none and every
+    /// whatever comes later (a later supply only intersects the set, and an emptied set is SPEC 8.3.4's Error), some only where no such
+    /// supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (removed at R7-D2 d3 with
+    /// <c>clausesBindable</c>).</summary>
     /// <param name="layer">A Type.</param>
     /// <param name="use">The use the relation is judged at.</param>
     /// <param name="comparison">The comparison the relation belongs to, as <see cref="PairSlotCondition"/> takes it.</param>
@@ -246,8 +257,15 @@ public sealed partial class Binding
             return SlotPresence.Every;
         }
 
-        var admitted = this.AdmittedSemantics(whole, AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison)));
-        return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : PairBinder.MixesBorrow(admitted) ? SlotPresence.Some : SlotPresence.Every;
+        if (!this.clausesBindable && !this.semanticsBound)
+        {
+            return SlotPresence.Unsettled;
+        }
+
+        var scope = AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison));
+        var admitted = this.AdmittedSemantics(whole, scope);
+        return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : !PairBinder.MixesBorrow(admitted) ? SlotPresence.Every
+            : this.clausesBindable || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
     }
 
     /// <summary>Gets the outer Origin a Type stores at a use and the Semantics case it is stored in (SPEC 8.1.2, 15.6.5): a pair layer's
@@ -470,6 +488,45 @@ public sealed partial class Binding
         }
 
         return condition;
+    }
+
+    // W (PairSlotCases; DECISIONS R7-M<m>, removed at R7-D2 d3 with clausesBindable): a mixing admitted set read during clause binding
+    // is final only where no premise bound after the Semantics premises can narrow it, a whitelist over the scopes AdmittedSemantics reads
+    // from `scope`: none is a Contract's (its inherited Constraints, SPEC 8.4.3), and no clause of their lists (a function's, a
+    // Container's, a conditional conformance's premises) names a non-intrinsic Contract (a Contract premise's supply, SPEC 8.3.2, O-784
+    // (A)), read in the clause order's NamesContract row whatever the clause's binding state; a recovery clause has no such row
+    // (BindConstraintClause binds it as an Error fact).
+    private bool NoSupplyReaches(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Owner is ContractKoto)
+            {
+                return false;
+            }
+
+            foreach (var premise in ConditionalPremises(current.Owner) is { } premises ? premises.Operands : [])
+            {
+                if (NamesRow(premise))
+                {
+                    return false;
+                }
+            }
+
+            var clauses = ClauseList(current.Owner);
+            for (var i = 0; i < clauses.Count; i++)
+            {
+                if (NamesRow(clauses[i]))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+
+        bool NamesRow(Koto clause)
+            => clause is IsKoto written && this.deferredConstraints.TryGetValue(written, out var order) && (order & ClauseOrder.NamesContract) != 0;
     }
 
     private List<PairBinder> RentBinders()

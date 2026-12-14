@@ -139,12 +139,17 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (this.DeferredConstraint(condition, scope) != (pass != 0))
+                    var order = this.DeferredConstraint(condition, scope);
+                    if (((order & ClauseOrder.AfterConformances) != 0) != (pass != 0))
                     {
                         continue;
                     }
 
-                    this.BindConstraint(condition, scope);
+                    if ((order & ClauseOrder.Semantics) == 0)
+                    {
+                        this.BindConstraint(condition, scope); // A Semantics premise is bound already (BindSemanticsPremises).
+                    }
+
                     this.AddPrerequisite(syntax, condition);
                     this.AddPrerequisite(target, condition);
                     var subject = HirTables.Constraint(condition)?.Subject ?? condition.Left.BoundType;
