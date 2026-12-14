@@ -475,7 +475,7 @@ public sealed partial class Binding
 
                 foreach (var origin in this.SummaryOf(argument).Nodes)
                 {
-                    if (ReferenceEquals(origin.Binder, function))
+                    if (ReferenceEquals(origin.Declaration, function))
                     {
                         return true;
                     }

@@ -224,10 +224,10 @@ public sealed partial class Binding
         static bool Binds(BoundOrigin origin, Koto subject)
             => AnonymousBinder(origin) is { IsAnonymous: true } binder && !ReferenceEquals(binder, subject) && IsWithin(subject, binder);
 
-        // The function an Origin belongs to: a signature atom's binder, or the body of a local region, which a Closure leaving that body
+        // The function an Origin belongs to: a signature atom's Declaration, or the body of a local region, which a Closure leaving that body
         // reads through its Origin arguments like any other atom of it (DECISIONS: G570).
         static FunctionKoto? AnonymousBinder(BoundOrigin origin)
-            => (origin.Kind is OriginKind.Projection or OriginKind.Input or OriginKind.Parameter ? origin.Binder
+            => (origin.Kind is OriginKind.Projection or OriginKind.Input or OriginKind.Parameter ? origin.Declaration
                 : IsLocalRegion(origin) ? origin.Body.Definition?.Declaration : null) as FunctionKoto;
     }
 
