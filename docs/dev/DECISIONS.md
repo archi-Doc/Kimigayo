@@ -19086,6 +19086,9 @@ Closure row of `MirCases.Branch`).
     each Fn reader would test the declaration's syntax); deciding by `ConstructorAvailability` (an explicit constructor whose Body is
     missing would leave the rows unjudged, SPEC 23.1.2); skipping it in the instance roots (SPEC 8.15.3 checks every instantiation a
     checked body requires, whether or not it is reachable or generated).
+  - Amended by R7-M364 (the owner's O-778 (b), PLAN G1861): Binding decides the layer body and publishes it as the struct's
+    `HirOp.Body` (`Binding.LayerOp`); `MirBuilder.Layered` and `HasInitializer` are gone; `MirBodyKind.Layer`, its
+    construction and its checked-only semantics stand.
 - **R7-M116 J1 reads every Type of a Contract proof the same way, and a candidate reader identifies references by J1** (Front,
   2026-11-26; R7-C2c2 c2-5c; Q-799, D-1302; Major, an acceptance mover; an independent review ACCEPT WITH CONDITIONS (F's CC-36),
   RP17: the Middle's C-581 CONSENT; F's CC-32 to CC-36) SPEC 8.2.3, 8.3.1, 8.3.2, 8.5.2, 8.6.1.
@@ -33115,6 +33118,21 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - changing BU-220's key: about 20 `!IsOwned` exclusions would still be needed;
     - teaching `InContract` that a GenericParameterKoto binder is the body's own: one clause for one form;
     - computing the fact from `Binder` at each read: ruling 5.5 names one producer, set at creation.
+- **R7-M364 Binding publishes a struct's layer body as `HirOp.Body`** (Middle, 2026-12-14; the owner's O-778 (b), verbatim in
+  `artifacts/units/k-owner/owner-answer-o777-o778.md`; supersedes R7-M115's MIR rule in part; closes PLAN G1861). A struct is
+  published `Body` exactly when, once its members are published, some own Field's initializer is published (its declaration `Body`)
+  and no constructor, declared or synthesized, is published with its body evaluated (`HirTables.Evaluates`); `Binding.LayerOp` owns
+  it, and the publisher writes it after the struct's children, whose Ops are then complete (no pass, no side table). `HirOp.Body`'s
+  contract widens to declarations whose bodies or initializers Binding publishes for lowering (approved). MIR keeps
+  `MirBodyKind.Layer`, its construction and its checked-only semantics; its walk reads the struct's Op as any definition's.
+  - Reason R7-M115's MIR rule no longer holds: it decided in Mir/Build, by a Koto type test, an operation no published `HirOp` decided
+    (COMPILER_ARCHITECTURE "Code rules", MIR dispatch; R5-M10 as Q28 amends it), and its member scan copied `AdtDef.IsConstructor` on
+    the node.
+  - Removes: `MirBuilder.Layered`, `MirBuilder.HasInitializer`, the MIR dispatch rule's R7 deadline and the "syntax-class decisions"
+    exception of the Mir/Backend no-baseline rule. Moves: `Evaluates` to `HirTables` (MIR's walk and the layer rule read one rule).
+  - Rejected: (a) the MIR rule named in R5-M79's "Not sites" (a consumer deciding by syntax kept by name); (c) a new `HirOp` member
+    (`HirOp` at its limit 40; same meaning as Body); deciding in `OpOf` before the members are published (it would re-run each
+    member's Op and the publisher's position rule for a constructor's body).
 - **R7-M365 G2165 position condition (temporary structure).** A written Origin whose nearest Origin owner is a named function
   (`OriginOwner` is a non-anonymous FunctionKoto, the test BindType's Signature demand makes at Types.cs:180) keeps its own record instead
   of resting on its value's failed Type source (FailedTypeSource). Reason: BindFunction binds a named header again at its statement
