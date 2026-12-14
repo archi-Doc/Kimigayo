@@ -21,6 +21,14 @@ public sealed class FailedDeclarationUseTest
     // m1's store without its clause: its twin (`==`) reports the store's append, which reads the failed clause's resting slot directly
     // in the program, so it rests there (DECISIONS Q13 rule W, PLAN G739).
     [InlineData("struct V<T> {source}\n    public let value: ref/T during source\n    public init(value: ref/T during source) => self.value = value\nfunc identity(x: V<i32>) -> V<i32>{r}\n    origin r.source = x.source\n    return x@move\nfunc user(y: V<i32>) -> i32\n    let z = identity(y@move)\n    let k: i32 = z.value@follow\n    return k\nfunc pass(y: V<i32>) -> V<i32>{q}\n    origin q.source == y.source\n    return identity(y@move)\nfunc store(y: V<i32>, sink: uniq/Array<V<i32>>) => sink@follow.append(identity(y@move))\npublic func main() => ()\n", nameof(DiagnosticCode.OriginRelationOperator_Kd))]
+    // PLAN G2158 rule 1 (SPEC 23.1.2, 15.2.1): a written Origin naming a local whose initializer failed rests on that declaration, as an
+    // operand does (xF: dev added InvalidOriginBinding_Kd at `during r`); a local whose Type is formed and has no borrow Origin keeps its own
+    // record (xI), and one whose written Type is formed selects its Origin (xFw).
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    let m: ref/i32 during r = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    let m: ref/i32 during (r and p) = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let m: ref/i32 during t.s = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r: ref/i32 = t\n    let m: ref/i32 during r = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let r: i32 = 3\n    let m: ref/i32 during r = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;

@@ -209,8 +209,12 @@ public sealed partial class Binding
         return new(TypePosition.Explicit, syntax);
     }
 
-    private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope)
+    private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope) => this.BindOriginName(name, use, scope, out _);
+
+    // BindOriginName with the declaration the name's Origin rests on (RestingValue), which BindOrigin's arm completes the node on.
+    private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope, out Koto? resting)
     {
+        resting = null;
         if (name == "static")
         {
             return BoundOrigin.Static;
@@ -244,7 +248,8 @@ public sealed partial class Binding
                 return this.ReceiverOrigin(receiver); // SPEC 5.7, 15.2.1: in a constructor or drop, `self` is the receiver's Origin.
             }
 
-            this.Record(use, BindingFailure.InvalidOrigin, []);
+            resting = this.RestingValue(use, carrier);
+            _ = resting is null ? this.Record(use, BindingFailure.InvalidOrigin, []) : this.CompleteDependent(use, resting);
             return null;
         }
 
@@ -275,7 +280,7 @@ public sealed partial class Binding
         Koto? failedOperand = null;
         if (syntax is IdentifierNameKoto name)
         {
-            result = this.BindOriginName(name.IdentifierName, syntax, scope);
+            result = this.BindOriginName(name.IdentifierName, syntax, scope, out failedOperand);
         }
         else if (syntax is ParenthesizedKoto parentheses)
         {
@@ -296,6 +301,7 @@ public sealed partial class Binding
         {
             if (this.OriginCandidate(input.IdentifierName, syntax, scope, out _, out var type, out var repeated) is true)
             {
+                failedOperand = this.RestingValue(input, type);
                 result = SelectedOrigin(syntax, ref type, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
@@ -344,6 +350,13 @@ public sealed partial class Binding
 
         Koto? FailedOperand(Koto operand) => this.IsUnresolvedPrerequisite(operand) ? operand : null;
     }
+
+    // SPEC 23.1.2 (PLAN G2158, rule 1): the value a written Origin's name or projection reads is an input of the Origin, as an operand is
+    // (BindOrigin's FailedOperand): where it has no Type (`carrier`, OriginCandidate's) because its declaration is unresolved (an
+    // initializer that rests or failed), the Origin rests on that declaration (CompleteDependent). A resolved value whose Type has no
+    // borrow Origin keeps its own InvalidOrigin (SPEC 15.2.1).
+    private Koto? RestingValue(Koto name, BoundType? carrier)
+        => carrier is null && HirTables.Symbol(name) is { Declaration: { } declaration } && this.IsUnresolvedPrerequisite(declaration) ? declaration : null;
 
     // True when the name has an Origin-context candidate (its Origin, carrier or set in the outputs), false when it has none, and null when
     // the lookup itself failed the use: a same-scope conflict among value, Origin and set roles (SPEC 15.3.4), its DuplicateBinding_Kd.
