@@ -150,7 +150,7 @@ unsafe
 
 Bare `@raw` takes no Type and applies to the written slot: for `p: raw/T`, `p@raw` is `raw/raw/T`, and a referent is `r@follow@raw`. It checks like an immediately ending `@ref`, reads nothing and leaves no Loan; for a Temporary Value, the pointer is valid only while the temporary lives. In an effect summary it accesses `P` ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)). Through a conformance, `x[k]@raw` selects `index` ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)) and the pointer has the authority of the reference that `index` returns ([§5.2.1](#521-access-conditions)), so a pointer that writes the element is taken through an exclusive borrow: `let u = x[k]@uniq`, then `u@follow@raw`.
 
-When `U` and the operand's pointee Type are the same after normalization (aliases expanded), not merely of equal layout, `@raw/U` is an ordinary Copy and keeps the Origins in the pointee Type. An integer literal operand is fitted to `usize`. A conversion between raw pointer Types preserves address and provenance. No conversion reads a pointee, creates provenance or grants access; access as `U` still needs [§5.2](#52-raw-places) and [§5.2.1](#521-access-conditions).
+When `U` and the operand's pointee Type are the same after normalization (aliases expanded, and Origins proven equal treated as one), not merely of equal layout, `@raw/U` is an ordinary Copy and keeps the Origins in the pointee Type. An integer literal operand is fitted to `usize`. A conversion between raw pointer Types preserves address and provenance. No conversion reads a pointee, creates provenance or grants access; access as `U` still needs [§5.2](#52-raw-places) and [§5.2.1](#521-access-conditions).
 
 ```kimi
 var number: i32 = 1
@@ -161,6 +161,20 @@ unsafe
     *q = 2                    // Valid: inside r's Loan.
     *p = 3                    // Undefined behavior: conflicts with r's Loan.
 r@follow += 1                 // r's Loan is live above.
+```
+
+```kimi
+struct Cursor {at}
+    public let item: ref/i32 during at
+    public init(item: ref/i32 during at) => self.item = item
+
+func takeR2(b: ref/i32, c: ref/i32, q: raw/(ref/Option<ref/i32 during b> during c)) => ()
+
+func equalPointee(b: ref/i32, c: ref/i32, p: raw/(ref/Option<ref/i32 during b> during b))
+    var k0: Cursor{k} = Cursor.init(b)
+        origin k.at == b
+    let p2: raw/(ref/Option<ref/i32 during k.at> during b) = p
+    takeR2(b, c, p2@raw/(ref/Option<ref/i32 during b>))   // Error: with k.at == b the pointee Types are the same, so the conversion is a Copy keeping b, not c.
 ```
 
 ## 5.5. Integer addresses

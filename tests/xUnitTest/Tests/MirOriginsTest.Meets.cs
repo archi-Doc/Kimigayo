@@ -266,7 +266,10 @@ public sealed partial class MirOriginsTest
     [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k: ref/i32 = constant()\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
     [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc choose(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during (a and b) => x\nfunc f(p: ref/i32) -> i32\n    let k = choose(constant(), p)\n    let g = func () -> ref/i32 during p => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
     [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc f(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] (q: ref/i32) -> ref/i32 during q => r\n    return 0\n", "UnprovenOriginRelation_Kd r")]
-    [InlineData(Hole9, "UnprovenOriginRelation_Kd func [](t: ref/i32 during static) => 0", "UnprovenOriginRelation_Kd v")]
+    // Hole9: the same two records, `v` first (PLAN G2164, Q13: a record-order move): the walk from the inner call's region no longer
+    // takes the meet row `(a and d)` as d's upper bound (SPEC 15.3.6: "a meet on the right is never split"), so the chain at `v` is
+    // judged before the Closure argument's.
+    [InlineData(Hole9, "UnprovenOriginRelation_Kd v", "UnprovenOriginRelation_Kd func [](t: ref/i32 during static) => 0")]
     public void AFailingChainAtAFixedCallRegionIsItsOwnRecord(string source, params string[] problems)
         => Assert.Equal(problems, Origins(MirBuildTest.Compile(source + Main)));
 

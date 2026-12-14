@@ -23113,7 +23113,7 @@ Closure row of `MirCases.Branch`).
     equals np4, no row (E5-59 items 1 and 2); ic2 -1: S10's consumer's dependent `UnprovenConstraint_Kd` goes, its use resting on its source's
     (class 4 (-)); f1's dependent `InvalidAssociatedType_Kd` at the conformance (4:5) is pre-existing, PLAN G1827; x2o equals dev. The A5
     corpus reaches none of the instrumented arms (S1, S3, S10, S11; E5-79); the suite and the twins exercise every census bucket. S15
-    (ArithmeticDiagnostics' guard) stays with R7-E5 c2-ard (E5-60). **Shared cause left open:** `ImplementationOriginMismatch` also serves
+    (ArithmeticDiagnostics' guard) went with the c2-ard bullet below (E5-60). **Shared cause left open:** `ImplementationOriginMismatch` also serves
     specializations (PLAN G1876). Waiting for (e): AT `BindAssociatedName` (A1b), CM `CheckConformance` (A1e). Rejected: Record with
     `Cause(input)` (Node rows have no derived test before their row is Stated, R7-M243); a mode parameter for the completion; reading
     `failedCause` around `MemberType` (no consult there sets it by reading).
@@ -23146,6 +23146,26 @@ Closure row of `MirCases.Branch`).
     Diagnostic snapshot 0, semantic HIR and MIR 0. Rejected: a kind parameter on BeginConsultation; a site field beside the frame's
     node; a site frame leaving the enclosing log open (its reads would join the demander's frame); DropConsultation steered by the
     log's state.
+  - **c2-ard (B, records; Q-1251, D-1902; design-c2ard accepted by F's E5-62 with the review's B1 and C2-C5; E5-83, E5-84; the
+    implementation review's C1-C3 by F's 12-14 ruling).** The arithmetic
+    direction check judges each pair once per pass: a scope whose judgment met a pair is judged no more in the pass; a scope that met none is
+    judged again and meets no pair twice. Each pair up to identity (one ordinary Contract over operands the identity judge proves one,
+    `MetPair`; spellings that only a supply forms included, R7-M301) is its own ArithmeticDirection record at the owner, beside any other failure
+    of it (RecordNumbered; SPEC 13.3.4, 8.2.3, 23.1.2). The scope's judgment that records is its one of the pass (`directionRecorded`, emptied
+    by ResetPass), so a later walk never meets a recorded pair again through another derivation of its rows (the Contract's own Self row, k2n;
+    a supply of a pair the scope also writes, k2w). The step fails every written premise of every pair met (FailDirectionPairs).
+    ArithmeticDiagnostics' slot read before the record (c2-decl-a's S15 stop) goes. `directionRecorded` is a temporary structure
+    (Transitional) until R7-E5 a1 publishes the step's premise errors at a scope in one per-pass table, KeepsPremiseErrorContext's input.
+    Census B (an instrumented scratch tree; design §4): the skip of a recorded scope loses no pair, 0 pairs lost (B-LOST 0 of 134 re-met pairs at 291 skips; C 0) over the whole suite and the twins.
+    **Kept limit (PLAN G2172):** MetPair separates two spellings of one operand whose identity class is erroneous (IdentityProven proves
+    nothing there): idsplit gives 2 ArithmeticDirection_Kd, label 1 (SPEC 8.2.3); the judge's answer for separating readers (E5-84 item 2;
+    IdentityPremiseErrorRead), Front (TypeIdentity).
+    **Moves (Q13, class 4 (+), counted by code):** d5p, d5d, d5o, k2p and pi2 +1 `ArithmeticDirection_Kd` each (a further pair at one owner), e1
+    +1 beside `InvalidVirtualDeclaration_Kd`; idsplit +1 `ArithmeticDirection_Kd`, a record SPEC does not give (the kept limit); no acceptance
+    move. Rejected: the guard that reads the report (E5-60 item 4: the check's own output drops a re-found contradiction); a table of found
+    pairs that later walks consult; sharing `identityRecorded` (its skip would drop d5's and e0n's independent identity premise error);
+    judging each scope once per pass (a scope that met no pair would lose a pair a later walk meets); the first walk only
+    (`environmentsJudged`, a bool steering the step).
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
@@ -32794,6 +32814,23 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Keeping the kind half: two copies of one admission rule.
     - Removing the existence test here (Y3, design §2.2): it changes acceptance on this base (above).
   - Amended (2026-12-14, RS-4b c1 e1109ee75): NoAnswerYet has two arms, a deferred atom (DeferredIn) and a local region whose bounds are incomplete (RegionBounded); its pass arm is asserted never to decide (RS-4b R3). The gate's DEBUG assert over NoAnswerYet, its seventh and DEBUG-only caller, keeps its claim.
+  - **Amended (2026-12-14, RS-6a reads-exist, b4e7135f7 + 3572ae190; Q-1253, D-1904):** `Reads`' existence test is removed; existence is the
+    floor's.
+    - **The floor fill:** `CandidateEntries`, the region table's one floor fill, reads RegionValue's gate through `ReadsVarPath`.
+      `ReadsVarPath` is the one test of RegionValue's `var` path: `!FixedAtCall && CandidateRegion && !NoAnswerYet`. It is read by
+      RegionValue's contract, the floor fill, PathRegions, ReadEnds, both case-set harvests and RowBinders.
+    - **Two licences:**
+      - a region with no candidate reads no entry for every reader (SPEC 15.3.6, 15.4.4, 15.6.5; R7-M305);
+      - a region with no answer yet reads none while it has none. This is RS-4b R3's located Binding-time limit, not a SPEC rule; its cost
+        is 8 generated V (PLAN G2174).
+    - `Reads` keeps J2's refusal alone.
+    - **The removal condition** "after c3-3, through RS-6b c2's classes" is superseded: the cause was the fill.
+    - **The corrected count of the plain removal:**
+      - the corpus 14: 9 I accepted, 4 I records lost, 1 V accepted;
+      - the generated sets: one 37 I + 5 records lost; pair 24 I; ring 1 I + 1 V; two 18 I + 7 V + 2 open.
+      - These now guard every unit that edits `CandidateEntries` or RegionValue's gate (RS-6g c1: R holds with D3 (a) or (c)).
+    - **Rejected:** the plain removal; re-deriving existence from RS-6b c2's classes; a consumer test; an unnamed copy of the composition
+      (rs-6a ruling 20).
 - **R7-M353 A construction's Origins are the meet of all their upper bounds, its inputs' well-formedness among them** (Back, 2026-12-14; PLAN G2143, class 3 with class-1 members: G2130 family A's constructor forms; O-746 family sweep; Major, an acceptance mover; `artifacts/units/g2143/`: design.md rev 1, labels.md, cells1..5.tsv, review-f.md, m-q13-consent.md, impl/). SPEC 10.8, 10.8.1, 15.6.4 step 3, 15.3.6, 15.2.2. Extends R7-M321's rule at its place.
   - **Rule.** R7-M321's meet reads the Type's clauses only; the well-formedness premises of every instantiated input of the constructor are upper bounds too (a default's too: `WellFormedPremises` over the parameter's Type at the use, the owner's unsupplied slots kept, one set of terms), as the function's and the Enum's solves take them (`CollectInputPremises`). `JoinOwnerClauses` becomes `JoinOwnerBounds` (R7-M321's place, renamed so the concept keeps one name): the Type's clauses (`NextClause`) and the input premises are joined through one guard and one meet. A Type without clauses now joins too.
   - **B1 (`QuantifiedBy`).** A bound names only the construction's terms: a longer end naming an Origin that the constructor quantifies (its own Origins, a nested Function Type's, also as a meet's operand: `QuantifiedBy(longer, function)`, SPEC 10.8, as `CollectOriginInference` reads it) is no bound; the trial solves it and `RequireInputPremises` judges it (`BoundOrigins`' rule: a relation over an Origin that this inference does not solve is no bound). Rejected: joining it (the constructor's own `b` reached the caller's body: `CheckFaulted_Kd`, BU-102's C1-F4 view, rf-ownn-v, rf-ownd-v, rf-ownn-i).
@@ -33019,6 +33056,26 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Guards: RegionTableTest's recompute over AllPrograms, with la-v and pv-v (fail-first) and ta5-i (a guard), the Binders rows
       `{la-v, h, 0}` and `{pv-v, h, 0}` (fail-first); cells and gensets equal to dev; the scaling rows and s800 chain, diamond and
       upper-chain times. (Front, 2026-12-14; Q-1248.)
+- **R7-M361 A nested body reads a raw anchor's region only as SPEC 15.6.5 gives it** (Middle, 2026-12-14; PLAN G2164, G2167 folded in). Two halves:
+  - **(V) A call region's value takes no later use's bound** (Middle, 2026-12-14; PLAN G2164; the owner's O-766 (B), O-747 (A);
+  SPEC 15.3.6, 15.4.4, 15.6.5; commit 562801568). `LocalRegionSources` from a call's open region follows a met node's recorded bounds
+  only where they bound its own value (`FollowsRow`): never a raw anchor's row or a meet's own row, which stay requirements (Owned's
+  `AnchorSources` starts at the anchor, R7-M312 / R7-M333; the body's chains judge the later use itself). Rows: class 1 qa-s-v,
+  attack-qas's 20, ns-call-i and B's 6 e rows (UnprovenOriginRelation_Kd at e); guards ns-call-v, vr-call-v, mt-call2-v, the w-*/e-*-v
+  twins, attack-cyc5 (O-768 (a)), RS-6i's rows. Q13: Hole9's two records reorder (`v` first). Rejected: (1) the oracle-only edge past an
+  anchor's later bounds (cyc5-fix qas-src.patch: one reader, one form; misses the meet row); (2) stopping the walk at anchors from every
+  start (cyc5-fix h2: Owned's family newly accepted); (3) PublishedOrigin without AnchorSources (v2: a formed anchor is Refuted at its
+  return, 58 V rows).
+  - **(R) A carried `let` value outlives its nested reading in its own body** (Middle, 2026-12-14; PLAN G2167 in G2164; SPEC 15.6.5,
+  15.4.4; BU-303; the owner's O-770 (B2); commit 3d910468a). Where a Closure's entries carry a `let` region (CarryRegions) whose
+  published value names a raw anchor with a stated Within (RawAnchor: the Origin a dereferenced safe pointer states, never the referent
+  Type's well-formedness), that value outlives, in the region's own body, the value the carrying body reads (the anchor as its Within;
+  a call region fixed at its call as its value, in turn): one judged relation at the literal (`LocalRegions.RecordCarriedWithin`,
+  through AddObligation), formed only where an anchor is read. None for an anchor with no Within or a `var` region. Rows: class 1 with a
+  native leak w-nann-i, w-nann-re-i, w-nvar-i, w-nw-i (UOR at r's fit and at the literal); guards w-*-v, e-*-v, ns-call-v; O-770 (B2)'s
+  wfraw / wfraw-later (I) and wfraw-ow-v (V). Rejected: (1) a Target `anchor -> Within` (no record moves: a later bound is judged
+  through the shorter end's own sources); (2) an unconditional relation at the anchor's formation (rejects `let r: during u = x` with no
+  carrying body). Open (temporary, PLAN G2170): `RecordCarriedWithin.Read` restates the anchor-as-Within reading that `OriginPremiseClosure.Node` applies (its Top edges); removal condition: the one-owner move, where the carried walk carries the anchor and `ValueEdge` reads its Within, replacing Node's Top edges in other bodies (B's `g2163/backrel.md`), after which R reads that one owner.
 
 ## Tatara (adopted 2026-11-19)
 

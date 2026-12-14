@@ -74,7 +74,7 @@ options(3)            // Error: 3 supplies mode, and count is missing.
 
 ### 7.2.3. Default evaluation
 
-At each call, the explicit arguments are acquired in source order into pending slots; then each omitted default is evaluated once, in parameter order, in the declaration's scope; it may use preceding parameters, but not later parameters or the caller's locals. It may Copy a preceding Copy value or inspect it through temporary shared access (also a reserved exclusive input, [§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations), without its exclusive access), but cannot Move or modify that slot. Its result cannot keep a new Borrow or Reborrow of a preceding argument, but may Copy an existing shared borrow. Inspection Loans end before callee entry, and so do a default's temporaries: a default is an outermost expression of its own ([§3.6](03-types-and-values.md#36-temporaries)), whose temporaries are destroyed in reverse creation order once its value is in its pending slot, before the next default is evaluated. A default is **recursive** when its evaluation may evaluate it again through the defaults that the calls in it omit; the value of an omitted recursive default carries the Loans of every preceding argument of its call, as a result that may retain each of them does ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Transfers inside a default target only constructs inside it.
+At each call, the explicit arguments are acquired in source order into pending slots; then each omitted default is evaluated once, in parameter order, in the declaration's scope; it may use preceding parameters, but not later parameters or the caller's locals. A later parameter still counts as bound in the default for the name rules of [§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification), so no Origin or set name there repeats it. It may Copy a preceding Copy value or inspect it through temporary shared access (also a reserved exclusive input, [§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations), without its exclusive access), but cannot Move or modify that slot. Its result cannot keep a new Borrow or Reborrow of a preceding argument, but may Copy an existing shared borrow. Inspection Loans end before callee entry, and so do a default's temporaries: a default is an outermost expression of its own ([§3.6](03-types-and-values.md#36-temporaries)), whose temporaries are destroyed in reverse creation order once its value is in its pending slot, before the next default is evaluated. A default is **recursive** when its evaluation may evaluate it again through the defaults that the calls in it omit; the value of an omitted recursive default carries the Loans of every preceding argument of its call, as a result that may retain each of them does ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Transfers inside a default target only constructs inside it.
 
 A default is checked at its declaration like a generic body ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)): it must fit its parameter Type for every binding that satisfies the Constraints, and it is no evidence for inference. That check also requires its inspection Loans to end before callee entry: a default that stores a value carrying one into storage the body does not own, by a write, or by a call or destruction that may store it there ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)), keeps that Loan live past entry ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), so the default is invalid at its declaration, with the error at that operation, even where no call evaluates the default. A store from which no Runtime Reachability path ([§14.9.3](14-control-flow.md#1493-reachability)) completes the default normally, as when an Abort follows it on every path ([§17.4](17-failure-handling.md#174-abort-termination)), keeps no Loan live past entry, so it is no such error. Each evaluation instantiates it with the call's bindings; beyond the call's ordinary argument and Loan checks, it can make the call invalid only through the effects it contributes to effect bounds ([§8.11](08-generics-constraints-and-contracts.md#811-effect-bounds)).
 
@@ -88,6 +88,17 @@ func erased(action: (i32) -> i32 = inc) => ()              // Valid: inc is eras
 func run<F>(action: F = inc)                               // Error: inc's Type is not every such F.
     F is Callable<(i32) -> i32>
     return
+```
+
+```kimi
+struct Cursor {at}
+    public let item: ref/i32 during at
+    public init(item: ref/i32 during at) => self.item = item
+
+func laterParameter(a: ref/i32, k: i32 = label w: do
+    let c: Cursor{z} = Cursor.init(a)   // Error: the later parameter z is bound inside the default, so the set name z repeats it.
+    exit to w 0
+, z: ref/i32) -> i32 => k
 ```
 
 ## 7.3. Receivers

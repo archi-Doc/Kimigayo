@@ -250,7 +250,7 @@ Members opened by opening aliases ([§18.2.1](18-modules-and-dependencies.md#182
 
 ## 9.6. Qualified and inherited lookup
 
-The first component of `A.B.C` is found by unqualified lookup; later components search only the selected target's members. Intermediate Type-side components are Qualifiers; the final role follows the syntax. Associated-Type projections follow [§8.5](08-generics-constraints-and-contracts.md#85-associated-types) and [§9.7.3](#973-nested-types-and-associated-projections).
+The first component of `A.B.C` is found by unqualified lookup; later components search only the selected target's members. Intermediate Type-side components are Qualifiers; the final role follows the syntax. Associated-Type projections follow [§8.5](08-generics-constraints-and-contracts.md#85-associated-types) and [§9.7.3](#973-nested-types-and-associated-projections). A value path that reaches a Type function (no `self`) fails there, called or not.
 
 Where Type and Value qualification are both possible, each namespace commits its own first stage and follows its complete path (roles, access, static or instance use); a stop under [§9.5](#95-unqualified-lookup) fails the path. The sole successful path is selected; several are ambiguous, and arguments or expected Types never decide. Paths to one Symbol count once, as the Type path when one of them is a Type path; value accesses through different receivers, and an access with a receiver and one without, are distinct paths.
 
@@ -271,9 +271,20 @@ func read(Config: ref/Settings) -> i32
     return Config.count                  // Error: both the Type and the Value path succeed.
 ```
 
+```kimi
+struct V
+    public func make(x: i32) -> i32 => x
+
+func throughValue(value: V) -> i32 => value.make(1)   // Error: make is a Type function, so the value path fails at it.
+
+func uncalled(v: V) -> i32
+    let h = v.make                    // Error: the same, uncalled.
+    return 0
+```
+
 ### 9.6.1. Base subobject receiver projection
 
-For `receiver.member`, when lookup selects an instance declaration of a base `B` of the receiver's static Effective Core `D`, the receiver is projected to its inline `B` subobject with base arguments substituted. Access is checked against the original receiver first. Type functions need no projection; Type-qualified calls and function values follow the ordinary argument rules after [§9.4.3](#943-protected-receivers).
+For `receiver.member`, when lookup selects an instance declaration of a base `B` of the receiver's static Effective Core `D`, the receiver is projected to its inline `B` subobject with base arguments substituted. Access is checked against the original receiver first. A Type function is never reached through a receiver ([§9.6](#96-qualified-and-inherited-lookup)); Type-qualified calls and function values follow the ordinary argument rules after [§9.4.3](#943-protected-receivers).
 
 For a declared `ref/B` or `uniq/B`, projection forms the shared or exclusive Borrow or Reborrow of the subobject with the original permission. It is part of implicit receiver acquisition ([§7.3](07-functions-and-callable-values.md#73-receivers)): a bare owned Place of Type `D` is projected exclusively when its lending point is exclusively writable ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)). The receiver is evaluated once, before the arguments. A method or custom accessor borrows the whole subobject; standard Property access projects to the storage Place ([§11.2.2](11-properties.md#1122-field-paths-and-partial-moves)) and keeps the original receiver's owned, borrowed or object classification.
 
@@ -283,7 +294,7 @@ Projection is no conversion and plays no part in Best Candidate comparison ([§1
 
 After lookup stops, Type candidates are filtered by the number and kinds of explicit Type arguments, which resolve in the use-site context. Exactly one must remain; none is a mismatch, several are ambiguous. Constraints are checked afterward, never trying another Type.
 
-A qualifier whose own Type-argument list is omitted before `.init` or a Case reference (expression or Pattern) selects zero-own-arity references if any exist, otherwise the single generic reference; several are ambiguous. Arguments and the expected Type never decide. Case argument inference is in [§6.5.2](06-declarations-and-containers.md#652-case-references).
+A qualifier whose own Type-argument list is omitted before `.init` or a Case reference (expression or Pattern) selects zero-own-arity references if any exist, otherwise the single generic reference; several are ambiguous. A member name is such a Case reference when it names a Case of any of the qualifier's candidates. Arguments and the expected Type never decide. Case argument inference is in [§6.5.2](06-declarations-and-containers.md#652-case-references).
 
 ```kimi
 struct Box<T>
@@ -292,6 +303,28 @@ struct Box<T, U>
 let a = Box<i32>.init()               // Valid: selects Box<T>.
 // let b = Box.init()                 // Error: two generic references.
 let c = Option.Some(1)                // Valid: Option<i32>.
+```
+
+```kimi
+enum A<T, U>
+    B(T, U)
+
+enum A<T>
+    C(T)
+
+func someCase() -> ()
+    let x = A.B(1, 2)                 // Error: B is a Case of one candidate, so A is ambiguous.
+```
+
+```kimi
+enum A<T>
+    C(T)
+
+enum A<T, U>
+    B(T, U)
+
+func someCaseSwapped() -> ()
+    let x = A.B(1, 2)                 // Error: the same in either order.
 ```
 
 ### 9.7.1. Bound container paths

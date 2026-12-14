@@ -178,8 +178,7 @@ public sealed partial class Binding
             for (var m = k; m < this.caseSets.Count && this.caseSets[m].Set == k; m++)
             {
                 var member = this.caseSets[m].Member;
-                if (CandidateRegion(member, this.Region(member)) && !this.FixedAtCall(member) && !this.NoAnswerYet(member) &&
-                    (row.Borrows & this.EveryBorrow(member.Binder!)) == row.Borrows)
+                if (this.ReadsVarPath(member, this.Region(member)) && (row.Borrows & this.EveryBorrow(member.Binder!)) == row.Borrows)
                 {
                     this.requestRows.TryAdd((member, row.Borrows, false), (value, value, false));
                 }
@@ -281,13 +280,8 @@ public sealed partial class Binding
             return BorrowPattern.None;
         }
 
-        if (!this.FixedAtCall(origin) && CandidateRegion(origin, region))
+        if (this.ReadsVarPath(origin, region))
         {
-            if (this.NoAnswerYet(origin))
-            {
-                return BorrowPattern.None;
-            }
-
             var (body, sets, (members, variables, at)) = (this.RegionBody(origin), this.caseSets.Count, this.BeginOutlivesRun());
             try
             {
