@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -9,8 +8,8 @@ namespace Kimi.Compiler;
 // region reading them in a case, CaseLowers), and what each reader takes from them.
 // Inputs: the region graph (LocalRegion.Targets and MeetTargets, each with its Condition) and the premises of a case. Outputs: the kept ends
 // per (region, case) (ChainsOf), the strongest of them in a case (StrongestEnd) with the floor a Closure is told, the two ends of a request
-// (ChainCandidate), all of them for a reader of the region's own body (RegionEnds; in the case with every borrow kept with the walk,
-// EveryEnds) and the regions on the path to the candidate (PathRegions).
+// (ChainCandidate), all of them for a reader of the region's own body (RegionEnds) and the regions on the path to the candidate
+// (PathRegions).
 // Invariants: a region outlives each of its ends in every case above the one it is read in, since a present relation stays present; an end is
 // a fixed Origin, a finite Origin of the body or a meet, each once; the ends hold for one graph version. A read ends: a meet's operand that
 // names the region asked in turn is read one step deep (LongerRead).
@@ -20,14 +19,11 @@ public sealed partial class Binding
 {
     // The kept walk: each (region, the case's borrows) its set of regions that reach each other there, an index into endSets, complemented
     // endStack position while open; each set's ends, one range of keptEnds, each with the length of the shortest path from the set to it; the
-    // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them. everyIndex: each region's ends in the case with every
-    // borrow (EveryEnds), one range of everyEnds. The walk is the region table's (TableHolds, KeepTable): kept where it holds, and while it
-    // does not, nothing is kept past a request, as premises are still formed.
+    // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them. The walk is the region table's (TableHolds, KeepTable):
+    // kept where it holds, and while it does not, nothing is kept past a request, as premises are still formed.
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), int> endIndex = new();
     private readonly List<ChainSet> endSets = new();
     private readonly List<(BoundOrigin End, int Length)> keptEnds = new();
-    private readonly Dictionary<BoundOrigin, (int Start, int Count)> everyIndex = new();
-    private readonly List<RegionEntry> everyEnds = new();
     private readonly List<(BoundOrigin End, int Length)> gatheredEnds = new();
     private readonly List<BoundOrigin> endStack = new();
     private bool endInTurn; // a ring's meet operand is being read in turn: no other ring operand is (LongerRead)
@@ -48,30 +44,6 @@ public sealed partial class Binding
     {
         var start = into.Count;
         this.ReadEnds(region, borrows, into);
-        return this.CompleteEnds(into, start);
-    }
-
-    // RegionEnds in the case with every borrow, which reads each region's variable whole (its Split is present there), kept with the walk
-    // where the region table holds (not where the key moved while it was read), so that each retention that reads the region (AddRegionMeet)
-    // builds no case set (PLAN G2055).
-    internal bool EveryEnds(BoundOrigin region, List<RegionEntry> into)
-    {
-        this.KeepTable();
-        var (start, at, holds) = (into.Count, this.tableAt, this.TableHolds());
-        if (holds && this.everyIndex.TryGetValue(region, out var kept))
-        {
-            into.AddRange(CollectionsMarshal.AsSpan(this.everyEnds).Slice(kept.Start, kept.Count));
-        }
-        else
-        {
-            this.ReadEnds(region, BorrowPattern.All, into);
-            if (holds && this.TableHolds() && this.tableAt == at)
-            {
-                this.everyIndex[region] = (this.everyEnds.Count, into.Count - start);
-                this.everyEnds.AddRange(CollectionsMarshal.AsSpan(into).Slice(start, into.Count - start));
-            }
-        }
-
         return this.CompleteEnds(into, start);
     }
 
@@ -362,7 +334,8 @@ public sealed partial class Binding
     // may be it, a second asks it: 2n proofs. Of equal strongest ends the first is taken: the ends are kept in the tie rule's order. `floor`:
     // also what a nested body is told that the region outlives there (15.6.5): that end where it is fixed or finite, else, with none, each
     // fixed or finite end; a call's region with the meet of all its sources, which it outlives in every case. Kept where the region table
-    // holds (strongestRows, keyed by endInTurn: LongerRead's ring Ceiling reads it), read there where no floor is asked.
+    // holds (strongestRows, keyed by endInTurn: LongerRead's ring Ceiling reads it), read there where no floor is asked; Retention reads it
+    // at each borrow pattern of its view (AddRegionMeet).
     private (BoundOrigin? End, BoundOrigin? Read) StrongestEnd(BoundOrigin region, Koto? body, BorrowPattern borrows, List<RegionEntry>? floor = null)
     {
         this.KeepTable();
