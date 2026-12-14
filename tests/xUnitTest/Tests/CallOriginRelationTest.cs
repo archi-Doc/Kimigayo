@@ -1963,7 +1963,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // later use in the body, E.init's slots (`let`, `var`), pair binders (clo-r5f), a method call and a Function Item value call; each I
     // twin keeps its records. nc-i (no carried value names q), lowlate-i (a lower row: no edge) and hd-g2app-i (q's longer end, its
     // missing `var` bound: RS-6b B3) stay rejected. Labelled from SPEC before any build's output (artifacts/units/g2133/labels.md,
-    // rs-6b/labels.md, rs-6i/labels.md).
+    // rs-6b/labels.md, rs-6i/labels.md). The value is q's candidate (PLAN G2164; the owner's O-766 (B)): a later use's bound on a raw
+    // anchor (u1 on A: qa-s-i, through a `var` region vr-call-i) or on a meet's own row (u1 on `(A and y)`, A's Within y: ns-call-i,
+    // through two calls mt-call2-i) is no part of it, so `u1 outlives q` fails at e; vr-call-v (the bound on the `var` region itself,
+    // O-422 (a)), ns-call-v and mt-call2-v (`origin u1 outlives y`) stay valid (artifacts/units/g2164/labels.md, g2163/sweep-b/labels.md).
     [Theory]
     // d1-v
     [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    let t = g4(.Some(p))\n    let e = func [t] (z: ref/i32 during p) -> ref/i32 during t => z\n    return 0\n", "")]
@@ -2009,6 +2012,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func gl(x: (ref/i32 during q) -> i32) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use(p: ref/i32, r: ref/i32) -> i32\n    let t = gl(func (y: ref/i32 during r) -> i32 => 0)\n    let m: ref/i32 during t = p\n    let e = func [t] (z: ref/i32 during p) -> ref/i32 during t => z\n    return 0\n", "UnprovenOriginRelation_Kd@func (y: ref/i32 dur|UnprovenOriginRelation_Kd@z")]
     // hd-g2app-i
     [InlineData("func g2(x: Option<ref/i32 during q>, y: Option<ref/i32 during q>) -> ref/i32 during q\n    match x\n        .Some(let e) => return e\n        .None => return $abort(\"no\")\nfunc f(p: ref/i32, c: ref/i32, n: ref/i32, e: ref/i32) -> ref/i32 during e\n    origin p outlives e\n    origin c outlives e\n    var b = p\n    let t = g2(.Some(b), .Some(c))\n    let u: ref/i32 during t = n\n    let g = func [u] () -> ref/i32 during e => u\n    return g()\n", "UnprovenOriginRelation_Kd@n")]
+    // qa-s-i
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f(w: ref/i32, u1: ref/i32, y: ref/i32, p: raw/i32) -> i32\n    origin u1 outlives w\n    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let t = g4(.Some(u))\n        let e = func [t] (z: ref/i32 during u1) -> ref/i32 during t => z\n    return 0\n", "UnprovenOriginRelation_Kd@z")]
+    // vr-call-i
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f(u1: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        var v = u\n        let t = g4(.Some(v))\n        let e = func [t] (z: ref/i32 during u1) -> ref/i32 during t => z\n    return 0\n", "UnprovenOriginRelation_Kd@z")]
+    // vr-call-v
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f(u1: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let u = (*p)@ref\n        var v = u\n        let b1: Option<ref/(ref/i32 during u1) during v> = .None\n        let t = g4(.Some(v))\n        let e = func [t] (z: ref/i32 during u1) -> ref/i32 during t => z\n    return 0\n", "")]
+    // ns-call-i
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let e = func [v] (z: ref/i32 during u1) -> ref/i32 during v => z\n    return 0\n", "UnprovenOriginRelation_Kd@z")]
+    // ns-call-v
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    origin u1 outlives y\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let e = func [v] (z: ref/i32 during u1) -> ref/i32 during v => z\n    return 0\n", "")]
+    // mt-call2-i
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let v2 = g4(.Some(v))\n        let e = func [v2] (z: ref/i32 during u1) -> ref/i32 during v2 => z\n    return 0\n", "UnprovenOriginRelation_Kd@z")]
+    // mt-call2-v
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    origin u1 outlives y\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let v2 = g4(.Some(v))\n        let e = func [v2] (z: ref/i32 during u1) -> ref/i32 during v2 => z\n    return 0\n", "")]
     public void AnEnclosingCallRegionFixedAtItsCallIsOutlivedByItsValueInAClosure(string body, string records)
     {
         var source = body + Main;
