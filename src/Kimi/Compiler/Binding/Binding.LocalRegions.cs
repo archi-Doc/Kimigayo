@@ -50,7 +50,9 @@ namespace Kimi.Compiler;
 // (RegionLimit; PLAN G1584 P1, G1801; the owner's O-653 (A)): a region published at one Origin where none is exact in every case (a `let`
 // region whose case-free ends differ, a Closure's published slot whose values differ) is the located Unsupported_Kd at the region's binder
 // and the region's Unbound image, which rests on it. SourcesValue is the one owner of a call's open region's meet of its sources present in
-// a case, read by Resolve and Retention's AddRegionMeet. Their root-scoped memos (regionPositions, positionReads) are cleared at each
+// a case, read by Resolve and Retention's AddRegionMeet; those sources are the region's candidate: the walk from a call's open region
+// follows a met node's recorded bounds only where they bound that node's own value, never a raw anchor's or a meet's own row, whose
+// later bounds stay requirements (FollowsRow; SPEC 15.3.6, 15.4.4; the owner's O-766 (B); PLAN G2164). Their root-scoped memos (regionPositions, positionReads) are cleared at each
 // root's query. Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
@@ -105,7 +107,10 @@ namespace Kimi.Compiler;
 // later use that constrains the slot, so it reads the region, an inference variable (SlotAtUse; the owner's O-363 (a)). It constrains
 // the region only where the region is named, so a read elsewhere still takes the value (O-375 Q1 (a)). A nested function's signature or
 // body reads the region, fixed there (SPEC 15.3.4, DECISIONS BU-28), as a fixed Origin equal to its value where the body carries it
-// (CarriedIn; SPEC 15.6.5's Closure sentence).
+// (CarriedIn; SPEC 15.6.5's Closure sentence). Where a Closure's entries carry a `let` region whose value names a raw anchor with a stated
+// Within, that value outlives, in the region's own body, the value the carrying body reads (the anchor as its Within): one judged
+// relation at the literal (RecordCarriedWithin; SPEC 15.6.5: "A region whose candidate a Closure body ... takes as its value outlives
+// that candidate in its own body"; PLAN G2167).
 public sealed partial class Binding
 {
     // A waiting region's entry in regionVariables before OutlivesCycles visits it.
@@ -277,7 +282,8 @@ public sealed partial class Binding
     // Conditions, a meet's operands inheriting it). An item is skipped iff some reached Condition of its node is present in its own;
     // otherwise it replaces every reached one it lies within and the node is expanded again, so each node keeps its minimal Conditions,
     // and Sources keeps them per Origin by R1's merge. With every Condition 0 each node has one item: dev's walk, order and Sources. Kept per
-    // region-graph version and completed defaults (SourcesDefaults).
+    // region-graph version and completed defaults (SourcesDefaults). From a call's open region the walk reads the region's candidate: a
+    // node met past the start is followed only where its recorded bounds bound its own value (FollowsRow).
     internal ReadOnlySpan<RegionEntry> LocalRegionSources(BoundOrigin origin)
     {
         if (this.Region(origin) is not { } region)
@@ -308,7 +314,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (this.Region(current) is { } parents)
+                if ((ReferenceEquals(current, origin) || FollowsRow(current, origin)) && this.Region(current) is { } parents)
                 {
                     for (var i = parents.Parents.Count - 1; i >= 0; i--)
                     {
@@ -345,6 +351,53 @@ public sealed partial class Binding
 
     internal bool HasRegionBounds(BoundOrigin origin)
         => IsLocalRegion(origin) || this.HasRecordedBound(origin);
+
+    // SPEC 15.6.5 ("A region whose candidate a Closure body ... takes as its value outlives that candidate in its own body"; BU-303; PLAN
+    // G2167): `region`, a region the entries of the Closure `literal` carry (CarryRegions), where its value is fixed: a `let` region's
+    // published value (SPEC 15.4.4). A body carrying it reads each raw anchor of that value as the Within its pointer states
+    // (OriginPremiseClosure.Node), and a call region fixed at its call that the value names as its own value (FixedAtCall), read so in turn.
+    // Where that reading differs from the value, the value outlives it in the region's own body: one relation of that body at the
+    // literal, judged as any (AddObligation: the value's sources, its later bounds among them, must each outlive the reading). An anchor
+    // with no stated Within gives a carrying body no premise, so a value naming one owes none. A `var` region's candidate is still
+    // forming while its body is bound: none.
+    internal void RecordCarriedWithin(BoundOrigin region, FunctionKoto literal)
+    {
+        foreach (var entry in this.Region(region) is { } row ? row.Published : [])
+        {
+            if (Read(entry.Origin) is { } read && !ReferenceEquals(read, entry.Origin))
+            {
+                this.AddObligation(new(BindingObligationKind.OriginOutlives, literal, BindingDeadline.BodyOrigins, null, entry.Origin, read));
+            }
+        }
+
+        // The value as a carrying body reads it, the value itself where no anchor with a stated Within is read in it.
+        BoundOrigin? Read(BoundOrigin value)
+        {
+            if (value.Kind == OriginKind.Anchor)
+            {
+                return value.Within;
+            }
+
+            if (value.Kind == OriginKind.Intersection)
+            {
+                var (meet, changed) = (BoundOrigin.Static, false);
+                for (var i = 0; i < value.Operands.Count; i++)
+                {
+                    if (Read(value.Operands[i]) is not { } operand)
+                    {
+                        return null;
+                    }
+
+                    (meet, changed) = (this.Meet(meet, operand), changed || !ReferenceEquals(operand, value.Operands[i]));
+                }
+
+                return changed ? meet : value;
+            }
+
+            return this.FixedAtCall(value) && this.SourcesValue(value, BorrowPattern.All) is { } called && !ReferenceEquals(called, value) &&
+                Read(called) is { } turn && !ReferenceEquals(turn, called) ? turn : value;
+        }
+    }
 
     // The value that brought `source` into the region graph `region` reads, by LocalRegionSources' walk (each parent as stored, its
     // receivers resolved at its bound's value, meet operands expanded, a meet `region` through its region operands): the value of the bound
@@ -779,6 +832,17 @@ public sealed partial class Binding
     // The kinds whose recorded relations are followed (FollowedIn) and whose readers may read them by their sources (RegionTable.Binders'
     // SourcesRow; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
     private static bool FollowedKind(BoundOrigin origin) => origin.Kind is OriginKind.Inference or OriginKind.Anchor;
+
+    // SPEC 15.3.6 (a candidate's bound that is another variable is read in turn), 15.4.4, 15.6.5 (the owner's O-766 (B), O-747 (A); PLAN
+    // G2164): whether the walk from `from` follows the recorded bounds of `node`, a node met past its start. From a call's open region,
+    // whose value is its candidate (FixedAtCall), a node's bounds are followed only where they bound its own value: not a raw anchor's (no
+    // upper bound of its own: each bound recorded on it is a later use's, a requirement over what its values hold) nor a meet's own row
+    // (its value is its operands', read in turn; a meet on the right is never split). Each stays as the walk otherwise reads it: an anchor
+    // a source, a meet its operands; with ReachedRegion's `let` region with no candidate, these are the nodes a call's value reads as
+    // fixed. A walk that starts at the node follows them (AnchorSources: Owned's reading, R7-M312; a `let` region's sources, 15.8.2), and
+    // its own body's chains judge them.
+    private static bool FollowsRow(BoundOrigin node, BoundOrigin from)
+        => !from.IsOpenStandIn || node.Kind is not (OriginKind.Anchor or OriginKind.Intersection);
 
     // SPEC 15.3.4, 15.3.6 (PLAN G1756 B): whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue
     // owns: a region slot (SlotRegion) or a local input (BoundOrigin.IsLocalInput: a body inference variable of a local's initialized Type or

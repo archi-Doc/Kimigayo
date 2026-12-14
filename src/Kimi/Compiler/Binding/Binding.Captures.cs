@@ -283,7 +283,8 @@ public sealed partial class Binding
     // region of that body or one it carries, under the Condition of the slot it stands at (SPEC 8.15.2: each case has its own complete
     // Type), numbered by the pair binders of `literal`, those of every Closure of its definition; each distinct part of the Type once
     // (DECISIONS BU-19), as a pair layer's target is in every case. The case Types of an adaptation family's binding (SemanticsAdaptation)
-    // are read in every case: no program is known where one of them alone names a region.
+    // are read in every case: no program is known where one of them alone names a region. Then each carried region's back-relation, a
+    // relation of its own body where the Closure body reads its value otherwise (RecordCarriedWithin; SPEC 15.6.5; PLAN G2167).
     private void CarryRegions(BoundClosure plan, BoundType type, FunctionKoto literal)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -295,6 +296,11 @@ public sealed partial class Binding
         finally
         {
             this.visitedParts.End(query);
+        }
+
+        foreach (var entry in plan.Carried)
+        {
+            this.RecordCarriedWithin(entry.Origin, literal);
         }
     }
 
