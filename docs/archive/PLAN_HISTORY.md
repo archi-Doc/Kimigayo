@@ -505,6 +505,8 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1929 (Middle, class 3):** a region joined by an outlives cycle that only some cases close was rejected where valid: cv-v (V) had `UnprovenOriginRelation_Kd` 16:72. Closed by 3ea9fbd94 (RS-6b c2's class edges; DECISIONS R7-M367): each Close reads a carried region at its value over its own case set, so cv-v is accepted; cv-i stays rejected.
 - **G1861 (Middle):** closed by d3d9f4ff4 (DECISIONS R7-M364; the owner's O-778 (b)): Mir/Build has no syntax-class decision left (survey: the 2 C sites, MirBuilder.Layered, moved to Binding).
 - **G2166 (Middle, class 4):** a local whose initializer failed or rests gave a relation over an Origin its written Type omits a dependent `UnprovenOriginRelation_Kd` (xV, vL, vProj, vRef), an Owned judgment over it a dependent `UnprovenConstraint_Kd` (owB, owU) and a `let` reading it a dependent located `Unsupported_Kd` (c11-use-g-i); each such Origin is the Unbound image of its region keyed on the local, resting on the initializer for begun and unbegun declarations alike (RestPendingOn's State test removed), its inference left unresolved (2a7f6c17c, cec35f3fc, 7de74059b); iG is G2186, mm G2185.
+- **G2129 (Middle):** closed by RS-4b c2, 46fda720f (DECISIONS R7-M371): ring-ch-v accepted; ring-ch-i keeps 12:76.
+- **G2144 (Middle, K3):** closed by RS-4b c2, 46fda720f (DECISIONS R7-M371): no row depends on a ring read (the key part is gone).
 
 ## Retired audit records
 

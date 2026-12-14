@@ -33386,6 +33386,36 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     item 4 and ruling 14.1's (b). Reason: no program reaches SolvedStatic's Close with a carried lower row, so R3 would judge nothing.
   - Rejected: (b) `ValueBinders` without the slice cache plus R3 (nothing to judge; it costs a recompute per read); (a) R3 keyed by the
     judgment's `VaryingBinders` (a second binder source); an exact bit on the request row (a side table for one check).
+- **R7-M371 The reading ring is read through one per-case partition; `endInTurn` is gone** (Middle, 2026-12-15; Q-1261, D-1912; RegionSolution RS-4b c2,
+  design `artifacts/units/rs-4b/design.md` §3 R1 (rev 1, O-758, r9, r10), M's rs-4b rulings 3.1, 8.1, 9.1, 12, 13, 17-19; the owner's
+  O-758 (B)). SPEC 15.3.6's reading-cycle sentence and 15.6.5's choices: a meet end's operand on the asked region's reading cycle in the
+  case is read through the fixed or finite Origins (and regions fixed at their call) its chains reach, one end per choice, never through
+  its candidate in turn; any other operand is read at its own case as every `LongerRead` reader reads it (RS-6a c3-1's rule (b), M's
+  rs-4b ruling 12.2).
+  - **The one partition:** `cycleWalk` (key `(variable, borrows)`), filled by `ReadingCycle`, read by `CycleSet`, at both completion
+    times: a `let` close's open variables (as before, its key `borrows | All.Less(cycleConditions)`, kept: ruling 18) and, at body time,
+    the variables of the body's regions with a candidate and an answer (`CycleNode`), whose edges are a lower member's chain ends' meets
+    and an upper member's Parents (CaseLowers, the one direction answer). Body-time entries are kept with the table and cleared at
+    KeepTable's clear; where it does not hold they are removed once read (`cycleKeys`). No second Tarjan.
+  - **The expansion is made in `EndsIn`**, the one reader of a set's kept ends, after the walk has closed (ruling 17 D1: inside
+    `CloseChains` an operand's own walk may reach a set still open). `StrongestEnd` asserts that no gathered end names a ring operand.
+  - **Removed:** `endInTurn` and its save / restore (`OperandEnds`), its key part of `requestRows`, `strongestRows`, `floorRows` and
+    `nestedReads` (RS-3's K3 exception), `NamesInTurn`'s walk and its two callers (StrongestEnd's meet test, the ring arm of
+    `LongerRead`); `CeilingRead` (RS-6a c3-3's temporary) reads a request directly.
+  - **Row 10 (i):** CaseStrongest compares a meet naming a waiting region off the reading cycle as read in turn (the partition per
+    operand at its case, as an atom is); one naming a member of the cycle or a fellow is compared as recorded and is no candidate.
+  - **Moves (Q13), named:** gained V: ring-ch-v (PLAN G2129), told-ring-v, em-v, and ruling 21's pc-ring-v, late-ring-v, late-pc-ring-v (an edge move: the partition's edges, not NamesInTurn's
+    Parents); P1's dependent drops, consented by M (ruling 19): rx-v, rx-hy-v (UOR 14:23), rx-i (UOR 15:23), rx-u-i (UOR 14:23), their
+    class-1 risk closed by RS-7f c2's guards. No I accepted.
+  - **Kept (ruling 18):** the cycle-walk key's complement; BindingModel's remark names its condition ("the reading-cycle Conditions and a
+    `let` close's request count VarEqual's Parents' Conditions"); a postponed removal, approved by the owner (O-781 (A), 12-15); its removal is PLAN G2198.
+  - **Not removed (ruling 19, row 10 (i)):** `NamesWaiting`'s meet loop, which the design's re-size counted as removed: CaseStrongest's
+    post-test still drops a strongest end naming a waiting region, and Compared reads it.
+  - **Tests:** MirOriginsTest.AMeetOperandOnTheReadingCycleIsReadThroughItsChainEnds (the three gains, fail-first, and their I twins);
+    RegionTableTest's ring test reads the partition (N-b); OriginProofScalingTest.AMeetRingIsReadThroughOnePartitionPerCase and
+    AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices (candidate steps, requests and case solves linear in the ring; requests
+    linear in c, proof insertions as the c^m ends times the premises).
+  - Rejected: a root-anchored cut (a key part by another name); the expansion in `CloseChains` (ruling 17); a second store for body time.
 
 ## Tatara (adopted 2026-11-19)
 
