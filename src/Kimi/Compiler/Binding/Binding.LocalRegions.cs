@@ -195,8 +195,8 @@ public sealed partial class Binding
     private VariableKoto? fixingLocal; // the local FixDeclaredRegions is fixing (DeclaredInput; not reentrant)
 
     // The deferral fact (R7-O2 A1+A2; the owner's O-471 (a)): whether a ValueIn reading since its reader cleared it met a region with no
-    // answer yet (NoAnswerYet: a deferred atom, a local region whose bounds are incomplete, or one whose variable waits in a pass), which
-    // stays the region: the reader's answer depends on that body's binding or on that pass (StaticOrigin).
+    // answer yet (NoAnswerYet: a deferred atom or a local region whose bounds are incomplete), which stays the region: the reader's
+    // answer depends on that body's binding (StaticOrigin).
     private bool readsUnboundedRegion;
 
     // PLAN G1801, G1904: the first region whose value at a published position has no end the position can name (ValueAt), which PositionValue
@@ -2471,11 +2471,20 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.6 (r2.7): whether reading `origin` has no answer yet, so it stays the region: a deferred atom (DeferredIn), or a local
-    // region whose bounds are incomplete (RegionBounded) or whose variable waits in a pass (visited, not closed).
+    // SPEC 15.3.6 (r2.7; RS-4b R3, "no table yet" is one fact): whether reading `origin` has no answer yet, so it stays the region: a
+    // deferred atom (DeferredIn), or a local region whose bounds are incomplete (RegionBounded). It is never asked of a region whose
+    // variable waits open in a pass (OpenInPass) with complete bounds (asserted). The one pass is FixDeclaredRegions' close, run while the
+    // local's body is being bound (TableContext), so RegionBounded's body arms are false for its members (the local's waiting `let` slots
+    // and local inputs; a Closure's body is classified only once bound) and none is a call region. Its per-region arm bounds one member, a
+    // `let` initializer slot fixed with no candidate before the close (ResolveInitializerOrigins; FixedWithNoCandidate): it is no
+    // CandidateRegion (RegionValue, PathRegions, ReadEnds, HarvestCaseSets and the oracle gate's DEBUG assert, Reads, ask none), and the
+    // close reads no ValueIn (ReadValueIn) and no PositionValue (its NoAnswer).
     private bool NoAnswerYet(BoundOrigin origin)
-        => this.DeferredIn(origin) is not null || (IsLocalRegion(origin) && (!this.RegionBounded(origin)
-            || (this.regionVariables.TryGetValue(origin, out var entry) && entry >= 0 && this.OpenInPass(entry))));
+    {
+        var none = this.DeferredIn(origin) is not null || (IsLocalRegion(origin) && !this.RegionBounded(origin));
+        Debug.Assert(none || !IsLocalRegion(origin) || !this.regionVariables.TryGetValue(origin, out var entry) || entry < 0 || !this.OpenInPass(entry), "A region open in a pass has incomplete bounds (RS-4b R3).");
+        return none;
+    }
 
     // SPEC 15.3.6, 8.15.2 (rule B's read; RS-7d): `origin` with each region of `body` with a published value, itself or a meet's operand,
     // read as the meet of its entries present in the case `least` (PresentMeet), raw: no completion and no receiver resolution, which
