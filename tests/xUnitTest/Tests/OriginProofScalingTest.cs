@@ -166,6 +166,40 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrows(rows, factor);
     }
 
+    // RS-4b R1 (SPEC 15.3.6's reading-cycle sentence, 15.6.5's choices; design §6's ring row): a ring of n `var` regions joined by meet
+    // ends, r_i outlives (r_{i+1}.s and t), or (r_{i-1}.s and t) where `reverse`, closed at the last, each over its own h_i.s (which outlives
+    // t), with d carrying r0 and judging `r0.s outlives t`. Each size is valid: each region's meet end reads its ring operand through that
+    // operand's chain end h.s (EndsIn), on one partition of the ring per case, so the candidate steps, requests and case solves grow
+    // linearly in n (n = 16 to 128, asserted; NamesInTurn's walk per operand per ask was quadratic); every counter and the time are
+    // printed (the proofs' insertions grow with the n premises each proof closes over, not with the ring read).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMeetRingIsReadThroughOnePartitionPerCase(bool reverse)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n => Measured(MeetRing(n, reverse))).ToArray();
+        output.WriteLine($"meet ring{(reverse ? ", reversed" : string.Empty)}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests, static x => x.CaseSolves);
+    }
+
+    // RS-4b R1's class (M's rs-4b ruling 4 C2; SPEC 15.6.5: "for each choice of one fixed or finite Origin per operand"): r.s outlives a
+    // meet of m regions a_j, each on r.s's reading cycle (a_j outlives (r.s and t)) and over c unrelated fixed h_j_k, so EndsIn reads the
+    // meet as c^m ends, one per combination; hr outlives each h_0_k and t, so r.s's candidate is hr and d's `r.s outlives t` holds. Each size
+    // is valid. The class: the requests grow linearly in c (each region read once), and the proofs' insertions as the c^m ends times the
+    // premises each proof closes over (m = 1: c = 1 to 8; m = 2: c = 1 to 4, as 8 x 8 combinations exceed the ownership storage limit;
+    // asserted per step: requests 2.5, insertions `factor`); every counter and the time are printed.
+    [Theory]
+    [InlineData(1, 4.0, new[] { 1, 2, 4, 8 })]
+    [InlineData(2, 4.0, new[] { 1, 2, 3, 4 })]
+    public void AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices(int m, double factor, int[] sizes)
+    {
+        var rows = sizes.Select(c => Measured(RingChoices(m, c))).ToArray();
+        output.WriteLine($"ring choices m {m}, c {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.Requests);
+        AssertGrowsIn(rows, factor, static x => x.Insertions);
+    }
+
     // PLAN G1904 (RS-F1a; SPEC 15.3.6, 8.15.2): q3-v's cycle as a ring of n `var` regions, r_i over r_{i-1} and w's layer closing
     // r0 over r{n-1} where s is ref, so the ring is one outlives variable only there; d reads r0 (near) or r{n-1} (far, F's N1: where s
     // is owner every member is read in turn), or w closes the ring where t is ref and w1 closes {r0, r1} where s is ref (partial, the
@@ -1601,6 +1635,16 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // CandidateSteps, RegionReads and ValueInReads, the last not 0, grow by at most `factor` per doubling over four sizes.
+    // Each counter `selectors` reads grows by at most `factor` per doubling over four sizes.
+    private static void AssertGrowsIn(Work[] rows, double factor, params Func<Work, long>[] selectors)
+    {
+        foreach (var selector in selectors)
+        {
+            var work = rows.Select(selector).ToArray();
+            Assert.True(MirBorrowsTest.Grows(work[..3], factor) && MirBorrowsTest.Grows(work[1..], factor), string.Join(' ', rows));
+        }
+    }
+
     private static void AssertGrows(Work[] rows, double factor)
     {
         Assert.All(rows, static x => Assert.NotEqual(0, x.ValueInReads));
@@ -1938,6 +1982,75 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1), or keep over the Tuple of
     // z1 .. z{kept}, under b `owner or ref` binders, each a parameter's.
+    // AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices' meet of m ring operands with c choices each.
+    private static string RingChoices(int m, int c)
+    {
+        var text = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t: ref/i32, hr: ref/i32");
+        for (var j = 0; j < m; j++)
+        {
+            for (var k = 0; k < c; k++)
+            {
+                text.Append(CultureInfo.InvariantCulture, $", h{j}_{k}: ref/i32");
+            }
+        }
+
+        text.Append(") -> i32\n    origin hr outlives t\n");
+        for (var j = 0; j < m; j++)
+        {
+            for (var k = 0; k < c; k++)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"    origin h{j}_{k} outlives t\n");
+            }
+        }
+
+        for (var k = 0; k < c; k++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"    origin hr outlives h0_{k}\n");
+        }
+
+        text.Append("    var rk: Option<C{r}> = .None\n    let er: Option<ref/(ref/i32 during r.s) during hr> = .None\n");
+        for (var j = 0; j < m; j++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"    var ak{j}: Option<C{{a{j}}}> = .None\n    let m{j}: Option<ref/(ref/i32 during a{j}.s) during (r.s and t)> = .None\n");
+            for (var k = 0; k < c; k++)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"    let l{j}_{k}: Option<ref/(ref/i32 during a{j}.s) during h{j}_{k}> = .None\n");
+            }
+        }
+
+        var meet = string.Join(" and ", Enumerable.Range(0, m).Select(static j => $"a{j}.s"));
+        text.Append(CultureInfo.InvariantCulture, $"    let e: Option<ref/(ref/i32 during r.s) during ({meet} and t)> = .None\n");
+        return text.Append("    let d = func [rk@move] (z: ref/i32 during r.s) -> ref/i32 during t => z\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
+    // AMeetRingIsReadThroughOnePartitionPerCase's ring of n regions joined by meet ends.
+    private static string MeetRing(int n, bool reverse)
+    {
+        var text = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t: ref/i32");
+        for (var i = 0; i < n; i++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $", h{i}: C");
+        }
+
+        text.Append(") -> i32\n");
+        for (var i = 0; i < n; i++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"    origin h{i}.s outlives t\n");
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"    var k{i}: C{{r{i}}} = h{i}@move\n");
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"    let e{i}: Option<ref/(ref/i32 during r{i}.s) during (r{(reverse ? i + n - 1 : i + 1) % n}.s and t)> = .None\n");
+        }
+
+        return text.Append("    let d = func [k0@move] (z: ref/i32 during r0.s) -> ref/i32 during t => z\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
     private static string VarRing(int n, int binders, int kept)
     {
         var names = Enumerable.Range(0, binders).Select(static b => $"t{b}/U{b}").ToArray();

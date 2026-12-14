@@ -133,7 +133,7 @@ public sealed partial class Binding
     // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249, R7-M251),
     // and the reads at them (PositionValue), keyed by the region, the position's variance and its weakest cases: cleared at each root's
     // query, so a region's OccurrenceOf walk and its case passes run once per root and position. positionReads is kept until RS-4b (the
-    // owner's O-752 (A)): removed once a nested body's table holds during its enclosing body's binding and no row depends on endInTurn.
+    // owner's O-752 (A)): removed once a nested body's table holds during its enclosing body's binding.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
@@ -167,12 +167,16 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin Member, BorrowPattern Joined)> caseWork = new();
     private readonly HashSet<(int, BorrowPattern)> caseReads = new();
 
-    // A close's partition (ReadingCycle) of its open variables over the read edges present at a borrows, keyed by
-    // (variable, borrows): its preorder complemented while its visit is open, its set's root preorder once closed; one partition per
-    // (close, borrows), kept for the close's members and cleared at the close's start and end (FixWaiting), as a reader's case
-    // variables are kept for its range; the visit's stack, and the Conditions of the edges followed (cycleConditions, below); reused.
+    // The one reading-cycle partition (ReadingCycle; O-758 (B), RS-4b R1) over the read edges present at a borrows, keyed by (variable,
+    // borrows): its preorder complemented while its visit is open, its set's root preorder once closed. Its nodes at each completion time:
+    // a close's open variables (OpenInPass), kept for the close's members and cleared at the close's start and end (FixWaiting), as a
+    // reader's case variables are kept for its range; at body time the variables of the body's regions with a candidate and an answer
+    // (CycleNode), kept with the table (cleared at KeepTable's clear) and, where it does not hold, removed once read (cycleKeys: the
+    // body-time keys, a scratch use of the store, as their variables are truncated with the run). The visit's stack, and the Conditions of
+    // a close's edges followed (cycleConditions, below); reused.
     private readonly Dictionary<(int, BorrowPattern), int> cycleWalk = new();
     private readonly List<int> cycleStack = new();
+    private readonly List<(int, BorrowPattern)> cycleKeys = new();
 
     // The reading-cycle pass's scratch (FixWaiting, FixDeclaredRegions' pass, which is not reentrant): the visit's stack of the variables not
     // yet fixed (waitingSet), each member's two ends (VarCandidate: its candidate, its other end in every case) and direction at its
@@ -182,11 +186,11 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> waitingCandidates = new();
     private readonly Dictionary<BoundOrigin, int> waitingMembers = new(ReferenceEqualityComparer.Instance);
 
-    // RegionValue's answers within its outermost open read (openReads), per region, request and endInTurn, which is all that a nested read
-    // depends on there; emptied with it. A diamond of meets read in turn costs its regions, not its paths. Read for a case request only where
-    // the region table does not hold (requestRows serve it there). Kept until RS-4b (the owner's O-752 (A)): removed once a nested body's
-    // table holds during its enclosing body's binding and no row depends on endInTurn (the ring read).
-    private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request, bool InTurn), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> nestedReads = new();
+    // RegionValue's answers within its outermost open read (openReads), per region and request, which is all that a nested read depends on
+    // there; emptied with it. A diamond of meets read in turn costs its regions, not its paths. Read for a case request only where the
+    // region table does not hold (requestRows serve it there). Kept until RS-4b (the owner's O-752 (A)): removed once a nested body's table
+    // holds during its enclosing body's binding.
+    private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> nestedReads = new();
 
     // The running pass's part of the call regions fixed at their calls, per body that formed them (PassPart.CallFixedRegions; FixAtCall,
     // CallRegionsFixedIn), beside its rows, so reset (ResetLocalRegions: its lists emptied, kept) and frozen with them (F's c1 review B2).
@@ -863,7 +867,7 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
     // case (RegionValue's pass): a region variable on the `var` path that publishes no value. Any other Origin's value is fixed: a published
     // value, or none. ReadsVarPath's first test, and the one test of ValueIn's Cased, CaseEnds (which asks the role alone: RegionValue's own
-    // arms then answer a region with no answer yet) and NamesInTurn's walk.
+    // arms then answer a region with no answer yet) and the reading-cycle partition's body-time nodes (CycleNode).
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Published.IsEmpty;
 
@@ -1492,7 +1496,7 @@ public sealed partial class Binding
             return default;
         }
 
-        var read = (origin, request, this.endInTurn);
+        var read = (origin, request);
         this.KeepTable();
         var kept = this.TableHolds();
         if (kept ? this.requestRows.TryGetValue(read, out var ends) : this.nestedReads.TryGetValue(read, out ends))
@@ -1534,7 +1538,7 @@ public sealed partial class Binding
                         if (this.ReadsVarPath(member, this.Region(member)) &&
                             this.EveryCase(member, variable, body) == borrows)
                         {
-                            this.requestRows.TryAdd((member, null, this.endInTurn), (ends.Value, ends.Value, false));
+                            this.requestRows.TryAdd((member, null), (ends.Value, ends.Value, false));
                         }
                     }
                 }
@@ -2109,25 +2113,52 @@ public sealed partial class Binding
         return cycle;
     }
 
-    // CycleSet's walk: Tarjan's strongly connected sets from `variable` over the bounds read at the borrows `borrows` between the variables
-    // waiting open in the pass (FixWaiting's visits; joined membership, as the reading-cycle sets): each member's Targets where its case
-    // variable reads its lower bounds there, else its Parents (CaseLowers), each present there read at `borrows` (ReadTarget). Each
-    // variable's set is its root's preorder in cycleWalk at `borrows`. Linear in the edges it reaches; each member read is counted
-    // (CandidateSteps). Returns the low link.
+    // CycleSet's walk: Tarjan's strongly connected sets from `variable` over the bounds read in turn at the borrows `borrows` (SPEC 15.3.6),
+    // between the nodes of its completion time: the variables waiting open in the pass (FixWaiting's visits; joined membership, as the
+    // reading-cycle sets) where `variable` is one, else the body's (CycleNode). Each member's edges by its case variable's direction there
+    // (CaseLowers, the one direction answer): its Parents where it reads its upper bounds; where it reads its lower bounds, a waiting
+    // member's Targets, a `var` member's chain ends' meets (ChainsOf, kept ends that do not lie within it, LeadsUp: what EndsIn reads in
+    // turn), each present there read at `borrows` (ReadTarget). Each variable's set is its root's preorder in cycleWalk at `borrows`. Linear
+    // in the edges it reaches; each member read is counted (CandidateSteps). Returns the low link.
     private int ReadingCycle(int variable, Koto? body, BorrowPattern borrows)
     {
-        var (stack, own, run) = (this.cycleStack, this.cycleWalk.Count, this.outlivesVariables[variable]);
+        var (stack, own, run, pass) = (this.cycleStack, this.cycleWalk.Count, this.outlivesVariables[variable], this.OpenInPass(variable));
         var (low, at) = (own, stack.Count);
         this.cycleWalk[(variable, borrows)] = ~own;
+        if (!pass)
+        {
+            this.cycleKeys.Add((variable, borrows));
+        }
+
         stack.Add(variable);
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
             this.OriginProofMetrics?.CandidateStep();
-            var record = this.Region(this.outlivesMembers[m])!;
-            var lowers = this.CaseLowers(this.CaseSet(this.outlivesMembers[m], variable, body, borrows), variable, body);
-            for (var i = 0; lowers && i < record.Targets.Count; i++)
+            var (member, record) = (this.outlivesMembers[m], this.Region(this.outlivesMembers[m])!);
+            var lowers = this.CaseLowers(this.CaseSet(member, variable, body, borrows), variable, body);
+            for (var i = 0; lowers && pass && i < record.Targets.Count; i++)
             {
                 Edge(record.Targets[i].Origin, record.Targets[i].Condition);
+            }
+
+            if (lowers && !pass)
+            {
+                var (atoms, start, mask) = (this.valueAtoms, this.valueAtoms.Count, this.EveryBorrow(member.Binder!));
+                var set = this.ChainsOf(member, member, body, borrows & mask);
+                for (var e = set.Start; e < set.Start + set.Count; e++)
+                {
+                    if (this.keptEnds[e].End is { Kind: OriginKind.Intersection } meet && !this.LeadsUp(meet, member, body, borrows & mask))
+                    {
+                        atoms.Add(new(meet, BorrowPattern.None));
+                    }
+                }
+
+                for (var a = start; a < atoms.Count; a++)
+                {
+                    Edge(atoms[a].Origin, BorrowPattern.None);
+                }
+
+                atoms.RemoveRange(start, atoms.Count - start);
             }
 
             for (var i = 0; !lowers && i < record.Parents.Count; i++)
@@ -2154,7 +2185,8 @@ public sealed partial class Binding
             for (var j = 0; read is not null && j < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); j++)
             {
                 var atom = read.Kind == OriginKind.Intersection ? read.Operands[j] : read;
-                if (this.regionVariables.TryGetValue(atom, out var next) && next >= 0 && this.OpenInPass(next))
+                if (pass ? this.regionVariables.TryGetValue(atom, out var next) && next >= 0 && this.OpenInPass(next)
+                    : this.CycleNode(atom, body) is { } node && (next = node) >= 0)
                 {
                     var entry = this.cycleWalk.GetValueOrDefault((next, borrows), Unvisited);
                     low = entry >= 0 ? low : Math.Min(low, entry == Unvisited ? this.ReadingCycle(next, body, borrows) : ~entry);
@@ -2163,11 +2195,70 @@ public sealed partial class Binding
         }
     }
 
-    // The close's partition, emptied at its start and end (FixWaiting).
+    // The partition, emptied at a close's start and end (FixWaiting) and at the table's clear (KeepTable, its body-time entries).
     private void ClearCycleWalk()
     {
         this.cycleWalk.Clear();
+        this.cycleKeys.Clear();
         this.cycleConditions = null;
+    }
+
+    // SPEC 15.3.6 (RS-4b R1): whether `atom`, an operand of a meet end of `region`, lies on `region`'s reading cycle in the case whose borrows
+    // are `borrows`: both are body-time nodes of the partition (CycleNode) and one set there (as OnCycle compares a close's). In a run of its
+    // own (CycleNode's variables); where the table does not hold, the walk's entries are removed once read.
+    private bool OnRegionCycle(BoundOrigin atom, BoundOrigin region, Koto? body, BorrowPattern borrows)
+    {
+        if (!FollowedIn(atom, region.Body))
+        {
+            return false;
+        }
+
+        var (sets, (members, variables, at)) = (this.caseSets.Count, this.BeginOutlivesRun());
+        var mark = this.cycleKeys.Count; // after the run's KeepTable, which may clear the partition's body-time entries
+        try
+        {
+            if (this.CycleNode(region, body) is not { } root || this.CycleNode(atom, body) is not { } node)
+            {
+                return false;
+            }
+
+            var cycle = this.CycleSet(root, body, borrows);
+            if (cycle < 0)
+            {
+                throw new InvalidOperationException("A reading-cycle read began inside an open walk of the same partition (InternalInvariant; RS-4b R1).");
+            }
+
+            return node == root || this.cycleWalk.GetValueOrDefault((node, borrows), -1) == cycle;
+        }
+        finally
+        {
+            if (!(this.TableHolds() && this.tableAt == at) && mark <= this.cycleKeys.Count)
+            {
+                for (var i = mark; i < this.cycleKeys.Count; i++)
+                {
+                    this.cycleWalk.Remove(this.cycleKeys[i]);
+                }
+
+                this.cycleKeys.RemoveRange(mark, this.cycleKeys.Count - mark);
+            }
+
+            this.EndCaseSets(sets, at);
+            this.EndOutlivesRun(members, variables, at);
+        }
+    }
+
+    // `origin` as a body-time node of the partition: the variable (OutlivesCycles, in the running run) of a region of `body` with a candidate
+    // and an answer, not open in a pass; null otherwise.
+    private int? CycleNode(BoundOrigin origin, Koto? body)
+    {
+        if (!CandidateRegion(origin, this.Region(origin)) ||
+            (this.regionVariables.TryGetValue(origin, out var open) && open >= 0 && this.OpenInPass(open)) || this.NoAnswerYet(origin))
+        {
+            return null;
+        }
+
+        this.OutlivesCycles(origin, body);
+        return this.regionVariables.TryGetValue(origin, out var variable) && variable >= 0 && !this.OpenInPass(variable) ? variable : null;
     }
 
     // Whether `variable` waits open in the running pass: visited by FixWaiting and not closed (a `let` close's variable: VarCandidate,
@@ -2291,6 +2382,23 @@ public sealed partial class Binding
             this.originScratch.Return(lowers, clearArray: true);
         }
 
+        // Whether a waiting operand of `meet` is a fellow or on the variable's reading cycle in the case (Compared's atom test, per operand at
+        // its case: M's rs-4b rulings 7.1, 8.1).
+        bool OnCycleMeet(BoundOrigin meet)
+        {
+            for (var i = 0; i < meet.Operands.Count; i++)
+            {
+                var operand = meet.Operands[i];
+                if (this.Waiting(operand) && (this.InVariable(operand, variable) ||
+                    this.OnCycle(operand, variable, body, borrows | BorrowPattern.All.Less(this.cycleConditions ??= this.CycleConditions(body)))))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // What `read`, a Target's, is compared as in the case; null where it is no bound there.
         BoundOrigin? Compared(BoundOrigin read)
         {
@@ -2305,7 +2413,14 @@ public sealed partial class Binding
                 return null;
             }
 
-            return read.Kind == OriginKind.Intersection || !this.Waiting(read) ? read
+            if (read.Kind == OriginKind.Intersection)
+            {
+                // Row 10 (i) (RS-4b R1): a meet naming a waiting region off the reading cycle is read in turn, as such an atom is; one naming
+                // a member of the cycle or a fellow is compared as recorded and is no candidate (NamesWaiting, above).
+                return this.NamesWaiting(read) && !OnCycleMeet(read) ? this.InTurn(read, body, borrows) : read;
+            }
+
+            return !this.Waiting(read) ? read
                 : !fellow && this.OnCycle(read, variable, body, borrows | BorrowPattern.All.Less(this.cycleConditions ??= this.CycleConditions(body))) ? null
                 : this.InTurn(read, body, borrows);
         }
@@ -3222,7 +3337,6 @@ public sealed partial class Binding
         this.caseMembers.Clear();
         this.caseSets.Clear();
         this.endStack.Clear();
-        this.endInTurn = false;
     }
 
     // The one find of a target Origin's row (PassPart.Find): the library layer's part first, then the running pass's; null when no
@@ -3697,7 +3811,7 @@ public sealed partial class Binding
         // The Origins a meet with this region as an operand is recorded to outlive, each of which the region outlives (RecordRegionTarget;
         // SPEC 15.3.6), null before the first. Apart from Targets, which a `let` slot's LowerEnds compares: a call's region there is compared
         // as an atom, which no bound is proven to outlive. The walk reads both (ChainsOf).
-        [Transitional("RS-4b (PLAN G1589)", Reason = "LowerEnds compares a call's region as an atom; the entries join Targets once a `let` slot takes the walk too.")]
+        [Transitional("RS-4b (PLAN G1589)", Reason = "LowerEnds compares a call's region as an atom; the entries join Targets when LowerEnds reads a call's region in turn.")]
         internal List<RegionEntry>? MeetTargets { get; set; }
 
         internal RegionRow Row { get; set; } // a call's region: contravariant where a lower bound alone gives its candidate (LowerBoundRows)
