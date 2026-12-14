@@ -33019,6 +33019,26 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Guards: RegionTableTest's recompute over AllPrograms, with la-v and pv-v (fail-first) and ta5-i (a guard), the Binders rows
       `{la-v, h, 0}` and `{pv-v, h, 0}` (fail-first); cells and gensets equal to dev; the scaling rows and s800 chain, diamond and
       upper-chain times. (Front, 2026-12-14; Q-1248.)
+- **R7-M361 A nested body reads a raw anchor's region only as SPEC 15.6.5 gives it** (Middle, 2026-12-14; PLAN G2164, G2167 folded in). Two halves:
+  - **(V) A call region's value takes no later use's bound** (Middle, 2026-12-14; PLAN G2164; the owner's O-766 (B), O-747 (A);
+  SPEC 15.3.6, 15.4.4, 15.6.5; commit 562801568). `LocalRegionSources` from a call's open region follows a met node's recorded bounds
+  only where they bound its own value (`FollowsRow`): never a raw anchor's row or a meet's own row, which stay requirements (Owned's
+  `AnchorSources` starts at the anchor, R7-M312 / R7-M333; the body's chains judge the later use itself). Rows: class 1 qa-s-v,
+  attack-qas's 20, ns-call-i and B's 6 e rows (UnprovenOriginRelation_Kd at e); guards ns-call-v, vr-call-v, mt-call2-v, the w-*/e-*-v
+  twins, attack-cyc5 (O-768 (a)), RS-6i's rows. Q13: Hole9's two records reorder (`v` first). Rejected: (1) the oracle-only edge past an
+  anchor's later bounds (cyc5-fix qas-src.patch: one reader, one form; misses the meet row); (2) stopping the walk at anchors from every
+  start (cyc5-fix h2: Owned's family newly accepted); (3) PublishedOrigin without AnchorSources (v2: a formed anchor is Refuted at its
+  return, 58 V rows).
+  - **(R) A carried `let` value outlives its nested reading in its own body** (Middle, 2026-12-14; PLAN G2167 in G2164; SPEC 15.6.5,
+  15.4.4; BU-303; the owner's O-770 (B2); commit 3d910468a). Where a Closure's entries carry a `let` region (CarryRegions) whose
+  published value names a raw anchor with a stated Within (RawAnchor: the Origin a dereferenced safe pointer states, never the referent
+  Type's well-formedness), that value outlives, in the region's own body, the value the carrying body reads (the anchor as its Within;
+  a call region fixed at its call as its value, in turn): one judged relation at the literal (`LocalRegions.RecordCarriedWithin`,
+  through AddObligation), formed only where an anchor is read. None for an anchor with no Within or a `var` region. Rows: class 1 with a
+  native leak w-nann-i, w-nann-re-i, w-nvar-i, w-nw-i (UOR at r's fit and at the literal); guards w-*-v, e-*-v, ns-call-v; O-770 (B2)'s
+  wfraw / wfraw-later (I) and wfraw-ow-v (V). Rejected: (1) a Target `anchor -> Within` (no record moves: a later bound is judged
+  through the shorter end's own sources); (2) an unconditional relation at the anchor's formation (rejects `let r: during u = x` with no
+  carrying body). Open (temporary, PLAN G2170): `RecordCarriedWithin.Read` restates the anchor-as-Within reading that `OriginPremiseClosure.Node` applies (its Top edges); removal condition: the one-owner move, where the carried walk carries the anchor and `ValueEdge` reads its Within, replacing Node's Top edges in other bodies (B's `g2163/backrel.md`), after which R reads that one owner.
 
 ## Tatara (adopted 2026-11-19)
 

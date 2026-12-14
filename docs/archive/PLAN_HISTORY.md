@@ -478,6 +478,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   (R7-M358), the same rule as G1945 (X-5 N3's H0 accepted; H1 and H2 keep only their SPEC records; twins
   `artifacts\units\rs-6h\impl-f\p\x5-h*`).
 - **G2155 (Middle, class 3):** its 11 "V" (a nested body's oracle reading an enclosing raw anchor's sources) are I under the owner's O-766 (B) (12-14: later uses give a raw anchor's Origin no candidate; SPEC 15.4.4, BU-303); closed as a label error, RS-6j withdrawn (`artifacts/units/rs-6j/m-ruling.md` 9).
+- **G2164 (Middle, class 1 with a native leak; G2167 folded in):** a nested Closure read a raw anchor's region past what SPEC 15.6.5 gives it: a call region's value took a later use's bound on a raw anchor or a meet's row (V, DECISIONS R7-M361, 562801568), and no relation in the anchor's own body made a carried value outlive the Within the Closure reads (R, R7-M361, 3d910468a); qa-s-v, attack-qas, ns-call-i, B's 6 e rows and the 4 W leak rows are rejected; W-559.
 
 ## Retired audit records
 
