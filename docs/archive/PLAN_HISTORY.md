@@ -485,6 +485,13 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   compile stack R4-M178 requires for a deep row; Release frames held that depth, Debug frames did not. (PLAN's "32 MiB does not help"
   set `DOTNET_DefaultStackSize`, which never reaches the test thread.) Closed by `claude/f-g2152`@3dcf3b5d5 (test-only): the question runs through `CompilerThread.Run`. Units' Debug
   suites no longer exclude it.
+- **G2165 (Front, dependent record):** a written Origin naming a value whose Type was absent because its Type source failed
+  (`let t = nosuch(p)` then `during t`, `during (r and p)`, `during t.s`, a Type argument's Origin, a parameter whose written Type
+  failed named in a body) gave `InvalidOriginBinding_Kd` of its own beside the cause's record. Where its nearest Origin owner is not a named
+  function, the Origin now reads the value's `TypeSource` and rests on it where `FailureReported` holds (SPEC 23.1.2); a value whose Type has no borrow
+  Origin keeps its own record (SPEC 15.2.1). Five invalid ClosureEnvironmentOriginTest rows lost ten dependent records, and cyc_ann's guard row its
+  dependent 3:27 (the Middle's Q13 consent by name, 12-14 22:30). Origins owned by a named function stay for G2183; capture and set
+  members for G2184. Closed by `claude/f-g2165`@c0b8f9827.
 
 ## Retired audit records
 

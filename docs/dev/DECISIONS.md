@@ -33104,6 +33104,15 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - changing BU-220's key: about 20 `!IsOwned` exclusions would still be needed;
     - teaching `InContract` that a GenericParameterKoto binder is the body's own: one clause for one form;
     - computing the fact from `Binder` at each read: ruling 5.5 names one producer, set at creation.
+- **R7-M365 G2165 position condition (temporary structure).** A written Origin whose nearest Origin owner is a named function
+  (`OriginOwner` is a non-anonymous FunctionKoto, the test BindType's Signature demand makes at Types.cs:180) keeps its own record instead
+  of resting on its value's failed Type source (FailedTypeSource). Reason: BindFunction binds a named header again at its statement
+  (Functions.cs:144), where an input the first binding's demand began (a cycle through the header included) reads as final, and no
+  published fact tells that failure from an independent one. The test also keeps the body's positions outside any local, accessor or
+  literal (a Type argument in a `return`), which the second binding never reaches. Removal condition: a named header binds once (G230-H
+  (rest)); the input's state at the demand (`resolvingTypes` or `symbol.Resolving`) then decides those Origins and the condition goes
+  (PLAN G2183). Rejected: FailureReported alone (cyc_init's owner-decided record at 3:33 moves to `let r` 2:5; cyc_two and selfpar lose
+  theirs); a walk to the use's own declaration (a second copy of the derivation rule).
 
 ## Tatara (adopted 2026-11-19)
 
