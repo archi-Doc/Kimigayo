@@ -133,7 +133,7 @@ public sealed partial class Binding
     private static CallAtoms CallAtomOf(BoundOrigin node, FunctionKoto closure, Koto call)
     {
         if (node.Kind is not (OriginKind.Projection or OriginKind.Input or OriginKind.Parameter) ||
-            node.Binder is not FunctionKoto { IsAnonymous: true } binder)
+            node.Declaration is not FunctionKoto { IsAnonymous: true } binder)
         {
             return CallAtoms.None;
         }

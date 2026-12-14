@@ -59,17 +59,17 @@ public sealed partial class Binding
         return pending;
     }
 
-    private static bool InferenceBinderInScope(Koto binder, BindingSymbol owner)
+    private static bool InferenceBinderInScope(Koto declaration, BindingSymbol owner)
     {
         // A formed Function Type binds its own per-call Origins; these do not escape its method.
-        if (binder is FunctionTypeKoto)
+        if (declaration is FunctionTypeKoto)
         {
             return true;
         }
 
         for (var current = owner.Declaration; current is not null; current = current.Parent)
         {
-            if (ReferenceEquals(current, binder))
+            if (ReferenceEquals(current, declaration))
             {
                 return true;
             }
@@ -86,7 +86,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (origin.Kind is OriginKind.Unbound or OriginKind.Inference || (origin.Declaration is { } binder && !InferenceBinderInScope(binder, owner)))
+        if (origin.Kind is OriginKind.Unbound or OriginKind.Inference || (origin.Declaration is { } declaration && !InferenceBinderInScope(declaration, owner)))
         {
             invalid = origin.Binder;
             return false;
