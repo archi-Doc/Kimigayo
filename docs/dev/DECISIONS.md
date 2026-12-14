@@ -23873,6 +23873,8 @@ Closure row of `MirCases.Branch`).
     waited variables do not move" (J2's two gates, condition 4) holds for their own solutions; their readers read them in turn, no J2
     verdict moves, and jc1i's records move (counted, R7-M266).
   - Amended by R7-M328: the rule holds for every variable the call opens, J2's waited ones included: no case limit is in E.
+  - Amended by R7-M366 (RS-6b c2a): A5's view reads a region fixed at its call as its value in each class, over the class's case set
+    (`ClassKindIn`), not by its case-free value (D1); the kinds R7-M278's amendment states are unchanged.
 - **R7-M257 A comparison conjunct with a local region of its body or of an enclosing body at its shorter end, or a meet with one
   there, is its body's row (PLAN G1476; the owner's O-655 (a))** (Middle, 2026-12-06; Binding; Major, an acceptance mover (Q17 class
   3); Q-1118, D-1718; design `artifacts/units/g1476/design.md` r3.2, its reviews `review-design.md`, `recheck-r2.md`, `recheck-r3.md`
@@ -31939,6 +31941,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     reads the set while a body is bound); a Closure Type's own argument by its occurrences (`OriginArgumentOccurrence`'s `Pairs` reads a
     declared Type's slot as a use: clo-nom0-v, V, was rejected).
   - Amended by R7-M319 (2026-12-12): "only where every case above k carries it" (Readers) holds for a proof; a refusal reads the region in its own case.
+  - Amended by R7-M367 (RS-6b c2, 3ea9fbd94): lo2-prem-v is accepted (its blind label V, M's rs-6b ruling 23.4): each Close reads
+    y.s over its own case set, and its edges form only over a set that carries it.
 
 - **R7-M318 A Type's clause with an end that its body does not fix is a row of the site that forms the Type** (PLAN G2002, class 1 with a class 3 half; Major, an acceptance mover; Q-1190, D-1835). SPEC 15.3.3, 15.3.6, 15.6.1, 15.6.4 step 3, 15.6.5.
   - **Rule.** The formation proof (`CheckTypeOriginRelations`) leaves, and `RequireClause` forms as a row, exactly the clauses that one predicate names, `ConstrainsRegions`: an end is a region, a finite Origin or a raw anchor of the body. Only a clause between Origins that the body fixes is proven from the premises; the proof judges in the body of its scope at the trial and at Final (`JudgedBody`).
@@ -32781,6 +32785,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     part it keeps today's rows); keeping the case variables' scratch rows across ranges (a later range would read them under a `let` fix
     or a body being bound); allocating the two stores lazily (not simpler).
   - Amended (2026-12-14, RS-4b c1 e62a99b42): `outlivesKept` is permanent, not a staged removal: KeepTable's clear needs "no run is open beyond the kept variables" and EndOutlivesRun's keep needs "a nested run kept beyond this run's start", which only the kept prefix's counts tell, so removing it would put a run counter where it stands (a replacement, not a removal); it stays the table's kept prefix (R7-M344's reading, kept by R7-M350).
+  - Amended (2026-12-1x, RS-6b c2a 4a7145abc; DECISIONS R7-M366, R7-M368): `Request(region, cases)` takes a case set in CL's one form
+    (Fixed, Free); the up-set of k, CaseSet(k, None), is the former least-case request with its key and answers (T2 keyed by (region,
+    case set, endInTurn)). T6, `binderRows`: region to its Binders (R7-M368), cleared at KeepTable with the other stores. Atoms' rows 5
+    and 6 and the oracle's SplitValue no longer read `CaseFreeValue`.
 
 - **R7-M351 (RS-6f, 0ded1ea02): Retention reads each local region at each borrow pattern of its view.** `ViewPatterns` (CaseLimits) gives the
   patterns: fixed borrows, free varying binders both ways. At b a region outlives its ends. A lower-reading row equals T1b's strongest end at
@@ -32979,19 +32987,20 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       dispatch (`RegionBinders` over `RowBinders`): the row's own bits and, once each, the own bits of every region of its body that a
       visited row reads in turn at a case (a lower-reading row: its kept meet ends' operands, an end fixed at its call with its sources'
       meet's operands, and its upper bounds' atoms, which `ChainBits(.., into)` and `UpperConditions` append; any other row reads none in
-      turn, so its closure is its own row). One visited set per request, never popped: it guards work, not termination, so the closure
-      ends on every graph (cyc-*) and a diamond costs its regions, not its paths (dia-*); the least fixed point of `Binders(R) = own(R) |
+      turn, so its closure is its own row). Stored per region per key since R7-M368 (one strongly-connected-set walk, each region once: a diamond
+      costs its regions, a ring ends); the least fixed point of `Binders(R) = own(R) |
       the Binders of what R reads in turn` (lr-inv-v's x.s through its meet end's operand k.s). Exact as a cover, not a minimal set (RS-6b
       c2 reads it as a cover, M's rs-6b ruling 8 M2). Supersedes RS-6a ruling 3.3's "the `Binders` union stops at the same cut" (its
       reason, termination, no longer holds). Rejected: the union as each operand's `Table.Binders` (it recurses on a cycle and costs a
       diamond its paths); reading `Binders(op)` in CloseChains (it starts op's walk while the region's set is open: lr-cyc-*); a stored
-      per-strongly-connected-set column (a new store; only if scaling shows the closure dominating); a second row-kind dispatch.
+      per-strongly-connected-set column (a new store; only if scaling shows the closure dominating; superseded by R7-M368: it
+      dominated); a second row-kind dispatch.
       la-v's Anchor0 recompute row is out: it misses `BindersCover` on base and head alike (x.s lacks the raw anchor's source Condition;
       M rules whether it is RS-6j's, G2155, or this column's).
-    It has no store: it reads T5 floors and the T1b kept walk. DEBUG recomputes it: At(r, k) = At(r, k & Binders) in every case.
-    - Readers: `ValueBinders` and DEBUG checks only, until RS-6b c2, which keys A5's classes by it (and adds a Debug whole suite to its
-      gate, since the recompute reaches only the test programs before then: M's rs-6b ruling 8 M1). RS-6a's rules (a) and (b), which read
-      per-case values and bits, moved to RS-6b c2 (M's rs-6a ruling 13, (C')).
+    Its store is T6 (R7-M368); it reads T5 floors and the T1b kept walk. DEBUG recomputes it: At(r, k) = At(r, k & Binders) in every case.
+    - Readers: `ValueBinders`, which keys A5's classes, and ChainCandidate's u and ToldEnds' turns (rule (b)), since RS-6b c2a
+      (R7-M366; its gate ran a Debug whole suite, the first whose recompute reaches every program: M's rs-6b ruling 8 M1); and DEBUG
+      checks. RS-6a's rules (a) and (b), which read per-case values and bits, moved to RS-6b c2 (M's rs-6a ruling 13, (C')): R7-M366.
     - Rejected: Binders from `Floor`'s Conditions alone. A lower row's floor has Condition ∅ (review-b B1; lo-mix-i).
   - **The call-fixed set (LocalRegions, M's ruling 2.2).**
     - `CallRegionsFixedIn(body)`: each body's call regions fixed at their calls (FixedAtCall: CaseLimits or Call).
@@ -33003,7 +33012,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - The union of `Binders` over the regions the body's walk carries (OC's `CarriedWalk`, the walk CarriedIn reads: every pattern,
       PathRegions included, never the case-0 walk) and over its own call regions fixed at their calls, a layer's included.
     - Formed at its first read, once no body is being bound, and kept on the slice; read through `TyCtxt.ValueBinders`.
-    - Read by nothing that decides until RS-6b c2 (A5's classes key by the views' borrows on it).
+    - A5's classes key by the views' borrows on it since RS-6b c2a (R7-M366).
     - M 4.2's measurement (c1's message): first read and eager are equal within load noise (TypeDagScalingTest, which reads no view,
       moved as much). First read is kept: it does strictly less work, since nothing in c1 reads the value.
   - **The Close's case set (supersedes R7-M319's `oneCase` and RS-1 c3's `bool oneCase` in OPC, whose removal RS-6a held; RS-6a Q8).**
@@ -33012,11 +33021,13 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - An entry needing a borrow of a binder F fixes as no borrow is absent (`OutlivesWhere`, rule 5).
     - An OwnerCase edge is followed only where F holds its binders and B lacks them.
     - RS-1's "no complement" stands: F less B, a set of non-borrows, is stated only inside a case set (BindingModel's remark).
-    - RS-6b c2 adds the edges' own case sets (B_e, F_e) and keys `closedConditions` by (B, F).
+    - The edges carry their own case sets (B_e, F_e) since RS-6b c2-0, and each value edge its Close's case set since c2's fourth commit
+      (R7-M366, R7-M367); `closedConditions` stay keyed by B (R3 not taken, R7-M367).
   - **The class-kind read (MirOrigins, C4).**
     - `ClassKind(node, c)` is the one read of an atom's kind in A5, and KindOf adds Promote's move on top. `OriginRowSet.InLayer` is an E4
       part and stays case-free.
-    - In c1 it returns the view's kind in every class.
+    - In c1 it returned the view's kind in every class; since RS-6b c2a it returns Binding's per-class kind and value for an atom read
+      by value (R7-M366).
     - IsFixed decides per class under the DEBUG-asserted invariant "every view of a non-empty request is classified" (M's rulings 4.1 (a)
       and 5.1); `Fixed(…, 0)` is false by contract.
   - **The leaf rule: a lower row's Binders cover every input of its comparisons in any case** (Binding.LocalRegions.
@@ -33038,8 +33049,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Behaviour unchanged: the column decides nothing until RS-6b c2 (ValueBinders); ChainCandidate's u and ToldEnds' turns keep their own
       bits and no longer run the end loop (ChainEnds is the column's alone). CloseChains' cost changes in Release although its behaviour
       does not: it stores its unkept ends and links after the kept ones (linear; scaling rows `leaf/scale/` pchn-v and pdia-v s100..s800).
-    - For RS-6b c2 (F's leaf review L2): PremiseCases builds a premise environment on each lower-arm visit; its value depends on (binder,
-      body) alone, so c2 reads it once per (binder, body) in a closure and counts it in OriginProofMetrics and its Ready.
+    - For RS-6b c2 (F's leaf review L2): PremiseCases runs with RowBinders, once per region per key since RS-6b c2a (R7-M368's column;
+      M's rs-6b ruling 17.4), counted by OriginProofMetrics.BinderRows; no memo of its own.
     - Closes K1 (a meet end with a raw-anchor operand and no body region, pruned at the mask case: la-v) and K2 (a premise under a
       Condition deciding a comparison of ends: pv-v); K3 (a `let` valued by a raw anchor) is K1.
     - Not closed here (F's leaf review L1): K5, a gap in this same rule, not a second rule's job. LongerRead reads a followed,
@@ -33113,6 +33124,237 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   (rest)); the input's state at the demand (`resolvingTypes` or `symbol.Resolving`) then decides those Origins and the condition goes
   (PLAN G2183). Rejected: FailureReported alone (cyc_init's owner-decided record at 3:33 moves to `let r` 2:5; cyc_two and selfpar lose
   theirs); a walk to the use's own declaration (a second copy of the derivation rule).
+- **R7-M366 A5's classes are split by the borrows on the binders the body's values depend on, and each class reads its valued
+  regions over its own case set (B, F)** (Back and Middle, 2026-12-1x; RS-6b c2 (c2-0, c2a and its fourth and fifth commits), one
+  landing and one Q row, Q-1257, D-1908; Major, an acceptance mover; ef5b77341 and f59c48323 (c2-0), 4a7145abc (c2a with rv4's R1
+  and R2), 376fea769 (R7-M369), 9359e41b3, 3ea9fbd94 (R7-M367), 976dde723 (R7-M369's floor); PLAN G2146, G2151, G1935, G1929,
+  G1948's f4-kind-i, G1584's three V, G2175, G2176; design `artifacts/units/rs-6b/design.md`, re-scopes `rs-6b/rescope-c2/rescope.md`
+  and `rs-6b/rescope-c2a/rescope.md`, rulings `rs-6b/m-ruling.md`) SPEC 8.15.2, 15.3.6, 15.6.5, 8.1.2 (unchanged; an implementation
+  contract).
+  - **The class rule (MirOrigins, design rules 1-3).** A5's class is the set of views that agree on their active rows, their containment
+    edges and their borrows on `ValueBinders` (R7-M359: the union of the table's `Binders` over the regions the body's walk carries and
+    its call regions fixed at their calls). Classify keys by `borrows & ValueBinders`, read as a cover, never a minimal set (rs-6b ruling
+    8 M2): a bit no value depends on splits views with the same values, rows and edges, so the parts give one verdict and MirReport.Add
+    merges equal records (lr2-v: 4 classes, accepted). A class's case set (B, F) fixes every valued binder as B has it, so its value over
+    that set, `At(r, CaseSet(B, F))`, is every view's value, and the class reads each valued region at that one Origin: its kind, its
+    operands and A5's split. `ValueBinders` = ∅ gives today's classes.
+    - Why exact: a view's value depends only on its borrows on `Binders(r)` (exact as a cover, rs-6b rulings 6.1, 10.1); each premise
+      read holds in every view; a failure common to every case keeps one record with no case note (q13-up-i).
+    - Rejected: classes by values alone (tb-up-v: each class proves b by its own premise, a value split loses it); R7-M186's B_C (for
+      carried values a class's views are not ↑B, `rs-0b2/iv`); RS-4b's strict per-case `At` (unscheduled; a class reads over its own
+      case set instead).
+  - **The case set (c2-0, design rule 4 (rv1), (rv2); M's rulings 2.1, 9.2).** `Binding.CaseSet(B, F) = (B, All & ~(B | F))` is the one
+    builder of CL's `(Fixed, Free)` over every bit a Condition can carry: a proof Close (B, ∅) -> (B, All & ~B), a class (B, F), AtStatic
+    (B, All) -> (B, ∅), a catalog premise CaseSet(c, ∅), an OwnerCase edge CaseSet(∅, {j}). It is never built from CL's `ViewPatterns`,
+    whose Free holds only VaryingBinders' bits; enumeration of cases still reads `PatternsAbove` / `PatternAt` (CL).
+    - OriginPremiseClosure stores one pair per edge (`AddPremiseEdge`, the one writer) and follows an edge iff the Close's case set lies
+      within the edge's (`Within`, "C within E": `Fixed_e ⊆ Fixed_c`, `Fixed_c & ~Fixed_e ⊆ Free_e`, `Free_c ⊆ Free_e`). It replaces the
+      per-rule presence test and the OwnerCase arm. `Bounded`, `HoldsCaseEdge` and `States` read the pair: an edge holds in every case
+      iff Fixed_e = ∅ and Free_e = All; HoldsCaseEdge's OwnerCase exclusion is "fixes a bit as no borrow".
+    - `OutlivesWhere` (rule 5): an entry (o, c) is absent iff c has an owner-fixed bit of the case set, `(c & ~(Fixed | Free)) != 0`,
+      else asked at `Fixed | c`. The carried arm's "every varying binder fixed" is `varying & Free` = ∅.
+    - **A region table request is a case set (c2a; re-scope §1.1, M's ruling 14.1).** `Request(region, cases)` takes CL's (Fixed,
+      Free); the up-set of k is CaseSet(k, ∅), today's key and answers. ChainCandidate's u is `RegionBinders(member) & Free` (`.Less(k)`
+      for an up-set), so existence and Every are quantified over the request's cases. Each reader reads over its own set: a proof over
+      ↑B, a class over (B, F), a refusal over (B, All), B's case alone. For a class F covers its valued regions' Binders, so u = ∅ and its
+      value is the strongest end at B, every view's value: no new soundness premise; it gives a value where the up-set read gave none
+      (rxv3-hy-v). Rejected: a patch at MirOrigins' Split null arm or at the class read's fallback (a clause for one form).
+    - **Value edges (c2-0's (rv2); R7-M367).** c2-0 moves nothing: value edges carry the request's up-set CaseSet(k, ∅) and
+      `closedConditions` stay keyed by k ((rv2): a value edge of AtStatic's (k, ∅) Close would not be followed by a later larger-k Close
+      of the same Open). Since c2's fourth commit each value edge is read over, and stamped with, its Close's own case set, and the
+      stamp keeps every other Close off it (R7-M367).
+    - RS-1's "no complement" stands as R7-M359 states it (F less B is stated only inside a case set). Answers RS-6a §6 Q1: the planned
+      `CaseValue` arm is the same containment test, no arm of its own.
+    - Rejected: (B, F) as a second representation beside CL's pair (M's ruling 9.2 P1 (b)); c2-0's value edges as their Close's pair
+      (rv2's (b): it moves a verdict in a commit that must not).
+  - **Rules (a) and (b) in Chains (design rule 8; RS-6a design-c3 R1; M's rs-6a ruling 13 (C'); rs-6b ruling 9.1).**
+    - (a) Every comparison of two chain ends at a case reads each followed meet operand at that case: a table row by its up-set request
+      there, `Table.Request(op, CaseSet(c, ∅)).At`, a `ReadsSources` operand by `SourcesValue(op, c)` (rs-6a rulings 10.1, 11). An
+      operand that reads its lower bounds and names the region in turn **in that case** stays on the ring arm (`OperandEnds`' ring:
+      `!lowers || !ring ? value : every`), until RS-4b c2; the ring is tested in the case read, never at every borrow. `CaseEnd`'s
+      upper-meet test reads `LongerRead(least.End, k | s)`. Judgments at a case (StrongestEnd's two passes, CaseEnd's fit, ToldEnds,
+      CloseChains) read both ends at the case. **ChainCandidate's exact test proves the request's ceiling above each case's end at that
+      case (rv4 R1; M's rs-6b ruling 17.1):** L_k, the request's ceiling (its Value where floored, R7-M369: the end, or a call-fixed
+      end's k-read), read in each case k | s and published as Every: itself where it is no meet, else its `CeilingRead` over the up-set
+      of k (RS-6a c3-3's temporary), which outlives L_k's per-case read. For an end fixed at its call L_k is its k-read, so a source
+      joining in a larger case no longer drops the up-set's ceiling. R1 is the exact ceiling's definition for up-set readers; the m5x
+      stop it first fixed (c2a's first stop, `rs-6b/m5x-trace`) is carried by the class edge since c2's fourth commit (R7-M367, ruling
+      24.1). Rejected: re-reading the least end at k | s (stage 1's form; it is stronger than the contract and loses m5x2-v's ceiling).
+    - (b) ChainCandidate's u is `RegionBinders(member) & Free` and ToldEnds' turns `RegionBinders(region).Less(borrows)`: the closure of
+      R7-M359, read as published (R7-M368's column). The two `[]` arguments and their "Transitional until RS-6b c2" comments go
+      (R7-M359's ledger line).
+    - Why one commit with the split (`reanchor-c2b.md` §1): (a) without the split accepts r9-dir-i, r9-ch-i, r9-lt-i, r9-nb-i and tr9-i
+      (stage 1's WIP did); the split without (a) accepts lr-leak-i; (a) without (b) accepts lr-leak2-i.
+    - Rejected: r3's `ReadsAtCase` (NamesInTurn at every borrow): where the ring exists only in some cases, the ring arm reads the
+      operand's ceiling at a case where it is no ring, a meet becomes the strongest end and a class reads it (cr-i, ta6-i, ta10-i,
+      ta11-i accepted = class 1; crm-i through a ring in the operand's own lower meet). Its reason, the union's ring cut, left with rs-6b
+      ruling 7.1.
+  - **The per-class value and kind (Binding, design rule 7; M's rulings 1.5, 3.1, 12 B2; PLAN G2146).** `OriginAtomEntry.ByValue` marks
+    an atom read by value (rows 5 and 6: a region fixed at its call, an enclosing region the body carries, in turn included; a meet
+    naming one is marked too). `TyCtxt.ClassKind(body, atom, B, F)` (`Binding.ClassKindIn`; F is Close's `fixedBinders`) publishes an
+    atom's kind and value in the class, applying rows 5's and 6's arms and ClassifyMeet's rule once per (atom, B, F) per slice over the
+    class's case set, `Table.At(r, CaseSet(B, F))`: row 5 (a call-fixed region): a Fixed value v gives (Fixed, v), a Finite one
+    Inferred, any other v's kind with no value; row 6: Fixed or Dependent, with its value; a meet by rows 2 / 2' within the class.
+    MirOrigins reads it and decides no kind. An operand no row classes is `BrokenContract` at the body root.
+    - M's sentence: "the per-class kind read of a valued atom reads each valued operand of its value at the same (B, F), never D1 and
+      never at intern time", so it ends by the table's per-case invariant (a value names no region whose value names it back, at any
+      case). Classing (`ClassifyAtom`, `ClassifyMeet`) reads no value.
+    - Why (G2146): D1 answers each region at its own case, so two regions' D1 values can name each other (rxv-hy-v: D1(y.s) = (z.s and
+      t), D1(z.s) = y.s), a cycle no case has; the case-free read followed it while interning and overflowed the stack. Per case the
+      values are acyclic.
+    - Rejected (M's ruling 3.2): a case-free value made acyclic (every D1 reader moves; RS-4b's OQ-1), a producer-less contract, a
+      second per-case reader until RS-6b (a crash is no wrong code, so no local patch).
+  - **MirOrigins' class key (Middle's files; stage 3; M's ruling 12 B1).** Classify keys views by their borrows on `ValueBinders`; each
+    class's oracle Close takes (B, ValueBinders). The one class-kind read, `ClassRead` (R7-M359's `ClassKind(node, c)` reads its kind),
+    calls `TyCtxt.ClassKind` for every atom: Binding's per-class kind and value for an atom read by value (Binding tests `ByValue`
+    once; N4, R7-M367), else the view's kind. `MeetOperands` and `Split` read a held Origin's operands by Binding's one read,
+    `TyCtxt.HeldOperands` / `HeldOperand` (interned by HeldAtom), with no copy in MirOrigins. MirOrigins' entry contract states the key,
+    the case set and that a class's Closes follow the edges stamped with a set their own lies within (R7-M367).
+  - **A5's split over the class's value (re-scope §1.1's R1; M's ruling 12 N3).** `SplitValue(source, value, ref inTurn)` takes the
+    class's one value, read once by ClassRead, and returns it for both admitted arms (a call's region of this body fixed at its call; a
+    region every case above the Close's carries); none for any other source. It reads no D1 and no floor.
+  - **What it removes.** Rows 5's and 6's D1 reads in Atoms (`Table.CaseFreeValue` at row 5's call-fixed arm and row 6's carried arm);
+    SplitValue's two `CaseFreeValue` reads, its floor test and its switch; `MeetOperands`' D1; AT's case-free kind arms for valued atoms
+    (the G2146 fix); every direct `atoms[].Kind` read in MirOrigins (through the class-kind read since R7-M359); MirOrigins' three
+    spellings of a held Origin's operands (ruling 12 B1); the two `[]` arguments of rule (b); OPC's OwnerCase arm (c2-0); r3's
+    `ReadsAtCase`, never added. `CaseFreeValue`'s readers left (on 9359e41b3): PositionValue's kept arm (RS-6g), ReadPublishedEnd,
+    ReadValueIn, OriginClasses' CarriedRegions (RS-6e) and ResultPremises' Read of a call-fixed region (no stage named: a point for M,
+    design P2).
+  - **Temporary.** `CeilingRead` (with ChainCandidate's local `Ceiled`), `[Transitional("RS-6a c3-3")]`: the second read of a chain end,
+    which keeps the one Origin ChainCandidate returns as Every and proves above each case's end (the top fallback, the M_k loop,
+    `Dominates`) on today's ceiling once LongerRead reads each end at its case; removed at RS-6a c3-3 with the top fallback, the M_k loop
+    and `Dominates`, c3-2's assertion its proof. The ring arm stays until RS-4b c2 (rs-6a ruling 3.3, read per case). No other
+    temporary.
+  - **Amends.** R7-M359 (its readers, ValueBinders, the edges' case sets, the class-kind read: its own lines say so); R7-M350 (a request
+    is a case set; Atoms' rows 5 and 6 and the oracle's SplitValue no longer read `CaseFreeValue`); R7-M256 (a region fixed at its call
+    reads as its value in each class, ClassKindIn, not by D1); R7-M319: a refusal's one case is the case set CaseSet(B, All) = (B, ∅)
+    (c2-0); its rule is unchanged.
+  - **Rows.** Rejected at their labels (I, accepted on dev; class 1): lr-cf-i, atk-u0/u1/u2/v2/v4-i (the held claim of
+    `rs-6a/c3/attack/attack.md`, no leak), cf-T-i, cf-one-i, ta4-i, f4-kind-i (UOR 15:14), ct-i (18:75; M's ruling 15.2) and m5x7-i
+    (19:75; rule (b)). Accepted (V, rejected on dev): lr-left-v, lr-mix-v, lr-told-v, lr-deep-v, r9-dir-v, r9-ch-v, r9-nb-v, r9-mo-v,
+    tr9-v and lr-up-v (rule (a) with the split); G2146's rxv-v, rxv-hy-v, rxv-nest-v, rxv3-hy-v and rxv-m-hy-v (a stack overflow on
+    dev), with rxv-i's two records at 15:23 (case o) and
+    `OriginRowsTest.ACarriedPairWhoseCaseFreeValuesNameEachOtherIsReadPerClass`; m5x-v, m5x2-v, m5x3-v accepted as on dev
+    (`MirOriginsTest.AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo`, guards m5x4-i, m5x10-i; R1 with R7-M367's class edge) and R1's
+    `RegionTableTest.AnUpSetsCeilingIsTheReadItProvesAboveEachCase`; the case set's `RegionTableTest.AClassReadsALowerRowOverItsCaseSet`.
+    Q13, each move consented by name (M's rs-6b rulings 13, 16.2, 20.6, 22.2): q13-up-i, lr-mix-i, mc-i and G1935's pc-i 2 -> 1;
+    r9-lt-v (I, ruling 13.1) and ltn-v 2 -> 4; rc2-ti and rc2-ti-62 1 -> 2; m2-v (I by its blind label) rejected at 29:75; the other
+    record moves as the commits list them. Guards at dev's cells: the r9fam I, tr9-i, lr-leak-i, lr-leak2-i, ex-up-i, ex-up3-i, ex-i,
+    cr-i, crm-i, ta6-i, ta10-i, ta11-i, hd-mixapp-i, hd-g2app-i. CandidateSteps' bound in
+    `OriginProofScalingTest.ALowerFloorNeitherExactNorDominatedSearchesTheCases` is 2 · prev + 1, the owner's O-775 (b): each class's
+    oracle Close fills Floor(x.r, B) once at its own B, at most 2^u − 1 steps over the base, the classes capped by the view limit (64).
+    Gate: a Debug whole suite (the first whose BindersCover reaches every program, M's rs-6b ruling 8.1), the cells and the A5 oracle,
+    scaling s100..s800 against c20r, the allocation regressions.
+- **R7-M367 A Close reads each region it judges at the region's value over the Close's own case set** (Back and Middle, 2026-12-14;
+  RS-6b c2's fourth commit 3ea9fbd94, c2b's class edges: R2 with R4 and N4; Q-1257; M's rs-6b rulings 23, 24 and 26;
+  `rs-6b/rescope-c2a/rescope.md` §3, `rs-6b/c2b/precheck.md` §6) SPEC 8.15.2, 15.3.6, 15.6.5 unchanged; an implementation contract.
+  - **Rule (owner: the oracle's value edges, Binding.OriginRows.Oracle; it reads RegionTable over a case set).** ValueEdge, the one
+    producer of value edges, reads a carried region's request over the Close's case set (B, F) (`Table.Request(r, CaseSet(B, F))`) and
+    stamps each edge with that set. An A5 class whose F covers the region's Binders has u = ∅, so it reads `r == At(r, (B, F))`, one
+    Origin in every case of the class; an up-set Close (B, None) reads the up-set row as before, whose ceiling is the exact one (R1).
+    The cause it removes (ruling 24.1): an A5 class Close knew a carried target only through the up-set row's one-Origin ceiling, which
+    fails wherever the per-case maximum is not where the producer looks (m5x at k, cls at a middle case).
+  - **One test of "carried over a case set"** (ruling 23.3): `Carried(source, (Fixed, Free), inTurn)`: every pattern of the varying
+    binders that some case of the set has carries the region (CaseLimits' `PatternsIn`; `PatternsAbove` is its up-set form). It
+    replaces Outlives' second arm (the one-pattern Close) and ValueEdge's k-form; the proof Close's set (k, None) gives the former
+    `Carried(·, k)`. SplitValue keeps the up-set of B.
+  - **The walk (R4).** At each condition new in an Open, CloseUnder walks every equated region under it: its value edges, then each
+    atom of its value over the Close's set (`Table.At(r, (B, F))`) that every case of the set carries or that is fixed at its call is
+    equated, and each newly equated region is walked under every closed condition (EquateWork). A node is equated where some case
+    carries it or it is a call's region of this body fixed at its call; its edges form only over a set that carries it (lo2-prem-v's
+    y.s). Equate's walk of each value in the case with every borrow goes.
+  - **The stamp, not the absence of class edges, keeps a later Close off a class edge** (supersedes M's rs-6b ruling 14.2's N5 note
+    and c2a's DEBUG "no class-only edge" assertion, removed): the closure follows an edge only in a Close whose case set lies within its
+    stamp (OriginPremiseClosure's `Within`; rule 4; guards ex-up-i, ex-up3-i, ex-i). Each edge holds in every case of its stamp, so no
+    Close derives a relation false in one of its cases: no I accepted.
+  - **R3 not taken: `closedConditions` stay keyed by B** (rulings 23.4, 26.2). A Close reads at its own set (B, F) only as the first
+    Close at its B in an Open; a later Close at that B with another F follows only the stamps it lies within, which can lose a V, never
+    accept an I. No row observes a loss: as-v (an AtStatic Close before a class Close at the same B) is accepted, and as2-v / as2-i
+    (the second route) are accepted / UOR 31:19.
+  - **R1's role** (ruling 24.1): R1 stays the exact ceiling's definition for up-set readers (proof Closes, the identity readers,
+    Equate's up-set `opposite`); it is no longer the m5x stop's fix, which the class edge now carries (m5x2-v's class (∅, {v}) reads
+    `x.s == y`). G2175's rule and T6 are unchanged.
+  - **N4:** MirOrigins' ClassRead calls TyCtxt.ClassKind for every atom (Binding's ClassRead tests `ByValue` once; MirOrigins' copy of
+    that test goes). **R5** is met by R7-M368's column (rulings 17.4, 23.2).
+  - **Rows.** Accepted (V): cls-v, cls-pv, cls2-v, cls2-nest2-v and inc-v (c2a's second stop and the re-scope's twins; inc-v dev also
+    rejects), as-v, and c2b's 25: q13-lo-v (tw-prem-v), q13-lo-split-v, lo2-prem-v (its blind label V, ruling 23.4), cr-v, crm-v,
+    lr-leak-v, ta1/2/3/5/6/8/9/10/11/12-v, lo-mix-v, tn2-mix-v, ex-v, mt-v, mth-v, cv-v, q15-lt-var-v, mx-mix-v, tn-mix-v; every I twin
+    unchanged (cls-i, cls2-i, cls2-nest-i, cls2-src-i, inc-i rejected); `MirOriginsTest.AClassCloseReadsACarriedRegionAtItsClassValue`,
+    and `MirBorrowsTest`'s `ARelationThatEachCaseProvesItsOwnWayIsProven` (lo2-prem-v). Q13 (ruling 26.1): 38 I rows' case notes
+    narrow to the classes that fail, and the one record move 3ea9fbd94's message names; clo-r5u-i a guard at its two consented records
+    (ruling 23.1).
+  - Rejected: ungating ChainCandidate's M_k loop (a second fix at R1's level; it fails inc-v, the A5 axis with no one Origin above
+    every case; c3-3 removes that fallback); splitting c2 again with a located limit for a ceiling-less up-set row (it hits I rows and
+    c2b's own commit removes it); parking c2 (it loses the class-1 closings, G2175's and T6).
+- **R7-M368 `RegionTable.Binders` is a stored row of the table, one per region per key (T6)** (Back, 2026-12-1x; RS-6b c2a rv4 R2,
+  4a7145abc, Q-1257; M's rs-6b rulings 17.2, 17.4, 18.2, 19.3, 19.4; a representation decided by the planning session, K 20:19: no
+  closed vocabulary, no structure exception) SPEC 8.15.2, 15.3.6, 15.6.5 unchanged; an implementation contract. Supersedes R7-M359's "It
+  has no store" and its rejection of a stored per-strongly-connected-set column.
+  - **Definition (ruling 18.2):** each stored row equals the per-read closure of R7-M359 for its own region under that region's own
+    body: the least fixed point of `Binders(R) = own(R) | the Binders of what R reads in turn & R's pair binders`. The per-read closure's
+    value is the column's definition; the per-read closure itself goes (one path): RegionBinders' readers (ChainCandidate's u, ToldEnds'
+    turns, `Table.Binders` -> ValueBinders) read the column.
+  - **Key:** one row per region per table key (TableKey: region-graph version, values, completed defaults), `binderRows` beside
+    `requestRows`; no `endInTurn` part. Binders is structural: what a row reads in turn (RowBinders' `into`) is its walk's gathered ends,
+    a meet end's own operands, a call-fixed end's sources' meet over every case (`SourcesValue(end, All)`: LocalRegionSources, kept per
+    region-graph version and completed defaults) and its upper bounds' atoms; none is read through LongerRead's ring arm (ChainEnds).
+    The corpus equality (0 mismatches over 1,432 reads, rv4 §4.4) agrees.
+  - **Fill:** at the column's first read under the key, one walk of the reads-in-turn graph from the region (Tarjan's strongly connected
+    sets, iterative): each region visited runs RowBinders once (PremiseCases with it), a region with a row at this key is read, not
+    walked; each completed set's members take their own bits | the set's and their successors' rows & their pair binders.
+  - **No stale or partial read:** written only where the table holds at the key the fill began at (`holds && TableHolds() && tableAt ==
+    at`); KeepTable clears it with every store whenever TableHolds fails; a row is written only when its set completes. The fill is
+    re-entrant (a RowBinders step can reach a request and another fill), so its scratch is per fill; a pooled form must keep that.
+  - **Invariant, an InternalInvariant check in every build (ruling 19.3):** every region the walk admits as a successor has the start's
+    body and pair binders, so a row is a function of its region alone. A region of an enclosing body is an atom (EnclosingAtom), never
+    walked; a nested body's region is never reached from an outer start (BU-28; SPEC 15.3.4; PositionValue's nested per-call atom). It
+    fires on no program (c2's cells, its Debug classes, the scaling families and the Release whole suite). If it fires on a program,
+    ruling 19.3 (b) is the remedy: the walk stops at that region and reads that region's own row (one row per region, no key part).
+  - **No store while a body is being bound** (ruling 19.4): the same walk runs per read and writes nothing; measured rare and
+    region-sized (rv4d: 4 such fills over the corpus, 0 at upc-v s800, upcc-v s100, dia-v s800, itc-v s800). A family that reads Binders
+    per request during binding at scale becomes an open issue when found.
+  - **Bound (ruling 17.4; replaces gate §7's PremiseCases memo):** RowBinders, and PremiseCases with it, runs once per region per key
+    (OriginProofMetrics.BinderRows; `OriginProofScalingTest.AnUpperChainsBindersAreFilledOncePerRegion`: BinderRows = n at n and 2n).
+  - **Reason the rejection no longer holds** (R7-M359 rejected "a stored per-strongly-connected-set column (a new store; only if
+    scaling shows the closure dominating)"): the closure dominated once rule (b) read it per request (R7-M366): on c2a's WIP it ran
+    RowBinders 1.5 n(n + 1) times on an upper chain of n (the fail-first count above), and upc-v's growth was quadratic. With the column
+    RowBinders runs n times, and upc-v at s800 takes 2.76 s on 376fea769's build against 2.47 s on c20r (f59c48323, the stage base) in
+    one run (`artifacts/units/rs-6b/impl-c2a/scaling-g2175.md`: wall seconds per check, the lower of two rounds; 2026-12-14
+    22:05-22:08).
+- **R7-M369 A request's Value is an Origin its region outlives in every case of the request** (Middle and Back, 2026-12-14; RS-6b
+  c2's 376fea769 and its fifth commit 976dde723, Q-1257; design `artifacts/units/g2175/design/design.md` §8; M's rs-6b rulings 19.1,
+  20, 25; F's re-check `rs-6b/rv4/review-f.md`, the independent design review; PLAN G2175, G2176) SPEC 15.3.6, 15.6.5, 15.4.4, 15.6.1.
+  - **Rule (one owner: ChainCandidate, the producer of the k-read).** ChainCandidate publishes a call-fixed end's k-read (its sources'
+    meet at k, which a larger case only shortens) as Value only where each source of the end absent at k is proven, in its own case, to
+    outlive it; else Value is the end itself, read in turn at each case, and its k-read is the request's ceiling (Every where the exact
+    proof holds). Any other end is its own Value and ceiling.
+  - **The proof (M's rs-6b ruling 25).** OneValueAbove's, for the end: each source absent at k (EntriesInTurn's leaves: a call's sources,
+    a variable's upper entries, regions read in turn) is proven, in k joined to its condition, to outlive the k-read: a premise that a
+    pair binder's well-formedness gives only in some cases holds in those (SPEC 15.6.1, 8.15.2). RS-6g's column reads the same rule (one
+    meaning of Value). Rejected: k's premises alone (376fea769's first form: it missed such a premise, so cpi-v and cpi2-v were the
+    located limit, and RS-6g c1 accepted cnfw-cp-i); a proof at every borrow (it accepts cpi2-i: a premise under the other binder does
+    not hold in an intermediate case); routing an unfloored row to the published position's Differs (it narrows V and keeps the reading
+    of k's premises).
+  - **Readers.** Every reader (the floor's added value in CandidateEntries, LetCandidate's close, ValueAt's identity arm, the oracle and
+    the nested bodies) reads it with no change; `Value == Every` is identity on every exact row. R1's exact test (R7-M366, rule (a))
+    reads the ceiling, "L_k, the request's ceiling (its Value where floored)". It needs c2a's u (rule (b)): on dev's u the end as Value
+    loses 13 V (the ↑∅ row stands for every case there).
+  - **Rows.** Class 1, rejected at their labels: m5x11-i (UOR 20:75), fi-i (23:75), lt-i (21:77), lti-i (24:77) (G2175's three shapes)
+    and pi-i (the invariant reader: the located limit 18:9); cpi-i and cpi2-i (I, accepted on dev) at the located limit 15:9 / 16:9;
+    G2176's 30:75 back on m5-i and n6-i. Accepted: cpi-v and cpi2-v (V; `rs-6b/impl-c2a/p-cond/`; the fifth commit's fail-first
+    rows). Named narrowings: pi-v and pc-v (V, `g2175/design/p/`) at 18:9 and c34g-tp-v (V, `rs-6a/c3-4/p-g2175/`) at 19:9, with pc-i,
+    c34g-tp-i and c34g-ao-i (I; this pc-i is not G1935's), take the located `Unsupported_Kd` at x.s's binder (a published position whose
+    value differs by case; the owner's O-653 (A)), until a published Type carries per-case Origins (O-653 (C), PLAN G1812; RS-6a c3-4's
+    row 3).
+  - **Removes** the producer arm that published a call-fixed end's k-read as if it were an end, and with it c2a's temporary "`Value ==
+    Every` is a ceiling, not an identity, until `Ceils`". Its cost is OneValueAbove's proof per call-fixed least end per request, only
+    where the ceiling is not the end.
+  - Rejected: Ceils alone as identity (c3-4 §3.1; m5x2-v); the end as Value on dev's u; a Floors column or set (the producer's Value
+    carries it); skipping the floor's added value (a meet end is an end); a reader-side test at the floor, LetCandidate or ValueAt.
+  - **For RS-6a c3-4 and c3-2 (M's rs-6b rulings 20.7, 21.2; rs-6a ruling 24).** These rows publish Every (the k-read) distinct from
+    Value (t), so `Every = Value` is no invariant; c3-4 keeps the Every Origin (rs-6a ruling 24) and decides any bool form only on c2's
+    final head, with m5x-v / m5x2-v / m5x3-v and its g2175 twins as guards; c3-2's F2 is re-checked against these rows before code.
+    (c2 final: M 00:03)
 
 ## Tatara (adopted 2026-11-19)
 
