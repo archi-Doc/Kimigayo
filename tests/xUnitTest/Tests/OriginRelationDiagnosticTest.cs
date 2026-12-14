@@ -270,6 +270,11 @@ public partial class OriginRelationDiagnosticTest
     // not derive there: added on a rejected program (DECISIONS Q13, counted: ComparisonLoanConflict_Kd 1).
     [Theory]
     [InlineData("func leak(value: uniq/i32 during a) -> ref/i32 during a\n" + Entries + "    let found = entries[1]@follow@ref\n    return found\n", "found: requires the borrow entries[1]@follow@ref outlives a, which is false")]
+    [InlineData(
+        "struct Cell<V>\n    public let v: V\n    public init(v: V) => self.v = v@move\n    public func get(self: ref/Self) -> ref/V during self\n        return $abort(\"no\")\n" +
+        "func take<V>(c: ref/Cell<V>) -> ref/V during c\n    return $abort(\"no\")\nfunc leak(value: uniq/i32 during a) -> ref/i32 during a\n" +
+        "    var cell = Cell<uniq/i32 during a>.init(value@move)\n    let found = take(cell@ref)@follow@ref\n    return found\n",
+        "found: requires the borrow take(cell@ref)@follow@ref outlives a, which is false")]
     [InlineData("func leak(value: uniq/i32 during a) -> ref/i32 during a\n" + Entries + "    return entries.index(1)@follow@follow@ref\n", "entries.index(1)@follow@follow@ref: requires the borrow entries.index(1)@follow@follow@ref outlives a, which is false")]
     [InlineData("func leak(value: uniq/i32 during a) -> uniq/i32 during a\n" + Entries + "    return entries.indexUniq(1)@follow@follow@uniq\n", "entries.indexUniq(1)@follow@follow@uniq: requires the borrow entries.indexUniq(1)@follow@follow@uniq outlives a, which is false")]
     [InlineData("func leak(value: uniq/i32 during a) -> ref/i32 during a\n    var entries: Array<uniq/i32 during a> = [value@move]\n    return entries[0]@follow@ref\n", "var entries: Array<uniq/i32 during a> = [value@move]: ComparisonLoanConflict_Kd | entries[0]@follow@ref: requires the borrow entries[0]@follow@ref outlives a, which is false")]
