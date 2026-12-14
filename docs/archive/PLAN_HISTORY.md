@@ -479,6 +479,12 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   `artifacts\units\rs-6h\impl-f\p\x5-h*`).
 - **G2155 (Middle, class 3):** its 11 "V" (a nested body's oracle reading an enclosing raw anchor's sources) are I under the owner's O-766 (B) (12-14: later uses give a raw anchor's Origin no candidate; SPEC 15.4.4, BU-303); closed as a label error, RS-6j withdrawn (`artifacts/units/rs-6j/m-ruling.md` 9).
 - **G2164 (Middle, class 1 with a native leak; G2167 folded in):** a nested Closure read a raw anchor's region past what SPEC 15.6.5 gives it: a call region's value took a later use's bound on a raw anchor or a meet's row (V, DECISIONS R7-M361, 562801568), and no relation in the anchor's own body made a carried value outlive the Within the Closure reads (R, R7-M361, 3d910468a); qa-s-v, attack-qas, ns-call-i, B's 6 e rows and the 4 W leak rows are rejected; W-559.
+- **G2152 (Front, test defect):** `IntrinsicCapabilityTest.AnEndlessCopyGrowthAskedAfterThePassIsTheWorksUnknown` overflowed a Debug
+  test host in the occurs check `ContainsVariable`. The walk is bounded, not endless: its depth is the Type's height, which the
+  question's works grow to the height limit, and the test asked the question on the xUnit thread's 1.5 MB stack instead of the 128 MB
+  compile stack R4-M178 requires for a deep row; Release frames held that depth, Debug frames did not. (PLAN's "32 MiB does not help"
+  set `DOTNET_DefaultStackSize`, which never reaches the test thread.) Closed by `claude/f-g2152`@3dcf3b5d5 (test-only): the question runs through `CompilerThread.Run`. Units' Debug
+  suites no longer exclude it.
 
 ## Retired audit records
 

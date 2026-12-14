@@ -33076,6 +33076,34 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   wfraw / wfraw-later (I) and wfraw-ow-v (V). Rejected: (1) a Target `anchor -> Within` (no record moves: a later bound is judged
   through the shorter end's own sources); (2) an unconditional relation at the anchor's formation (rejects `let r: during u = x` with no
   carrying body). Open (temporary, PLAN G2170): `RecordCarriedWithin.Read` restates the anchor-as-Within reading that `OriginPremiseClosure.Node` applies (its Top edges); removal condition: the one-owner move, where the carried walk carries the anchor and `ValueEdge` reads its Within, replacing Node's Top edges in other bodies (B's `g2163/backrel.md`), after which R reads that one owner.
+- **R7-M363 `BoundOrigin.Declaration`: an atom publishes the declaration whose contract it belongs to** (Back, 2026-12-14; O-757 C0,
+  G2134's G-c, behaviour unchanged; Minor; M's o757 rulings 4, 5 (iii) and 21.1; `artifacts/units/o757/`: probe-gc/probe.md,
+  impl/state.md 12-14 09:2x (the sweep), impl/c0/). SPEC 15.3.4, 15.6.5. A new column of an existing representation: BU-220's key, as
+  BU-279 refines it, and `CompareOrigins` are unchanged.
+  - **Holds:** the declaration in whose contract the atom is (an ownership fact). In C0 it is the atom's `Binder` on every atom. With
+    G2134 c2 (O-757 C1) an abstract Type parameter's owned atom takes its declaring declaration (the parameter symbol's scope owner; a
+    Contract's `Self`: the Contract), while its `Binder` stays its GenericParameterKoto, its identity (one owned Origin per abstract Type).
+  - **Writer:** set once, when the atom is created: the `BoundOrigin` constructor sets it to the binder. It is init-only, and nothing
+    writes it later. C1 adds `OwnedOrigin`, the owned atoms' one interning point, as the only other writer.
+  - **Readers (ownership questions):** the view's contract predicate `InContract` / `ForeignDeclarationAtom` (Binding.OriginRows.Atoms),
+    and through it `ClassifyAtom`, `ClassedIn` and `ForeignEnd`; Capabilities' `InheritedOrigins`; AssociatedInference's
+    `InferenceOriginInScope`; ClosureInstances' `AnonymousBinder`; Specializations' `NamesHeaderOrigin`; ValueCalls' `CallAtomOf` (an
+    atom of another Closure that does not enclose the call: `Binds`' rule); FunctionTypes' `InputOrigins` (an input Origin of a function
+    enclosing the reference, SPEC 15.6.5). C1 adds `FormationRow` (D2).
+  - **Identity questions keep `Binder`:** whether an atom is a binder's slot or the same atom: the interner's key and `CompareOrigins`,
+    `SlotImage` / `LacksImage`, `QuantifiedBy`, the solve's spans, `Match`, `IsFixed`, `InputOrigins`' slot test and nested Function
+    Type clause (which binder quantifies the atom), the printing and the rest of the unit's sweep.
+  - **Replaces:** those seven readers' reads of `Binder`. Each asked "whose contract is this atom in" through the identity column.
+  - **Reason:** an owned atom's identity and its contract are different declarations. With one column for both, the view's predicate
+    classed an owned atom as another declaration's atom and sent its body rows to the declaration judge (G-b's 8 and G-c's 2 library
+    records). C0 lands the column alone so that C1 carries only behaviour (ruling 21.1).
+  - **Rejected:**
+    - the owned atom's `Binder` as its declaring declaration (ruling 4.1, withdrawn by ruling 5.1): it takes that declaration's Origin
+      parameter 0's interner key and order, so two owned atoms of one declaration collide;
+    - a Slot range for owned atoms: a second meaning of a key part;
+    - changing BU-220's key: about 20 `!IsOwned` exclusions would still be needed;
+    - teaching `InContract` that a GenericParameterKoto binder is the body's own: one clause for one form;
+    - computing the fact from `Binder` at each read: ruling 5.5 names one producer, set at creation.
 
 ## Tatara (adopted 2026-11-19)
 
