@@ -181,8 +181,7 @@ internal sealed partial class MirOrigins
     private (OriginAtomKind Kind, BoundOrigin? Value) ClassRead(int node, int c)
     {
         System.Diagnostics.Debug.Assert((uint)c < (uint)this.classCount, "A class kind is read in a class of the judged body (RS-6b).");
-        var entry = this.slice.Atoms[node];
-        return entry.ByValue ? types.ClassKind(this.key, node, this.classes[c].Borrows, this.valueBinders) : (entry.Kind, null);
+        return types.ClassKind(this.key, node, this.classes[c].Borrows, this.valueBinders);
     }
 
     // An edge's part (DECISIONS R4-M101 E4, R4-M114): a row's by its index, a containment edge's by its atoms, the layer's when either is the

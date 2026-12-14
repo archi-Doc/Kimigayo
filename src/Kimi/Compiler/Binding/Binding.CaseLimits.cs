@@ -74,12 +74,17 @@ public sealed partial class Binding
     // empty: a set of patterns, not a pattern, holds the i-th in BorrowPattern.Next's order as its bit i (within the bound there are at most
     // 64); its lowest bit is the pattern `borrows` itself, the least of them. Read with StaticOrigin and the carried walk (CarriedRegions),
     // which walk the patterns by Next.
-    private static ulong PatternsAbove(BorrowPattern varying, BorrowPattern borrows)
+    private static ulong PatternsAbove(BorrowPattern varying, BorrowPattern borrows) => PatternsIn(varying, CaseSet(borrows, BorrowPattern.None));
+
+    // The borrow patterns of `varying` that some case of the case set `cases` has (PatternsAbove's form): those containing its Fixed bits
+    // and no bit it fixes as no borrow, never empty; its lowest bit is the pattern of Fixed. The up-set's are PatternsAbove's, a set whose
+    // Free holds no bit of `varying` has the one pattern of Fixed (PatternAt) (RS-6b c2a, M's rs-6b ruling 23.3).
+    private static ulong PatternsIn(BorrowPattern varying, (BorrowPattern Fixed, BorrowPattern Free) cases)
     {
         var (set, pattern, bit) = (0UL, BorrowPattern.None, 1UL);
         do
         {
-            set |= (borrows & varying).PresentIn(pattern) ? bit : 0;
+            set |= (cases.Fixed & varying).PresentIn(pattern) && pattern.Less(cases.Fixed | cases.Free).IsNone ? bit : 0;
             bit <<= 1;
         }
         while (!(pattern = pattern.Next(varying)).IsNone);

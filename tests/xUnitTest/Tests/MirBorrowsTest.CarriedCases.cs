@@ -226,11 +226,12 @@ public sealed partial class MirBorrowsTest
     public void AnOwnedProofReadsACarriedRegionInTheCasesThatCarryIt(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
 
-    // SPEC 15.6.5, 8.15.2: valid programs these rows reject until RegionSolution reads each case by itself. lo2-prem-v (RS-6b's classes): the
-    // relation holds by y.s = hy.s where t is owner, and by the input's well-formedness where t is ref.
+    // SPEC 15.6.5, 8.15.2 (RS-6b c2a's fourth commit, M's rs-6b rulings 23 and 24): a relation each case proves its own way. lo2-prem-v (V
+    // by its blind label): y.s, carried only where t is owner, is read in the owner class as its value there, y.s = hy.s, and where t is ref
+    // the input's well-formedness proves it; it was rejected until A5's class Close read a carried region at its class value.
     [Theory]
-    [InlineData("lo2-prem-v", CaseC + "func f<t/U>(hy: C, hz: C) -> i32\n" + CaseLower + CaseAbove + "    let d = func [b@move] (w: ref/i32 during hy.s, z: Option<t/(ref/i32 during hy.s) during y.s>) -> ref/i32 during y.s => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@10")]
-    public void ARelationThatEachCaseProvesItsOwnWayIsUnprovenPending(string form, string program, string record)
+    [InlineData("lo2-prem-v", CaseC + "func f<t/U>(hy: C, hz: C) -> i32\n" + CaseLower + CaseAbove + "    let d = func [b@move] (w: ref/i32 during hy.s, z: Option<t/(ref/i32 during hy.s) during y.s>) -> ref/i32 during y.s => w\n" + CaseEnd, "")]
+    public void ARelationThatEachCaseProvesItsOwnWayIsProven(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
 
     // SPEC 5.2.2, 8.15.2, 15.3.6, 15.6.5 (PLAN G2013; DECISIONS R7-M319): an exclusive raw borrow's Origin is refused at a region that is
