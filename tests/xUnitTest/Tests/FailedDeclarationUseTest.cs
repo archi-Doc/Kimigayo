@@ -36,6 +36,14 @@ public sealed class FailedDeclarationUseTest
     [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: ref/i64\n        get(self: ref/Nosuch) -> ref/i64 during self => self.v@ref\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r: ref/i32 = t\n    let m: ref/i32 during r = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let r: i32 = 3\n    let m: ref/i32 during r = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd))]
+    // PLAN G2190: an Origin naming an enclosing literal's capture whose entry failed (a capture's lookup reads nothing) rests on that entry,
+    // which the Type it is written in reads too: a literal's result (it was InternalInvariant_Kd at the literal) or parameter, nested in a
+    // Type argument, a local's annotation (an added UnresolvedBinding_Kd at the local), a projection (an added PrerequisiteUnavailable_Kd).
+    [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func [q] () -> uniq/i32 during q => q@move\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func (x: ref/i32 during q) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func (x: Option<ref/i32 during q>) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let m: ref/i32 during q = p\n        let r = m\n        return r@follow\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let inner = func [p] () -> ref/i32 during q.s => p\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;
