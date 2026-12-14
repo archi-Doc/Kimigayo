@@ -116,7 +116,7 @@ A Requirement Test cannot be part of a Boolean expression such as `(T is A) and 
 | Function Item, concrete Closure | The function declaration, the Closure expression's occurrence | The Type arguments of the instantiation its identity includes | The instantiation's length arguments and Origins |
 | Abstract Type: a Type parameter, a pair target, a Contract's `Self`, an unresolved projection | None | None | None |
 
-A Type of any row but the last is a **constructed Type** (a struct's or enum's `Self` included); its **head** and **components** are its row's. Fields, captures and method sets are no components: Types of distinct declarations are never identical, whatever their structure, layout or values, and a Function Item or Closure is not identical with a common Function Type it converts to. An abstract Type has no head, and takes the form its binding, a projection's selected binding or its admitted set fixes. A pair application with an undetermined head differs from another form only when its admitted set ([§8.3.4](#834-semantics-admitted-set)) is disjoint from the other's outer Semantics (`owner` for a Type that is no Semantics layer); with `owner` admitted, `s/V` may be `V` itself and meets every form. An Origin quantified inside a Function Type corresponds only within it and is never identical with an outer Origin; whole Function Types may still be identical, keeping their quantification. The target of a runtime Contract view ([§8.12](#812-runtime-contracts)) has the Contract declaration as head and its Type arguments and published associated-Type bindings as components. Decomposition, Refuted, premise errors, cycles, collisions ([§8.9.1](#891-direct-conformance-collisions)) and overlap ([§7.4.3](07-functions-and-callable-values.md#743-matching-keys-and-overlap)) read this table; extraction ([§8.5.5](#855-inference)) follows its components only where §8.5.5 enters them.
+A Type of any row but the last is a **constructed Type** (a struct's or enum's `Self` included); its **head** and **components** are its row's. Fields, captures and method sets are no components: Types of distinct declarations are never identical, whatever their structure, layout or values, and a Function Item or Closure is not identical with a common Function Type it converts to. An abstract Type has no head, and takes the form its binding, a projection's selected binding or its admitted set fixes. A pair application with an undetermined head differs in head from another form only when its admitted set ([§8.3.4](#834-semantics-admitted-set)) is disjoint from the other's outer Semantics (`owner` for a Type that is no Semantics layer); where the heads may agree, their components correspond, so a Refuted pair of components refutes the identity (Refuted, below), except that with `owner` admitted, `s/V` may be `V` itself and meets every form. An Origin quantified inside a Function Type corresponds only within it and is never identical with an outer Origin; whole Function Types may still be identical, keeping their quantification. The target of a runtime Contract view ([§8.12](#812-runtime-contracts)) has the Contract declaration as head and its Type arguments and published associated-Type bindings as components. Decomposition, Refuted, premise errors, cycles, collisions ([§8.9.1](#891-direct-conformance-collisions)) and overlap ([§7.4.3](07-functions-and-callable-values.md#743-matching-keys-and-overlap)) read this table; extraction ([§8.5.5](#855-inference)) follows its components only where §8.5.5 enters them.
 
 **Decomposition.** Two constructed Types whose heads are known to be one and whose compared attributes are proven to agree are identical exactly when each pair of corresponding components is: `F<A1, …, An>` and `F<B1, …, Bn>` (components only) are identical if and only if each `Ai` is identical with `Bi`. This applies to premises, to identities obtained transitively and to the bindings projections take (Projections, below) alike; several identities of one Type all hold, none preferred, and a projection takes a binding only as Projections states.
 
@@ -188,6 +188,29 @@ func throughEvidence<T, V>(item: T.(HasItem).Item) -> V
     return item@move               // Valid: T.(HasItem).Item is V.
 ```
 
+```kimi
+struct Leaf
+    public var v: i32
+    public init(v: i32) => self.v = v
+
+struct Other
+    public var v: i32
+    public init(v: i32) => self.v = v
+
+func needNotCall<F, X>(f: ref/F)
+    F is not Callable<(X) -> i32>
+    ()
+
+func distinct<s/T>(f: ref/((s/Leaf) -> i32))
+    s is obj or rc
+    needNotCall<(s/Leaf) -> i32, obj/Other>(f)    // Valid: the heads may agree, so the components Leaf and Other correspond, and they differ.
+
+func undecided<s/T, r/U>(f: ref/((s/Leaf) -> i32))
+    s is obj or rc
+    r is obj or rc
+    needNotCall<(s/Leaf) -> i32, r/Leaf>(f)       // Error: the heads may agree and the components agree, so the identity is Unknown.
+```
+
 ## 8.3. Constraint proof
 
 ### 8.3.1. Propositions and outcomes
@@ -223,12 +246,28 @@ Evidence comes from the declaration's input Constraints, built-in capability rul
 
 A rule that requires each of several judgments, such as a declaration's clauses or the parts a capability reads, combines them as a conjunction. Error absorbs any result, except that in a conjunction an Error operand yields to the other operands when one of them is Refuted or Unknown: the Error rests on a failure reported elsewhere ([§8.2.3](#823-type-identity-and-identity-premises)), and the conjunction fails under every repair of it. Otherwise a Refuted operand refutes a conjunction and a Proven one proves a disjunction despite Unknown operands. Negation applies to the result so combined: `not (P and Q)` with `P` Error and `Q` Unknown is Unknown, although `P` Refuted would have proven it. `P or Q` with `not P` does not prove `Q`: there is no case analysis or proof by contradiction. Directly available `P` and `not P`, or evidence for both polarities of a queried proposition, is contradictory evidence (Error).
 
-**Closed world.** Unbound Types and unresolved prerequisites are never negative results. Absence of a conformance is Refuted only when every applicable path (declaration, inherited and conditional conformances, prerequisites) is complete and ruled out; a failed lookup proves nothing. A primitive Type's conformances are fixed (intrinsic capabilities and built-in comparison, formatting, Position and arithmetic, [§13.3.3](13-operators-and-assignment.md#1333-arithmetic-contracts)), so its conformance to any other resolved Contract is Refuted.
+**Closed world.** Unbound Types and unresolved prerequisites are never negative results. Absence of a conformance is Refuted only when every applicable path (declaration, inherited and conditional conformances, prerequisites) is complete and ruled out; a failed lookup proves nothing. A constructed Type with unbound arguments has only the paths its head declares or inherits, so when none of them can conform, as when `Option` declares no conformance to `Mark`, `Option<U> is Mark` is Refuted for every `U`. A primitive Type's conformances are fixed (intrinsic capabilities and built-in comparison, formatting, Position and arithmetic, [§13.3.3](13-operators-and-assignment.md#1333-arithmetic-contracts)), so its conformance to any other resolved Contract is Refuted.
 
 ```kimi
 func pick<T>(value: T) -> T
     T is Copy or Describe
     return value     // Error: Copy or Describe does not prove Copy, so value needs @move.
+```
+
+```kimi
+contract Mark
+
+func needNotMark<V>(v: ref/V)
+    V is not Mark
+    ()
+
+func refuted<T, U>(x: ref/T)    // Error: Option declares no Mark conformance, so Option<U> is Mark is Refuted for every U.
+    T is Option<U>
+    T is Mark
+    ()
+
+func closed<U>(x: ref/Option<U>)
+    needNotMark(x)                    // Valid: Option<U> is not Mark is Proven for every U.
 ```
 
 ### 8.3.3. Recursion and Finality
@@ -551,7 +590,7 @@ struct Circle : Shape
 
 Duplicate declarations ([§9.1](09-names-signatures-and-access.md#91-signatures)) and overlap checks ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape), [§8.9.1](#891-direct-conformance-collisions)) compare completed headers, after associated-Type completion. Associated-Type inference never depends on these checks, so explicit and inferred bindings give the same result.
 
-After substituting `Self`, the Type's arguments and the available associated Types, the implementation of a function requirement is identified by: exact name; function kind; generic parameter count, kinds and order; task-slot presence ([§24.2.4](24-suspension-and-asynchronous-tasks.md#2424-compatibility)); ordinary parameter count, order and external labels; receiver presence and structure (with the correspondence of [§8.6.2](#862-inherited-conformance)); and normalized parameter Type structure. Type structure includes Semantics, arguments and completed associated Types; Origins are excluded, but kept for compatibility. Identification uses no contravariance or adaptation, never filters by the result and never ranks by preferences, Origins, Constraints or Effects. Zero candidates is a missing implementation; several are ambiguous. `Callable` uses [§10.7](10-overload-resolution-and-inference.md#107-callable-signature-compatibility) instead.
+After substituting `Self`, the Type's arguments and the available associated Types, the implementation of a function requirement is identified by: exact name; function kind; generic parameter count, kinds and order; task-slot presence ([§24.2.4](24-suspension-and-asynchronous-tasks.md#2424-compatibility)); ordinary parameter count, order and external labels; receiver presence and structure (with the correspondence of [§8.6.2](#862-inherited-conformance)); and normalized parameter Type structure. Type structure includes Semantics, arguments and completed associated Types; Origins are excluded, but kept for compatibility. Identification uses no contravariance or adaptation, never filters by the result and never ranks by preferences, Origins, Constraints or Effects. Zero candidates is a missing implementation; several are ambiguous. `Callable` uses [§10.7](10-overload-resolution-and-inference.md#107-callable-signature-compatibility) instead. An implementation's signature is formed, and must be well formed, under its own declaration's premises; the requirement's premises take part only in the compatibility obligations below.
 
 One implementation may satisfy several requirements, including requirements of different bindings of one Contract, when it passes identification and every compatibility obligation for each requirement. Distinct implementation declarations must obey the ordinary coexistence rules ([§9.1](09-names-signatures-and-access.md#91-signatures)); result Types alone never distinguish them. Conformance collisions and agreement still follow [§8.9](#89-collisions-and-proof-paths), and distinct requirements remain distinct call candidates ([§8.6.4](#864-calls-through-requirements)).
 
@@ -613,6 +652,23 @@ struct Cell<T>
 struct R
     Self is D                    // Valid: Cell<R> is judged where it is written, after R is D holds.
     associate D.Item is Cell<R>
+```
+
+```kimi
+contract M
+    func put<t/U>(self: uniq/Self, r: ref/i32, value: t/(ref/i32 during static) during r) -> i32
+        t is ref
+
+struct H
+    Self is M                       // Error: H's put, below, does not implement M's.
+    public func put<t/U>(self: uniq/Self, r: ref/i32, value: t/(ref/i32 during r) during r) -> i32   // Error: H's own clauses do not make value's Type well formed; M's t is ref joins only the comparison.
+        return 0
+
+struct H2
+    Self is M
+    public func put<t/U>(self: uniq/Self, r: ref/i32, value: t/(ref/i32 during r) during r) -> i32   // Valid: its own clause makes its signature well formed.
+        t is ref
+        return 0
 ```
 
 ### 8.6.4. Calls through requirements
@@ -1039,7 +1095,7 @@ A result whose Type depends on its call's receiver Loan, such as a LendingIterat
 
 ### 8.11.4. Callable effect bounds
 
-A Callable Constraint may carry an indented list of `effect` clauses (grammar: `CallableEffects`, [§F.6](appendices/F-syntax-summary.md#f6-declarations)) when its whole requirement is one `Callable<...>`. The list is allowed in function, struct, enum and function-requirement Constraint regions (conditional-member premises included), not in Contract-wide clauses, associated-Type declarations or conformance conditions, and it does not end a leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). `confined` appears at most once in one Constraint.
+A Callable Constraint may carry an indented list of `effect` clauses (grammar: `CallableEffects`, [§F.6](appendices/F-syntax-summary.md#f6-declarations)) when its whole requirement is one `Callable<...>`. That the requirement is one name with its Type arguments, with no parentheses, `not` or connective, is a placement rule ([§19.4](19-compile-time-directives.md#194-excluded-syntax)); that the name resolves to `Callable` is checked only in selected syntax. The list is allowed in function, struct, enum and function-requirement Constraint regions (conditional-member premises included), not in Contract-wide clauses, associated-Type declarations or conformance conditions, and it does not end a leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). `confined` appears at most once in one Constraint.
 
 A Type bound to `F is Callable<r, S>` must satisfy the Constraint's bound for a call acquired under `r`, including acquisition and, for `owner`, destroying the rest. Captures are reached through the receiver, an input. A bound covers only the call; destroying a value elsewhere contributes its destruction effects to the enclosing summary ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)).
 
@@ -1067,6 +1123,19 @@ contract Mapper
         F is Callable<(i32) -> i32>
             effect confined      // Bounds calls of transform.
         effect confined          // Bounds the requirement map.
+```
+
+```kimi
+func check<F>(f: F) -> ()
+    #if false
+        F is Copy
+            effect confined           // Valid: in excluded syntax placement is judged without Names.
+    return
+
+func checkSelected<F>(f: F) -> ()
+    F is Copy
+        effect confined               // Error: Copy is no Callable.
+    return
 ```
 
 ## 8.12. Runtime Contracts
@@ -1170,7 +1239,7 @@ func invalidTwice<T>(value: T) -> (T, T)
 
 ### 8.15.2. Semantics cases
 
-Legality on a pair layer ([§13.5.5](13-operators-and-assignment.md#1355-follow)) is judged once for all admitted cases. Ownership analysis then runs under each **Semantics case**: one admitted Semantics ([§8.3.4](#834-semantics-admitted-set)) for each pair binder in scope (the body's, its Container's and, for a Closure, its enclosing declarations'). In a case each pair layer is that case's complete Type, with its ordinary Access Effect, dependencies, Loans, cleanup and Closure receiver ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)). Cases are never merged, so a case that Copies receives no Loan that only a Reborrow case creates. An instantiation is the case its arguments select. Semantics cases are used only by this analysis; they add no premise to the proofs of [§8.3](#83-constraint-proof), except that a proof made in a case reads the well-formedness premises of that case's Types ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)).
+Legality on a pair layer ([§13.5.5](13-operators-and-assignment.md#1355-follow)) is judged once for all admitted cases. A judgement that reads an Origin present only in some admitted cases, such as `Owned` of a Closure that captures a pair layer, is made in each admitted case, and the verdicts combine as a conjunction ([§8.3.2](#832-proof-rules)): a case that refutes it refutes it. Ownership analysis then runs under each **Semantics case**: one admitted Semantics ([§8.3.4](#834-semantics-admitted-set)) for each pair binder in scope (the body's, its Container's and, for a Closure, its enclosing declarations'). In a case each pair layer is that case's complete Type, with its ordinary Access Effect, dependencies, Loans, cleanup and Closure receiver ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)). Cases are never merged, so a case that Copies receives no Loan that only a Reborrow case creates. An instantiation is the case its arguments select. Semantics cases are used only by this analysis; they add no premise to the proofs of [§8.3](#83-constraint-proof), except that a proof made in a case reads the well-formedness premises of that case's Types ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)).
 
 A generic definition is valid when every Semantics case is valid; how an implementation enumerates, shares or factors the cases is not specified. The number of Semantics cases an implementation analyzes for one definition is implementation-defined, and exceeding that limit is a resource failure ([§23.1.1](23-compiler-services.md#2311-categories)), not a ruling that the program is invalid.
 
@@ -1179,6 +1248,19 @@ func count<s/T>(value: s/T) -> i32
     s is ref or uniq          // s is a pair binder; the body is checked for ref and for uniq.
     let view = value@follow@ref
     return 0
+```
+
+```kimi
+func run(q: ref/i32, f: (ref/i32 during q) -> i32) -> i32 => 0
+
+func run<F>(q: ref/i32, f: F) -> i32 => 1
+
+func pairCapture<s/T>(p: ref/i32, q: ref/i32, marker: s/T) -> i32
+    s is owner or ref
+    var a: i32 = 1
+    let t = a@s
+    let c = func [t] (x: ref/i32 during p) -> i32 => 0
+    return run(q, c@move)             // Valid: where s is ref, c holds a Borrow of a, so c is not Owned and the first run is inapplicable.
 ```
 
 ### 8.15.3. Concrete layout and representation
