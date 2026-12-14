@@ -8418,6 +8418,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `Instance` action its joined condition, the fit walk's `OriginFits` its slot's), as `Prove` and `Require` do; only `Bound` keeps
     condition 0 (G809's conservative item for a call's `WellFormed` bounds). Open: the named result's premise side
     (`AddResultPremises`, PLAN G503).
+    Closed by R7-M358 (RS-6h c2).
   - Moves: 12 on 180 probes: 9 invalid programs newly rejected (a14, a14r, g3, g4, r1-r4, rt4) and 3 valid ones newly accepted (rt5,
     rt6, rt6u: a Function-Type fit whose pair layer or pair slot is proven only in its binder's borrow cases).
   - Rejected: a pair clause in `ProvesInputPremises` alone (a second copy of the layer rule, while the visitor also serves calls,
@@ -23770,6 +23771,7 @@ Closure row of `MirCases.Branch`).
     Contract reference through ConstraintReads until PLAN G1834), and WaitedNames.Opens, the one opening rule, decides. CaseLimited is
     written per run, as the bounds it reads are the run's (BeginOriginInference clears both); an opened variable keeps one spelling across
     runs through its kept E.
+    Amended by R7-M358: a call's result premises are among the bounds its opening reads (AddResultBounds).
   - **A region fixed at its call** (SPEC 15.3.6, 15.4.4, 8.15.2). The solve publishes a case-opened variable's case limits beside its E
     (OriginInference.Opened: E at Condition 0, each case limit under its Condition, Limit), and RecordOpening records exactly those as the
     region's bounds and marks it fixed by its call (LocalRegion.FixedBy: Call; Declaration is a `let`'s, R7-M225; one field, no closed
@@ -31922,6 +31924,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rule.** The formation proof (`CheckTypeOriginRelations`) leaves, and `RequireClause` forms as a row, exactly the clauses that one predicate names, `ConstrainsRegions`: an end is a region, a finite Origin or a raw anchor of the body. Only a clause between Origins that the body fixes is proven from the premises; the proof judges in the body of its scope at the trial and at Final (`JudgedBody`).
   - **Sites.** A construction (a constructor's call, an Enum Case), a selected call's result, a written Type of an expression (`FormWrittenClauses`), an associated application and its formation's own parts; of a path, the node that forms its Type alone (a qualifier is none); a qualifier that forms the Type a member is reached through, read from `FormedTypeRows` (the fact that already places a Type's Constraint clauses), so one that takes the expected Type carries that Type's site's rows (F's ruling 6.1). A local's annotation beside its construction keeps both records, each judged by itself (Q13; F's ruling 3.3).
   - **The layers.** `HeldAlone` is the fact `a outlives b` without an anchor at its longer end; `Meet`, the layer rows, the result premises, `BoundOrigins` and the solver's premise step read it: an anchor bounds nothing that is put above it.
+    Amended by R7-M358: and without `static` at its longer end (PLAN G1944).
   - **The solve (PLAN G990's D2).** What a named function's result needs to be well formed, its Types' clauses included, bounds the call's fresh Origins (15.3.6, 15.6.4 steps 1 to 4); without it the rows reject valid programs over a region. A call is then well formed and a read that needs more fails, once (F's ruling 3.2).
   - **Reason.** The premises prove a raw anchor above every Origin of its body, so `x -> u -> t` was never asked (rel-i, laymsta4-i); and they know no bound of a region, so a valid clause over one was a false `UnprovenConstraint_Kd` (bug-method-v, fmeth-v, a `match` on such a local `Unsupported_Kd`: fmatch4-v).
   - **Supersedes** BU-104's twelfth amendment ("every other declared relation keeps the formation proof"): its reason, that the premises decide the others, does not hold for a local's slots, a finite Origin or an anchor.
@@ -32814,6 +32817,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
   - **Supersedes** R7-M354's design premise (G2130 design 7: "the result premise's Condition stays as on dev"); PLAN G1945's "Condition dropped" sentence closes with it.
   - **Not shown on this branch.** RS-6h c3's third part (its K2: the owner case rejects g-rp-i at `h(n)`): g-rp-i's own rejection rests on rp's declaration record (UOR 1:86, G1945's R3, RS-6h c2), and at commit 3 its owner case still has no record at `h(n)`, because the bound that only the ref case requires joins the every-case meet (OriginInference.cs:466-475; probes `artifacts/units/g2130/impl/p3/`). That fold is RS-6h's stop before its c2; **g-rp-i is RS-6h c2's blocking guard** (M's ruling 3 (a), (b); `rs-6h/m-review/m-ruling.md` 3). The g-rp twins are no rows of this commit.
+    Shown by R7-M358: g-rp-i is rejected at `h(n)` (c3 part 4), and rp's own record goes (c2).
   - **Moves (Q13; `g2130/impl/cells-c3.tsv`, 244 programs vs dev 39e34f60d and commit 2).** 7 V accepted again, as on dev: a-spec1355-v, a-ms28-v, a-n-v, a-peek-v, a-collected-v, a-positions-v, hcv-v; a-peek-q-i's second UOR 20:12 goes (one record, as on dev); no V newly rejected, no I newly accepted, no other record moves.
 
 - **R7-M356 A result premise that the call's input arm carries adds no bound** (Back, 2026-12-14; PLAN G2130 (class-1 branch); one relation, one decision; M's G2130 triage rulings 1 B and 2; Major, an acceptance mover; `artifacts/units/g2130/`: design-c4.md, review-c4-f.md, triage/m-ruling.md). SPEC 15.6.4 step 3, 15.3.6, 23.1.2. Amends R7-M354.
