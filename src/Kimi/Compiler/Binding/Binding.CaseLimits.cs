@@ -30,6 +30,12 @@ public sealed partial class Binding
 {
     private List<PairBinder>? caseBinders;
 
+    // RS-6b (design §2 rule 4 (rv1); M's rulings 2.1, 9.2): a set of Semantics cases in CL's form over every bit a Condition can carry,
+    // built from its least borrows `borrows` and the binders `fixedBinders` its cases take from them: Fixed the borrows each case has, Free
+    // the bits a case may have or not, every other bit fixed as no borrow (owner-fixed). (B, none) is ↑B, (B, all) the case B alone, (∅, {j})
+    // the cases where j is no borrow. The one form of a premise-closure edge's cases and of a closure's (OriginPremiseClosure).
+    internal static (BorrowPattern Fixed, BorrowPattern Free) CaseSet(BorrowPattern borrows, BorrowPattern fixedBinders) => (borrows, BorrowPattern.All.Less(borrows | fixedBinders));
+
     // A definition's parts: a function's defaults, base initializer and bodies; a Property's initializer and accessor bodies.
     private static bool HasParts(Koto definition)
     {
@@ -68,12 +74,17 @@ public sealed partial class Binding
     // empty: a set of patterns, not a pattern, holds the i-th in BorrowPattern.Next's order as its bit i (within the bound there are at most
     // 64); its lowest bit is the pattern `borrows` itself, the least of them. Read with StaticOrigin and the carried walk (CarriedRegions),
     // which walk the patterns by Next.
-    private static ulong PatternsAbove(BorrowPattern varying, BorrowPattern borrows)
+    private static ulong PatternsAbove(BorrowPattern varying, BorrowPattern borrows) => PatternsIn(varying, CaseSet(borrows, BorrowPattern.None));
+
+    // The borrow patterns of `varying` that some case of the case set `cases` has (PatternsAbove's form): those containing its Fixed bits
+    // and no bit it fixes as no borrow, never empty; its lowest bit is the pattern of Fixed. The up-set's are PatternsAbove's, a set whose
+    // Free holds no bit of `varying` has the one pattern of Fixed (PatternAt) (RS-6b c2a, M's rs-6b ruling 23.3).
+    private static ulong PatternsIn(BorrowPattern varying, (BorrowPattern Fixed, BorrowPattern Free) cases)
     {
         var (set, pattern, bit) = (0UL, BorrowPattern.None, 1UL);
         do
         {
-            set |= (borrows & varying).PresentIn(pattern) ? bit : 0;
+            set |= (cases.Fixed & varying).PresentIn(pattern) && pattern.Less(cases.Fixed | cases.Free).IsNone ? bit : 0;
             bit <<= 1;
         }
         while (!(pattern = pattern.Next(varying)).IsNone);

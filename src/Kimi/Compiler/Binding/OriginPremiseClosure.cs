@@ -54,10 +54,10 @@ internal enum OriginPremiseRule : byte
 /// S and the top-like nodes, follows incoming edges, adds the operands of a reached meet, and adds a meet once all of its operands
 /// are reached. Each node is inserted once, each edge activated once and each operand incidence decremented once per closure, so a
 /// closure is linear in nodes, edges and meet incidences. Storage is reused across environments and allocates nothing when warm.
-/// An edge may carry a Semantics-case condition (SPEC 15.6.5): the pair binders that must all be borrows for it to hold; a closure
-/// follows only the edges whose condition the request's condition contains, and none of the rule the request excludes (Target, which no
-/// edge carries, excludes none), and an OwnerCase edge only in a closure whose cases fix its binder (the request's fixed binders) where its
-/// condition is absent, its binder no borrow there: one presence test per edge, read by its rule. It owns one further
+/// An edge holds on a set of Semantics cases (SPEC 15.6.5; Binding.CaseSet's (Fixed, Free) over every bit, RS-6b): a premise of the
+/// catalog on the cases its Condition's binders borrow, an OwnerCase edge on those where its binder is no borrow; a closure stands for a
+/// case set too, and follows only the edges whose case set contains its own (Within, the one test), and none of the rule the request
+/// excludes (Target, which no edge carries, excludes none). It owns one further
 /// question, whether an Origin is at `static` (<see cref="AtStatic"/>; SPEC 5.2.2, 15.2.3, 15.6.5), which bars an exclusive raw borrow's
 /// anchor and which no reader answers by itself.
 /// </summary>
@@ -81,7 +81,7 @@ internal sealed class OriginPremiseClosure
     private int[] edgeNext = new int[64];
     private int[] edgeShorter = new int[64];
     private OriginPremiseRule[] edgeRule = new OriginPremiseRule[64];
-    private BorrowPattern[] edgeCondition = new BorrowPattern[64];
+    private (BorrowPattern Fixed, BorrowPattern Free)[] edgeCases = new (BorrowPattern, BorrowPattern)[64];
     private int[] meetLink = new int[64];
     private int[] meetNext = new int[64];
     private int[] meetOperand = new int[64];
@@ -92,8 +92,8 @@ internal sealed class OriginPremiseClosure
     private int operandNodeCount;
     private int topCount;
     private int stamp;
-    private BorrowPattern borrowCases; // The binders an edge names as borrows (AddEdge); after Truncate possibly more, which only asks more.
-    private BorrowPattern ownerCases; // Those an OwnerCase edge names.
+    private BorrowPattern borrowCases; // The binders an edge's cases borrow (AddEdge); after Truncate possibly more, which only asks more.
+    private BorrowPattern ownerCases; // Those an edge's cases fix as no borrow.
 
     /// <summary>Gets the nodes of the current graph.</summary>
     internal int NodeCount => this.nodeCount;
@@ -224,8 +224,8 @@ internal sealed class OriginPremiseClosure
             if (origin.Within is { } within)
             {
                 var stated = this.Node(within, out _);
-                this.AddEdge(node, stated, OriginPremiseRule.Top);
-                this.AddEdge(stated, node, OriginPremiseRule.Top);
+                this.AddEdge(node, stated, OriginPremiseRule.Top, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
+                this.AddEdge(stated, node, OriginPremiseRule.Top, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
         }
         else if (origin.Kind == OriginKind.Intersection)
@@ -315,8 +315,8 @@ internal sealed class OriginPremiseClosure
     /// <param name="longer">The longer node.</param>
     /// <param name="shorter">The shorter node.</param>
     /// <param name="rule">The catalog rule that introduced it.</param>
-    /// <param name="condition">The pair binders that must be borrows for the edge to hold; None for an unconditional edge.</param>
-    internal void AddEdge(int longer, int shorter, OriginPremiseRule rule, BorrowPattern condition = default)
+    /// <param name="cases">The Semantics cases it holds in (Binding.CaseSet): (None, All) for every case.</param>
+    internal void AddEdge(int longer, int shorter, OriginPremiseRule rule, (BorrowPattern Fixed, BorrowPattern Free) cases)
     {
         if (longer == shorter)
         {
@@ -326,22 +326,16 @@ internal sealed class OriginPremiseClosure
         Grow(ref this.edgeLonger, this.edgeCount + 1);
         Grow(ref this.edgeNext, this.edgeCount + 1);
         Grow(ref this.edgeRule, this.edgeCount + 1);
-        Grow(ref this.edgeCondition, this.edgeCount + 1);
+        Grow(ref this.edgeCases, this.edgeCount + 1);
         Grow(ref this.edgeShorter, this.edgeCount + 1);
         this.edgeLonger[this.edgeCount] = longer;
         this.edgeShorter[this.edgeCount] = shorter;
         this.edgeRule[this.edgeCount] = rule;
-        this.edgeCondition[this.edgeCount] = condition;
+        this.edgeCases[this.edgeCount] = cases;
         this.edgeNext[this.edgeCount] = this.firstIncoming[shorter];
         this.firstIncoming[shorter] = this.edgeCount++;
-        if (rule == OriginPremiseRule.OwnerCase)
-        {
-            this.ownerCases |= condition;
-        }
-        else
-        {
-            this.borrowCases |= condition;
-        }
+        this.borrowCases |= cases.Fixed;
+        this.ownerCases |= OwnerFixed(cases);
     }
 
     /// <summary>Adds to the local-place start set (AddPlace) each longer end of an edge of <paramref name="rule"/> into
@@ -368,7 +362,7 @@ internal sealed class OriginPremiseClosure
     {
         for (var edge = this.firstIncoming[node]; edge >= 0; edge = this.edgeNext[edge])
         {
-            if (this.edgeCondition[edge].IsNone)
+            if (EveryCase(this.edgeCases[edge]))
             {
                 return true;
             }
@@ -377,16 +371,17 @@ internal sealed class OriginPremiseClosure
         return false;
     }
 
-    /// <summary>Whether an edge holds only in some Semantics cases, each of which <paramref name="borrows"/> is: its condition is not
-    /// None and is present in that case (BorrowPattern.PresentIn, the one presence test), so a closure under <paramref name="borrows"/>
-    /// follows it and one under no condition does not (Close); none such means the two closures are one (G944, the owner's O-677 (A)).</summary>
+    /// <summary>Whether an edge holds only in some Semantics cases, each of which <paramref name="borrows"/> is: its cases fix no binder as no
+    /// borrow and borrow binders present in that case (BorrowPattern.PresentIn, the one presence test), so a closure under <paramref
+    /// name="borrows"/> follows it and one under no condition does not (Close); none such means the two closures are one (G944, the owner's
+    /// O-677 (A)).</summary>
     /// <param name="borrows">The pair binders that are borrows in a Semantics case.</param>
     /// <returns>Whether such an edge exists.</returns>
     internal bool HoldsCaseEdge(BorrowPattern borrows)
     {
         for (var edge = 0; edge < this.edgeCount; edge++)
         {
-            if (!this.edgeCondition[edge].IsNone && this.edgeRule[edge] != OriginPremiseRule.OwnerCase && this.edgeCondition[edge].PresentIn(borrows))
+            if (!EveryCase(this.edgeCases[edge]) && OwnerFixed(this.edgeCases[edge]).IsNone && this.edgeCases[edge].Fixed.PresentIn(borrows))
             {
                 return true;
             }
@@ -405,7 +400,7 @@ internal sealed class OriginPremiseClosure
     {
         for (var edge = this.firstIncoming[shorter]; edge >= 0; edge = this.edgeNext[edge])
         {
-            if (this.edgeLonger[edge] == longer && this.edgeRule[edge] == rule && this.edgeCondition[edge].IsNone)
+            if (this.edgeLonger[edge] == longer && this.edgeRule[edge] == rule && EveryCase(this.edgeCases[edge]))
             {
                 return true;
             }
@@ -417,26 +412,20 @@ internal sealed class OriginPremiseClosure
     /// <summary>Whether `longer >= shorter` is entailed: whether the closure from <paramref name="shorter"/> reaches it.</summary>
     /// <param name="longer">The longer node.</param>
     /// <param name="shorter">The target node.</param>
-    /// <param name="condition">The pair binders that are borrows in every case the relation is required in.</param>
+    /// <param name="cases">The Semantics cases the relation is required in (Binding.CaseSet).</param>
     /// <param name="excluded">The rule whose edges the relation may not rest on.</param>
-    /// <param name="fixedBinders">The binders each case the relation is asked in takes from <paramref name="condition"/> (RS-6b's case set
-    /// (B, F)): none, every case above it; every binder, that case alone. Only a closure whose cases fix an OwnerCase edge's binders follows
-    /// it.</param>
     /// <returns>Whether the relation is entailed.</returns>
-    internal bool Entails(int longer, int shorter, BorrowPattern condition = default, OriginPremiseRule excluded = OriginPremiseRule.Target, BorrowPattern fixedBinders = default)
-        => this.Close(shorter, longer, condition, excluded, fixedBinders) || this.reachedStamp[longer] == this.stamp;
+    internal bool Entails(int longer, int shorter, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginPremiseRule excluded = OriginPremiseRule.Target)
+        => this.Close(shorter, longer, cases, excluded) || this.reachedStamp[longer] == this.stamp;
 
     /// <summary>The closure from <paramref name="shorter"/>, stopped once it reaches <paramref name="longer"/> (-1: never): each node
     /// it reaches is entailed to outlive the target.</summary>
     /// <param name="shorter">The target node.</param>
     /// <param name="longer">The node that stops the closure, or -1.</param>
-    /// <param name="condition">The pair binders that are borrows in every case the relation is required in.</param>
+    /// <param name="cases">The Semantics cases the closure stands for (Binding.CaseSet).</param>
     /// <param name="excluded">The rule whose edges the closure does not follow.</param>
-    /// <param name="fixedBinders">The binders each case the closure stands for takes from <paramref name="condition"/> (RS-6b's case set
-    /// (B, F)): none, every case above it; every binder, that case alone. Only a closure whose cases fix an OwnerCase edge's binders follows
-    /// it.</param>
     /// <returns>Whether <paramref name="longer"/> was reached.</returns>
-    internal bool Close(int shorter, int longer, BorrowPattern condition, OriginPremiseRule excluded = OriginPremiseRule.Target, BorrowPattern fixedBinders = default)
+    internal bool Close(int shorter, int longer, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
         var exclusive = false;
         for (var i = 0; i < this.topCount; i++)
@@ -444,7 +433,7 @@ internal sealed class OriginPremiseClosure
             exclusive |= this.nodes[this.topNodes[i]]!.Exclusive;
         }
 
-        var atStatic = exclusive && this.AtStatic(shorter, condition);
+        var atStatic = exclusive && this.AtStatic(shorter, cases.Fixed);
         if (++this.stamp == int.MaxValue)
         {
             Array.Clear(this.reachedStamp);
@@ -477,8 +466,7 @@ internal sealed class OriginPremiseClosure
 
             for (var edge = this.firstIncoming[node]; edge >= 0; edge = this.edgeNext[edge])
             {
-                var present = this.edgeCondition[edge].PresentIn(condition);
-                if (this.edgeRule[edge] == OriginPremiseRule.OwnerCase ? present || !this.edgeCondition[edge].PresentIn(fixedBinders) : !present || this.edgeRule[edge] == excluded)
+                if (!Within(cases, this.edgeCases[edge]) || this.edgeRule[edge] == excluded)
                 {
                     continue; // A premise of a case the relation is not required in, or one it may not rest on.
                 }
@@ -534,7 +522,7 @@ internal sealed class OriginPremiseClosure
         for (var cases = 0; !reached && left && cases < PairBinder.CaseBound; cases++)
         {
             var taken = both.Less(step);
-            reached = this.Entails(node, target, condition | this.borrowCases.Less(this.ownerCases) | taken, fixedBinders: BorrowPattern.All);
+            reached = this.Entails(node, target, Binding.CaseSet(condition | this.borrowCases.Less(this.ownerCases) | taken, BorrowPattern.All));
             (left, step) = (!taken.IsNone, step.Next(both));
         }
 
@@ -561,6 +549,17 @@ internal sealed class OriginPremiseClosure
     /// <param name="edge">The edge.</param>
     /// <returns>The rule.</returns>
     internal OriginPremiseRule EdgeRule(int edge) => this.edgeRule[edge];
+
+    // Whether the case set `inner` lies within `outer` (RS-6b (rv1): "C within E"): each case of `inner` borrows `outer`'s Fixed, and has a
+    // bit beyond it or not only where `outer` lets it.
+    private static bool Within((BorrowPattern Fixed, BorrowPattern Free) inner, (BorrowPattern Fixed, BorrowPattern Free) outer)
+        => outer.Fixed.Less(inner.Fixed).IsNone && inner.Fixed.Less(outer.Fixed).Less(outer.Free).IsNone && inner.Free.Less(outer.Free).IsNone;
+
+    // Whether a case set is every case: no bit fixed either way.
+    private static bool EveryCase((BorrowPattern Fixed, BorrowPattern Free) cases) => cases.Fixed.IsNone && cases.Free == BorrowPattern.All;
+
+    // The bits a case set fixes as no borrow.
+    private static BorrowPattern OwnerFixed((BorrowPattern Fixed, BorrowPattern Free) cases) => BorrowPattern.All.Less(cases.Fixed | cases.Free);
 
     private static void Grow<T>(ref T[] array, int count)
     {

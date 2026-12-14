@@ -136,14 +136,14 @@ public class OriginPremiseClosureTest
         var closure = new OriginPremiseClosure();
         var anchor = closure.Node(new BoundOrigin(OriginKind.Anchor, slot: BoundOrigin.ExclusiveAnchorSlot, name: "anchor"), out _);
         var (n, x, atStatic) = (closure.Node(Atom("n"), out _), closure.Node(Atom("x"), out _), closure.Node(BoundOrigin.Static, out _));
-        closure.AddEdge(n, x, OriginPremiseRule.Input, BorrowPattern.Of(borrow));
-        closure.AddEdge(x, atStatic, OriginPremiseRule.OwnerCase, BorrowPattern.Of(owner));
-        Assert.Equal(entailed, closure.Entails(anchor, n, condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition)));
+        closure.AddEdge(n, x, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.Of(borrow), BorrowPattern.None));
+        closure.AddEdge(x, atStatic, OriginPremiseRule.OwnerCase, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(owner)));
+        Assert.Equal(entailed, closure.Entails(anchor, n, Binding.CaseSet(condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), BorrowPattern.None)));
     }
 
-    // RS-6b (the Close's case set (B, F); design §2 rule 4): x is at `static` where binder 0 is no borrow (an OwnerCase edge), so a closure
-    // follows the edge only where each of its cases fixes binder 0 (F holds it) as no borrow (the condition B lacks it): with F none (every
-    // case above B, a proof), binder 1 alone, or B holding binder 0, it does not.
+    // RS-6b (the Close's case set (B, F) as Binding.CaseSet's (Fixed, Free); design §2 rule 4 (rv1)): x is at `static` where binder 0 is no
+    // borrow (an OwnerCase edge, (∅, All & ~{0})), so a closure follows the edge only where each of its cases fixes binder 0 (F holds it) as
+    // no borrow (the condition B lacks it): with F none (every case above B, a proof), binder 1 alone, or B holding binder 0, it does not.
     [Theory]
     [InlineData(-1, -1, false)]
     [InlineData(64, -1, true)]
@@ -154,9 +154,39 @@ public class OriginPremiseClosureTest
     {
         var closure = new OriginPremiseClosure();
         var (x, atStatic) = (closure.Node(Atom("x"), out _), closure.Node(BoundOrigin.Static, out _));
-        closure.AddEdge(x, atStatic, OriginPremiseRule.OwnerCase, BorrowPattern.Of(0));
+        closure.AddEdge(x, atStatic, OriginPremiseRule.OwnerCase, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(0)));
         var cases = fixedBinders switch { < 0 => BorrowPattern.None, 64 => BorrowPattern.All, _ => BorrowPattern.Of(fixedBinders) };
-        Assert.Equal(entailed, closure.Entails(x, atStatic, condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), fixedBinders: cases));
+        Assert.Equal(entailed, closure.Entails(x, atStatic, Binding.CaseSet(condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), cases)));
+    }
+
+    // RS-6b (design §2 rule 4 (rv1) C1): a case set is over every bit a Condition can carry, so an edge whose Condition names a binder no
+    // other edge or closure varies (binder 9) holds in the proof closure that borrows it (B = {9}, F none) and in no closure without it.
+    [Theory]
+    [InlineData(9, true)]
+    [InlineData(-1, false)]
+    [InlineData(1, false)]
+    public void AnEdgeOfABinderNothingElseVariesHoldsWhereTheClosureBorrowsIt(int condition, bool entailed)
+    {
+        var closure = new OriginPremiseClosure();
+        var (n, x) = (closure.Node(Atom("n"), out _), closure.Node(Atom("x"), out _));
+        closure.AddEdge(n, x, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.Of(9), BorrowPattern.None));
+        Assert.Equal(entailed, closure.Entails(n, x, Binding.CaseSet(condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), BorrowPattern.None)));
+    }
+
+    // RS-6b (design §2 rules 4 and 5 (rv1) C1): a case set fixes as no borrow only its fixed binders outside its borrows (the bits
+    // OutlivesWhere reads an entry absent by), never a bit of a binder no case varies: a proof's CaseSet(B, None) none, so an entry of any
+    // Condition is asked at B | c; AtStatic's CaseSet(B, All) every bit outside B; a class's CaseSet(B, F) F outside B. A program cannot
+    // name such a bit: a Closure's VaryingBinders hold its enclosing binders (Binding.PairBinders walks the scope chain), and a binder
+    // admitting only borrows writes Condition None.
+    [Fact]
+    public void ACaseSetFixesAsNoBorrowOnlyItsFixedBindersOutsideItsBorrows()
+    {
+        var (b, f) = (BorrowPattern.Of(1), BorrowPattern.Of(1) | BorrowPattern.Of(2));
+        Assert.True(OwnerFixed(Binding.CaseSet(b, BorrowPattern.None)).IsNone);
+        Assert.Equal(BorrowPattern.All.Less(b), OwnerFixed(Binding.CaseSet(b, BorrowPattern.All)));
+        Assert.Equal(BorrowPattern.Of(2), OwnerFixed(Binding.CaseSet(b, f)));
+
+        static BorrowPattern OwnerFixed((BorrowPattern Fixed, BorrowPattern Free) cases) => BorrowPattern.All.Less(cases.Fixed | cases.Free);
     }
 
     // SPEC 15.3.6: adding a premise never removes an entailment.
@@ -210,8 +240,8 @@ public class OriginPremiseClosureTest
             {
                 for (var s = 0; s < universe.Length; s++)
                 {
-                    var entailed = first.Entails(left[l], left[s]);
-                    Assert.Equal(entailed, second.Entails(right[l], right[s]));
+                    var entailed = first.Entails(left[l], left[s], Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    Assert.Equal(entailed, second.Entails(right[l], right[s], Binding.CaseSet(BorrowPattern.None, BorrowPattern.None)));
                     Assert.Equal(first.LastWork, second.LastWork);
                     if (!entailed)
                     {
@@ -301,12 +331,12 @@ public class OriginPremiseClosureTest
 
             for (var i = 0; i < premises.Count; i++)
             {
-                closure.AddEdge(closure.Node(universe[premises[i].Longer], out _), closure.Node(universe[premises[i].Shorter], out _), OriginPremiseRule.Declaration);
+                closure.AddEdge(closure.Node(universe[premises[i].Longer], out _), closure.Node(universe[premises[i].Shorter], out _), OriginPremiseRule.Declaration, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
 
             for (var i = 0; i < closure.NodeCount; i++)
             {
-                closure.Entails(0, i);
+                closure.Entails(0, i, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
         }
     }
@@ -326,7 +356,7 @@ public class OriginPremiseClosureTest
 
         foreach (var (longer, shorter) in premises)
         {
-            closure.AddEdge(nodes[longer], nodes[shorter], OriginPremiseRule.Declaration);
+            closure.AddEdge(nodes[longer], nodes[shorter], OriginPremiseRule.Declaration, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
         }
 
         return nodes;
@@ -341,7 +371,7 @@ public class OriginPremiseClosureTest
         {
             for (var s = 0; s < universe.Length; s++)
             {
-                entails[l, s] = closure.Entails(nodes[l], nodes[s]);
+                entails[l, s] = closure.Entails(nodes[l], nodes[s], Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
                 var (insertions, activations, decrements) = closure.LastWork;
                 Assert.True(insertions <= closure.NodeCount && activations <= closure.EdgeCount && decrements <= closure.MeetIncidences);
             }
@@ -369,7 +399,7 @@ public class OriginPremiseClosureTest
         {
             for (var s = 0; s < universe.Length; s++)
             {
-                if (closure.Entails(nodes[l], nodes[s]) != expected[l, s])
+                if (closure.Entails(nodes[l], nodes[s], Binding.CaseSet(BorrowPattern.None, BorrowPattern.None)) != expected[l, s])
                 {
                     Assert.Fail($"{universe[l]} >= {universe[s]}: oracle {expected[l, s]} under [{string.Join(", ", premises.Select(x => $"{universe[x.Longer]} >= {universe[x.Shorter]}"))}]");
                 }

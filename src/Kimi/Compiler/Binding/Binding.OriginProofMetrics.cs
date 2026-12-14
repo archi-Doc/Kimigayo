@@ -85,6 +85,10 @@ internal sealed class OriginProofMetrics
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
 
+    /// <summary>Gets the rows of RegionTable.Binders' walks (<c>Binding.RowBinders</c>: one per region each walk visits; a region with a
+    /// row at the table's key is read, not visited, so once per region per key where the table holds, PremiseCases with it).</summary>
+    internal long BinderRows { get; private set; }
+
     /// <summary>Gets the strongest-end solves of the lower rows (<c>Binding.StrongestEnd</c>: one per region and case each time it is
     /// solved), so that a lower floor's case solves are a count (RS-3's lower-floor rows).</summary>
     internal long CaseSolves { get; private set; }
@@ -152,6 +156,7 @@ internal sealed class OriginProofMetrics
         this.ValueInReads = 0;
         this.CandidateSteps = 0;
         this.CaseSolves = 0;
+        this.BinderRows = 0;
         (this.toReceiver, this.toStatic, this.unchanged) = (0, 0, 0);
         this.ClassifyMoves = 0;
         this.OracleClosures = 0;
@@ -173,6 +178,8 @@ internal sealed class OriginProofMetrics
     internal void CandidateStep() => this.CandidateSteps++;
 
     internal void CaseSolve() => this.CaseSolves++;
+
+    internal void BinderRow() => this.BinderRows++;
 
     internal void ClosureRow(BoundOrigin atom, BoundOrigin read)
     {

@@ -5,17 +5,18 @@
 // operand edges once per class; each containment edge; the meet law's, MirOrigins.Meets.cs); an edge between two Fixed Origins judged at
 // once, one oracle test (an Equality row failing both ways is one problem); the chains through the inner nodes (OriginChains); and at each
 // edge into a Fixed node a problem per finite source (Refuted; an exclusive raw borrow's where that node is at `static` alone, AtStatic) and
-// per fixed source the oracle does not derive (Unknown), the oracle closed
-// once per target and part under the class's borrow binders. An edge of the layer's part (a layer row, or an edge between a Field
-// initializer's atoms) is judged with the layer's oracle, the Type's public premises (DECISIONS R4-M101 E4, R4-M110 Q1 (a), R4-M114). A
+// per fixed source the oracle does not derive (Unknown), the oracle closed once per target and part over the class's case set (its borrow
+// binders B and the body's ValueBinders F, RS-6b). An edge of the layer's part (a layer row, or an edge between a Field initializer's atoms)
+// is judged with the layer's oracle, the Type's public premises (DECISIONS R4-M101 E4, R4-M110 Q1 (a), R4-M114). A
 // Dependent node, an end a Binding failure left Unbound or an unclassified Closure's pending atom (DECISIONS R4-M126 §2.5 (c)), an atom
 // no row classes in an incomplete compilation (rows 1 and 9, BU-102's placeholder), or an enclosing body's region with such a value
 // (row 6), related by its value's operands, is never a source or a judged target: it passes on
 // what reaches it, so a chain through it is judged between its ends and one ending at it records nothing (SPEC 23.1.2; DECISIONS
 // R4-M118). A failing chain with an end the view marks an enclosing body's call region is the located limit instead of its record
-// (NestedLimit). A failed fixed source that is an enclosing body's local region is judged as its value in the class's case, as the oracle
-// reads it (Split, UniversalRelations.SplitValue; PLAN G492-a (ii), O-422 (a), G1667): that value's operands, or the source itself where
-// the case has none. A Ref's own Finite atom is Inferred in a class reaching each of its Refs through a borrow layer where another
+// (NestedLimit). A failed fixed source with a value in the class (an enclosing body's local region the body carries, row 6, or one of its
+// own regions fixed at its call, row 5) is judged as that value over the class's case set where the oracle reads it so (Split,
+// UniversalRelations.SplitValue; PLAN G492-a (ii), O-422 (a), G1667): that value's operands (TyCtxt.HeldOperand), or the source itself
+// where the class's case set has none. A Ref's own Finite atom is Inferred in a class reaching each of its Refs through a borrow layer where another
 // class does not (Promote; Z19's rule (A), staged).
 
 using System.Numerics;
@@ -172,12 +173,15 @@ internal sealed partial class MirOrigins
         return kind is OriginAtomKind.Finite && node < this.anchorCount && this.anchors[node] >= 0 && this.unpromoted[node] == 0 ? OriginAtomKind.Inferred : kind;
     }
 
-    // RS-6b (C4): a node's kind in class `c`, the one read of an atom's kind in A5 (but OriginRowSet.InLayer, an E4 part, case-free); KindOf
-    // adds Promote's move. The view's kind in every class until RS-6b c2 reads Binding's per-class kind of a valued atom here.
-    private OriginAtomKind ClassKind(int node, int c)
+    // RS-6b (C4, rule 7): a node's kind in class `c`, the one read of an atom's kind in A5 (but OriginRowSet.InLayer, an E4 part, case-free);
+    // KindOf adds Promote's move. An atom read by value has Binding's kind in the class's case (TyCtxt.ClassKind), any other its view's.
+    private OriginAtomKind ClassKind(int node, int c) => this.ClassRead(node, c).Kind;
+
+    // A node's kind and value in class `c` (TyCtxt.ClassKind) over its case set: its least case and the body's ValueBinders (Classify).
+    private (OriginAtomKind Kind, BoundOrigin? Value) ClassRead(int node, int c)
     {
         System.Diagnostics.Debug.Assert((uint)c < (uint)this.classCount, "A class kind is read in a class of the judged body (RS-6b).");
-        return this.slice.Atoms[node].Kind;
+        return types.ClassKind(this.key, node, this.classes[c].Borrows, this.valueBinders);
     }
 
     // An edge's part (DECISIONS R4-M101 E4, R4-M114): a row's by its index, a containment edge's by its atoms, the layer's when either is the
@@ -185,22 +189,31 @@ internal sealed partial class MirOrigins
     private bool InLayer(int tail, int head, int row) => row >= 0 ? row >= this.slice.LayerStart : this.slice.InLayer(tail) || this.slice.InLayer(head);
 
     // A meet's operand count and its operand's node, as the view holds it (TyCtxt.MeetOperand; OriginChains.Relate, MeetNode's rule), and
-    // for a non-Fixed entry with a Value (an enclosing body's region whose carried value is Dependent, row 6) its value's.
+    // for a non-Fixed node with a value in the formed class (an enclosing body's region whose carried value is Dependent there, row 6) its
+    // value's, by Binding's one read of a held Origin's operands (TyCtxt.HeldOperands, HeldOperand, interned by HeldAtom).
     private int MeetOperands(int node)
-        => this.slice.Atoms[node] is var entry && (entry.Atom.Kind == OriginKind.Intersection ||
-            (entry.Value is not null && this.ClassKind(node, this.formedClass) != OriginAtomKind.Fixed))
-            ? entry.HeldOperands : 0;
+    {
+        var atom = this.slice.Atoms[node].Atom;
+        if (atom.Kind == OriginKind.Intersection)
+        {
+            return TyCtxt.HeldOperands(atom);
+        }
 
-    private int MeetOperand(int node, int index, SourceRef site) => types.MeetOperand(this.key, node, index, site);
+        return this.ClassRead(node, this.formedClass) is (not OriginAtomKind.Fixed, { } value) ? TyCtxt.HeldOperands(value) : 0;
+    }
 
-    // SPEC 15.6.5: a relation between two fixed Origins is Proven only when the premises derive it, one oracle test under the class's
-    // condition; an Equality row failing in both directions is one problem with Equality set, the second direction failing right after the
+    private int MeetOperand(int node, int index, SourceRef site)
+        => this.slice.Atoms[node].Atom.Kind == OriginKind.Intersection ? types.MeetOperand(this.key, node, index, site)
+            : types.HeldAtom(this.key, TyCtxt.HeldOperand(this.ClassRead(node, this.formedClass).Value!, index), site);
+
+    // SPEC 15.6.5: a relation between two fixed Origins is Proven only when the premises derive it, one oracle test over the class's
+    // case set; an Equality row failing in both directions is one problem with Equality set, the second direction failing right after the
     // first (2a0-D §6.3).
     private void Direct(int tail, int head, SourceRef site, int row)
     {
         var atoms = this.slice.Atoms;
         var oracle = this.Oracle(this.InLayer(tail, head, row));
-        oracle.Close(atoms[head].Atom, this.condition);
+        oracle.Close(atoms[head].Atom, this.condition, this.valueBinders);
         this.work += 2;
         if (this.Derives(oracle, tail))
         {
@@ -232,7 +245,7 @@ internal sealed partial class MirOrigins
     }
 
     // SPEC 15.6.5 (2a0-D D17): the fixed sources reaching the tails of g's in-edges of one part, each tested once with that part's oracle
-    // closed at g under the class's condition (the mask over the sources, computed for those that reach g); each edge reports the failing
+    // closed at g over the class's case set (the mask over the sources, computed for those that reach g); each edge reports the failing
     // sources its tail carries, Reason (source, g, false). Every tail is inner: an edge between Fixed ends was judged when formed.
     private void Unknown(int g, bool layer)
     {
@@ -255,7 +268,7 @@ internal sealed partial class MirOrigins
 
         var atoms = this.slice.Atoms;
         var oracle = this.Oracle(layer);
-        oracle.Close(atoms[g].Atom, this.condition);
+        oracle.Close(atoms[g].Atom, this.condition, this.valueBinders);
         this.work += words + 1;
         for (var w = 0; w < words; w++)
         {
@@ -347,39 +360,38 @@ internal sealed partial class MirOrigins
     }
 
     // A fixed source the target's premises do not derive (oracle closed at the target), judged as the Origin it stands for at a longer end:
-    // an enclosing body's local region the body carries (the view's Value, row 6: its SPEC 15.3.6 value, RegionValue, set only for a
-    // region the body carries; R7-O2 A1) as its value's operands, as MeetNode's rule splits a Fixed meet, each operand the oracle does
+    // a region with a value in the class (TyCtxt.ClassKind: an enclosing body's local region the body carries, row 6, its SPEC 15.3.6 value
+    // in the class's case; R7-O2 A1) as its value's operands, as MeetNode's rule splits a Fixed meet, each operand the oracle does
     // not derive judged the same way, so an operand that is itself a carried region reads as its value too, and every other one, a region
     // the body does not carry included, is its own problem or the nested-body limit (PLAN G492-a (ii); SPEC 15.4.4; at a shorter end, in
     // an identity and in a meet's operand edge the oracle's equality reads the value, DECISIONS R7-O2 A1); any other source itself. In
     // Unknown a source is an inner chain's fixed source, never an end of the in-edge's row, so an Equality row there splits it too (the
     // Middle's C-350 C2 (a): eqw is accepted like eqwp); only Direct's Equality row relates its ends themselves (Direct). The recursion
-    // ends: a value names regions of enclosing bodies and `var` regions of its own body that do not reach back to the region
-    // (RegionValue, in every case), so each step moves down its body's finite order of definitions or one body outward. One judgement visits
-    // each operand once per reading (splitNodes, Split's `inTurn`; the owner's O-426 (a)), so values that share a region (a diamond of
-    // definitions) judge it once. False when no single problem stands for the source (a limit, or a split region).
+    // ends: one judgement visits each operand once per reading (splitNodes, Split's `inTurn`; the owner's O-426 (a)), so values that
+    // share a region (a diamond of definitions) judge it once. False when no single problem stands for the source (a limit, or a split
+    // region).
     private bool Unproven(Binding.UniversalRelations oracle, int source, int target, SourceRef site, int row)
     {
         this.splitNodes.Clear();
         return this.Split(oracle, source, inTurn: false, target, site, row);
     }
 
-    // One failed source of a judgement (Unproven(oracle, ...)): with no Value, or with no value in the class's case as the oracle reads it
-    // (SplitValue), its own problem; else each operand of that value the oracle does not derive, judged once per judgement and reading
+    // One failed source of a judgement (Unproven(oracle, ...)): with no value in the class (ClassRead), or one the oracle does not read it as
+    // (SplitValue), its own problem; else each operand of that value (TyCtxt.HeldOperand) the oracle does not derive, judged once per judgement and reading
     // through this step (PLAN G1667): in turn (`inTurn`: SPEC 15.6.5, carried in the cases that reach it) where `source` was read as a
     // carried region, and as `source` was reached where it is a call's region of this body (SplitValue).
     private bool Split(Binding.UniversalRelations oracle, int source, bool inTurn, int target, SourceRef site, int row)
     {
-        if (this.slice.Atoms[source].Value is null || oracle.SplitValue(this.slice.Atoms[source].Atom, ref inTurn) is not { } value)
+        if (this.ClassRead(source, this.formedClass).Value is not { } read || oracle.SplitValue(this.slice.Atoms[source].Atom, read, ref inTurn) is not { } value)
         {
             return this.Unproven(source, target, site, row);
         }
 
-        var operands = value.Kind == OriginKind.Intersection ? value.Operands.Count : 1;
+        var operands = TyCtxt.HeldOperands(value);
         this.work += operands;
         for (var i = 0; i < operands; i++)
         {
-            var operand = types.HeldAtom(this.key, value.Kind == OriginKind.Intersection ? value.Operands[i] : value, site);
+            var operand = types.HeldAtom(this.key, TyCtxt.HeldOperand(value, i), site);
             if (this.splitNodes.Add((operand, inTurn)) && !this.Derives(oracle, operand, inTurn))
             {
                 _ = this.Split(oracle, operand, inTurn, target, site, row);

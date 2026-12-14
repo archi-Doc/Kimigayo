@@ -526,6 +526,31 @@ public sealed partial class OriginRowsTest
         Assert.Equal(binders, string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(read))));
     }
 
+    // RS-6b rule 7 (M's ruling 3.1; PLAN G2146): rxv-hy-v (artifacts/units/m-twins-1214/p/rxv-hy-v, V): the Closure d carries y.s and z.s,
+    // whose D1 values name each other (D1 answers each region at its own case: y.s's is the owner case's `z.s and t`, z.s's the ref case's
+    // y.s), which overflowed the stack while the view interned them. Its slice forms, its carried regions are marked read by value, and
+    // each one's kind read in each case of s ends, Fixed.
+    [Fact]
+    public void ACarriedPairWhoseCaseFreeValuesNameEachOtherIsReadPerClass()
+    {
+        var c = MirBuildTest.Compile("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n" +
+            "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func f<s/T>(t: ref/i32, u: ref/i32, q: ref/i32, hy: C, hz: C) -> i32\n    s is owner or ref\n    origin t outlives hy.s\n" +
+            "    origin hz.s outlives hy.s\n    origin hz.s outlives t\n    origin u outlives t\n    origin u outlives hz.s\n" +
+            "    var b: (C{y}, C{z}, Option<s/(ref/i32 during y.s) during z.s>, Option<s/(ref/i32 during y.s) during u>) = (hy@move, hz@move, .None, .None)\n" +
+            "        origin y.s outlives (z.s and t)\n    let d = func [b@move] () -> i32\n" +
+            "        let e: Option<ref/(ref/i32 during y.s) during hy.s> = .None\n        return 0\n    return 0\n" + Main);
+        Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
+        var body = Bodies(c).Single(IsProgramClosure).Key.Body;
+        var slice = c.Types.OriginRows(body);
+        var valued = Enumerable.Range(0, slice.Atoms.Count).Where(i => slice.Atoms[i] is { ByValue: true, Atom.Kind: not OriginKind.Intersection }).ToArray();
+        Assert.NotEmpty(valued);
+        foreach (var borrows in (BorrowPattern[])[BorrowPattern.None, BorrowPattern.Of(0)])
+        {
+            Assert.All(valued, i => Assert.Equal(OriginAtomKind.Fixed, c.Types.ClassKind(body, i, borrows, BorrowPattern.None).Kind));
+        }
+    }
+
     // RS-6b (M's ruling 2.2; F's c1 review B2): a library body's call regions fixed at their calls stay published with its frozen rows after
     // the program pass (PassPart.CallFixedRegions, CallRegionsFixedIn), each once. ValueBinders cannot observe the set, so its count is
     // asserted (F's re-check R1). Today the library has no such region (both counts 0, artifacts/units/rs-6b/impl-b/c1r/ff.log), so the row

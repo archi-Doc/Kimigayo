@@ -84,7 +84,7 @@ public partial class OriginProofScalingTest
         };
 
         // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x.s
-        // through its meet end's operand k.s, an upper one in lr-up-v; lr-up-v and lr-leak2-i rejected, Read), and the cover sweep's (M's
+        // through its meet end's operand k.s, an upper one in lr-up-v; lr-leak2-i rejected, Read), and the cover sweep's (M's
         // rs-6b ruling 11; artifacts/units/rs-6b/cover/sweep.md): a meet end with a raw anchor that the mask case does not keep (la-v), a premise
         // under a Condition that decides the ends' comparison (pv-v), and an anchor beside a call's region, covered before (ta5-i, rejected).
         public static TheoryData<string> AllPrograms => new()
@@ -118,7 +118,7 @@ public partial class OriginProofScalingTest
                 Assert.True(binders.Less(mask).IsNone, $"{Text(region)}: {Bits(binders)} outside {Bits(mask)}");
                 do
                 {
-                    Assert.Equal(Text(b.Table.At(region, k & binders)), Text(b.Table.At(region, k)));
+                    Assert.Equal(Text(b.Table.At(region, Binding.CaseSet(k & binders, BorrowPattern.None))), Text(b.Table.At(region, Binding.CaseSet(k, BorrowPattern.None))));
                     if (region.Kind == OriginKind.Anchor || region.IsOpenStandIn)
                     {
                         Assert.Equal(Text(b.SourcesValue(region, k & binders)), Text(b.SourcesValue(region, k)));
@@ -146,7 +146,51 @@ public partial class OriginProofScalingTest
             var regions = Regions(c.Binding);
             var row = Array.Find(regions, x => Label(x) == region);
             Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
-            Assert.Equal((owner, reference), (Label(c.Binding.Table.At(row!, BorrowPattern.None)), Label(c.Binding.Table.At(row!, BorrowPattern.All))));
+            Assert.Equal((owner, reference), (Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None))), Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.All, BorrowPattern.None)))));
+        }
+
+        // RS-6b c2a (rescope-c2 §1.1; M's ruling 14.1): a request is a case set in CL's form (Fixed, Free), and a lower row's value is the
+        // strongest end at Fixed where every case of the set has one. floor-none-i (MirOriginsTest's AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo,
+        // I): m.s reads its lower bounds where s is owner and its upper bounds, q.s among them, where s is ref, so over the up-set of the
+        // case with no borrow it has no value (the ref case has no strongest end), while over the owner class's case set, s fixed as no
+        // borrow, it has the owner case's value, as the owner case alone does (SPEC 15.3.6, 8.15.2).
+        [Fact]
+        public void AClassReadsALowerRowOverItsCaseSet()
+        {
+            var c = Carried("public func main() => ()\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+                "func f<s/T>(t0: ref/i32, hm: C, hd: D, hq: D) -> i32\n    s is owner or ref\n    origin hm.s outlives t0\n    origin hd.s outlives hm.s\n" +
+                "    origin hd.s outlives t0\n    origin hq.s outlives hm.s\n    origin hq.s outlives t0\n    var mk: C{m} = hm@move\n    var nk: D{n} = hd@move\n" +
+                "    var qk: Option<D{q}> = .None\n    let e1: Option<ref/(ref/i32 during n.s) during m.s> = .None\n    let e2: Option<s/(ref/i32 during m.s) during n.s> = .None\n" +
+                "    let e3: Option<ref/(ref/i32 during q.s) during n.s> = .None\n    let d = func [mk@move] (y: ref/i32 during m.s) -> ref/i32 during t0 => y\n    return 0\n");
+            c.Bind();
+            c.Binding.CheckStartup(OutputKind.Application);
+            c.Analyze();
+            var row = Array.Find(Regions(c.Binding), static x => Label(x) == "mk");
+            Assert.True(row is not null, string.Join(", ", Regions(c.Binding).Select(Label)));
+            var owner = Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(0))));
+            Assert.Equal("-", Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None))));
+            Assert.NotEqual("-", owner);
+            Assert.Equal(Label(c.Binding.Table.At(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.All))), owner);
+        }
+
+        // RS-6b c2a rv4 R1 and PLAN G2175 (SPEC 15.3.6, 15.6.5, 15.4.4; labels rs-6b/q13-c2a/labels.md addendum 2, rs-6b/rv4/design.md §3):
+        // x.s (h's) has the lower bound t, fixed at g6's call from cc, whose sources join ha where v is ref; m5x2-v adds the bound w (V),
+        // m5x11-i assigns cc = p after t (I). The up-set of the owner case publishes as its ceiling t's read there (y, or the meet of y and
+        // p), the Origin its exact test proves above x.s in each case, and as its Value t itself, read in turn per case: t's read with every
+        // borrow, with ha, is not proven to outlive that read, so it is no Origin x.s outlives in every case. c2a published no ceiling for
+        // m5x2-v; R1 alone published the k-read as both.
+        [Theory]
+        [InlineData("m5x2-v", "Input3")]
+        [InlineData("m5x11-i", "(Input3 and Input0) or (Input0 and Input3)")]
+        public void AnUpSetsCeilingIsTheReadItProvesAboveEachCase(string program, string ceiling)
+        {
+            var c = Read(program);
+            var row = Array.Find(Regions(c.Binding), static x => Label(x) == "h");
+            Assert.True(row is not null, string.Join(", ", Regions(c.Binding).Select(Label)));
+            var (value, every, _) = c.Binding.Table.Request(row!, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
+            Assert.Contains(Label(every), ceiling.Split(" or "));
+            Assert.True(value is { Kind: not OriginKind.Intersection } && !ReferenceEquals(value, every), Label(value));
         }
 
         [Theory]
@@ -271,7 +315,7 @@ public partial class OriginProofScalingTest
         private static string AnyOf(params string[] origins) => string.Join(" or ", origins.Select(static x => $"Contravariant [{x}]"));
 
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
-        // two, rs-6b/c1b/p/lr-inv-v and lr-up-v), each valid, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read).
+        // two, rs-6b/c1b/p/lr-inv-v and lr-up-v, rs-6b/q13-c2a/p/m5x2-v), each valid, rs-6b/rv4/p/m5x11-i, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read).
         private static string Named(string program)
         {
             const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
@@ -300,6 +344,35 @@ public partial class OriginProofScalingTest
                 "lr-leak2-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives w\n    var kk: Option<C{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let a1: Option<s/(ref/i32 during k.s) during tt> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
                 "pv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(v: ref/i32, w: ref/i32, zz: ref/i32, hv: Option<s/(ref/i32 during v) during w>, hz: Option<s/(ref/i32 during w) during zz>) -> i32\n    s is owner or ref\n    origin w outlives v\n    var h: Option<C{x}> = .None\n    let k1: Option<ref/(ref/i32 during x.s) during v> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
                 "ta5-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f<s/T, v/U>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, z0: ref/i32, p: ref/i32, m: ref/i32, up: raw/i32, hq: Option<s/(ref/i32 during q0) during tt>, hz: Option<v/(ref/i32 during q0) during z0>) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives ha\n    origin z0 outlives tt\n    origin z0 outlives y\n    origin p outlives w\n    origin w outlives m\n    origin tt outlives p\n    origin y outlives p\n    let ty = g6(.Some(y))\n    let e0 = p\n    var h: Option<C{x}> = .None\n    unsafe\n        let u = (*up)@ref\n        let c0: Option<ref/(ref/i32 during tt) during u> = .None\n        let c1: Option<s/(ref/i32 during ha) during u> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during x.s) during e0> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and ty)> = .None\n        let b1: Option<v/(ref/i32 during x.s) during u> = .None\n        let b2: Option<v/(ref/i32 during x.s) during z0> = .None\n        let d = func [h@move] (zq: ref/i32 during q0) -> ref/i32 during x.s => zq\n    return 0\n",
+                "m5x2-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                    "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return match x@move\n        .Some(let vv) => vv\n        .None => $abort(\"no\")\n" +
+                    "func f<v/U>(p: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, z: v/U during m) -> i32\n    v is owner or ref\n    origin p outlives w\n" +
+                    "    origin w outlives ha\n    origin y outlives p\n    var cc = y\n    let u1: Option<v/(ref/i32 during ha) during cc> = .None\n" +
+                    "    let t = g6(.Some(cc))\n    var h: Option<C{x}> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n" +
+                    "    let k3: Option<ref/(ref/i32 during x.s) during t> = .None\n    let d = func [h@move] (zz: ref/i32 during x.s) -> ref/i32 during w => zz\n" +
+                    "    let e = func [d@move] (vv: ref/i32 during y) -> ref/i32 during w => d(vv)\n    let r = e(y)\n    return 0\n",
+                "m5x11-i" => "struct C {s}\n" +
+                    "    public let call: (ref/i32 during s) -> i32\n" +
+                    "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                    "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n" +
+                    "    return match x@move\n" +
+                    "        .Some(let vv) => vv\n" +
+                    "        .None => $abort(\"no\")\n" +
+                    "func f<v/U>(p: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, z: v/U during m) -> i32\n" +
+                    "    v is owner or ref\n" +
+                    "    origin p outlives w\n" +
+                    "    origin w outlives ha\n" +
+                    "    origin y outlives p\n" +
+                    "    var cc = y\n" +
+                    "    let u1: Option<v/(ref/i32 during ha) during cc> = .None\n" +
+                    "    let t = g6(.Some(cc))\n" +
+                    "    cc = p\n" +
+                    "    var h: Option<C{x}> = .None\n" +
+                    "    let k3: Option<ref/(ref/i32 during x.s) during t> = .None\n" +
+                    "    let d = func [h@move] (zz: ref/i32 during x.s) -> ref/i32 during w => zz\n" +
+                    "    let e = func [d@move] (vv: ref/i32 during y) -> ref/i32 during w => d(vv)\n" +
+                    "    let r = e(y)\n" +
+                    "    return 0\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
                     "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
                     "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",
@@ -329,11 +402,10 @@ public partial class OriginProofScalingTest
         }
 
         // A program by its name compiled: a valid one (Compiled), or one still rejected at this commit, whose records, each UOR, are kept
-        // (M's rs-6b ruling 6): an I twin (`-i`), or a V twin rejected until RS-6b c2 (lr-up-v) or until PLAN G2155 (la-v; M's rs-6a
-        // ruling 12).
+        // (M's rs-6b ruling 6): an I twin (`-i`), or a V twin rejected until PLAN G2155 (la-v; M's rs-6a ruling 12).
         private static Compilation Read(string program)
         {
-            if (!program.EndsWith("-i", StringComparison.Ordinal) && program is not ("la-v" or "lr-up-v"))
+            if (!program.EndsWith("-i", StringComparison.Ordinal) && program is not "la-v")
             {
                 return Compiled(Source(program));
             }
@@ -404,7 +476,7 @@ public partial class OriginProofScalingTest
             foreach (var (i, k) in cases)
             {
                 var region = regions[i];
-                var (value, every, lowers) = b.Table.Request(region, k);
+                var (value, every, lowers) = b.Table.Request(region, Binding.CaseSet(k, BorrowPattern.None));
                 var read = b.Table.Floor(region, k);
                 reads[(i, k)] = $"{Text(region)}|{Text(value)}|{Text(every)}|{lowers}|C{read.Reading} {Text(read.Meet)} [{Entries(read.Entries.ToArray())}]";
             }
