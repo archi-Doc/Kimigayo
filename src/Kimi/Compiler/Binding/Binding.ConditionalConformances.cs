@@ -46,6 +46,12 @@ public sealed partial class Binding
     private static BoundConformancePath? FailedPath(BoundConformancePath path)
         => path.Invalid || path.Identity.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null;
 
+    // SPEC 8.8.1, F.6: the premise list of a conditional conformance in a struct's or enum's body, after its head (`Self is C`); null for
+    // any other node and for a form BindConditionalDeclarations records, whose premises bind in no pass.
+    private static SyntaxFormKoto? ConditionalPremises(Koto node)
+        => node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } syntax && syntax.Operands.Length is 2 or 3 &&
+            syntax.Operands[0] is IsKoto && syntax.Operands[1] is SyntaxFormKoto premises ? premises : null;
+
     private bool SameConformanceType(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
         => ReferenceEquals(a, b) || (a is not null && b is not null && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site) == ConstraintProof.Proven);
 
@@ -67,12 +73,13 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (container is not (StructKoto or EnumKoto) || syntax.Operands.Length is not (2 or 3) || syntax.Operands[0] is not IsKoto target || syntax.Operands[1] is not SyntaxFormKoto premises)
+            if (ConditionalPremises(syntax) is not { } premises)
             {
                 this.Record(syntax, BindingFailure.InvalidConstraint, []);
                 continue;
             }
 
+            var target = (IsKoto)syntax.Operands[0];
             var outer = this.scopes[container];
             var scope = this.GetScope(syntax, outer);
             if (IsRecovery(target, out _) || IsRecovery(target.Right, out _))

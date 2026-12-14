@@ -8,7 +8,8 @@ namespace Kimi.Compiler;
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
 /// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
-/// (<c>Cases</c>, <c>ResolvedCases</c>), a binder's number as a <see cref="BorrowPattern"/> (<see cref="PairBinder.Bit"/>, written by
+/// (<c>Cases</c>, <c>ResolvedCases</c>), the cases a pair layer's slot exists in (<c>PairSlotCases</c>, read by <c>PairSlotCondition</c>),
+/// a binder's number as a <see cref="BorrowPattern"/> (<see cref="PairBinder.Bit"/>, written by
 /// <c>PairBinders</c> alone and read by <c>PairSlotCondition</c> and <c>EveryBorrow</c>) and a Condition's contract test in a body
 /// (<c>InBody</c>).</summary>
 public sealed partial class Binding
@@ -24,6 +25,14 @@ public sealed partial class Binding
     // are retained, so a warm query allocates nothing.
     private readonly List<List<PairBinder>> binderLists = new();
     private int binderDepth;
+
+    /// <summary>The admitted cases of its binder a pair layer's outer-Origin slot exists in (<see cref="PairSlotCases"/>).</summary>
+    internal enum SlotPresence : byte
+    {
+        Never,
+        Every,
+        Some,
+    }
 
     /// <summary>Appends the Semantics of a mask in bit order, separated.</summary>
     /// <param name="text">The text to append to.</param>
@@ -195,16 +204,11 @@ public sealed partial class Binding
             throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
         }
 
-        // The relation's scope gives the admitted set; the use's list the binder's number.
-        var admitted = this.AdmittedSemantics(whole, AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison)));
-        if ((admitted & SemanticsMask.Borrow) == 0)
+        // The relation's scope gives the admitted set (PairSlotCases); the use's list the binder's number.
+        var cases = this.PairSlotCases(layer, ref use, comparison);
+        if (cases != SlotPresence.Some)
         {
-            return null;
-        }
-
-        if (!PairBinder.MixesBorrow(admitted))
-        {
-            return BorrowPattern.None;
+            return cases == SlotPresence.Every ? BorrowPattern.None : null;
         }
 
         var binders = this.RentBinders();
@@ -225,6 +229,25 @@ public sealed partial class Binding
         {
             this.ReturnBinders(binders);
         }
+    }
+
+    /// <summary>Gets the admitted cases of its binder a pair layer's outer-Origin slot exists in at a use (SPEC 8.1.2, 15.6.5), from the
+    /// admitted set at the relation's scope (<see cref="RelationScope(ref UseScope, in CallableInstance)"/>): none when no admitted case is
+    /// a borrow, every one when each is (the slot of a Type that is no pair layer is the same in every case), and some when the binder
+    /// mixes a borrow with another Semantics. It is <see cref="PairSlotCondition"/>'s admitted-set half and needs no number.</summary>
+    /// <param name="layer">A Type.</param>
+    /// <param name="use">The use the relation is judged at.</param>
+    /// <param name="comparison">The comparison the relation belongs to, as <see cref="PairSlotCondition"/> takes it.</param>
+    /// <returns>The cases the slot exists in.</returns>
+    internal SlotPresence PairSlotCases(BoundType layer, ref UseScope use, in CallableInstance comparison)
+    {
+        if (!TryPairLayer(layer, out var whole, out _))
+        {
+            return SlotPresence.Every;
+        }
+
+        var admitted = this.AdmittedSemantics(whole, AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison)));
+        return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : PairBinder.MixesBorrow(admitted) ? SlotPresence.Some : SlotPresence.Every;
     }
 
     /// <summary>Gets the outer Origin a Type stores at a use and the Semantics case it is stored in (SPEC 8.1.2, 15.6.5): a pair layer's
