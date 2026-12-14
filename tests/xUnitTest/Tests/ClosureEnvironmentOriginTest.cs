@@ -626,8 +626,8 @@ public class ClosureEnvironmentOriginTest
     // pointer's stated Origin, with no premise when the pointer states none, so the carried relation is Unknown (class 1, accepted
     // before): the anchor beside a later `static` bound (pd2), alone (rws), and a `var` an assignment bounds by an anchor beside `a` (rwm),
     // beside `static` (rwm-s) or by `a` beside a parameter's Origin (rwm-q; G1526-20: an assignment's fit is the row). Valid: the anchor's
-    // own body (ow1), no anchor (t5; t10 keeps dev's records, the located Unsupported_Kd of a group Field's Borrow and the open issue's
-    // InvalidOriginBinding_Kd), and one atom at both ends (rw1, rwl, rwlb, rwlb-c, rwc, sv1, sv2). A pointer stating `static` (rw2s, carried
+    // own body (ow1), no anchor (t5; t10 keeps the located Unsupported_Kd of a group Field's Borrow, on which the Closure header's
+    // `during v` rests, PLAN G2165), and one atom at both ends (rw1, rwl, rwlb, rwlb-c, rwc, sv1, sv2). A pointer stating `static` (rw2s, carried
     // twice in rw2s2; rw2, one atom at both ends) or a parameter's Origin (rw2q) is I from raw C C1b-2b (S1-h44: a raw layer states no
     // Origin but the owning mark): one InvalidOriginBinding_Kd at the layer, the Closure's resting on it in rw2 dependent (SPEC 23.1.2).
     // A Borrow past a stored borrow lies within the borrow's Origin, with no Origin stated

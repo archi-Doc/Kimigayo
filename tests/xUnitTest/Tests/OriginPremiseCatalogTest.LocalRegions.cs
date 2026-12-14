@@ -376,9 +376,8 @@ public partial class OriginPremiseCatalogTest
     // V rows, U1's reductions removed, are accepted (pbmq, pbmm, pbmp, pbmfp, one, pbmpb, pbmplq, pbmtmq, otaq, pbmbq). Every other form
     // keeps U1's located limit at the name (the owner's O-534 (a) interim; U3): a Tuple literal or call Subject (pbmt, pbmnt, pbmtc, pbmg2,
     // fldm), a Closure between the use and the local (pbmc1, pbmct, pbmcc, pbmco, cbi, cbif, cbu, rvcn, rvcnc), a `for` decomposition
-    // (pbmfor) and a pair-layer Subject (pbmps). nclv is valid, and its header, which names the Pattern bindings before they form, rests on
-    // them (PLAN G2158 rule 1; dev: InvalidOriginBinding_Kd at `a` and `b`) and keeps PLAN G230-H (rest)'s PrerequisiteUnavailable_Kd, so its
-    // clause proves nothing; its body's relation between the two path regions takes A5's `UnprovenOriginRelation_Kd` at `x`, a counted move: a
+    // (pbmfor) and a pair-layer Subject (pbmps). nclv is valid, and its clause keeps PLAN G230-H (rest)'s two records and so proves
+    // nothing; its body's relation between the two path regions takes A5's `UnprovenOriginRelation_Kd` at `x`, a counted move: a
     // record added on a valid program dev already rejects (DECISIONS Q13; R7-M66's F-H1-6, a fixed-fixed relation only a failed
     // clause's repair could prove), kept beside the clause's records until G230-H (rest) lands. Kept: pbmc (each name carried), pbmf
     // (one call Origin), rvo (the local's own body), rvc (no merged name), rvcnl (two `let` locals, nothing merged), rvm and pbmlo (each
@@ -422,7 +421,7 @@ public partial class OriginPremiseCatalogTest
         { "one", MergedFrame + "            func inner(x: ref/i64 during a) -> i64 => x@follow\n" + MergedEnd, string.Empty },
         { "call", MergedFrame + RelatedAB + "            let r = inner(a)\n" + MergedEnd, "UnprovenOriginRelation_Kd@5:68" },
         { "callb", MergedFrame + "            let r = inner(a)\n" + RelatedAB + MergedEnd, "UnresolvedBinding_Kd@5:13|UnprovenOriginRelation_Kd@6:68" },
-        { "nclv", MergedFrame + "            func inner(x: ref/i64 during a) -> ref/i64 during b\n                origin a outlives b\n                return x\n" + MergedEnd, "PrerequisiteUnavailable_Kd@6:17|UnprovenOriginRelation_Kd@7:24" },
+        { "nclv", MergedFrame + "            func inner(x: ref/i64 during a) -> ref/i64 during b\n                origin a outlives b\n                return x\n" + MergedEnd, "InvalidOriginBinding_Kd@6:24|InvalidOriginBinding_Kd@6:35|UnprovenOriginRelation_Kd@7:24" },
         { "acc", "struct Host {s}\n    public let r: ref/i64 during s\n    public init(r: ref/i64 during s) => self.r = r\n    public computed item: i32\n        get() -> i32\n            let t = (self.r, self.r)\n            match t@copy\n                (let a, let b)\n                    func inner(x: ref/i64 during a) -> ref/i64 during b => x\n                    return 0\n            return 0\n", "UnprovenOriginRelation_Kd@9:76" },
         { "mth", "struct Host {s}\n    public let r: ref/i64 during s\n    public init(r: ref/i64 during s) => self.r = r\n    public func m(self: ref/Self) -> i32\n        let t = (self.r, self.r)\n        match t@copy\n            (let a, let b)\n                func inner(x: ref/i64 during a) -> ref/i64 during b => x\n                return 0\n        return 0\n", "UnprovenOriginRelation_Kd@8:72" },
         { "ota", PathOuter + "    let t = (Option.Some(p), Option.Some(p))\n    match t@copy\n        (.Some(let a), .Some(let b))\n" + RelatedAB + "            return 0\n        _ => return 0\n    return 0\n", "UnprovenOriginRelation_Kd@5:68" },
