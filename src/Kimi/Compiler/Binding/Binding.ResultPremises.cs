@@ -213,18 +213,10 @@ public sealed partial class Binding
             return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
         }
 
-        this.RemoveResultBounds(function, inference, declaringType, pairs, frame); // Left by an earlier pass.
+        this.RemoveResultBounds(function, inference, declaringType, pairs, frame); // Left by an earlier pass or the opening's (AddResultBounds).
         var count = inference.Bounds.Count;
         var variables = inference.Variables.Count;
-        var type = HirTables.Symbol(function)!.Type!;
-        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.CallResult, function, inference.Use, default))
-        {
-            if (BoundsCallSolve(premise, frame))
-            {
-                BoundOrigins(inference, this.CallBound(premise, declaringType), result: true, premise.Condition);
-            }
-        }
-
+        this.AddResultBounds(function, inference, declaringType, pairs, frame);
         if (inference.Bounds.Count != count)
         {
             if (this.SolveOriginInference(inference, origins, inputs, slotValues))
@@ -233,10 +225,28 @@ public sealed partial class Binding
             }
 
             this.RemoveResultBounds(function, inference, declaringType, pairs, frame);
-            inference.Variables.RemoveRange(variables, inference.Variables.Count - variables); // The result-only Origins they discovered.
+            // The result-only Origins they discovered; none where the opening's AddResultBounds discovered them first (SolveLate, the
+            // value call), which stay without a bound, so open (SPEC 15.3.6).
+            inference.Variables.RemoveRange(variables, inference.Variables.Count - variables);
         }
 
         return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
+    }
+
+    // SPEC 15.6.4 step 3, 8.15.2 (PLAN G1945; DECISIONS R7-M358): the result premises of `function` as bounds of a call's solve (BoundsCallSolve,
+    // BoundOrigins), among the run's bounds that its opening reads (CollectCaseLimits): a call adds them before it opens, as its inputs'
+    // premises and declared relations, so an Origin that a result premise limits only in some cases opens for its case limits and each case
+    // reads its own (R7-M256); its solve adds them again (SolveCallOriginInference).
+    private void AddResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
+    {
+        var type = HirTables.Symbol(function)!.Type!;
+        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.CallResult, function, inference.Use, default))
+        {
+            if (BoundsCallSolve(premise, frame))
+            {
+                BoundOrigins(inference, this.CallBound(premise, declaringType), result: true, premise.Condition);
+            }
+        }
     }
 
     // The bounds the result premises of `function` added to a call's inference, removed again. A premise equal to a declared relation,
@@ -758,7 +768,11 @@ public sealed partial class Binding
                 this.CollectExpectedResult(ref waited, result, this.ExpectedResultRead(waited, result, expected), origins, inputs, use);
             }
 
-            this.CollectDeclaredRelations(inference, null); // The solve's last bounds, collected before the opening.
+            this.CollectDeclaredRelations(inference, null); // Before the opening, as the result premises' after them (AddResultBounds).
+            if (function is not null && CarriesResultPremises(function))
+            {
+                this.AddResultBounds(function, inference, null, pairs, result);
+            }
 
             // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
             // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position and an evidence position both name is a
