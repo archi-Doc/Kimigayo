@@ -21,8 +21,9 @@
 // Close stands for a case set (B, F) (RS-6b): the cases above B that agree with B on the binders F, none for a proof (every case above B),
 // the body's ValueBinders for an A5 class (MirOrigins.Classify), every binder for a refusal (B's case alone, MirOrigins.AtStatic; R7-M319), and
 // reads each region it judges at its value over that set, the entries present there alone (an entry with a binder of F outside B is absent),
-// where it is the first Close at its B in the Open: the walk is keyed by B alone (closedConditions; R3 out, M's rs-6b ruling 23.4), so a later
-// Close at that B with another F walks nothing new and follows only the stamps it lies within, which can lose a V, never accept an I.
+// where it is the first Close at its B in the Open or, for a region equated later, the Close that equated it: the walk is keyed by B alone
+// (closedConditions; R3 out, M's rs-6b ruling 23.4), so a later Close at that B with another F walks nothing new and follows only the
+// stamps it lies within, which can lose a V, never accept an I.
 // A carried region's value edges read the region graph over the Close's case set under the closed condition B (t4d-j3 R5; RS-6b c2a's
 // fourth commit, M's rs-6b ruling 24), in the direction of its candidate's reading (its floor's), and have one producer, ValueEdge, under
 // each closed B over whose case set (B, F) every case carries it, each stamped with that set, so that only a Close within it follows the
@@ -80,8 +81,9 @@ public sealed partial class Binding
         private readonly List<RegionEntry> entries = new();
 
         // Per Open: the conditions B closed, keyed by B alone (R3 out, M's rs-6b ruling 23.4): each equated region's walk (Walk, its ValueEdge)
-        // runs once per B, over the case set of the first Close at that B. Per Close: the conditions whose reached sets are kept, each with its
-        // Size (the closure's NodeCount when it ran) and its bitset's Offset in keptReached.
+        // runs once per B, over the case set of the first Close at that B or, for a region equated later, the Close that equated it. Per Close:
+        // the conditions whose reached sets are kept, each with its Size (the closure's NodeCount when it ran) and its bitset's Offset in
+        // keptReached.
         private readonly List<BorrowPattern> closedConditions = new();
         private readonly List<(BorrowPattern Condition, int Size, int Offset)> kept = new();
         private ulong[] keptReached = [];

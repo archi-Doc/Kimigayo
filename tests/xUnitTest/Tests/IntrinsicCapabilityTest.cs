@@ -575,14 +575,16 @@ public class IntrinsicCapabilityTest
     // SPEC 8.3.3 Limits, 23.1.2 (R7-M38, R7-M94; C8 ruling 30, PLAN G651 U2b (5)): after the pass a capability work's own height refusal
     // is the work's, the fourth after-run owner, as s-dlint-V's lint inside the lint walk's site: a Copy question no judgment of the pass
     // asked, asked after Bind with no after-run site open, answers Unknown with no record, never a broken contract (no owner: R13.1's
-    // throw) or a mark at an enclosing owner.
+    // throw) or a mark at an enclosing owner. The question's works grow its Type to the height limit, a deep row, so it is asked on the
+    // compile stack (CompilerThread.Run; DECISIONS R4-M178, BU-135): the occurs check walks that Type, which a 1.5 MB Debug host
+    // overflowed (PLAN G2152).
     [Fact]
     public void AnEndlessCopyGrowthAskedAfterThePassIsTheWorksUnknown()
     {
         var c = CompilationTestHelper.ParseSuccess(GrowingCopy + Endless + "func f(x: G<W<i32>>) => ()\n");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "f");
-        Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
+        Assert.Equal(ConstraintProof.Unknown, CompilerThread.Run((c, f), static s => s.c.Binding.ProveCopy(s.f.Parameters[0].Type.TypeOf()!, s.f)));
         c.Binding.ReportDiagnostics();
         Assert.Empty(TestDiagnostics.Of(c));
     }

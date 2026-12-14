@@ -74,7 +74,7 @@ public sealed partial class Binding
             {
                 perCall |= 1UL << origin.Slot;
             }
-            else if (!(nested && origin.Binder is FunctionTypeKoto && !ReferenceEquals(origin.Binder, binder)) && !(origin.Binder is FunctionKoto owner && IsWithin(use, owner)))
+            else if (!(nested && origin.Binder is FunctionTypeKoto && !ReferenceEquals(origin.Binder, binder)) && !(origin.Declaration is FunctionKoto owner && IsWithin(use, owner)))
             {
                 foreign = true;
             }

@@ -102,11 +102,11 @@ public sealed partial class Binding
         return this.ClassRead(slice.Atoms[atom], slice, borrows, fixedBinders);
     }
 
-    // The view's row 1 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its binder is B's contract (its or an
+    // The view's row 1 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its Declaration is B's contract (its or an
     // enclosing declaration's), else another declaration's atom, which no row of B judges (a broken contract, ClassifyAtom). Obligation
     // formation reads the same predicate: a relation with such an end is its nested signature's declaration row, in no body (ForeignEnd).
     internal bool ForeignDeclarationAtom(BoundOrigin atom, ExecutableBody body)
-        => atom.Kind is OriginKind.Parameter or OriginKind.Input && !this.InContract(atom.Binder, body);
+        => atom.Kind is OriginKind.Parameter or OriginKind.Input && !this.InContract(atom.Declaration, body);
 
     // E4 (DECISIONS R4-M114, BU-102): an atom's part in a constructor's slice, the part whose unit formed it (1 the body's own, 2 its
     // layer's, the Field initializers'), a meet its operands' parts; a declaration atom or another body's names none, as no unit forms it.
@@ -421,9 +421,9 @@ public sealed partial class Binding
         return new(meet, kind, ProjectionRole.None, region, byValue);
     }
 
-    // SPEC 15.3.4: a declaration atom is B's contract when its binder owns B's definition or a scope enclosing it; SPEC 8.13.2: a verified
-    // specialization keeps its original's call contract, so the original's binders (an inherited result-only Origin) are its contract too.
-    private bool InContract(Koto? binder, ExecutableBody body)
+    // SPEC 15.3.4: a declaration atom is B's contract when its Declaration owns B's definition or a scope enclosing it; SPEC 8.13.2: a
+    // verified specialization keeps its original's call contract, so the original's atoms (an inherited result-only Origin) are its too.
+    private bool InContract(Koto? declaration, ExecutableBody body)
     {
         if (this.BodyRoot(body) is not { } root)
         {
@@ -432,12 +432,12 @@ public sealed partial class Binding
 
         for (var scope = this.scopes.GetValueOrDefault(root) ?? HirTables.Symbol(root)?.Scope; scope is not null; scope = scope.Parent)
         {
-            if (ReferenceEquals(scope.Owner, binder))
+            if (ReferenceEquals(scope.Owner, declaration))
             {
                 return true;
             }
         }
 
-        return ReferenceEquals(root, binder) || (root is FunctionKoto function && ReferenceEquals(this.GetSpecializationOriginal(function), binder));
+        return ReferenceEquals(root, declaration) || (root is FunctionKoto function && ReferenceEquals(this.GetSpecializationOriginal(function), declaration));
     }
 }

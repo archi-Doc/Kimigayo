@@ -85,10 +85,10 @@ public sealed partial class Binding
         };
     }
 
-    // Whether a binder (an atom's, or a Type parameter's declaration) is inherited by `function`, nested in `body`: it is outside the
-    // function and is no Container that the function is a member of below the body.
-    private static bool Inherited(Koto binder, FunctionKoto function, Koto body)
-        => !IsWithin(binder, function) && !(IsWithin(function, binder) && !IsWithin(body, binder));
+    // Whether a declaration (an atom's Declaration, or a Type parameter's declaration) is inherited by `function`, nested in `body`: it is
+    // outside the function and is no Container that the function is a member of below the body.
+    private static bool Inherited(Koto declaration, FunctionKoto function, Koto body)
+        => !IsWithin(declaration, function) && !(IsWithin(function, declaration) && !IsWithin(body, declaration));
 
     // The body a declaration is nested in: its nearest enclosing function or accessor, the execution scope's generated function for a root
     // function (which lies there with the top-level bindings, SPEC 6.1.1); null outside every body (a Container's member).
@@ -1011,8 +1011,8 @@ public sealed partial class Binding
         {
             for (var i = 0; i < nodes.Length; i++)
             {
-                if (nodes[i] is { Kind: not (OriginKind.Static or OriginKind.Intersection), Binder: { } binder } atom && Inherited(binder, function, body) &&
-                    !(atom.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto))
+                if (nodes[i] is { Kind: not (OriginKind.Static or OriginKind.Intersection), Declaration: { } declaration } atom && Inherited(declaration, function, body) &&
+                    !(atom.Kind == OriginKind.Parameter && declaration is DeclarationContainerKoto))
                 {
                     into[count++] = atom;
                 }
