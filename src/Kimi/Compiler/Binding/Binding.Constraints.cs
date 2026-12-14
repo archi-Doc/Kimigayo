@@ -163,8 +163,9 @@ public sealed partial class Binding
     // IndexNormalized (per environment, then per fact).
     private static bool ReadingCanDiffer(bool projection, bool typeIdentity) => projection || typeIdentity;
 
-    // The clause list BindConstraints' passes bind for a node: a function's or a Container's (a conditional conformance's premise list is
-    // BindConditionalDeclarations', ConditionalPremises); none for any other node.
+    // A node's clause list, the one BindConstraints' passes bind (they enumerate a function's and a Container's themselves, each kind with
+    // its pass filter): a function's or a Container's; none for any other node. The sweep and W read it beside ConditionalPremises, a
+    // conditional conformance's premise list (BindConditionalDeclarations').
     private static IReadOnlyList<Koto> ClauseList(Koto node)
         => node is FunctionKoto function ? function.TypeConstraints : node is DeclarationContainerKoto container ? container.ConstraintNodes : [];
 
@@ -542,7 +543,7 @@ public sealed partial class Binding
         return order;
     }
 
-    // W's input (PairSlotCases; DECISIONS R7-M<m>, removed at R7-D2 d3): whether a requirement names a Contract that is no intrinsic one at
+    // The NamesContract row's input (ClauseOrder's contract, read by W): whether a requirement names a Contract that is no intrinsic one at
     // a leaf under its operators (a group, not, and, or: BindRequirement's), by BindRequirement's own lookup of the leaf in its Requirement
     // row (NamePath, published once). It says what the clause names, never what it supplies: ContractSupply owns SPEC 8.3.2's supply.
     private bool NamesContract(Koto node, BindingScope scope)

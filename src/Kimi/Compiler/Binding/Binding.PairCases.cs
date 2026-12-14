@@ -26,12 +26,12 @@ public sealed partial class Binding
     private readonly List<List<PairBinder>> binderLists = new();
     private int binderDepth;
 
-    // PairSlotCases' moment before clausesBindable (DECISIONS R7-M<m>): set when BindConstraints has bound every Semantics premise
-    // (BindSemanticsPremises), cleared by ResetPass, read by PairSlotCases alone; removed at R7-D2 d3 with clausesBindable.
+    // PairSlotCases' moment before clausesBindable: set when BindConstraints has bound every Semantics premise (BindSemanticsPremises),
+    // cleared by ResetPass, read by PairSlotCases alone, and removed with its Unsettled answer (PairSlotCases' contract).
     private bool semanticsBound;
 
     /// <summary>The admitted cases of its binder a pair layer's outer-Origin slot exists in (<see cref="PairSlotCases"/>); Unsettled while
-    /// clause binding may still narrow the set (removed at R7-D2 d3).</summary>
+    /// clause binding may still narrow the set (PairSlotCases' contract).</summary>
     internal enum SlotPresence : byte
     {
         Never,
@@ -494,8 +494,10 @@ public sealed partial class Binding
     // is final only where no premise bound after the Semantics premises can narrow it, a whitelist over the scopes AdmittedSemantics reads
     // from `scope`: none is a Contract's (its inherited Constraints, SPEC 8.4.3), and no clause of their lists (a function's, a
     // Container's, a conditional conformance's premises) names a non-intrinsic Contract (a Contract premise's supply, SPEC 8.3.2, O-784
-    // (A)), read in the clause order's NamesContract row whatever the clause's binding state; a recovery clause has no such row
-    // (BindConstraintClause binds it as an Error fact).
+    // (A)), read in the clause order's NamesContract row whatever the clause's binding state. A missing row reads as naming no Contract,
+    // the whitelist's permissive side, and no clause that can supply lacks one: the sweep decides every clause of these lists before
+    // semanticsBound is set, except a recovery clause (BindConstraintClause binds it as an Error fact, which supplies nothing) and a
+    // premise that is no IsKoto (invalid; it supplies nothing).
     private bool NoSupplyReaches(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
