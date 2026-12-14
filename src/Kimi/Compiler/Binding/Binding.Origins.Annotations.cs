@@ -358,10 +358,11 @@ public sealed partial class Binding
     // written entry, a local's declaration), as a value use does (ConsultTypeSource), and rests on that part (BindOrigin's
     // CompleteDependent) where its failure is reported (FailureReported, the one test of dependence on an input). Otherwise it keeps its
     // own record, as a value whose Type has no borrow Origin does (SPEC 15.2.1).
-    // Temporary (PLAN G2165 (header)): an Origin in a named function's header (the owner test BindType's Signature demand makes) keeps its
-    // own record: that header is bound again at its function's statement (BindFunction), where an input its first binding's demand
-    // began, a cycle through the header included, reads as final. It goes when a named header binds once (G230-H (rest)); the input's
-    // state at the demand then decides those Origins too.
+    // Temporary (PLAN G2183): an Origin whose nearest Origin owner is a named function (the owner test BindType's Signature demand
+    // makes) keeps its own record: in its header, which is bound again at its function's statement (BindFunction), where an input its
+    // first binding's demand began, a cycle through the header included, reads as final; and in its body's positions outside any local,
+    // accessor or literal (a Type argument in a `return`), which that second binding never reaches. It goes when a named header binds
+    // once (G230-H (rest)); the input's state at the demand then decides those Origins too.
     private Koto? FailedTypeSource(Koto name, BoundType? carrier)
         => carrier is null && OriginOwner(name) is not FunctionKoto { IsAnonymous: false } && HirTables.Symbol(name) is { } value &&
             TypeSource(value) is { } source && this.FailureReported(source) ? source : null;
