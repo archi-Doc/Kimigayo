@@ -279,8 +279,8 @@ public sealed partial class Binding
     }
 
     // One scope's declared premises at the validation step, Validity's check for one declaration (R7-D2 R-a; SPEC 8.2.3, 8.3.4, 23.1.2):
-    // the direction contradiction, the identity premise error in a site frame at the owner and the facts' proofs, then the enclosing
-    // scopes' premises in this view until one fails; a contradiction then fails the pair's own premises. A scope without an environment
+    // the direction contradictions, the identity premise error in a site frame at the owner and the facts' proofs, then the enclosing
+    // scopes' premises in this view until one fails; the contradictions then fail their pairs' own premises. A scope without an environment
     // is not judged. ValidateConstraintEnvironments' walk calls it in the pass's scope order. True when a judged state changed.
     private bool ValidateConstraintEnvironment(BindingScope scope, BindingMode mode)
     {
@@ -290,14 +290,15 @@ public sealed partial class Binding
         }
 
         var changed = false;
-        // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradiction, the identity premise error (once per pass, so the
-        // certificate rounds terminate; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts' proofs are independent: all are judged
-        // on the premises as the step found them, none reading a failure this step records against the owner as its failed context
-        // (validationStep). A contradiction then fails the pair's own premises alone (FailPairPremise); its report site keeps a member
-        // from reporting it again (MetInParent), so every check reading no premise of the pair is judged.
+        // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradictions and the identity premise error (each recorded once per pass,
+        // so the certificate rounds terminate: directionRecorded, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
+        // proofs are independent: all are judged on the premises as the step found them, none reading a failure this step records against
+        // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
+        // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
+        // of a pair is judged.
         this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
         var state = HirTables.State(scope.Owner);
-        var contradiction = this.ValidateArithmeticDirections(scope);
+        var contradictions = this.ValidateArithmeticDirections(scope);
         changed |= state != HirTables.State(scope.Owner);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
         // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
@@ -317,16 +318,17 @@ public sealed partial class Binding
             }
         }
 
-        if (contradiction is { } pair)
+        if (contradictions > 0)
         {
             if (judged is { Failed: true, Rests: false })
             {
-                // The contradiction holds the owner's slot: the proof's own failure is a problem of its own beside it, as the premise
-                // error's (C-363's C1; DIAGNOSTICS 4.3).
+                // The owner has failed (the contradictions or an earlier check), so RequireConstraint's record went to its slot alone
+                // (RecordConstraint's slot rule, until R7-E5 c2-con-2b): the proof's own failure is a problem of its own beside them, as
+                // the premise error's (C-363's C1; DIAGNOSTICS 4.3).
                 this.Record(scope.Owner, BindingFailure.InvalidConstraint, []);
             }
 
-            changed |= this.FailPairPremise(pair.Row, scope) | this.FailPairPremise(pair.Other, scope);
+            changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
         this.validationStep = null;

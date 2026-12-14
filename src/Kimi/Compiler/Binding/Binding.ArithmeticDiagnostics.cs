@@ -11,8 +11,9 @@ namespace Kimi.Compiler;
 // (ValidateArithmeticDirections). Inputs of the direction check, for a scope with premises of its own: every parameter or projection
 // occurring in an available premise of its view's chain (AbstractParts; written, or until C3 one level from a written Contract premise),
 // their premises as ContractSolver's rows (FirstRows), the opposite premise likewise (OppositeRow), the pair by Binding.TypeIdentity's
-// judge (IdentityProven), and the parent's view for the report site (MetInParent). Output: the owner's ArithmeticDirection failure with
-// both premises' uses, and the pair, whose own written premises the step fails (FailPairPremise). Invariant: a function of the view and
+// judge (IdentityProven), and the parent's view for the report site (MetInParent). Output: one ArithmeticDirection record per pair up to
+// identity at the owner, once per pass (directionRecorded), with both premises' uses, and the pairs met, whose own written premises the step
+// fails (FailDirectionPairs). Invariant: a function of the view and
 // its parent's, whatever the premises' order, side or spelling, and at every depth the rows reach. Prohibitions: no premise taken from the
 // facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until R7-C2e2's
 // Closure(view) publishes the view's premises at every depth
@@ -23,6 +24,17 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly List<BoundType> directionSeeds = new(); // ValidateArithmeticDirections' seeds, a stack of ranges
+
+    // The pairs the running direction judgments met, each with its operands and ordinary Contract (MetPair's key), for their step
+    // (FailDirectionPairs): a stack of ranges.
+    private readonly List<(PremiseRow Row, PremiseRow Other, BoundType Left, BoundType Right, KimiDeclarationId Id)> directionPairs = new();
+
+    // SPEC 13.3.4, 8.2.3: the scopes whose direction judgment recorded in the running pass, judged no more in it (ValidateArithmeticDirections),
+    // as the identity premise error is recorded once per pass (identityRecorded): a later walk would meet a recorded pair again through another
+    // derivation of its rows once the step failed the written ones (k2n: the Contract's own Self row; k2w: a supply of the pair the scope also
+    // writes). ResetPass empties it.
+    [Transitional("R7", Reason = "The direction check's own once-per-pass set beside identityRecorded, until R7-E5 a1 publishes the validation step's premise errors at a scope in one per-pass table, which KeepsPremiseErrorContext reads in place of its slot reads (the identity recorder's `owned`, `RecordedFailure(declaration) == ArithmeticDirection`); this set becomes that table's direction column.")]
+    private readonly HashSet<BindingScope> directionRecorded = new(ReferenceEqualityComparer.Instance);
 
     // SPEC 13.3.4: why the fixed provider route selects no unique requirement, in check order; the adapter explains each (DECISIONS
     // BU-111).
@@ -70,14 +82,16 @@ public sealed partial class Binding
     // before any request), one per class key; each seed's available arithmetic rows (FirstRows: at every depth, through its identity
     // class) are a pair's first premise (ValidateArithmeticRows). A scope with none examines nothing: its view is its parent's. The
     // contradiction is reported once, at the scope where its premises first meet (SPEC 8.2.3): a pair its parent's view holds is the
-    // parent's (MetInParent), as a premise error's class its parent's table holds is (IdentityClasses.OwnError). The first pair met here is
-    // the owner's one record; the step then fails the pair's own premises (FailPairPremise, R7-M63's gate 2 over rows) and nothing else
-    // (F's C2 ruling 324). Returns that pair, or none.
-    private (PremiseRow Row, PremiseRow Other)? ValidateArithmeticDirections(BindingScope scope)
+    // parent's (MetInParent), as a premise error's class its parent's table holds is (IdentityClasses.OwnError). R7-E5 c2-ard (SPEC 13.3.4,
+    // 23.1.2): the judgment meets every pair of the view, each pair up to identity its own record at the owner beside any other failure of
+    // it, and a scope's judgment that records is its one of the pass (directionRecorded). The step then fails the pairs' own premises
+    // (FailDirectionPairs, R7-M63's gate 2 over rows) and nothing else (F's C2 ruling 324). Returns the number of pairs met, the top of
+    // directionPairs.
+    private int ValidateArithmeticDirections(BindingScope scope)
     {
-        if (scope.Constraints is not { Facts.Count: > 0 })
+        if (scope.Constraints is not { Facts.Count: > 0 } || this.directionRecorded.Contains(scope))
         {
-            return null;
+            return 0;
         }
 
         // The check's site is its owner (a site frame, Binding.TypeHeight's inputs: an environment's owner), so a Type its requests form
@@ -123,29 +137,34 @@ public sealed partial class Binding
             this.visitedParts.End(query);
         }
 
-        (PremiseRow Row, PremiseRow Other)? pair = null;
-        for (var i = start; pair is null && i < unique; i++)
+        var first = this.directionPairs.Count;
+        for (var i = start; i < unique; i++)
         {
-            pair = this.ValidateArithmeticRows(this.directionSeeds[i], scope);
+            this.ValidateArithmeticRows(this.directionSeeds[i], scope, first);
+        }
+
+        if (this.directionPairs.Count > first)
+        {
+            this.directionRecorded.Add(scope);
         }
 
         this.directionSeeds.RemoveRange(start, this.directionSeeds.Count - start);
         this.ResumeConsultation(frame);
-        return pair;
+        return this.directionPairs.Count - first;
     }
 
-    // Each available arithmetic row `X is Op<Y>` of `seed` in the view (not Negatable) with its opposite premise (OppositeRow); the
-    // first pair that first meets here (not MetInParent) fails the owner, unless the owner holds its one record already (a later round of
-    // the pass finds the pair again and writes nothing). The record relates each premise's use (PremiseUse) with the Contract
-    // instance it states; the adapter reads the pair from the two instances' arguments.
-    private (PremiseRow Row, PremiseRow Other)? ValidateArithmeticRows(BoundType seed, BindingScope scope)
+    // Each available arithmetic row `X is Op<Y>` of `seed` in the view (not Negatable) with its opposite premise (OppositeRow) is a pair met
+    // here unless its parent's view holds it (MetInParent). A pair this judgment has not met (MetPair, over directionPairs from `first`) is
+    // recorded at the owner, a further pair at one owner under its own key (RecordNumbered); each pair met joins directionPairs, so the step
+    // fails every written premise of it (FailDirectionPairs). The record relates each premise's use (PremiseUse) with the Contract instance
+    // it states; the adapter reads the pair from the two instances' arguments.
+    private void ValidateArithmeticRows(BoundType seed, BindingScope scope, int first)
     {
         this.DirectionSeeds++;
         var start = this.premiseRows.Count;
         this.FirstRows(seed, scope, this.premiseRows);
         var end = this.premiseRows.Count;
-        (PremiseRow Row, PremiseRow Other)? pair = null;
-        for (var r = start; pair is null && r < end; r++)
+        for (var r = start; r < end; r++)
         {
             if (this.premiseRows[r] is not { Available: true, Symbol: { Type.Components: [var counterpart] } contract } row ||
                 ArithmeticContractSyntax.Identity(contract) is not { } id || id == KimiDeclarationId.Negatable)
@@ -161,16 +180,12 @@ public sealed partial class Binding
                 continue;
             }
 
-            // Transitional, R7-E5 (O6 (a), B's E3c-1 ruling; c2-decl-a's S15 stop): the owner keeps one record, read from its slot, until the
-            // direction check judges each pair of the view once per pass (R7-E5 c2-ard; SPEC 13.3.4, 8.2.3, 23.1.2): a later walk meets a
-            // recorded pair again through another derivation of its rows once FailPairPremise fails the written ones (k2n: the Contract's own
-            // Self row), so a record keyed by the premises' uses would count one contradiction twice. Lost meanwhile: the record beside another
-            // failure of the owner (e1) and a second pair's own (d5p).
-            if (this.RecordedFailure(scope.Owner) == BindingFailure.None)
+            // SPEC 13.3.4: `L is Op<R>` (ordinary) and `R is LeftOp<L>` (reverse) for the operand pair (L, R).
+            var (ordinary, reverse, left, right, ordinaryId) = reversed ? (other, row, counterpart, seed, oppositeId) : (row, other, seed, counterpart, id);
+            if (!this.MetPair(first, left, right, ordinaryId, scope))
             {
-                var (ordinary, reverse) = reversed ? (other, row) : (row, other);
                 var (here, there) = (this.FactSite(this.PremiseUse(ordinary, scope)), this.FactSite(this.PremiseUse(reverse, scope)));
-                this.Record(
+                this.RecordNumbered(
                     scope.Owner,
                     BindingFailure.ArithmeticDirection,
                     [
@@ -181,11 +196,27 @@ public sealed partial class Binding
                     ]);
             }
 
-            pair = (row, other);
+            this.directionPairs.Add((row, other, left, right, ordinaryId));
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-        return pair;
+    }
+
+    // SPEC 8.2.3 (identical Types are one Type; reported once where the premises first meet, x41n's Reading 1): whether this judgment met
+    // the pair already (directionPairs from `first`): the same ordinary Contract over operands each one Type in the view by the identity
+    // judge (IdentityProven), so a pair met from either operand's seed (a0n) or through two spellings of an operand (d5s; x41p's, which only supplies form) is one record.
+    private bool MetPair(int first, BoundType left, BoundType right, KimiDeclarationId id, BindingScope scope)
+    {
+        for (var p = first; p < this.directionPairs.Count; p++)
+        {
+            var met = this.directionPairs[p];
+            if (met.Id == id && this.IdentityProven(met.Left, left, scope, out _) && this.IdentityProven(met.Right, right, scope, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 8.2.3's report site (x41n's Reading 1; F's C2 ruling 324): a pair `scope`'s parent's view holds met there first, and the parent's
@@ -237,11 +268,24 @@ public sealed partial class Binding
         }
     }
 
-    // R7-M63's gate 2 over rows (F's C2 ruling 324): a pair's premise that is a fact of `scope`'s own environment (its row's written fact,
-    // Raw, stated here) fails with the contradiction. A clause instance or an ancestor is no premise of an environment, and an enclosing
-    // scope's premise stays valid in its own scope, so no other premise fails: a check reading none of the pair's facts is judged.
-    private bool FailPairPremise(PremiseRow row, BindingScope scope)
-        => row is { Raw: { } raw } && ReferenceEquals(row.Stated, scope) && this.FailPremise(scope.Constraints!, raw, scope.Owner);
+    // R7-M63's gate 2 over rows (F's C2 ruling 324): the step fails the `count` pairs its judgment met (the top of directionPairs, popped
+    // here). A pair's premise that is a fact of `scope`'s own environment (its row's written fact, Raw, stated here) fails with the
+    // contradiction. A clause instance or an ancestor is no premise of an environment, and an enclosing scope's premise stays valid in its
+    // own scope, so no other premise fails: a check reading none of the pairs' facts is judged. True when a premise's state changed.
+    private bool FailDirectionPairs(int count, BindingScope scope)
+    {
+        var start = this.directionPairs.Count - count;
+        var changed = false;
+        for (var p = start; p < this.directionPairs.Count; p++)
+        {
+            changed |= FailWritten(this.directionPairs[p].Row) | FailWritten(this.directionPairs[p].Other);
+        }
+
+        this.directionPairs.RemoveRange(start, count);
+        return changed;
+
+        bool FailWritten(PremiseRow row) => row is { Raw: { } raw } && ReferenceEquals(row.Stated, scope) && this.FailPremise(scope.Constraints!, raw, scope.Owner);
+    }
 
     // The opposite premise for the pair of `subject` and `counterpart`: an available Contract row of `counterpart` in the view (FirstRows:
     // every depth, through its identity class) of the Contract `oppositeId` whose argument is `subject` by the identity judge.
