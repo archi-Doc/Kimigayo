@@ -6,7 +6,8 @@
 // with its regions read as their candidates).
 // Input: an atom, the slice it is interned in and the use or MIR site it is resolved at. Output: the atom's index in the slice's table and
 // its part (OriginRowSet.InLayer).
-// Invariants: an atom is classed once, on its first appearance in a slice, a carried region's value as an atom of the table too (row 6);
+// Invariants: an atom is classed once, on its first appearance in a slice; an atom read by value (rows 5 and 6) is marked so, its value
+// and kind read per class (ClassKindIn), never when it is classed (PLAN G2146);
 // a class no precedence row gives, and a Dependent atom (an end a Binding failure left Unbound, DECISIONS R4-M118, an unclassified
 // Closure's pending atom, R4-M126 §2.5 (c), or an enclosing body's region whose carried value is Dependent), is a broken contract in
 // a complete compilation (BrokenContract, DECISIONS BU-102); roots by the forming body for non-declaration binders and by slot role for
@@ -24,6 +25,10 @@ public sealed partial class Binding
 {
     private readonly Dictionary<BoundOrigin, BoundOrigin> readRegions = []; // ReadMeetIn's regions read in turn in one read, each once.
 
+    // ClassKindIn's reads in the slice classKindSlice, by atom and class.
+    private readonly Dictionary<(BoundOrigin Atom, BorrowPattern Borrows, BorrowPattern FixedBinders), (OriginAtomKind Kind, BoundOrigin? Value)> classKinds = [];
+    private OriginRowSet? classKindSlice;
+
     // An atom MIR reads (a Ref's or a dereferenced layer's Origin) at a MIR site: resolved at the site's syntax, classed in the body's table,
     // named by its own part's unit, and returned as its index there.
     internal int OriginAtomIn(ExecutableBody body, BoundOrigin origin, SourceRef site)
@@ -38,15 +43,13 @@ public sealed partial class Binding
     // was resolved once, when it was interned (a row's end as the row reads it, a MIR Origin at its site), and its operands with it, so
     // an operand is interned as it is and never resolved again: a `let` region a Compared row names stays the region (PLAN G492-a (ii)).
     // The site only locates a broken contract, which the meet's classification excludes (it classed every operand when it was interned).
-    // A row-6 local region's operands are its solved value's, the value itself when it is no meet (OriginAtomEntry.HeldOperand; read
-    // for a non-Fixed entry, MirOrigins.MeetOperands).
     internal int MeetOperandIn(ExecutableBody body, int meet, int index, SourceRef site)
     {
         var slice = this.OriginRows(body);
-        return this.HeldAtomIn(slice, slice.Atoms[meet].HeldOperand(index), site);
+        return this.HeldAtomIn(slice, slice.Atoms[meet].Atom.Operands[index], site);
     }
 
-    // An Origin a table atom holds (a meet's operand, or an operand of a failed source's value in the class's case, A5's split), interned
+    // An Origin a table atom holds (a meet's operand, or an operand of an atom's value in the class's case, A5's split), interned
     // as it is and never resolved again (the header's invariant); the site only locates a broken contract.
     internal int HeldAtomIn(OriginRowSet slice, BoundOrigin held, SourceRef site)
         => this.InternAtom(slice, held, this.compilation.SyntaxOf(site), PartOf(held, slice));
@@ -61,18 +64,42 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (the owner's O-728 (A)), 8.15.2 (PLAN
     // G1975, G2006, G2034): the index of a table meet with each region of `body` it names read as its candidate in the Semantics case whose
-    // borrow binders are `borrows`, the value a reader outside the body's chains takes for it (a Closure body, a published result, `Owned`):
+    // borrow binders are `borrows`, over the class's case set CaseSet(borrows, fixedBinders) (RS-6b c2a: a class reads its values there,
+    // A5's meet law), the value a reader outside the body's chains takes for it (a Closure body, a published result, `Owned`):
     // a region variable's RegionValue, a call's open region's SourcesValue, a raw anchor that Owned read by its sources that reading
     // (AnchorReading, the view's anchorReadings; the owner's O-744 (A), DECISIONS R7-M333), read in turn; a region with none there stays. The meet itself
     // where no operand has one. A5's meet law relates the meet's in-edge to it (MirOrigins.Meets.cs): the one form in which a reader's
     // candidate enters the meet (DECISIONS R7-M302).
-    internal int ReadMeetIn(ExecutableBody body, int meet, BorrowPattern borrows, SourceRef site)
+    internal int ReadMeetIn(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern fixedBinders, SourceRef site)
     {
         var slice = this.OriginRows(body);
         var held = slice.Atoms[meet].Atom;
         this.readRegions.Clear();
-        var read = this.ReadAt(held, borrows, body);
+        var read = this.ReadAt(held, CaseSet(borrows, fixedBinders), body);
         return ReferenceEquals(read, held) ? meet : this.HeldAtomIn(slice, read, site);
+    }
+
+    // SPEC 15.3.6, 15.6.5 (RS-6b rule 7, M's ruling 3.1; PLAN G2146): an atom's kind in the class of `body`'s views whose least case is
+    // `borrows` and which agree with it on `fixedBinders` (RS-6b's (B, F), Close's name), with the value of an atom read by value there
+    // (OriginAtomEntry.ByValue). A region of row 5 or 6 reads its value over the class's case set, At(region, CaseSet(B, F)) (Table.At, RS-6b
+    // c2a; a region fixed at its call its sources' meet in B's case): row 5 (FixedAtCall,
+    // as Table.At's own split) is a fixed Origin with that value where the value is fixed (A5's split, SplitValue), else Inferred where the
+    // value is finite (the value's sources reach it through the rows that gave them: a row fixed at its call has an upper bound, as
+    // FixCallRegions requires and RecordOpening records), else the value's class; row 6 is Fixed with its value, Dependent where the value is
+    // (DECISIONS R4-M118). A meet naming one is classed by rows 2 and 2' over its operands' kinds in the class; any other atom has its table
+    // kind. Each valued operand of a value is read at the same (B, F), never D1 and never when it is classed, so the read ends by the
+    // table's per-case invariant (a value names no region whose value names it back, at any case); once per (atom, B, F) and slice
+    // (classKinds: B and F together are the case set the value is read over).
+    internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKindIn(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern fixedBinders)
+    {
+        var slice = this.OriginRows(body);
+        if (!ReferenceEquals(this.classKindSlice, slice))
+        {
+            this.classKinds.Clear();
+            this.classKindSlice = slice;
+        }
+
+        return this.ClassRead(slice.Atoms[atom], slice, borrows, fixedBinders);
     }
 
     // The view's row 1 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its binder is B's contract (its or an
@@ -132,6 +159,11 @@ public sealed partial class Binding
 
     private static bool DeclaredBy(BoundOrigin atom, ExecutableBody body) => body.Definition is { } symbol && ReferenceEquals(symbol.Declaration, atom.Binder);
 
+    // Rows 2 and 2': a meet's kind by its operands' (ClassifyMeet, ClassMeetKind).
+    private static OriginAtomKind MeetKind(OriginAtomKind kind, OriginAtomKind operand)
+        => kind == OriginAtomKind.Dependent || operand == OriginAtomKind.Dependent ? OriginAtomKind.Dependent
+            : operand == OriginAtomKind.Fixed ? kind : OriginAtomKind.Inferred;
+
     // SPEC 15.3.6: a meet in its canonical form, operands flattened, deduplicated and ordered, static dropped (Meet).
     private BoundOrigin CanonicalOrigin(BoundOrigin origin)
     {
@@ -155,14 +187,14 @@ public sealed partial class Binding
     // region fixed with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the
     // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, ValueAt). A value names no
     // region whose value names it back, so the reads end.
-    private BoundOrigin ReadAt(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body)
+    private BoundOrigin ReadAt(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
             var (read, moved) = (BoundOrigin.Static, false);
             for (var i = 0; i < origin.Operands.Count; i++)
             {
-                var operand = this.ReadAt(origin.Operands[i], borrows, body);
+                var operand = this.ReadAt(origin.Operands[i], cases, body);
                 (read, moved) = (this.Meet(read, operand), moved || !ReferenceEquals(operand, origin.Operands[i]));
             }
 
@@ -187,14 +219,14 @@ public sealed partial class Binding
         }
         else if (RegionVariable(origin))
         {
-            value = this.Table.At(origin, borrows);
+            value = this.Table.At(origin, cases);
         }
         else
         {
-            value = this.SourcesValue(origin, borrows);
+            value = this.SourcesValue(origin, cases.Fixed);
         }
 
-        known = value is null ? origin : this.ReadAt(value, borrows, body);
+        known = value is null ? origin : this.ReadAt(value, cases, body);
         this.readRegions[origin] = known;
         return known;
     }
@@ -208,7 +240,7 @@ public sealed partial class Binding
         IOriginRowSetBuilder builder = slice;
         if (!builder.Index.TryGetValue(atom, out var index))
         {
-            var entry = this.ClassifyAtom(atom, slice, site);
+            var entry = this.ClassifyAtom(atom, slice);
             if (entry is null or { Kind: OriginAtomKind.Dependent })
             {
                 this.BrokenContract(site);
@@ -232,9 +264,8 @@ public sealed partial class Binding
     // SPEC 15.6.5 and 2a0-D §3's precedence (E4, E5): an atom's class in body B, the first row matching; null when none does (a broken
     // contract): rows 1 and 9, another declaration's atom or another body's root, which Binding forms in no row of B (U-O3: a nested
     // signature's per-call row is its declaration's, ForeignEnd; DECISIONS BU-263: a function declares in the body it is declared in).
-    // Roots, their order given by role (rows 3, 4, 5, 7, 7', 8), and atoms of an enclosing body (row 6) exclude each other. `site` locates
-    // a broken contract of a value row 6 interns.
-    private OriginAtomEntry? ClassifyAtom(BoundOrigin atom, OriginRowSet slice, Koto site)
+    // Roots, their order given by role (rows 3, 4, 5, 7, 7', 8), and atoms of an enclosing body (row 6) exclude each other.
+    private OriginAtomEntry? ClassifyAtom(BoundOrigin atom, OriginRowSet slice)
     {
         switch (atom.Kind)
         {
@@ -246,7 +277,7 @@ public sealed partial class Binding
             case OriginKind.Parameter or OriginKind.Input:
                 return this.ForeignDeclarationAtom(atom, slice.Body) ? null : new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Intersection:
-                return this.ClassifyMeet(atom, slice, site);
+                return this.ClassifyMeet(atom, slice);
             case OriginKind.Unbound:
                 return new(atom, OriginAtomKind.Dependent, ProjectionRole.None); // Only a Binding failure leaves one (DECISIONS R4-M118).
         }
@@ -271,29 +302,80 @@ public sealed partial class Binding
 
         if (RootOf(atom, role, slice.Body) || (slice.Layer.IsBody && RootOf(atom, role, slice.Layer)))
         {
-            // R7-M256 (amended; PLAN G1862; SPEC 15.3.6, 15.6.5): a region fixed at its call reads as its value, its row's candidate at the call:
-            // a fixed Origin where that value is one (its Value marks it for A5's split, SplitValue); else, where the value is finite, an
-            // inferred region, which the value's sources reach through the rows that gave them (a row fixed at its call has an upper bound:
-            // FixCallRegions requires one, and RecordOpening records its case limit), so a finite value is no second source; else its
-            // value's class. The oracle equates it either way (OwnFixed).
-            if (this.FixedAtCall(atom) && this.Table.CaseFreeValue(atom) is { } callValue)
-            {
-                var callKind = slice.Atoms[this.InternAtom(slice, callValue, site, PartOf(callValue, slice))].Kind;
-                return callKind == OriginAtomKind.Fixed ? new(atom, callKind, role, false, callValue) : new(atom, callKind == OriginAtomKind.Finite ? OriginAtomKind.Inferred : callKind, role);
-            }
-
-            return new(atom, this.RootKind(atom, role), role);
+            // R7-M256 (amended; PLAN G1862; SPEC 15.3.6, 15.6.5): a region fixed at its call reads as its value in each class (ClassKindIn),
+            // marked here; its kind where no value is read is its root's.
+            return new(atom, this.RootKind(atom, role), role, false, this.FixedAtCall(atom));
         }
 
-        // Row 6, the class left (ClassedIn): an enclosing body's atom, whether it is a call region still forming (FormingCallRegion), and for
-        // a region B carries in some case, in turn included, its value (CarriedIn; R7-O2 A1): A5 judges a relation the region fails at a
-        // longer end as the value's (PLAN G492-a (ii)), where the class's cases carry it (SplitValue). A region B carries reads as its value,
-        // so it is Dependent where its value is (DECISIONS R4-M118), as a meet is where an operand is; the value is classed once per slice,
-        // as an atom of the table (InternAtom, before the region).
-        var value = this.CarriedIn(atom, slice.Body.Definition?.Declaration, out _) != 0 ? this.Table.CaseFreeValue(atom) : null;
-        var kind = value is not null && slice.Atoms[this.InternAtom(slice, value, site, PartOf(value, slice))].Kind == OriginAtomKind.Dependent
-            ? OriginAtomKind.Dependent : OriginAtomKind.Fixed;
-        return new(atom, kind, role, this.FormingCallRegion(atom), value);
+        // Row 6, the class left (ClassedIn): an enclosing body's atom, Fixed, whether it is a call region still forming (FormingCallRegion),
+        // and for a region B carries in some case, in turn included (CarriedIn; R7-O2 A1), the mark that it reads as its value in each class
+        // (ClassKindIn; PLAN G492-a (ii)). Its value and kind are read per class, never here: D1 answers each region at its own case, so the
+        // D1 values of two carried regions can name each other, and a read of them while classing would not end (PLAN G2146).
+        var carried = this.CarriedIn(atom, slice.Body.Definition?.Declaration, out _) != 0;
+        return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom), carried);
+    }
+
+    private (OriginAtomKind Kind, BoundOrigin? Value) ClassRead(OriginAtomEntry entry, OriginRowSet slice, BorrowPattern borrows, BorrowPattern fixedBinders)
+    {
+        if (!entry.ByValue)
+        {
+            return (entry.Kind, null);
+        }
+
+        if (this.classKinds.TryGetValue((entry.Atom, borrows, fixedBinders), out var known))
+        {
+            return known;
+        }
+
+        if (entry.Atom.Kind == OriginKind.Intersection)
+        {
+            known = (this.ClassMeetKind(entry.Atom, slice, borrows, fixedBinders), null);
+        }
+        else if (this.Table.At(entry.Atom, CaseSet(borrows, fixedBinders)) is not { } value)
+        {
+            known = (entry.Kind, null);
+        }
+        else
+        {
+            var kind = this.ClassAtomKind(value, slice, borrows, fixedBinders);
+            known = !this.FixedAtCall(entry.Atom) ? (kind == OriginAtomKind.Dependent ? kind : OriginAtomKind.Fixed, value)
+                : kind == OriginAtomKind.Fixed ? (kind, value) : (kind == OriginAtomKind.Finite ? OriginAtomKind.Inferred : kind, null);
+        }
+
+        this.classKinds[(entry.Atom, borrows, fixedBinders)] = known;
+        return known;
+    }
+
+    // An Origin's kind in the class (ClassKindIn), its table entry's where it is interned, else its class (ClassifyAtom); one no row classes
+    // is a broken contract, located at the body.
+    private OriginAtomKind ClassAtomKind(BoundOrigin origin, OriginRowSet slice, BorrowPattern borrows, BorrowPattern fixedBinders)
+    {
+        origin = this.CompletedOrigin(origin);
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            return this.ClassMeetKind(origin, slice, borrows, fixedBinders);
+        }
+
+        IOriginRowSetBuilder builder = slice;
+        if ((builder.Index.TryGetValue(origin, out var index) ? slice.Atoms[index] : this.ClassifyAtom(origin, slice)) is not { } entry)
+        {
+            this.BrokenContract(this.BodyRoot(slice.Body)!);
+            return OriginAtomKind.Dependent;
+        }
+
+        return this.ClassRead(entry, slice, borrows, fixedBinders).Kind;
+    }
+
+    // Rows 2 and 2' in a class (ClassifyMeet's rule over the operands' kinds there).
+    private OriginAtomKind ClassMeetKind(BoundOrigin meet, OriginRowSet slice, BorrowPattern borrows, BorrowPattern fixedBinders)
+    {
+        var kind = OriginAtomKind.Fixed;
+        for (var i = 0; i < meet.Operands.Count; i++)
+        {
+            kind = MeetKind(kind, this.ClassAtomKind(meet.Operands[i], slice, borrows, fixedBinders));
+        }
+
+        return kind;
     }
 
     // A root's class: an inference or a shared raw anchor of B Inferred, an exclusive raw anchor Finite (row 8; SPEC 15.6.5: its bound excludes
@@ -322,23 +404,21 @@ public sealed partial class Binding
 
     // Rows 2 and 2': a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS
     // R4-M118), an Inferred meet node otherwise, and no class when an operand has none; it is an enclosing body's call region when an
-    // operand is.
-    private OriginAtomEntry? ClassifyMeet(BoundOrigin meet, OriginRowSet slice, Koto site)
+    // operand is, and its kind is its class's when an operand is read by value (ClassKindIn).
+    private OriginAtomEntry? ClassifyMeet(BoundOrigin meet, OriginRowSet slice)
     {
-        var (kind, region) = (OriginAtomKind.Fixed, false);
+        var (kind, region, byValue) = (OriginAtomKind.Fixed, false, false);
         for (var i = 0; i < meet.Operands.Count; i++)
         {
-            if (this.ClassifyAtom(meet.Operands[i], slice, site) is not { } operand)
+            if (this.ClassifyAtom(meet.Operands[i], slice) is not { } operand)
             {
                 return null;
             }
 
-            kind = kind == OriginAtomKind.Dependent || operand.Kind == OriginAtomKind.Dependent ? OriginAtomKind.Dependent
-                : operand.Kind == OriginAtomKind.Fixed ? kind : OriginAtomKind.Inferred;
-            region |= operand.EnclosingCallRegion;
+            (kind, region, byValue) = (MeetKind(kind, operand.Kind), region || operand.EnclosingCallRegion, byValue || operand.ByValue);
         }
 
-        return new(meet, kind, ProjectionRole.None, region);
+        return new(meet, kind, ProjectionRole.None, region, byValue);
     }
 
     // SPEC 15.3.4: a declaration atom is B's contract when its binder owns B's definition or a scope enclosing it; SPEC 8.13.2: a verified

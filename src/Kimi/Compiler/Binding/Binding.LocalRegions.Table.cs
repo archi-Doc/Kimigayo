@@ -10,24 +10,28 @@ namespace Kimi.Compiler;
 // Responsibility: hold, for one region-graph version, what LocalRegions' solver answered for the body's regions, so that each
 // (component, case) is solved once and each read is a lookup.
 // Inputs: the region graph (LocalRegion rows, their bounds and targets), the premises of each case, the published values of `let` regions.
-// Outputs: the reads (RegionTable, Table): Request(region, least) the row of the request whose least case has the borrows `least`, At its
-// value there (for a row reading its lower bounds, only where every case above it has one), Ceiling an Origin proven in each case of the
-// request to outlive that case's value, Lowers whether its least case reads the lower bounds (the floor's reading); Floor(region, least) a
+// Outputs: the reads (RegionTable, Table): Request(region, cases) the row of the request over the case set `cases` (CL's one form (Fixed,
+// Free), RS-6b c2a: the up-set of the case k is CaseSet(k, None), a class's case set CaseSet(B, F)), At its value at its least case Fixed
+// (for a row reading its lower bounds, only where every case of the set has one), Ceiling an Origin proven in each case of the set to
+// outlive that case's value, Lowers whether its least case reads the lower bounds (the floor's reading); Floor(region, least) a
 // ReadOnlySpan over the row's write-once entries (CandidateEntries' fill), each case's value outliving the present meet of them, with the
 // reading and the floor's meet (none for a lower reading); Binders(region) the binders At(region, ·) depends on, and for an Origin its
 // readers read by its sources (ReadsSources: a raw anchor, a call's region not fixed at its call) the binders its sources' meet
 // (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' Conditions; a row reading its upper bounds, its run's Split
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, those of
-// every input of its comparisons in any case (M's rs-6b ruling 11): the bits its request enumerates, ChainCandidate's, the binders the
+// every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the
 // premises at its use hold in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each
 // region it reads in turn (the closure, RS-6a c3-1c); for a region fixed at its call or a region or raw anchor read by its sources, its
-// sources' Conditions; none for any other row, a meet's and a Borrow's Origin's included, with no row or with no answer yet),
-// read from the rows and the sources, no store;
+// sources' Conditions; none for any other row, a meet's and a Borrow's Origin's included, with no row or with no answer yet), a row of
+// the table per region per key (T6, binderRows; RS-6b c2a rv4 R2), its value the per-read closure's: each stored row equals that closure
+// for its own region under that region's own body (M's rs-6b ruling 18.2);
 // CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
-// The rows: the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each completed upper
+// The rows: the private RegionValue's requests (requestRows: (region, case set, endInTurn) to (Value, Every, Lowers)), each completed upper
 // case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case, endInTurn)
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows, endInTurn) to (End, Read)), the
-// kept walk (Chains: endIndex, endSets, keptEnds), the kept outlives variables (outlivesKept) and ValueIn's reads
+// kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders; no endInTurn part, as what a
+// row reads in turn is the walk's gathered ends, a meet end's operands and a call-fixed end's sources, none read through a ring operand:
+// ChainEnds), the kept outlives variables (outlivesKept) and ValueIn's reads
 // (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased). The case-free value
 // (D1) is the null request's row (M2's one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in
 // RS-3 a published value and a call-fixed region's value are read through the same reads during their body's binding (ResultPremises'
@@ -60,8 +64,11 @@ public sealed partial class Binding
     private static readonly (int Version, int Values, int Defaults) NoTableKey = (-1, -1, -1);
 
     // The requests' rows (T2) and StrongestEnd's (T1b's strongest end), reused across runs.
-    private readonly Dictionary<(BoundOrigin Region, BorrowPattern? Request, bool InTurn), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> requestRows = new();
+    private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request, bool InTurn), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> requestRows = new();
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows, bool InTurn), (BoundOrigin? End, BoundOrigin? Read)> strongestRows = new();
+
+    // Binders' rows (T6; RegionBinders' fill).
+    private readonly Dictionary<BoundOrigin, BorrowPattern> binderRows = new();
 
     // The floors' rows (T5): each a range (Block, Start, Length) of floorBlocks, with its reading and meet; the blocks, kept across runs, and
     // the one being filled with its used length, at the key it was reset at (floorFill).
@@ -110,6 +117,7 @@ public sealed partial class Binding
         this.strongestRows.Clear();
         this.floorRows.Clear();
         this.valueInReads.Clear();
+        this.binderRows.Clear();
         var walk = this.endStack.Count == 0;
         if (walk)
         {
@@ -162,7 +170,8 @@ public sealed partial class Binding
     }
 
     // EndCaseSets' harvest (T1a): each completed set of the range from `start` that reads its upper bounds writes its meet as the request row
-    // of each member that is a candidate region with an answer, at the set's own case, as the member's own request computes it (VarCandidate's
+    // of each member that is a candidate region with an answer, over the up-set of the set's own case, as the member's own request computes
+    // it there (VarCandidate's
     // upper arm, completed); a case variable is so solved once per (component, case). Only where the table holds.
     private void HarvestCaseSets(int start)
     {
@@ -180,7 +189,7 @@ public sealed partial class Binding
                 var member = this.caseSets[m].Member;
                 if (this.ReadsVarPath(member, this.Region(member)) && (row.Borrows & this.EveryBorrow(member.Binder!)) == row.Borrows)
                 {
-                    this.requestRows.TryAdd((member, row.Borrows, false), (value, value, false));
+                    this.requestRows.TryAdd((member, CaseSet(row.Borrows, BorrowPattern.None), false), (value, value, false));
                 }
             }
         }
@@ -243,37 +252,131 @@ public sealed partial class Binding
         return (block, used, length);
     }
 
-    // RegionTable.Binders (the contract above; RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2; RS-6a c3-1c, M's rs-6a rulings 7 and 13, (B')):
-    // the closure over the regions of its body a request of `origin` reads in turn at a case: its own row's bits (RowBinders) and once each
-    // such region's, which appends what that one reads in turn. One visited set per request, never popped: it guards work, not termination,
-    // so the closure ends on every graph and a diamond costs its regions; no ring cut, as a ring operand read at its ceiling holds above the
-    // case. A row that reads no lower bound reads none in turn: its closure is its own row.
+    // RegionTable.Binders (the contract above; RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2; RS-6a c3-1c, M's rs-6a rulings 7 and 13, (B');
+    // RS-6b c2a rv4 R2, M's rs-6b rulings 17.2, 18.2 and 19.3): the least fixed point of Binders(R) = own(R) | the Binders of what R reads in
+    // turn & R's pair binders, over the regions of R's body that its rows read in turn at a case (RowBinders' `into`, FollowedIn: a region
+    // of an enclosing body is an atom, EnclosingAtom, never walked). A row read at this key (binderRows) is returned; otherwise one walk from
+    // `origin` (Tarjan's strongly connected sets, iterative) runs RowBinders once per region it visits, reads a region with a row at this
+    // key instead of walking it, and gives each completed set's members their own bits | the set's and its successors' rows & their pair
+    // binders, written only where the table holds at the key the fill began at, so a set is written whole and no read sees a partial one.
+    // Invariant, checked in every build where a successor is admitted: it has the walk's body and pair binders, so a row is a function of
+    // its region alone (a nested body's region is never reached from an outer start: BU-28, SPEC 15.3.4); were it to fail, the walk would
+    // stop there and read that region's own row (ruling 19.3 (b)). A RowBinders step may reach a request and so another fill: each fill's
+    // scratch is its own. Where the table does not hold (a body being bound), the walk runs per read and writes nothing (measured rare and
+    // region-sized, ruling 19.4).
     private BorrowPattern RegionBinders(BoundOrigin origin)
     {
-        var work = new List<BoundOrigin>();
-        var bits = this.RowBinders(origin, work);
-        HashSet<BoundOrigin>? visited = null;
-        for (var w = 0; w < work.Count; w++)
+        this.KeepTable();
+        var (holds, at) = (this.TableHolds(), this.tableAt);
+        if (holds && this.binderRows.TryGetValue(origin, out var known))
         {
-            if (FollowedIn(work[w], origin.Body) && (visited ??= new() { origin }).Add(work[w]))
+            return known;
+        }
+
+        var (body, mask) = (origin.Body, (BorrowPattern?)null);
+        var (nodes, edges, open, path, index) = (new List<BinderNode>(), new List<BoundOrigin>(), new List<int>(), new List<int>(), new Dictionary<BoundOrigin, int>());
+        Visit(origin);
+        while (path.Count != 0)
+        {
+            var v = path[^1];
+            if (nodes[v] is { Next: var next, End: var end } && next < end)
             {
-                bits |= this.RowBinders(work[w], work) & this.EveryBorrow(origin.Binder!);
+                nodes[v] = nodes[v] with { Next = next + 1 };
+                if (index.TryGetValue(edges[next], out var w))
+                {
+                    Link(v, w);
+                }
+                else if (holds && this.binderRows.TryGetValue(edges[next], out var row))
+                {
+                    nodes[v] = nodes[v] with { Rest = nodes[v].Rest | row };
+                }
+                else
+                {
+                    Visit(edges[next]);
+                }
+
+                continue;
+            }
+
+            path.RemoveAt(path.Count - 1);
+            if (nodes[v].Low == v)
+            {
+                var (all, i) = (BorrowPattern.None, open.Count);
+                do
+                {
+                    i--;
+                    all |= nodes[open[i]].Own | nodes[open[i]].Rest;
+                }
+                while (open[i] != v);
+                for (var j = i; j < open.Count; j++)
+                {
+                    var m = nodes[open[j]];
+                    var bits = all.Less(m.Own).IsNone ? m.Own : m.Own | (all & Mask());
+                    nodes[open[j]] = m with { Rest = bits, Open = false };
+                    if (holds && this.TableHolds() && this.tableAt == at)
+                    {
+                        this.binderRows.TryAdd(m.Region, bits);
+                    }
+                }
+
+                open.RemoveRange(i, open.Count - i);
+            }
+
+            if (path.Count != 0)
+            {
+                Link(path[^1], v);
             }
         }
 
-        return bits;
+        return nodes[0].Rest;
+
+        // `region` as the walk's next node: its own row, and its successors, each admitted under the invariant above.
+        void Visit(BoundOrigin region)
+        {
+            var (v, first) = (nodes.Count, edges.Count);
+            index.Add(region, v);
+            var own = this.RowBinders(region, edges);
+            var kept = first;
+            for (var e = first; e < edges.Count; e++)
+            {
+                if (FollowedIn(edges[e], body))
+                {
+                    if (edges[e].Body != body || (!ReferenceEquals(edges[e].Binder, origin.Binder) && this.PairMask(edges[e]) != Mask()))
+                    {
+                        throw new InvalidOperationException("RegionTable.Binders' walk reached a region of another body or pair binders (InternalInvariant; RS-6b c2a, M's ruling 19.3).");
+                    }
+
+                    edges[kept++] = edges[e];
+                }
+            }
+
+            edges.RemoveRange(kept, edges.Count - kept);
+            nodes.Add(new(region, own, BorrowPattern.None, v, first, kept, true));
+            open.Add(v);
+            path.Add(v);
+        }
+
+        // An edge from v to w: w open (in v's set or above it), its low link; w's set complete, its row.
+        void Link(int v, int w)
+            => nodes[v] = nodes[w].Open ? nodes[v] with { Low = Math.Min(nodes[v].Low, nodes[w].Low) } : nodes[v] with { Rest = nodes[v].Rest | nodes[w].Rest };
+
+        BorrowPattern Mask() => mask ??= this.PairMask(origin);
     }
+
+    // An Origin's pair binders (EveryBorrow of its binder; none without one).
+    private BorrowPattern PairMask(BoundOrigin origin) => origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None;
 
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
     // is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
-    // review B1); a row that may read its lower bounds, its request's bits (ChainBits, the Split included) and the binders its comparisons'
+    // review B1); a row that may read its lower bounds, its own bits (ChainBits, the Split included) and the binders its comparisons'
     // premises hold in some cases only (PremiseCases), every end its walk gathers in any case and what it reads in turn appended to `into`
     // (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
     private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
     {
+        this.OriginProofMetrics?.BinderRow();
         var region = this.Region(origin);
         if (region is null)
         {
@@ -292,8 +395,8 @@ public sealed partial class Binding
                     return this.BoundConditions(variable) & mask;
                 }
 
-                // RS-6b c2 reads PremiseCases once per (binder, body) in a closure and counts it (F's leaf review L2): its value depends on
-                // them alone, and each read builds a premise environment.
+                // PremiseCases runs once per region per key, with RowBinders (F's leaf review L2; M's rs-6b ruling 17.4: Binders' rows bound it,
+                // OriginProofMetrics.BinderRows).
                 this.ChainEnds(origin, body, into);
                 return this.ChainBits(origin, variable, body, into) | (this.PremiseCases(origin.Binder!, this.formingBody) & mask);
             }
@@ -324,10 +427,10 @@ public sealed partial class Binding
     // (SourcesValue), so neither differs on a binder outside them, which lie within the pair binders.
     private bool BindersCover(BoundOrigin origin, BorrowPattern binders)
     {
-        var (mask, k, sources) = (origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None, BorrowPattern.None, this.SourcesRow(origin));
+        var (mask, k, sources) = (this.PairMask(origin), BorrowPattern.None, this.SourcesRow(origin));
         do
         {
-            if (!Same(this.Table.At(origin, k), this.Table.At(origin, k & binders)) ||
+            if (!Same(this.Table.At(origin, CaseSet(k, BorrowPattern.None)), this.Table.At(origin, CaseSet(k & binders, BorrowPattern.None))) ||
                 (sources && !Same(this.SourcesValue(origin, k), this.SourcesValue(origin, k & binders))))
             {
                 return false;
@@ -344,13 +447,13 @@ public sealed partial class Binding
     // sources' meet in the case (SourcesValue), a `var` region as its rows.
     internal readonly struct RegionTable(Binding binding)
     {
-        // The request's row: At, its value in the least case `least`; Ceiling, its other end in every case of the request; Lowers, whether
-        // the least case reads the lower bounds (the floor's reading).
-        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, BorrowPattern least) => binding.RegionValue(region, least);
+        // The row of the request over the case set `cases` (CL's (Fixed, Free)): At, its value in its least case Fixed; Ceiling, its other
+        // end in every case of the set; Lowers, whether the least case reads the lower bounds (the floor's reading).
+        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases) => binding.RegionValue(region, cases);
 
-        internal BoundOrigin? At(BoundOrigin region, BorrowPattern least) => this.Request(region, least).At;
+        internal BoundOrigin? At(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases) => this.Request(region, cases).At;
 
-        internal BoundOrigin? Ceiling(BoundOrigin region, BorrowPattern least) => this.Request(region, least).Ceiling;
+        internal BoundOrigin? Ceiling(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases) => this.Request(region, cases).Ceiling;
 
         internal RegionFloor Floor(BoundOrigin region, BorrowPattern least) => binding.FloorOf(region, least);
 
@@ -374,4 +477,8 @@ public sealed partial class Binding
 
         internal BoundOrigin? Meet { get; } = meet;
     }
+
+    // A node of RegionBinders' walk: its region, its own row's bits, the bits its completed successors add (its row, once its set is
+    // complete), its low link, its next and end successor in the walk's edges, and whether its set is still open.
+    private record struct BinderNode(BoundOrigin Region, BorrowPattern Own, BorrowPattern Rest, int Low, int Next, int End, bool Open);
 }

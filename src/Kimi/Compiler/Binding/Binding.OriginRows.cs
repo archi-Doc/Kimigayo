@@ -101,7 +101,7 @@ public sealed partial class Binding
     // Table.Binders over the regions its walk carries (CarriedWalk: row 6, in turn included) and over its own call regions fixed at their
     // calls, a layer's included (CallRegionsFixedIn: row 5), never the slice's atoms, which A5 extends after formation. Formed at its first
     // read, once no body is being bound, and kept on the slice (a body's table holds once its slice forms; nothing Table.Binders reaches moves
-    // the region-graph version after Bind, so the walk's span stays valid). Read by nothing that decides until RS-6b c2 (A5's classes).
+    // the region-graph version after Bind, so the walk's span stays valid). A5 reads it as its classes' key and F (MirOrigins.Classify).
     internal BorrowPattern ValueBinders(ExecutableBody body)
     {
         var slice = this.OriginRows(body);

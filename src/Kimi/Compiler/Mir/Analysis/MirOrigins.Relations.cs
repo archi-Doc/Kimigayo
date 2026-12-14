@@ -26,7 +26,7 @@ internal enum MirRelation : byte
 //   reads as its solved value (UniversalRelations.Outlives).
 // - Inputs: the class's edges (ClassEdges: its active rows by MeetNode's rule, each a relation the body's problems check, and its
 //   containment edges); the C1-F4 view's atoms (TyCtxt.OriginAtom) of the class's kinds (KindOf, as Judge reads them) and the body's
-//   fixed-fixed oracle (TyCtxt.UniversalRelations, the layer's for the layer's part) under the class's borrow binders.
+//   fixed-fixed oracle (TyCtxt.UniversalRelations, the layer's for the layer's part) over the class's case set (B, F).
 // - Outputs: a MirRelation: Holds where the relation, added as an edge, adds no relation the body could not satisfy for every value of
 //   its Fixed Origins: each Fixed node at or above the longer end (stopping at Fixed nodes) outlives, by the oracle, each Fixed node at or
 //   below the shorter end, and no Finite node above the longer end meets a Fixed one below the shorter end (SPEC 15.6.5), an exclusive
@@ -113,7 +113,7 @@ internal sealed partial class MirOrigins
 
         foreach (var lower in this.below)
         {
-            oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows);
+            oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows, this.valueBinders);
             foreach (var upper in this.above)
             {
                 if (upper == lower || this.ExclusiveRaw(upper, c))
@@ -135,7 +135,7 @@ internal sealed partial class MirOrigins
     private bool ExclusiveRaw(int node, int c) => this.slice.Atoms[node].Atom.Exclusive && this.ClassKind(node, c) == OriginAtomKind.Finite;
 
     // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises every view
-    // of class `c` has (its Borrows): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
+    // of class `c` has (its case set, Classify): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
     // end at `static` in each view by another premise keeps the pair, and so its Loan.
     private bool BelowAtStatic(Binding.UniversalRelations? oracle, int c)
     {
@@ -147,7 +147,7 @@ internal sealed partial class MirOrigins
 
         if (raw)
         {
-            oracle!.Close(BoundOrigin.Static, this.classes[c].Borrows);
+            oracle!.Close(BoundOrigin.Static, this.classes[c].Borrows, this.valueBinders);
             foreach (var lower in this.below)
             {
                 fails |= oracle.Outlives(this.slice.Atoms[lower].Atom);
