@@ -526,6 +526,18 @@ public sealed partial class OriginRowsTest
         Assert.Equal(binders, string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(read))));
     }
 
+    // RS-6b (M's ruling 2.2; F's c1 review B2): a library body's call regions fixed at their calls stay published with its frozen rows after
+    // the program pass (PassPart.CallFixedRegions, CallRegionsFixedIn), each once. ValueBinders cannot observe the set, so its count is
+    // asserted (F's re-check R1). Today the library has no such region (both counts 0, artifacts/units/rs-6b/impl-b/c1r/ff.log), so the row
+    // fails on 533795949 only once one appears.
+    [Fact]
+    public void ALibraryBodysCallFixedRegionsStayPublishedAfterTheProgramPass()
+    {
+        var part = MirBuildTest.Compile("public func main() => ()\n").Binding.Library.Layer.Part;
+        var fixedAtCall = part.Regions.Count(static x => x.Value.FixedBy is Binding.RegionFixing.Call or Binding.RegionFixing.CaseLimits);
+        Assert.Equal(fixedAtCall, part.CallFixedRegions.Values.Sum(static x => x.Count));
+    }
+
     // The census sets as MirCensusTest loads them (R4-M12): the library, the milestones, the goldens and the accepting SPEC variants.
     private static IEnumerable<(string Name, Compilation Compilation, bool Library)> Census()
     {

@@ -3109,9 +3109,9 @@ public sealed partial class Binding
 
     // RS-6b (M's ruling 2.2): the call regions `body` formed that are fixed at their calls (FixedAtCall), the regions its view's row 5 reads
     // by value (ClassifyAtom), each once, in fixing order; complete once the body is bound, the span valid until a region is fixed. Read by
-    // OriginRows (ValueBinders' row-5 half). The library layer's part first, then the running pass's (as Region).
+    // OriginRows (ValueBinders' row-5 half). The library layer's part first, then the running pass's (PassPart.Find, as Region).
     private ReadOnlySpan<BoundOrigin> CallRegionsFixedIn(ExecutableBody body)
-        => this.Library.Layer.Part.CallFixedRegions.TryGetValue(body, out var regions) || this.callFixedRegions.TryGetValue(body, out regions) ? CollectionsMarshal.AsSpan(regions) : [];
+        => PassPart.Find(PassPart.Parts(this.Library.Layer.Part.CallFixedRegions, this.callFixedRegions), body, out var regions) is null ? [] : CollectionsMarshal.AsSpan(regions);
 
     // The one writer of a call region's fixing at its call (FixedAtCall: CaseLimits, RecordOpening; Call, FixCallRegions): it publishes
     // `region` in its body's set (CallRegionsFixedIn) where it was not fixed at its call before.
