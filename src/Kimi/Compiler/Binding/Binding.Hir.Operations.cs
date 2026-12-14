@@ -111,7 +111,8 @@ public sealed partial class Binding
     };
 
     // A node's evaluated Op: a declaration's Body (with its slots stated, HasFacts, else Error) or Syntax; Syntax for a form nothing
-    // evaluates (a Type, a name it declares, an attribute, an Origin clause or effect bound); Error for a node the lexer, the parser or
+    // evaluates (a Type, a name it declares, an attribute, an Origin clause or effect bound), a struct's final Op being LayerOp's, which the
+    // publisher writes after its children; Error for a node the lexer, the parser or
     // Binding rejected but an undecided placement, which places (HirTables.UndecidedPlacement, SPEC 13.7.1, 23.1.2: its value is the
     // Error); else its form's Op, published only with the facts it guarantees (HasFacts).
     private HirOp OpOf(Koto node)
