@@ -305,6 +305,8 @@ is restricted to Parsing/Binding.
   - R7-E5 c1's: the per-fact origin (`ConstraintEnvironment.origins` and `originCauses`, `PremiseFailure.Origin`; all Transitional),
     which R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input is a fact a reader has; its marks go there
     (DECISIONS R7-M87, R7-M240);
+  - R7-E5 c2-ard's: `Binding.directionRecorded` (Transitional), the direction check's once-per-pass set beside `identityRecorded`, until R7-E5 a1's
+    per-pass table of the validation step's premise errors at a scope (DECISIONS R7-M240's c2-ard bullet);
   - R7-E4 E4c's (DECISIONS R7-M119): two first-failure reads, TypeOrigins' stop after a site's first failing uniq slot and
     FailTypeRole's L11 meet arm (Transitional), removed by PLAN G1442; and three `Fail` arms that read a failed input whose
     record is already reported (Aliases' failed Origin clause, BoundContracts' BindContainerReference, Origins.Annotations'

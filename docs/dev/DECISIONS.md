@@ -23113,7 +23113,7 @@ Closure row of `MirCases.Branch`).
     equals np4, no row (E5-59 items 1 and 2); ic2 -1: S10's consumer's dependent `UnprovenConstraint_Kd` goes, its use resting on its source's
     (class 4 (-)); f1's dependent `InvalidAssociatedType_Kd` at the conformance (4:5) is pre-existing, PLAN G1827; x2o equals dev. The A5
     corpus reaches none of the instrumented arms (S1, S3, S10, S11; E5-79); the suite and the twins exercise every census bucket. S15
-    (ArithmeticDiagnostics' guard) stays with R7-E5 c2-ard (E5-60). **Shared cause left open:** `ImplementationOriginMismatch` also serves
+    (ArithmeticDiagnostics' guard) went with the c2-ard bullet below (E5-60). **Shared cause left open:** `ImplementationOriginMismatch` also serves
     specializations (PLAN G1876). Waiting for (e): AT `BindAssociatedName` (A1b), CM `CheckConformance` (A1e). Rejected: Record with
     `Cause(input)` (Node rows have no derived test before their row is Stated, R7-M243); a mode parameter for the completion; reading
     `failedCause` around `MemberType` (no consult there sets it by reading).
@@ -23146,6 +23146,26 @@ Closure row of `MirCases.Branch`).
     Diagnostic snapshot 0, semantic HIR and MIR 0. Rejected: a kind parameter on BeginConsultation; a site field beside the frame's
     node; a site frame leaving the enclosing log open (its reads would join the demander's frame); DropConsultation steered by the
     log's state.
+  - **c2-ard (B, records; Q-1251, D-1902; design-c2ard accepted by F's E5-62 with the review's B1 and C2-C5; E5-83, E5-84; the
+    implementation review's C1-C3 by F's 12-14 ruling).** The arithmetic
+    direction check judges each pair once per pass: a scope whose judgment met a pair is judged no more in the pass; a scope that met none is
+    judged again and meets no pair twice. Each pair up to identity (one ordinary Contract over operands the identity judge proves one,
+    `MetPair`; spellings that only a supply forms included, R7-M301) is its own ArithmeticDirection record at the owner, beside any other failure
+    of it (RecordNumbered; SPEC 13.3.4, 8.2.3, 23.1.2). The scope's judgment that records is its one of the pass (`directionRecorded`, emptied
+    by ResetPass), so a later walk never meets a recorded pair again through another derivation of its rows (the Contract's own Self row, k2n;
+    a supply of a pair the scope also writes, k2w). The step fails every written premise of every pair met (FailDirectionPairs).
+    ArithmeticDiagnostics' slot read before the record (c2-decl-a's S15 stop) goes. `directionRecorded` is a temporary structure
+    (Transitional) until R7-E5 a1 publishes the step's premise errors at a scope in one per-pass table, KeepsPremiseErrorContext's input.
+    Census B (an instrumented scratch tree; design §4): the skip of a recorded scope loses no pair, 0 pairs lost (B-LOST 0 of 134 re-met pairs at 291 skips; C 0) over the whole suite and the twins.
+    **Kept limit (PLAN G2172):** MetPair separates two spellings of one operand whose identity class is erroneous (IdentityProven proves
+    nothing there): idsplit gives 2 ArithmeticDirection_Kd, label 1 (SPEC 8.2.3); the judge's answer for separating readers (E5-84 item 2;
+    IdentityPremiseErrorRead), Front (TypeIdentity).
+    **Moves (Q13, class 4 (+), counted by code):** d5p, d5d, d5o, k2p and pi2 +1 `ArithmeticDirection_Kd` each (a further pair at one owner), e1
+    +1 beside `InvalidVirtualDeclaration_Kd`; idsplit +1 `ArithmeticDirection_Kd`, a record SPEC does not give (the kept limit); no acceptance
+    move. Rejected: the guard that reads the report (E5-60 item 4: the check's own output drops a re-found contradiction); a table of found
+    pairs that later walks consult; sharing `identityRecorded` (its skip would drop d5's and e0n's independent identity premise error);
+    judging each scope once per pass (a scope that met no pair would lose a pair a later walk meets); the first walk only
+    (`environmentsJudged`, a bool steering the step).
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
