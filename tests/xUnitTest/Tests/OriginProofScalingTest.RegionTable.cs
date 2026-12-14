@@ -64,7 +64,9 @@ public partial class OriginProofScalingTest
         // §2 (bits by number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's
         // x.s: k under s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the
         // Condition of the bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r,
-        // fixed at a); a raw anchor, read by its sources, their Conditions (la-v's `(*p)@ref`: u2 under s; c1b/labels.md).
+        // fixed at a); a raw anchor, read by its sources, their Conditions (la-v's `(*p)@ref`: u2 under s; c1b/labels.md); a meet, read as its
+        // operands, and a Borrow's Origin, read as itself, none (lr-inv-v's `(k.s and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations'
+        // poke; M's rs-6b ruling 7).
         public static TheoryData<string, string, string> Binders => new()
         {
             { "lower-partner-v", "x1", "0" },
@@ -72,6 +74,8 @@ public partial class OriginProofScalingTest
             { "mid-ring-v", "m", "0" },
             { "p2a-none-t-i", "b", "0.1" },
             { "la-v", "Anchor0", "0" },
+            { "lr-inv-v", "(Input3 and kk)", string.Empty },
+            { "adapt-poke-v", "slot@", string.Empty },
             { "let-pub-v", "x1", string.Empty },
         };
 
@@ -244,11 +248,13 @@ public partial class OriginProofScalingTest
             _ => Named(program),
         };
 
-        // An Origin by the local whose Type holds it or the parameter it is, a meet by its operands, `-` for none.
+        // An Origin by the local whose Type holds it or the parameter it is, a Borrow's by the local it borrows and `@`, a meet by its
+        // operands, `-` for none.
         private static string Label(BoundOrigin? origin) => origin switch
         {
             null => "-",
             { Kind: OriginKind.Intersection } => $"({string.Join(" and ", origin.Operands.Select(Label))})",
+            { Kind: OriginKind.Projection, Binder: VariableKoto { NameKoto: var borrowed } } => $"{borrowed}@",
             { Binder: VariableKoto { NameKoto: var name } } => name.ToString()!,
             { Kind: OriginKind.Input } => $"Input{origin.InputIndex}",
             _ => $"{origin.Kind}{origin.Slot}",
@@ -280,6 +286,9 @@ public partial class OriginProofScalingTest
                     "    var b: ref/i32 = y\n    var kk: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n" +
                     "    let w: Option<s/(ref/i32 during b) during k.s> = .None\n    let w2: Option<t/(ref/i32 during x) during k.s> = .None\n" +
                     "    let d = func [b@move] () -> ref/i32 during x => b\n    return 0\n",
+                "lr-inv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {s}\n    public let v: ref/i32 during s\n    public let call: (ref/i32 during s) -> i32\n    public init(v: ref/i32 during s, call: (ref/i32 during s) -> i32)\n        self.v = v\n        self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin w outlives ha\n    origin u2 outlives w\n    origin y outlives w\n    origin q0 outlives w\n    origin q0 outlives u2\n    var kk: Option<E{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
+                "adapt-poke-v" => "open struct Base\n    public let value: i32 = 9\nstruct Derived: Base\n    public init() => ()\nfunc poke<s/T>(value: s/Derived) -> ()\n" +
+                    "    s is obj or objuniq\n    var slot = value@move\n    _ = slot@objuniq/Base\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
                     "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
                     "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",

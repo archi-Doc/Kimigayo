@@ -18,8 +18,8 @@ namespace Kimi.Compiler;
 // readers read by its sources (ReadsSources: a raw anchor, a call's region not fixed at its call) the binders its sources' meet
 // (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' Conditions; a row reading its upper bounds, its run's Split
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, the bits
-// its request enumerates, ChainCandidate's; for a region fixed at its call or an Origin read by its sources, its sources' Conditions; none
-// for any other row, with no row or with no answer yet),
+// its request enumerates, ChainCandidate's; for a region fixed at its call or a region or raw anchor read by its sources, its sources'
+// Conditions; none for any other row, a meet's and a Borrow's Origin's included, with no row or with no answer yet),
 // read from the rows and the sources, no store;
 // CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
 // The rows: the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each completed upper
@@ -248,10 +248,9 @@ public sealed partial class Binding
     // the facts its value is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's
     // (BoundConditions: what CaseSet and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger
     // case reads in turn; F's c1 review B1); a row that may read its lower bounds, its request's bits (ChainBits, the Split included); the
-    // Conditions of its sources (LocalRegionSources) for a region fixed at its call, whose At is its sources' meet (SourcesValue), and one
-    // its readers read by its sources (ReadsSources: a raw anchor, a call's region not fixed at its call, a `let` region fixed with no
-    // candidate); none for any other row (whose At is none in every case: F's re-check R3), with no row or with no answer yet. A frozen row
-    // of the library layer reads as any row of its kind.
+    // Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any other row (whose At is none in
+    // every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as itself: M's rs-6b ruling 7), with no
+    // row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
     private BorrowPattern RegionBinders(BoundOrigin origin)
     {
         var region = this.Region(origin);
@@ -282,7 +281,7 @@ public sealed partial class Binding
         }
 
         var binders = BorrowPattern.None;
-        var entries = !region.Published.IsEmpty ? region.Published : this.FixedAtCall(origin) || this.ReadsSources(origin) ? this.LocalRegionSources(origin) : [];
+        var entries = !region.Published.IsEmpty ? region.Published : this.SourcesRow(origin) ? this.LocalRegionSources(origin) : [];
         foreach (var entry in entries)
         {
             binders |= entry.Condition;
@@ -291,12 +290,17 @@ public sealed partial class Binding
         return binders;
     }
 
+    // The column's rows read by their sources (M's rs-6b ruling 7, one whitelist for RegionBinders and BindersCover): a region fixed at its
+    // call, whose At is its sources' meet (SourcesValue), and a region or raw anchor (FollowedKind) its readers read by its sources
+    // (ReadsSources: a raw anchor, a call's region not fixed at its call, a `let` region fixed with no candidate).
+    private bool SourcesRow(BoundOrigin origin) => this.FixedAtCall(origin) || (FollowedKind(origin) && this.ReadsSources(origin));
+
     // DEBUG (M's rulings 5.2 and rs-6a 6.2): Binders' check, recomputed over the request's cases: in each case k within the region's pair
-    // binders its value is its value at k's borrows on `binders`, At and, for an Origin its readers read by its sources (ReadsSources), its
-    // sources' meet (SourcesValue), so neither differs on a binder outside them, which lie within the pair binders.
+    // binders its value is its value at k's borrows on `binders`, At and, for a row read by its sources (SourcesRow), its sources' meet
+    // (SourcesValue), so neither differs on a binder outside them, which lie within the pair binders.
     private bool BindersCover(BoundOrigin origin, BorrowPattern binders)
     {
-        var (mask, k, sources) = (origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None, BorrowPattern.None, this.ReadsSources(origin));
+        var (mask, k, sources) = (origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None, BorrowPattern.None, this.SourcesRow(origin));
         do
         {
             if (!Same(this.Table.At(origin, k), this.Table.At(origin, k & binders)) ||
