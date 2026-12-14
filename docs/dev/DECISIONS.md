@@ -32849,6 +32849,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       - rs-f10 b15-remwait-i (I) loses a false UnprovenOriginRelation_Kd at its store `last = value`. Its lines 1-13 are b15-remwait-v's.
         It keeps its true ComparisonLoanConflict_Kd at `n = 2`.
     - M's adversarial twins adv-noq-i and adv-noq-v (an unbounded store) stay rejected.
+    - Found after the gate by RS-6j's design twins (M's consent, 12-14 10:4x): rs-6j/p/qa-s-v (V; a Closure's shorter end through a call region, `u1 outlives q`, q == A == u1) is accepted (UnprovenOriginRelation_Kd 10:72 on dev), the same rule.
     - The A5 corpus has 0 moves.
   - **Guards:**
     - d1-i, d2-i, var-i, later-i (two records), nc-i, none-i, short-i, low-v/-i, lowlate-i, slote-i, slote-var-i, clo-r5f-i, meth-i,
