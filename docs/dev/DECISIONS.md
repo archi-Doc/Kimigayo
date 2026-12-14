@@ -32757,6 +32757,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     at a completed default (it would also stale the sources and D1, a wider invalidation); endInTurn as a conjunct of the test (as a key
     part it keeps today's rows); keeping the case variables' scratch rows across ranges (a later range would read them under a `let` fix
     or a body being bound); allocating the two stores lazily (not simpler).
+  - Amended (2026-12-14, RS-4b c1 e62a99b42): `outlivesKept` is permanent, not a staged removal: KeepTable's clear needs "no run is open beyond the kept variables" and EndOutlivesRun's keep needs "a nested run kept beyond this run's start", which only the kept prefix's counts tell, so removing it would put a run counter where it stands (a replacement, not a removal); it stays the table's kept prefix (R7-M344's reading, kept by R7-M350).
 
 - **R7-M351 (RS-6f, 0ded1ea02): Retention reads each local region at each borrow pattern of its view.** `ViewPatterns` (CaseLimits) gives the
   patterns: fixed borrows, free varying binders both ways. At b a region outlives its ends. A lower-reading row equals T1b's strongest end at
@@ -32789,6 +32790,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:**
     - Keeping the kind half: two copies of one admission rule.
     - Removing the existence test here (Y3, design §2.2): it changes acceptance on this base (above).
+  - Amended (2026-12-14, RS-4b c1 e1109ee75): NoAnswerYet has two arms, a deferred atom (DeferredIn) and a local region whose bounds are incomplete (RegionBounded); its pass arm is asserted never to decide (RS-4b R3). The gate's DEBUG assert over NoAnswerYet, its seventh and DEBUG-only caller, keeps its claim.
 - **R7-M353 A construction's Origins are the meet of all their upper bounds, its inputs' well-formedness among them** (Back, 2026-12-14; PLAN G2143, class 3 with class-1 members: G2130 family A's constructor forms; O-746 family sweep; Major, an acceptance mover; `artifacts/units/g2143/`: design.md rev 1, labels.md, cells1..5.tsv, review-f.md, m-q13-consent.md, impl/). SPEC 10.8, 10.8.1, 15.6.4 step 3, 15.3.6, 15.2.2. Extends R7-M321's rule at its place.
   - **Rule.** R7-M321's meet reads the Type's clauses only; the well-formedness premises of every instantiated input of the constructor are upper bounds too (a default's too: `WellFormedPremises` over the parameter's Type at the use, the owner's unsupplied slots kept, one set of terms), as the function's and the Enum's solves take them (`CollectInputPremises`). `JoinOwnerClauses` becomes `JoinOwnerBounds` (R7-M321's place, renamed so the concept keeps one name): the Type's clauses (`NextClause`) and the input premises are joined through one guard and one meet. A Type without clauses now joins too.
   - **B1 (`QuantifiedBy`).** A bound names only the construction's terms: a longer end naming an Origin that the constructor quantifies (its own Origins, a nested Function Type's, also as a meet's operand: `QuantifiedBy(longer, function)`, SPEC 10.8, as `CollectOriginInference` reads it) is no bound; the trial solves it and `RequireInputPremises` judges it (`BoundOrigins`' rule: a relation over an Origin that this inference does not solve is no bound). Rejected: joining it (the constructor's own `b` reached the caller's body: `CheckFaulted_Kd`, BU-102's C1-F4 view, rf-ownn-v, rf-ownd-v, rf-ownn-i).
@@ -32821,6 +32823,47 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected.** "Held by its kept Origin" (M's ruling 1.2): a fact that exists only after the solve, and no program separates the two wordings (k2-nm-i); the input arm's published entry is the one fact the solve can read. A Condition coverage match: a second test; the Condition matches exactly. A flag match (C1).
   - **Not matched, as designed.** The value call's input solve walks without the Function Item's binding (ResultPremises.cs:735; PLAN G2147), so h-vc-i and hcv-i keep both decisions; one relation reported twice on dev is PLAN G2148. `FormResultPremises` and `ProvesResultPremises` are unchanged: a skipped bound's relation is still judged by the obligation row (f-c4 C2).
   - **Moves (Q13; `g2130/impl/cells-c4.tsv`, 264 programs vs commit 3; as design-c4.md section 4 predicts).** 6 rejected programs lose commit 2's second record for one Refuted relation, back to dev's one: b-found-i, b-c-i (rows 272, 277), h-nm-i and h-mt-i (at `found`), b-keep-i (row 278) and h-keep-i (at `keep(...)`). No other cell moves: sv-nm-i, sv-nm-v, sh-nm-i, sh-nm-v, the value calls (h-vc-*, hcv-*), rb-v, rb-i, b-ret-i, b-c-v and every Part R gain as at commit 3; no MISSING, `CheckFaulted_Kd` or `InternalInvariant_Kd`.
+- **R7-M357 A nested body reads an enclosing region fixed at its call, named by an admitted value, at its shorter end (RS-6i;
+  PLAN G2133)** (Middle, Binding, 2026-12-14; Major, an acceptance mover and a record mover; design `artifacts/units/rs-6i/design.md`,
+  M's G2133 ruling 2 and RS-6i rulings 1-3) SPEC 15.3.6, 15.6.5. Supersedes, for the shorter end, the reading of R7-M225 that R7-M352
+  placed in the admission: "no premise at a shorter one".
+  - **Rule.** The body oracle's admission (UniversalRelations: Equate's atom loop and ValueEdge's gate) takes a region fixed at its call
+    (FixedAtCall) that an admitted region's value names, in a body to which it is enclosing. Its one value edge at each closed
+    condition k is `value(k) outlives q`: Table.Request(q, k), which is SourcesValue(q, k), the call's bounds present there.
+    - It gets no `q outlives value` edge. Its longer end stays its sources (Outlives' source arm, IsOpenStandIn: R7-M225, unchanged).
+    - A `let`-fixed call region (Declaration) has no table value and gets no edge. Every lower or mixed row is one
+      (LowerBoundRows, FixCallRegions), and so is an every-case upper row that FixCallRegions leaves open and its `let` fixes
+      (rs-6i/xr xr-unev-v, V, rejected UnprovenOriginRelation_Kd as before: PLAN G2153, the separate unit that values a `let`-fixed
+      call region in LocalRegions).
+    - Nothing is carried through it: CarriedIn keeps RegionVariable.
+    - Reads' DEBUG assert states the widened admission: `RegionVariable || FixedAtCall`.
+  - **Reason that no longer holds.** "No premise at a shorter one" was kept because the value of a call region fixed at its call may
+    lack a sole `var` bound (RS-6b B3). That changes only `q outlives value`. The meet of the recorded upper bounds outlives q even with
+    some of them missing (M's G2133 ruling 2, item 6), so the shorter end's edge holds wherever its entries are present. hd-mixapp-i and
+    hd-g2app-i need the other half, so they stay rejected.
+  - **Moves (Q13).**
+    - Accepted, from UnprovenOriginRelation_Kd: d1-v, d2-v, var-v, later-v, rel-let-both-slot-v, rel-let-both-slotd-v,
+      rel-var-both-slotd-v, clo-r5f-v, meth-v, fi-v.
+    - In RS-1's corpus, with M's consent (`rs-6i/m-consent/labels.md`), the same rule held through a `var`:
+      - g1862 m3a-nest2-v (V) and rs-f10 b15-remwait-v (V) are accepted.
+      - rs-f10 b15-remwait-i (I) loses a false UnprovenOriginRelation_Kd at its store `last = value`. Its lines 1-13 are b15-remwait-v's.
+        It keeps its true ComparisonLoanConflict_Kd at `n = 2`.
+    - M's adversarial twins adv-noq-i and adv-noq-v (an unbounded store) stay rejected.
+    - Found after the gate by RS-6j's design twins (M's consent, 12-14 10:4x): rs-6j/p/qa-s-v (V; a Closure's shorter end through a call region, `u1 outlives q`, q == A == u1) is accepted (UnprovenOriginRelation_Kd 10:72 on dev), the same rule.
+    - The A5 corpus has 0 moves.
+  - **Guards:**
+    - d1-i, d2-i, var-i, later-i (two records), nc-i, none-i, short-i, low-v/-i, lowlate-i, slote-i, slote-var-i, clo-r5f-i, meth-i,
+      fi-i, inv-i, decl-long-i;
+    - the blocking hd-mixapp-i and hd-g2app-i;
+    - RS-6a ruling 4.2's 14 programs.
+
+    rb-short-v needs RS-6e too.
+  - **Rejected.**
+    - Both halves (`q == value`): that would accept hd-mixapp-i before the sole-`var`-bound rule exists (B3).
+    - Reading SourcesValue directly for a Declaration-fixed region: that is a second value reading beside RegionValue.
+    - Carrying q (CarriedIn): it would carry in turn through q, which is RS-6e's walk.
+  - **Overlap.** RS-6b c2 lands after RS-6i (ruling 1.4). Its per-class value loop keeps the `FixedAtCall` admission, and the edge reads
+    the class's `At(q, B)`.
 
 ## Tatara (adopted 2026-11-19)
 
