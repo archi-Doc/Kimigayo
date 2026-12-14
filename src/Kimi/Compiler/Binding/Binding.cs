@@ -291,6 +291,7 @@ public sealed partial class Binding
         }
 
         this.PrepareStorage();
+        this.PublishFormations(); // SPEC 15.3.2, 15.3.3 (O-757 (A)): every Type's formation exists before any signature or body reads it.
         // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
         this.ComputeSlotProperties();
         this.ValidateInlineLayouts();

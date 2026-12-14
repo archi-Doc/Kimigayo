@@ -319,7 +319,7 @@ public sealed partial class Binding
         {
             if (declaringType?.Symbol is { } owner)
             {
-                origin = this.SubstituteStoredOrigin(origin, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments);
+                origin = this.SubstituteStoredOrigin(origin, owner.Declaration, OccurrenceOrigins(declaringType, [BoundOrigin.Static]));
             }
 
             return this.SubstituteStoredOrigin(origin, definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));

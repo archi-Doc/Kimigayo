@@ -425,6 +425,13 @@ public sealed partial class Binding
             this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(slot)));
         }
 
+        // An abstract Type's owned atom, stored in every case (PLAN G2134); a held declaration site forms none (StoredTypeSite), nor does
+        // a held callable signature's part (SPEC 15.2.3).
+        if (discharge != OriginDischarge.HeldResult && this.OwnedOrigin(inner) is { } owned && !HeldAlone(owned, outer) && !this.StoredTypeSite(use.Use))
+        {
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, owned, outer, WellFormed: true, Discharge: row, Condition: condition));
+        }
+
         for (var i = 0; i < inner.OriginArguments.Count; i++)
         {
             var argument = inner.OriginArguments[i];

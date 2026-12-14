@@ -565,7 +565,7 @@ public sealed partial class Binding
             {
                 var longer = this.SubstituteClauseOrigin(relation.Longer, callee, default, default, declaring);
                 var shorter = this.SubstituteClauseOrigin(relation.Shorter, callee, default, default, declaring);
-                this.AddPremise(environment, longer, shorter, relation.Equality, OriginPremiseRule.Declaration);
+                this.AddPremise(environment, longer, shorter, relation.Equality, OriginPremiseRule.Declaration, BorrowPattern.None);
             }
         }
 

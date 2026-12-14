@@ -204,8 +204,15 @@ public sealed partial class Binding
         return false;
     }
 
-    // A cursor before the first of a Type's clauses (NextClause).
-    private static (Koto? Declaration, int Next) ClausesOf(BoundType type) => (type.Symbol?.Declaration, 0);
+    // A cursor before the first of a Type's clauses (NextClause): the row to read next, and the pair-slot operand of the row before it
+    // to state next (1 for the first; 0 for none).
+    private static (Koto? Declaration, int Next, int Slot) ClausesOf(BoundType type) => (type.Symbol?.Declaration, 0, 0);
+
+    // Whether a use of `type` may owe a clause (NextClause): it has Origin arguments, which its declaration's and containers' clauses
+    // relate, or its declaration publishes a formation, which its Type arguments alone may instantiate (O-757 (A): `Z<ref/i32 during o>`).
+    private bool StatesClauses(BoundType type)
+        => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 ||
+            (type.Symbol?.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && stated.FormationRows.Length != 0);
 
     // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
     // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a `let` region kept as the slot (OriginAtUse
@@ -712,18 +719,44 @@ public sealed partial class Binding
     // containers' Constraints (EndTypeFormation). The obligations and the premises read it here alike: a premise read without its
     // obligation is a leak. A Type without Origin arguments inherits no slot, and a symbol that is no container (an associated Type, a
     // function's Item) has no container's clause; only the Type's own path head reads its declaration alone (HeadConditions, SPEC 8.2.3).
-    private bool NextClause(BoundType type, ref (Koto? Declaration, int Next) cursor, out OriginRelation clause)
+    // SPEC 15.3.2, 15.6.1, 8.5.4 (O-757 (A); DECISIONS R7-M<m>): after its own declaration's clauses, its formation (PublishFormations), a
+    // pair's `o` substituted through the Type's arguments, an owned atom by the meet of the stored Origins of its parameter's Type argument
+    // (OwnedMeet), and its Semantics cases those arguments select at `use` (FormationCase): a row whose case they never select is none. A
+    // container's formation is no condition of a nested Type's use. SPEC 15.6.1, 8.1.1, 8.1.2 (DECISIONS R7-M<m> S6): the longer end's
+    // image is per case (OwnedImage), so each pair slot that only its binder's borrow cases hold, at any depth, is stated after the row as
+    // its own clause under its own binder's Bit (cursor.Slot), as the premises give it; an equality's ends and the shorter end are read in
+    // every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never split).
+    private bool NextClause(BoundType type, ref (Koto? Declaration, int Next, int Slot) cursor, Koto use, out OriginRelation clause)
     {
-        for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0))
+        for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0, 0))
         {
-            if (this.originDeclarations.TryGetValue(declaration, out var stated) && stated.Completed && cursor.Next < stated.Relations.Length)
+            if (!this.originDeclarations.TryGetValue(declaration, out var stated) || !stated.Completed)
             {
-                var relation = stated.Relations[cursor.Next++];
-                var (binder, arguments) = (type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments);
+                continue;
+            }
+
+            var formation = ReferenceEquals(declaration, type.Symbol!.Declaration) ? stated.FormationRows : default;
+            while (cursor.Slot != 0 || cursor.Next < stated.Relations.Length + formation.Length)
+            {
+                var (i, slot) = cursor.Slot == 0 ? (cursor.Next++, 0) : (cursor.Next - 1, cursor.Slot);
+                var relation = i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length];
+                if (this.FormationCase(type, relation, use) is not { } condition)
+                {
+                    continue;
+                }
+
+                Span<BoundOrigin> single = [BoundOrigin.Static];
+                var (binder, types) = (type.Symbol!.Declaration, (BoundType[])type.Components);
+                var arguments = OccurrenceOrigins(type, single);
+                var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+                var longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments, types: types);
+                longer = relation.Equality ? this.OwnedMeet(longer, type, use) : this.OwnedImage(longer, type, use, ref slots);
+                cursor.Slot = slot < (slots?.Count ?? 0) ? slot + 1 : 0;
                 clause = relation with
                 {
-                    Longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments),
-                    Shorter = this.SubstituteStoredOrigin(relation.Shorter, binder, arguments),
+                    Longer = slot == 0 ? longer : slots![slot - 1].Slot,
+                    Shorter = this.OwnedMeet(this.SubstituteStoredOrigin(relation.Shorter, binder, arguments, types: types), type, use),
+                    Condition = slot == 0 ? condition : condition | slots![slot - 1].Case,
                 };
                 return true;
             }
@@ -733,7 +766,7 @@ public sealed partial class Binding
         return false;
 
         Koto? Enclosing(Koto declaration)
-            => type.OriginArguments.Count != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
+            => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
     }
 
     // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for
@@ -745,11 +778,11 @@ public sealed partial class Binding
     private ConstraintProof CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body)
     {
         var cursor = ClausesOf(type);
-        while (this.NextClause(type, ref cursor, out var clause))
+        while (this.NextClause(type, ref cursor, at, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
             if (!ConstrainsRegions(a, b, body) &&
-                (!this.ProvesOriginOutlives(a, b, at, body) || (clause.Equality && !this.ProvesOriginOutlives(b, a, at, body))))
+                (!this.ProvesOriginOutlives(a, b, at, body, clause.Condition) || (clause.Equality && !this.ProvesOriginOutlives(b, a, at, body, clause.Condition))))
             {
                 return ConstraintProof.Unknown;
             }
@@ -786,11 +819,11 @@ public sealed partial class Binding
     private void ClauseObligationPart(BoundType type, Koto occurrence, uint query)
     {
         this.termWalks++;
-        var cursor = type.OriginArguments.Count == 0 ? default : ClausesOf(type);
-        while (this.NextClause(type, ref cursor, out var clause))
+        var cursor = this.StatesClauses(type) ? ClausesOf(type) : default;
+        while (this.NextClause(type, ref cursor, occurrence, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
-            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax);
+            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition);
             if (!ReferenceEquals(a, b) &&
                 (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
             {

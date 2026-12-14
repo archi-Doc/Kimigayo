@@ -62,10 +62,9 @@ public sealed partial class Binding
         return null;
     }
 
-    // A Slice keeps its one slot as the Type's own Origin (Binding.TypeOrigins); every other container keeps its slots as Origin
-    // arguments.
+    // A container's slot at an occurrence (OccurrenceOrigins: a Slice keeps its one slot as the Type's own Origin, Binding.TypeOrigins).
     private static BoundOrigin? QualifierSlot(BoundType qualified, int slot)
-        => qualified.Kind == BoundTypeKind.Slice ? slot == 0 ? qualified.Origin : null : slot < qualified.OriginArguments.Count ? qualified.OriginArguments[slot] : null;
+        => OccurrenceOrigins(qualified, [BoundOrigin.Static]) is var origins && slot < origins.Length ? origins[slot] : null;
 
     private static BoundOrigin? InferenceAtom(BoundOrigin origin)
     {

@@ -690,6 +690,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool carriesOrigin;
     private readonly bool carriesRawOrigin;
     private readonly bool storesOrigin;
+    private readonly bool storesWritten; // StoresOrigin without abstract Types' owned atoms: what RelatesOrigin and FormsRelation read.
     private readonly bool formsRelation;
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
@@ -735,7 +736,8 @@ public sealed class BoundType : IEquatable<BoundType?>
         var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsAdaptation;
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
         BindingSymbol[] pair = [];
-        var stores = found || original;
+        var written = found || original;
+        var stores = written || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var layer = (origin is not null && !raw) || original || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
         var relation = originArguments is { Length: > 0 };
         var abstractPart = this.IsAbstract;
@@ -749,7 +751,8 @@ public sealed class BoundType : IEquatable<BoundType?>
             found |= components[i].carriesOrigin;
             raw |= components[i].carriesRawOrigin;
             stores |= components[i].storesOrigin;
-            relation |= components[i].formsRelation || (layer && components[i].storesOrigin);
+            written |= components[i].storesWritten;
+            relation |= components[i].formsRelation || (layer && components[i].storesWritten);
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
             pair = MergeBinders(pair, components[i].pairLayerBinders);
@@ -800,6 +803,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.carriesOrigin = found;
         this.carriesRawOrigin = raw;
         this.storesOrigin = stores;
+        this.storesWritten = written;
         this.formsRelation = relation;
         this.carriesOriginOrSlot = slot;
         foreach (var argument in this.LengthArguments)
@@ -951,22 +955,24 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal bool CarriesAnyOrigin => this.carriesOrigin || this.carriesRawOrigin;
 
     /// <summary>Gets a value indicating whether this Type or any nested component stores an Origin in some Semantics case (SPEC 8.1.1,
-    /// 15.3.7): a written Origin or Origin argument, or the implicit outer Origin <c>o</c> of an original pair layer <c>s/T</c>, which no
-    /// Type writes (<see cref="Binding.OuterOrigin"/>).</summary>
+    /// 15.3.7): a written Origin or Origin argument, the implicit outer Origin <c>o</c> of an original pair layer <c>s/T</c>, which no
+    /// Type writes (<see cref="Binding.OuterOrigin"/>), or an abstract Type's owned atom (SPEC 15.2.3, 15.6.1; Binding.OwnedOrigin).</summary>
     /// <remarks>Gates the well-formedness walks, premises and obligations; inference, fits and Loans read only written Origins.</remarks>
     internal bool StoresOrigin => this.storesOrigin;
 
     /// <summary>Gets a value indicating whether the well-formedness of this Type or a nested component may relate two Origins (SPEC
     /// 15.6.1): it has an Origin argument, which its declaration's clauses may relate (15.3.3), or a layer with an outer Origin over a
-    /// component that stores one (<see cref="StoresOrigin"/>).</summary>
+    /// component that stores a written one or a pair's <c>o</c>; an abstract Type's owned atom is related by the expression that formed
+    /// an inferred Type, never by its walk (PLAN G2134), and so is the formation of a Type without Origin arguments (<c>Z&lt;T&gt;</c>;
+    /// O-757 (A)), which the forming expression proves.</summary>
     /// <remarks>Gates the walk of a body's inferred Types: <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
     internal bool FormsRelation => this.formsRelation;
 
-    /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores one (SPEC 8.1.1,
-    /// <see cref="StoresOrigin"/>) or carries a written one (<see cref="CarriesOrigin"/>). The one gate of a local's regions (SPEC
-    /// 15.4.2) and of a call fit's relation (15.6.4; R7-P7b-2 A1).</summary>
-    /// <remarks>An own row's carried Origin is a stored one, so on own rows it reads as <see cref="StoresOrigin"/>.</remarks>
-    internal bool RelatesOrigin => this.storesOrigin || this.carriesOrigin;
+    /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores a written one or a pair's
+    /// <c>o</c> (SPEC 8.1.1; <see cref="StoresOrigin"/> without owned atoms) or carries a written one (<see cref="CarriesOrigin"/>). The
+    /// one gate of a local's regions (SPEC 15.4.2) and of a call fit's relation (15.6.4; R7-P7b-2 A1).</summary>
+    /// <remarks>An own row's carried Origin is a stored one, so on own rows it reads as that stored value.</remarks>
+    internal bool RelatesOrigin => this.storesWritten || this.carriesOrigin;
 
     /// <summary>Gets a value indicating whether this Type's parts as PartsOf reads them (its own, and its held row: a held context's
     /// instance or its own frame, TyCtxt.OwnFrame) carry an Origin, a raw layer's included, a Type Parameter or a pair's target (SPEC

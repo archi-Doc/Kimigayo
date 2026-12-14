@@ -89,16 +89,16 @@ public sealed partial class Binding
     // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Condition (None for every case), stored
     // in Type; or a declared clause of Type (Clause), its ends in the same two pairs of terms, an equality where Equality.
     private readonly record struct WellFormedPremise(
-        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, BorrowPattern Condition, BoundType Type, OriginRelationKoto? Clause, bool Equality);
+        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, BorrowPattern Condition, BoundType Type, Koto? Clause, bool Equality);
 
     // A part of an enumeration's walk: a pattern part as the walk reads it (PatternPart; none inside a slot's solution) beside its Type at
     // the use and the argument part beside them, above a borrow layer or below one (Stored), with the step it resumes at and, above a
     // layer, the next of the clauses its Type adds (NextClause), and the same clause of the pattern part (PatternClauses).
     private record struct WellFormedFrame(BoundType? Pattern, BoundType Type, BoundType? Argument, bool Stored)
     {
-        internal (Koto? Declaration, int Next) Clauses;
+        internal (Koto? Declaration, int Next, int Slot) Clauses;
 
-        internal (Koto? Declaration, int Next) PatternClauses;
+        internal (Koto? Declaration, int Next, int Slot) PatternClauses;
 
         internal bool Signature { get; init; } // Below a layer, whether the part lies in a held Function Type's signature.
 
@@ -174,9 +174,13 @@ public sealed partial class Binding
                 return false;
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            Span<BoundOrigin> one = [BoundOrigin.Static];
+            Span<BoundOrigin> other = [BoundOrigin.Static];
+            var origins = OccurrenceOrigins(type, one);
+            var arguments = OccurrenceOrigins(argument, other);
+            for (var i = 0; i < origins.Length; i++)
             {
-                if (!ReferenceEquals(type.OriginArguments[i], argument.OriginArguments[i]))
+                if (!ReferenceEquals(origins[i], arguments[i]))
                 {
                     return false;
                 }
@@ -273,8 +277,8 @@ public sealed partial class Binding
 
         // The clauses a part's Type adds (SPEC 15.3.3; NextClause): an input's or a selected call's result's, with Origin arguments other
         // than the argument's own Type's, whose well-formedness covers them.
-        private readonly (Koto? Declaration, int Next) TypeClauses(BoundType type, BoundType? argument)
-            => this.subject == WellFormedSubject.NamedResult || type.OriginArguments.Count == 0 || SameOriginArguments(type, argument) ? default : ClausesOf(type);
+        private readonly (Koto? Declaration, int Next, int Slot) TypeClauses(BoundType type, BoundType? argument)
+            => this.subject == WellFormedSubject.NamedResult || !this.binding.StatesClauses(type) || SameOriginArguments(type, argument) ? default : ClausesOf(type);
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
         // part; none inside a slot's solution) and the use's, then the stored walk of the layer it forms at the use, then its components;
@@ -286,10 +290,21 @@ public sealed partial class Binding
         private bool NextPart(ref WellFormedFrame frame)
         {
             var pattern = frame.Pattern;
-            if (this.binding.NextClause(frame.Type, ref frame.Clauses, out var clause))
+            if (this.binding.NextClause(frame.Type, ref frame.Clauses, this.use, out var clause))
             {
-                var own = pattern is not null && this.binding.NextClause(pattern, ref frame.PatternClauses, out var stated) ? stated : (OriginRelation?)null;
-                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, BorrowPattern.None, frame.Type, clause.Syntax, clause.Equality);
+                // The pattern part's same row: one declaration, one position (a formation row the use selects no case of is skipped at
+                // both, since the pattern's argument for its binder is the use's own or what the call's binding replaces).
+                var own = (OriginRelation?)null;
+                if (pattern is not null && frame.PatternClauses.Declaration is not null)
+                {
+                    // A pair-slot clause's counterpart is the pattern part's row (S6): its longer end holds the owned atom whose image at
+                    // the use the slot is an operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
+                    frame.PatternClauses = (frame.Clauses.Declaration, frame.Clauses.Next - 1, 0);
+                    own = this.binding.NextClause(pattern, ref frame.PatternClauses, this.use, out var stated) && frame.PatternClauses.Next == frame.Clauses.Next ? stated
+                        : throw new InvalidOperationException($"The pattern `{pattern}` does not state the clause of `{frame.Type}` at its position (InternalInvariant; O-757).");
+                }
+
+                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, clause.Syntax, clause.Equality);
                 return true;
             }
 
@@ -362,12 +377,22 @@ public sealed partial class Binding
                     this.Premise(pattern is null ? null : origin, type, value, argument is null ? null : this.binding.OuterOrigin(argument), RequiredCondition(slot));
             }
 
-            if (step <= arguments)
+            if (step == 1)
             {
-                return this.Premise(pattern?.OriginArguments[step - 1], type, type.OriginArguments[step - 1], argument?.OriginArguments[step - 1], BorrowPattern.None);
+                // SPEC 15.2.3, 15.6.1 (PLAN G2134): an abstract Type's owned atom, stored in every case. A body's inferred Type takes no
+                // atom step: the expression that formed it relates its atom (a call's result obligation, a premise, a finite Borrow, a
+                // Field read under its holder's published well-formedness), and its walk would state that relation twice. A held
+                // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins).
+                return this.subject != WellFormedSubject.InferredType && !frame.Signature && this.binding.OwnedOrigin(type) is { } owned &&
+                    this.Premise(pattern is null ? null : this.binding.OwnedOrigin(pattern), type, owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None);
             }
 
-            var i = step - arguments - 1;
+            if (step - 1 <= arguments)
+            {
+                return this.Premise(pattern?.OriginArguments[step - 2], type, type.OriginArguments[step - 2], argument?.OriginArguments[step - 2], BorrowPattern.None);
+            }
+
+            var i = step - arguments - 2;
             if (i < PartCount(shape))
             {
                 var child = argument is null ? null : Part(argument, i);

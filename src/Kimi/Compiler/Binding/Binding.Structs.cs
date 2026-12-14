@@ -628,7 +628,8 @@ public sealed partial class Binding
     // (NextClause) and the well-formedness premises of each instantiated input of `function`, a default's too, the parameter's Type at the
     // use with the owner's unsupplied slots kept, read in one set of terms as a walk without a substitution reads them, but for a longer
     // end that names an Origin the constructor quantifies (its own Origins, a nested Function Type's, also as an operand of a meet): callee
-    // terms, which the trial solves, are no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it). A slot that the
+    // terms, which the trial solves, are no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it), nor is an owned atom
+    // of the owner's own Type parameter that the construction leaves to inference (OwnerAtom). A slot that the
     // arguments gave becomes the meet of all its upper bounds: a bound's longer end joins its shorter slot (a meet is none), read in turn
     // through the other slots (`static`, the meet's identity, for one without a bound). A longer end that the premises at `call` prove to
     // outlive the slot's bound is no operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let`
@@ -646,13 +647,25 @@ public sealed partial class Binding
         var rented = this.originScratch.Rent(origins.Length);
         try
         {
+            // A formation row's owned atom is the constructed Type's argument's meet (OwnedMeet), never the declaration's own atom; a row of
+            // some Semantics cases is no bound (bounds are optional; FormOwnClauses judges it).
             var cursor = ClausesOf(self);
-            while (this.NextClause(self, ref cursor, out var clause))
+            while (this.NextClause(self, ref cursor, call, out var clause))
             {
-                this.ownerBounds.Add((clause.Longer, clause.Shorter));
-                if (clause.Equality)
+                if (!clause.Condition.IsNone)
                 {
-                    this.ownerBounds.Add((clause.Shorter, clause.Longer));
+                    continue;
+                }
+
+                var (longer, shorter) = (this.OwnedMeet(clause.Longer, type, call), this.OwnedMeet(clause.Shorter, type, call));
+                if (!OwnerAtom(longer, owner.Declaration))
+                {
+                    this.ownerBounds.Add((longer, shorter));
+                }
+
+                if (clause.Equality && !OwnerAtom(shorter, owner.Declaration))
+                {
+                    this.ownerBounds.Add((shorter, longer));
                 }
             }
 
@@ -664,12 +677,12 @@ public sealed partial class Binding
                     {
                         // SPEC 10.8: an Origin the constructor quantifies is no bound for the construction's (as CollectOriginInference's).
                         var (longer, outer) = (premise.Longer ?? premise.Value, premise.Outer ?? premise.Substituted);
-                        if (!QuantifiedBy(longer, function))
+                        if (!QuantifiedBy(longer, function) && !OwnerAtom(longer, owner.Declaration))
                         {
                             this.ownerBounds.Add((longer, outer));
                         }
 
-                        if (premise.Equality && !QuantifiedBy(outer, function))
+                        if (premise.Equality && !QuantifiedBy(outer, function) && !OwnerAtom(outer, owner.Declaration))
                         {
                             this.ownerBounds.Add((outer, longer));
                         }
@@ -712,6 +725,26 @@ public sealed partial class Binding
         {
             this.originScratch.Return(rented, clearArray: true);
             this.ownerBounds.RemoveRange(start, this.ownerBounds.Count - start);
+        }
+
+        // An owned atom of the constructed Type's own Type parameter (its Declaration the owner), itself or a meet's operand: the
+        // construction did not give that argument, so the end is in the owner's terms, which the trial solves (as QuantifiedBy's).
+        static bool OwnerAtom(BoundOrigin origin, Koto owner)
+        {
+            if (origin.IsOwned && ReferenceEquals(origin.Declaration, owner))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (OwnerAtom(origin.Operands[i], owner))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 

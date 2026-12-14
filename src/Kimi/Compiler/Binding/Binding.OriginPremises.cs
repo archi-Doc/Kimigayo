@@ -411,14 +411,57 @@ public sealed partial class Binding
         return environment.Closure.Node(resolved, out _);
     }
 
-    private void AddPremise(OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, bool equality, OriginPremiseRule rule)
+    // SPEC 15.2.3 (PLAN G2134; DECISIONS R7-M<m>): the content of `A is Owned` where the Constraint enters the environment, the one
+    // producer of its edge: every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives `static`, a premise of A's declaring
+    // scope (R1). The abstract Types the Constraints in scope at `from` constrain (each Constraint scope's facts, stated or inherited, and a
+    // Contract's Self) are each judged by the one Owned proof there, so a Constraint that implies Owned (a Contract's premise, a requirement)
+    // adds it too. Every closure built from the environment (a request's, a body's oracle) holds the edge, and the atom's node exists
+    // because this premise names it. A walk under a held instance adds none: its frames' Types are the instance's arguments, whose Owned
+    // facts are the use's own (ExtractHeldPremises).
+    private void AddOwnedPremises(OriginPremiseEnvironment environment, Koto? from)
+    {
+        if (from is null || environment.Instance is not null)
+        {
+            return;
+        }
+
+        for (var scope = this.ConstraintScope(from); scope is not null; scope = scope.Parent)
+        {
+            if (scope.Owner is ContractKoto && HirTables.Symbol(scope.Owner) is { } contract)
+            {
+                this.AddOwnedPremise(environment, this.ContractSelfType(contract), from);
+            }
+
+            if (scope.Constraints is { } constraints)
+            {
+                foreach (var fact in constraints.Facts)
+                {
+                    if (fact is { Kind: ConstraintKind.Contract, Subject: { IsAbstractType: true } subject })
+                    {
+                        this.AddOwnedPremise(environment, subject, from);
+                    }
+                }
+            }
+        }
+    }
+
+    private void AddOwnedPremise(OriginPremiseEnvironment environment, BoundType type, Koto from)
+    {
+        if (this.ProveOwned(type, from) == ConstraintProof.Proven && this.OwnedOrigin(type) is { } owned)
+        {
+            AddPremiseEdge(environment, this.PremiseNode(environment, owned), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, BorrowPattern.None);
+        }
+    }
+
+    // A premise in the Semantics cases `condition` (None: every case; a formation row's, SPEC 15.6.5).
+    private void AddPremise(OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, bool equality, OriginPremiseRule rule, BorrowPattern condition)
     {
         var a = this.PremiseNode(environment, longer);
         var b = this.PremiseNode(environment, shorter);
-        AddPremiseEdge(environment, a, b, rule, BorrowPattern.None);
+        AddPremiseEdge(environment, a, b, rule, condition);
         if (equality)
         {
-            AddPremiseEdge(environment, b, a, rule, BorrowPattern.None);
+            AddPremiseEdge(environment, b, a, rule, condition);
         }
     }
 
@@ -431,6 +474,7 @@ public sealed partial class Binding
     private void ExtractOriginPremises(OriginPremiseEnvironment environment, Koto? from)
     {
         Koto? previous = null;
+        var own = true; // Whether the next container frame is the use's own Type.
         for (var node = from; node is not null; previous = node, node = node.Parent)
         {
             if (!PremiseFrame(node, previous))
@@ -471,13 +515,25 @@ public sealed partial class Binding
                 }
             }
 
-            // Only declaration contracts are assumptions. A field or local relation being checked must never prove itself.
+            // Only declaration contracts are assumptions: the use's own struct or enum D adds its formation once published, in every frame of
+            // D (SPEC 15.3.2, 15.3.3, 15.6.1; O-774 (A); DECISIONS R7-M<m> rule W): the remaining conditions are computed from the public
+            // premises before publication, and later judgments read the formation. An outer container adds its clauses alone. A local
+            // relation being checked must never prove itself, and a Field's or payload's rows are its Type's formation, never an obligation
+            // (PublishFormations).
             if ((node is FunctionKoto or PropertyAccessorKoto or DeclarationContainerKoto || requirement) &&
                 this.originDeclarations.TryGetValue(node, out var declaration) && declaration.Completed)
             {
                 this.AddDeclarationPremises(environment, declaration.Relations);
+                if (node is DeclarationContainerKoto && own && declaration.FormationPublished)
+                {
+                    this.AddDeclarationPremises(environment, declaration.FormationRows);
+                }
             }
+
+            own &= node is not DeclarationContainerKoto;
         }
+
+        this.AddOwnedPremises(environment, from);
 
         // SPEC 15.3.7, the owner's (a): a request made in a Callable comparison assumes the own well-formedness of the comparison's
         // required signature and of each enclosing comparison's; no other request sees them.
@@ -607,7 +663,7 @@ public sealed partial class Binding
     {
         foreach (var relation in relations)
         {
-            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, OriginPremiseRule.Declaration);
+            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, OriginPremiseRule.Declaration, relation.Condition);
         }
     }
 
@@ -636,7 +692,7 @@ public sealed partial class Binding
         {
             var a = this.SubstituteStoredOrigin(relation.Longer, associated.Declaration, arguments);
             var b = this.SubstituteStoredOrigin(relation.Shorter, associated.Declaration, arguments);
-            this.AddPremise(environment, a, b, relation.Equality, OriginPremiseRule.Associated);
+            this.AddPremise(environment, a, b, relation.Equality, OriginPremiseRule.Associated, BorrowPattern.None);
         }
     }
 
@@ -719,13 +775,19 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.3: a well-formed Type's clauses (NextClause) are premises under `rule` (an input's, R2; a result's, R3).
+    // SPEC 15.3.3: a well-formed Type's clauses (NextClause) are premises under `rule` (an input's, R2; a result's, R3), its declaration's
+    // formation part only once published (rule W: the second reader of FormationPublished, beside ExtractOriginPremises' own-D reader).
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
         var cursor = ClausesOf(type);
-        while (this.NextClause(type, ref cursor, out var clause))
+        while (this.NextClause(type, ref cursor, environment.Use, out var clause))
         {
-            this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, rule);
+            if (this.originDeclarations.TryGetValue(cursor.Declaration!, out var stated) && cursor.Next > stated.Relations.Length && !stated.FormationPublished)
+            {
+                continue; // Rule W (O-774 (A); DECISIONS R7-M<m>): a declaration's formation part (its rows after its Relations) is a premise once published.
+            }
+
+            this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, rule, clause.Condition);
         }
     }
 
@@ -828,6 +890,11 @@ public sealed partial class Binding
         if (this.StoredSlot(type, ref environment.At, out var slot, environment.Comparison) is { } origin)
         {
             AddPremiseEdge(environment, this.PremiseNode(environment, origin), shorter, rule, condition | slot);
+        }
+
+        if (rule != OriginPremiseRule.HeldResult && this.OwnedOrigin(type) is { } owned)
+        {
+            AddPremiseEdge(environment, this.PremiseNode(environment, owned), shorter, rule, condition); // Every case; never in a held signature.
         }
 
         for (var i = 0; i < type.OriginArguments.Count; i++)

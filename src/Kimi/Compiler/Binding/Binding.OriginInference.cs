@@ -60,6 +60,26 @@ public sealed partial class Binding
     // a lower bound) are OriginVariance's values, both Invariant, neither Unused.
     private static OriginVariance SolveRow(int polarity) => (OriginVariance)polarity;
 
+    // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
+    // the use (BoundOrigins, the solve's Conditional, CallBound).
+    private static bool HoldsOwnedAtom(BoundOrigin origin)
+    {
+        if (origin.IsOwned)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (HoldsOwnedAtom(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // A clean solve state for `binder`'s solve at `use` (OriginInference.Use, Binder), from the pool or new.
     private OriginInference RentInference(Koto use, Koto binder)
     {
@@ -251,7 +271,7 @@ public sealed partial class Binding
         inference.Source = default;
 
         BoundOrigin Project(BoundOrigin origin) => declaringType?.Symbol is { } owner ?
-            this.SubstituteStoredOrigin(origin, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments) : origin;
+            this.SubstituteStoredOrigin(origin, owner.Declaration, OccurrenceOrigins(declaringType, [BoundOrigin.Static])) : origin;
     }
 
     // With `select`, candidate applicability: the bounds are not judged, since the Origin relations of a fit never change a selection
@@ -481,11 +501,13 @@ public sealed partial class Binding
             // operand would make the solution name an Origin it does not depend on. An anchor, also a `let` region's value, joins
             // whatever they prove, as in Meet: they bound nothing of what is put above it. An Origin that only positions without evidence
             // name (PremiseSolved; SPEC 15.3.6, DECISIONS BU-99) takes the meet of its premises' longer ends as its upper bound, which
-            // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above.
+            // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above. An owned
+            // atom (SPEC 15.2.3, 15.6.4 step 3; DECISIONS R7-M<m>) is a fixed Origin of the use, an input end: its premise only shortens an
+            // existing bound and is never the variable's value (its premise in some cases is never written: BoundOrigins).
             for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
             {
                 var (longer, shorter, substitute, condition) = inference.WellFormed[i];
-                if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored &&
+                if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
                     (upper is null || HasAnchor(this.OriginAtUse(stored, use, condition)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);

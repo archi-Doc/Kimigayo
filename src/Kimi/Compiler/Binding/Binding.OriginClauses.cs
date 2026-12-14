@@ -9,19 +9,21 @@ namespace Kimi.Compiler;
 // - Responsibility: ValidateOriginRelations takes a clause proof alone does not establish by its owner's part: a Field's, Case's,
 //   alias's or associated formation's it judges over FailedDeclaredRelation (JudgeDeclaredRelation), a local's it forms as the clause's
 //   row (FormLocalClause, a body relation A5 judges); and it forms the own clauses' rows of each written Type formed in a declaration
-//   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); JudgeDeclarationRows is the one judge of the Origin rows Binding
-//   formed with no executable body (DeclarationAtom, UnboundAtom), through R4-M118's chain rule for a row with an Unbound end
-//   (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
+//   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); PublishFormations, before every signature and body, decides which
+//   declaration rows are a struct's or enum's published formation (FormationOwner; SPEC 15.3.2, 15.3.3, O-757 (A)) and which it judges;
+//   JudgeDeclarationRows is the one judge of the other Origin rows Binding formed with no executable body (DeclarationAtom, UnboundAtom),
+//   through R4-M118's chain rule for a row with an Unbound end (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
 // - Inputs: the completed Origin declarations, the pass's obligations, the pass's nodes with their FormedTypes rows' frames, and the proof
 //   and relation judge (Binding.OriginProof.cs, JudgeDeclarationPosition).
-// - Outputs: Origin relation records (RecordOrigin; a declaration row's and a chain's through PublishCallRelations), a row with an
+// - Outputs: a struct's or enum's formation (OriginDeclaration.FormationRows, its one writer), Origin relation records (RecordOrigin;
+//   a declaration row's and a chain's through PublishCallRelations), a row with an
 //   Unbound end resting on its atom's failed cause (UnboundCause; rule W, no failure), or the located Unsupported limit where the atom
 //   has none, obligations for the clauses the judge leaves to region inference, and a local clause's row (FormLocalClause; a body
 //   relation, which A5 judges, DECISIONS R7-M66).
 // - Invariants: a clause is taken by its owner's part only, and FailedDeclaredRelation takes no steering flag; a clause's rows are its
 //   owner's body's (a local's, or none for a declaration's); the declaration judge judges in its own frame (ExecutableBody.Declarations,
-//   DECISIONS BU-89), a judged declaration row leaves the obligations, and a row whose ends are not declaration atoms stays for the
-//   view's validation (R4-M101 E2).
+//   DECISIONS BU-89), a judged or published declaration row leaves the obligations (a row is published or judged, never both), and a row
+//   whose ends are not declaration atoms stays for the view's validation (R4-M101 E2).
 // - Prohibitions: no proof or judgment of its own (the proof and the judge decide); no message text (the diagnostics adapter writes it).
 public sealed partial class Binding
 {
@@ -66,6 +68,89 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 15.3.2, 15.3.3, 8.5.4 (O-757 (A)): the struct or enum whose formation the rows of a declaration Type `node` are: a Type written
+    // in one of its Field's (instance storage), payload's or associated specification's declared Types, through every Type argument,
+    // outside a nested Function Type (whose result is judged where it occurs, SPEC 15.6.1); null for every other Type, a base's, a
+    // conformance argument's and a Field initializer's included. The walk ends at the first parent that is no Type argument's: its
+    // formation root's (FormationRoot).
+    private static Koto? FormationOwner(Koto node)
+    {
+        for (var current = node; current.Parent is { } parent; current = parent)
+        {
+            if (parent is FunctionTypeKoto or DeclarationKoto or IsKoto or SyntaxFormKoto)
+            {
+                return FormationRoot(current);
+            }
+        }
+
+        return null;
+    }
+
+    // SPEC 15.3.2, 8.5.4 (O-757 (A); DECISIONS R7-M<m> L1): the struct or enum whose formation root `node` is, a Type written directly as
+    // one of its Field's (instance storage), payload's or associated specification's declared Types (FormationOwner's first step, which
+    // FormationOwner reads at the end of its walk); null for every other node, a Type nested in a root included.
+    private static Koto? FormationRoot(Koto node) => node.Parent switch
+    {
+        PropertyKoto { Parent: StructKoto container } field => IsStoredVariable(field) && ReferenceEquals(field.TypeKoto, node) ? container : null,
+        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto container } } => container,
+        IsKoto { IsAssociatedConstraint: true, Parent: StructKoto or EnumKoto } specification => ReferenceEquals(specification.Right, node) ? specification.Parent : null, // Parser.ParseAssociatedTypeItem's form.
+        _ => null,
+    };
+
+    // Whether the row `longer outlives shorter` of a formation root is `owner`'s formation row: it names a declaration parameter of `owner`,
+    // a slot (a pair's `o` included) of it or of a container enclosing it, or the owned atom of a Type parameter one of them declares (by
+    // its Declaration), a meet's operand included, and no associated family's own Origin parameter (its Declaration the specification,
+    // AssociatedHead). Such a row is that specification's, judged there with the requirement's parameters substituted by
+    // position (SPEC 8.5.4), never published. Any other Parameter end is InternalInvariant_Kd.
+    private static bool FormationRow(BoundOrigin longer, BoundOrigin shorter, Koto owner)
+    {
+        var (own, family) = (false, false);
+        Read(longer);
+        Read(shorter);
+        return own && !family;
+
+        void Read(BoundOrigin origin)
+        {
+            if (origin is { Kind: OriginKind.Parameter, Declaration: { } declaring } && !(family |= AssociatedHead(declaring) is OriginApplicationKoto))
+            {
+                while (declaring is not (null or DeclarationContainerKoto or FunctionKoto))
+                {
+                    declaring = declaring.Parent;
+                }
+
+                var mine = false;
+                for (Koto? container = owner; container is DeclarationContainerKoto { IsRoot: false }; container = container.Parent)
+                {
+                    mine |= ReferenceEquals(container, declaring);
+                }
+
+                // SPEC 15.3.2, 6: a formation root names its owner's, an enclosing container's or a family's Origins only, so another
+                // declaration's Origin is a broken substitution (OccurrenceOrigins), never a row (DECISIONS R7-M<m>).
+                own = mine ? true : throw new InvalidOperationException($"The formation row of `{owner}` names `{origin}`, another declaration's Origin (InternalInvariant; PLAN G2138).");
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                Read(origin.Operands[i]);
+            }
+        }
+    }
+
+    // A formation is a set of relations (DECISIONS R7-M<m>): a row equal to one it holds, whatever its syntax, adds nothing, so the
+    // publication's repetition ends once a pass adds no new relation.
+    private static bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
+    {
+        foreach (var held in rows)
+        {
+            if (ReferenceEquals(held.Longer, longer) && ReferenceEquals(held.Shorter, shorter) && held.Equality == row.Equality && held.Condition == row.Condition)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
     // result, of any owner (R4-M162), or an outermost Type (its parent no Type) at no signature position (TypeContext: a parameter's or
     // receiver's, a result's, a specialization's argument; SPEC 15.4.2), whose Types are premises; a Constraint clause's Type is one. The
@@ -107,9 +192,9 @@ public sealed partial class Binding
         {
             for (var i = 0; i < this.nodes.Count; i++)
             {
-                if (this.nodes[i] is { } node && HirTables.TypeOf(node) is { } type && this.DeclarationTypeRoot(node))
+                if (this.nodes[i] is { } node && HirTables.TypeOf(node) is { } type && this.DeclarationTypeRoot(node) && FormationOwner(node) is null)
                 {
-                    this.AddTypeClauseObligations(type, node);
+                    this.AddTypeClauseObligations(type, node); // A formation root's rows were walked once, by PublishFormations.
                 }
             }
         }
@@ -119,6 +204,109 @@ public sealed partial class Binding
         }
 
         this.JudgeDeclarationRows();
+    }
+
+    // SPEC 15.3.2, 15.3.3, 15.6.1, 8.5.4 (O-757 (A); PLAN G2138; DECISIONS R7-M<m>): a struct's or enum's formation, the rows of its Fields',
+    // payloads' and associated specifications' declared Types (each layer's stored-Origin rows, formed at the layer's binding, and each
+    // nested Type's clauses and formation, AddTypeClauseObligations) over its own Origins (FormationRow): published, never judged.
+    // NextClause enumerates it after the declared clauses, so every reader of that one enumeration proves it where the Type is formed and
+    // assumes it where the Type is assumed well formed, the Type's own members (R1) included. A closed row and a base's or conformance
+    // argument's stay this judge's (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run before
+    // every signature and body (BindDeclarations); the walk repeats while a formation grew, since a holder's rows read its stored Types'
+    // formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished), so every remaining
+    // condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a declaration's atoms
+    // are finite and a formation is a set (Holds: a pass that adds no new row to any set grew nothing). Then every declaration of the pass
+    // publishes its formation at once, the one write of FormationPublished, with one originStateVersion bump, so no premise environment
+    // built before is reused after; a frozen library declaration's stays published.
+    private void PublishFormations()
+    {
+        var frame = this.EnterBody(ExecutableBody.Declarations);
+        try
+        {
+            for (var grew = true; grew; grew = this.MoveFormationRows())
+            {
+                for (var i = 0; i < this.nodes.Count; i++)
+                {
+                    if (this.nodes[i] is { } node && HirTables.TypeOf(node) is { } type && FormationOwner(node) is not null && this.DeclarationTypeRoot(node))
+                    {
+                        this.AddTypeClauseObligations(type, node);
+                    }
+                }
+            }
+
+            foreach (var declaration in this.originDeclarations.Values.In(this.pass))
+            {
+                declaration!.Forming.Published = true;
+            }
+
+            this.originStateVersion++;
+        }
+        finally
+        {
+            this.formingBody = frame;
+        }
+    }
+
+    // The Origin declaration that carries `owner`'s formation: a struct or enum with no clause and no Origin set has none yet
+    // (PrepareOriginDeclarations), so it is made and completed empty by the formation's own steps, as BindTypeOriginContracts does.
+    private OriginDeclaration FormationDeclaration(Koto owner)
+    {
+        var declaration = this.OriginDeclarationFor(owner);
+        if (!declaration.Completed)
+        {
+            var frame = this.EnterBody(default);
+            try
+            {
+                this.CompleteOriginDeclaration(this.BeginOriginDeclaration(owner, this.scopes[owner]));
+            }
+            finally
+            {
+                this.formingBody = frame;
+            }
+        }
+
+        return declaration;
+    }
+
+    // Moves each declaration row of a formation root (FormationOwner) whose ends are declaration atoms, neither Unbound, and that is its
+    // owner's formation row (FormationRow) from the obligations into the owner's formation, unless the premises at its use entail it (the
+    // owner's public premises, R1: its clauses and its containers', never a formation not yet published, rule W). Its Syntax is the clause
+    // it substitutes, else its layer, the related location of a use's record.
+    // Whether a formation grew.
+    private bool MoveFormationRows()
+    {
+        var (remaining, grew) = (0, false);
+        var session = this.OpenPremiseSession();
+        try
+        {
+            for (var i = 0; i < this.obligations.Count; i++)
+            {
+                var row = this.obligations[i];
+                if (row is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: false, Longer: { } longer, Shorter: { } shorter } ||
+                    FormationOwner(row.Use) is not { } owner ||
+                    !DeclarationAtom(longer = this.OriginAtUse(longer, row.Use, row.Condition)) || !DeclarationAtom(shorter = this.OriginAtUse(shorter, row.Use, row.Condition)) ||
+                    (UnboundAtom(longer) ?? UnboundAtom(shorter)) is not null || !FormationRow(longer, shorter, owner))
+                {
+                    this.obligations[remaining++] = row;
+                    continue;
+                }
+
+                this.obligationSet.Remove(new(row));
+                if (!this.PublishedPremise(row, longer, shorter) && this.FormationDeclaration(owner).Forming.FormationRows is var rows && !Holds(rows, longer, shorter, row))
+                {
+                    rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition));
+                    this.originStateVersion++; // A premise environment is versioned by the declarations' state.
+                    grew = true;
+                }
+            }
+        }
+        finally
+        {
+            session?.Close();
+        }
+
+        this.obligations.RemoveRange(remaining, this.obligations.Count - remaining);
+        return grew;
     }
 
     // SPEC 15.3.3, 15.6.5 (OJ1): the declaration judge's position for `row`, `longer outlives shorter` (`==` when the row's Equality) at
