@@ -183,6 +183,10 @@ public sealed partial class Binding
     // table holds during its enclosing body's binding and no row depends on endInTurn (the ring read).
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern? Request, bool InTurn), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> nestedReads = new();
 
+    // The running pass's part of the call regions fixed at their calls, per body that formed them (PassPart.CallFixedRegions; FixAtCall,
+    // CallRegionsFixedIn), beside its rows, so reset (ResetLocalRegions: its lists emptied, kept) and frozen with them (F's c1 review B2).
+    private Dictionary<ExecutableBody, List<BoundOrigin>> callFixedRegions;
+
     // The running pass's part of the rows (PassPart.Regions), which its steps write and reset; the driver hands it over (EnterPass),
     // Binding's own between Binds.
     private Dictionary<BoundOrigin, LocalRegion> localRegions;
@@ -770,7 +774,11 @@ public sealed partial class Binding
     // region of the body (RegionIn), a raw anchor of it (15.6.5: an inner node of a chain; PLAN G1997), or an Origin that a
     // local's annotation or initializer omitted, an alias of the bounds that solved it (ResolveInitializerOrigins), which a relation formed
     // before its solution names.
-    private static bool FollowedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind is OriginKind.Inference or OriginKind.Anchor && !EnclosingAtom(origin, body);
+    private static bool FollowedIn(BoundOrigin origin, ExecutableBody body) => FollowedKind(origin) && !EnclosingAtom(origin, body);
+
+    // The kinds whose recorded relations are followed (FollowedIn) and whose readers may read them by their sources (RegionTable.Binders'
+    // SourcesRow; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
+    private static bool FollowedKind(BoundOrigin origin) => origin.Kind is OriginKind.Inference or OriginKind.Anchor;
 
     // SPEC 15.3.4, 15.3.6 (PLAN G1756 B): whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue
     // owns: a region slot (SlotRegion) or a local input (BoundOrigin.IsLocalInput: a body inference variable of a local's initialized Type or
@@ -1971,17 +1979,29 @@ public sealed partial class Binding
         }
     }
 
-    // The Conditions the direction of `variable`, which may read both its bounds, depends on (CaseLowers): its members' positions', the
-    // upper bounds' and the Split's.
+    // The Conditions the direction of `variable`, which may read both its bounds, depends on (CaseLowers): its members' positions' and
+    // BoundConditions.
     private BorrowPattern VariesBy(int variable)
+    {
+        var (run, bits) = (this.outlivesVariables[variable], this.BoundConditions(variable));
+        for (var m = run.Start; m < run.Start + run.Count; m++)
+        {
+            var row = this.Region(this.outlivesMembers[m])!.Row;
+            bits |= (row.Covariant.Zero ? BorrowPattern.None : row.Covariant.Binders) | (row.Contravariant.Zero ? BorrowPattern.None : row.Contravariant.Binders);
+        }
+
+        return bits;
+    }
+
+    // The Conditions every case's CaseSet and CaseValue of `variable` read: its Split and its members' upper bounds' (RegionTable.Binders of
+    // a row reading its upper bounds alone; VariesBy).
+    private BorrowPattern BoundConditions(int variable)
     {
         var run = this.outlivesVariables[variable];
         var bits = run.Split;
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
-            var record = this.Region(this.outlivesMembers[m])!;
-            bits |= (record.Row.Covariant.Zero ? BorrowPattern.None : record.Row.Covariant.Binders) | (record.Row.Contravariant.Zero ? BorrowPattern.None : record.Row.Contravariant.Binders);
-            foreach (var bound in record.Parents)
+            foreach (var bound in this.Region(this.outlivesMembers[m])!.Parents)
             {
                 bits |= bound.Condition;
             }
@@ -3102,6 +3122,11 @@ public sealed partial class Binding
             (region.Solved, region.Unevidenced) = (null, false);
         }
 
+        foreach (var fixedAtCall in this.callFixedRegions.Values)
+        {
+            fixedAtCall.Clear();
+        }
+
         this.regionValues = 0;
         this.pathSlots?.Clear();
         this.regionWork.Clear();
@@ -3135,6 +3160,29 @@ public sealed partial class Binding
     // Semantics case its value is the meet of its call's bounds present there (RegionValue: SourcesValue), and its own body reads it as
     // that value (ClassifyAtom: a fixed Origin where the value is one). Whether it still takes a bound is the recorders' test (TakesNoLaterBound).
     private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.CaseLimits or RegionFixing.Call };
+
+    // RS-6b (M's ruling 2.2): the call regions `body` formed that are fixed at their calls (FixedAtCall), the regions its view's row 5 reads
+    // by value (ClassifyAtom), each once, in fixing order; complete once the body is bound, the span valid until a region is fixed. Read by
+    // OriginRows (ValueBinders' row-5 half). The library layer's part first, then the running pass's (PassPart.Find, as Region).
+    private ReadOnlySpan<BoundOrigin> CallRegionsFixedIn(ExecutableBody body)
+        => PassPart.Find(PassPart.Parts(this.Library.Layer.Part.CallFixedRegions, this.callFixedRegions), body, out var regions) is null ? [] : CollectionsMarshal.AsSpan(regions);
+
+    // The one writer of a call region's fixing at its call (FixedAtCall: CaseLimits, RecordOpening; Call, FixCallRegions): it publishes
+    // `region` in its body's set (CallRegionsFixedIn) where it was not fixed at its call before.
+    private void FixAtCall(BoundOrigin region, LocalRegion row, RegionFixing fixing)
+    {
+        if (row.FixedBy is not (RegionFixing.CaseLimits or RegionFixing.Call))
+        {
+            if (!this.callFixedRegions.TryGetValue(region.Body, out var regions))
+            {
+                this.callFixedRegions.Add(region.Body, regions = new());
+            }
+
+            regions.Add(region);
+        }
+
+        row.FixedBy = fixing;
+    }
 
     // SPEC 15.3.6, 15.4.4 (O-747 (A): "a solved region fixed by its call or by a `let` declaration takes no later bound through its
     // solution"; O-751 (a)): whether a later relation leaves `origin` unbounded, judged against its value: a call's region fixed at its
@@ -3352,7 +3400,7 @@ public sealed partial class Binding
         if (!condition.IsNone)
         {
             this.RecordRegionBound(bound, region, call, this.InBody(condition, call, this.formingBody), this.formingBody);
-            this.WrittenRegion(region).FixedBy = RegionFixing.CaseLimits;
+            this.FixAtCall(region, this.WrittenRegion(region), RegionFixing.CaseLimits);
             return;
         }
 
@@ -3443,7 +3491,7 @@ public sealed partial class Binding
                 (row.FixedBy == RegionFixing.CaseLimits || (row.FixedBy == RegionFixing.None && BoundedInEveryCase(row) &&
                 (!row.Unevidenced || row.Parents.TrueForAll(bound => this.FixedLimit(bound.Origin))))))
             {
-                row.FixedBy = RegionFixing.Call;
+                this.FixAtCall(node, row, RegionFixing.Call);
             }
         }
     }

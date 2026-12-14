@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Reflection;
+using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Xunit;
@@ -58,6 +59,74 @@ public partial class OriginProofScalingTest
             { "floor-partner", "x1", AnyOf("Input0", "Input7", "Input9"), AnyOf("Input0", "Input1", "Input4", "Input7", "Input9") },
             { "every", "x1", "Contravariant [Input1]", "Covariant [Input2, Input4]" },
         };
+
+        // RS-6b B1 (the table's Binders column, M's rulings 1.1 and rs-6a 6.2; SPEC 8.15.2, 15.3.6), one expectation per row kind from design
+        // §2 (bits by number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's
+        // x.s: k under s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the
+        // Condition of the bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r,
+        // fixed at a); a raw anchor, read by its sources, their Conditions (la-v's `(*p)@ref`: u2 under s; c1b/labels.md); a meet, read as its
+        // operands, and a Borrow's Origin, read as itself, none (lr-inv-v's `(k.s and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations'
+        // poke; M's rs-6b ruling 7); a row that may read its lower bounds, also every input of its ends' comparisons in any case (M's rs-6b
+        // ruling 11): an end its mask case does not keep (la-v's h: `(u and y)`, its anchor's source u2 under s) and a premise under a
+        // Condition (pv-v's h: hv's `v outlives w` where s is ref).
+        public static TheoryData<string, string, string> Binders => new()
+        {
+            { "lower-partner-v", "x1", "0" },
+            { "cf-none-v", "h", "0" },
+            { "mid-ring-v", "m", "0" },
+            { "p2a-none-t-i", "b", "0.1" },
+            { "la-v", "Anchor0", "0" },
+            { "la-v", "h", "0" },
+            { "pv-v", "h", "0" },
+            { "lr-inv-v", "(Input3 and kk)", string.Empty },
+            { "adapt-poke-v", "slot@", string.Empty },
+            { "let-pub-v", "x1", string.Empty },
+        };
+
+        // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x.s
+        // through its meet end's operand k.s, an upper one in lr-up-v; lr-up-v and lr-leak2-i rejected, Read), and the cover sweep's (M's
+        // rs-6b ruling 11; artifacts/units/rs-6b/cover/sweep.md): a meet end with a raw anchor that the mask case does not keep (la-v), a premise
+        // under a Condition that decides the ends' comparison (pv-v), and an anchor beside a call's region, covered before (ta5-i, rejected).
+        public static TheoryData<string> AllPrograms => new()
+        {
+            "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
+            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i",
+        };
+
+        [Theory]
+        [MemberData(nameof(Binders))]
+        public void ARowKindsBindersAreWhatItsValueDependsOn(string program, string region, string binders)
+        {
+            var c = Read(program);
+            var regions = Regions(c.Binding);
+            var row = Array.Find(regions, x => Label(x) == region);
+            Assert.True(row is not null, string.Join(", ", regions.Select(Label)));
+            Assert.Equal(binders, Bits(c.Binding.Table.Binders(row!)));
+        }
+
+        // RS-6b B1 (the column's contract, "the binders At(region, ·) depends on"): in every case k within a region's pair binders its value
+        // is its value at k's borrows on its Binders, which lie within those binders; for a raw anchor or a call's region, read by its sources,
+        // so is its sources' meet (SourcesValue; rs-6a ruling 6.2).
+        [Theory]
+        [MemberData(nameof(AllPrograms))]
+        public void ARegionsValueInEachCaseIsItsValueOnItsBinders(string program)
+        {
+            var b = Read(program).Binding;
+            foreach (var region in Regions(b))
+            {
+                var (mask, binders, k) = (region.Binder is { } binder ? b.EveryBorrow(binder) : BorrowPattern.None, b.Table.Binders(region), BorrowPattern.None);
+                Assert.True(binders.Less(mask).IsNone, $"{Text(region)}: {Bits(binders)} outside {Bits(mask)}");
+                do
+                {
+                    Assert.Equal(Text(b.Table.At(region, k & binders)), Text(b.Table.At(region, k)));
+                    if (region.Kind == OriginKind.Anchor || region.IsOpenStandIn)
+                    {
+                        Assert.Equal(Text(b.SourcesValue(region, k & binders)), Text(b.SourcesValue(region, k)));
+                    }
+                }
+                while (!(k = k.Next(mask)).IsNone);
+            }
+        }
 
         [Theory]
         [MemberData(nameof(Programs))]
@@ -182,14 +251,17 @@ public partial class OriginProofScalingTest
             "floor-let" => PerCaseLowerBounds(2, 2, "let"),
             "every" => EveryFloor(2),
             "ladder" => OwnedLadder(4, 2),
+            "la-v" => AnchorTwin(),
             _ => Named(program),
         };
 
-        // An Origin by the local whose Type holds it or the parameter it is, a meet by its operands, `-` for none.
+        // An Origin by the local whose Type holds it or the parameter it is, a Borrow's by the local it borrows and `@`, a meet by its
+        // operands, `-` for none.
         private static string Label(BoundOrigin? origin) => origin switch
         {
             null => "-",
             { Kind: OriginKind.Intersection } => $"({string.Join(" and ", origin.Operands.Select(Label))})",
+            { Kind: OriginKind.Projection, Binder: VariableKoto { NameKoto: var borrowed } } => $"{borrowed}@",
             { Binder: VariableKoto { NameKoto: var name } } => name.ToString()!,
             { Kind: OriginKind.Input } => $"Input{origin.InputIndex}",
             _ => $"{origin.Kind}{origin.Slot}",
@@ -199,7 +271,7 @@ public partial class OriginProofScalingTest
         private static string AnyOf(params string[] origins) => string.Join(" or ", origins.Select(static x => $"Contravariant [{x}]"));
 
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
-        // two), each valid.
+        // two, rs-6b/c1b/p/lr-inv-v and lr-up-v), each valid, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read).
         private static string Named(string program)
         {
             const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
@@ -216,6 +288,18 @@ public partial class OriginProofScalingTest
                     "    var h: Option<D{x}> = .None\n    let k0: Option<ref/(ref/i32 during x.s) during m> = .None\n    let k1: Option<s/(ref/i32 during m) during x.s> = .None\n" +
                     "    let d = func [h@move] (w: Option<ref/(ref/i32 during p2) during x.s>) -> i32\n        let q: Option<s/(ref/i32 during p2) during t0> = .None\n" +
                     "        return 0\n    return 0\n",
+                "p2a-none-t-i" => "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
+                    "func f<s/T, t/U>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" +
+                    "    var b: ref/i32 = y\n    var kk: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n" +
+                    "    let w: Option<s/(ref/i32 during b) during k.s> = .None\n    let w2: Option<t/(ref/i32 during x) during k.s> = .None\n" +
+                    "    let d = func [b@move] () -> ref/i32 during x => b\n    return 0\n",
+                "lr-inv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {s}\n    public let v: ref/i32 during s\n    public let call: (ref/i32 during s) -> i32\n    public init(v: ref/i32 during s, call: (ref/i32 during s) -> i32)\n        self.v = v\n        self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin w outlives ha\n    origin u2 outlives w\n    origin y outlives w\n    origin q0 outlives w\n    origin q0 outlives u2\n    var kk: Option<E{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
+                "adapt-poke-v" => "open struct Base\n    public let value: i32 = 9\nstruct Derived: Base\n    public init() => ()\nfunc poke<s/T>(value: s/Derived) -> ()\n" +
+                    "    s is obj or objuniq\n    var slot = value@move\n    _ = slot@objuniq/Base\n",
+                "lr-up-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct V {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<s/T>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin u1 outlives y\n    origin y outlives w\n    origin w outlives u2\n    var kk: Option<V{k}> = .None\n    var h: Option<C{x}> = .None\n    let b0: Option<ref/(ref/i32 during u1) during k.s> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
+                "lr-leak2-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives w\n    var kk: Option<C{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let a1: Option<s/(ref/i32 during k.s) during tt> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
+                "pv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(v: ref/i32, w: ref/i32, zz: ref/i32, hv: Option<s/(ref/i32 during v) during w>, hz: Option<s/(ref/i32 during w) during zz>) -> i32\n    s is owner or ref\n    origin w outlives v\n    var h: Option<C{x}> = .None\n    let k1: Option<ref/(ref/i32 during x.s) during v> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
+                "ta5-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f<s/T, v/U>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, z0: ref/i32, p: ref/i32, m: ref/i32, up: raw/i32, hq: Option<s/(ref/i32 during q0) during tt>, hz: Option<v/(ref/i32 during q0) during z0>) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives ha\n    origin z0 outlives tt\n    origin z0 outlives y\n    origin p outlives w\n    origin w outlives m\n    origin tt outlives p\n    origin y outlives p\n    let ty = g6(.Some(y))\n    let e0 = p\n    var h: Option<C{x}> = .None\n    unsafe\n        let u = (*up)@ref\n        let c0: Option<ref/(ref/i32 during tt) during u> = .None\n        let c1: Option<s/(ref/i32 during ha) during u> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during x.s) during e0> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and ty)> = .None\n        let b1: Option<v/(ref/i32 during x.s) during u> = .None\n        let b2: Option<v/(ref/i32 during x.s) during z0> = .None\n        let d = func [h@move] (zq: ref/i32 during q0) -> ref/i32 during x.s => zq\n    return 0\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
                     "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
                     "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",
@@ -226,11 +310,41 @@ public partial class OriginProofScalingTest
             return d + body + "public func main() => ()\n";
         }
 
+        // RS-6b c1b's anchor twin (artifacts/units/rs-6b/c1b/p/la-v, labels.md; V): x.s told the meet of y and a raw anchor u, which has the
+        // source u2 under s.
+        private static string AnchorTwin()
+            => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                "func f<s/T>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    origin u1 outlives y\n" +
+                "    origin y outlives w\n    origin w outlives u2\n    var h: Option<C{x}> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n" +
+                "    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n" +
+                "        let b1: Option<s/(ref/i32 during u2) during u> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and y)> = .None\n" +
+                "        let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\npublic func main() => ()\n";
+
         // One Bind, CheckStartup and Analyze of a valid program.
         private static Compilation Compiled(string source)
         {
             var c = Carried(source);
             _ = CarriedMetrics(c);
+            return c;
+        }
+
+        // A program by its name compiled: a valid one (Compiled), or one still rejected at this commit, whose records, each UOR, are kept
+        // (M's rs-6b ruling 6): an I twin (`-i`), or a V twin rejected until RS-6b c2 (lr-up-v) or until PLAN G2155 (la-v; M's rs-6a
+        // ruling 12).
+        private static Compilation Read(string program)
+        {
+            if (!program.EndsWith("-i", StringComparison.Ordinal) && program is not ("la-v" or "lr-up-v"))
+            {
+                return Compiled(Source(program));
+            }
+
+            var c = Carried(Source(program));
+            c.Bind();
+            c.Binding.CheckStartup(OutputKind.Application);
+            c.Analyze();
+            var records = c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(c.Problems.Select(static x => x.Code.ToString())).ToList();
+            Assert.NotEmpty(records);
+            Assert.All(records, static x => Assert.Equal("UnprovenOriginRelation_Kd", x));
             return c;
         }
 

@@ -115,32 +115,52 @@ internal sealed partial class MirOrigins
         return count;
     }
 
-    // An exclusive raw borrow's atom, Finite but for its bound (AtStatic), is equal to a Fixed one as an Inferred one is.
+    // Whether an atom is Fixed in every class of the views, by its kind there (ClassKind), or equal to a Fixed one there: an Inferred atom,
+    // or an exclusive raw borrow's, Finite but for its bound (AtStatic), that Pin has marked in that class. No view fails, with no class read
+    // (the contract: no atom is Fixed under no view). Invariant (RS-6b, M's rulings 4.1 and 5.1): every view of a non-empty request is
+    // classified (Judge classifies each view it is given, and a run's views are among them), so the classes cover them; asserted, never a
+    // fallback.
     private bool IsFixed(BoundOrigin origin, SourceRef site, ulong views)
-        => types.OriginAtom(this.key, origin, site) is var atom && this.slice.Atoms[atom] is var entry && entry.Kind switch
-        {
-            OriginAtomKind.Fixed => true,
-            OriginAtomKind.Inferred => this.Equal(atom, views),
-            _ => entry.Atom.Exclusive && this.Equal(atom, views),
-        };
-
-    // Whether an Inferred atom is equal to a Fixed one in every class of the views: Pin has marked it in each; no view, or a view no class
-    // covers, fails.
-    private bool Equal(int atom, ulong views)
     {
-        var covered = 0UL;
-        var equal = views != 0;
+        if (views == 0)
+        {
+            return false;
+        }
+
+        var atom = types.OriginAtom(this.key, origin, site);
+        var equal = true;
+        System.Diagnostics.Debug.Assert((views & ~Classified()) == 0, "Each view Fixed reads is classified (InternalInvariant; RS-6b).");
         for (var c = 0; equal && c < this.classCount; c++)
         {
-            if ((this.classes[c].Views & views) != 0)
+            if ((this.classes[c].Views & views) == 0)
+            {
+                continue;
+            }
+
+            var kind = this.ClassKind(atom, c);
+            if (kind != OriginAtomKind.Fixed && (kind == OriginAtomKind.Inferred || this.slice.Atoms[atom].Atom.Exclusive))
             {
                 this.Pin(c);
-                covered |= this.classes[c].Views;
                 equal = atom < this.pinnedNodes && (this.pinned[atom] & (1UL << c)) != 0;
+            }
+            else
+            {
+                equal = kind == OriginAtomKind.Fixed;
             }
         }
 
-        return equal && (covered & views) == views;
+        return equal;
+
+        ulong Classified()
+        {
+            var all = 0UL;
+            foreach (var known in this.classes.AsSpan(0, this.classCount))
+            {
+                all |= known.Views;
+            }
+
+            return all;
+        }
     }
 
     // Once per class and Judge: the nodes its edges make equal to a Fixed node F, on a cycle through F and no other Fixed node (SPEC 15.6.1,
@@ -160,14 +180,14 @@ internal sealed partial class MirOrigins
             return;
         }
 
-        var (atoms, nodes) = (this.slice.Atoms, this.edgesNodes);
+        var nodes = this.edgesNodes;
         MirDataflow.Grow(ref this.pinned, nodes);
         MirDataflow.Grow(ref this.pinMarks, nodes);
         this.pinned.AsSpan(this.pinnedNodes, Math.Max(nodes - this.pinnedNodes, 0)).Clear();
         (this.pinnedNodes, this.work) = (Math.Max(this.pinnedNodes, nodes), this.work + nodes);
         for (var f = 0; f < nodes; f++)
         {
-            if (atoms[f].Kind != OriginAtomKind.Fixed || this.queryInStart[f] == this.queryInStart[f + 1] || this.queryOutStart[f] == this.queryOutStart[f + 1])
+            if (this.ClassKind(f, c) != OriginAtomKind.Fixed || this.queryInStart[f] == this.queryInStart[f + 1] || this.queryOutStart[f] == this.queryOutStart[f + 1])
             {
                 continue;
             }

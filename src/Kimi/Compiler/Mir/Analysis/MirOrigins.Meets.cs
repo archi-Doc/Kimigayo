@@ -219,7 +219,7 @@ internal sealed partial class MirOrigins
         MirDataflow.Grow(ref this.reachQueue, this.lawNodes);
         var stamp = ++this.reachStamp;
         var depth = 0;
-        if (atoms[start].Kind == OriginAtomKind.Fixed)
+        if (this.ClassKind(start, this.formedClass) == OriginAtomKind.Fixed)
         {
             return this.Found(start, stamp, found);
         }
@@ -237,7 +237,7 @@ internal sealed partial class MirOrigins
                     continue;
                 }
 
-                if (atoms[edge.Head].Kind == OriginAtomKind.Fixed)
+                if (this.ClassKind(edge.Head, this.formedClass) == OriginAtomKind.Fixed)
                 {
                     found = this.Found(edge.Head, stamp, found);
                     continue;
@@ -382,5 +382,5 @@ internal sealed partial class MirOrigins
 
     // A non-Fixed meet the law closes: an Inferred or Dependent meet node before the law.
     private bool IsMeet(int v)
-        => v < this.lawNodes && this.slice.Atoms[v] is { Atom.Kind: OriginKind.Intersection, Kind: not OriginAtomKind.Fixed };
+        => v < this.lawNodes && this.slice.Atoms[v].Atom.Kind == OriginKind.Intersection && this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed;
 }

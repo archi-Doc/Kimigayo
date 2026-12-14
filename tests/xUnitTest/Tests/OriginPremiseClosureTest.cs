@@ -141,6 +141,24 @@ public class OriginPremiseClosureTest
         Assert.Equal(entailed, closure.Entails(anchor, n, condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition)));
     }
 
+    // RS-6b (the Close's case set (B, F); design §2 rule 4): x is at `static` where binder 0 is no borrow (an OwnerCase edge), so a closure
+    // follows the edge only where each of its cases fixes binder 0 (F holds it) as no borrow (the condition B lacks it): with F none (every
+    // case above B, a proof), binder 1 alone, or B holding binder 0, it does not.
+    [Theory]
+    [InlineData(-1, -1, false)]
+    [InlineData(64, -1, true)]
+    [InlineData(64, 0, false)]
+    [InlineData(0, -1, true)]
+    [InlineData(1, -1, false)]
+    public void AnOwnerCaseEdgeHoldsWhereTheClosuresCasesFixItsBinder(int fixedBinders, int condition, bool entailed)
+    {
+        var closure = new OriginPremiseClosure();
+        var (x, atStatic) = (closure.Node(Atom("x"), out _), closure.Node(BoundOrigin.Static, out _));
+        closure.AddEdge(x, atStatic, OriginPremiseRule.OwnerCase, BorrowPattern.Of(0));
+        var cases = fixedBinders switch { < 0 => BorrowPattern.None, 64 => BorrowPattern.All, _ => BorrowPattern.Of(fixedBinders) };
+        Assert.Equal(entailed, closure.Entails(x, atStatic, condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), fixedBinders: cases));
+    }
+
     // SPEC 15.3.6: adding a premise never removes an entailment.
     [Fact]
     public void AddingAPremiseIsMonotone()

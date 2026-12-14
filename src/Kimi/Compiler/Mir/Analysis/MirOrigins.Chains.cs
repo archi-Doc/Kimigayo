@@ -36,6 +36,7 @@ internal sealed partial class MirOrigins
     private int[] reaching = []; // By Ref: the classes with a containment edge of it (Reaching, once per Judge).
     private int[] refsOf = []; // By own atom below anchorCount: its Refs (Reaching).
     private int[] unpromoted = []; // By own atom below anchorCount: its Refs the class ClassEdges last formed does not promote (Promote).
+    private int formedClass; // The class ClassEdges last formed, whose kinds its edges and meet law read (ClassKind, KindOf).
     private int classEdgeCount;
 
     // A class's judgment: its edges, then its chains; false when its arena is over the limit, so the stratum skips the body.
@@ -54,7 +55,7 @@ internal sealed partial class MirOrigins
         for (var i = 0; i < this.classEdgeCount; i++)
         {
             var edge = this.classEdges[i];
-            if (!this.chains.Joins(edge.Tail, atoms[edge.Tail].Kind, edge.Head, atoms[edge.Head].Kind, i))
+            if (!this.chains.Joins(edge.Tail, this.ClassKind(edge.Tail, c), edge.Head, this.ClassKind(edge.Head, c), i))
             {
                 this.Direct(edge.Tail, edge.Head, edge.Site, edge.Row);
             }
@@ -76,6 +77,7 @@ internal sealed partial class MirOrigins
     private bool ClassEdges(int c)
     {
         ref readonly var known = ref this.classes[c];
+        this.formedClass = c;
         this.Promote(c);
         this.classEdgeCount = 0;
         this.chains.Begin();
@@ -162,11 +164,21 @@ internal sealed partial class MirOrigins
         this.work += this.anchorCount + known.Count;
     }
 
-    // A node's kind in the class ClassEdges last formed: a Ref's own Finite atom whose every Ref the class promotes is Inferred (Promote);
-    // any other node's is the view's. Only Finite moves, so a reader of Fixed alone may read the view's.
+    // A node's kind in the class ClassEdges last formed, its class kind (ClassKind) with Promote's one move: a Ref's own Finite atom whose
+    // every Ref the class promotes is Inferred. Only Finite moves, so a reader of Fixed alone reads ClassKind.
     private OriginAtomKind KindOf(int node)
-        => this.slice.Atoms[node].Kind is OriginAtomKind.Finite && node < this.anchorCount && this.anchors[node] >= 0 && this.unpromoted[node] == 0
-            ? OriginAtomKind.Inferred : this.slice.Atoms[node].Kind;
+    {
+        var kind = this.ClassKind(node, this.formedClass);
+        return kind is OriginAtomKind.Finite && node < this.anchorCount && this.anchors[node] >= 0 && this.unpromoted[node] == 0 ? OriginAtomKind.Inferred : kind;
+    }
+
+    // RS-6b (C4): a node's kind in class `c`, the one read of an atom's kind in A5 (but OriginRowSet.InLayer, an E4 part, case-free); KindOf
+    // adds Promote's move. The view's kind in every class until RS-6b c2 reads Binding's per-class kind of a valued atom here.
+    private OriginAtomKind ClassKind(int node, int c)
+    {
+        System.Diagnostics.Debug.Assert((uint)c < (uint)this.classCount, "A class kind is read in a class of the judged body (RS-6b).");
+        return this.slice.Atoms[node].Kind;
+    }
 
     // An edge's part (DECISIONS R4-M101 E4, R4-M114): a row's by its index, a containment edge's by its atoms, the layer's when either is the
     // layer's (a Field initializer's Ref); Fixed atoms are shared.
@@ -175,7 +187,8 @@ internal sealed partial class MirOrigins
     // A meet's operand count and its operand's node, as the view holds it (TyCtxt.MeetOperand; OriginChains.Relate, MeetNode's rule), and
     // for a non-Fixed entry with a Value (an enclosing body's region whose carried value is Dependent, row 6) its value's.
     private int MeetOperands(int node)
-        => this.slice.Atoms[node] is var entry && (entry.Atom.Kind == OriginKind.Intersection || (entry.Value is not null && entry.Kind != OriginAtomKind.Fixed))
+        => this.slice.Atoms[node] is var entry && (entry.Atom.Kind == OriginKind.Intersection ||
+            (entry.Value is not null && this.ClassKind(node, this.formedClass) != OriginAtomKind.Fixed))
             ? entry.HeldOperands : 0;
 
     private int MeetOperand(int node, int index, SourceRef site) => types.MeetOperand(this.key, node, index, site);
@@ -289,7 +302,7 @@ internal sealed partial class MirOrigins
             for (var views = this.classViews; !known && views != 0; views &= views - 1)
             {
                 var borrows = this.viewBorrows[BitOperations.TrailingZeroCount(views)];
-                oracle.Close(BoundOrigin.Static, borrows, oneCase: true);
+                oracle.Close(BoundOrigin.Static, borrows, BorrowPattern.All);
                 this.work += 2;
                 known = this.Derives(oracle, node);
             }
