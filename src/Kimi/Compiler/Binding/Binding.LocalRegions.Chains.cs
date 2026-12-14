@@ -184,10 +184,11 @@ public sealed partial class Binding
     // up-set, none for a class whose F covers them. Value: the strongest end at k, where every case k | s has a candidate: its own strongest end, or, where
     // the variable reads its upper bounds there, their meet, proven to outlive it; each comparison reads both ends at its own case (RS-6a c3
     // R1 (a)). Value is an Origin the region outlives in every case of the request (PLAN G2175; SPEC 15.3.6, 15.6.5, 15.4.4): the end, or for an
-    // end fixed at its call its k-read (its sources' meet at k, which a larger case only shortens) where the end's read with every borrow is
-    // proven from k's premises to outlive it, else the end itself, read in turn at each case. Every: an Origin that outlives the region in
-    // every case of the request: the one of k or of k | u, or, where the direction changes with the case (so that a larger case need not
-    // have the longer one), of another case, proven to outlive each case's in that case (that Origin read by CeilingRead); null otherwise.
+    // end fixed at its call its k-read (its sources' meet at k, which a larger case only shortens) where each source absent at k is proven,
+    // in its own case, to outlive it (OneValueAbove; SPEC 15.6.1: a premise some cases give holds in those; M's rs-6b ruling 25), else the
+    // end itself, read in turn at each case. Every: an Origin that outlives the region in every case of the request: the one of k or of
+    // k | u, or, where the direction changes with the case (so that a larger case need not have the longer one), of another case, proven to
+    // outlive each case's in that case (that Origin read by CeilingRead); null otherwise.
     // Each such proof reads the Origin it publishes (RS-6b c2a rv4 R1): the one of k is L_k, the request's ceiling (its Value where floored:
     // the end, or a call-fixed end's k-read), read in each case k | s (ReadEnd) above that case's end, published as itself, or for a meet
     // as its CeilingRead over the up-set of k (RS-6a c3-3's temporary).
@@ -208,9 +209,7 @@ public sealed partial class Binding
         var top = u.IsNone ? least : CaseEnd(u);
         var high = top.End is null || u.IsNone ? top : Ceiled(top, k | u);
         var ceiling = this.FixedAtCall(least.End) ? least.Read! : least.End;
-        var value = ReferenceEquals(ceiling, least.End) ||
-            this.ProvesOriginOutlives(this.LongerRead(least.End, member, body, BorrowPattern.All), ceiling, member.Binder!, this.formingBody, k)
-            ? ceiling : least.End;
+        var value = ReferenceEquals(ceiling, least.End) || this.OneValueAbove(least.End, k, ceiling, least.End.Body) is true ? ceiling : least.End;
         var (exact, dominates) = (true, true); // over each non-empty s within u, u first
         for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
         {
