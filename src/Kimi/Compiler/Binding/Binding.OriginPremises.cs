@@ -812,11 +812,12 @@ public sealed partial class Binding
             AddPremiseEdge(environment, this.PremiseNode(environment, type.OriginArguments[i]), shorter, rule, condition);
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < PartCount(type); i++)
         {
-            if (this.FirstVisit(type.Components[i], query, rule == OriginPremiseRule.HeldResult ? (byte)2 : (byte)1))
+            var part = Part(type, i);
+            if (this.FirstVisit(part, query, rule == OriginPremiseRule.HeldResult ? (byte)2 : (byte)1))
             {
-                this.StoredPremisePart(environment, type.Components[i], shorter, rule, condition, query);
+                this.StoredPremisePart(environment, part, shorter, rule, condition, query);
             }
         }
     }
