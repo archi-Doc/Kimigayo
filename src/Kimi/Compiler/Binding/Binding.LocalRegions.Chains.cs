@@ -285,12 +285,27 @@ public sealed partial class Binding
     // M's rs-6b ruling 11), appended to `into`: each end its walk gathers in the case with every borrow, kept or not (ChainSet.Gathered),
     // with a meet end's own operands and an end fixed at its call with the operands of its sources' meet over every case (SourcesValue at
     // All: LocalRegionSources, kept per region-graph version and completed defaults); a meet end's operand stands for what EndsIn reads of
-    // it, its own Binders covering its chain ends (RS-4b R1). A set the walk reaches is read once, through the link its reacher stores
-    // (Length 0), so the work is linear in the walk's sets and ends.
+    // it, its own Binders covering its chain ends (RS-4b R1).
     private void ChainEnds(BoundOrigin member, Koto? body, List<BoundOrigin> into)
     {
-        var (mask, seen) = (this.EveryBorrow(member.Binder!), (HashSet<int>?)null);
-        var set = this.ChainsOf(member, member, body, mask);
+        var (mask, start) = (this.EveryBorrow(member.Binder!), into.Count);
+        this.GatheredEnds(this.ChainsOf(member, member, body, mask), mask, into);
+        for (int i = start, ends = into.Count; i < ends; i++)
+        {
+            var read = into[i].Kind == OriginKind.Intersection ? into[i] : this.FixedAtCall(into[i]) ? this.SourcesValue(into[i], BorrowPattern.All) : null;
+            for (var o = 0; read is not null && o < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); o++)
+            {
+                into.Add(read.Kind == OriginKind.Intersection ? read.Operands[o] : read);
+            }
+        }
+    }
+
+    // Every end that `set`, a walk with `borrows`, gathers, kept or not (ChainSet.Gathered), and those of each set it reaches, appended to
+    // `into`: the one reading of a walk's chains (ChainEnds, Choices). A set the walk reaches is read once, through the link its reacher
+    // stores (Length 0), so the work is linear in the walk's sets and ends.
+    private void GatheredEnds(ChainSet set, BorrowPattern borrows, List<BoundOrigin> into)
+    {
+        HashSet<int>? seen = null;
         Read(set.Start, set.Start + set.Gathered);
 
         void Read(int from, int to)
@@ -298,21 +313,13 @@ public sealed partial class Binding
             for (var i = from; i < to; i++)
             {
                 var (end, length) = this.keptEnds[i];
-                if (length == 0)
+                if (length != 0)
                 {
-                    if (this.endIndex[(end, mask)] is var linked && (seen ??= new()).Add(linked))
-                    {
-                        Read(this.endSets[linked].Start + this.endSets[linked].Count, this.endSets[linked].Start + this.endSets[linked].Gathered);
-                    }
-
-                    continue;
+                    into.Add(end);
                 }
-
-                var read = end.Kind == OriginKind.Intersection ? end : this.FixedAtCall(end) ? this.SourcesValue(end, BorrowPattern.All) : null;
-                into.Add(end);
-                for (var o = 0; read is not null && o < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); o++)
+                else if (this.endIndex[(end, borrows)] is var linked && (seen ??= new()).Add(linked))
                 {
-                    into.Add(read.Kind == OriginKind.Intersection ? read.Operands[o] : read);
+                    Read(this.endSets[linked].Start + this.endSets[linked].Count, this.endSets[linked].Start + this.endSets[linked].Gathered);
                 }
             }
         }
@@ -497,8 +504,8 @@ public sealed partial class Binding
     // variable, its candidate not read in turn"), 15.6.5 ("for each choice of one fixed or finite Origin per operand that a chain from it
     // reaches"): `end`, an end of `region`, appended to `into` once per choice of its operands on `region`'s reading cycle in the case
     // (OnRegionCycle): each fixed or finite Origin, or region fixed at its call, that the operand's chains reach there (every end of its walk
-    // that is no meet, kept or not: Reached; that walk reads no candidate, so it cannot come back to `region`), the other operands as they
-    // are; none where such an operand reaches none. Any other end once, as it is.
+    // that is no meet, kept or not: GatheredEnds; that walk reads no candidate, so it cannot come back to `region`), each once, the other
+    // operands as they are; none where such an operand reaches none. Any other end once, as it is.
     private void Choices(BoundOrigin end, BoundOrigin region, Koto? body, BorrowPattern borrows, List<RegionEntry> into)
     {
         List<BoundOrigin>? choices = null;
@@ -512,10 +519,15 @@ public sealed partial class Binding
                 continue;
             }
 
-            var (set, products, next, reached) = (this.ChainsOf(operand, region, body, borrows), choices ?? [BoundOrigin.Static], new List<BoundOrigin>(), new List<BoundOrigin>());
-            Reached(set.Start, set.Start + set.Gathered, reached, null);
+            var (products, next, reached, distinct) = (choices ?? [BoundOrigin.Static], new List<BoundOrigin>(), new List<BoundOrigin>(), new HashSet<BoundOrigin>());
+            this.GatheredEnds(this.ChainsOf(operand, region, body, borrows), borrows, reached);
             foreach (var choice in reached)
             {
+                if (choice.Kind == OriginKind.Intersection || !distinct.Add(choice))
+                {
+                    continue;
+                }
+
                 foreach (var product in products)
                 {
                     next.Add(this.Meet(product, choice));
@@ -534,27 +546,6 @@ public sealed partial class Binding
         foreach (var choice in choices)
         {
             into.Add(new(this.Meet(choice, rest), BorrowPattern.None));
-        }
-
-        // Each end that is no meet among the walk's ends from `from` to `to`, kept or not, and those of each set they link to (ChainEnds'
-        // reading of ChainSet.Gathered), each once: every fixed or finite Origin the operand's chains reach.
-        void Reached(int from, int to, List<BoundOrigin> found, HashSet<int>? seen)
-        {
-            for (var i = from; i < to; i++)
-            {
-                var (end, length) = this.keptEnds[i];
-                if (length == 0)
-                {
-                    if (this.endIndex[(end, borrows)] is var linked && (seen ??= new()).Add(linked))
-                    {
-                        Reached(this.endSets[linked].Start + this.endSets[linked].Count, this.endSets[linked].Start + this.endSets[linked].Gathered, found, seen);
-                    }
-                }
-                else if (end.Kind != OriginKind.Intersection && !found.Contains(end))
-                {
-                    found.Add(end);
-                }
-            }
         }
     }
 

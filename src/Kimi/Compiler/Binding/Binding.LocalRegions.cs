@@ -2232,7 +2232,8 @@ public sealed partial class Binding
         }
         finally
         {
-            if (!(this.TableHolds() && this.tableAt == at) && mark <= this.cycleKeys.Count)
+            Debug.Assert(mark <= this.cycleKeys.Count, "A reading-cycle read's scratch keys were cleared inside the read (InternalInvariant; RS-4b R1).");
+            if (!(this.TableHolds() && this.tableAt == at))
             {
                 for (var i = mark; i < this.cycleKeys.Count; i++)
                 {

@@ -171,7 +171,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // t), with d carrying r0 and judging `r0.s outlives t`. Each size is valid: each region's meet end reads its ring operand through that
     // operand's chain end h.s (EndsIn), on one partition of the ring per case, so the candidate steps, requests and case solves grow
     // linearly in n (n = 16 to 128, asserted; NamesInTurn's walk per operand per ask was quadratic); every counter and the time are
-    // printed (the proofs' insertions grow with the n premises each proof closes over, not with the ring read).
+    // printed. The proofs' insertions are CaseSolves x (2n + 8) less 2: each solve's premise closure inserts the body graph over the n
+    // signature premises, the proof engine's cost per solve, not the ring read's (dev's: about twice, with 2n + 1 solves).
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -186,18 +187,25 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // RS-4b R1's class (M's rs-4b ruling 4 C2; SPEC 15.6.5: "for each choice of one fixed or finite Origin per operand"): r.s outlives a
     // meet of m regions a_j, each on r.s's reading cycle (a_j outlives (r.s and t)) and over c unrelated fixed h_j_k, so EndsIn reads the
     // meet as c^m ends, one per combination; hr outlives each h_0_k and t, so r.s's candidate is hr and d's `r.s outlives t` holds. Each size
-    // is valid. The class: the requests grow linearly in c (each region read once), and the proofs' insertions as the c^m ends times the
-    // premises each proof closes over (m = 1: c = 1 to 8; m = 2: c = 1 to 4, as 8 x 8 combinations exceed the ownership storage limit;
-    // asserted per step: requests 2.5, insertions `factor`); every counter and the time are printed.
+    // is valid. The class, asserted at each size against its bound: the requests linear in c, at most 6m(c + 2) (each region read once);
+    // the proofs' insertions at most 5 c^m times the program's (2m + 1)c + m + 3 relations (one proof per combination, each closing over
+    // the relations: SPEC 15.3.6's lower bounds, "a meet once for each choice of its operands"; M's rs-4b rulings 4 C2, 22.2). m = 1:
+    // c = 1 to 8; m = 2: c = 1 to 4, as 8 x 8 combinations reach the ownership storage limit, as on dev. The time is the less of two runs,
+    // printed and bounded (10 s).
     [Theory]
-    [InlineData(1, 4.0, new[] { 1, 2, 4, 8 })]
-    [InlineData(2, 4.0, new[] { 1, 2, 3, 4 })]
-    public void AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices(int m, double factor, int[] sizes)
+    [InlineData(1, new[] { 1, 2, 4, 8 })]
+    [InlineData(2, new[] { 1, 2, 3, 4 })]
+    public void AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices(int m, int[] sizes)
     {
-        var rows = sizes.Select(c => Measured(RingChoices(m, c))).ToArray();
-        output.WriteLine($"ring choices m {m}, c {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
-        AssertGrowsIn(rows, 2.5, static x => x.Requests);
-        AssertGrowsIn(rows, factor, static x => x.Insertions);
+        var rows = sizes.Select(c => RingChoices(m, c)).Select(static x => (First: Measured(x), Second: Measured(x))).Select(static x => x.First with { Ms = Math.Min(x.First.Ms, x.Second.Ms) }).ToArray();
+        var text = $"ring choices m {m}, c {string.Join(", ", sizes)}: {string.Join(' ', rows)}";
+        output.WriteLine(text);
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            var (c, relations) = (sizes[i], (((2 * m) + 1) * sizes[i]) + m + 3);
+            Assert.True(rows[i].Requests <= 6 * m * (c + 2) && rows[i].Insertions <= 5 * Math.Pow(c, m) * relations, text);
+            Assert.InRange(rows[i].Ms, 0, 10_000);
+        }
     }
 
     // PLAN G1904 (RS-F1a; SPEC 15.3.6, 8.15.2): q3-v's cycle as a ring of n `var` regions, r_i over r_{i-1} and w's layer closing
@@ -1634,7 +1642,6 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return new(metrics.CandidateSteps, metrics.RegionReads, metrics.ValueInReads, metrics.CarriedWalks, metrics.Requests, metrics.Insertions, metrics.CaseSolves, watch.ElapsedMilliseconds);
     }
 
-    // CandidateSteps, RegionReads and ValueInReads, the last not 0, grow by at most `factor` per doubling over four sizes.
     // Each counter `selectors` reads grows by at most `factor` per doubling over four sizes.
     private static void AssertGrowsIn(Work[] rows, double factor, params Func<Work, long>[] selectors)
     {
@@ -1645,6 +1652,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // CandidateSteps, RegionReads and ValueInReads, the last not 0, grow by at most `factor` per doubling over four sizes.
     private static void AssertGrows(Work[] rows, double factor)
     {
         Assert.All(rows, static x => Assert.NotEqual(0, x.ValueInReads));
@@ -1980,8 +1988,6 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"        return b{n}\n    return 0\npublic func main() => ()\n").ToString();
     }
 
-    // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1), or keep over the Tuple of
-    // z1 .. z{kept}, under b `owner or ref` binders, each a parameter's.
     // AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices' meet of m ring operands with c choices each.
     private static string RingChoices(int m, int c)
     {
@@ -2051,6 +2057,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return text.Append("    let d = func [k0@move] (z: ref/i32 during r0.s) -> ref/i32 during t => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
+    // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1), or keep over the Tuple of
+    // z1 .. z{kept}, under b `owner or ref` binders, each a parameter's.
     private static string VarRing(int n, int binders, int kept)
     {
         var names = Enumerable.Range(0, binders).Select(static b => $"t{b}/U{b}").ToArray();
