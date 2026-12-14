@@ -59,7 +59,10 @@ public sealed partial class Binding
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): the part an end rests on: that of its first Unbound atom that rests on a failed part
     // (UnboundCause), or none. A `let` region rests as its published value does (PLAN G492-a (ii)): the value is the one input its
     // declaration fixes for the slot, so a check on the region reads that input directly; the relation still reads the region itself
-    // (the owner's O-363 (a)).
+    // (the owner's O-363 (a)). It rests where its value rests in every case: an entry present in every case (Condition None) that rests,
+    // which each case's value, the meet of the entries present there, then names (an upper row; RS-7f adds a lower row's form, each entry
+    // resting). This holds the region whole, which is sound where it is the shorter end (exact up to the weakest-case form, RS-7f); as
+    // the longer end (OperandsHold) the region is one leaf, so a value's other conjuncts are not split there (PLAN G2139).
     private Koto? RestingPart(BoundOrigin origin)
     {
         if (origin.Kind == OriginKind.Unbound)
@@ -67,9 +70,17 @@ public sealed partial class Binding
             return this.UnboundCause(origin);
         }
 
-        if (origin.Kind == OriginKind.Inference && this.Region(origin) is { Value: { } value })
+        if (origin.Kind == OriginKind.Inference && this.Region(origin) is { Published.IsEmpty: false } row)
         {
-            return this.RestingPart(value);
+            foreach (var entry in row.Published)
+            {
+                if (entry.Condition.IsNone && this.RestingPart(entry.Origin) is { } part)
+                {
+                    return part;
+                }
+            }
+
+            return null;
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)

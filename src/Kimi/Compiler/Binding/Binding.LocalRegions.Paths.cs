@@ -10,8 +10,9 @@ namespace Kimi.Compiler;
 // Inputs: the selected Origin (SelectedOrigin's result), the use and the selecting symbol, and published facts only: the BoundMatch
 // plan's positions (Parent, Element, Case, ImplicitFollows over MatchedType, AccessMode), the Subject acquisition (SubjectType,
 // SubjectBorrow), NextPathStep and the owner's opened Type (its symbol's Type).
-// Outputs: the path region `LocalRegionSlot(owner, slot, R's row)`, published once per pass with R's value, or R where it has none (ValuedRegion, in the
-// owner's declaring body, so the atom is the body's as R is); else the selected Origin unchanged, or null with the located limit.
+// Outputs: the path region `LocalRegionSlot(owner, slot, R's row)`, published once per pass with R as its value, which the publisher reads
+// through (R's value, or R where it has none; ValuedRegion, in the owner's declaring body, so the atom is the body's as R is); else the
+// selected Origin unchanged, or null with the located limit.
 // Invariants: each step the walk names (the comments of PathRegion, PositionNode, SubjectNode and PlaceNode) composes along the
 // owner's opened Type and the path ends at the selected region R, else InternalInvariant; a step it does not name gives no root
 // (null). A path region copies R's value, never R's Compared bounds (safe by O-400 (b): the bounds only add premises, and the
@@ -113,7 +114,7 @@ public sealed partial class Binding
         var saved = this.EnterBody(this.FormingBodyOf(owner));
         try
         {
-            return this.ValuedRegion(owner, path, row.Row, row.Value ?? region, ((VariableKoto)owner).InitializerKoto!); // R itself where it has no candidate
+            return this.ValuedRegion(owner, path, row.Row, region, ((VariableKoto)owner).InitializerKoto!); // R, which the publisher reads through (its value, or R where it has none)
         }
         finally
         {
