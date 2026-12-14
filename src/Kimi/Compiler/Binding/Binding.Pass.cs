@@ -55,6 +55,7 @@ public sealed partial class Binding
         this.importDeclarations.Clear();
         this.libraryImports.Clear();
         this.environmentsJudged = -1;
+        this.directionRecorded.Clear();
         this.ResetPrerequisites();
         this.ResetMatches();
         this.kindRecords.Clear();

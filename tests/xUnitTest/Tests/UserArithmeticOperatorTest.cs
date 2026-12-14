@@ -299,6 +299,10 @@ public class UserArithmeticOperatorTest
     // C B through Zi's clause, so its two premises are one pair, rejected at f as x41d writes it directly (G1406-49 (2)); x41w, the same
     // depth with a pair of two operations, is valid. Pinned accepted, Closure(view)'s limit (PLAN dm1's class 1 row): y3n and y3s, both
     // premises below the premises' Types.
+    // R7-E5 c2-ard: one judgment per scope and pass meets every pair: two pairs at one owner are two records (d5p; d5d, whose pairs share the
+    // left operand; d5o, whose pairs swap the operands), one beside the owner's other failure (e1), one pair through two spellings is one
+    // (written spellings, d5s; spellings that only a supply forms, x41p by projection subjects and x41c by Contract arguments under
+    // `V is i32`), and a pair the scope writes and its Contract premise supplies is not met again by a later walk (k2w).
     [Theory]
     [InlineData("a0n", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("a0r", "func f<L, R>(left: ref/L, right: ref/R)\n    R is LeftAddable<L>\n    L is Addable<R>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
@@ -337,6 +341,12 @@ public class UserArithmeticOperatorTest
     [InlineData("x22s", "struct Box<L, R, S, T>\n    T is Copy\n    T is not Copy\n    L is Addable<R>\n    S is LeftAddable<L>\n    R is S\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "struct Box")]
     [InlineData("x22r", "func f<L, R, T>(left: ref/L, right: ref/R)\n    T is Copy\n    T is not Copy\n    L is Addable<R>\n    R is LeftAddable<L>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
     [InlineData("x40n", "contract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\nfunc f<L>(left: ref/L)\n    L is W\n    L.(W).D is L.(W).C\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("k2w", "contract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\nfunc f<L>(left: ref/L)\n    L is W\n    L.(W).D is L.(W).C\n    L.(W).D is Addable<L.(W).C.(K1).A>\n    L.(W).C.(K1).A is LeftAddable<L.(W).C>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d5s", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    L is Addable<S>\n    S is LeftAddable<L>\n    R is S\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d5p", "func f<L, R>(left: L, right: R) -> i32\n    L is Addable<R>\n    R is LeftAddable<L>\n    L is Subtractable<R>\n    R is LeftSubtractable<L>\n    return 0\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d5d", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    L is Addable<S>\n    S is LeftAddable<L>\n    ()\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d5o", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    R is Addable<L>\n    L is LeftAddable<R>\n    ()\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
+    [InlineData("e1", "struct Box<L, R>\n    public virtual func f(self: objref/Self, left: ref/L, right: ref/R)\n        L is Addable<R>\n        R is LeftAddable<L>\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidVirtualDeclaration_Kd", "f(self")]
     [InlineData("k2n", "contract K\n    associate A\n    associate B\n    Self is ObjectPayload\n    Self.(K).A is Addable<Self.(K).B>\n    Self.(K).B is LeftAddable<Self.(K).A>\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "contract K")]
     [InlineData("k2r", "contract K\n    associate A\n    associate B\n    Self is ObjectPayload\n    Self.(K).A is Addable<Self.(K).B>\n    Self.(K).B is LeftAddable<Self.(K).A>\n    func r<M>(self: ref/Self, m: ref/M)\n        M is Copy\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "contract K")]
     [InlineData("k2v", "contract K\n    associate A\n    associate B\n    Self is ObjectPayload\n    Self.(K).A is Addable<Self.(K).B>\npublic func main() => ()\n", "clean", null)]
@@ -362,6 +372,7 @@ public class UserArithmeticOperatorTest
     [InlineData("x41m", X41m + "func f<L>(left: ref/L)\n    L is Zm\n    L.(Zm).E.(Wm).H is L.(Zm).E.(Wm).C.(K1).A\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("x41md", X41m + "func f<L>(left: ref/L)\n    L is Zm\n    L.(Zm).E.(Wm).C.(K1).A is L.(Zm).E.(Wm).H\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("x41mv", X41m + "func f<L>(left: ref/L)\n    L is Zm\n    L.(Zm).E.(Wm).H is L.(Zm).E.(Wm).C\n    ()\n" + MainLine, "clean", null)]
+    [InlineData("x41c", "contract K1<X>\n    associate A\n    Self.(K1<X>).A is LeftAddable<Self>\ncontract W<X>\n    associate C is K1<X>\n    associate D\n    Self.(W<X>).D is Addable<Self.(W<X>).C.(K1<X>).A>\ncontract Z<X>\n    associate E is W<X>\nfunc f<L, M, V>(left: ref/L, right: ref/M)\n    L is Z<V>\n    M is Z<i32>\n    V is i32\n    L.(Z<V>).E is M.(Z<i32>).E\n    L.(Z<V>).E.(W<V>).D is M.(Z<i32>).E.(W<i32>).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("x41p", X41 + "func f<L, M>(left: ref/L, right: ref/M)\n    L is Z\n    M is Z\n    L.(Z).E is M.(Z).E\n    L.(Z).E.(W).D is M.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("x41s", X41 + "struct Box<L>\n    L is Z\n    public func g(self)\n        L.(Z).E.(W).D is L.(Z).E.(W).C\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
     [InlineData("x41s2", X41 + "struct Box<L>\n    L is Z\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    public func g(self)\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "struct Box")]
@@ -390,8 +401,7 @@ public class UserArithmeticOperatorTest
         _ = name;
         var result = DiagnosticCorpus.Check(program);
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(result));
-        int[] expected = at is null ? [] : [program.IndexOf(at, StringComparison.Ordinal)];
-        Assert.Equal(expected, result.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.ArithmeticDirection_Kd)).Select(static x => x.Span!.Value.Start));
+        Assert.All(result.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.ArithmeticDirection_Kd)), x => Assert.Equal(program.IndexOf(at!, StringComparison.Ordinal), x.Span!.Value.Start));
     }
 
     // PLAN G882's scaling row: the direction check asks the rows once per written arithmetic premise of a view (OppositeRow), so the
