@@ -174,44 +174,21 @@ internal sealed partial class MirBuilder(Compilation compilation)
     private static BoundType? Held(Koto node) => HirTables.PlanOf(node).DiscardedType ?? KnownType(node);
 
     // Whether the HIR publishes a definition its walk reached and evaluates its value (HirTables.Evaluates): exactly a Body's or a Closure's,
-    // and a closure definition's whatever its creation (DECISIONS R5-M63); a struct's where its Field initializers have a layer body (Layered).
-    private bool Published(Koto node) => node switch
+    // and a closure definition's whatever its creation (DECISIONS R5-M63); a struct, its own value, where its Field initializers are the
+    // layer body Binding published (Binding.LayerOp; DECISIONS R7-M<m>).
+    private static bool Published(Koto node) => node switch
     {
         FunctionKoto function => HirTables.Evaluates(node, (Koto?)function.Body ?? function.ExpressionBody),
         PropertyAccessorKoto accessor => HirTables.Evaluates(node, accessor.Body),
         PropertyKoto property => HirTables.Evaluates(node, property.InitializerKoto),
-        StructKoto structure => this.Layered(structure),
+        StructKoto => HirTables.Evaluates(node, node),
         _ => false,
     };
-
-    // SPEC 6.3.3, 6.3.6, 23.1.2 (DECISIONS R7-M115): whether a struct's Field initializers are a layer body of their own: no constructor of
-    // the struct, declared or synthesized, is Published (none exists, or its Body is missing, 14.2.1, or a Kimi one has no definition), and
-    // some own Field has an initializer the HIR publishes (HasInitializer), Initialize's test for placing a value, so the two cannot drift.
-    // It forms no Type and allocates nothing, since the module walk asks it of every struct (a warm rebuild allocates nothing).
-    private bool Layered(StructKoto structure)
-    {
-        if (HirTables.Symbol(structure) is not { Adt: { } adt } || !HasInitializer(adt) ||
-            (structure.SynthesizedConstructor is { } synthesized && this.Published(synthesized)))
-        {
-            return false;
-        }
-
-        var members = structure.Members;
-        for (var i = 0; i < members.Count; i++)
-        {
-            if (members[i] is FunctionKoto { IsConstructor: true } constructor && this.Published(constructor))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     // The one map from a published definition's node to its body's key and Body's arguments, the module walk's and Demand's (G951 N6): a
     // function's Fn body, a #Test function's Test body, a Closure's keyed by its own symbol, a module's top-level statements by the module's
     // ordinal; an accessor's Getter or Setter keyed by the function its calls target (SPEC 11.3); a static's initializer; a struct's Layer
-    // body (Layered); null for another node. The result is the result slot's Type, its symbol's (an accessor's executing function's), never
+    // body (Binding.LayerOp); null for another node. The result is the result slot's Type, its symbol's (an accessor's executing function's), never
     // the node's Type column: none where Binding failed the slot (PLAN G1073); a module's top-level statements complete as Unit (SPEC 22.4.1).
     private (MirDefKey Key, BindingSymbol? Function, BoundType? Result, Koto Value)? Definition(Koto node, SyntaxTable table)
     {
@@ -240,7 +217,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
                 return (new(executing, kind), executing, executing.Type, accessor.Body!);
             case BindingSymbolKind.Property when HirTables.ResOf(node) == HirRes.Static:
                 return (new(symbol, MirBodyKind.StaticInit), null, symbol!.Type, ((PropertyKoto)node).InitializerKoto!);
-            case BindingSymbolKind.Type: // A struct's layer body (Layered): _0 of its Self Type (DECISIONS R7-M115).
+            case BindingSymbolKind.Type: // A struct's layer body (Binding.LayerOp): _0 of its Self Type (DECISIONS R7-M115).
                 return (new(symbol, MirBodyKind.Layer), null, compilation.Types.SelfType(symbol!), node);
             default:
                 return null;
@@ -251,7 +228,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
     // HIR publishes it with a value (Published), null for another node. The one filter of the module walk, the library's numbering and
     // Demand, so every library body a build or a lookup builds has a slot.
     private (MirDefKey Key, BindingSymbol? Function, BoundType? Result, Koto Value)? Walked(SyntaxTable table, Koto? node)
-        => node is not null && ReferenceEquals(node.SyntaxOwner, table) && this.Published(node) ? this.Definition(node, table) : null;
+        => node is not null && ReferenceEquals(node.SyntaxOwner, table) && Published(node) ? this.Definition(node, table) : null;
 
     // The syntax of a node, its scope and whether it starts a source statement, which the first statement or terminator built for the
     // source statement takes; a local does not take it.
@@ -264,7 +241,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
 
     // The definitions of a module whose value the HIR publishes (Published), in id order, a #Test function's a Test body and a Closure's
     // keyed by its own symbol; a struct instance
-    // Field's initializer is built into each constructor of its struct, or into its layer body where none is Published (Layered). Or the
+    // Field's initializer is built into each constructor of its struct, or into the layer body Binding published for it (Binding.LayerOp). Or the
     // module's broken HIR contracts as records, then the templates
     // of the defaults the HIR published for its named functions (an anonymous function has none, SPEC 7.2.2).
     private void Module(SyntaxTable table, bool templates)
