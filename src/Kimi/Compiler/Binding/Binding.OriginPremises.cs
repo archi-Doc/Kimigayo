@@ -48,15 +48,15 @@ public sealed partial class Binding
         }
     }
 
-    // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
-    // `condition` (None: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
+    // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
+    // (CaseSet: a premise's Condition c as CaseSet(c, None), None every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
     // erased-callable relations, one case-free family until PLAN G1801's fix, and AddRegionMeet's, each pattern of the view in one graph
-    // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose `condition` is the
-    // binder that is no borrow in the edge's case) and retention's relations all write through it; the closure's own I3 edges, an anchor's
+    // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose cases are CaseSet(None, j),
+    // those where its binder j is no borrow) and retention's relations all write through it; the closure's own I3 edges, an anchor's
     // and its stated Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
-    private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, BorrowPattern condition)
-        => environment.Closure.AddEdge(longer, shorter, rule, condition);
+    private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, (BorrowPattern Fixed, BorrowPattern Free) cases)
+        => environment.Closure.AddEdge(longer, shorter, rule, cases);
 
     // SPEC 11.4, 11.5, 15.6.1: the getter whose result a computed or requirement Property's header is, reached from that header; a use
     // in the header has the getter's premises as its body does: its inputs' (R2) and its result's (R3, AssumedResult; PLAN G214).
@@ -105,7 +105,7 @@ public sealed partial class Binding
         try
         {
             var closure = environment.Closure;
-            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), condition, excluded);
+            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), CaseSet(condition, BorrowPattern.None), excluded);
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
         }
         finally
@@ -181,7 +181,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                closure.Close(target, -1, BorrowPattern.None);
+                closure.Close(target, -1, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
                 this.OriginProofMetrics?.StaticPremise(closure);
                 for (var i = 0; i < closure.LastWork.Insertions; i++)
@@ -415,10 +415,10 @@ public sealed partial class Binding
     {
         var a = this.PremiseNode(environment, longer);
         var b = this.PremiseNode(environment, shorter);
-        AddPremiseEdge(environment, a, b, rule, BorrowPattern.None);
+        AddPremiseEdge(environment, a, b, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
         if (equality)
         {
-            AddPremiseEdge(environment, b, a, rule, BorrowPattern.None);
+            AddPremiseEdge(environment, b, a, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
         }
     }
 
@@ -536,7 +536,7 @@ public sealed partial class Binding
                 // Condition; SPEC 8.15.2, 15.6.5); a later store only adds bounds.
                 for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
                 {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), places[i], OriginPremiseRule.LocalPlace, entry.Condition);
+                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), places[i], OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, BorrowPattern.None));
                 }
 
                 closure.AddLongerEnds(places[i], OriginPremiseRule.LocalPlace, places);
@@ -553,7 +553,7 @@ public sealed partial class Binding
             {
                 for (var bound = 0; this.LocalRegionBound(named, bound) is { } entry; bound++)
                 {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, entry.Condition);
+                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, BorrowPattern.None));
                 }
             }
         }
@@ -715,7 +715,7 @@ public sealed partial class Binding
         if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is { IsNone: false } binder &&
             (outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null))
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, binder);
+            AddPremiseEdge(environment, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, CaseSet(BorrowPattern.None, binder));
         }
     }
 
@@ -821,12 +821,12 @@ public sealed partial class Binding
 
         if (this.StoredSlot(type, ref environment.At, out var slot, environment.Comparison) is { } origin)
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, origin), shorter, rule, condition | slot);
+            AddPremiseEdge(environment, this.PremiseNode(environment, origin), shorter, rule, CaseSet(condition | slot, BorrowPattern.None));
         }
 
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, type.OriginArguments[i]), shorter, rule, condition);
+            AddPremiseEdge(environment, this.PremiseNode(environment, type.OriginArguments[i]), shorter, rule, CaseSet(condition, BorrowPattern.None));
         }
 
         for (var i = 0; i < PartCount(type); i++)

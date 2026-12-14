@@ -222,8 +222,8 @@ public sealed partial class Binding
             // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
             // per Close and condition. A Close whose cases are one pattern of the binders the body varies (F covers them) reads each region
             // carried in that pattern so.
-            var isCarried = this.Carried(source, k, inTurn) || (!this.fixedBinders.IsNone &&
-                (binding.CarriedIn(source, this.carrier, out var varying) & PatternAt(varying, k)) != 0 && varying.Less(this.fixedBinders).IsNone);
+            var isCarried = this.Carried(source, k, inTurn) ||
+                ((binding.CarriedIn(source, this.carrier, out var varying) & PatternAt(varying, k)) != 0 && (varying & CaseSet(k, this.fixedBinders).Free).IsNone);
             if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source))
             {
                 if (this.solved.TryGetValue((source, k, inTurn), out var known))
@@ -304,7 +304,7 @@ public sealed partial class Binding
         // the Close stands for where it exists; where it needs a borrow of a binder the Close's cases fix as no borrow (in F, outside `k`), it
         // exists in none of them: `absent` (RS-6b rule 5). The one form of EntriesOutlive's entry and of the meet arm's operand.
         private bool OutlivesWhere(BoundOrigin origin, BorrowPattern at, BorrowPattern k, bool inTurn, bool absent)
-            => !(at & this.fixedBinders).Less(k).IsNone ? absent : this.Outlives(origin, k | at, inTurn);
+            => CaseSet(k, this.fixedBinders) is var (fixd, free) && !at.Less(fixd | free).IsNone ? absent : this.Outlives(origin, k | at, inTurn);
 
         // Whether the body reads `source` as its candidate (its floor) under the borrows `k` (SPEC 15.6.5, 8.15.2): carried (CarriedIn) in
         // every case above `k`, where the relation holds one proof for them all; reached in turn (`inTurn`), in some case: the region it is
@@ -408,7 +408,7 @@ public sealed partial class Binding
             }
 
             (this.live, this.liveSize) = (k, closure.NodeCount);
-            closure.Close(this.targetNode, -1, k, fixedBinders: this.fixedBinders);
+            closure.Close(this.targetNode, -1, CaseSet(k, this.fixedBinders));
             this.closedAt = (closure.Stamp, closure.NodeCount, closure.EdgeCount);
             binding.OriginProofMetrics?.OracleClosure();
         }
@@ -479,7 +479,7 @@ public sealed partial class Binding
         private void ValueEdge(int node, BoundOrigin end, bool outlives, BorrowPattern k)
         {
             var other = this.environment!.Closure.Node(end, out _);
-            AddPremiseEdge(this.environment, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, k);
+            AddPremiseEdge(this.environment, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, CaseSet(k, BorrowPattern.None));
         }
 
         // The gate of a region its callers admit (Carried: a region variable the body carries, CarriedIn; OwnFixed: a call's region of this body

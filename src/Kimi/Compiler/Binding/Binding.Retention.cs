@@ -739,12 +739,12 @@ public sealed partial class Binding
             {
                 if ((atoms[j].Input == CallRetention.ResultOutput || atoms[j].Writable) && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment, longer, this.AtomNode(environment, atoms[j]), OriginPremiseRule.Input, BorrowPattern.None);
+                    AddPremiseEdge(environment, longer, this.AtomNode(environment, atoms[j]), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
 
                 if (atoms[j] is { Input: >= 0, HiddenWritable: true, Carrier: { } carrier } && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment, longer, this.ReachedNode(environment, carrier), OriginPremiseRule.Input, BorrowPattern.None);
+                    AddPremiseEdge(environment, longer, this.ReachedNode(environment, carrier), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
             }
         }
@@ -792,7 +792,7 @@ public sealed partial class Binding
             nodes[i] = this.AtomNode(environment, atoms[i]);
             if (atoms[i] is { Carrier: not null, Layer: { } layer })
             {
-                AddPremiseEdge(environment, nodes[i], this.PremiseNode(environment, layer), OriginPremiseRule.Input, BorrowPattern.None);
+                AddPremiseEdge(environment, nodes[i], this.PremiseNode(environment, layer), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
 
             this.AddRegionMeet(environment, atoms[i].Origin);
@@ -855,7 +855,7 @@ public sealed partial class Binding
             if (value is not null && !ReferenceEquals(value, equal))
             {
                 equal ??= value;
-                AddPremiseEdge(environment, this.PremiseNode(environment, value), region, OriginPremiseRule.Input, BorrowPattern.None);
+                AddPremiseEdge(environment, this.PremiseNode(environment, value), region, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
         }
         while (!(pattern = pattern.Next(free)).IsNone);
@@ -874,7 +874,7 @@ public sealed partial class Binding
                 }
             }
 
-            AddPremiseEdge(environment, region, this.PremiseNode(environment, shorter), OriginPremiseRule.Input, BorrowPattern.None);
+            AddPremiseEdge(environment, region, this.PremiseNode(environment, shorter), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
             this.AddRegionMeet(environment, shorter);
             return true;
         }

@@ -30,6 +30,12 @@ public sealed partial class Binding
 {
     private List<PairBinder>? caseBinders;
 
+    // RS-6b (design §2 rule 4 (rv1); M's rulings 2.1, 9.2): a set of Semantics cases in CL's form over every bit a Condition can carry,
+    // built from its least borrows `borrows` and the binders `fixedBinders` its cases take from them: Fixed the borrows each case has, Free
+    // the bits a case may have or not, every other bit fixed as no borrow (owner-fixed). (B, none) is ↑B, (B, all) the case B alone, (∅, {j})
+    // the cases where j is no borrow. The one form of a premise-closure edge's cases and of a closure's (OriginPremiseClosure).
+    internal static (BorrowPattern Fixed, BorrowPattern Free) CaseSet(BorrowPattern borrows, BorrowPattern fixedBinders) => (borrows, BorrowPattern.All.Less(borrows | fixedBinders));
+
     // A definition's parts: a function's defaults, base initializer and bodies; a Property's initializer and accessor bodies.
     private static bool HasParts(Koto definition)
     {
