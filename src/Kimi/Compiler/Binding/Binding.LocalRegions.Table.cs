@@ -18,8 +18,9 @@ namespace Kimi.Compiler;
 // readers read by its sources (ReadsSources: a raw anchor, a call's region not fixed at its call) the binders its sources' meet
 // (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' Conditions; a row reading its upper bounds, its run's Split
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, the bits
-// its request enumerates, ChainCandidate's; for a region fixed at its call or a region or raw anchor read by its sources, its sources'
-// Conditions; none for any other row, a meet's and a Borrow's Origin's included, with no row or with no answer yet),
+// its request enumerates, ChainCandidate's, with the Binders of each region its request reads in turn (the closure, RS-6a c3-1c); for a
+// region fixed at its call or a region or raw anchor read by its sources, its sources' Conditions; none for any other row, a meet's and a
+// Borrow's Origin's included, with no row or with no answer yet),
 // read from the rows and the sources, no store;
 // CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
 // The rows: the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each completed upper
@@ -244,14 +245,35 @@ public sealed partial class Binding
         return (block, used, length);
     }
 
-    // RegionTable.Binders (the contract above; RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of
-    // the facts its value is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's
-    // (BoundConditions: what CaseSet and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger
-    // case reads in turn; F's c1 review B1); a row that may read its lower bounds, its request's bits (ChainBits, the Split included); the
-    // Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any other row (whose At is none in
+    // RegionTable.Binders (the contract above; RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2; RS-6a c3-1c, M's rs-6a rulings 7 and 13, (B')):
+    // the closure over the regions of its body a request of `origin` reads in turn at a case: its own row's bits (RowBinders) and once each
+    // such region's, which appends what that one reads in turn. One visited set per request, never popped: it guards work, not termination,
+    // so the closure ends on every graph and a diamond costs its regions; no ring cut, as a ring operand read at its ceiling holds above the
+    // case. A row that reads no lower bound reads none in turn: its closure is its own row.
+    private BorrowPattern RegionBinders(BoundOrigin origin)
+    {
+        var work = new List<BoundOrigin>();
+        var bits = this.RowBinders(origin, work);
+        HashSet<BoundOrigin>? visited = null;
+        for (var w = 0; w < work.Count; w++)
+        {
+            if (FollowedIn(work[w], origin.Body) && (visited ??= new() { origin }).Add(work[w]))
+            {
+                bits |= this.RowBinders(work[w], work) & this.EveryBorrow(origin.Binder!);
+            }
+        }
+
+        return bits;
+    }
+
+    // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
+    // is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's (BoundConditions: what CaseSet
+    // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
+    // review B1); a row that may read its lower bounds, its request's bits (ChainBits, the Split included), what it reads in turn appended
+    // to `into`; the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any other row (whose At is none in
     // every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as itself: M's rs-6b ruling 7), with no
     // row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
-    private BorrowPattern RegionBinders(BoundOrigin origin)
+    private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
     {
         var region = this.Region(origin);
         if (region is null)
@@ -271,7 +293,7 @@ public sealed partial class Binding
             {
                 this.OutlivesCycles(origin, body);
                 var variable = this.regionVariables[origin];
-                return this.outlivesVariables[variable].Lowers ? this.ChainBits(origin, variable, body) : this.BoundConditions(variable) & this.EveryBorrow(origin.Binder!);
+                return this.outlivesVariables[variable].Lowers ? this.ChainBits(origin, variable, body, into) : this.BoundConditions(variable) & this.EveryBorrow(origin.Binder!);
             }
             finally
             {

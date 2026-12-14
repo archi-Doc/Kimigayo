@@ -79,11 +79,12 @@ public partial class OriginProofScalingTest
             { "let-pub-v", "x1", string.Empty },
         };
 
-        // The programs of Programs and of Values.
+        // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x.s
+        // through its meet end's operand k.s, an upper one in lr-up-v; lr-up-v and lr-leak2-i rejected, Read).
         public static TheoryData<string> AllPrograms => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
-            "p2a-none-t-i",
+            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i",
         };
 
         [Theory]
@@ -264,7 +265,7 @@ public partial class OriginProofScalingTest
         private static string AnyOf(params string[] origins) => string.Join(" or ", origins.Select(static x => $"Contravariant [{x}]"));
 
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
-        // two), each valid, and rs-6b/c1b/labels.md's p2a-none-t-i, rejected (Read).
+        // two, rs-6b/c1b/p/lr-inv-v and lr-up-v), each valid, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read).
         private static string Named(string program)
         {
             const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
@@ -289,6 +290,8 @@ public partial class OriginProofScalingTest
                 "lr-inv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {s}\n    public let v: ref/i32 during s\n    public let call: (ref/i32 during s) -> i32\n    public init(v: ref/i32 during s, call: (ref/i32 during s) -> i32)\n        self.v = v\n        self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin w outlives ha\n    origin u2 outlives w\n    origin y outlives w\n    origin q0 outlives w\n    origin q0 outlives u2\n    var kk: Option<E{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
                 "adapt-poke-v" => "open struct Base\n    public let value: i32 = 9\nstruct Derived: Base\n    public init() => ()\nfunc poke<s/T>(value: s/Derived) -> ()\n" +
                     "    s is obj or objuniq\n    var slot = value@move\n    _ = slot@objuniq/Base\n",
+                "lr-up-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct V {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<s/T>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin u1 outlives y\n    origin y outlives w\n    origin w outlives u2\n    var kk: Option<V{k}> = .None\n    var h: Option<C{x}> = .None\n    let b0: Option<ref/(ref/i32 during u1) during k.s> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
+                "lr-leak2-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives w\n    var kk: Option<C{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let a1: Option<s/(ref/i32 during k.s) during tt> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
                     "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
                     "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",
@@ -318,10 +321,11 @@ public partial class OriginProofScalingTest
         }
 
         // A program by its name compiled: a valid one (Compiled), or one still rejected at this commit, whose records, each UOR, are kept
-        // (M's rs-6b ruling 6): an I twin (`-i`), or la-v, a V twin rejected until RS-6a c3-1, which moves it to Compiled.
+        // (M's rs-6b ruling 6): an I twin (`-i`), or a V twin rejected until RS-6b c2 (lr-up-v) or until PLAN G2155 (la-v; M's rs-6a
+        // ruling 12).
         private static Compilation Read(string program)
         {
-            if (!program.EndsWith("-i", StringComparison.Ordinal) && program != "la-v")
+            if (!program.EndsWith("-i", StringComparison.Ordinal) && program is not ("la-v" or "lr-up-v"))
             {
                 return Compiled(Source(program));
             }
