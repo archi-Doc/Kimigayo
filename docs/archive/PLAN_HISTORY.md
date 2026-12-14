@@ -492,6 +492,11 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   Origin keeps its own record (SPEC 15.2.1). Five invalid ClosureEnvironmentOriginTest rows lost ten dependent records, and cyc_ann's guard row its
   dependent 3:27 (the Middle's Q13 consent by name, 12-14 22:30). Origins owned by a named function stay for G2183; capture and set
   members for G2184. Closed by `claude/f-g2165`@c0b8f9827.
+- **G2177 (Middle, class 3; folded into G1982):** pa-c-v and pa-c0-v (V) were rejected with "requires x outlives static" by
+  `ClosureResults.PublishedOrigin`'s default; the trace showed G1982's cause, so the row became G1982's dated line (pa-n-i relabelled V by a
+  blind reader). Closed by W-562's docs.
+- **G2178 (Back; O-757 C1's split-off second re-formation rule):** closed into G2182 (the staged-formation unit split off O-757 C1 by its
+  re-scope read 4), which carries its shape. Closed by W-562's docs.
 
 ## Retired audit records
 
