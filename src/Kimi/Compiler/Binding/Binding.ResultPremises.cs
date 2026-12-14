@@ -225,7 +225,9 @@ public sealed partial class Binding
             }
 
             this.RemoveResultBounds(function, inference, declaringType, pairs, frame);
-            inference.Variables.RemoveRange(variables, inference.Variables.Count - variables); // The result-only Origins they discovered.
+            // The result-only Origins they discovered; none where the opening's AddResultBounds discovered them first (SolveLate, the
+            // value call), which stay without a bound, so open (SPEC 15.3.6).
+            inference.Variables.RemoveRange(variables, inference.Variables.Count - variables);
         }
 
         return this.SolveOriginInference(inference, origins, inputs, slotValues, select);

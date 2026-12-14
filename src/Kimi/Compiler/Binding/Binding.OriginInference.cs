@@ -933,8 +933,10 @@ public sealed partial class Binding
     // Constraint in each Semantics case at the region's value there (CheckCaseConstraints), never at the spelling `(E and region)`, so
     // O-368 (a)'s reason (a premise names no call region) does not hold for it. The region of an opened
     // variable is fixed at its call (RecordOpening; R7-M256 as amended), a fixed Origin equal to its value in each case, so a variable
-    // opens only where each limit it reads here is fixed in the body: a fixed Origin, or a region fixed at its call (FixedAtCall); a
-    // finite Origin or a free region keeps the fold (tw-m-fin-v). An every-case limit that names a variable is read in the fixpoint, so
+    // opens only where each limit it reads here is fixed in the body: a fixed Origin, or a region fixed at its call (FixedAtCall). A case
+    // limit's longer end is tested as collected: a callee Origin (a result premise's, AddResultBounds) is fixed by its Kind, while an
+    // argument's or an own end's finite Origin, or a free region, keeps the fold (tw-m-fin-v; PLAN G834's oe-fin-call-i). An every-case
+    // limit that names a variable is read in the fixpoint, so
     // E may be that variable's value, which this test does not see (tw-m-fin2-i: one more record, counted under Q13; closing it here
     // would fold tw-r5-r13z, valid).
     private void CollectCaseLimits(OriginInference inference)
