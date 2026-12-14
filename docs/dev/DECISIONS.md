@@ -19086,6 +19086,9 @@ Closure row of `MirCases.Branch`).
     each Fn reader would test the declaration's syntax); deciding by `ConstructorAvailability` (an explicit constructor whose Body is
     missing would leave the rows unjudged, SPEC 23.1.2); skipping it in the instance roots (SPEC 8.15.3 checks every instantiation a
     checked body requires, whether or not it is reachable or generated).
+  - Amended by R7-M364 (the owner's O-778 (b), PLAN G1861): Binding decides the layer body and publishes it as the struct's
+    `HirOp.Body` (`Binding.LayerOp`); `MirBuilder.Layered` and `HasInitializer` are gone; `MirBodyKind.Layer`, its
+    construction and its checked-only semantics stand.
 - **R7-M116 J1 reads every Type of a Contract proof the same way, and a candidate reader identifies references by J1** (Front,
   2026-11-26; R7-C2c2 c2-5c; Q-799, D-1302; Major, an acceptance mover; an independent review ACCEPT WITH CONDITIONS (F's CC-36),
   RP17: the Middle's C-581 CONSENT; F's CC-32 to CC-36) SPEC 8.2.3, 8.3.1, 8.3.2, 8.5.2, 8.6.1.
@@ -33115,6 +33118,21 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - changing BU-220's key: about 20 `!IsOwned` exclusions would still be needed;
     - teaching `InContract` that a GenericParameterKoto binder is the body's own: one clause for one form;
     - computing the fact from `Binder` at each read: ruling 5.5 names one producer, set at creation.
+- **R7-M364 Binding publishes a struct's layer body as `HirOp.Body`** (Middle, 2026-12-14; the owner's O-778 (b), verbatim in
+  `artifacts/units/k-owner/owner-answer-o777-o778.md`; supersedes R7-M115's MIR rule in part; closes PLAN G1861). A struct is
+  published `Body` exactly when, once its members are published, some own Field's initializer is published (its declaration `Body`)
+  and no constructor, declared or synthesized, is published with its body evaluated (`HirTables.Evaluates`); `Binding.LayerOp` owns
+  it, and the publisher writes it after the struct's children, whose Ops are then complete (no pass, no side table). `HirOp.Body`'s
+  contract widens to declarations whose bodies or initializers Binding publishes for lowering (approved). MIR keeps
+  `MirBodyKind.Layer`, its construction and its checked-only semantics; its walk reads the struct's Op as any definition's.
+  - Reason R7-M115's MIR rule no longer holds: it decided in Mir/Build, by a Koto type test, an operation no published `HirOp` decided
+    (COMPILER_ARCHITECTURE "Code rules", MIR dispatch; R5-M10 as Q28 amends it), and its member scan copied `AdtDef.IsConstructor` on
+    the node.
+  - Removes: `MirBuilder.Layered`, `MirBuilder.HasInitializer`, the MIR dispatch rule's R7 deadline and the "syntax-class decisions"
+    exception of the Mir/Backend no-baseline rule. Moves: `Evaluates` to `HirTables` (MIR's walk and the layer rule read one rule).
+  - Rejected: (a) the MIR rule named in R5-M79's "Not sites" (a consumer deciding by syntax kept by name); (c) a new `HirOp` member
+    (`HirOp` at its limit 40; same meaning as Body); deciding in `OpOf` before the members are published (it would re-run each
+    member's Op and the publisher's position rule for a constructor's body).
 - **R7-M365 G2165 position condition (temporary structure).** A written Origin whose nearest Origin owner is a named function
   (`OriginOwner` is a non-anonymous FunctionKoto, the test BindType's Signature demand makes at Types.cs:180) keeps its own record instead
   of resting on its value's failed Type source (FailedTypeSource). Reason: BindFunction binds a named header again at its statement
@@ -33124,6 +33142,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   (rest)); the input's state at the demand (`resolvingTypes` or `symbol.Resolving`) then decides those Origins and the condition goes
   (PLAN G2183). Rejected: FailureReported alone (cyc_init's owner-decided record at 3:33 moves to `let r` 2:5; cyc_two and selfpar lose
   theirs); a walk to the use's own declaration (a second copy of the derivation rule).
+  - **Amended (PLAN G2190):** the Origin consults the Type source it rests on (`Consulted`) at both FailedTypeSource callers
+    (BindOriginName's resting branch and the projection path), so the running frame rests on it whatever the name's lookup read; PLAN
+    G2190 (a Capture symbol's lookup read nothing, so the Type an Origin is written in kept no cause and an anonymous literal's slot was
+    neither typed nor failed: InternalInvariant_Kd). Closed by `claude/f-g2190`@499cfac01.
 - **R7-M366 A5's classes are split by the borrows on the binders the body's values depend on, and each class reads its valued
   regions over its own case set (B, F)** (Back and Middle, 2026-12-1x; RS-6b c2 (c2-0, c2a and its fourth and fifth commits), one
   landing and one Q row, Q-1257, D-1908; Major, an acceptance mover; ef5b77341 and f59c48323 (c2-0), 4a7145abc (c2a with rv4's R1
@@ -33356,6 +33378,48 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     Value (t), so `Every = Value` is no invariant; c3-4 keeps the Every Origin (rs-6a ruling 24) and decides any bool form only on c2's
     final head, with m5x-v / m5x2-v / m5x3-v and its g2175 twins as guards; c3-2's F2 is re-checked against these rows before code.
     (c2 final: M 00:03)
+- **R7-M370 RS-6a c3-2: a lower reading's ceiling edge is formed only in a Close that fixes the region's binders** (Front, 2026-12-15; Q-1258, D-1909; F's ruling (c) on S3's result). A lower reading's ceiling edge (`every outlives r`, the Opposite or the
+  request's) is formed only in a Close whose case set fixes `Table.Binders(r)`. This is a DEBUG assertion in
+  `UniversalRelations.ValueEdge`. In such a Close the edge is a proven ceiling of r's one value over the class. After PLAN G2175, Every
+  may be another Origin than `At(r, (B, F))` (rs-6a ruling 25's F2 check).
+  - Removed with the top fallback (RS-6a c3-3), whose proof it is.
+  - **S3** (rs-6a ruling 14.1): 0 hits over 216 programs and RS-1's 10,485 on c2a's head. The antecedent is reached in 133 programs,
+    all under A5 Closes, and holds in every one. `SolvedStatic`'s gate (IsOpenStandIn) stops before its Close in every c3-2 twin and
+    passes in 5 corpus programs only.
+  - So design-c3's R3 (SolvedStatic per class case over `ValueBinders`, ruling 3.4) is not built. This supersedes rs-6a ruling 3.4's
+    item 4 and ruling 14.1's (b). Reason: no program reaches SolvedStatic's Close with a carried lower row, so R3 would judge nothing.
+  - Rejected: (b) `ValueBinders` without the slice cache plus R3 (nothing to judge; it costs a recompute per read); (a) R3 keyed by the
+    judgment's `VaryingBinders` (a second binder source); an exact bit on the request row (a side table for one check).
+- **R7-M371 The reading ring is read through one per-case partition; `endInTurn` is gone** (Middle, 2026-12-15; Q-1261, D-1912; RegionSolution RS-4b c2,
+  design `artifacts/units/rs-4b/design.md` §3 R1 (rev 1, O-758, r9, r10), M's rs-4b rulings 3.1, 8.1, 9.1, 12, 13, 17-19; the owner's
+  O-758 (B)). SPEC 15.3.6's reading-cycle sentence and 15.6.5's choices: a meet end's operand on the asked region's reading cycle in the
+  case is read through the fixed or finite Origins (and regions fixed at their call) its chains reach, one end per choice, never through
+  its candidate in turn; any other operand is read at its own case as every `LongerRead` reader reads it (RS-6a c3-1's rule (b), M's
+  rs-4b ruling 12.2).
+  - **The one partition:** `cycleWalk` (key `(variable, borrows)`), filled by `ReadingCycle`, read by `CycleSet`, at both completion
+    times: a `let` close's open variables (as before, its key `borrows | All.Less(cycleConditions)`, kept: ruling 18) and, at body time,
+    the variables of the body's regions with a candidate and an answer (`CycleNode`), whose edges are a lower member's chain ends' meets
+    and an upper member's Parents (CaseLowers, the one direction answer). Body-time entries are kept with the table and cleared at
+    KeepTable's clear; where it does not hold they are removed once read (`cycleKeys`). No second Tarjan.
+  - **The expansion is made in `EndsIn`**, the one reader of a set's kept ends, after the walk has closed (ruling 17 D1: inside
+    `CloseChains` an operand's own walk may reach a set still open). `StrongestEnd` asserts that no gathered end names a ring operand.
+  - **Removed:** `endInTurn` and its save / restore (`OperandEnds`), its key part of `requestRows`, `strongestRows`, `floorRows` and
+    `nestedReads` (RS-3's K3 exception), `NamesInTurn`'s walk and its two callers (StrongestEnd's meet test, the ring arm of
+    `LongerRead`); `CeilingRead` (RS-6a c3-3's temporary) reads a request directly.
+  - **Row 10 (i):** CaseStrongest compares a meet naming a waiting region off the reading cycle as read in turn (the partition per
+    operand at its case, as an atom is); one naming a member of the cycle or a fellow is compared as recorded and is no candidate.
+  - **Moves (Q13), named:** gained V: ring-ch-v (PLAN G2129), told-ring-v, em-v, and ruling 21's pc-ring-v, late-ring-v, late-pc-ring-v (an edge move: the partition's edges, not NamesInTurn's
+    Parents); P1's dependent drops, consented by M (ruling 19): rx-v, rx-hy-v (UOR 14:23), rx-i (UOR 15:23), rx-u-i (UOR 14:23), their
+    class-1 risk closed by RS-7f c2's guards. No I accepted.
+  - **Kept (ruling 18):** the cycle-walk key's complement; BindingModel's remark names its condition ("the reading-cycle Conditions and a
+    `let` close's request count VarEqual's Parents' Conditions"); a postponed removal, approved by the owner (O-781 (A), 12-15); its removal is PLAN G2198.
+  - **Not removed (ruling 19, row 10 (i)):** `NamesWaiting`'s meet loop, which the design's re-size counted as removed: CaseStrongest's
+    post-test still drops a strongest end naming a waiting region, and Compared reads it.
+  - **Tests:** MirOriginsTest.AMeetOperandOnTheReadingCycleIsReadThroughItsChainEnds (the three gains, fail-first, and their I twins);
+    RegionTableTest's ring test reads the partition (N-b); OriginProofScalingTest.AMeetRingIsReadThroughOnePartitionPerCase and
+    AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices (candidate steps, requests and case solves linear in the ring; requests
+    linear in c, proof insertions as the c^m ends times the premises).
+  - Rejected: a root-anchored cut (a key part by another name); the expansion in `CloseChains` (ruling 17); a second store for body time.
 
 ## Tatara (adopted 2026-11-19)
 

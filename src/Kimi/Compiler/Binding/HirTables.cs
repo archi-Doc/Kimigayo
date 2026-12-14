@@ -66,6 +66,11 @@ internal partial struct HirTables
     // A node the latest publish did not reach, such as one synthesized after it, reads as unpublished.
     internal static HirOp Op(Koto node) => node.SyntaxOwner is { } table && In(table).Ops is { } ops && node.SyntaxId < ops.Length ? ops[node.SyntaxId] : default;
 
+    // Whether the latest publish published a definition (an Op written; a synthesized executing function, which shares its accessor's
+    // body, has none) and evaluates its value node (its body, expression body or initializer, not Syntax): the MIR walk's test of a
+    // definition it builds.
+    internal static bool Evaluates(Koto definition, Koto? value) => value is not null && Op(definition) != HirOp.Unset && Op(value) != HirOp.Syntax;
+
     // What a node's selected symbol names, derived from the symbol, so no column repeats it; a parameter read in the default of a later
     // parameter of its function names the prepared slot (SPEC 7.2.3).
     internal static HirRes ResOf(Koto node) => Symbol(node) is not { } symbol ? HirRes.None : symbol.Kind switch

@@ -159,6 +159,24 @@ public sealed partial class HirFormsTest
         Assert.All(functions, static x => Assert.Equal(HirOp.Body, HirTables.Op(x)));
     }
 
+    // SPEC 6.3.3, 6.3.6, 14.2.1 (DECISIONS R7-M115 as R7-M364 amends it): a struct is published Body exactly where its Field initializers
+    // are a layer body: an initializer published and no constructor, declared or synthesized, published with its body; MIR builds that
+    // Layer body exactly there.
+    [Theory]
+    [InlineData("struct S\n    public let p: i32\n    public var n: i32 = 1\n", true)] // No constructor: p has no initializer.
+    [InlineData("struct S\n    public var n: i32 = 1\n", false)] // The synthesized constructor places n.
+    [InlineData("struct S\n    public var n: i32 = 1\n    public init() => ()\n", false)] // A declared one does.
+    [InlineData("struct S\n    public var n: i32 = 1\n    public init()\n", true)] // Its Body is missing.
+    [InlineData("struct S\n    public let p: i32\n", false)] // No initializer.
+    [InlineData("struct Box<s/T, q/U>\n    var n: i32 = 1\n", false)] // Beyond the case bound: n's initializer is unpublished, and so is the synthesized constructor.
+    public void AStructIsPublishedBodyWhereItsFieldInitializersAreALayer(string source, bool layer)
+    {
+        var c = MinimalEmissionTest.Analyze(source + "let zz = 1\n");
+        var program = c.BuildMir();
+        Assert.Equal(layer ? HirOp.Body : HirOp.Syntax, HirTables.Op(Reachable(c.Kotonoha).OfType<StructKoto>().Single()));
+        Assert.Equal(layer, program.Bodies.ToArray().Any(static x => x.Key.Kind == MirBodyKind.Layer));
+    }
+
     // SPEC 14.10: a return, an exit, a call of a Never function and a loop no exit leaves diverge, and so does an if or a match
     // whose every arm diverges; a loop an exit leaves completes.
     [Fact]
