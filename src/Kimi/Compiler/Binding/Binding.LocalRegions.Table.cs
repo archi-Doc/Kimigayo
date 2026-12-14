@@ -292,10 +292,16 @@ public sealed partial class Binding
             try
             {
                 this.OutlivesCycles(origin, body);
-                var variable = this.regionVariables[origin];
-                return this.outlivesVariables[variable].Lowers
-                    ? this.ChainBits(origin, variable, body, into) | (this.PremiseCases(origin.Binder!, this.formingBody) & this.EveryBorrow(origin.Binder!))
-                    : this.BoundConditions(variable) & this.EveryBorrow(origin.Binder!);
+                var (variable, mask) = (this.regionVariables[origin], this.EveryBorrow(origin.Binder!));
+                if (!this.outlivesVariables[variable].Lowers)
+                {
+                    return this.BoundConditions(variable) & mask;
+                }
+
+                // RS-6b c2 reads PremiseCases once per (binder, body) in a closure and counts it (F's leaf review L2): its value depends on
+                // them alone, and each read builds a premise environment.
+                this.ChainEnds(origin, body, into);
+                return this.ChainBits(origin, variable, body, into) | (this.PremiseCases(origin.Binder!, this.formingBody) & mask);
             }
             finally
             {
