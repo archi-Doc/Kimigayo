@@ -175,7 +175,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
 
     // Whether the HIR publishes a definition its walk reached and evaluates its value (HirTables.Evaluates): exactly a Body's or a Closure's,
     // and a closure definition's whatever its creation (DECISIONS R5-M63); a struct, its own value, where its Field initializers are the
-    // layer body Binding published (Binding.LayerOp; DECISIONS R7-M<m>).
+    // layer body Binding published (Binding.LayerOp; DECISIONS R7-M364).
     private static bool Published(Koto node) => node switch
     {
         FunctionKoto function => HirTables.Evaluates(node, (Koto?)function.Body ?? function.ExpressionBody),

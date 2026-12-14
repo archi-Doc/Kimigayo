@@ -23,7 +23,7 @@ namespace Kimi.Compiler;
 /// call or construction, a member name, a binder, a Pattern, which its match plan describes, the text a <c>$tryWrite</c> writes, an
 /// attribute, or the inside of an Error).
 /// <see cref="Body"/>: a declaration whose body or initializers Binding publishes for lowering: a function, accessor or Property whose
-/// body or initializer Binding bound, and a struct whose Field initializers are a layer body of their own (DECISIONS R7-M&lt;m&gt;), to be
+/// body or initializer Binding bound, and a struct whose Field initializers are a layer body of their own (DECISIONS R7-M364), to be
 /// built. <see cref="Error"/>: the
 /// lexer, the parser or Binding rejected the expression, or it lacks its Op's facts (an operation Binding left unresolved lacks its Type,
 /// a name of a binding its Type, a match its current plan, a try its plan;

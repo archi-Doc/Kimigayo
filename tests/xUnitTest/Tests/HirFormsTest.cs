@@ -159,7 +159,7 @@ public sealed partial class HirFormsTest
         Assert.All(functions, static x => Assert.Equal(HirOp.Body, HirTables.Op(x)));
     }
 
-    // SPEC 6.3.3, 6.3.6, 14.2.1 (DECISIONS R7-M115 as R7-M<m> amends it): a struct is published Body exactly where its Field initializers
+    // SPEC 6.3.3, 6.3.6, 14.2.1 (DECISIONS R7-M115 as R7-M364 amends it): a struct is published Body exactly where its Field initializers
     // are a layer body: an initializer published and no constructor, declared or synthesized, published with its body; MIR builds that
     // Layer body exactly there.
     [Theory]
@@ -168,6 +168,7 @@ public sealed partial class HirFormsTest
     [InlineData("struct S\n    public var n: i32 = 1\n    public init() => ()\n", false)] // A declared one does.
     [InlineData("struct S\n    public var n: i32 = 1\n    public init()\n", true)] // Its Body is missing.
     [InlineData("struct S\n    public let p: i32\n", false)] // No initializer.
+    [InlineData("struct Box<s/T, q/U>\n    var n: i32 = 1\n", false)] // Beyond the case bound: n's initializer is unpublished, and so is the synthesized constructor.
     public void AStructIsPublishedBodyWhereItsFieldInitializersAreALayer(string source, bool layer)
     {
         var c = MinimalEmissionTest.Analyze(source + "let zz = 1\n");

@@ -43,7 +43,7 @@ public sealed partial class Binding
     private static bool BindingRejected(Koto node)
         => node.BindingFailure != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || MisfitWrite(node) is not null;
 
-    // SPEC 6.3.3, 6.3.6, 23.1.2 (DECISIONS R7-M115 as R7-M<m> amends it): a struct's Op once its members are published, which the publisher
+    // SPEC 6.3.3, 6.3.6, 23.1.2 (DECISIONS R7-M115 as R7-M364 amends it): a struct's Op once its members are published, which the publisher
     // asks after its children: Body where its Field initializers are a layer body of their own, as a constructor would place them: some own
     // Field has an initializer whose declaration is published Body (the test by which MIR places a step's value), and no constructor of
     // the struct, declared or synthesized, is published with its body (HirTables.Evaluates: none exists, its Body is missing, 14.2.1, Binding

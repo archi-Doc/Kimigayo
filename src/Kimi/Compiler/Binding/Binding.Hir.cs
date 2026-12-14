@@ -191,7 +191,7 @@ public sealed partial class Binding
             node.VisitChildren(this);
             if (node is StructKoto structure && node.SyntaxOwner is { } owner && HirTables.In(owner).Ops is { } written && node.SyntaxId < written.Length)
             {
-                written[node.SyntaxId] = LayerOp(structure); // It reads its members' Ops, written now (DECISIONS R7-M<m>).
+                written[node.SyntaxId] = LayerOp(structure); // It reads its members' Ops, written now (DECISIONS R7-M364).
             }
 
             if (node is ForKoto loop && HirTables.Iteration(loop) is { } iteration && op == HirOp.For)
