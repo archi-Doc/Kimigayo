@@ -173,6 +173,22 @@ public class OriginPremiseClosureTest
         Assert.Equal(entailed, closure.Entails(n, x, Binding.CaseSet(condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), BorrowPattern.None)));
     }
 
+    // RS-6b (design §2 rules 4 and 5 (rv1) C1): a case set fixes as no borrow only its fixed binders outside its borrows (the bits
+    // OutlivesWhere reads an entry absent by), never a bit of a binder no case varies: a proof's CaseSet(B, None) none, so an entry of any
+    // Condition is asked at B | c; AtStatic's CaseSet(B, All) every bit outside B; a class's CaseSet(B, F) F outside B. A program cannot
+    // name such a bit: a Closure's VaryingBinders hold its enclosing binders (Binding.PairBinders walks the scope chain), and a binder
+    // admitting only borrows writes Condition None.
+    [Fact]
+    public void ACaseSetFixesAsNoBorrowOnlyItsFixedBindersOutsideItsBorrows()
+    {
+        var (b, f) = (BorrowPattern.Of(1), BorrowPattern.Of(1) | BorrowPattern.Of(2));
+        Assert.True(OwnerFixed(Binding.CaseSet(b, BorrowPattern.None)).IsNone);
+        Assert.Equal(BorrowPattern.All.Less(b), OwnerFixed(Binding.CaseSet(b, BorrowPattern.All)));
+        Assert.Equal(BorrowPattern.Of(2), OwnerFixed(Binding.CaseSet(b, f)));
+
+        static BorrowPattern OwnerFixed((BorrowPattern Fixed, BorrowPattern Free) cases) => BorrowPattern.All.Less(cases.Fixed | cases.Free);
+    }
+
     // SPEC 15.3.6: adding a premise never removes an entailment.
     [Fact]
     public void AddingAPremiseIsMonotone()
