@@ -20,12 +20,14 @@ public sealed partial class Binding
 {
     // The kept walk: each (region, the case's borrows) its set of regions that reach each other there, an index into endSets, complemented
     // endStack position while open; each set's ends, one range of keptEnds, each with the length of the shortest path from the set to it; the
-    // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them. The walk is the region table's (TableHolds, KeepTable):
+    // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them; passedEnds: the ends a set does not keep, its own and those
+    // of each set it reaches, while it closes. The walk is the region table's (TableHolds, KeepTable):
     // kept where it holds, and while it does not, nothing is kept past a request, as premises are still formed.
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), int> endIndex = new();
     private readonly List<ChainSet> endSets = new();
     private readonly List<(BoundOrigin End, int Length)> keptEnds = new();
     private readonly List<(BoundOrigin End, int Length)> gatheredEnds = new();
+    private readonly List<(BoundOrigin End, int Length)> passedEnds = new();
     private readonly List<BoundOrigin> endStack = new();
     private bool endInTurn; // a ring's meet operand is being read in turn: no other ring operand is (LongerRead)
 
@@ -256,14 +258,14 @@ public sealed partial class Binding
     // The bits a request of `member`, a `var` region of `variable` that may read its lower bounds, enumerates above its least case
     // (ChainCandidate's u; RegionTable.Binders' step for such a row, RowBinders): its pair binders & the Conditions of the relations the walk
     // meets and of what the variable's membership and direction depend on (VariesBy and UpperConditions where it may read its upper bounds,
-    // else its Split). What its comparisons read in turn is appended to `into`, for the column's closure (RegionBinders): its kept ends'
-    // meet operands (LongerRead), each end fixed at its call with its sources' meet's operands (StrongestEnd's floor) and its upper bounds
-    // (UpperConditions).
+    // else its Split). What its comparisons read in turn in any case is appended to `into`, for the column's closure (RegionBinders): each
+    // end its walk gathers, kept or not (ChainSet.Gathered), with a meet's operands (LongerRead) and an end fixed at its call with its
+    // sources' meet's operands (StrongestEnd's floor), and its upper bounds (UpperConditions).
     private BorrowPattern ChainBits(BoundOrigin member, int variable, Koto? body, List<BoundOrigin> into)
     {
         var (run, mask) = (this.outlivesVariables[variable], this.EveryBorrow(member.Binder!));
         var set = this.ChainsOf(member, member, body, mask);
-        for (var i = set.Start; i < set.Start + set.Count; i++)
+        for (var i = set.Start; i < set.Start + set.Gathered; i++)
         {
             var end = this.keptEnds[i].End;
             var read = end.Kind == OriginKind.Intersection ? end : this.FixedAtCall(end) ? this.SourcesValue(end, BorrowPattern.All) : null;
@@ -691,10 +693,11 @@ public sealed partial class Binding
     // no region of the body is proven by the premises to outlive each other such one, it stands for them, in a nested body too; a finite end
     // that a fixed one contains (EndOutlives) stays, as no premise tells a nested body so. One that names a region is compared where it is
     // asked (StrongestEnd), as its region's set may be open here. The tie rule (ruling 23.1): the ends are ordered by the length of the
-    // shortest path to them, a set's own bound first, `static` before another at the same length, and of equal ones the first stands.
+    // shortest path to them, a set's own bound first, `static` before another at the same length, and of equal ones the first stands. The
+    // ends it does not keep, and those a set it reaches did not, are stored after the kept ones (ChainSet.Gathered; RegionTable.Binders).
     private void CloseChains(int own, BoundOrigin asked, Koto? body, BorrowPattern borrows)
     {
-        var (ends, start, resting, conditions) = (this.gatheredEnds, this.gatheredEnds.Count, default(BoundOrigin), BorrowPattern.None);
+        var (ends, start, resting, conditions, passed) = (this.gatheredEnds, this.gatheredEnds.Count, default(BoundOrigin), BorrowPattern.None, this.passedEnds.Count);
         for (var m = own; m < this.endStack.Count; m++)
         {
             var row = this.Region(this.endStack[m]);
@@ -727,6 +730,8 @@ public sealed partial class Binding
                     {
                         Add(this.keptEnds[k].End, this.keptEnds[k].Length + 1);
                     }
+
+                    this.passedEnds.AddRange(CollectionsMarshal.AsSpan(this.keptEnds)[(set.Start + set.Count)..(set.Start + set.Gathered)]);
                 }
             }
         }
@@ -753,12 +758,12 @@ public sealed partial class Binding
         var first = this.keptEnds.Count;
         for (var i = start; i < end; i++)
         {
-            if (longest < 0 || i == longest || NamesBodyRegion(ends[i].End, asked.Body))
-            {
-                this.keptEnds.Add(ends[i]);
-            }
+            (longest < 0 || i == longest || NamesBodyRegion(ends[i].End, asked.Body) ? this.keptEnds : this.passedEnds).Add(ends[i]);
         }
 
+        var kept = this.keptEnds.Count - first;
+        this.keptEnds.AddRange(CollectionsMarshal.AsSpan(this.passedEnds)[passed..]);
+        this.passedEnds.RemoveRange(passed, this.passedEnds.Count - passed);
         ends.RemoveRange(start, ends.Count - start);
         for (var m = own; m < this.endStack.Count; m++)
         {
@@ -766,7 +771,7 @@ public sealed partial class Binding
         }
 
         this.endStack.RemoveRange(own, this.endStack.Count - own);
-        this.endSets.Add(new(first, this.keptEnds.Count - first, resting, conditions));
+        this.endSets.Add(new(first, kept, this.keptEnds.Count - first, resting, conditions));
 
         void Add(BoundOrigin origin, int length)
         {
@@ -788,7 +793,8 @@ public sealed partial class Binding
         static int Rank((BoundOrigin End, int Length) end) => (2 * end.Length) + (ReferenceEquals(end.End, BoundOrigin.Static) ? 0 : 1);
     }
 
-    // A closed set of the walk (ChainsOf): its kept ends, the range of keptEnds from Start, the first end met that rests on a failure, and the
-    // Conditions of every relation met from it, present in its case or not.
-    private readonly record struct ChainSet(int Start, int Count, BoundOrigin? Resting, BorrowPattern Conditions);
+    // A closed set of the walk (ChainsOf): its kept ends, the range of keptEnds from Start, then to Gathered the ends it and each set it
+    // reaches gathered and did not keep (what its comparisons may read in another case: RegionTable.Binders), the first end met that rests
+    // on a failure, and the Conditions of every relation met from it, present in its case or not.
+    private readonly record struct ChainSet(int Start, int Count, int Gathered, BoundOrigin? Resting, BorrowPattern Conditions);
 }

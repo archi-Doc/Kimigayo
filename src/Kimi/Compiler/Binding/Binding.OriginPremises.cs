@@ -323,6 +323,23 @@ public sealed partial class Binding
     // that answers Provisional instead of failing where the construction would depend on itself (Binding.TypeIdentity's Origin attribute).
     private bool OriginPremisesAvailable => this.originPremiseDepth < MaxOriginPremiseDepth;
 
+    // SPEC 15.6.5 (RS-6b's Binders column, M's rs-6b ruling 11): the binders a request's answer at `use` in `body` may vary by, those the
+    // premises visible there (ExtractOriginPremises, BeginRequest's base) hold in some cases only (OriginPremiseClosure.Cases); a request's
+    // own endpoints add R5's place premises, which hold in every case. All where no environment can be rented now.
+    private BorrowPattern PremiseCases(Koto use, ExecutableBody body)
+    {
+        if (this.RentPremises(use, body) is not { } environment)
+        {
+            return BorrowPattern.All;
+        }
+
+        this.CollectOriginResolvers(environment);
+        this.ExtractOriginPremises(environment, use);
+        var cases = environment.Closure.Cases;
+        this.ReturnPremises(environment);
+        return cases;
+    }
+
     // The environment of the next nesting level for a request at `use` in `body`, returned with ReturnPremises; null beyond
     // MaxOriginPremiseDepth, where the request's construction depends on itself and the requester fails. A session request's
     // construction starts at depth 1.

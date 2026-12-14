@@ -66,7 +66,9 @@ public partial class OriginProofScalingTest
         // Condition of the bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r,
         // fixed at a); a raw anchor, read by its sources, their Conditions (la-v's `(*p)@ref`: u2 under s; c1b/labels.md); a meet, read as its
         // operands, and a Borrow's Origin, read as itself, none (lr-inv-v's `(k.s and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations'
-        // poke; M's rs-6b ruling 7).
+        // poke; M's rs-6b ruling 7); a row that may read its lower bounds, also every input of its ends' comparisons in any case (M's rs-6b
+        // ruling 11): an end its mask case does not keep (la-v's h: `(u and y)`, its anchor's source u2 under s) and a premise under a
+        // Condition (pv-v's h: hv's `v outlives w` where s is ref).
         public static TheoryData<string, string, string> Binders => new()
         {
             { "lower-partner-v", "x1", "0" },
@@ -74,17 +76,21 @@ public partial class OriginProofScalingTest
             { "mid-ring-v", "m", "0" },
             { "p2a-none-t-i", "b", "0.1" },
             { "la-v", "Anchor0", "0" },
+            { "la-v", "h", "0" },
+            { "pv-v", "h", "0" },
             { "lr-inv-v", "(Input3 and kk)", string.Empty },
             { "adapt-poke-v", "slot@", string.Empty },
             { "let-pub-v", "x1", string.Empty },
         };
 
         // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x.s
-        // through its meet end's operand k.s, an upper one in lr-up-v; lr-up-v and lr-leak2-i rejected, Read).
+        // through its meet end's operand k.s, an upper one in lr-up-v; lr-up-v and lr-leak2-i rejected, Read), and the cover sweep's (M's
+        // rs-6b ruling 11; artifacts/units/rs-6b/cover/sweep.md): a meet end with a raw anchor that the mask case does not keep (la-v), a premise
+        // under a Condition that decides the ends' comparison (pv-v), and an anchor beside a call's region, covered before (ta5-i, rejected).
         public static TheoryData<string> AllPrograms => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
-            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i",
+            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i",
         };
 
         [Theory]
@@ -292,6 +298,8 @@ public partial class OriginProofScalingTest
                     "    s is obj or objuniq\n    var slot = value@move\n    _ = slot@objuniq/Base\n",
                 "lr-up-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct V {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<s/T>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin u1 outlives y\n    origin y outlives w\n    origin w outlives u2\n    var kk: Option<V{k}> = .None\n    var h: Option<C{x}> = .None\n    let b0: Option<ref/(ref/i32 during u1) during k.s> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
                 "lr-leak2-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives w\n    var kk: Option<C{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let a1: Option<s/(ref/i32 during k.s) during tt> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
+                "pv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(v: ref/i32, w: ref/i32, zz: ref/i32, hv: Option<s/(ref/i32 during v) during w>, hz: Option<s/(ref/i32 during w) during zz>) -> i32\n    s is owner or ref\n    origin w outlives v\n    var h: Option<C{x}> = .None\n    let k1: Option<ref/(ref/i32 during x.s) during v> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
+                "ta5-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f<s/T, v/U>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, z0: ref/i32, p: ref/i32, m: ref/i32, up: raw/i32, hq: Option<s/(ref/i32 during q0) during tt>, hz: Option<v/(ref/i32 during q0) during z0>) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives ha\n    origin z0 outlives tt\n    origin z0 outlives y\n    origin p outlives w\n    origin w outlives m\n    origin tt outlives p\n    origin y outlives p\n    let ty = g6(.Some(y))\n    let e0 = p\n    var h: Option<C{x}> = .None\n    unsafe\n        let u = (*up)@ref\n        let c0: Option<ref/(ref/i32 during tt) during u> = .None\n        let c1: Option<s/(ref/i32 during ha) during u> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during x.s) during e0> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and ty)> = .None\n        let b1: Option<v/(ref/i32 during x.s) during u> = .None\n        let b2: Option<v/(ref/i32 during x.s) during z0> = .None\n        let d = func [h@move] (zq: ref/i32 during q0) -> ref/i32 during x.s => zq\n    return 0\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
                     "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
                     "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",

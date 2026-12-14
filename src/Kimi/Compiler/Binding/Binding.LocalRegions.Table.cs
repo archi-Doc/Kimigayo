@@ -17,10 +17,11 @@ namespace Kimi.Compiler;
 // reading and the floor's meet (none for a lower reading); Binders(region) the binders At(region, ·) depends on, and for an Origin its
 // readers read by its sources (ReadsSources: a raw anchor, a call's region not fixed at its call) the binders its sources' meet
 // (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' Conditions; a row reading its upper bounds, its run's Split
-// and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, the bits
-// its request enumerates, ChainCandidate's, with the Binders of each region its request reads in turn (the closure, RS-6a c3-1c); for a
-// region fixed at its call or a region or raw anchor read by its sources, its sources' Conditions; none for any other row, a meet's and a
-// Borrow's Origin's included, with no row or with no answer yet),
+// and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, those of
+// every input of its comparisons in any case (M's rs-6b ruling 11): the bits its request enumerates, ChainCandidate's, the binders the
+// premises at its use hold in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each
+// region it reads in turn (the closure, RS-6a c3-1c); for a region fixed at its call or a region or raw anchor read by its sources, its
+// sources' Conditions; none for any other row, a meet's and a Borrow's Origin's included, with no row or with no answer yet),
 // read from the rows and the sources, no store;
 // CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
 // The rows: the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each completed upper
@@ -267,10 +268,11 @@ public sealed partial class Binding
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
     // is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
-    // review B1); a row that may read its lower bounds, its request's bits (ChainBits, the Split included), what it reads in turn appended
-    // to `into`; the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any other row (whose At is none in
-    // every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as itself: M's rs-6b ruling 7), with no
-    // row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
+    // review B1); a row that may read its lower bounds, its request's bits (ChainBits, the Split included) and the binders its comparisons'
+    // premises hold in some cases only (PremiseCases), every end its walk gathers in any case and what it reads in turn appended to `into`
+    // (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
+    // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
+    // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
     private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
     {
         var region = this.Region(origin);
@@ -291,7 +293,9 @@ public sealed partial class Binding
             {
                 this.OutlivesCycles(origin, body);
                 var variable = this.regionVariables[origin];
-                return this.outlivesVariables[variable].Lowers ? this.ChainBits(origin, variable, body, into) : this.BoundConditions(variable) & this.EveryBorrow(origin.Binder!);
+                return this.outlivesVariables[variable].Lowers
+                    ? this.ChainBits(origin, variable, body, into) | (this.PremiseCases(origin.Binder!, this.formingBody) & this.EveryBorrow(origin.Binder!))
+                    : this.BoundConditions(variable) & this.EveryBorrow(origin.Binder!);
             }
             finally
             {
