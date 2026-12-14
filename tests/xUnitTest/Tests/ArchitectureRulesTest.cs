@@ -712,7 +712,7 @@ public class ArchitectureRulesTest
     // O-757 (A) (DECISIONS R7-M<m>): `Binding.OriginClauses.cs`'s two are the declaration judge's publication of a struct's or enum's
     // formation: MoveFormationRows, the formation's only writer, which forms the declaration it names, and PublishFormations' flip of
     // FormationPublished (rule W), that fact's only writer.
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=4;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
     // PLAN G949 S1-0b r2 and r3 (the library-layer dump's number rule, KimiLibraryShapeTest.LibraryLayer): a number naming a walk's or
     // memo's order, or a change counter, is read only by the walk or memo that assigns it. Each row counts every name through which the
     // number is reached, its holder and a member returning it included:
