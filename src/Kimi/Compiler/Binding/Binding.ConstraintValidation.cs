@@ -372,10 +372,13 @@ public sealed partial class Binding
                 this.ConsultedFor(scope.Owner, clause);
             }
 
+            // The independent record, or the failure this premise's own proof wrote at the owner (a limit refused at the running site,
+            // where its frame began unheld), whose frame's reads it takes by the range rule: neither is held.
             var part = this.FindConformanceDiagnosticCause(scope.Owner, fact);
-            if (part is null && this.failedCause is null)
+            var independent = part is null && this.failedCause is null;
+            if (independent || (this.RecordedFailure(scope.Owner) != BindingFailure.None && !this.consultationHeld))
             {
-                this.RequireConstraintInFrame(scope.Owner, proof, mode, frame); // The independent record.
+                this.RequireConstraintInFrame(scope.Owner, proof, mode, frame);
                 if (resting is { } held)
                 {
                     held.Read?.Rest();
@@ -383,7 +386,7 @@ public sealed partial class Binding
                 }
 
                 changed |= previous != HirTables.State(scope.Owner);
-                return (true, false);
+                return (true, !independent);
             }
 
             if (resting is null)
@@ -409,7 +412,9 @@ public sealed partial class Binding
         }
         else
         {
-            this.failedCause = first.Read; // The channel as the premise's proof left it.
+            // The channel as the premise's proof left it, which RequireConstraint reads only without a part: a named part's Error-kind
+            // premise answers Error structurally and leaves none.
+            this.failedCause = first.Read;
             this.RequireConstraintInFrame(scope.Owner, ConstraintProof.Error, mode, first.Frame, first.Part);
         }
 
