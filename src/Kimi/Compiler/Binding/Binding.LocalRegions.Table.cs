@@ -18,7 +18,8 @@ namespace Kimi.Compiler;
 // readers read by its sources (ReadsSources: a raw anchor, a call's region not fixed at its call) the binders its sources' meet
 // (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' Conditions; a row reading its upper bounds, its run's Split
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, the bits
-// its request enumerates, ChainCandidate's; for any other Origin with a row, its sources' Conditions; none with no row or no answer yet),
+// its request enumerates, ChainCandidate's; for a region fixed at its call or an Origin read by its sources, its sources' Conditions; none
+// for any other row, with no row or with no answer yet),
 // read from the rows and the sources, no store;
 // CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
 // The rows: the private RegionValue's requests (requestRows: (region, least case, endInTurn) to (Value, Every, Lowers)), each completed upper
@@ -246,10 +247,11 @@ public sealed partial class Binding
     // RegionTable.Binders (the contract above; RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of
     // the facts its value is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's
     // (BoundConditions: what CaseSet and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger
-    // case reads in turn; F's c1 review B1); a row that may read its lower bounds, its request's bits (ChainBits, the Split included); any
-    // other Origin with a row, the Conditions of its sources (LocalRegionSources): a region fixed at its call, whose At is its sources' meet
-    // (SourcesValue), and one its readers read by its sources (ReadsSources: a raw anchor, a call's region not fixed at its call, a `let`
-    // region fixed with no candidate); none with no row or no answer yet. A frozen row of the library layer reads as any row of its kind.
+    // case reads in turn; F's c1 review B1); a row that may read its lower bounds, its request's bits (ChainBits, the Split included); the
+    // Conditions of its sources (LocalRegionSources) for a region fixed at its call, whose At is its sources' meet (SourcesValue), and one
+    // its readers read by its sources (ReadsSources: a raw anchor, a call's region not fixed at its call, a `let` region fixed with no
+    // candidate); none for any other row (whose At is none in every case: F's re-check R3), with no row or with no answer yet. A frozen row
+    // of the library layer reads as any row of its kind.
     private BorrowPattern RegionBinders(BoundOrigin origin)
     {
         var region = this.Region(origin);
@@ -280,7 +282,8 @@ public sealed partial class Binding
         }
 
         var binders = BorrowPattern.None;
-        foreach (var entry in region.Published.IsEmpty ? this.LocalRegionSources(origin) : region.Published)
+        var entries = !region.Published.IsEmpty ? region.Published : this.FixedAtCall(origin) || this.ReadsSources(origin) ? this.LocalRegionSources(origin) : [];
+        foreach (var entry in entries)
         {
             binders |= entry.Condition;
         }

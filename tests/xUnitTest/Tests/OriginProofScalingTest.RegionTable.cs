@@ -308,7 +308,7 @@ public partial class OriginProofScalingTest
             return c;
         }
 
-        // A program by its name compiled: a valid one (Compiled), or one still rejected at this commit, whose records, A5's alone, are kept
+        // A program by its name compiled: a valid one (Compiled), or one still rejected at this commit, whose records, each UOR, are kept
         // (M's rs-6b ruling 6): an I twin (`-i`), or la-v, a V twin rejected until RS-6a c3-1, which moves it to Compiled.
         private static Compilation Read(string program)
         {
