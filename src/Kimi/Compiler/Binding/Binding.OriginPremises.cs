@@ -730,9 +730,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.1, 15.3.3 (PLAN G962 C1): a named function's definition assumes its result Type well formed (R3): every Origin stored
-    // below a borrow layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call proves
-    // them for its substituted result (RequireResultPremises). Only a definition assumes its own result: a Callable comparison's required
-    // signature is an obligation being compared, so AddRequiredPremises reads the borrow layers alone.
+    // below a well-formedness layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call
+    // proves them for its substituted result (RequireResultPremises). Only a definition assumes its own result: a Callable comparison's
+    // required signature is an obligation being compared, so AddRequiredPremises reads the layers alone.
     private void AddDefinitionResultPremises(OriginPremiseEnvironment environment, BoundType result)
     {
         this.AddResultPremises(environment, result);
@@ -766,10 +766,11 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.1 well-formedness as a premise: every Origin stored below a borrow layer of the result outlives that layer's Origin, a
-    // held Function Type's fixed Origins included (AddStoredPremises; R3's held part, OriginPremiseRule.HeldResult). A nested Function
-    // Type's own layers add none: its inputs' well-formedness is that signature's premise and its result is judged where it occurs (SPEC
-    // 15.3.4, 15.6.1), so the well-formedness inside it stays an obligation of the definition.
+    // SPEC 15.6.1 well-formedness as a premise: every Origin stored below a well-formedness layer of the result (WellFormedLayer, as an
+    // input's: a pair layer in its binder's borrow cases, SPEC 15.6.5, 8.15.2; PLAN G1945) outlives that layer's Origin, a held Function
+    // Type's fixed Origins included (AddStoredPremises; R3's held part, OriginPremiseRule.HeldResult). A nested Function Type's own layers
+    // add none: its inputs' well-formedness is that signature's premise and its result is judged where it occurs (SPEC 15.3.4, 15.6.1), so
+    // the well-formedness inside it stays an obligation of the definition.
     private void AddResultPremises(OriginPremiseEnvironment environment, BoundType type)
     {
         if (!type.StoresOrigin || type.Kind == BoundTypeKind.Function || !environment.Results.Add((type, environment.Instance)))
@@ -777,15 +778,20 @@ public sealed partial class Binding
             return;
         }
 
+        if (this.WellFormedLayer(type, ref environment.At, environment.Comparison) is { Target.StoresOrigin: true } layer)
+        {
+            this.AddStoredPremises(environment, layer.Target, this.PremiseNode(environment, layer.Outer), OriginPremiseRule.Result, layer.Condition);
+        }
+
+        if (TryPairLayer(type, out _, out var target))
+        {
+            this.AddResultPremises(environment, target);
+            return;
+        }
+
         for (var i = 0; i < type.Components.Count; i++)
         {
-            var inner = type.Components[i];
-            if ((IsBorrow(type.Semantics) || type.Kind == BoundTypeKind.Slice) && type.Origin is { } outer)
-            {
-                this.AddStoredPremises(environment, inner, this.PremiseNode(environment, outer), OriginPremiseRule.Result);
-            }
-
-            this.AddResultPremises(environment, inner);
+            this.AddResultPremises(environment, type.Components[i]);
         }
     }
 

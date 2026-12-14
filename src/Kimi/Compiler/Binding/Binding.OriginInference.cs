@@ -224,8 +224,9 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 step 3: the declared relations of the solve's binder (a callee's clauses, an enum's, an implementation's) as
     // bounds of its solve (OriginInference.Bounds), each with its clause as its source, a constructor's owner Type's stored Origins
     // projected onto `declaringType`. The one reader of the declarations for a solve; each producer collects them after its other bounds
-    // and before its solve, a call before its opening too, which reads them (SlotSolution.OpenWaited: CollectCaseLimits). A run's bounds
-    // are cleared at its begin (BeginOriginInference), so a run collects them once; a second collection in a run adds nothing (Add).
+    // but a call's result premises (AddResultBounds) and before its solve, a call before its opening too, which reads them
+    // (SlotSolution.OpenWaited: CollectCaseLimits). A run's bounds are cleared at its begin (BeginOriginInference), so a run collects them
+    // once; a second collection in a run adds nothing (Add).
     private void CollectDeclaredRelations(OriginInference inference, BoundType? declaringType)
     {
         if (!this.originDeclarations.TryGetValue(inference.Binder, out var declaration))
@@ -914,8 +915,9 @@ public sealed partial class Binding
     }
 
     // G1801 (13) (SPEC 8.15.2, 15.6.5; PLAN G834): at a call's opening (SlotSolution.OpenWaited), from the bounds its run collected
-    // so far (the arguments', the inputs' premises and the callee's declared relations, CollectDeclaredRelations), each variable the call
-    // may open (OriginInference.Openable) whose fold (Conditional) would make one value of limits that differ by case: it has a limit in
+    // so far (the arguments', the inputs' premises, the callee's declared relations and its result premises: CollectDeclaredRelations,
+    // AddResultBounds), each variable the call may open (OriginInference.Openable) whose fold (Conditional) would make one value of limits
+    // that differ by case: it has a limit in
     // every case, and a limit only some cases require (CaseLimit) that is not proven there to outlive the meet of its every-case limits
     // that name no variable (a case limit's longer end is the argument's Origin as collected, CollectOriginInference, or, an input
     // premise's, a variable, read through its own limits: Outlives; an every-case limit whose
@@ -931,8 +933,10 @@ public sealed partial class Binding
     // Constraint in each Semantics case at the region's value there (CheckCaseConstraints), never at the spelling `(E and region)`, so
     // O-368 (a)'s reason (a premise names no call region) does not hold for it. The region of an opened
     // variable is fixed at its call (RecordOpening; R7-M256 as amended), a fixed Origin equal to its value in each case, so a variable
-    // opens only where each limit it reads here is fixed in the body: a fixed Origin, or a region fixed at its call (FixedAtCall); a
-    // finite Origin or a free region keeps the fold (tw-m-fin-v). An every-case limit that names a variable is read in the fixpoint, so
+    // opens only where each limit it reads here is fixed in the body: a fixed Origin, or a region fixed at its call (FixedAtCall). A case
+    // limit's longer end is tested as collected: a callee Origin (a result premise's, AddResultBounds) is fixed by its Kind, while an
+    // argument's or an own end's finite Origin, or a free region, keeps the fold (tw-m-fin-v; PLAN G834's oe-fin-call-i). An every-case
+    // limit that names a variable is read in the fixpoint, so
     // E may be that variable's value, which this test does not see (tw-m-fin2-i: one more record, counted under Q13; closing it here
     // would fold tw-r5-r13z, valid).
     private void CollectCaseLimits(OriginInference inference)

@@ -1076,9 +1076,15 @@ public sealed partial class Binding
                 }
             }
 
+            BoundType? frame = null;
             if (solution.OriginInference is { } collected)
             {
-                this.CollectDeclaredRelations(collected, solution.DeclaringType); // The solve's last bounds, collected before the opening.
+                this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
+                if (CarriesResultPremises(function))
+                {
+                    frame = solution.FrameType(HirTables.Symbol(function)!.Type!);
+                    this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, frame);
+                }
             }
 
             solution.OpenWaited(); // J2: the Origin parameters' half, after every premise of the solve, before the solve.
@@ -1091,7 +1097,7 @@ public sealed partial class Binding
             {
                 applicable = solution.OriginInference is not { } solved ||
                     this.SolveCallOriginInference(
-                        solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount), solution.DeclaringType, solution.Pairs, CarriesResultPremises(function) ? solution.FrameType(HirTables.Symbol(function)!.Type!) : null, select: true);
+                        solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount), solution.DeclaringType, solution.Pairs, frame, select: true);
                 // G1128: the solve's values replace the slot variables; the root rows read them, then J2 opens the waited slots over them.
                 if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
                 {

@@ -469,6 +469,15 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2135 (Middle):** a test row (cond-prem, `MirOriginsTest.Unknown`) still expected the rejection SPEC 8.15.2's 12-12 revision (D-1793) no longer gives. Closed by RS-6d c2 (00d60b350, DECISIONS R7-M349), whose row expects acceptance citing D-1793 and R7-M287 (Q13: required by a SPEC revision).
 - **G2130 (Back, class 1):** a call proved no relation of an annotated original pair layer `s/T during q` or of a pair target below a formed layer at a waiting or default position, and its result solve and a value call's result read no call substitution, so a callee returned U-data at q without its Loan (natives read a dead local). Closed by `claude/b-g2130`@6d3f5af39 (R7-M354; with R7-M353, R7-M355, R7-M356): every call-side reader of the well-formedness walk applies the call's binding. Also a gain: a-or-ret-v (V; dev UOR 12:12 at `return m`; `artifacts/units/rs-6h/k2/attack/p/`) is accepted.
 - **G2133 (Middle, class 3):** a nested body gave no premise at the shorter end for an enclosing call region fixed by its call (the oracle's `OwnFixed` admission, R7-M225's "no premise at a shorter one"), so rel-let-both-slot-v, rel-*-both-slotd-v, clo-r5f-v and `g2133/p` d1-v, d2-v, var-v, later-v were rejected with `UnprovenOriginRelation_Kd`. Closed by RS-6i (Q-1244, `claude/m-rs-6i`@643657e6d, DECISIONS R7-M357): the body oracle admits an enclosing region fixed at its call and adds `Request(q, k).Value outlives q`. rb-short-v also needs RS-6e; the `let`-fixed form left by the narrowing is PLAN G2153.
+- **G1944 (Middle, class 3):** a `var` region whose only upper bound is `static` got no candidate (q12c-st-v). Closed by `2a112703a`
+  (R7-M358): HeldAlone never holds `static` alone. rs-5's st-v and st-all-v are accepted too.
+- **G1945 (Middle, class 3):** a result Type's pair-slot relation was no premise of its case (q12b-res-v). Closed by `63d903c34` and
+  `99501753a` (R7-M358): a call's result premises are bounds of its opening, and R3 reads WellFormedLayer. g-rp-i is rejected at `h(n)`,
+  and k2-or-resb-call-i and -val-i are rejected.
+- **G503 (BU):** a result Type `Option<s/(ref/i32 during c) during u>` got a false record at the result Type. Closed by `99501753a`
+  (R7-M358), the same rule as G1945 (X-5 N3's H0 accepted; H1 and H2 keep only their SPEC records; twins
+  `artifacts\units\rs-6h\impl-f\p\x5-h*`).
+- **G2155 (Middle, class 3):** its 11 "V" (a nested body's oracle reading an enclosing raw anchor's sources) are I under the owner's O-766 (B) (12-14: later uses give a raw anchor's Origin no candidate; SPEC 15.4.4, BU-303); closed as a label error, RS-6j withdrawn (`artifacts/units/rs-6j/m-ruling.md` 9).
 
 ## Retired audit records
 

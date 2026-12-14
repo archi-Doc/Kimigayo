@@ -162,6 +162,18 @@ public partial class ResultPremiseTest
 
     private const string Unsatisfied = nameof(DiagnosticCode.UnsatisfiedConstraint_Kd) + "|";
 
+    // PairLayerRows' parts: a result whose pair layer stores q below `static` where s is ref, a body that needs x.s Owned with x.s's upper
+    // bounds r (every case) and q (where s is ref), and a caller that keeps the call's result.
+    private const string PairResult = "func f<s/T>(q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n    s is owner or ref\n    return .None\n";
+
+    private const string NeedsSlot = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\n";
+
+    private const string SlotBounds = "    s is owner or ref\n    origin r outlives static\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during r) during x.s> = .None\n    need(h@move)\n    return .None\n";
+
+    private const string Keeps = PairResult + "func use1<T>(t: T) -> () => ()\n";
+
+    private const string Required = "func impl<s/T>(a: ref/i32) -> Option<s/(ref/i32 during a) during static>\n    s is owner or ref\n    return .None\nfunc k<s2/U>(z: s2/U, p: ref/i32) -> i32\n    s2 is owner or ref\n";
+
     // SPEC 15.6.5: pickRelated is valid and runs; the call's result keeps the Loans of both borrows, so writing either referent while
     // it lives is a Loan conflict.
     [Fact]
@@ -702,6 +714,46 @@ public partial class ResultPremiseTest
 
         AssertOneRecordAtTheValue(ResultOnly + "func run(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 99\n    let pair = f(local@ref)\n    return pair.1\n" + Main);
     }
+
+    // SPEC 15.6.1, 15.6.5, 8.15.2 (PLAN G1945, G503; DECISIONS R7-M358): a definition assumes its result's pair layer well formed in the
+    // layer's borrow cases, as an input's (WellFormedLayer): `Option<s/(ref/i32 during q) during static>` gives `q outlives static` where s
+    // is ref, so the result Type has no record (decl, every, method, nested, and a pair target's own layer: pair-target, X-5 N3's H0) and
+    // need's case proof reads it (slot). It is no premise of a case without the slot (every-i: e's Type needs it where s is owner), nor of
+    // another Origin (slot-i: r2's), nor of the body's return (pair-target-i: `b outlives a`). A call's retention environment reads it by
+    // the same walk (RetentionPremises): owner, ref and a caller's pair binder are accepted, and a write under the retained shared Loan
+    // (keep-owner-i) and a finite Origin at `static` (keep-ref-i) keep their records. A comparison assumes its required result alike
+    // (AddRequiredPremises): required's Origin contract is proven, leaving its conversion's own failure (SPEC 7.7.4: the inherited `s2/i32`
+    // is not Owned) and its annotation's (15.6.1), and required-i's is not (its required result gives `p outlives p`). A plain layer
+    // (plain) and a Closure literal's written result (closure-i, judged where it occurs, SPEC 15.3.4) are unchanged. Labels from SPEC
+    // before the runs: `artifacts/units/rs-6h/labels.md`, `x5-n3/probes.txt`. Fail first: every row but plain and closure-i had a record at
+    // the result Type (UnprovenOriginRelation_Kd), a removed false record on slot-i, every-i, pair-target-i, keep-owner-i, keep-ref-i and
+    // required-i.
+    public static TheoryData<string, string, string> PairLayerRows => new()
+    {
+        { "slot", NeedsSlot + "func f<s/T>(q: ref/i32, r: ref/i32) -> Option<s/(ref/i32 during q) during static>\n" + SlotBounds, string.Empty },
+        { "slot-i", NeedsSlot + "func f<s/T>(q: ref/i32, r: ref/i32, r2: ref/i32) -> Option<s/(ref/i32 during r2) during static>\n" + SlotBounds, "UnprovenConstraint_Kd: need(h@move)" },
+        { "decl", PairResult, string.Empty },
+        { "every", "func f<s/T>(q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n    s is ref\n    let e: Option<ref/(ref/i32 during q) during static> = .None\n    return .None\n", string.Empty },
+        { "every-i", "func f<s/T>(q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n    s is owner or ref\n    let e: Option<ref/(ref/i32 during q) during static> = .None\n    return .None\n", "UnprovenOriginRelation_Kd: let e: Option<ref/(ref/i32 during q) during static> = .None" },
+        { "method", "struct M\n    public init() => ()\n    public func m<s/T>(self: ref/Self, q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n        s is owner or ref\n        return .None\n", string.Empty },
+        { "nested", "func f() -> i32\n    func g<s/T>(q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n        s is owner or ref\n        return .None\n    return 0\n", string.Empty },
+        { "pair-target", "func run<m/T>(value: m/(ref/i32 during b) during c) -> m/(ref/i32 during a) during c\n    m is owner or ref\n    origin b outlives a\n    return value@move\n", string.Empty },
+        { "pair-target-i", "func run<m/T>(value: m/(ref/i32 during b) during c) -> m/(ref/i32 during a) during c\n    m is owner or ref\n    return value@move\n", "UnprovenOriginRelation_Kd: return value@move" },
+        { "keep-owner", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<owner/i32>(x@ref)\n    let y = x\n    use1(r)\n    return y\n", string.Empty },
+        { "keep-owner-i", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<owner/i32>(x@ref)\n    x = 2\n    use1(r)\n    return 0\n", "ComparisonLoanConflict_Kd: x = 2" },
+        { "keep-ref", Keeps + "func k(g: ref/i32 during static) -> i32\n    let r = f<ref/i32>(g)\n    use1(r)\n    return 0\n", string.Empty },
+        { "keep-ref-i", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<ref/i32>(x@ref)\n    use1(r)\n    return 0\n", "UnsatisfiedOriginRelation_Kd: let r = f<ref/i32>(x@ref)" },
+        { "keep-pair", Keeps + "func k<s2/U>(z: s2/U, g: ref/i32 during static) -> i32\n    s2 is owner or ref\n    let r = f<s2/i32>(g)\n    use1(r)\n    return 0\n", string.Empty },
+        { "required", Required + "    let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32>\n    return 0\n", "UnprovenOriginRelation_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32> | UnprovenConstraint_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32>" },
+        { "required-i", Required + "    let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32>\n    return 0\n", "UnprovenOriginContract_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32>" },
+        { "plain", "func need<T>(t: T) -> ()\n    T is Owned\nfunc f(q: ref/i32) -> Option<ref/(ref/i32 during q) during static>\n    need(q)\n    return .None\n", string.Empty },
+        { "closure-i", "func f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    let k = func [] () -> Option<s/(ref/i32 during q) during static> => .None\n    return 0\n", "UnprovenOriginRelation_Kd: let k = func [] () -> Option<s/(ref/i32 during q) during static> => .None" },
+    };
+
+    [Theory]
+    [MemberData(nameof(PairLayerRows))]
+    public void ADefinitionAssumesItsResultsPairLayerInItsBorrowCases(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     [Trait("Purpose", "Allocation")]
     [Theory]
