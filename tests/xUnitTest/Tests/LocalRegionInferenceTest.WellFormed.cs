@@ -76,6 +76,21 @@ public partial class LocalRegionInferenceTest
 
     private const string GivesSlot = "    let d = func [zk@move] (y: ref/i32 during x) -> ref/i32 during own.s => y\n    return 0\n";
 
+    // StaticBoundRows' parts: a view whose slot a `var` holds, the Owned need (`hold` without a result), an invariant slot (rs-5's st twins),
+    // whose Closure reads the captured region, and a shared raw anchor beside a `static` view.
+    private const string ViewD = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
+
+    private const string NeedOwned = "func need<T>(t: T) -> ()\n    T is Owned\n";
+
+    private const string HoldOwned = "func hold<T>(x: T)\n    T is Owned\n    return\n";
+
+    private const string InvariantE = "struct E {s}\n    public let v: ref/i32 during s\n    public let call: (ref/i32 during s) -> i32\n    public init(v: ref/i32 during s, call: (ref/i32 during s) -> i32)\n        self.v = v\n        self.call = call@move\n" +
+        "func look(v: ref/(Option<E during static>)) -> i32 => 0\nfunc f<s/T>(w: ref/i32) -> i32\n    s is owner or ref\n    var h: Option<E{x}> = .None\n";
+
+    private const string InvariantUse = "    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let d = func [h@move] () -> i32\n";
+
+    private const string AnchorIf = "func f(g: ref/i32 during static, p: raw/i32, c: bool) -> i32\n    unsafe\n        let u = (*p)@ref\n";
+
     // `{: T}` is the holder's annotation, written in the twin only; `{z}` the ill end and the valid one of Ends, the second in a program
     // that is accepted; an empty Ends is a program with no such pair. A row's records are the same in both spellings.
     public static TheoryData<string, string, string, string> WellFormedRows => new()
@@ -242,6 +257,46 @@ public partial class LocalRegionInferenceTest
     [Theory]
     [MemberData(nameof(RawRows))]
     public void ARawBorrowStatesNoRelationOfItsOwn(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + MainDeclaration, records);
+
+    // SPEC 15.3.6, 15.6.5 (PLAN G1944; DECISIONS R7-M<m>): `static outlives v` is a region's upper bound, its candidate where it is the only
+    // one, on each path into the region graph: a written layer in a body (a `var`'s struct slot, a local's own omitted Origin, a pair slot in
+    // its borrow cases, a Closure's, a nested function's and a `uniq` layer's region, an invariant slot), a default's initializer and an
+    // initializer's fit. It hides no other upper bound (meet-i: q; leak-i: the store's finite Origin), and a pair slot holds it only in the
+    // borrow case (pair-i, invariant-i: the owner case has none). With one predicate a shared raw anchor bounds an initializer's Origin as
+    // dev's assignment and annotation do (anchor, anchor-if, anchor-let; their SPEC label is PLAN G1997's), and in a Closure it is no top
+    // (anchor-closure-i). Labels from SPEC before the runs: `artifacts/units/rs-6h/` (labels.md, m-review/labels.md), `rs-5/labels.md`.
+    // Fail first: every V row and the three anchors (UnprovenConstraint_Kd at `need`, `hold`; invariant: UnprovenOriginRelation_Kd at e).
+    public static TheoryData<string, string, string> StaticBoundRows => new()
+    {
+        { "slot", ViewD + NeedOwned + "func f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    var h: Option<D{x}> = .None\n    let k2: Option<ref/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", string.Empty },
+        { "var", NeedOwned + "func f() -> i32\n    var h: Option<ref/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", string.Empty },
+        { "let", NeedOwned + "func f() -> i32\n    let h: Option<ref/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", string.Empty },
+        { "uniq", NeedOwned + "func f() -> i32\n    var h: Option<uniq/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", string.Empty },
+        { "closure", NeedOwned + "func f() -> i32\n    let k = func [] () -> i32\n        var h: Option<ref/(ref/i32 during static)> = .None\n        need(h@move)\n        return 0\n    return k()\n", string.Empty },
+        { "captured", NeedOwned + "func f() -> i32\n    var h: Option<ref/(ref/i32 during static)> = .None\n    let k = func [h] () -> i32\n        need(h)\n        return 0\n    return k()\n", string.Empty },
+        { "nested", NeedOwned + "func f() -> i32\n    func g() -> i32\n        var h: Option<ref/(ref/i32 during static)> = .None\n        need(h@move)\n        return 0\n    return g()\n", string.Empty },
+        { "default", NeedOwned + "func mk(e: Option<ref/(ref/i32 during static) during o> = .None) -> Option<ref/(ref/i32 during static) during o> => e\nfunc f() -> i32\n    let e = mk()\n    need(e)\n    return 0\n", string.Empty },
+        { "fit", HoldOwned + "func g(s: ref/i32 during static)\n    var o: Option<ref/i32> = .Some(s)\n    hold(o)\n", string.Empty },
+        { "fit-let", HoldOwned + "func g(s: ref/i32 during static)\n    let o: Option<ref/i32> = .Some(s)\n    hold(o)\n", string.Empty },
+        { "pair", ViewD + NeedOwned + "func f<s/T>(q: ref/i32) -> i32\n    s is ref\n    var h: Option<D{x}> = .None\n    let k2: Option<s/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", string.Empty },
+        { "pair-i", ViewD + NeedOwned + "func f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    var h: Option<D{x}> = .None\n    let k2: Option<s/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", "UnprovenConstraint_Kd: need(h@move)" },
+        { "pair-meet", ViewD + NeedOwned + "func f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", string.Empty },
+        { "meet", ViewD + NeedOwned + "func f<s/T>(q: ref/i32, r: ref/i32) -> i32\n    s is owner or ref\n    origin r outlives static\n    var h: Option<D{x}> = .None\n    let k2: Option<ref/(ref/i32 during r) during x.s> = .None\n    need(h@move)\n    return 0\n", string.Empty },
+        { "meet-i", ViewD + NeedOwned + "func f(q: ref/i32) -> i32\n    var h: Option<D{x}> = .None\n    let k: Option<ref/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", "UnprovenConstraint_Kd: need(h@move)" },
+        { "leak-i", "func f(g: ref/i32 during static, q: ref/i32) -> Option<ref/(ref/i32 during static) during q>\n    let own = g\n    var h: Option<ref/(ref/i32 during static)> = .None\n    h = .Some(own@ref)\n    return h\n", "ComparisonLoanConflict_Kd: let own = g | UnsatisfiedOriginRelation_Kd: return h" },
+        { "invariant", InvariantE + "    let k: Option<ref/(ref/i32 during static) during x.s> = .None\n" + InvariantUse + "        let e: Option<ref/(ref/i32 during x.s) during static> = .None\n        return 0\n    return 0\n", string.Empty },
+        { "invariant-pair", InvariantE + "    let k: Option<s/(ref/i32 during static) during x.s> = .None\n" + InvariantUse + "        let e: Option<s/(ref/i32 during x.s) during static> = .None\n        return 0\n    return 0\n", string.Empty },
+        { "invariant-i", InvariantE + "    let k: Option<s/(ref/i32 during static) during x.s> = .None\n" + InvariantUse + "        let e: Option<ref/(ref/i32 during x.s) during static> = .None\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd: let e: Option<ref/(ref/i32 during x.s) during static> = .None" },
+        { "anchor", NeedOwned + "func f(p: raw/i32) -> i32\n    unsafe\n        let u = (*p)@ref\n        var o: Option<ref/i32> = .Some(u)\n        need(o)\n    return 0\n", string.Empty },
+        { "anchor-if", NeedOwned + AnchorIf + "        var o: Option<ref/i32> = if c => .Some(g) else => .Some(u)\n        need(o)\n    return 0\n", string.Empty },
+        { "anchor-let", NeedOwned + AnchorIf + "        let o: Option<ref/i32> = if c => .Some(g) else => .Some(u)\n        need(o)\n    return 0\n", string.Empty },
+        { "anchor-closure-i", NeedOwned + AnchorIf + "        let k = func [u, g, c] () -> i32\n            var o: Option<ref/i32> = if c => .Some(g) else => .Some(u)\n            need(o)\n            return 0\n        return k()\n", "UnprovenConstraint_Kd: need(o)" },
+    };
+
+    [Theory]
+    [MemberData(nameof(StaticBoundRows))]
+    public void AStaticUpperBoundIsARegionsCandidate(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + MainDeclaration, records);
 
     [GeneratedRegex(@"\{(: [^{}]*)\}")]
