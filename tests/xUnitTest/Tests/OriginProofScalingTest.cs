@@ -478,8 +478,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, 15.6.5 (DECISIONS R7-M185 R2, r2.4): a chain of n two-entry diamonds. r{i} is bounded by p, then by m{i} where
     // s is ref (mk's result fit into c{i}'s header, the conditional bound stored first), then by n{i} in every case, and m{i} and n{i}
     // are each bounded by r{i-1}: LocalRegionSources reaches r{i-1} first under {s} and again under no Condition, which replaces it and
-    // expands it again, at most twice per node. d returns r{n} against the written a. Each size is valid; the region reads and candidate
-    // steps grow linearly with n = 16 to 128 (asserted; the time is printed).
+    // expands it again, at most twice per node. d returns r{n} against the written a. Each size is valid, by g's `T is Owned` (o757 ruling
+    // 10.2, O-764 (A)); the region reads and candidate steps grow linearly with n = 16 to 128 (asserted; the time is printed).
     [Fact]
     public void AChainOfConditionalDiamondsIsWalkedLinearly()
     {
@@ -487,7 +487,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(static n =>
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var metrics = CarriedMetrics(ConditionalDiamonds(n));
+            var metrics = CarriedMetrics(ConditionalDiamonds(n, "    T is Owned\n"));
             return (Reads: metrics.RegionReads, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
         }).ToArray();
         output.WriteLine($"conditional diamonds N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
@@ -495,6 +495,20 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         {
             Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
         }
+    }
+
+    // SPEC 15.6.1, 15.6.4 (o757 ruling 10, O-764 (A); PLAN G2134): without `T is Owned` the diamonds' chain is I where s is ref: mk's result
+    // `ref/T during q{i}` needs T's owned Origins to outlive q{i}, which reaches d's result `during a`, an input Origin g states nothing
+    // about. One record, at d's return (records growing with n would be duplicates).
+    [Fact]
+    public void AChainOfConditionalDiamondsWithoutOwnedTRecordsItsAtomOnce()
+    {
+        var source = ConditionalDiamonds(16, string.Empty);
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal(
+            (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), source.LastIndexOf("=> r16", StringComparison.Ordinal) + 3,
+                "requires the omitted Origin of s/T outlives a, which is not proven"),
+            (error.Code, error.Span!.Value.Start, error.Label));
     }
 
     // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M256): n calls in one generic body, each opening its callee's `q` for its
@@ -1087,7 +1101,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // A chain of n borrows, each of the one before: each local's Type has as many layers as its place in the chain and each layer one relation,
     // to the nearest layer below it (NextStored), so the parts of n locals grow as n^2. A `let` states no row, since its layers are a
-    // local's Borrows; a `var` one for each pair of its own regions. The form withdrawn before R7-M310 took n^4 steps here.
+    // local's Borrows; a `var` one for each pair of its own regions. The form withdrawn before R7-M310 took n^4 steps here. Rows counts the
+    // program's own rows: the library's Types publish their formations (O-757 (A); o757 ruling 16.3), rows that are no layer of the chain.
     [Theory]
     [InlineData("let")]
     [InlineData("var")]
@@ -1108,7 +1123,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             }
 
             var (c, visits) = WellFormedParts(source.Append("public func main() => ()\n").ToString());
-            return (visits, c.Binding.Obligations.Count(static x => x.WellFormed || x.Clause is not null));
+            return (visits, c.Binding.Obligations.Count(static x => (x.WellFormed || x.Clause is not null) && !x.Use.Kotonoha.Syntax.IsLibrary));
         }
     }
 
@@ -1259,10 +1274,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("    let g = func [va0@move] (zz: ref/i32 during a0.s) -> ref/i32 during w => zz\n    return 0\npublic func main() => ()\n").ToString();
     }
 
-    private static string ConditionalDiamonds(int n)
+    // The chain of n diamonds, g stating `clauses` after its Semantics bound.
+    private static string ConditionalDiamonds(int n, string clauses)
     {
         var source = new StringBuilder("public func main() => ()\nfunc mk<s2/U>(y: ref/i32 during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\n");
-        source.Append("func g<s/T>(w: ref/i32 during a, p: ref/i32 during static) -> i32\n    s is owner or ref\n    var r0 = p\n");
+        source.Append("func g<s/T>(w: ref/i32 during a, p: ref/i32 during static) -> i32\n    s is owner or ref\n").Append(clauses).Append("    var r0 = p\n");
         for (var i = 1; i <= n; i++)
         {
             source.Append(CultureInfo.InvariantCulture, $"    var m{i} = r{i - 1}\n    var n{i} = r{i - 1}\n    var r{i} = p\n    let c{i} = func [r{i}] (y: s/T during r{i}) -> i32 => 0\n");
