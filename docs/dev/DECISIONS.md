@@ -32814,6 +32814,23 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Keeping the kind half: two copies of one admission rule.
     - Removing the existence test here (Y3, design §2.2): it changes acceptance on this base (above).
   - Amended (2026-12-14, RS-4b c1 e1109ee75): NoAnswerYet has two arms, a deferred atom (DeferredIn) and a local region whose bounds are incomplete (RegionBounded); its pass arm is asserted never to decide (RS-4b R3). The gate's DEBUG assert over NoAnswerYet, its seventh and DEBUG-only caller, keeps its claim.
+  - **Amended (2026-12-14, RS-6a reads-exist, b4e7135f7 + 3572ae190; Q-1253, D-1904):** `Reads`' existence test is removed; existence is the
+    floor's.
+    - **The floor fill:** `CandidateEntries`, the region table's one floor fill, reads RegionValue's gate through `ReadsVarPath`.
+      `ReadsVarPath` is the one test of RegionValue's `var` path: `!FixedAtCall && CandidateRegion && !NoAnswerYet`. It is read by
+      RegionValue's contract, the floor fill, PathRegions, ReadEnds, both case-set harvests and RowBinders.
+    - **Two licences:**
+      - a region with no candidate reads no entry for every reader (SPEC 15.3.6, 15.4.4, 15.6.5; R7-M305);
+      - a region with no answer yet reads none while it has none. This is RS-4b R3's located Binding-time limit, not a SPEC rule; its cost
+        is 8 generated V (PLAN G2174).
+    - `Reads` keeps J2's refusal alone.
+    - **The removal condition** "after c3-3, through RS-6b c2's classes" is superseded: the cause was the fill.
+    - **The corrected count of the plain removal:**
+      - the corpus 14: 9 I accepted, 4 I records lost, 1 V accepted;
+      - the generated sets: one 37 I + 5 records lost; pair 24 I; ring 1 I + 1 V; two 18 I + 7 V + 2 open.
+      - These now guard every unit that edits `CandidateEntries` or RegionValue's gate (RS-6g c1: R holds with D3 (a) or (c)).
+    - **Rejected:** the plain removal; re-deriving existence from RS-6b c2's classes; a consumer test; an unnamed copy of the composition
+      (rs-6a ruling 20).
 - **R7-M353 A construction's Origins are the meet of all their upper bounds, its inputs' well-formedness among them** (Back, 2026-12-14; PLAN G2143, class 3 with class-1 members: G2130 family A's constructor forms; O-746 family sweep; Major, an acceptance mover; `artifacts/units/g2143/`: design.md rev 1, labels.md, cells1..5.tsv, review-f.md, m-q13-consent.md, impl/). SPEC 10.8, 10.8.1, 15.6.4 step 3, 15.3.6, 15.2.2. Extends R7-M321's rule at its place.
   - **Rule.** R7-M321's meet reads the Type's clauses only; the well-formedness premises of every instantiated input of the constructor are upper bounds too (a default's too: `WellFormedPremises` over the parameter's Type at the use, the owner's unsupplied slots kept, one set of terms), as the function's and the Enum's solves take them (`CollectInputPremises`). `JoinOwnerClauses` becomes `JoinOwnerBounds` (R7-M321's place, renamed so the concept keeps one name): the Type's clauses (`NextClause`) and the input premises are joined through one guard and one meet. A Type without clauses now joins too.
   - **B1 (`QuantifiedBy`).** A bound names only the construction's terms: a longer end naming an Origin that the constructor quantifies (its own Origins, a nested Function Type's, also as a meet's operand: `QuantifiedBy(longer, function)`, SPEC 10.8, as `CollectOriginInference` reads it) is no bound; the trial solves it and `RequireInputPremises` judges it (`BoundOrigins`' rule: a relation over an Origin that this inference does not solve is no bound). Rejected: joining it (the constructor's own `b` reached the caller's body: `CheckFaulted_Kd`, BU-102's C1-F4 view, rf-ownn-v, rf-ownd-v, rf-ownn-i).
