@@ -259,7 +259,7 @@ public partial class LocalRegionInferenceTest
     public void ARawBorrowStatesNoRelationOfItsOwn(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + MainDeclaration, records);
 
-    // SPEC 15.3.6, 15.6.5 (PLAN G1944; DECISIONS R7-M<m>): `static outlives v` is a region's upper bound, its candidate where it is the only
+    // SPEC 15.3.6, 15.6.5 (PLAN G1944; DECISIONS R7-M358): `static outlives v` is a region's upper bound, its candidate where it is the only
     // one, on each path into the region graph: a written layer in a body (a `var`'s struct slot, a local's own omitted Origin, a pair slot in
     // its borrow cases, a Closure's, a nested function's and a `uniq` layer's region, an invariant slot), a default's initializer and an
     // initializer's fit. It hides no other upper bound (meet-i: q; leak-i: the store's finite Origin), and a pair slot holds it only in the

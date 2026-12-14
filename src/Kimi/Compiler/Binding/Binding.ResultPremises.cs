@@ -231,7 +231,7 @@ public sealed partial class Binding
         return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
     }
 
-    // SPEC 15.6.4 step 3, 8.15.2 (PLAN G1945; DECISIONS R7-M<m>): the result premises of `function` as bounds of a call's solve (BoundsCallSolve,
+    // SPEC 15.6.4 step 3, 8.15.2 (PLAN G1945; DECISIONS R7-M358): the result premises of `function` as bounds of a call's solve (BoundsCallSolve,
     // BoundOrigins), among the run's bounds that its opening reads (CollectCaseLimits): a call adds them before it opens, as its inputs'
     // premises and declared relations, so an Origin that a result premise limits only in some cases opens for its case limits and each case
     // reads its own (R7-M256); its solve adds them again (SolveCallOriginInference).
