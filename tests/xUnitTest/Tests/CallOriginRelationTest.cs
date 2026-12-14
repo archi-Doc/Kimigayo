@@ -242,6 +242,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string ResK = "func k<s/T>(z: s/T, p: ref/i32, d: ref/i32 during a, n: ref/i32) -> i32\n";
 
+    private const string ResI = "func g<s2/U>(b: ref/i32 during q, d: ref/i32 during i) -> (ref/i32 during q, Option<s2/(ref/i32 during i) during q>)\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1;
+
     private const string NeedsR = "    let r = t.0\n    let h: (ref/i32 during r) -> i32 = use1\n    return h(n)\n";
 
     private const string CallR = "func k<s/T>(p: ref/i32, z: s/i32 during m, r: ref/i32, n: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    origin m outlives r\n";
@@ -644,6 +646,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(ResB + "    s is owner\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(ResB + "    s is owner or ref\n    origin n outlives p\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
     [InlineData(ResB + "    s is ref\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
+    // The same premise from a pair layer of the result (ResI's `Option<s2/(ref/i32 during i) during q>`), which the definition assumes as an
+    // input's (PLAN G1945): g-rp-i, its value call and its method at `h(n)`, g-rp-v and the value call with `s is ref` accepted (before:
+    // UnprovenOriginRelation_Kd at g's result Type alone, rp's record that hid g-rp-i's owner case)
+    [InlineData(ResI + ResK + "    s is owner or ref\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(ResI + ResK + "    s is owner or ref\n    origin n outlives p\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
+    [InlineData(ResI + ResK + "    s is owner or ref\n    origin n outlives a\n    let f = g<s/i32>\n    let t = f(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(ResI + ResK + "    s is ref\n    origin n outlives a\n    let f = g<s/i32>\n    let t = f(p, d)\n" + NeedsR, "")]
+    [InlineData("struct M\n    public init() => ()\n    public func g<s2/U>(self: ref/Self, b: ref/i32 during q, d: ref/i32 during i) -> (ref/i32 during q, Option<s2/(ref/i32 during i) during q>)\n        s2 is owner or ref\n        return $abort(\"no\")\n" + Use1 + "func k<s/T>(z: s/T, w: ref/M during static, p: ref/i32, d: ref/i32 during a, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives a\n    let t = w.g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
     // guards: f4-ww-i, f4-ww-v (both arguments wait), f4-ref-i (a function reference that does not wait)
     [InlineData(G5W + CallG5 + "    origin n outlives m\n    let t = g5w<s/i32>(.Some(p), .Some(z@move))\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5W + CallG5 + "    origin n outlives p\n    let t = g5w<s/i32>(.Some(p), .Some(z@move))\n" + NeedsT, "")]
