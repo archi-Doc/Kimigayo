@@ -12,6 +12,8 @@ namespace XunitTest;
 // clause, or its Type, alias target or Case payload that failed first) are judged by R4-M118's rule. Such a row is never judged itself; a
 // chain through it is judged between its Fixed ends at its last edge, once per source and last edge; and one that starts or ends at it
 // records nothing. A row the published premises at its use entail forms no edge.
+// A Field's and a payload's relations are its declaration's published formation (O-757 (A); o757 ruling 9.1, design §5): a valid twin
+// records nothing at the declaration, and its use proves them (ADeclarationsPublishedConditionIsProvenAtItsUse).
 public partial class OriginRelationDiagnosticTest
 {
     private const string Cell = "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
@@ -47,11 +49,11 @@ public partial class OriginRelationDiagnosticTest
         // A failed Field clause (path a) and a failed Field Type (path c): b >= a holds whatever x.s is, so it is reported at its last edge.
         {
             Cell + "struct D {a, b}\n    public let c: (" + Chain + ")\n        origin x.s == zz\n", [Unproven + "ref/C{x} during a"],
-            "x.s == zz", "x.s == a", [Unproven + "ref/(ref/i32 during b) during x.s"]
+            "x.s == zz", "x.s == a", []
         },
         {
             Cell + "struct D {a, b}\n    public let c: (" + Chain + ", Missing)\n        origin x.s == a\n", [Unproven + "ref/C{x} during a"],
-            "Missing", "i32", [Unproven + "ref/(ref/i32 during b) during x.s"]
+            "Missing", "i32", []
         },
 
         // A row that only ends at the unbound Origin records nothing: a Field Type, a Case payload and an alias Type argument that failed.
@@ -66,66 +68,69 @@ public partial class OriginRelationDiagnosticTest
         // clause's declaration substitutes (H11b-0 B1), so a chain's last edge is the one into `y.s`.
         {
             Cell + "struct D {a, c}\n    public let f: (" + Hops + ")\n        origin x.s == zz\n        origin y.s == a\n",
-            [Unproven + "ref/(ref/i32 during x.s) during y.s"], "x.s == zz", "x.s == a", [Unproven + "ref/(ref/i32 during c) during x.s"]
+            [Unproven + "ref/(ref/i32 during x.s) during y.s"], "x.s == zz", "x.s == a", []
         },
         {
             Cell + "struct D {a, c}\n    public let f: (" + Hops + ", Missing)\n        origin x.s == a\n        origin y.s == a\n",
-            [Unproven + "ref/(ref/i32 during y.s) during a"], "Missing", "i32", [Unproven + "ref/(ref/i32 during c) during x.s"]
+            [Unproven + "ref/(ref/i32 during y.s) during a"], "Missing", "i32", []
         },
         {
             Cell + "struct D {a, b, c}\n    origin b outlives a\n" +
             "    public let f: (C{x}, ref/(ref/i32 during c) during x.s, ref/(ref/i32 during (x.s and b)) during a)\n" +
             "        origin x.s == zz\n", [Unproven + "ref/(ref/i32 during (x.s and b)) during a"], "x.s == zz", "x.s == a",
-            [Unproven + "ref/(ref/i32 during c) during x.s"]
+            []
         },
         {
             Cell + "struct D {a, b}\n    public let f: (C{x}, ref/(ref/i32 during (x.s and b)) during a, Missing)\n        origin x.s == static\n",
-            [Unproven + "ref/(ref/i32 during (x.s and b)) during a"], "Missing", "i32", [Unproven + "ref/(ref/i32 during (x.s and b)) during a"]
+            [Unproven + "ref/(ref/i32 during (x.s and b)) during a"], "Missing", "i32", []
         },
         {
             Cell + "struct D {a, c, k}\n    origin k outlives a\n    public let f: (" + Shared + ")\n        origin x.s == zz\n",
-            [Unproven + "ref/(ref/i32 during (x.s and k)) during a"], "x.s == zz", "x.s == a", [Unproven + "ref/(ref/i32 during c) during (x.s and k)"]
+            [Unproven + "ref/(ref/i32 during (x.s and k)) during a"], "x.s == zz", "x.s == a", []
         },
         {
             Cell + "struct D {a, c, k}\n    origin k outlives a\n    public let f: (" + Shared + ", Missing)\n        origin x.s == a\n",
-            [Unproven + "ref/(ref/i32 during (x.s and k)) during a"], "Missing", "i32", [Unproven + "ref/(ref/i32 during c) during (x.s and k)"]
+            [Unproven + "ref/(ref/i32 during (x.s and k)) during a"], "Missing", "i32", []
         },
         {
             Cell + "struct D {a, k}\n    public let c: (ref/(ref/C{x} during (a and k)) during a, Missing)\n        origin x.s == a\n",
-            [Unproven + "ref/(ref/C{x} during (a and k)) during a"], "Missing", "i32", [Unproven + "ref/(ref/C{x} during (a and k)) during a"]
+            [], "Missing", "i32", []
         },
 
         // One record per source and last edge, never a pair merged: two sources at one edge, a pair reached both ways, two paths, and two
         // paths under nested Semantics conditions (a chain's condition is the OR of its rows').
+        // A row of D's published formation (O-757 (A)) is judged at D's use, so a failed declaration keeps only the chains its rule judges.
         {
             Cell + "struct D {a, b, k}\n    public let c: (" + Chain + ", ref/(ref/i32 during k) during x.s, Missing)\n        origin x.s == a\n",
             [Unproven + "ref/C{x} during a", Unproven + "ref/C{x} during a"], "Missing", "i32",
-            [Unproven + "ref/(ref/i32 during b) during x.s", Unproven + "ref/(ref/i32 during k) during x.s"]
+            []
         },
         {
             Cell + "struct D {a, b}\n    origin b outlives a\n    public let f: (" + Cycle + ")\n        origin x.s == zz\n        origin y.s == a\n",
-            [Unproven + "ref/(ref/i32 during y.s) during b"], "x.s == zz", "x.s == a", [Unproven + "ref/(ref/i32 during y.s) during b"]
+            [], "x.s == zz", "x.s == a", []
         },
         {
             Cell + "struct D {a, b}\n    public let f: (" + Cycle + ")\n        origin x.s == zz\n        origin y.s == a\n",
-            [Unproven + "ref/(ref/i32 during x.s) during a", Unproven + "ref/(ref/i32 during y.s) during b"], "x.s == zz", "x.s == a",
-            [Unproven + "ref/(ref/i32 during b) during x.s", Unproven + "ref/(ref/i32 during y.s) during b"]
+            [Unproven + "ref/(ref/i32 during x.s) during a"], "x.s == zz", "x.s == a",
+            []
         },
         {
             Cell + "struct D {a, b}\n    public let f: (" + Paths + ")\n        origin x.s == zz\n        origin y.s == a\n",
-            [Unproven + "ref/(ref/i32 during b) during y.s", Unproven + "ref/(ref/i32 during x.s) during a"], "x.s == zz", "x.s == a",
-            [Unproven + "ref/(ref/i32 during b) during x.s", Unproven + "ref/(ref/i32 during b) during y.s"]
+            [], "x.s == zz", "x.s == a",
+            []
         },
         {
             Cell + "struct D<s/T> {a, b}\n    s is owner or ref\n    T is Copy\n    public let f: (" + Nested + ")\n" +
             "        origin x.s == zz\n        origin y.s == a\n",
-            [Unproven + "ref/(s/T during b) during y.s", Unproven + "ref/(ref/i32 during x.s) during a"], "x.s == zz", "x.s == a",
-            [Unproven + "ref/(ref/i32 during b) during x.s", Unproven + "ref/(s/T during b) during y.s"]
+            [Unproven + "ref/(ref/i32 during x.s) during a"], "x.s == zz", "x.s == a",
+            []
         },
+        // dup-ap (o757 ruling 29 F2: a counted Q13 move with an open issue, R4-M118's chain judge): the chain through the Unbound x.s, whose
+        // cause failed, is judged from b and, since the owned atom is stored (G2134), from OwnedOrigins(T) too: two records at its last edge.
         {
             Cell + "struct D<s/T> {a, b}\n    s is owner or ref\n    T is Copy\n" +
             "    public let c: (ref/C{x} during a, ref/(s/T during b) during x.s, Missing)\n" +
-            "        origin x.s == a\n", [Unproven + "ref/C{x} during a"], "Missing", "i32", [Unproven + "ref/(s/T during b) during x.s"]
+            "        origin x.s == a\n", [Unproven + "ref/C{x} during a", Unproven + "ref/C{x} during a"], "Missing", "i32", []
         },
 
         // A failed clause's declaration keeps its bound clauses (H11b-0 B1): `b outlives a` proves the first; in the second the bound
@@ -151,11 +156,11 @@ public partial class OriginRelationDiagnosticTest
             "    public func m(self: ref/Self, p: ref/(ref/i32 during b) during x.s) => ()\n", [], "Missing", "i32", []
         },
 
-        // An independent declaration row beside the failed one stays.
+        // An independent declaration row beside the failed one is D's published formation, proven at D's use (O-757 (A)).
         {
             Cell + "struct D {a, b}\n    public let c: (ref/C{x} during a, Missing)\n        origin x.s == a\n" +
             "    public let d: ref/(ref/i32 during b) during a\n",
-            [Unproven + "ref/(ref/i32 during b) during a"], "Missing", "i32", [Unproven + "ref/(ref/i32 during b) during a"]
+            [], "Missing", "i32", []
         },
     };
 
@@ -167,14 +172,19 @@ public partial class OriginRelationDiagnosticTest
         Assert.Equal(twinRecords, OriginRecords(source.Replace(written, repair, StringComparison.Ordinal) + Main));
     }
 
-    // A pair reached both ways with a premise one way is one record of the failing way, never an equality.
+    // A pair reached both ways with a premise one way is one record of the failing way, never an equality. The pair is D's published
+    // formation (O-757 (A); o757 ruling 9.1, design §5), so the failed declaration records none, and its valid twin's use, whose own
+    // premise is the declaration's clause, records the failing way, relating its relation.
     [Fact]
     public void AChainRecordNamesTheRelationThatFails()
     {
-        var source = Cell + "struct D {a, b}\n    origin b outlives a\n    public let f: (" + Cycle + ")\n" +
-            "        origin x.s == zz\n        origin y.s == a\n" + Main;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd));
-        Assert.Equal(("ref/(ref/i32 during y.s) during b", "requires self.a outlives self.b, which is not proven"), (Text(source, error.Span), error.Label));
+        var declaration = Cell + "struct D {a, b}\n    origin b outlives a\n    public let f: (" + Cycle + ")\n        origin x.s == zz\n        origin y.s == a\n";
+        Assert.DoesNotContain(DiagnosticCorpus.Check(declaration + Main).Diagnostics, static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd));
+        var source = declaration.Replace("x.s == zz", "x.s == a", StringComparison.Ordinal) + UseOf("D", "ab", "    origin b0 outlives a0\n") + Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal(
+            (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<D{z}>", "requires a0 outlives b0, which is not proven", "ref/(ref/i32 during y.s) during b"),
+            (error.Code, Text(source, error.Span), error.Label, Text(source, Assert.Single(error.Related!).Span)));
     }
 
     // SPEC 23.1.2 (rule W, DECISIONS R7-M61; R7-E5 c2-con-3): a row with an Unbound end whose atom rests on a failed part reads only that
@@ -197,7 +207,11 @@ public partial class OriginRelationDiagnosticTest
     [InlineData(Cell + "struct D<s/T> {a, b}\n    s is owner or ref\n    T is Copy\n    public let f: (" + Nested + ")\n        origin x.s == zz\n" +
         "        origin y.s == a\n")]
     [InlineData(Cell + "struct D {a, b, k}\n    public let c: (" + Chain + ", ref/(ref/i32 during k) during x.s, Missing)\n        origin x.s == a\n")]
-    [InlineData("struct Pair {a, b, c}\n    public let x: ref/(ref/i32 during (b and c)) during a\n")]
+    // Pair's meet is its published formation (O-757 (A); o757 ruling 9.1), so the row gains Pair's use: a signature's nested result,
+    // which no premise covers and Binding judges (R4-M162), its two failing operands at one occurrence (a local's use, wr-use-i, is A5's).
+    [InlineData("struct Pair {a, b, c}\n    public let x: ref/(ref/i32 during (b and c)) during a\n" +
+        "func take(pa: ref/i32 during a0, pb: ref/i32 during b0, pc: ref/i32 during c0, make: () -> Option<Pair{z}>) -> ()\n" +
+        "    origin z.a == a0\n    origin z.b == b0\n    origin z.c == c0\n    return\n")]
     public void AWarmRebindJudgesDependentChainsWithoutAllocating(string source)
     {
         var c = MirBuildTest.Compile(source + Main);
