@@ -707,14 +707,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 8.15, 23.1.1 (PLAN G944; DIAGNOSTICS "Semantics cases"): a Constraint step five leaves unproven only in some Semantics cases
     // names them in its Note and relates their bindings (tw-g944-mask: Unknown where s is ref; the record had no case before G944).
+    // O-757 C1 (o757 ruling 13; PLAN G2134): with the owned atom a true premise, the closures where s is ref and where it is none differ
+    // by the atom's edge, so the call's per-case judgment is a valid form G944's rule does not cover yet: the located Unsupported_Kd at
+    // the callee, with no Note and no related binding (a location only), both stay rejected; G944's per-case rule restores the record.
     [Fact]
     public void AConstraintUnprovenInSomeCasesNamesThem()
     {
         var source = "contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickm<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    U is Eats<ref/i32 during q>\n    U is Copy\n    return $abort(\"no\")\n\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    T is Eats<ref/i32 during static>\n    let t = pickm<s/T>(x@move, p)\n    return 0\n\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "pickm<s/T>(x@move, p)"), (error.Code, Text(source, error.Span)));
-        Assert.Equal("Call pickm requires U is Eats<ref/i32 during q>; this condition cannot be proven for T; found under the Semantics case s = ref (SPEC 8.15)", error.Note);
-        Assert.Contains(("declaration", "s/T", "the Semantics binding s"), error.Related!.Select(x => (x.Role, Text(source, x.Span), x.Label)));
+        Assert.Equal((nameof(DiagnosticCode.Unsupported_Kd), "pickm<s/T>"), (error.Code, Text(source, error.Span)));
+        Assert.Null(error.Note);
+        Assert.Null(error.Related);
     }
 
     // SPEC 15.6.1: every failed chain is reported, each at the argument that does not fit.
