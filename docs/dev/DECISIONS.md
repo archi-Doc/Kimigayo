@@ -33481,6 +33481,32 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       records on programs dev rejects). inv-ma4-i (I): CheckFaulted_Kd -> its clause's records.
     - Unchanged guards: tw-whead-v, tw-whead-i, tw-peek-hdr-i, tw-peek-k-v (V by O-784 (A), accepted on dev), K-v / K-i / H, and the
       invalid Semantics clauses that also wait for the conformances (inv-ma1/2/3-i, F's ruling 3).
+- **R7-M373 An environment's record rests only when every failing premise rests** (Front, 2026-12-15; Q-1262, D-1913; PLAN G2196, split from G2187 by F ruling 1 §3; SPEC 8.2.3, 23.1.2).
+  - JudgeFacts judges every premise of an environment in the scope's view. An Error premise rests when its judgment names the input
+    it rests on: the missing-information part FindConformanceDiagnosticCause publishes, or the failed input its proof read (the cause
+    channel).
+  - The owner's one record is the first Error premise resting on nothing, written when met. Only when every Error premise rests is
+    it the first resting one's, in that premise's judgment frame, after the others. A resting environment is failed for the
+    enclosing-scope judgments, as before.
+  - Replaces the one-fact test (`facts.Facts.Count == 1`). That test let a second valid premise turn a dependent record into a
+    direct one (tw-c2-two-i), and the first Error premise decided the record by clause order.
+  - `Rests` means the owner's record rests, so no direct record joins arithmetic-direction contradictions for a resting environment.
+  - InvalidConstraint records by the same rule at the override (commit 2): InheritVirtualConstraints' resting test is the part alone;
+    it neither clears nor takes the channel. The cause it holds spans both of the override's sources (the original's environment and
+    its ConditionalDeclaration block) and is written once, after both.
+  - Every resting premise takes its cause (ICheckCause's contract), so a limit it rested on is still published. A premise whose own
+    proof failed the owner (a limit at the running site) is not held: its frame ends with that record, which takes the frame's reads
+    (the range rule). A failure that a later premise's check wrote at the owner keeps its own inputs: the held premise then records
+    nothing, and its frame is dropped.
+  - Later premises are proved in the same round, after FailPremise and without the per-round ClearCapabilityResults. A stale
+    capability work can only turn a resting Error into Proven or into an independent Error. At worst a dependent record shows as
+    direct, and no record is lost.
+  - Root: RecordConstraint's slot rule (a use keeps its first failure; Transitional, removed at R7-E5 c2-con-2b after D-924;
+    COMPILER_ARCHITECTURE.md:304). Both holds, JudgeFacts' held premise and InheritVirtualConstraints' held cause, are interim
+    orderings around it, and both are re-checked when c2-con-2b lands.
+  - Rejected: "every Error-kind premise" with JudgeFacts' first-Error return (hides tw-c2-mix-i's later contradiction); a second
+    pass re-proving the premises (doubles the proofs, loses the frame's reads); walking the enclosing scopes after a resting own failure
+    (adds the enclosing walk's duplicate, G2202, at every resting member).
 
 ## Tatara (adopted 2026-11-19)
 
