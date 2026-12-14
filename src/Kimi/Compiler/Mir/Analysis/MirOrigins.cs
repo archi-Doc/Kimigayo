@@ -41,8 +41,9 @@
 //   F = ValueBinders, as every view does (SPEC 15.6.5; RS-6b rules 1 and 2). A class reads its values over (B, F) (TyCtxt.ClassKind), and
 //   its oracle Closes follow the value edges read over, and stamped with, the class's own case set (B, F) (no edge is followed outside its
 //   set, rule 4), the premises in its cases and the absence of entries outside them (RS-6b c2a, M's rs-6b ruling 24), where it is the
-//   first class at its B in the oracle's Open (Binding's walk is keyed by B: a later class at that B follows only the stamps it lies
-//   within, which can lose a V, never accept an I); a cover of the binders the values depend on splits views that read the same values,
+//   first class at its B in the oracle's Open or, for a region equated later, the class that equated it (Binding's walk is keyed by B: a
+//   later class at that B follows only the stamps it lies within, which can lose a V, never accept an I); a cover of the binders the
+//   values depend on splits views that read the same values,
 //   and each class stays exact, but for the one exception that a
 //   split class can gain a premise, so a record moves only toward SPEC; a Ref's own Finite atom is Inferred in a class, for its judgment and queries,
 //   exactly when each Ref whose own atom it is has a containment edge in the class and lacks one in some class of the body (a class whose
