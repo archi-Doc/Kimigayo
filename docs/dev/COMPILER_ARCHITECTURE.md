@@ -338,7 +338,11 @@ is restricted to Parsing/Binding.
     LowerEnds compares a call's region as an atom; it joins `Targets` when LowerEnds reads a call's region in turn (PLAN G1589, RegionSolution
     RS-4b).
   - RS-F4's (DECISIONS R7-M328): `LocalRegion.Unevidenced`, a region its call opened without an evidence candidate, read only by `FixCallRegions`; removed with RegionSolution's class of a region's value (RS-6b; the owner's O-760 (A), 2026-12-14).
-  - RS-6b column's (DECISIONS R7-M359): the two `[]` arguments at ChainCandidate and ToldEnds (`Binding.LocalRegions.Chains.cs`), transitional, removed by RS-6b c2; and K5 of the leaf rule (a slot kept in a recorded end with a per-case published value is read by Published's Conditions in the column and by its sources in LongerRead), unreachable until RS-7f P2, which owns the fix (LongerRead reads a published operand by the table's At) and the twin pair p2-k5-i / p2-k5-v; removal condition: P2 lands with its twins and c2's Debug gate silent on them.
+  - RS-6b column's (DECISIONS R7-M359): K5 of the leaf rule (a slot kept in a recorded end with a per-case published value is read by Published's Conditions in the column and by its sources in LongerRead), unreachable until RS-7f P2, which owns the fix (LongerRead reads a published operand by the table's At) and the twin pair p2-k5-i / p2-k5-v; removal condition: P2 lands with its twins and c2's Debug gate silent on them.
+  - RS-6b c2a's (DECISIONS R7-M366): `CeilingRead` (`Binding.LocalRegions.Chains.cs`, with ChainCandidate's local `Ceiled`;
+    Transitional `RS-6a c3-3`), the second read of a chain end, which keeps the one Origin ChainCandidate returns as Every and proves
+    above each case's end (the top fallback, the M_k loop, `Dominates`) on today's ceiling once LongerRead reads each end at its case;
+    removed at RS-6a c3-3 with the top fallback, the M_k loop and `Dominates`, c3-2's assertion its proof.
   - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by its one case-free reader, FixedRegion (RS-7b moved PathRegion, RestingPart, AddRegionValueRows and Reaches to the entries), removed by RS-7f
     once RS-7b (Reaches among them) has moved them.
   - G966's (DECISIONS R7-M321): `JoinOwnerClauses` (`Binding.Structs.cs`), removed with `ConstructorType`'s match by PLAN G1957's C4.

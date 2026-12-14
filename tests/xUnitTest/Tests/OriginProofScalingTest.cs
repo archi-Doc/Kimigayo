@@ -323,6 +323,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // RS-6b c2a rv4 R2 (M's rs-6b rulings 17.2 and 17.4; SPEC 15.3.6, 15.6.5, 8.15.2): RegionTable.Binders is a row per region per key,
+    // filled by one walk of the regions read in turn. The upper chain (rs-6a/impl-c3-1/upc, V): a_i outlives p in every case and a_{i+1}
+    // where s is ref, g0 above the last, a Closure carrying a_0; each a_i reads a_{i+1} .. a_{n-1} in turn. RowBinders, and PremiseCases
+    // with it, runs once per region (BinderRows = n at n and 2n), where a closure per read ran 1.5 n(n + 1).
+    [Fact]
+    public void AnUpperChainsBindersAreFilledOncePerRegion()
+    {
+        foreach (var n in new[] { 40, 80 })
+        {
+            Assert.Equal(n, CarriedMetrics(UpperChain(n)).BinderRows);
+        }
+    }
+
     // SPEC 15.3.6, 15.8.2: a published region's end is read in turn over a diamond: n pairs of sinks, each above the meet of the next pair
     // (`origin x0.s outlives (x1.s and y1.s)`), x0.s published. Each region is read once, so 40 levels end at once. Valid.
     [Fact(Timeout = 120000)]
@@ -624,8 +637,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var rows = Enumerable.Range(1, 6).Select(static u => Measured(EveryFloor(u))).ToArray();
         output.WriteLine($"lower floor (every) u 1 to 6: {string.Join(' ', rows)}");
+
+        // Each class's oracle Close fills Floor(x.r, B) once at its own B (RS-6b c2a, the class key; owner O-775): at most 2^u - 1 steps over the
+        // base's 2-fold-per-bit search, so the steps grow at most 2-fold plus one per bit; the classes are capped by the view limit (64).
         Assert.All(rows.Zip(rows.Skip(1)), x => Assert.True(
-            x.Second.CandidateSteps <= 2 * x.First.CandidateSteps && x.Second.Requests <= 2 * x.First.Requests && x.Second.CaseSolves <= x.First.CaseSolves,
+            x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1 && x.Second.Requests <= 2 * x.First.Requests && x.Second.CaseSolves <= x.First.CaseSolves,
             string.Join(' ', rows)));
     }
 
@@ -1221,6 +1237,26 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // AChainOfConditionalDiamondsIsWalkedLinearly's program at `n` levels.
+    // AnUpperChainsBindersAreFilledOncePerRegion's chain of n mixed regions (rs-6a/impl-c3-1/upc/gen.py).
+    private static string UpperChain(int n)
+    {
+        var source = new StringBuilder("struct E {s}\n    public let v: ref/i32 during s\n    public let call: (ref/i32 during s) -> i32\n" +
+            "    public init(v: ref/i32 during s, call: (ref/i32 during s) -> i32)\n        self.v = v\n        self.call = call@move\n" +
+            "func f<s/T>(p: ref/i32, g0: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    origin g0 outlives p\n    origin p outlives w\n");
+        for (var i = 0; i < n; i++)
+        {
+            source.Append($"    var va{i}: Option<E{{a{i}}}> = .None\n");
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            source.Append($"    let p{i}: Option<ref/(ref/i32 during a{i}.s) during p> = .None\n");
+            source.Append($"    let up{i}: Option<s/(ref/i32 during {(i + 1 < n ? $"a{i + 1}.s" : "g0")}) during a{i}.s> = .None\n");
+        }
+
+        return source.Append("    let g = func [va0@move] (zz: ref/i32 during a0.s) -> ref/i32 during w => zz\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
     private static string ConditionalDiamonds(int n)
     {
         var source = new StringBuilder("public func main() => ()\nfunc mk<s2/U>(y: ref/i32 during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\n");

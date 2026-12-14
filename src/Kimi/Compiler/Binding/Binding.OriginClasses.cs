@@ -441,7 +441,7 @@ public sealed partial class Binding
 
                 path.RemoveRange(start, path.Count - start);
                 this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
-                var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, borrows);
+                var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, BorrowPattern.None));
                 for (var j = 0; value is not null && !this.FormingCallRegion(value) && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;

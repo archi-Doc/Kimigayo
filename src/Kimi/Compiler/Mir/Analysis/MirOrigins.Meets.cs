@@ -77,7 +77,7 @@ internal sealed partial class MirOrigins
         for (int e = 0, formed = this.classEdgeCount; e < formed; e++)
         {
             var edge = this.classEdges[e];
-            if (this.IsMeet(edge.Head) && !this.OperandEdge(edge) && types.ReadMeet(this.key, edge.Head, borrows, edge.Site) is var read && read != edge.Head)
+            if (this.IsMeet(edge.Head) && !this.OperandEdge(edge) && types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head)
             {
                 this.Related(edge.Tail, read, edge.Site, edge.Row);
             }

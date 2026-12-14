@@ -1164,7 +1164,7 @@ public sealed partial class Binding
         {
             var closure = environment.Closure;
             var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-            closure.Close(target, -1, BorrowPattern.All);
+            closure.Close(target, -1, CaseSet(BorrowPattern.All, BorrowPattern.None));
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
             run = (this.retentionClosureNodes.Count, closure.LastWork.Insertions);
             for (var k = 0; k < run.Count; k++)

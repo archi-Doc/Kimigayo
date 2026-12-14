@@ -659,7 +659,7 @@ public sealed partial class Binding
         {
             var closure = environment.Closure;
             var target = closure.Node(slot, out _);
-            _ = closure.Close(target, -1, condition);
+            _ = closure.Close(target, -1, CaseSet(condition, BorrowPattern.None));
             var first = true;
             for (var node = 0; node < closure.NodeCount; node++)
             {
