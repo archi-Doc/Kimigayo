@@ -131,7 +131,9 @@ public sealed partial class OriginRowsTest
     // too: an input's (also in a Closure body or naming a document-local) and a nested Function Type's result its inputs entail are its
     // premises, and one they do not entail is Binding's record (dev left each row to the view's InternalInvariant_Kd finding, PLAN G409).
     [Theory]
-    [InlineData("struct Pair {a, b}\n    public let x: ref/(ref/i32 during b) during a\n    public init(x: ref/(ref/i32 during b) during a) => self.x = x\n", false)]
+    // O-757 C1 (o757 ruling 9.1, group A; O-757 (A), SPEC 15.3.2, 15.3.3): Pair's Field condition `b outlives a` is its published
+    // formation, so the declaration alone is complete; a use proves it.
+    [InlineData("struct Pair {a, b}\n    public let x: ref/(ref/i32 during b) during a\n    public init(x: ref/(ref/i32 during b) during a) => self.x = x\n", true)]
     [InlineData("struct Pair {a, b}\n    public let p: ref/i32 during a\n    public init(p: ref/i32 during a) => self.p = p\n    public computed y: Option<ref/(ref/i32 during b) during a>\n        get() -> Option<ref/(ref/i32 during b) during a> => Option.None\n", true)]
     [InlineData("contract C\n    func f(x: ref/(ref/i32 during b) during a) -> i32\n", true)]
     [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/(ref/i32 during b) during a) -> i32 => 0\nstruct Derived : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(ref/i32 during b) during a) -> i32 => 1\n", true)]
