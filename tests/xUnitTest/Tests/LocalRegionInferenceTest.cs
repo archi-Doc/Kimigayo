@@ -326,18 +326,21 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [Fact]
     public void TheS3DemosComparisonIsItsBodysRow() => Assert.Empty(DiagnosticCorpus.Check(S3Demo).Diagnostics);
 
-    // C4: V, SPEC 15.3.6 with D-1641, 15.6.5 under the owner's O-544 (b): the S3 demo without its premise, `let` and `var`. The
-    // Function input's k has the lower bounds s and w, and w reads k back, so w stays that variable, neither a proven lower bound nor
-    // one s must be proven to outlive: k's candidate is s, and w is x.source and k. k is an inferred region of demo's body that no edge
-    // enters, its candidate never read there, in the `let` form too (the owner's O-646 R2). The comparison row `k.source outlives s`
-    // and the return's `k outlives x.source` are chains with an inferred end, no record (R7-O2 A4-L; o544 ruling 2).
+    // C4: I under the owner's O-771 (I) (O-757 C1; SPEC 15.6.1, 15.3.2, 15.3.7): the S3 demo without its premise, `let` and `var`.
+    // View's published formation makes the Function input's well-formedness `OwnedOrigins(T) outlives s`, a relation with both ends
+    // fixed, so the comparison judges it from premises alone, never through the body's `k.source outlives s` chain, and no premise gives
+    // it: one record at the comparison. The body's own rows are as before: k's candidate is s, w stays that variable, and the
+    // comparison row and the return's `k outlives x.source` are chains with an inferred end, no record (O-544 (b), O-646 R2; R7-O2
+    // A4-L). It was V before O-757 (A).
     [Theory]
     [InlineData("let")]
     [InlineData("var")]
-    public void TheS3DemoWithoutItsPremiseIsValid(string keyword)
+    public void TheS3DemoWithoutItsPremiseIsInvalid(string keyword)
     {
         var source = S3Demo.Replace("    origin x.source outlives s\n", string.Empty, StringComparison.Ordinal).Replace("let pair", keyword + " pair", StringComparison.Ordinal);
-        Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
+        var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.UnprovenOriginContract_Kd), record.Code);
+        Assert.Equal("the 1st parameter's well-formedness requires the omitted Origin of T outlives s, which is not proven", record.Label);
     }
 
     // SPEC 15.3.6, 15.4.4 (R7-O2 A4-L): an annotated `let` local's omitted slots are regions whose values its declaration fixes, each
