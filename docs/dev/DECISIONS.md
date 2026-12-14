@@ -33142,6 +33142,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   (rest)); the input's state at the demand (`resolvingTypes` or `symbol.Resolving`) then decides those Origins and the condition goes
   (PLAN G2183). Rejected: FailureReported alone (cyc_init's owner-decided record at 3:33 moves to `let r` 2:5; cyc_two and selfpar lose
   theirs); a walk to the use's own declaration (a second copy of the derivation rule).
+  - **Amended (PLAN G2190):** the Origin consults the Type source it rests on (`Consulted`) at both FailedTypeSource callers
+    (BindOriginName's resting branch and the projection path), so the running frame rests on it whatever the name's lookup read; PLAN
+    G2190 (a Capture symbol's lookup read nothing, so the Type an Origin is written in kept no cause and an anonymous literal's slot was
+    neither typed nor failed: InternalInvariant_Kd). Closed by `claude/f-g2190`@499cfac01.
 - **R7-M366 A5's classes are split by the borrows on the binders the body's values depend on, and each class reads its valued
   regions over its own case set (B, F)** (Back and Middle, 2026-12-1x; RS-6b c2 (c2-0, c2a and its fourth and fifth commits), one
   landing and one Q row, Q-1257, D-1908; Major, an acceptance mover; ef5b77341 and f59c48323 (c2-0), 4a7145abc (c2a with rv4's R1
