@@ -688,6 +688,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // `static` is their fact, formed with a closure once per signature and BindDeclarations run whose premises end at `static`, not per
     // meet read: at every size f's alone, the one such signature the program reads a meet in, so its closure's insertions grow linearly
     // with n = 16 to 128 (asserted; the counts are printed). Each size is valid, by `x outlives static` (CarriedMetrics asserts no record).
+    // The second fact at every size is the library's (o757 ruling 18, trace-s5): Storage.sliceUniq<E, R>'s signature, whose premises end at
+    // `static` since O-757 (A)'s formation meet and G2134's `OwnedOrigins(R) -> static`: one per Bind run, a constant +1 fact.
     [Fact]
     public void TheOriginsPremisesProveStaticAreFormedOncePerSignature()
     {
@@ -695,7 +697,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(static n => CarriedMetrics(StaticMeets(n)).StaticPremises).ToArray();
         output.WriteLine($"static meets N {string.Join(", ", sizes)}: facts, insertions {string.Join(' ', rows)}");
         long[] work = [.. rows.Select(static x => x.Insertions)];
-        Assert.True(rows.All(static x => x.Facts == 1) && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        Assert.True(rows.All(static x => x.Facts == 2) && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
 
         static string StaticMeets(int n)
             => $"func f(x: ref/i32, s: ref/i32 during static, {string.Join(", ", Enumerable.Range(0, n).Select(static i => $"t{i}: ref/i32"))})\n" +

@@ -17,6 +17,9 @@ public partial class OriginPremiseCatalogTest
 
     private const string Nested = "contract C\n    associate Item(a, b) is ref/(ref/i32 during a) during b\nstruct S\n    Self is C\n";
 
+    // View<s/T> {a} formed at the pair layer ref/i32 during t0 and during a0, input Origins that nothing relates.
+    private const string UseView = "func use(pt: ref/i32 during t0, pa: ref/i32 during a0) -> i32\n    let h: Option<View<ref/i32 during t0> during a0> = .None\n    return 0\n";
+
     private const string Box = "public struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n";
 
     private const string PairHolder = "struct Holder<s/T>\n    s is ref or uniq\n    public let value: s/T\n    public init(value: s/T) => self.value = value@move\n";
@@ -100,6 +103,8 @@ public partial class OriginPremiseCatalogTest
     // compilation; B's U3 ruling 43): the row was ABorrowedLocalPlaceSuppliesItsStoredOrigins, whose clause `EdgesOf(LocalPlace) != 0`
     // held only because the library pass shared the compilation's metrics (its 19 LocalPlace edges; this program forms none). R5's edge
     // stays pinned by the rows whose programs form it (ANestedBodyKeepsLocalPlaceForItsOwnLocals, AComparisonInTheDeclaringBodyKeepsLocalPlace).
+    // Its one closure is the library's (o757 ruling 18, trace-s5): the premise fact formed once per Bind run for Storage.sliceUniq<E, R>'s
+    // signature (DECISIONS R7-M312), since O-757 (A)'s formation meet and G2134's `OwnedOrigins(R) -> static` each form it; none is the program's.
     [Fact]
     public void ABorrowedLocalPlaceProvesItsRelationWithoutAPremise()
     {
@@ -107,7 +112,7 @@ public partial class OriginPremiseCatalogTest
             "let value: E<ref/(ref/string during savedText, i32) during input> = .Some(input)\nmatch value@ref\n    .Some((let saved, _)) => Console.writeLine(saved@follow)\n    .None => $abort(\"none\")\n";
         var (codes, metrics, _) = Check(source);
         Assert.Empty(codes);
-        Assert.Equal(0, metrics.Closures);
+        Assert.Equal(1, metrics.Closures);
     }
 
     // SPEC 15.2.2, 15.3.4, 15.6.1 (PLAN G491): R5 is the well-formedness obligation of the body that declares the local, never a premise
@@ -257,8 +262,12 @@ public partial class OriginPremiseCatalogTest
     [InlineData(Box + Leak + "func g(q: ref/i32) -> i32\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return 0\n", null)]
     [InlineData(Box + Leak + "func h(q: ref/i32) -> ref/i32 during q\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return pair.1\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "UnsatisfiedOriginRelation_Kd pair.1 | ComparisonLoanConflict_Kd let m: i32 = 5")]
     [InlineData(Box + "struct View<s/T> {a}\n    s is owner\n    public let b: ref/Box<s/T> during a\n", null)]
-    [InlineData(Box + "struct View<s/T> {a}\n    s is ref\n    public let b: ref/Box<s/T> during a\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData(Box + "struct View<s/T> {a}\n    s is owner or ref\n    public let b: ref/Box<s/T> during a\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    // A Field's relation is View's published formation (O-757 (A); o757 ruling 9.1, design §5): the declaration is valid, and the relation
+    // of `o` is proven where View<ref/i32 during t0> is formed during a0 (the borrow case s = ref), one record there.
+    [InlineData(Box + "struct View<s/T> {a}\n    s is ref\n    public let b: ref/Box<s/T> during a\n", null)]
+    [InlineData(Box + "struct View<s/T> {a}\n    s is owner or ref\n    public let b: ref/Box<s/T> during a\n", null)]
+    [InlineData(Box + "struct View<s/T> {a}\n    s is ref\n    public let b: ref/Box<s/T> during a\n" + UseView, nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Box + "struct View<s/T> {a}\n    s is owner or ref\n    public let b: ref/Box<s/T> during a\n" + UseView, nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Box + "struct View<s/T> {a, q}\n    s is ref\n    origin q outlives a\n    public let b: ref/Box<s/T during q> during a\n", null)]
     public void TheImplicitOuterOriginIsAPremiseBelowABorrowLayer(string body, string? code, string? analysis = null)
     {
