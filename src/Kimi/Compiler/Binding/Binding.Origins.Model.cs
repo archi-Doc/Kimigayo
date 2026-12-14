@@ -359,6 +359,7 @@ public sealed class BoundOrigin
     {
         this.Kind = kind;
         this.Binder = binder;
+        this.Declaration = binder;
         this.Slot = slot;
         this.Name = name ?? kind.ToString();
         this.Operands = operands ?? [];
@@ -386,6 +387,11 @@ public sealed class BoundOrigin
     internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
 
     internal Koto? Occurrence { get; init; }
+
+    // SPEC 15.6.5, 15.3.4 (DECISIONS R7-M363): the declaration whose contract this atom belongs to, set when the atom is created: its
+    // binder. The ownership predicates read it (Binding.InContract); identity, the interner's key and the atoms' order stay the
+    // binder's.
+    internal Koto? Declaration { get; init; }
 
     // SPEC 15.6.5: the root occurrence of the one Borrow a Place atom names (Binding.PlaceAtom), its identity beside its binder, which
     // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. Null for every other atom.

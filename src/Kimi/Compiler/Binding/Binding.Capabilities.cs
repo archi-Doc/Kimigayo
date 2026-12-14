@@ -1011,7 +1011,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < nodes.Length; i++)
             {
-                if (nodes[i] is { Kind: not (OriginKind.Static or OriginKind.Intersection), Binder: { } binder } atom && Inherited(binder, function, body) &&
+                if (nodes[i] is { Kind: not (OriginKind.Static or OriginKind.Intersection), Declaration: { } binder } atom && Inherited(binder, function, body) &&
                     !(atom.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto))
                 {
                     into[count++] = atom;

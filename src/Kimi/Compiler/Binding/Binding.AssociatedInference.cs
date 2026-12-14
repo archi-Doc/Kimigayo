@@ -86,7 +86,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (origin.Kind is OriginKind.Unbound or OriginKind.Inference || (origin.Binder is { } binder && !InferenceBinderInScope(binder, owner)))
+        if (origin.Kind is OriginKind.Unbound or OriginKind.Inference || (origin.Declaration is { } binder && !InferenceBinderInScope(binder, owner)))
         {
             invalid = origin.Binder;
             return false;
