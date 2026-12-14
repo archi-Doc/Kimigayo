@@ -221,14 +221,21 @@ public partial class OriginRelationDiagnosticTest
 
     // A rebind after edits of one compilation publishes a cold compile's Origin records, as the further records' kept lists are emptied
     // at each pass: a node with records removed, one with fewer, a new one with more, then the original program. A donor Type keeps its
-    // own source's spans, so the records are compared without them, in order of their text.
+    // own source's spans, so the records are compared without them, in order of their text. The Fields' relations are P's published
+    // formation (O-757 (A); o757 ruling 9.1), so the records are its uses': each a signature's nested result (R4-M162, Binding's), one
+    // record per failing operand of each Field's meet (SPEC 15.3.6), at `take`, which no premise covers, and at `keep`, whose premises
+    // cover b0 and c0, so only d0 fails there; each edit's count states that a cold compile records them.
     [Fact]
     public void ARebindAfterEditsPublishesTheRecordsOfAColdCompile()
     {
         const string Two = "ref/(ref/i32 during (b and c)) during a";
         const string Three = "ref/(ref/i32 during (b and c and d)) during a";
         const string Valid = "ref/i32 during a";
-        static string Source(string[] types) => $"struct P {{a, b, c, d}}\n    public let x: {types[0]}\n    public let y: {types[1]}\n" + Main;
+        static string Use(string name, string premises) => $"func {name}(pa: ref/i32 during a0, pb: ref/i32 during b0, pc: ref/i32 during c0, " +
+            $"pd: ref/i32 during d0, make: () -> Option<P{{z}}>) -> ()\n{premises}    origin z.a == a0\n    origin z.b == b0\n    origin z.c == c0\n" +
+            "    origin z.d == d0\n    return\n";
+        static string Source(string[] types) => $"struct P {{a, b, c, d}}\n    public let x: {types[0]}\n    public let y: {types[1]}\n" +
+            Use("take", string.Empty) + Use("keep", "    origin b0 outlives a0\n    origin c0 outlives a0\n") + Main;
         static VariableKoto[] Fields(Compilation c) => [.. c.Kotonoha.RootKoto.NestedContainers.Single(static x => x.Name == "P").Members.OfType<VariableKoto>()];
         static string[] Records(Compilation c)
         {
@@ -239,11 +246,14 @@ public partial class OriginRelationDiagnosticTest
         }
 
         var c = MirBuildTest.Compile(Source([Two, Three]));
-        string[][] edits = [[Valid, Three], [Valid, Two], [Three, Two], [Two, Three]];
-        foreach (var types in edits)
+        // Each edit's Field Types and its records: take's (3, 2, 5, 5) and keep's d0 (1, 0, 1, 1).
+        (string[] Types, int Count)[] edits = [([Valid, Three], 4), ([Valid, Two], 2), ([Three, Two], 6), ([Two, Three], 6)];
+        foreach (var (types, count) in edits)
         {
             var cold = MinimalEmissionTest.Analyze(Source(types), "Edit.kimi");
             var expected = Records(cold);
+            Assert.Equal(count, expected.Length);
+            Assert.All(expected, static x => Assert.StartsWith(Unproven, x, StringComparison.Ordinal));
             for (var i = 0; i < 2; i++)
             {
                 var donor = ParseTestHelper.Detach(Fields(cold)[i].TypeKoto!, new CodeBlockKoto(cold.Kotonoha.RootKoto.CodeContext));
