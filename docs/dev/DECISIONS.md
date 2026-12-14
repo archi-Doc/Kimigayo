@@ -32864,6 +32864,61 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Carrying q (CarriedIn): it would carry in turn through q, which is RS-6e's walk.
   - **Overlap.** RS-6b c2 lands after RS-6i (ruling 1.4). Its per-class value loop keeps the `FixedAtCall` admission, and the edge reads
     the class's `At(q, B)`.
+- **R7-M358 `static` at a relation's longer end is never held alone, a call's result premises are bounds of its opening, and a
+  definition's result premises read layers as its inputs' do** (Front, 2026-12-14; PLAN G1944, G1945, G503, class 3, and G834's
+  result-premise-borne finite limits; RS-6h c1, c3 part 4, c2; Major, an acceptance mover; Q-1246, D-1897; `artifacts/units/rs-6h/`:
+  design.md rev 1, labels.md, m-review/ (review.md, m-ruling.md 1-6), k2-trace.md, k2/, impl-f/). SPEC 15.3.6, 15.6.1, 15.6.5, 8.15.2,
+  15.6.4 step 3, 15.3.7. Amends R7-M318 ("The layers."), BU-201 (its open point), R7-M256 ("The rule.") and R7-M355 ("Not shown on this
+  branch").
+  - **`static` (c1, G1944).** `HeldAlone(a, b)` does not hold where `a` is `static`, as it already does not for an anchor. `static outlives v`
+    is a variable v's upper bound, which SPEC 15.3.6 follows bounds to, and its candidate where it is the only one. Every path that asked
+    HeldAlone records it: a written layer in a body (RetainInnerOutlives), the well-formedness walk's items, BoundOrigins and
+    RequireResultOutlives. The two initializer fit gates (FitOriginOutlives, FitsOriginOutlives) ask HeldAlone in place of their own
+    `OriginOutlives` (M's ruling 1.1, R1 (A): one predicate). Between fixed Origins such a relation is Proven where it is judged.
+  - **The opening reads the result premises (c3 part 4).** `AddResultBounds`, extracted from SolveCallOriginInference, adds a call's result
+    premises before `SlotSolution.OpenWaited` at a named call or method and at a value call, as its inputs' premises and declared relations
+    are added. CollectCaseLimits therefore opens a variable that a result premise limits only in some cases (R7-M256), and each case reads
+    its own limits. A case limit's longer end is tested as collected (FixedLimits reads the run's bounds, where the result bounds go; an
+    input premise goes to WellFormed, which it never reads: R7-M328's premise arm, so base 233ebbf2f already rejects the input-premise
+    form, M's ruling 6.1 and the discriminator `impl-f/disc/`). A result premise's case limit whose longer end is a callee Origin
+    therefore opens, as FixedLimit holds for a callee Parameter atom by its Kind, whatever its value (k2-or-resbfin-call-i). An argument's
+    or an own end's finite Origin keeps the fold: oe-fin-call-i (I, the finite Origin carried by the Type argument) is accepted on base
+    and on each head alike (G834's; review C1, `impl-f/c1twins/`). The solve removes and adds the bounds again, by ends and Condition
+    (R7-M355).
+  - **Result premises through `WellFormedLayer` (c2, G1945, G503).** R3 (`AddResultPremises`) reads a layer as R2 (`AddTypePremises`) does:
+    a borrow or a Slice in every case, and a pair layer within its stored slot in its binder's borrow cases. Its own `IsBorrow || Slice`
+    test goes. The definition (AddDefinitionResultPremises), a call's retention environment (RetentionPremises) and a comparison's required
+    result (AddRequiredPremises) read R3 by this one function.
+  - **Not RS-6h's.** DefinitionProves applies to a pattern end, after HeldAlone (WellFormedPremises' Premise asks it only where the
+    longer end has a pattern). A call's result premise `static outlives o` whose `static` is a pattern end is dropped there, and the call
+    solve is G834's (O-756 (A)): call-st-v, b-calld-v and b-callvar-v stay rejected (M's ruling 2). An own end inside a Type slot's
+    solution has no pattern, so c1 forms its item and BoundOrigins bounds the callee's Origin by `static`: oe-st-v is accepted from c1, a
+    widening in G834's call-solve rows (see Moves). A finite case limit whose longer end is a fit's, an argument's or an own end's finite
+    Origin keeps the fold (G834; oe-fin-call-i).
+  - **Rejected.** A shorter-end test ("a variable at the shorter end"): a call solve's variables are callee Parameter atoms, so it would
+    need a parameter or a second rule. A `static`-only gate at the initializers: it accepts a-anchcloif-i (I). A `TryPairLayer` arm in
+    AddResultPremises beside its own test: a second copy of WellFormedLayer. Every conditional result premise out of the solve (proto
+    c3none): it rejects g-rp-v at the call (UOR 8:13). Parking c2 for G834 (ruling 5): withdrawn by ruling 6.2, because on c3p4's head
+    k2-or-resfin-call-i keeps its true record.
+  - **Moves (Q13; impl-f/cells-c1.tsv, cells-c3p4.tsv, cells-c2.tsv; M's consent, ruling 6.2).**
+    - c1: 19 V accepted. Among them is q12-wf-v-64, a named widening. The named anchor moves a-anch-i, a-anchif-i and a-anchlet-i are
+      accepted (R1 (A); their SPEC label is PLAN G1997's).
+    - c3p4: I newly rejected at their labelled records (k2-or-resb-call-i, k2-or-resb-val-i, k2-or-resbfin-call-i, the attack's n-or-*,
+      n-val-* and n-fin-*). True records are added on rejected programs: g-rp-i, k2-or-res-meth-i, k2-or-res-val-i and
+      k2-or-resfin-call-i at `h(n)`, and the attack's a-fin-* at `m` (a-fin-clo-i also gets x's loan conflict). n-res-oor-i's record now
+      names its case.
+    - c2: 13 V accepted (res-v, res-decl-v, res-every-v, res-meth-v, res-nest-v, ret-own-v, ret-ref-v, ret-gen-v, g-rp-v,
+      k2-ref-res-val-v, grp-ref-i, q12-res-v and X-5 N3's H0; q12b-res-v is res-v's copy). False result-Type records are removed:
+      res-i, res-every-i, ret-own-i, ret-ref-i, req-i, X-5 N3's H1 and H2, g-rp-i, k2-or-res-*, k2-or-resfin-call-i and grp-own/gen-i.
+      req-v gains its 7.7.4 record (counted).
+    - Review C1's twins (`impl-f/c1twins/`, labels before the run): oe-st-v (V; `mk<U>(d: U) -> Option<ref/U during o>` called with
+      `s: ref/i32 during static`) is accepted from c1 (base: UC 7:5), an own-end `static` widening in G834's rows (M's consent per
+      program); its I partner oe-st-i and its pattern-end spelling call-st-v stay rejected (UC 7:5). oe-fin-call-i (I) is accepted on base
+      and on each head (G834's, kept in its row); oe-fin-call-v is accepted. The value forms oe-fin-val-i and -v keep base's records
+      (UnsatisfiedOriginRelation_Kd at the call, under s = ref, on both, and the I's UOR at `h(n)`): no move.
+    - No V newly rejected and no I newly accepted, in any commit.
+    - Review C3 (`impl-f/c3sets/`, base 233ebbf2f vs 99501753a): the generated set rs-f3 (26,046) and B's owner-verdict sets g2
+      (65,563), g2b (51,696) and g2c (25,344, O-732/O-739) have 0 acceptance and 0 record moves and no Internal error.
 
 ## Tatara (adopted 2026-11-19)
 
