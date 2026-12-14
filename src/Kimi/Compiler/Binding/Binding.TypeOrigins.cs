@@ -345,7 +345,16 @@ public sealed partial class Binding
         {
             // A written Type's own layer at its use, in no comparison (default), as its retention below.
             var formation = new UseScope(use);
-            this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, RequiredCondition(this.PairSlotCondition(type, ref formation, default)));
+            var condition = RequiredCondition(this.PairSlotCondition(type, ref formation, default));
+            var query = this.visitedParts.Begin(this.storageVersion);
+            try
+            {
+                this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, condition, query);
+            }
+            finally
+            {
+                this.visitedParts.End(query);
+            }
         }
     }
 
@@ -405,8 +414,9 @@ public sealed partial class Binding
     // except below a definition's assumed result layer (AssumedResult, the walk's state, whose own rows are Judgment rows): there a held
     // Function Type's Origins form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). `condition` is the Semantics case in
     // which `outer` stores `inner`; a pair layer's own slot, the implicit `o` of an original `s/T` included, is stored only in its binder's
-    // borrow cases (SPEC 15.6.5). The layers below one written layer share its use's scope.
-    private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge = OriginDischarge.Judgment, BorrowPattern condition = default)
+    // borrow cases (SPEC 15.6.5). The layers below one written layer share its use's scope. Each distinct part is visited once per
+    // layer walk (`query`) and discharge, one bit each (DECISIONS BU-19): a revisit adds the same rows, which the obligation list keeps once.
+    private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge, BorrowPattern condition, uint query)
     {
         if (!inner.StoresOrigin)
         {
@@ -443,7 +453,11 @@ public sealed partial class Binding
 
         for (var i = 0; i < PartCount(inner); i++)
         {
-            this.RetainInnerOutlives(Part(inner, i), outer, ref use, below, condition);
+            var part = Part(inner, i);
+            if (this.FirstVisit(part, query, (byte)(1 << (int)below)))
+            {
+                this.RetainInnerOutlives(part, outer, ref use, below, condition, query);
+            }
         }
     }
 
