@@ -75,7 +75,10 @@ public class AssociatedPairFormationTest
     [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is Option<s/U during a>\n    var item: s/T\n    var other: U\n", new string[0])]
     [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item(a) is s/U during a\n", new string[0])]
     [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item(a) for s/U during a\n", new string[0])]
-    [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd" })]
+    // M's o757 ruling 33 Q2 (R4, superseding 32.1): one failure, `U outlives a` unproven, recorded twice, the specification's step
+    // (InvalidOriginBinding_Kd) and its owned-atom row (UnprovenOriginRelation_Kd, the Proof record at the specification's Type), as dev
+    // records the concrete form; the copy leaves for the whole family in its own unit (PLAN G2192).
+    [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
     // M's o757 ruling 31 (reading F; owner question O-782), O-774 (A); SPEC 15.3.2 / 15.3.3: the uniq case's `U outlives static` names
     // no Origin parameter of the family, so it is published as H's formation, a premise in H's frame, proven where H is formed. Valid.
     [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new string[0])]
