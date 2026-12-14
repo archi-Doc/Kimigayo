@@ -335,11 +335,17 @@ public sealed partial class Binding
         return changed;
     }
 
-    // The judgment of `facts`' premises in `scope`'s view, in its owner's frame; the first Error is the owner's record, and a premise of
-    // the scope's own environment fails with it (FailPremise). Whether one failed, and whether its proof read a failed input (SPEC
-    // 23.1.2: its record then rests on that input's, which RequireConstraint takes).
+    // The judgment of `facts`' premises in `scope`'s view, in its owner's frame (SPEC 8.2.3, 23.1.2; G2196). An Error premise rests when
+    // its judgment names what it rests on: the missing-information part FindConformanceDiagnosticCause publishes, or a failed input its
+    // proof read (the cause channel). The owner's one record is the first Error premise resting on nothing, written when met; when every
+    // Error premise rests, the first one's, in its frame, held open while the later judgments nest in it, and only as the owner's first
+    // writer (a later proof can settle a limit there, which keeps its own inputs). Every resting premise not recorded takes its cause
+    // (ICheckCause). A premise of the scope's own environment fails with its Error (FailPremise). Whether one failed, and whether the
+    // owner's record rests.
     private (bool Failed, bool Rests) JudgeFacts(BindingScope scope, ConstraintEnvironment environment, ConstraintEnvironment facts, BindingMode mode, ref bool changed)
     {
+        var previous = HirTables.State(scope.Owner);
+        ((int Start, QuerySite Site, bool Held, Koto? Judged) Frame, ICheckCause? Read, Koto? Part)? resting = null;
         foreach (var fact in facts.Facts)
         {
             if (facts.IsFailed(fact) || this.DerivedFailure(facts, fact) is not null)
@@ -357,8 +363,6 @@ public sealed partial class Binding
                 continue;
             }
 
-            var previous = HirTables.State(scope.Owner);
-            var rests = this.failedCause is not null;
             changed |= this.FailPremise(environment, fact, scope.Owner); // R7-C3: the premise's own judgment writes its state Failed
             if (fact.Kind == ConstraintKind.Error && facts.ClauseOf(fact) is { } clause)
             {
@@ -368,14 +372,49 @@ public sealed partial class Binding
                 this.ConsultedFor(scope.Owner, clause);
             }
 
-            // Other input facts can have independent contradictions. Record a
-            // sole missing-name cause only when this is the entire environment.
-            this.RequireConstraintInFrame(scope.Owner, proof, mode, frame, facts.Facts.Count == 1 ? this.FindConformanceDiagnosticCause(scope.Owner, fact) : null);
-            changed |= previous != HirTables.State(scope.Owner);
-            return (true, rests);
+            var part = this.FindConformanceDiagnosticCause(scope.Owner, fact);
+            if (part is null && this.failedCause is null)
+            {
+                this.RequireConstraintInFrame(scope.Owner, proof, mode, frame); // The independent record.
+                if (resting is { } held)
+                {
+                    held.Read?.Rest();
+                    this.DropConsultation(held.Frame); // Frames unwind as a stack.
+                }
+
+                changed |= previous != HirTables.State(scope.Owner);
+                return (true, false);
+            }
+
+            if (resting is null)
+            {
+                resting = (frame, this.failedCause, part);
+            }
+            else
+            {
+                this.TakeFailedCause();
+                this.DropConsultation(frame);
+            }
         }
 
-        return (false, false);
+        if (resting is not { } first)
+        {
+            return (false, false);
+        }
+
+        if (this.RecordedFailure(scope.Owner) != BindingFailure.None)
+        {
+            first.Read?.Rest();
+            this.DropConsultation(first.Frame);
+        }
+        else
+        {
+            this.failedCause = first.Read; // The channel as the premise's proof left it.
+            this.RequireConstraintInFrame(scope.Owner, ConstraintProof.Error, mode, first.Frame, first.Part);
+        }
+
+        changed |= previous != HirTables.State(scope.Owner);
+        return (true, true);
     }
 
     // SPEC 8.3.4 (F's C2/C3 rulings 332, 333): the owner of the environment whose premises, with its enclosing scopes', empty a pair's

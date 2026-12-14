@@ -133,6 +133,24 @@ public class UnresolvedConstraintBindingTest
         Assert.Contains(diagnostics, x => x.Code == "InvalidConstraint_Kd" && x.Span.Start == Container(c, "Reading").Span.Start);
     }
 
+    // PLAN G2196 (SPEC 8.2.3, 23.1.2; twins `artifacts\units\g2187-c2\`, labelled from SPEC first): an environment's owner record rests
+    // only when every failing premise rests on what it names, its missing-information part: a second valid premise (two-i, box2-i, its
+    // Copy opt-in box2c-i, enc-i's in a method) or a second resting one (both-i) adds no record at the function or Type (dev recorded
+    // one there). A contradiction beside the failed part is the owner's record in either order (mix-i, mixr-i; at the method, encmix-i,
+    // whose `Self` record at the same line is a use's).
+    [Theory]
+    [InlineData("two-i", "func g<F, T>(f: F, t: T) -> i32\n    F is Callable<owner, (Nope) -> i32>\n    T is Copy\n    return 0", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
+    [InlineData("both-i", "func g<F, G>(f: F, h: G) -> i32\n    F is Callable<owner, (Nope) -> i32>\n    G is Callable<owner, (Nada) -> i32>\n    return 0", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32> | UnresolvedBinding_Kd: G is Callable<owner, (Nada) -> i32>")]
+    [InlineData("box2-i", "struct Box<T>\n    Self is Nope\n    T is Copy\n    let value: T", "UnresolvedBinding_Kd: Self is Nope")]
+    [InlineData("box2c-i", "struct Box<T>\n    Self is Nope\n    T is Copy\n    Self is Copy\n    let value: T", "UnresolvedBinding_Kd: Self is Nope")]
+    [InlineData("enc-i", "struct Box<T>\n    T is Copy\n    let value: T\n    func m<F, G>(self: ref/Self, f: F, h: G) -> i32\n        F is Callable<owner, (Nope) -> i32>\n        G is Copy\n        return 0", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
+    [InlineData("mix-i", "func g<T, F>(t: T, f: F) -> i32\n    F is Callable<owner, (Nope) -> i32>\n    T is Copy\n    T is not Copy\n    return 0", "InvalidConstraint_Kd: func g<T, F>(t: T, f: F) -> i32 | UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
+    [InlineData("mixr-i", "func g<T, F>(t: T, f: F) -> i32\n    T is Copy\n    T is not Copy\n    F is Callable<owner, (Nope) -> i32>\n    return 0", "InvalidConstraint_Kd: func g<T, F>(t: T, f: F) -> i32 | UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
+    [InlineData("encmix-i", "struct Box<T>\n    T is Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Callable<owner, (Nope) -> i32>\n        T is not Copy\n        return 0", "InvalidConstraint_Kd: func m<F>(self: ref/Self, f: F) -> i32 <- F is Callable<owner, (Nope) -> i32>; T is not Copy | UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
+    [InlineData("two-v", "func g<F, T>(f: F, t: T) -> i32\n    F is Callable<owner, (i32) -> i32>\n    T is Copy\n    return 0", "")]
+    public void AnEnvironmentsRecordRestsOnlyWhenEveryFailingPremiseRests(string form, string program, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
+
     [Theory]
     [InlineData("public struct Target\n    Future is Copy", "public struct Future\n    Self is Copy", true)]
     [InlineData("public contract Target\n    Future is Copy", "public struct Future\n    Self is Copy", true)]
