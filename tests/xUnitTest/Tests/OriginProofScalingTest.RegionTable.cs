@@ -236,14 +236,16 @@ public partial class OriginProofScalingTest
 
         // B2 (design §3.2, rev 1b's K3; SPEC 15.3.6 (D-1641), 15.6.5): a ring operand read in turn, then its plain request. RS-F3's r4 rows
         // (labels.md): mring-v, two meets naming each other's region; mring2-v, the same ring read by a Closure that carries z (d); mutual-v, a
-        // ring through two Closures' carried regions; each valid. A request reads a ring operand in turn (a row keyed endInTurn is written),
-        // and every (region, case) read forward, in reverse after each D1, and each ring operand's requests alone in a fresh compilation are
-        // equal. The same three orders equal the parent's (ebe512f68) on RS-1's 10,485 programs (rs-3/impl-c1r/probe-*.tsv).
+        // ring through two Closures' carried regions; each valid. The ring's regions, named from the program (the locals whose Types hold
+        // them: z.s and w.s, or z.s and r.s), are on one reading cycle in some case (they share one set of the partition's body-time entries,
+        // RS-4b R1; no key part of a row names a ring since RS-4b c2), and every (region, case) read forward, in reverse after each D1, and
+        // each ring region's requests alone in a fresh compilation are equal. The same three orders equal the parent's (ebe512f68) on RS-1's
+        // 10,485 programs (rs-3/impl-c1r/probe-*.tsv).
         [Theory]
-        [InlineData("mring-v")]
-        [InlineData("mring2-v")]
-        [InlineData("mutual-v")]
-        public void ARingOperandReadInTurnLeavesItsPlainRequestAsAFreshReadGivesIt(string program)
+        [InlineData("mring-v", "ka kb")]
+        [InlineData("mring2-v", "ka kb")]
+        [InlineData("mutual-v", "zk rk")]
+        public void ARingOperandReadInTurnLeavesItsPlainRequestAsAFreshReadGivesIt(string program, string regions)
         {
             const string head = "struct Sink {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
             var body = program switch
@@ -263,8 +265,7 @@ public partial class OriginProofScalingTest
             var source = head + body + "public func main() => ()\n";
             var c = Compiled(source);
             var forward = Reads(c, false);
-            var ring = InTurn(c);
-            Assert.NotEmpty(ring);
+            var ring = OnOneReadingCycle(c, regions.Split(' '));
             Assert.Equal(forward, Reads(Compiled(source), true));
             foreach (var region in ring)
             {
@@ -420,24 +421,20 @@ public partial class OriginProofScalingTest
             return c;
         }
 
-        // The regions whose rows were read under a ring read in turn: request or strongest-end rows keyed endInTurn, by place in the rows.
-        private static List<int> InTurn(Compilation c)
+        // The places in the rows of the regions `labels` name (Label), asserted to share one set of the partition's body-time entries
+        // (cycleWalk, kept with the table) at some borrow pattern: on one reading cycle in that case (RS-4b R1).
+        private static int[] OnOneReadingCycle(Compilation c, string[] labels)
         {
-            var regions = Regions(c.Binding);
-            var ring = new List<int>();
-            foreach (var field in new[] { "requestRows", "strongestRows" })
-            {
-                foreach (var key in ((System.Collections.IDictionary)typeof(Binding).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!).Keys)
-                {
-                    var row = (System.Runtime.CompilerServices.ITuple)key;
-                    if (row[2] is true && Array.IndexOf(regions, row[0]) is >= 0 and var at && !ring.Contains(at))
-                    {
-                        ring.Add(at);
-                    }
-                }
-            }
-
-            return ring;
+            var (b, flags) = (c.Binding, BindingFlags.Instance | BindingFlags.NonPublic);
+            var walk = (Dictionary<(int, BorrowPattern), int>)typeof(Binding).GetField("cycleWalk", flags)!.GetValue(b)!;
+            var variables = (Dictionary<BoundOrigin, int>)typeof(Binding).GetField("regionVariables", flags)!.GetValue(b)!;
+            var regions = Regions(b);
+            var places = labels.Select(name => Array.FindIndex(regions, x => Label(x) == name)).ToArray();
+            var text = string.Join(", ", regions.Select(Label));
+            Assert.True(places.All(x => x >= 0 && variables.ContainsKey(regions[x])), text);
+            var members = places.Select(x => variables[regions[x]]).ToArray();
+            Assert.True(walk.Keys.Any(k => members.All(x => walk.TryGetValue((x, k.Item2), out var set) && set == walk[(members[0], k.Item2)])), text);
+            return places;
         }
 
         private static BoundOrigin[] Regions(Binding b)

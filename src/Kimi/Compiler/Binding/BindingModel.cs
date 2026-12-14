@@ -126,7 +126,8 @@ internal enum CaptureAcquisition : byte
 /// "some binder a borrow", <c>!(set &amp; borrows).IsNone</c>, its walk by <see cref="Lowest"/>.</summary>
 /// <remarks>The one representation of a borrow pattern in Binding and MIR; it is public only because the public
 /// <see cref="BindingObligation"/> holds a Condition. A request never names non-borrows: the one complement is LocalRegions' cycle-walk
-/// key (<c>All.Less(cycleConditions)</c>) until RS-4b. It does not decide the whole-case numbering (<see cref="PairBinder.Case"/>), the
+/// key (<c>All.Less(cycleConditions)</c>), kept by RS-4b c2 (the owner's O-781 (A); M's rs-4b ruling 18) until u and the key count
+/// VarEqual's Parent's Condition (PLAN G2198 removes it). It does not decide the whole-case numbering (<see cref="PairBinder.Case"/>), the
 /// case bound, which patterns a judgment analyzes (<c>Binding.VaryingBinders</c>), whether a region exists in a case
 /// (<c>Binding.RegionRow</c>, <c>PositionCases</c>) or which cases a closure stands for (its case set, the binders it fixes beside its
 /// borrows, RS-6b; F less B, a set of non-borrows, is stated only inside such a set).</remarks>

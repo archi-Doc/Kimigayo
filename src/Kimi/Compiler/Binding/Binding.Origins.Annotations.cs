@@ -258,6 +258,10 @@ public sealed partial class Binding
             {
                 this.Record(use, BindingFailure.InvalidOrigin, []);
             }
+            else
+            {
+                this.Consulted(resting);
+            }
 
             return null;
         }
@@ -311,6 +315,11 @@ public sealed partial class Binding
             if (this.OriginCandidate(input.IdentifierName, syntax, scope, out _, out var type, out var repeated) is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
+                if (failedOperand is not null)
+                {
+                    this.Consulted(failedOperand);
+                }
+
                 result = SelectedOrigin(syntax, ref type, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
@@ -362,9 +371,10 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (PLAN G2165): a written Origin's name or projection that reads a value is a use of it. Where the value has no Type
     // (`carrier`, OriginCandidate's), the Origin reads the part that gives it one, TypeSource (a parameter's written Type, a capture's
-    // written entry, a local's declaration), as a value use does (ConsultTypeSource), and rests on that part (BindOrigin's
-    // CompleteDependent) where its failure is reported (FailureReported, the one test of dependence on an input). Otherwise it keeps its
-    // own record, as a value whose Type has no borrow Origin does (SPEC 15.2.1).
+    // written entry, a local's declaration), and rests on that part (BindOrigin's CompleteDependent) where its failure is reported
+    // (FailureReported, the one test of dependence on an input). Otherwise it keeps its own record, as a value whose Type has no borrow
+    // Origin does (SPEC 15.2.1). Its two callers make the read a value use makes (Consulted), so the running frame rests on the part
+    // whatever the name's lookup read (PLAN G2190: a capture's reads nothing).
     // Temporary (PLAN G2183): an Origin whose nearest Origin owner is a named function (the owner test BindType's Signature demand
     // makes) keeps its own record: in its header, which is bound again at its function's statement (BindFunction), where an input its
     // first binding's demand began, a cycle through the header included, reads as final; and in its body's positions outside any local,
