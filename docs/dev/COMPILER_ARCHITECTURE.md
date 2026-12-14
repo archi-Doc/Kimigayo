@@ -337,7 +337,7 @@ is restricted to Parsing/Binding.
     RS-4b).
   - RS-F4's (DECISIONS R7-M328): `LocalRegion.Unevidenced`, a region its call opened without an evidence candidate, read only by `FixCallRegions`; removed with RegionSolution's class of a region's value (RS-6b; the owner's O-760 (A), 2026-12-14).
   - RS-6a c1's (DECISIONS R7-M352): the oracle gate's existence test (`Reads`, `Binding.OriginRows.Oracle.cs`: case 0's value, or lower ends with every borrow), a decision of its own while the oracle reads its up-set case-free (its removal moved 14 RS-1 programs and accepted four I); removed with the unit that makes it redundant, after RS-6a c3-3 reads the oracle's up-set through RS-6b c2's classes, with R7-M352's guards unchanged.
-  - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by the case-free readers, removed by RS-7f
+  - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by its one case-free reader, FixedRegion (RS-7b moved PathRegion, RestingPart, AddRegionValueRows and Reaches to the entries), removed by RS-7f
     once RS-7b (Reaches among them) has moved them.
   - G966's (DECISIONS R7-M321): `JoinOwnerClauses` (`Binding.Structs.cs`), removed with `ConstructorType`'s match by PLAN G1957's C4.
 - **Performance and allocation.** Generated native code may not regress in O2 run time or allocation counts (plan §18
