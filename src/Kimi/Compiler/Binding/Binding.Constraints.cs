@@ -33,7 +33,7 @@ public sealed partial class Binding
     // A clause's pre-binding decisions (DeferredConstraint; the DeferredConstraints column's rows): its binding order, the first pass
     // (None) or after the conformances, or before every other clause as a Semantics premise; and whether its requirement names a
     // non-intrinsic Contract, read only by PairSlotCases' W. Semantics and NamesContract go at R7-D2 d3 with clausesBindable (DECISIONS
-    // R7-M<m>).
+    // R7-M372).
     [Flags]
     internal enum ClauseOrder : byte
     {
@@ -475,7 +475,7 @@ public sealed partial class Binding
                 ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
     }
 
-    // SPEC 8.3, 8.8.1 (DECISIONS R7-M<m>; removed at R7-D2 d3 with clausesBindable, when a reader demands the premises it reads): the
+    // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; removed at R7-D2 d3 with clausesBindable, when a reader demands the premises it reads): the
     // Semantics premises of every clause list the passes bind, a conditional conformance's premise list included, bind before any other
     // clause, so an admitted set read during clause binding (PairSlotCases) holds them whatever the clause order. Every other clause's
     // order is decided on the way, so W reads each NamesContract row before any clause binds; semanticsBound marks the end. A recovery

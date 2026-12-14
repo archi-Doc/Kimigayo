@@ -490,7 +490,7 @@ public sealed partial class Binding
         return condition;
     }
 
-    // W (PairSlotCases; DECISIONS R7-M<m>, removed at R7-D2 d3 with clausesBindable): a mixing admitted set read during clause binding
+    // W (PairSlotCases; DECISIONS R7-M372, removed at R7-D2 d3 with clausesBindable): a mixing admitted set read during clause binding
     // is final only where no premise bound after the Semantics premises can narrow it, a whitelist over the scopes AdmittedSemantics reads
     // from `scope`: none is a Contract's (its inherited Constraints, SPEC 8.4.3), and no clause of their lists (a function's, a
     // Container's, a conditional conformance's premises) names a non-intrinsic Contract (a Contract premise's supply, SPEC 8.3.2, O-784

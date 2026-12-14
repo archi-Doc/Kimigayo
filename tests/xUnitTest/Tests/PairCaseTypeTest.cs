@@ -301,7 +301,7 @@ public class PairCaseTypeTest
     public void ABinderKeepsItsNumberWhateverAnInnerOrLaterClauseAdmits(string source, string records)
         => Assert.Equal(records, Records(source));
 
-    // SPEC 15.4.3, 8.3, 8.8.1, 8.3.2 (DECISIONS R7-M<m>): a result default formed during clause binding (a Callable signature, a Contract's
+    // SPEC 15.4.3, 8.3, 8.8.1, 8.3.2 (DECISIONS R7-M372): a result default formed during clause binding (a Callable signature, a Contract's
     // Type argument, a Type requirement, an associated Type, a header a binding set demands) reads settled admitted sets: its binders'
     // Semantics premises, `when` lists included, are bound before any other clause, whatever the order. A set whose slot exists in every
     // case or in none is settled; a mixing one only where no Contract premise or Contract scope on its chain can narrow it later (W),
