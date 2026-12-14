@@ -209,8 +209,10 @@ public sealed partial class Binding
         return new(TypePosition.Explicit, syntax);
     }
 
-    private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope)
+    // `resting` is the failed Type source the name's Origin rests on (FailedTypeSource), which BindOrigin completes the node on.
+    private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope, out Koto? resting)
     {
+        resting = null;
         if (name == "static")
         {
             return BoundOrigin.Static;
@@ -244,7 +246,12 @@ public sealed partial class Binding
                 return this.ReceiverOrigin(receiver); // SPEC 5.7, 15.2.1: in a constructor or drop, `self` is the receiver's Origin.
             }
 
-            this.Record(use, BindingFailure.InvalidOrigin, []);
+            resting = this.FailedTypeSource(use, carrier);
+            if (resting is null)
+            {
+                this.Record(use, BindingFailure.InvalidOrigin, []);
+            }
+
             return null;
         }
 
@@ -275,7 +282,7 @@ public sealed partial class Binding
         Koto? failedOperand = null;
         if (syntax is IdentifierNameKoto name)
         {
-            result = this.BindOriginName(name.IdentifierName, syntax, scope);
+            result = this.BindOriginName(name.IdentifierName, syntax, scope, out failedOperand);
         }
         else if (syntax is ParenthesizedKoto parentheses)
         {
@@ -296,6 +303,7 @@ public sealed partial class Binding
         {
             if (this.OriginCandidate(input.IdentifierName, syntax, scope, out _, out var type, out var repeated) is true)
             {
+                failedOperand = this.FailedTypeSource(input, type);
                 result = SelectedOrigin(syntax, ref type, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
@@ -333,10 +341,10 @@ public sealed partial class Binding
 
         if (result is null || !OriginVisible(result, syntax))
         {
-            // Transitional, R7-E5 (E4c, B1): a null result reads BindOriginName's, OriginCandidate's DuplicateBinding_Kd or the absent
-            // slot's record at this node, or the operand's (OriginCandidate's InvalidOrigin or DuplicateBinding_Kd, its MissingOrigin, an
-            // absent slot's), so it keeps `Fail`, which adds no record there, until R7-E5's per-problem inputs; only an invisible Origin is
-            // its own failure.
+            // A null result rests on a failed input (an operand, or a named value's failed Type source, FailedTypeSource). Otherwise,
+            // Transitional, R7-E5 (E4c, B1): it reads BindOriginName's, OriginCandidate's DuplicateBinding_Kd or the absent slot's record at
+            // this node, or the operand's (OriginCandidate's InvalidOrigin or DuplicateBinding_Kd, its MissingOrigin, an absent slot's), so
+            // it keeps `Fail`, which adds no record there, until R7-E5's per-problem inputs; only an invisible Origin is its own failure.
             _ = failedOperand is null ? this.Fail(syntax, BindingFailure.InvalidOrigin) : this.CompleteDependent(syntax, failedOperand);
         }
 
@@ -344,6 +352,20 @@ public sealed partial class Binding
 
         Koto? FailedOperand(Koto operand) => this.IsUnresolvedPrerequisite(operand) ? operand : null;
     }
+
+    // SPEC 23.1.2 (PLAN G2165): a written Origin's name or projection that reads a value is a use of it. Where the value has no Type
+    // (`carrier`, OriginCandidate's), the Origin reads the part that gives it one, TypeSource (a parameter's written Type, a capture's
+    // written entry, a local's declaration), as a value use does (ConsultTypeSource), and rests on that part (BindOrigin's
+    // CompleteDependent) where its failure is reported (FailureReported, the one test of dependence on an input). Otherwise it keeps its
+    // own record, as a value whose Type has no borrow Origin does (SPEC 15.2.1).
+    // Temporary (PLAN G2183): an Origin whose nearest Origin owner is a named function (the owner test BindType's Signature demand
+    // makes) keeps its own record: in its header, which is bound again at its function's statement (BindFunction), where an input its
+    // first binding's demand began, a cycle through the header included, reads as final; and in its body's positions outside any local,
+    // accessor or literal (a Type argument in a `return`), which that second binding never reaches. It goes when a named header binds
+    // once (G230-H (rest)); the input's state at the demand then decides those Origins too.
+    private Koto? FailedTypeSource(Koto name, BoundType? carrier)
+        => carrier is null && OriginOwner(name) is not FunctionKoto { IsAnonymous: false } && HirTables.Symbol(name) is { } value &&
+            TypeSource(value) is { } source && this.FailureReported(source) ? source : null;
 
     // True when the name has an Origin-context candidate (its Origin, carrier or set in the outputs), false when it has none, and null when
     // the lookup itself failed the use: a same-scope conflict among value, Origin and set roles (SPEC 15.3.4), its DuplicateBinding_Kd.
