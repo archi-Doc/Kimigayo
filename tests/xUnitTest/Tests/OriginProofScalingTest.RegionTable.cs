@@ -405,14 +405,8 @@ public partial class OriginProofScalingTest
             {
                 var region = regions[i];
                 var (value, every, lowers) = b.Table.Request(region, k);
-                var floor = "-";
-                if (b.Table.At(region, BorrowPattern.All) is not null || b.HasLowerEnds(region, BorrowPattern.All))
-                {
-                    var read = b.Table.Floor(region, k);
-                    floor = $"{read.Reading} {Text(read.Meet)} [{Entries(read.Entries.ToArray())}]";
-                }
-
-                reads[(i, k)] = $"{Text(region)}|{Text(value)}|{Text(every)}|{lowers}|{(floor == "-" ? floor : "C" + floor)}";
+                var read = b.Table.Floor(region, k);
+                reads[(i, k)] = $"{Text(region)}|{Text(value)}|{Text(every)}|{lowers}|C{read.Reading} {Text(read.Meet)} [{Entries(read.Entries.ToArray())}]";
             }
 
             return reads;

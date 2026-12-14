@@ -862,7 +862,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
     // case (RegionValue's pass): a region variable on the `var` path that publishes no value. Any other Origin's value is fixed: a published
-    // value, or none. The one test of RegionValue's gate and of ValueIn's Cased.
+    // value, or none. ReadsVarPath's first test, and the one test of ValueIn's Cased, CaseEnds (which asks the role alone: RegionValue's own
+    // arms then answer a region with no answer yet) and NamesInTurn's walk.
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Published.IsEmpty;
 
@@ -985,6 +986,14 @@ public sealed partial class Binding
 
         return true;
     }
+
+    // SPEC 15.3.6, 15.4.4 (RS-4b R3): whether the value of `origin`, whose row is `region`, is read by RegionValue's `var` path, its candidate
+    // over all its recorded bounds: a CandidateRegion, not fixed at its call (FixedAtCall: its value is its call's sources; a region fixed at
+    // its call is never a CandidateRegion today, so the test states RegionValue's arm order), with an answer (NoAnswerYet: RS-4b R3's located
+    // Binding-time limit). The one test of that path's readers: RegionValue's gate (its arms apart), the floor fill (CandidateEntries),
+    // PathRegions, ReadEnds, the case-set harvests (RegionValue's, EndCaseSets') and RowBinders.
+    private bool ReadsVarPath(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
+        => !this.FixedAtCall(origin) && CandidateRegion(origin, region) && !this.NoAnswerYet(origin);
 
     // SPEC 15.3.4: the function whose body owns `origin`, a local region (BoundOrigin.Body, the body that formed it), named as BodyOwner and a
     // scope's Function name a body: its definition where that is a function, else the function enclosing it (an accessor's body, a Property's
@@ -1461,7 +1470,7 @@ public sealed partial class Binding
     // no lower reader's is a meet that names it in turn (StrongestEnd). Each result is read as a judging reader reads it, its receivers
     // resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw:
     // so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its
-    // receiver.
+    // receiver. Its gate is ReadsVarPath, with its three arms apart: FixedAtCall, then a published value, then none.
     private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) RegionValue(BoundOrigin origin, BorrowPattern? request)
     {
         var region = this.Region(origin);
@@ -1520,7 +1529,7 @@ public sealed partial class Binding
                     for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
                     {
                         var member = this.caseSets[k].Member;
-                        if (CandidateRegion(member, this.Region(member)) &&
+                        if (this.ReadsVarPath(member, this.Region(member)) &&
                             this.EveryCase(member, variable, body) == borrows)
                         {
                             this.requestRows.TryAdd((member, null, this.endInTurn), (ends.Value, ends.Value, false));
@@ -1556,9 +1565,10 @@ public sealed partial class Binding
     // value (PublishedValue). A row reading its upper bounds: its upper entries (UpperEntries), `Opposite` their meet (EveryEntry),
     // value(0), only where some entry is present in the request's least case; none otherwise. A row reading its lower bounds (SPEC 15.6.5;
     // the owner's O-730 (A)): what the region is told to outlive there, each entry alone (ToldEnds, with the request's value where that is
-    // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. The oracle reads it behind its
-    // gate (Reads: where RegionValue answers or HasLowerEnds does, so never for a region with no answer yet, whose entries this fills
-    // regardless), PositionValue's parts (ReadPublishedEnd, ReadEntries) without one.
+    // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. A region RegionValue's gate
+    // refuses (ReadsVarPath) reads its published entries alone, none without a value: one with no candidate (SPEC 15.3.6, 15.4.4, 15.6.5;
+    // R7-M305, for every reader), or one with no answer yet (RS-4b R3's located Binding-time limit), as RegionValue reads it (R7-M352). The
+    // oracle (behind J2's gate, Reads) and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so.
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
     {
         var region = this.Region(origin)!;
@@ -1578,6 +1588,11 @@ public sealed partial class Binding
             // `Opposite` their meet (RegionValue's case-free value; E is present in every case).
             into.AddRange(this.LocalRegionSources(origin));
             return (OriginVariance.Covariant, this.SourcesValue(origin, BorrowPattern.All));
+        }
+
+        if (!this.ReadsVarPath(origin, region))
+        {
+            return (OriginVariance.Covariant, null); // RegionValue's gate: no candidate (R7-M305), or no answer yet (RS-4b R3), reads no entry.
         }
 
         var (members, variables, at) = this.BeginOutlivesRun();
@@ -2561,8 +2576,8 @@ public sealed partial class Binding
     // local's body is being bound (TableContext), so RegionBounded's body arms are false for its members (the local's waiting `let` slots
     // and local inputs; a Closure's body is classified only once bound) and none is a call region. Its per-region arm bounds one member, a
     // `let` initializer slot fixed with no candidate before the close (ResolveInitializerOrigins; FixedWithNoCandidate): it is no
-    // CandidateRegion (RegionValue, PathRegions, ReadEnds, HarvestCaseSets and the oracle gate's DEBUG assert, Reads, ask none), and the
-    // close reads no ValueIn (ReadValueIn) and no PositionValue (its NoAnswer).
+    // CandidateRegion (ReadsVarPath, the floor fill's test too, asks none), and the close reads no ValueIn (ReadValueIn) and no PositionValue
+    // (its NoAnswer).
     private bool NoAnswerYet(BoundOrigin origin)
     {
         var none = this.DeferredIn(origin) is not null || (IsLocalRegion(origin) && !this.RegionBounded(origin));

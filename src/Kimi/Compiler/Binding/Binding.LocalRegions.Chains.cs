@@ -58,7 +58,7 @@ public sealed partial class Binding
     // no candidate, or where that names a call region still forming. Read once no body is being bound, so the kept walk stays.
     internal void PathRegions(BoundOrigin region, BorrowPattern borrows, List<BoundOrigin> into)
     {
-        if (!CandidateRegion(region, this.Region(region)) || this.NoAnswerYet(region))
+        if (!this.ReadsVarPath(region, this.Region(region)))
         {
             return;
         }
@@ -472,7 +472,7 @@ public sealed partial class Binding
     // RegionEnds' ends as the walk keeps them, appended to `into`.
     private void ReadEnds(BoundOrigin region, BorrowPattern borrows, List<RegionEntry> into)
     {
-        if (!CandidateRegion(region, this.Region(region)) || this.NoAnswerYet(region))
+        if (!this.ReadsVarPath(region, this.Region(region)))
         {
             return;
         }
