@@ -31,7 +31,10 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("pay", "struct Item\n    public var n: i32\n    public init() => self.n = 1\nstruct Box\n    public var b: obj/Item\n    public init(b: obj/Item) => self.b = b@move\nfunc f(x: ref/i32, t: ref/i32, p: raw/Box) -> ref/i32 during t\n    unsafe\n        let u = (*p).b.n@ref\n        let m: ref/i32 during u = x\n        return m\n", "x outlives t", "UnprovenOriginRelation@11:16")]
     [InlineData("slot", "func f(x: ref/i32, t: ref/i32, p: raw/(i32, i32)) -> ref/i32 during t\n    unsafe\n        let u = (*p).1@ref\n        let n: (ref/i32 during u, ref/i32 during t) = (x, t)\n        return n.0\n", "x outlives t", "UnprovenOriginRelation@5:16")]
     [InlineData("with", "struct Buf\n    public let p: raw/i32\n    public init(p: raw/i32) => self.p = p\nfunc f(x: ref/i32, s: ref/Buf) -> ref/i32 during s\n    unsafe\n        let u = (*s.p)@ref\n        let m: ref/i32 during u = x\n        return m\n", "x outlives s", "UnprovenOriginRelation@8:16")]
-    [InlineData("pair2", RawMaker + "func f<s/T>(x: ref/i32, t: ref/i32, p: raw/T) -> ref/i32 during t\n    s is ref or uniq\n    unsafe\n        let u = (*p)@s\n        let c = mk(u@follow@ref)\n        return c(x)\n", "x outlives t", "UnprovenOriginRelation@8:16")]
+    // pair2 (o757 rulings 9.2, 10.3, 12.3; PLAN G2134): mk's `ref/T during k` also relates T's owned atom, `the omitted Origin of s/T
+    // outlives t`, which nothing proves: a genuine record at c(x) beside x's, kept by the premise twin (pair2-v is I), and 8:18 the counted
+    // record at x (ruling 12.3: counted, its producer O-747's reader).
+    [InlineData("pair2", RawMaker + "func f<s/T>(x: ref/i32, t: ref/i32, p: raw/T) -> ref/i32 during t\n    s is ref or uniq\n    unsafe\n        let u = (*p)@s\n        let c = mk(u@follow@ref)\n        return c(x)\n", "x outlives t", "UnprovenOriginRelation@8:16 UnprovenOriginRelation@8:16 UnprovenOriginRelation@8:18", "UnprovenOriginRelation@9:16")]
     [InlineData("store", "func f(x: ref/i32, target: uniq/(ref/i32 during t), p: raw/i32)\n" + RawHeld + "        target@follow = m\n", "x outlives t", "UnprovenOriginRelation@5:25")]
     [InlineData("arr", RawHead + RawHeld + "        let q: [1 of ref/i32 during t] = [m]\n        return q[0]\n", "x outlives t", "UnprovenOriginRelation@5:43")]
     [InlineData("opt", "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> Option<ref/i32 during t>\n" + RawHeld + "        return .Some(m)\n", "x outlives t", "UnprovenOriginRelation@5:22")]
@@ -53,8 +56,8 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("keepc", RawHead + "    unsafe\n        let u = (*p)@uniq\n        let m: ref/i32 during u = x\n        let k = m@follow\n        return u@follow@ref\n", "x outlives t", "UnprovenOriginRelation@6:16")]
     [InlineData("keepcvar", RawHead + "    unsafe\n        var u = (*p)@uniq\n        let m: ref/i32 during u = x\n        let k = m@follow\n        return u@follow@ref\n", "x outlives t", "UnprovenOriginRelation@6:16")]
     [InlineData("keepm", RawMeetHead + "    unsafe\n        let u = (*p)@uniq\n        let m: ref/i32 during (u and a) = x\n        let k = m@follow\n        return u@follow@ref\n", "x outlives t", "UnprovenOriginRelation@5:43")]
-    public void AChainThroughARawBorrowIsJudgedBetweenItsEnds(string form, string program, string premise, string records)
-        => AssertTwins(form, program, premise, records);
+    public void AChainThroughARawBorrowIsJudgedBetweenItsEnds(string form, string program, string premise, string records, string twinRecords = "")
+        => AssertTwins(form, program, premise, records, twinRecords);
 
     // SPEC 15.8.2 (PLAN G1997): a Closure's result held during a raw borrow of its body. A written one ends the chain in the body (cin2,
     // cc1); an inferred one leaves the borrow out and takes the sources that the body's relations put above it, so x leaves by its own
@@ -75,7 +78,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("cc3", RawHead + "    let g = func [x, p] ()\n        unsafe\n            let u = (*p)@ref\n            let m: ref/i32 during u = x\n            let h = func [m] () => m\n            return h()\n    return g()\n", "x outlives t", "UnprovenOriginRelation@8:12")]
     [InlineData("cc4", RawHead + "    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let g = func [m] () => m\n        let h = func [g@move] () => g()\n        return h()\n", "x outlives t", "UnprovenOriginRelation@7:16")]
     public void AClosuresResultTakesTheSourcesOfItsRawBorrow(string form, string program, string premise, string records)
-        => AssertTwins(form, program, premise, records);
+        => AssertTwins(form, program, premise, records, string.Empty);
 
     // The same chain where its end asks nothing: the meet is never returned (nr), a local's own borrow held there (locn); returned, the
     // local's borrow is Refuted at both relations (loc), and at the return of a Closure's inferred result (cown). A join of two locals'
@@ -93,10 +96,11 @@ public partial class OriginRelationDiagnosticTest
         => AssertPositions(form, program, records);
 
     // `program`'s records, and none where its f states `premise`.
-    private static void AssertTwins(string form, string program, string premise, string records)
+    // The program's records, and its twin's with `premise` (its records `twinRecords`; none for a valid twin).
+    private static void AssertTwins(string form, string program, string premise, string records, string twinRecords)
     {
         AssertPositions(form, program, records);
         var body = program.IndexOf('\n', program.IndexOf("func f", StringComparison.Ordinal)) + 1;
-        AssertPositions($"{form} with {premise}", program.Insert(body, $"    origin {premise}\n"), string.Empty);
+        AssertPositions($"{form} with {premise}", program.Insert(body, $"    origin {premise}\n"), twinRecords);
     }
 }
