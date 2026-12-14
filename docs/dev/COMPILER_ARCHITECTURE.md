@@ -305,6 +305,8 @@ is restricted to Parsing/Binding.
   - R7-E5 c1's: the per-fact origin (`ConstraintEnvironment.origins` and `originCauses`, `PremiseFailure.Origin`; all Transitional),
     which R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input is a fact a reader has; its marks go there
     (DECISIONS R7-M87, R7-M240);
+  - R7-E5 c2-ard's: `Binding.directionRecorded` (Transitional), the direction check's once-per-pass set beside `identityRecorded`, until R7-E5 a1's
+    per-pass table of the validation step's premise errors at a scope (DECISIONS R7-M240's c2-ard bullet);
   - R7-E4 E4c's (DECISIONS R7-M119): two first-failure reads, TypeOrigins' stop after a site's first failing uniq slot and
     FailTypeRole's L11 meet arm (Transitional), removed by PLAN G1442; and three `Fail` arms that read a failed input whose
     record is already reported (Aliases' failed Origin clause, BoundContracts' BindContainerReference, Origins.Annotations'
@@ -336,7 +338,6 @@ is restricted to Parsing/Binding.
     LowerEnds compares a call's region as an atom; it joins `Targets` when LowerEnds reads a call's region in turn (PLAN G1589, RegionSolution
     RS-4b).
   - RS-F4's (DECISIONS R7-M328): `LocalRegion.Unevidenced`, a region its call opened without an evidence candidate, read only by `FixCallRegions`; removed with RegionSolution's class of a region's value (RS-6b; the owner's O-760 (A), 2026-12-14).
-  - RS-6a c1's (DECISIONS R7-M352): the oracle gate's existence test (`Reads`, `Binding.OriginRows.Oracle.cs`: case 0's value, or lower ends with every borrow), a decision of its own while the oracle reads its up-set case-free (its removal moved 14 RS-1 programs and accepted four I); removed with the unit that makes it redundant, after RS-6a c3-3 reads the oracle's up-set through RS-6b c2's classes, with R7-M352's guards unchanged.
   - RS-6b column's (DECISIONS R7-M359): the two `[]` arguments at ChainCandidate and ToldEnds (`Binding.LocalRegions.Chains.cs`), transitional, removed by RS-6b c2; and K5 of the leaf rule (a slot kept in a recorded end with a per-case published value is read by Published's Conditions in the column and by its sources in LongerRead), unreachable until RS-7f P2, which owns the fix (LongerRead reads a published operand by the table's At) and the twin pair p2-k5-i / p2-k5-v; removal condition: P2 lands with its twins and c2's Debug gate silent on them.
   - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by its one case-free reader, FixedRegion (RS-7b moved PathRegion, RestingPart, AddRegionValueRows and Reaches to the entries), removed by RS-7f
     once RS-7b (Reaches among them) has moved them.
