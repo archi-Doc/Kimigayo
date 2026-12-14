@@ -335,8 +335,8 @@ is restricted to Parsing/Binding.
     and the obligation's split fact (`CallPlan.PremiseReadsMark`, read before `RequireClauses`); the closure binder's open parts
     (`OpenParts.Of`) and `PublishClosure`'s typing of an open input's slot. BU-240 lists its other temporary members.
   - RS-F8's (DECISIONS R7-M298): `LocalRegion.MeetTargets`, the lower bounds a region has as a meet's operand, apart from `Targets` because
-    LowerEnds compares a call's region as an atom; it joins `Targets` when LowerEnds reads a call's region in turn (PLAN G1589, RegionSolution
-    RS-4b).
+    LowerEnds compares a call's region as an atom; it joins `Targets` when LowerEnds reads a call's region in turn (PLAN G1589's unit; its
+    Reason restated by RS-4b c2, R7-M371).
   - RS-F4's (DECISIONS R7-M328): `LocalRegion.Unevidenced`, a region its call opened without an evidence candidate, read only by `FixCallRegions`; removed with RegionSolution's class of a region's value (RS-6b; the owner's O-760 (A), 2026-12-14).
   - RS-6b column's (DECISIONS R7-M359): K5 of the leaf rule (a slot kept in a recorded end with a per-case published value is read by Published's Conditions in the column and by its sources in LongerRead), unreachable until RS-7f P2, which owns the fix (LongerRead reads a published operand by the table's At) and the twin pair p2-k5-i / p2-k5-v; removal condition: P2 lands with its twins and c2's Debug gate silent on them.
   - RS-6b c2a's (DECISIONS R7-M366): `CeilingRead` (`Binding.LocalRegions.Chains.cs`, with ChainCandidate's local `Ceiled`;
