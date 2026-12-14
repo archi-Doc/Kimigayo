@@ -32,10 +32,12 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (DECISIONS BU-62): the one writer of PendingFailure. A declaration that ends without completing its pending Origins leaves them
     // unbound, resting on the part that failed: its failed clause (FailOriginDeclaration), or, when completion is skipped, its Type,
-    // alias target or payload operand (path c). No State change: a later bind in State 1 keeps the same pending atom.
+    // alias target or payload operand (path c), or a local's initializer that failed or rests (InferLocalOrigins; PLAN G2166).
+    // Any State before completion (< 3): a local's declaration is at State 2 there. No State change: a later bind in State 1 keeps the
+    // same pending atom.
     private static void RestPendingOn(OriginDeclaration? declaration, Koto part)
     {
-        if (declaration is { Forming.State: 1 })
+        if (declaration is { Forming.State: < 3 })
         {
             declaration.Forming.PendingFailure ??= part;
         }

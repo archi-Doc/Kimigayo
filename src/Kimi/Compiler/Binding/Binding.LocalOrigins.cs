@@ -16,7 +16,9 @@ namespace Kimi.Compiler;
 // - Outputs: the replacements of the local's two Origin declarations, the local's rewritten Types and annotation nodes, the discharged
 //   inference obligations of resolved Origins, and the region bounds that publish their resolutions.
 // - Invariants: a local's Origins are resolved once, when its initializer is bound, before any later use reads its Type; the
-//   initializer's declaration is closed (State 3) before the annotation's is matched.
+//   initializer's declaration is closed (State 3) before the annotation's is matched. A local whose initializer failed or rests (no
+//   Type from it) gives each omitted Origin the Unbound image of the region it would have, keyed on the local (never on the occurrence,
+//   whose pending atom it would be), resting on the initializer (RestPendingOn's path c): every reader rests on it (PLAN G2166).
 // - Prohibitions: no judgment of a relation (Binding.OriginClauses.cs and the proof judge them); no region value (Binding.LocalRegions.cs
 //   publishes it, and that a region has none); no message text.
 public sealed partial class Binding
@@ -91,11 +93,11 @@ public sealed partial class Binding
     // construction's clause and its call's solution, DECISIONS R7-M318), which no walk from the slot's region reaches, are handed to that
     // region once every omitted slot has one, each end read as the declaration resolves it (ResolveOrigin, as a row's end is read at its
     // use, DeclaredAtUse): a sibling slot such a bound names is that slot's region, never the omitted Origin, which no reader resolves.
-    private BoundType InferLocalOrigins(BoundType declared, BoundType actual, VariableKoto owner, BindingScope scope, int slot)
+    private BoundType InferLocalOrigins(BoundType declared, BoundType? actual, VariableKoto owner, BindingScope scope, int slot)
     {
         OriginDeclaration? declaration = null;
         var first = slot; // the first slot Bind gives a region
-        if (declared.CarriesOrigin && actual.CarriesOrigin)
+        if (actual is not null && declared.CarriesOrigin && actual.CarriesOrigin)
         {
             Match(declared, actual);
         }
@@ -131,6 +133,11 @@ public sealed partial class Binding
         if (declaration is null)
         {
             return declared;
+        }
+
+        if (actual is null)
+        {
+            RestPendingOn(declaration, owner.InitializerKoto!);
         }
 
         declaration.Forming.Scope = scope;
@@ -177,7 +184,8 @@ public sealed partial class Binding
                 declaration ??= this.OriginDeclarationFor(owner);
                 if (!declaration.Forming.Replacements.TryGetValue(pending, out var previous) || !IsLocalRegion(previous))
                 {
-                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
+                    declaration.Forming.Replacements[pending] = actual is null ? this.OriginAtom(owner, OriginKind.Unbound, slot--)
+                        : this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
                     this.originStateVersion++;
                 }
             }
