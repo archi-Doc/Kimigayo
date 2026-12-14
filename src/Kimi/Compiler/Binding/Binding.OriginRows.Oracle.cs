@@ -27,7 +27,9 @@
 // edge (rule 4): a row reading its upper bounds (covariant) has `r outlives value(0)` (its reading's longer end) and `value(B, F) outlives
 // r`; a row reading its lower bounds (contravariant) has `every_∅ outlives r`, `r outlives` each entry of B's reading and `every_(B, F)
 // outlives r` (the ends of the request with no borrow and of the request over (B, F), ChainCandidate). An A5 class whose F covers a
-// region's Binders so reads `r == At(r, (B, F))`, its one value in every case of the class (SPEC 8.15.2, 15.3.6, 15.6.5). The gate (Reads) refuses J2's value alone; each entry and edge reads its own case, where a region with no candidate reads
+// region's Binders so reads `r == At(r, (B, F))`, its one value in every case of the class (SPEC 8.15.2, 15.3.6, 15.6.5). A lower
+// reading's ceiling edge is formed only in a Close that fixes the region's binders (RS-6a c3-2's assertion, until c3-3). The gate (Reads)
+// refuses J2's value alone; each entry and edge reads its own case, where a region with no candidate or no answer yet reads
 // none (Table.Floor); which regions it reads is its callers' admission (Carried, OwnFixed; an enclosing region fixed at its call that
 // an admitted value names, at its shorter end: its value outlives it, R7-M357).
 // Output: Outlives' bool.
@@ -476,6 +478,14 @@ public sealed partial class Binding
             {
                 this.ValueEdge(node, value, false, cases);
             }
+
+            // RS-6a c3-2 (R2): a lower reading's ceiling edge (`every outlives r`, the Opposite or the request's) is formed only in a
+            // Close whose case set fixes the binders r's value depends on (Table.Binders), so r is one value over its cases and the edge
+            // is a proven ceiling of r's one value over the class (Every; after PLAN G2175 it may be another Origin than `At(r, (B, F))`).
+            // c3-3's proof that `every` can be exact only; removed with the top fallback (RS-6a c3-3).
+            Debug.Assert(
+                !(lowers || reading == OriginVariance.Contravariant) || binding.Table.Binders(region).Less(k | this.fixedBinders).IsNone,
+                "An up-set Close formed a ceiling edge over a region whose value varies over its cases (InternalInvariant; RS-6a c3-2).");
 
             var end = lowers ? every : value is not null && !k.IsNone && (opposite is null || binding.VariesByCase(region)) ? table.Floor(region, k).Meet : null;
             if (end is not null)
