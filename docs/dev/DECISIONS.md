@@ -33320,7 +33320,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     RowBinders 1.5 n(n + 1) times on an upper chain of n (the fail-first count above), and upc-v's growth was quadratic. With the column
     RowBinders runs n times, and upc-v at s800 takes 2.76 s on 376fea769's build against 2.47 s on c20r (f59c48323, the stage base) in
     one run (`artifacts/units/rs-6b/impl-c2a/scaling-g2175.md`: wall seconds per check, the lower of two rounds; 2026-12-14
-    22:05-22:08).
+    22:05-22:08). On c2's final head 976dde723, upc-v at s800 takes 3.67 s against 3.73 s on 9359e41b3, with OracleClosure and
+    RegionRead equal (`impl-c2a/scaling-c2a5.md`, alternated rounds, 2026-12-15 00:0x).
 - **R7-M369 A request's Value is an Origin its region outlives in every case of the request** (Middle and Back, 2026-12-14; RS-6b
   c2's 376fea769 and its fifth commit 976dde723, Q-1257; design `artifacts/units/g2175/design/design.md` §8; M's rs-6b rulings 19.1,
   20, 25; F's re-check `rs-6b/rv4/review-f.md`, the independent design review; PLAN G2175, G2176) SPEC 15.3.6, 15.6.5, 15.4.4, 15.6.1.
