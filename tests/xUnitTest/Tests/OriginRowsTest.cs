@@ -251,7 +251,8 @@ public sealed partial class OriginRowsTest
         Assert.DoesNotContain(Bodies(c), static x => x.Key.Kind == MirBodyKind.Layer);
     }
 
-    // 2a0-D D2: a row's Condition numbers the body's pair binders (MirBody.Binders), renumbered from those in scope of its Use.
+    // 2a0-D D2 (DECISIONS R7-M348): a row's Condition is in the one numbering of every scope (PairBinder.Bit), so the body's row keeps its
+    // Use's Condition: each binder it names is a binder of the body (MirBody.Binders) with the same number.
     [Fact]
     public void ACaseMaskNumbersTheBodysPairBinders()
     {
@@ -264,16 +265,12 @@ public sealed partial class OriginRowsTest
             {
                 var useBinders = new List<PairBinder>();
                 c.Binding.PairBinders(o.Use, useBinders);
-                var expected = BorrowPattern.None;
-                for (var bit = 0; bit < useBinders.Count; bit++)
+                foreach (var binder in useBinders.Where(x => !x.Bit.IsNone && x.Bit.PresentIn(o.Condition)))
                 {
-                    if (BorrowPattern.Of(bit).PresentIn(o.Condition))
-                    {
-                        expected |= BorrowPattern.Of(body.Binders.FindIndex(x => ReferenceEquals(x.Target, useBinders[bit].Target)));
-                    }
+                    Assert.Contains(body.Binders, x => ReferenceEquals(x.Target, binder.Target) && x.Bit == binder.Bit);
                 }
 
-                Assert.Contains(slice.Rows, x => x.Site == SourceRef.Of(o.Use) && x.Condition == expected);
+                Assert.Contains(slice.Rows, x => x.Site == SourceRef.Of(o.Use) && x.Condition == o.Condition);
                 masked++;
             }
         }

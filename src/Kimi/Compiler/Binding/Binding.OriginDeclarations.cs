@@ -385,7 +385,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M265): the weakest cases of a region's occurrences in a published Type
-    // (its position's Pairs), numbered by `body`, the Closure's body (InBody): None for one that exists in every case (no pair layer's
+    // (its position's Pairs), tested in `body`, the Closure's body (InBody): None for one that exists in every case (no pair layer's
     // outer slot, or one whose binder admits only borrows: Zero), its binder for a pair layer's slot (SPEC 8.1.1, 15.3.6; Binders), none
     // for a slot that never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never
     // merged; every one is returned (no Binders and no Zero: no occurrence exists in any case). Each layer's weakest case is None or one
@@ -414,7 +414,7 @@ public sealed partial class Binding
     }
 
     // A pair occurrence's weakest case (WeakestCases): its layer's outer slot exists in its binder's borrow cases (PairSlotCondition,
-    // RequiredCondition: None for a binder that admits only borrows), renumbered to `body` (InBody); null for a slot that never exists.
+    // RequiredCondition: None for a binder that admits only borrows), tested in `body` (InBody); null for a slot that never exists.
     private BorrowPattern? SlotCondition(BoundType layer, ExecutableBody body)
     {
         var root = this.BodyRoot(body)!;

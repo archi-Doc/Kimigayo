@@ -639,8 +639,8 @@ public sealed partial class Binding
         // SPEC 3.8, 15.3.5: one Origin position, `longer` outlives `shorter`, both ways where `equality`: each direction is fitted whatever
         // the other answers, so neither the verdict, the fits' effects nor the failure depends on the end named first; and the walk's one
         // classification of its failure: a member's inside a Callable comparison, a plain position outside every one. A member's is the
-        // located limit (SPEC 15.6.5) where the relation judge refutes no failed direction and leaves none Unknown from the premises alone
-        // (each holds, or is Unrepresentable, only through an inferred or body-local region), except in a whole-contract comparison
+        // located limit (SPEC 15.6.5) where the relation judge, in the conjunct's case, refutes no failed direction and leaves none Unknown
+        // from the premises alone (each holds, or is Unrepresentable, only through an inferred or body-local region), except in a whole-contract comparison
         // (Contract), which no region decides but a `let` region the comparison reads as the region (ComparedRegionLimit, O-400 (b),
         // symmetric for `==`). A direction that held by leaving a row (LeavesBodyRows) counts as failed there: the failed comparison drops its rows
         // (its one fact), so the judge decides it as it decides a failed one. The failure names the failed direction's longer end first
@@ -659,15 +659,15 @@ public sealed partial class Binding
             if (kind == ComparisonFailureKind.Origin && this.binding is { } judge && this.use is { } at)
             {
                 var (a, b) = instance.Actual is null ? (longer, shorter) : (instance.Instantiate(longer), instance.Instantiate(shorter));
-                var regional = this.part != OriginPart.Contract && (forward || Regional(judge, a, b, at)) && (backward || Regional(judge, b, a, at));
+                var regional = this.part != OriginPart.Contract && (forward || Regional(judge, a, b, at, condition)) && (backward || Regional(judge, b, a, at, condition));
                 kind = regional || judge.ComparedRegionLimit(longer, shorter, equality, at, instance, condition) ? ComparisonFailureKind.Limit : kind;
             }
 
             failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance);
             return kind == ComparisonFailureKind.None;
 
-            static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at)
-                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody) is not (OriginJudgment.Refuted or OriginJudgment.Unknown);
+            static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition)
+                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody, condition) is not (OriginJudgment.Refuted or OriginJudgment.Unknown);
         }
 
         private bool Fail(in ComparisonFailure failure)
