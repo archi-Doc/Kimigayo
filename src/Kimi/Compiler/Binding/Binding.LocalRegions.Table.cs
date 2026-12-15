@@ -70,6 +70,11 @@ public sealed partial class Binding
     // Binders' rows (T6; RegionBinders' fill).
     private readonly Dictionary<BoundOrigin, BorrowPattern> binderRows = new();
 
+    // RegionBinders' walk storage, one set per nested fill depth (binderWalkDepth: the fills open), kept across walks and runs and
+    // cleared at its reuse, so a walk allocates only beyond the largest earlier walk at its depth (PLAN G2214): the walk's nodes, edges,
+    // stacks and index, and the work list of its RowBinders steps' UpperConditions.
+    private readonly List<(List<BinderNode> Nodes, List<BoundOrigin> Edges, List<int> Open, List<int> Path, Dictionary<BoundOrigin, int> Index, List<BoundOrigin> Work)> binderWalks = new();
+
     // The floors' rows (T5): each a range (Block, Start, Length) of floorBlocks, with its reading and meet; the blocks, kept across runs, and
     // the one being filled with its used length, at the key it was reset at (floorFill).
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Least), ((int Block, int Start, int Length) Range, OriginVariance Reading, BoundOrigin? Meet)> floorRows = new();
@@ -86,6 +91,7 @@ public sealed partial class Binding
 
     private (int Version, int Values, int Defaults) tableAt = NoTableKey; // the key the stores were cleared at
     private (int Block, int Used, (int Version, int Values, int Defaults) At) floorFill = (0, 0, NoTableKey); // floorBlocks' fill (above)
+    private int binderWalkDepth; // binderWalks' sets in use (above)
 
     // The region table's reads (above).
     internal RegionTable Table => new(this);
@@ -266,8 +272,8 @@ public sealed partial class Binding
     // Invariant, checked in every build where a successor is admitted: it has the walk's body and pair binders, so a row is a function of
     // its region alone (a nested body's region is never reached from an outer start: BU-28, SPEC 15.3.4); were it to fail, the walk would
     // stop there and read that region's own row (ruling 19.3 (b)). A RowBinders step may reach a request and so another fill: each fill's
-    // scratch is its own. Where the table does not hold (a body being bound), the walk runs per read and writes nothing (measured rare and
-    // region-sized, ruling 19.4).
+    // scratch is its own, the walk storage's set at its depth (binderWalks), rented for the walk and cleared at its reuse. Where the table
+    // does not hold (a body being bound), the walk runs per read and writes nothing (measured rare and region-sized, ruling 19.4).
     private BorrowPattern RegionBinders(BoundOrigin origin)
     {
         this.KeepTable();
@@ -278,68 +284,85 @@ public sealed partial class Binding
         }
 
         var (body, mask) = (origin.Body, (BorrowPattern?)null);
-        var (nodes, edges, open, path, index) = (new List<BinderNode>(), new List<BoundOrigin>(), new List<int>(), new List<int>(), new Dictionary<BoundOrigin, int>());
-        Visit(origin);
-        while (path.Count != 0)
+        if (this.binderWalkDepth == this.binderWalks.Count)
         {
-            var v = path[^1];
-            if (nodes[v] is { Next: var next, End: var end } && next < end)
-            {
-                nodes[v] = nodes[v] with { Next = next + 1 };
-                if (index.TryGetValue(edges[next], out var w))
-                {
-                    Link(v, w);
-                }
-                else if (holds && this.binderRows.TryGetValue(edges[next], out var row))
-                {
-                    nodes[v] = nodes[v] with { Rest = nodes[v].Rest | row };
-                }
-                else
-                {
-                    Visit(edges[next]);
-                }
-
-                continue;
-            }
-
-            path.RemoveAt(path.Count - 1);
-            if (nodes[v].Low == v)
-            {
-                var (all, i) = (BorrowPattern.None, open.Count);
-                do
-                {
-                    i--;
-                    all |= nodes[open[i]].Own | nodes[open[i]].Rest;
-                }
-                while (open[i] != v);
-                for (var j = i; j < open.Count; j++)
-                {
-                    var m = nodes[open[j]];
-                    var bits = all.Less(m.Own).IsNone ? m.Own : m.Own | (all & Mask());
-                    nodes[open[j]] = m with { Rest = bits, Open = false };
-                    if (holds && this.TableHolds() && this.tableAt == at)
-                    {
-                        this.binderRows.TryAdd(m.Region, bits);
-                    }
-                }
-
-                open.RemoveRange(i, open.Count - i);
-            }
-
-            if (path.Count != 0)
-            {
-                Link(path[^1], v);
-            }
+            this.binderWalks.Add((new(), new(), new(), new(), new(), new()));
         }
 
-        return nodes[0].Rest;
+        var (nodes, edges, open, path, index, work) = this.binderWalks[this.binderWalkDepth++];
+        nodes.Clear();
+        edges.Clear();
+        open.Clear();
+        path.Clear();
+        index.Clear();
+        try
+        {
+            Visit(origin);
+            while (path.Count != 0)
+            {
+                var v = path[^1];
+                if (nodes[v] is { Next: var next, End: var end } && next < end)
+                {
+                    nodes[v] = nodes[v] with { Next = next + 1 };
+                    if (index.TryGetValue(edges[next], out var w))
+                    {
+                        Link(v, w);
+                    }
+                    else if (holds && this.binderRows.TryGetValue(edges[next], out var row))
+                    {
+                        nodes[v] = nodes[v] with { Rest = nodes[v].Rest | row };
+                    }
+                    else
+                    {
+                        Visit(edges[next]);
+                    }
+
+                    continue;
+                }
+
+                path.RemoveAt(path.Count - 1);
+                if (nodes[v].Low == v)
+                {
+                    var (all, i) = (BorrowPattern.None, open.Count);
+                    do
+                    {
+                        i--;
+                        all |= nodes[open[i]].Own | nodes[open[i]].Rest;
+                    }
+                    while (open[i] != v);
+                    for (var j = i; j < open.Count; j++)
+                    {
+                        var m = nodes[open[j]];
+                        var bits = all.Less(m.Own).IsNone ? m.Own : m.Own | (all & Mask());
+                        nodes[open[j]] = m with { Rest = bits, Open = false };
+                        if (holds && this.TableHolds() && this.tableAt == at)
+                        {
+                            this.binderRows.TryAdd(m.Region, bits);
+                        }
+                    }
+
+                    open.RemoveRange(i, open.Count - i);
+                }
+
+                if (path.Count != 0)
+                {
+                    Link(path[^1], v);
+                }
+            }
+
+            return nodes[0].Rest;
+        }
+        finally
+        {
+            this.binderWalkDepth--;
+        }
 
         // `region` as the walk's next node: its own row, and its successors, each admitted under the invariant above.
         void Visit(BoundOrigin region)
         {
             var (v, first) = (nodes.Count, edges.Count);
             index.Add(region, v);
-            var own = this.RowBinders(region, edges);
+            var own = this.RowBinders(region, edges, work);
             var kept = first;
             for (var e = first; e < edges.Count; e++)
             {
@@ -378,7 +401,7 @@ public sealed partial class Binding
     // (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
-    private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
+    private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into, List<BoundOrigin> work)
     {
         this.OriginProofMetrics?.BinderRow();
         var region = this.Region(origin);
@@ -402,7 +425,7 @@ public sealed partial class Binding
                 // PremiseCases runs once per region per key, with RowBinders (F's leaf review L2; M's rs-6b ruling 17.4: Binders' rows bound it,
                 // OriginProofMetrics.BinderRows).
                 this.ChainEnds(origin, body, into);
-                return this.ChainBits(origin, variable, body, into) | (this.PremiseCases(origin.Binder!, this.formingBody) & mask);
+                return this.ChainBits(origin, variable, body, into, work) | (this.PremiseCases(origin.Binder!, this.formingBody) & mask);
             }
             finally
             {

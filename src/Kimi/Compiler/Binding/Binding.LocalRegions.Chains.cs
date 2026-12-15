@@ -274,10 +274,10 @@ public sealed partial class Binding
     // row): its pair binders & the Conditions of the relations the walk meets and of what the variable's membership and direction depend on
     // (VariesBy and UpperConditions where it may read its upper bounds, else its Split), its upper bounds' atoms appended to `into`
     // (UpperConditions: an upper meet's operand is read in turn at a case, as CaseEnd's ReadEnd reads it; the column's closure, RegionBinders).
-    private BorrowPattern ChainBits(BoundOrigin member, int variable, Koto? body, List<BoundOrigin> into)
+    private BorrowPattern ChainBits(BoundOrigin member, int variable, Koto? body, List<BoundOrigin> into, List<BoundOrigin> work)
     {
         var (run, mask) = (this.outlivesVariables[variable], this.EveryBorrow(member.Binder!));
-        var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body, into) : run.Split;
+        var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body, into, work) : run.Split;
         return (this.ChainsOf(member, member, body, mask).Conditions | others) & mask;
     }
 
@@ -358,10 +358,12 @@ public sealed partial class Binding
 
     // The Conditions of the upper bounds that lead to `region`, through the regions of the body (ShorterRead's: no other bit changes it),
     // each bound's atoms in every case (BoundEntries), each appended to `into` (ChainBits: an upper meet's operand is read in turn at a case,
-    // as CaseEnd's ReadEnd reads it).
-    private BorrowPattern UpperConditions(BoundOrigin region, Koto? body, List<BoundOrigin> into)
+    // as CaseEnd's ReadEnd reads it). `work` is the walk's work list (its binderWalks set), cleared here at its reuse.
+    private BorrowPattern UpperConditions(BoundOrigin region, Koto? body, List<BoundOrigin> into, List<BoundOrigin> work)
     {
-        var (work, conditions, atoms) = (new List<BoundOrigin> { region }, BorrowPattern.None, this.valueAtoms);
+        var (conditions, atoms) = (BorrowPattern.None, this.valueAtoms);
+        work.Clear();
+        work.Add(region);
         for (var i = 0; i < work.Count; i++)
         {
             for (var p = 0; this.Region(work[i]) is { } row && p < row.Parents.Count; p++)
