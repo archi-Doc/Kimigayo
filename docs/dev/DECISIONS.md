@@ -33293,6 +33293,30 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** a class of xUnitTest (arguments, an exit code and files; a minute in every suite); a file per program and the `check` command (the prototype: 108 s for the checks alone); a list of known
     programs instead of patterns (a family's next member would be new); one list of exclusions with one reason each (four of ten hid leaks, the review of 12-15).
 
+- **R7-M397 An object behind a view of an open struct may hold any part, for a borrow formed within it (PLAN G2337)** (Back, 2026-12-16; class 1, a leak in safe code; Major, an
+  acceptance mover, invalid accepted to rejected; Q-1292, D-1942; `artifacts/units/view-rest/`: gen.py, gen2.py, state.md; 6c30c1312) SPEC 15.6.4, 6.4.5, 3.3.1, 15.8.1, 15.2.3.
+  Supersedes in part G416's fact.md row 19 (`artifacts/verify/g416/`): its second entry (Part null).
+  - **Rule.** `Layer` (`Binding.Holdings.cs`) gives the entry of an object layer (`obj`, `rc`, `arc`, `objref`, `objuniq`) over an open struct `HoldContent.Owned`: values of the part's
+    Type, and beside them any value of an Owned Type. One question reads it, the fit of a borrow formed within an argument's storage (`CanHold` for the source's own layer, `PartHolds` for a
+    handle the referent holds): such an object may hold a Place, or a run, of any Type, so a result or a written storage that can hold a borrow keeps the argument by Value. Every other
+    reader reads the entry as Its: `Passes` (the hold walk, CanCarryLoan) admits it.
+  - **Reason.** SPEC 15.6.4 retains "a borrow the call forms within the argument's storage"; the storage of an object argument is the whole payload (6.4.5), and only a Sealed View Target
+    proves the payload complete (3.3.1). The fit asked the shown Type alone, so `let r = o.side()`, `_ = o@move`, `r@follow` read the freed object (91 for 7, O0 and O2). The other
+    side is SPEC's too: an erased payload is Owned (15.8.1), no exclusive reference is `during static` (15.2.3), so what is hidden names no Origin, holds no Loan and retains no argument
+    (15.6.4). Hence a result `obj/Shape` keeps no more than before, and the source walk, the output fold, the key walk and A5's HoldsLoans need nothing.
+  - **Moves (Q13), against 429ace819:** accepted to rejected only, each an invalid program by SPEC's letter: 54 of the 101 invalid programs of the family's 252 (the other 47 show the part and were rejected before), 17 of the attacker's; no other of 30,218 listed
+    programs, the five `call_sets` and the generator's 17,666 pairs moves. The forms an author may
+    take for valid, each with a way out: one Origin for the view and for the input that is lent, written or by elision, which names every direct borrowed input (15.4.3 rule 1), a method with
+    a view as its key among them, `func look(self: ref/Self, k: objref/Shape) -> ref/i32` (write two Origins, or `during self`); a plain method or function of the view that lends nothing of
+    it (`during static`, or a `ref/Self` receiver, whose Type shows all).
+  - **Rejected.** A second entry with no Part (fact.md row 19): MayCarry would read it as a part that may carry a Loan, DeclaredRun pairs runs by their entry count and OwnParts takes a
+    null Part for an unbound one, so four readers would each need an exception for an entry that says nothing to them. A `HoldFlags` mark: `HoldContent` already had the value. The same
+    answer for a stored value (an Inline ask): `func make(x: ref/i32) -> obj/Shape` would keep x, against 15.6.4. Abstract Targets in the same test: their own entry (Premised) answers.
+  - **Pair layers.** `Referent` gives a pair layer one entry for all its admitted dereference cases; it says Owned where the object of any case may be a derived one (`s is objref or uniq`).
+  - **Rows.** `RetentionTest.ABorrowWithinAnObjectItsViewDoesNotShowWholeKeepsTheArgument` (13; 8 fail before), `InheritedObjectCallTest.AVirtualResultProtectsTheFieldsItsViewHides` (3; 2 fail before).
+  - **Left.** `MirTypes.HoldsRaw` (SPEC 8.11.2: a base-object view counts as hidden `rc` or raw content) has its own walk and answers no for `obj/Shape`; no program reaches it today, since an
+    immutable static of a handle Type is `Unsupported_Kd` (`static` initializers). The unit that supports such statics reads this entry there.
+
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
