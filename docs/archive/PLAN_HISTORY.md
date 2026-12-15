@@ -515,9 +515,6 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2202 (Front, class 4):** closed by G2200f unit A, 5dab24d18 (Q-1268): JudgeFacts' enclosing walk writes nothing for an enclosing premise whose Error rests on a PremiseFailure (SPEC 8.2.3, reported where the premises first meet), whichever premise is met first: tw-c2-encoutc-i, tw-s-encc-i and its order twin tw-a-enccr-i lose m's IC 6:10, tw-s-enccond-i the conditional's view 7:5, and2 8:23 (UnresolvedConstraintBindingTest.AnEnclosingPremiseErrorIsReportedOnceWhereItsPremisesMeet).
 - **G2235 (Back, tooling):** closed by 5ce28a16e (Q-1270; DECISIONS R7-M378): the poison switch: a checking build overwrites dead storage (study (3), step 1).
 - **G2213 (Middle, class 1):** closed by d1d912f3a (Q-1271): a declared Type's variance takes the premises that its signatures' inputs supply (SPEC 15.3.5, Input premises; R7-M379).
-- **G2223 (Middle, class 1, native leak):** closed by RR-1 c1, <RR1C1> (Q-1272): A whole-contract comparison (SPEC 15.3.7: a named function's reference, a conformance) never proves the declared clauses of the implementation's result Type, which its body assumes (15.6.1); a call proves them.
-- **G2224 (Front, class 1, native leak):** closed by RR-1 c1, <RR1C1> (Q-1272): Where an anonymous function's literal is converted in place (a `let`, a call argument, a return), the comparison reads the literal's own input premises as evidence, so a requirement proves itself (SPEC 15.6.1, 15.3.7; O-792's principle).
-- **G2229 (Middle, class 1, native leak):** closed by RR-1 c1, <RR1C1> (Q-1272): A getter that implements a property requirement never proves its result Type's well-formedness, which its body assumes (SPEC 8.6.3, 11.9.1, 15.6.1): `ProvesResultPremises` runs only for a `FunctionKoto` binder.
 
 ## Retired audit records
 
