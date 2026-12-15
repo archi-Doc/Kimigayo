@@ -432,21 +432,14 @@ public sealed partial class Binding
         {
             if (summary.Declaration is not { } declaration)
             {
-                this.WalkStored(summary, summary.Steps ?? this.ResolveAssociated(summary.Path!, summary.Identity).Type, 0, query);
+                this.WalkStored(summary, null, summary.Steps ?? this.ResolveAssociated(summary.Path!, summary.Identity).Type, 0, query);
                 return;
             }
 
             var types = declaration.Adt!.Types;
             for (var t = 0; t < types.Count; t++)
             {
-                if (types[t].BindingState == BindingState.Invalid)
-                {
-                    summary.Fail(types[t]);
-                }
-                else
-                {
-                    this.WalkStored(summary, StoredTypeOf(types[t]), t, query);
-                }
+                this.WalkStored(summary, types[t], StoredTypeOf(types[t]), t, query);
             }
         }
         finally
@@ -460,21 +453,20 @@ public sealed partial class Binding
         }
     }
 
-    // A node's stored Type (a declaration's Field, a binding node's Type), as the stored walk judged an instantiated Field: none, an
-    // unbound or unresolved one, is Unknown, a failed operand context Error resting on it; else walked.
-    private void WalkStored(ComponentSummary summary, BoundType? stored, int site, uint query)
+    // A node's stored Type (a declaration's Field with its syntax, a binding node's Type), as the stored walk judged an instantiated
+    // Field: one that failed (FailedStoredType) is Error resting on its node where that is an Invalid syntax or the failed operand
+    // context's node (held as it is: Invalid by BU-75's contract, which SettleDerivedUses checks), the only causes a held use settles on
+    // (DECISIONS BU-75, BU-76); a missing-information syntax (G2204), none, an unbound or unresolved one, is Unknown; else walked.
+    private void WalkStored(ComponentSummary summary, Koto? syntax, BoundType? stored, int site, uint query)
     {
-        if (stored is null)
+        var failed = this.FailedStoredType(syntax, stored);
+        if (failed is not null && (!ReferenceEquals(failed, syntax) || HirTables.State(failed) == BindingState.Invalid))
+        {
+            summary.Fail(failed);
+        }
+        else if (stored is null || failed is not null || this.OperandContexts(stored).Unresolved)
         {
             summary.Unresolved = true;
-        }
-        else if (this.OperandContexts(stored) is var (invalid, unresolved) && (invalid || unresolved))
-        {
-            summary.Unresolved |= !invalid;
-            if (invalid)
-            {
-                summary.Fail(this.InvalidOperandContext(stored)!); // OperandContexts' walk and predicate: an Invalid node.
-            }
         }
         else
         {

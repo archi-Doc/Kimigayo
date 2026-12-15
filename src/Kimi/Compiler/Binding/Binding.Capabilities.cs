@@ -800,14 +800,13 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
+        // Temporary (DECISIONS R7-M233's G2204 line), removed by G1181's fix and A1's trace: a stored node with no Type of its own that
+        // FailedStoredType does not take is Unknown with no cause before the opt-in is read, as before: an inferred Property its cycle
+        // left Unresolved with a published Type (PLAN G1181), a Provisional unresolved node, or an Unvisited stored syntax (A1: an
+        // arity-failed generic Field Type, untraced). Every other stored read is the derivation's (StoredCapability).
         for (var i = 0; i < shape.Types.Count; i++)
         {
-            if (HirTables.State(shape.Types[i]) == BindingState.Invalid)
-            {
-                return ConstraintProof.Error;
-            }
-
-            if (HirTables.TypeOf(shape.Types[i]) is null)
+            if (HirTables.TypeOf(shape.Types[i]) is null && this.FailedStoredType(shape.Types[i], null) is null)
             {
                 return ConstraintProof.Unknown;
             }
@@ -823,7 +822,10 @@ public sealed partial class Binding
         {
             var declaration = declarations[i];
             var validation = this.RequestCapability(this.SelfType(HirTables.Symbol(container)!), this.Library.Copy, declaration.Scope, QuerySite.Nested, derivation: true);
-            if (HirTables.State(declaration.Clause) == BindingState.Invalid)
+            // An Error derivation (a failed stored Type, StoredCapability; G2204) is a conjunct beside the condition, which can still
+            // refute or leave unknown the use's own Copy (SPEC 8.8, 23.1.2); beside a Proven condition the use rests on the stored Type
+            // the derivation rests on (SettleCauses), not on the opt-in's record, which rests on it too.
+            if (validation != ConstraintProof.Error && HirTables.State(declaration.Clause) == BindingState.Invalid)
             {
                 // SPEC 23.1.2 (R7-C6 a, F's C8 rulings 25 and 29): the failed opt-in keeps its own record, on which this Error rests (the
                 // proof channel's cause): a judgment reading the Type's Copy rests on a limit's record (ProofRestsOnLimit); after a
@@ -831,7 +833,7 @@ public sealed partial class Binding
                 return this.ReadVerdict(ConstraintProof.Error, declaration.Failed, null);
             }
 
-            if (validation is ConstraintProof.Error or ConstraintProof.Refuted)
+            if (validation == ConstraintProof.Refuted)
             {
                 return ConstraintProof.Error;
             }
@@ -1023,14 +1025,28 @@ public sealed partial class Binding
         }
     }
 
-    // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned reads component summaries.
+    // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a capability walk's read of a stored Type rests on where that
+    // Type failed, the one test of Copy's derivation (StoredCapability) and Owned's summary walk (WalkStored): its syntax when Invalid,
+    // or when it is missing information (a missing name or Type, or Unsupported_Kd: IsMissingInformation, R7-M62's one test) the Final
+    // pass left Unresolved (an inferred Property its cycle left Unresolved holds none and is read as before); else the failed operand
+    // context its Type names (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass
+    // may still resolve it; a binding node's Type has no syntax.
+    private Koto? FailedStoredType(Koto? syntax, BoundType? type)
+        => syntax is not null && HirTables.State(syntax) is var state && (state == BindingState.Invalid ||
+            (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && IsMissingInformation(syntax))) ? syntax
+            : type is not null && this.OperandContexts(type).Invalid ? this.InvalidOperandContext(type) : null;
+
+    // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned reads component summaries. A stored Type that
+    // failed is Error resting on its node (FailedStoredType; its one cause, BindingScope.FailedCause), which the opt-in's record and a
+    // use's rest on (SPEC 23.1.2).
     private ConstraintProof StoredCapability(CapabilityWork work, AdtDef shape)
     {
         var result = ConstraintProof.Proven;
         for (var i = 0; i < shape.Types.Count; i++)
         {
             var type = this.StoredType(shape.Types[i], work.Type);
-            var proof = HirTables.State(shape.Types[i]) == BindingState.Invalid ? ConstraintProof.Error : type is null ? ConstraintProof.Unknown : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
+            var proof = this.FailedStoredType(shape.Types[i], type) is { } failed ? this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(failed).FailedCause(failed), null)
+                : type is null ? ConstraintProof.Unknown : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
             if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && this.HoldsHolder(type))
             {
                 proof = ConstraintProof.Refuted; // SPEC 5.7: a `during self` layer makes its Type non-Copy.
