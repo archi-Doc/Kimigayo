@@ -22836,6 +22836,44 @@ Closure row of `MirCases.Branch`).
     ProjectionBound is the reader's family site). n2, r1p-r1p4, mx1, mx1-twin, n4, mx2-ctl, mx2-identity, mp rows, hp rows,
     InlineLayoutTest: equal.
   - Amended by O-639 (e) A4-2 (R7-M275): Failed also covers a failed input or a rested selection, and carries its `Rest`.
+  - Amended by G2204 (G2200f unit B; Q-1266, D-1917): a capability walk's read of a stored Type has one owner, `FailedStoredType`
+    (Binding.Capabilities.cs). It names the node the read rests on where the stored Type failed:
+    - the stored syntax when it is Invalid;
+    - the stored syntax when it is missing information (a missing name or Type, or Unsupported_Kd: R7-M62's IsMissingInformation) the
+      Final pass left Unresolved;
+    - else the Type's failed operand context (InvalidOperandContext, BU-75).
+
+    Copy's derivation (StoredCapability) is Error resting on that node, a `PremiseFailure` kept once per node by the node's scope
+    (`BindingScope.FailedCause`; BU-64: warm Bind allocates nothing). NominalCopy reads the derivation's verdict and cause, not the raw
+    stored Types. An Error derivation is a conjunct beside the opt-in's condition. The failed opt-in's own Error (R7-C6 a) is read only
+    beside a derivation that is not Error. Owned's summary (WalkStored) holds an Invalid syntax and the operand context's node (as
+    before; a non-Invalid one stays BU-75's InternalInvariant_Kd at SettleDerivedUses); a missing-information syntax stays Unresolved
+    there (BU-76's settle).
+
+    **Exception, temporary; removed by G1181's fix and A1's trace:** NominalCopy keeps the no-Type half of its stored loop. A stored node
+    with no Type of its own that FailedStoredType does not take is Unknown with no cause, before the opt-in is read, as before. Such a
+    node is an inferred Property its cycle left Unresolved with a published Type (G1181), a Provisional unresolved node, or an Unvisited
+    stored syntax (A1: an arity-failed generic Field Type, untraced). The loop's Invalid half goes. Until A1 is traced, the removing unit
+    re-measures IntrinsicCapabilityTest's `pa` row and the twins tw-b-fa / ga / na / pa / ba.
+
+    Moves (Q13, class 4, rejected programs only): UnprovenConstraint_Kd −1 at a Copy opt-in over a stored Type that is missing
+    information, direct, nested, in a payload or in an inferred Property's initializer, and the use's record over that Type's Copy −1
+    (TransferRequired_Kd or UnprovenConstraint_Kd). In a struct with a Field over a failed declaration context and a missing-information
+    Field, the opt-in's record follows the first such Field's cause: a Language cause keeps it as InvalidConstraint_Kd (C8 rulings 25 / 29;
+    rv-dm-u-i, Unproven -> Invalid at the same site), a missing-information cause derives it (rv-md-u-i).
+    IntrinsicCapabilityTest.IncompleteStorageDoesNotSupplyNegativeCopyEvidence moves from Unknown to Error; there is still no negative
+    evidence, since the proof is not Refuted. TypeDagScalingTest.AFailedPartOfASharedTupleFailsItsConstraint loses its two dependent
+    UnprovenConstraint_Kd and asserts the shared Tuple's Copy is Error.
+
+    Rejected:
+    - a judgment frame for the opt-in: no record derives through a Read rest;
+    - reading the stored node's formation: it depends on order (X1);
+    - Owned holding a missing name: BU-76 (W1);
+    - StoredCapability answering Unknown for a cycle-Unresolved node (r3): it would route G1181's readers through the failed opt-in and
+      drop their records, which decides part of G1181.
+  - **W1 (open, Front; G2204):** Owned's capability walk over a stored Type whose name is missing does not rest
+    on it (unit B's FailedStoredType holds only an Invalid node for Owned, since BU-76's settle contract settles a held cause only on an
+    Invalid node); resting it needs BU-76's settle contract amended. Twins: `artifacts/units/g2200f/b/p/` (the Owned missing-name rows).
 - **R7-M234 The relation's walk publishes its parts and positions; the use-site fit forms its rows from them in one pass** (Back,
   2026-12-04; R7-T3 a/b R3, Q-1057; Major, one counted move (Q13: r3-d2, §4); design `artifacts/units/r7t3/design-ab.md` I6, I4, I8
   with Revision 1 and Part 2; reviews `review-design-ab.md`, `review-impl-r3.md`) SPEC 3.8, 15.3.5, 15.6.1, 23.1.2.
