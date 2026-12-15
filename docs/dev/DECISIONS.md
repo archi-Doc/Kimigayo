@@ -645,6 +645,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     the Coordinator replacing placeholders in the window (its docs commit would change `src`, a verification input); the base
     run as a Verify gate (base compilation, a defect-fix label and a rerun at every refresh merge); a pointer in place of
     AGENTS's verification table (VERIFICATION is not loaded with every session).
+  - Amended (owner, 2026-12-15, verbatim 「PLANの「1 行 100 語以内」という制約は、撤廃してください」): the 100-word limit on an open
+    PLAN issue is removed (AGENTS's PLAN row); an open issue still keeps current facts only, citing commits and DECISIONS for history,
+    and a closed one still moves to PLAN_HISTORY.
 
 - **Q29 O-639 (e)'s landing route and occupancy** (2026-12-07, the owner in K's dialog, O-671 (a) and O-672 (a), verbatim
   「O-668〜O-673 は、6 問すべて推奨どおりでお願いします」; [WORKFLOW](WORKFLOW.md) "Working-time limit"; amends Q12 and Q27's stop
@@ -23589,6 +23592,8 @@ Closure row of `MirCases.Branch`).
     tw-call-differ (I, accepted: a call region whose source is a direct pair-slot parameter); O-653 (A)'s limit follows as its own
     commit or unit.
   - Amended by R7-M298 (2026-12-12): a contravariant position reads `Every`; a body with no pair binder is read as a case; the memo is keyed by the position's variance.
+  - Amended by R7-M377 (PLAN G2191): only a call's region is read by its sources (SourcesAreValue); a raw anchor and a `let` region with no
+    candidate are read by RegionTable.At, and 15.8.2's publication reads PublishesSources.
 - **R7-M250 Agreement and collisions have one owner** (Front, 2026-12-05; O-639 (e) U0, Q-1106, W-493, da8c394be; behavior-preserving;
   design `artifacts\units\o639-e\design-u0.md` r1.1, its review, F's OE-2 and OE-4) SPEC 8.9.1, 8.9.2, 8.6.1.
   - Adopted: ContractAgreement (`Binding.ContractAgreement.cs`, its contract at the head) owns the agreement of a Type's paths to one
@@ -23653,6 +23658,7 @@ Closure row of `MirCases.Branch`).
     limit where none serves its groups or the fold fails one and another is not Exact; the Narrowing gains R7-M276's nineteen, and
     (15)'s kind at a place (tw-l-third-v).
   - Amended by R7-M298 (2026-12-12): a contravariant position reads `Every`; a body with no pair binder is read as a case; the memo is keyed by the position's variance.
+  - Amended by R7-M377 part 2 (PLAN G2191): RegionLimit's new row, CeilingRead's no-choice operand, recorded at Final's carried walk.
 - **R7-M252 A comparison conjunct whose shorter end is a body inference variable is its body's row, and a row's every end is one the body's view classes (PLAN G1480)** (Middle, 2026-12-05; Binding; Major, an acceptance mover (Q17 class 2); Q-1109, D-1704; design `artifacts/units/g1480/design.md` r2, its review `review-design.md` (C2-C4), the recheck of the narrowing `recheck-r2.md` ACCEPT, M's rulings 1-4 `m-ruling.md`, the fix for RP17's tw-esc `fix-esc.md`; 5227520a0, 5d0dda524) SPEC 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.5. Supersedes in part R4-M222 (its Rule sentence on a conjunct whose longer end is no region, for a body inference variable at the shorter end) and amends its longer end (the every-end class); amends R7-M89 ("`LeavesBodyRows` keeps the one-way form").
   - **Rule.** `LeavesBodyRows` splits a condition its premises (J1 first, the owner's O-264 Q5 (a)) did not prove at its longer end
     into one conjunct per operand of a meet (SPEC 15.3.6). A conjunct is the body's row when RegionChain's test holds, read through
@@ -31102,6 +31108,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Open.** N1: SlotCases reads the slot by occurrence (R7-M265 Rule A), where an Owned judgment reads it by dependency (15.3.5,
     15.2.3). So a nested slot under a pair layer could keep `q` and stay a class 1. No witness exists (c4n1-nest-i is inconclusive);
     one gets its own PLAN row (r8 §11 rule 4).
+  - Amended by R7-M377 part 1 (PLAN G2191): a `let` slot valued in some cases alone is read as itself in every case, never by its recorded
+    bounds; a relation required only in its valued cases is rejected (rv-rc-v, rv-rcg-v), a named narrowing until RS-7f c1b's per-case
+    publication.
 - **R7-M291 The per-case *limited* fact of a lower row's request (RS-F1b-0, PLAN G1904 Q3r; RegionSolution plan-r8 §RS-F1b-0).** (Middle; 2026-12-12; Major (a new representation), behaviour-preserving; `a12b73b81`, merged as `e1ed88b08`; design `artifacts/units/rs-f1b/design-p1.md` §1, §3.1, §3.5; rulings 1-5 `m-ruling.md`) `Binding.LimitedCases : byte { None, Above, At }` beside `RegionLimit` (Binding.LocalRegions): At, the request's own case k is limited; Above, only a case above k is; None, no enumerated case is. LowerEnds gives it beside the request's two ends (its value and `every`); VarCandidate, FixWaiting's per-member candidates (`waitingCandidates`), RegionValue and CandidateEntries carry it inside their existing results (no new collection, no per-request allocation; PLAN G1584 Nb: the oracle returns a bool, so the limit needs a typed fact). One carrier: the record and the Unbound image stay RegionLimit's (review r6 B3). **Readers:** Owned's StaticOrigin (At, through ReadValueIn); PositionValue's ValueAt, the oracle's ValueEdge, Equate's every-case edge and CarriedReading (any enumerated case); PublishWaiting's `let` member (P1, 15.4.4). The D1 readers (AddRegionMeet, MeetOperands, ResolveLocalResultOrigins' D1 arms) and CarriedWalk ignore it; so do the oracle's `Value` gate, which reads the all-borrows request (`RegionValue(origin, 0)`), never limited while a row's kind is case-free (design-p1 §1; RS-5 re-checks it when `Bounded` becomes per case), and SplitValue's call-fixed read, which has none (RegionValue's FixedBy.Call arm): they read dev's values, which the fact never changes; their case-blindness is RS-5's and RS-6's (PLAN G1923). **RegionLimit's contract:** the Binding judgment that reads a limited case records the limit, never the pass that computes the case; Binding's records are published before Analyze (Compilation.Pipeline.cs), so a Fail from A5 is never reported and the oracle never calls RegionLimit: RS-F1b c2 records an answer that only a limited case proves through A5's existing location-only row at the region's binder, and SolvedStatic's, a Binding judgment, through RegionLimit (M's ruling 7). **Temporary:** until RS-F1b, the five reader arms that would read a limited case throw an InternalInvariant (`LimitedRead`): Owned's (ReadValueIn) and PositionValue's (ValueAt), replaced by c1, which also marks the cases, and the oracle's three (ValueEdge, Equate's every-case edge, CarriedReading), replaced by c2. c1 (`a915f3120`) lands alone: it also reads the oracle's three as dev's (the fact ignored, as the D1 readers do), so no `LimitedRead` remains (M's ruling 8). Rejected: plan-r8's meet F at a limited k and "no value edges" (RS-F1b ruling 1 D1, D2; witnesses rf-cp-v, rc2-zp-v). SPEC 15.3.6, 15.4.4, 8.15.2, 23.1.2.
   - **Superseded by R7-M303:** `LimitedCases`, `Limited`, the oracle's λ and `Limits`, `RegionBinder`, `CheckedEnd`, `LowerReach` and `CutIntraCycles` are removed; `RegionLimit` (the located limit's record) and its rules for the pass, A5 and the Unbound image stay; `limitedRead` is its one producer.
   - **RS-F1b: the per-case reading-cycle partners, the limited fact's producer and its judgments (PLAN G1904 Q3r; SPEC 15.3.6 with D-1641,
@@ -31424,6 +31433,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Amended (W-551, G2080 (A), Front; R7-M333): the read node is the one representation of an operand's candidate in the meet; `ReadAt`
     also reads a raw anchor that `Owned` read by its sources (StaticOrigin's mark) as its reading (`AnchorReading`; `static` where it has no
     other source).
+  - Amended by R7-M377 part 1 (PLAN G2191): `ValueAt` picks by SourcesAreValue (a call's region); a `let` region with no candidate is read
+    by RegionTable.At there, and 15.8.2's publication reads PublishesSources.
 - **R7-M303 One variable in one case, and one walk along the relations for a lower reader (RS-F3 c2: c2a + c2b; the owner's O-720 (2), O-721, O-722 (a), O-725 (a), O-726 (A), O-730 (A), O-745 (A))** (Middle; 2026-12-13; Major, an acceptance mover (class 1 closed, a few valid programs narrowed and named); PLAN G1504, G1929, G2038, G2047, G1777, G2092; Q-1176, D-1821;
   `artifacts/units/rs-f3/`: design-r4.md §2, §5, §6, m-ruling.md (rulings 1 to 36), review-c2a/review.md, review-net.md, review-c2.md, c2b/rescope.md, rescope2.md, c2b/p7/cause.md, p8, p9, p10; `1d00f7fc2, a30cd402f, 336690de5, 808534031, 9b8b752da, 2f3c45ffd, 0fd8cef91, 42c6d29e8, 0c915329d, 5b745e5c0, e356edf29, 9852e62ee, a4e2505a6, 432c15181, 0a34b49bf, 9bbd74d8b, 32c66ffe5, 82a44d7c6, eca054c80, c621e0933, 44cc302b8, a2d9316ba, 8764c871b, 42ea28092, 879677ac3, 43b566356, ed7cb2948, ae9353d20, a8b66289f, 55a589e81, ec229c28f, aeaab1a03, dd40b9983, 43c27849f, 23b455d1b, 374382cc2, 600890822, 9838db461, be75feabb, acc1cbd54, 31ba8c243, b623f4d25`)
   SPEC 8.15.2, 15.3.5, 15.3.6, 15.4.4, 15.6.5, 15.8.2, 23.1.2, 7.7.2, 15.2.1, 15.3.1.
@@ -33070,6 +33081,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Guards: RegionTableTest's recompute over AllPrograms, with la-v and pv-v (fail-first) and ta5-i (a guard), the Binders rows
       `{la-v, h, 0}` and `{pv-v, h, 0}` (fail-first); cells and gensets equal to dev; the scaling rows and s800 chain, diamond and
       upper-chain times. (Front, 2026-12-14; Q-1248.)
+  - Amended by R7-M376 and R7-M377 (PLAN G2191; rs-7 rulings 40, 43, 44, 44.1): `SourcesRow = SourcesAreValue`, a call's region fixed at its
+    call or open. The raw-anchor row ('a raw anchor read by its sources: its sources' Conditions', c1b, 08c3bba66; la-v's Anchor0) is
+    struck: no reader keyed by Binders reads a raw anchor by its sources, so its Binders are none, and la-v's h no longer takes its anchor
+    end's sources. The column's rule is R7-M376's.
 - **R7-M361 A nested body reads a raw anchor's region only as SPEC 15.6.5 gives it** (Middle, 2026-12-14; PLAN G2164, G2167 folded in). Two halves:
   - **(V) A call region's value takes no later use's bound** (Middle, 2026-12-14; PLAN G2164; the owner's O-766 (B), O-747 (A);
   SPEC 15.3.6, 15.4.4, 15.6.5; commit 562801568). `LocalRegionSources` from a call's open region follows a met node's recorded bounds
@@ -33090,6 +33105,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   wfraw / wfraw-later (I) and wfraw-ow-v (V). Rejected: (1) a Target `anchor -> Within` (no record moves: a later bound is judged
   through the shorter end's own sources); (2) an unconditional relation at the anchor's formation (rejects `let r: during u = x` with no
   carrying body). Open (temporary, PLAN G2170): `RecordCarriedWithin.Read` restates the anchor-as-Within reading that `OriginPremiseClosure.Node` applies (its Top edges); removal condition: the one-owner move, where the carried walk carries the anchor and `ValueEdge` reads its Within, replacing Node's Top edges in other bodies (B's `g2163/backrel.md`), after which R reads that one owner.
+  - Amended by R7-M377 part 1 (PLAN G2191): the walk's value rules start at a call's region, fixed at its call or open (SourcesAreValue),
+    and a met region whose value is published is read as that value.
 - **R7-M363 `BoundOrigin.Declaration`: an atom publishes the declaration whose contract it belongs to** (Back, 2026-12-14; O-757 C0,
   G2134's G-c, behaviour unchanged; Minor; M's o757 rulings 4, 5 (iii) and 21.1; `artifacts/units/o757/`: probe-gc/probe.md,
   impl/state.md 12-14 09:2x (the sweep), impl/c0/). SPEC 15.3.4, 15.6.5. A new column of an existing representation: BU-220's key, as
@@ -33267,6 +33284,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     oracle Close fills Floor(x.r, B) once at its own B, at most 2^u − 1 steps over the base, the classes capped by the view limit (64).
     Gate: a Debug whole suite (the first whose BindersCover reaches every program, M's rs-6b ruling 8.1), the cells and the A5 oracle,
     scaling s100..s800 against c20r, the allocation regressions.
+  - Amended by R7-M377 part 1 (PLAN G2191): a followed meet operand that is a call's region (SourcesAreValue) is read by `SourcesValue(op,
+    c)`, any other by the table (OperandAt, LongerRead's and CeilingRead's one read).
 - **R7-M367 A Close reads each region it judges at the region's value over the Close's own case set** (Back and Middle, 2026-12-14;
   RS-6b c2's fourth commit 3ea9fbd94, c2b's class edges: R2 with R4 and N4; Q-1257; M's rs-6b rulings 23, 24 and 26;
   `rs-6b/rescope-c2a/rescope.md` §3, `rs-6b/c2b/precheck.md` §6) SPEC 8.15.2, 15.3.6, 15.6.5 unchanged; an implementation contract.
@@ -33507,6 +33526,133 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: "every Error-kind premise" with JudgeFacts' first-Error return (hides tw-c2-mix-i's later contradiction); a second
     pass re-proving the premises (doubles the proofs, loses the frame's reads); walking the enclosing scopes after a resting own failure
     (adds the enclosing walk's duplicate, G2202, at every resting member).
+
+- **R7-M376 RegionTable's binders are the presence Conditions its value computation tests, one part per reader** (Middle, 2026-12-15;
+  PLAN G2191 piece A, the RowBinders family: piece A, RS-7f c1b, G2199 commit 2, RS-6g's C-a; O-746 family sweep; M's rs-7 rulings 43,
+  44 and 44.1; K 10:42: a recorded contract; `artifacts/units/g2191/rescope3.md` Addendum "The family's one rule" and "Counts owed",
+  `impl/counts/`). SPEC 8.15.2, 15.3.6. Amends R7-M359.
+  - **Rule.** Binders(R) is the union of the Conditions that computing At(R, ·) tests for presence in a case (a recorded bound or target
+    its walk follows or its comparison adds as a premise edge, a premise at its use, a published or node entry, a source), followed through
+    each region it reads in turn. A case-free read (`All`) and a read whose cases Binders does not key (Retention enumerates ViewPatterns)
+    add nothing. Each row kind's part (a RowBinders arm) is one reader's read-set and changes in that reader's commit. The Debug recompute
+    BindersCover gates it, over that commit's twins and the light set in Debug. Readers keyed by Binders: ValueBinders (A5's class key),
+    ChainCandidate's u, ToldEnds' turns. The family's cause was each writer mirroring a reader change by hand (G2199 commit 2 missed one).
+    **Call-fixed column's arm (C-a, RS-6g c1):** a column row's Binders are its sources' Conditions, PremiseCases at its use and its sources'
+    regions in turn.
+  - **Evidence (rs-7 ruling 44; piece A's head, Debug counters, uncommitted; Unit classes with every nested class, grid 100 and light 724;
+    `impl/counts/summary.tsv`):**
+    - C1: 0 reads of a non-call region by its sources that are case-dependent and keyed by Binders. Every keyed SourcesValue read is of
+      a call's region.
+    - C2: every Retention read lies inside ViewPatterns' enumeration (1,107 / 270), and every region visits all 2^|Free| patterns.
+    - C3 (restated, ruling 44.1): every Binders read inside AddRegionMeet (37 / 41, through ChainCandidate's u under Retention's up-set
+      request) is covered (C5). The Addendum's "no Binders read happens" is corrected; no new arm is needed.
+    - C4: `Table.At(raw anchor, ·)` is null every time (83 / 106).
+    - C5: 0 BindersCover faults (54,505 / 1,648 checks).
+  - **Order (ruling 44.3).** Piece A lands first. RS-6g c1 drops the raw-anchor / no-candidate-`let` SourcesRow arm on its merge and keeps
+    its column arm (C-a: its sources' Conditions, PremiseCases at its use, its sources' regions in turn; fail-first row RegionTableTest
+    Binders `{ "ca-pre-v", "call", "0" }`). Then G2199 commit 2's AddBodyRelations arm (Parent and Target edges; twoc-i and twoct-i its
+    Debug fail-first rows), then c1b's node edge.
+  - **Rejected.** Dev's ReadsSources as the whitelist: a second copy of the readers' rule. SourcesRow widened back for raw anchors: no
+    keyed reader reads them by sources (C1, C4), so the widened bits would key nothing. A Binders arm per row kind written apart from its
+    reader (the four hand mirrors).
+  - **Tests.** RegionTableTest: la-v's Anchor0 and h rows "0" -> "" (required by this amendment). The value test's sources check
+    gates on a call's region. A new call-region V twin row, cr-src-v (`impl/twins/labels.md`), expects "0" and keeps that row kind
+    covered.
+
+- **R7-M377 A region read by its sources is a call's region alone, a call region's walk reads a met published value as that value, and a
+  chain end's no-choice operand is the located limit** (Middle, 2026-12-15; PLAN G2191 piece A (A1'), class 1 with native leaks; O-746
+  family sweep; Major, an acceptance mover; M's G2191 rulings 32 to 37, 39, 40 (A1' final), 41, 43, 44 and 44.1, rescope2.md Addendum 08:13;
+  B's re-check of r11 + r12, ACCEPT WITH CONDITIONS; F's implementation review, ACCEPT WITH CONDITIONS; `artifacts/units/g2191/`:
+  design.md §1, family.md, rescope.md, rescope2.md, review-b/review.md, impl-review-a/review.md, evidence/a/, impl/). SPEC 15.3.6, 15.4.4,
+  15.6.5, 15.8.2, 23.1. Amends R7-M249, R7-M290, R7-M361 (V), R7-M302 (N1), R7-M366 (a), R4-M118 and R7-M251 (RegionLimit's rows). Cites R7-M376.
+  - **Part 1. A region read by its sources is a call's region alone; the walk reads a met published value as that value.**
+    - **Rule (design §1).** A region's value is RegionValue's, and a value reader never reads a region by its recorded bounds unless those
+      bounds bound that value. A `let` region with no candidate and a raw anchor have no value of their own, so a value reader keeps the
+      region itself.
+    - **Gate.** `SourcesAreValue` (a call's region, fixed at its call or open) replaces `ReadsSources` (`!RegionVariable ||
+      FixedWithNoCandidate`) at every reader that reads a region by its sources: ValueAt, ReadEntries, OperandAt (the one read of a meet
+      operand by LongerRead and CeilingRead) and RegionTable's SourcesRow.
+      - A raw anchor and a `let` region with no candidate are read by RegionTable.At.
+      - A `var` operand is read by its value, never by the sources of its own row.
+      - **Temporary:** these reader-side gates are removed by RS-6g c1's column (D4 in RegionValue's call arm), after which each reader is
+        a table read.
+    - **Publication.** `PublishesSources` (SourcesAreValue or FixedWithNoCandidate; 15.8.2) is read by PositionValue, by Resolve's
+      case-free part and by RegionInTurn. EntriesInTurn keeps a `let` with no candidate as a leaf. **Temporary,** with G1982's removal
+      condition: RS-6g c1's named publication member.
+    - **Walk start.** The walk's value rules (ReachedRegion, FollowsRow and the published read) start at a call's region (SourcesAreValue;
+      was `IsOpenStandIn`). Past the start, a met node whose value is published (RegionValueIn answers other than the node in the item's
+      cases) is read as that value: each published entry, completed and resolved as Parents are, under its Condition. Its row is never
+      followed. From any other start the walk is the chain read, which no value reader reads: 15.8.2's publication, AnchorSources (R7-M312,
+      R7-M333), Retention's AddRegionMeet (an Origin with no value and no lower reading; a chain-read reader, no longer a SourcesValue
+      reader) and the body's own chain judgments.
+      - **P1b, the walk half (rs-7 ruling 41 C2), measured inert.** It equals the base's call-start walk on every measured program: 0 walk
+        differences, 244 call-start walks on the light set and 7,963 on the heavy set, with 6 P1b fires, all the same. The twins labelled
+        for C2 (`impl/twins/labels.md`: p1b-i, I; p1b-v, V) agree on dev, the head and the head with P1b off (`impl/twins/run.txt`): the
+        later bound a failed relation would add is no constraint (15.6.5 Errors), so the base never followed it. P1b respells existing
+        behaviour and adds no mechanism; it is kept as the rule's walk half, with no observing row.
+    - **Named narrowing (named by K (O-678); rs-7 ruling 40; design §8 (r1, B1)).** A `let` slot valued in some cases alone is
+      read as itself in every case, never by its recorded bounds. So rv-rc-v and rv-rcg-v (V) are rejected with UOR at d, until RS-7f
+      c1b's per-case publication.
+    - **Rejected.**
+      - A test in CeilingRead alone: it misses AtCase, ValueAt, ReadEntries and Retention, so it would be a second copy of the rule.
+      - FollowsRow at every start: it breaks the chain read (AnchorSources; R7-M361's rejected (2)).
+      - Site 2, a met lower-reading `var` read by `Table.Request(...).Value`: it overflowed the stack on G1982's clw probes, a reading
+        cycle.
+      - Ruling 37's met-`var` rule, `!outlivesVariables[v].Lowers`: the fact is not formed inside the walk. mv-fvw-i (I) was accepted and
+        vr-call-v (V) lost.
+      - Retention P11's FixedWithNoCandidate exemption (ruling 33.3).
+  - **Part 2. A chain end's no-choice operand is the located limit, and Final forms the Closures' carried walks** (PLAN G2191 piece A
+    (A1'); rulings 35, 39 and 40; rescope2.md Addendum 08:13). SPEC 15.3.6, 23.1.
+    - **Row.** In CeilingRead, an operand that reads its lower bounds with neither a ceiling nor a value offers the meet no choice (15.3.6;
+      ruling 35). No common rule covers it yet, so the read is the region's located limit: RegionLimit's new row, Unsupported_Kd at the
+      region's binder (the `var` declaration). An I program keeps its own record beside it.
+      - **Temporary,** with CeilingRead (`RS-6a c3-3`). Removal: R3 (Choices reading operands off the region's cycle) plus G2199's P18.
+        If c3-3 removes CeilingRead first, c3-3 carries the row to Choices.
+    - **Responsibility moved from MIR into Binding's Final.** Final's prologue, after JudgeObligations, forms each Closure's carried walk
+      (CarriedRegions over each node with a ClosurePlan) while the pass produces, so the pass records each located limit its reads reach.
+      MIR's CarriedIn reads the formed walk (WalkVersion).
+      - **MIR still re-reads limited values after the pass:** 43 reads on the light set and 12 on the heavy set, each on a binder Final had
+        already failed.
+      - A post-pass read on a binder with no recorded failure is InternalInvariant. It fired 0 times over the light set (724), the grid
+        (100), the heavy set (16,723) and the A5 corpus (1,764). No public layer reaches it, so it has no test.
+    - **Named narrowings (named by K (O-678); rs-7 ruling 40).** Each is a V that is now rejected:
+      - c34-pn-v: LIM 11:9 (R3).
+      - t9a-v: LIM 9:5 (R3).
+      - r15-v: LIM 9:5 (G2199's P18).
+      - c33q-ii-v and c33q-hop-v (V by F's blind label, rs-6a/c3-3/blind-up u02 / u03): LIM 10:5 / 9:5 (RS-6a c3-3 (r2)).
+    - **r27-v is I (the owner's O-793 (R)):** LIM 11:5 closes an I that dev accepts (class 1, acceptance only), with its Language error to
+      come with R3 / RS-6a c3-3 (r2). It is no narrowing. **c33q-up-i is not closed by piece A:** it is accepted on A1' and is an R3
+      member, closed by RS-6a c3-3 (r2).
+    - **Rejected.**
+      - Cut 3's SourcesValue for a lower-reading `var`: lowv-uqa and lowvd-uqa leak.
+      - The limit without Final's walk (A1): the limit was reached only from MIR after the pass, so it recorded nothing, and t9a-i (I) was
+        accepted.
+      - Choices for the no-choice operand now: every c34 row's m.s would lose its candidate (R3).
+  - **Both parts.**
+    - **Moves (Q13).** Measured on the light set (724), the grid (100) and the heavy set (16,723) vs ddfbb9f4f
+      (`evidence/a/cells-light-e.tsv`, `cells-grid.tsv`, `cells-heavy-a.tsv`):
+      - Ten native leaks are closed. Part 1 closes x-uqa-o, la-uqa (UOR 19:75, x-uqa-o's route; rs-7 ruling 41 C3), va-uqa, vc2-uqa,
+        vk2-uqa, vp1b-uqa, lp1b-uqa and r33-uqa; part 2 closes lowv-uqa and lowvd-uqa. At O0 on the head, each build is refused with its
+        record and no exe is built (`impl/native/native.txt`).
+      - The original 16 I are closed. So are vp1b-i, lp2-i, cp1b3-i, the grid's G-b I (R06, R33, R37, R41: UOR; R27-i: LIM 11:5 beside
+        UOR), lowv-i, lowvd-i, lowv-v and lowvd-v (I by ruling 35), r15-i and t9a-i.
+      - c34-pn-i: UOR 14:15 -> LIM 10:9. This V loses a Language error.
+      - Records on programs rejected before (predictions.md's r12 Q13 table):
+        - x-clo-o and x-us-o: a UOR at d is added.
+        - la-i, la2-i, p2-k5t-i (-o) and p2-k5-nl-i: a duplicate record is dropped.
+        - ta7-i: three records become two.
+        - lowv-nl, lowvd-nl (two copies) and r15-i: a LIM is added.
+      - The only V lost are the seven named narrowings: c34-pn-v, t9a-v, r15-v, c33q-ii-v, c33q-hop-v (part 2), rv-rc-v and rv-rcg-v
+        (part 1). r27-v is I (O-793 (R)), closed.
+      - refresh548 (g2, g2b, g2c), the A5 corpus and the diagnostic snapshot have 0 moves.
+    - **Equivalence.** The head is proto-a-nox.patch with every toggle unset: `ValueStart` = SourcesAreValue, P1b under
+      `!g91Old && !NoP1b`, `OldVarRead` off gives OperandAt, `G91Leaf` / `G91PublishGate` are their bare facts, and the Final loop's
+      `ClosurePlan(node)` is the proto's type test plus ClosurePlan. Its cells equal A1' on 824 programs. So the heavy set, A5 and
+      refresh548 results carry over.
+    - **Cost.** Allocation is equal to dev on the scaling class s100..s800 (4.9, 12.2, 35.8 and 146.6 / 122.1 MB). Time is within noise
+      in paired runs, dev and head alternating, 2 runs each (`impl/scaling-paired.txt`). s800: dev 87.8 / 83.2 s then head 75.3 / 72.3 s;
+      reversed, head 65.2 / 64.4 s then dev 62.9 / 66.7 s. s400: dev 7.1 s, head 4.6 s (warm). Every Purpose=Allocation test passes
+      unchanged (1,455).
 
 ## Tatara (adopted 2026-11-19)
 
