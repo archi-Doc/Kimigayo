@@ -49,6 +49,31 @@ public sealed class PairVarianceTest
 
     private const string KeepItem = "struct Keep<I>\n    I is Iterator\n    let item: Option<I.Item>\n";
 
+    // A Contract whose associated Type takes an Origin, its conforming Type S binding it contravariantly, the same binding fixed by a Contract
+    // (KV, KS) or by a child Contract (K1), and the fits over H's one slot (PLAN G2270).
+    private const string FamilyK = "contract K\n    associate X(step)\n";
+
+    private const string Snk = "struct Snk {c}\n    public let f: (ref/i32 during c) -> i32\n";
+
+    private const string FamilyS = FamilyK + Snk + "struct S\n    Self is K\n    associate X(step) is Snk during step\n";
+
+    private const string FixedV = "contract KV\n    associate View(a) is ref/i32 during a\nstruct S\n    Self is KV\n";
+
+    private const string FixedS = Snk + "contract KS\n    associate View(a) is Snk during a\nstruct S\n    Self is KS\n";
+
+    private const string ChildV = FamilyK + "contract K1: K\n    associate K.X(b) is ref/i32 during b\nstruct S\n    Self is K1\n";
+
+    private const string FixedE = "contract KE<E>\n";
+
+    private const string HeadE = "struct S {z}\n    Self is KE<ref/i32 during z>\n    public let r: ref/i32 during z\nstruct H<E, P>\n    P is KE<E>\n    public let v: Option<E>\n    public let x: Option<P.(KE<E>).X>\n    public let s: Option<P>\n" +
+        "func k(h: H<ref/i32 during p, S during p>) -> H<ref/i32 during q, S during q>\n    origin p outlives q\n    return h@move";
+
+    private const string HeadH = "struct H<P> {a}\n    P is K\n    public let v: ref/i32 during a\n";
+
+    private const string ShortenH = "func k(h: H<S> during p) -> H<S> during q\n    origin p outlives q\n    return h@move";
+
+    private const string LengthenH = "func k(h: H<S> during q) -> H<S> during p\n    origin p outlives q\n    return h@move";
+
     // A pair's original stated only in a stored Function Type's input, held by Feed, and the fits over Feed's and User's one slot (G1466b).
     private const string SinkFeed = "struct Sink<s/T>\n    s is ref\n    let call: (s/T) -> i32\nstruct Feed {f}\n    let sink: Sink<ref/i32 during f>\n";
 
@@ -291,6 +316,54 @@ public sealed class PairVarianceTest
         "UnprovenOriginRelation_Kd")]
     public void AStoredProjectionsBaseIsHeldInvariant(string declarations, string code)
         => Assert.Equal([code], DiagnosticCorpus.Check(declarations + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code));
+
+    // SPEC 15.3.5 (Fixed points), 8.2.3, 8.5.4 (PLAN G2270): a stored projection is the Type that a premise of its declaration identifies it
+    // with (a Contract's fixed right-hand side, a child Contract's `associate`, an identity Constraint), so its Origin arguments have
+    // that Type's variance; an Origin argument of one that stays a projection is an invariant occurrence, wherever the Type holds it,
+    // since no declaration states its variance. Its subject and its Contract's arguments are held so too (the rows above, "a Contract's
+    // argument"). "covariant instance" is valid by the owner's O-580 (c), the instance's own binding being covariant: the known limit of
+    // the owner's O-594 (a) until PLAN G1466p-V.
+    [Theory]
+    [InlineData("opt", FamilyS + HeadH + "    public let x: Option<P.(K).X(a)>\n" + ShortenH, true)]
+    [InlineData("field", FamilyS + HeadH + "    public let x: P.(K).X(a)\n" + ShortenH, true)]
+    [InlineData("fn", FamilyS + HeadH + "    public let x: (P.(K).X(a)) -> i32\n" + ShortenH, true)]
+    [InlineData("unstored", FamilyS + "struct Mk<T>\n    public let n: i32\n" + HeadH + "    public let x: Mk<P.(K).X(a)>\n" + ShortenH, true)]
+    [InlineData("closure", FamilyS + HeadH + "    public let c = func [] (x: P.(K).X(a)) -> i32 => 0\n" + ShortenH, true)]
+    [InlineData("payload", FamilyS + "enum H<P> {a}\n    P is K\n    One(ref/i32 during a)\n    Two(P.(K).X(a))\n" + ShortenH, true)]
+    [InlineData("base", FamilyS + "open struct B<P> {b}\n    P is K\n    public let v: ref/i32 during b\n    public let x: Option<P.(K).X(b)>\nstruct H<P> {a}: B<P> during a\n    P is K\n" + ShortenH, true)]
+    [InlineData("nested", FamilyS + "struct H<P> {a}\n    P is K\n    public let i: In<P> during a\nstruct In<P> {b}\n    P is K\n    public let v: ref/i32 during b\n    public let x: Option<P.(K).X(b)>\n" + ShortenH, true)]
+    [InlineData("pair", FamilyS + "struct H<s/T> {a}\n    s is owner or ref\n    T is K\n    public let v: ref/i32 during a\n    public let x: Option<T.(K).X(a)>\n" + ShortenH, true)]
+    [InlineData("abstract", FamilyS + HeadH + "    public let x: Option<P.(K).X(a)>\nfunc k<Q>(h: H<Q> during p) -> H<Q> during q\n    Q is K\n    origin p outlives q\n    return h@move", true)]
+    [InlineData("meet", FamilyS + "struct H<P> {a, b}\n    P is K\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public let x: Option<P.(K).X((a and b))>\nfunc k(h: H<S>{e}) -> H<S>{w}\n    origin e.b outlives w.b\n    origin w.a == e.a\n    return h@move", true)]
+    [InlineData("lengthen", FamilyS + "struct H<P> {a}\n    P is K\n    public let c: (ref/i32 during a) -> i32\n    public let x: Option<P.(K).X(a)>\n" + LengthenH, true)]
+    [InlineData("two names", FamilyS + "contract K9\n    associate Y(step)\nstruct H<P> {a}\n    P is K and K9\n    P.(K).X(a) is P.(K9).Y(a)\n    public let v: ref/i32 during a\n    public let x: Option<P.(K9).Y(a)>\nfunc k<Q>(h: H<Q> during p) -> H<Q> during q\n    Q is K and K9\n    Q.(K).X(p) is Q.(K9).Y(p)\n    Q.(K).X(q) is Q.(K9).Y(q)\n    origin p outlives q\n    return h@move", true)]
+    [InlineData("fixed, contravariant", FixedS + "struct H<P> {a}\n    P is KS\n    public let v: ref/i32 during a\n    public let x: Option<P.(KS).View(a)>\n" + ShortenH, true)]
+    [InlineData("fixed, declared last", "contract KS\n    associate View(a) is Snk during a\nstruct S\n    Self is KS\nstruct H<P> {a}\n    P is KS\n    public let v: ref/i32 during a\n    public let x: Option<P.(KS).View(a)>\n" + Snk + ShortenH, true)]
+    [InlineData("fixed, a closure", FixedV + "struct H<P> {a}\n    P is KV\n    public let v: ref/i32 during a\n    public let c = func [] (x: P.(KV).View(a)) -> i32 => 0\n" + ShortenH, true)]
+    [InlineData("child, contravariant", FamilyK + Snk + "contract K1: K\n    associate K.X(b) is Snk during b\nstruct S\n    Self is K1\nstruct H<P> {a}\n    P is K1\n    public let v: ref/i32 during a\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, true)]
+    [InlineData("covariant instance", FamilyK + "struct S\n    Self is K\n    associate X(step) is ref/i32 during step\n" + HeadH + "    public let x: Option<P.(K).X(a)>\n" + ShortenH, true)]
+    [InlineData("a Contract's argument", "contract K1<E>\n    associate X\nstruct S {z}\n    Self is K1<ref/i32 during z>\n    associate X is (ref/i32 during z) -> i32\n    public let r: ref/i32 during z\nstruct H<P> {a}\n    P is K1<ref/i32 during a>\n    public let v: ref/i32 during a\n    public let x: Option<P.(K1<ref/i32 during a>).X>\nfunc k(h: H<S during p> during p) -> H<S during q> during q\n    origin p outlives q\n    return h@move", true)]
+    [InlineData("fixed, a Contract's argument, contravariant", FixedE + "    associate X is (E) -> i32\n" + HeadE, true)]
+    [InlineData("same Origin", FamilyS + HeadH + "    public let x: Option<P.(K).X(a)>\nfunc k(h: H<S> during p) -> H<S> during p => h@move", false)]
+    [InlineData("equal Origins", FamilyS + HeadH + "    public let x: Option<P.(K).X(a)>\nfunc k(h: H<S> during p) -> H<S> during q\n    origin p == q\n    return h@move", false)]
+    [InlineData("another slot", FamilyS + "struct H<P> {a, b}\n    P is K\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public let x: Option<P.(K).X(a)>\nfunc k(h: H<S>{e}) -> H<S>{w}\n    origin e.b outlives w.b\n    origin w.a == e.a\n    return h@move", false)]
+    [InlineData("static", FamilyS + HeadH + "    public let x: Option<P.(K).X(static)>\n" + ShortenH, false)]
+    [InlineData("fixed", FixedV + "struct H<P> {a}\n    P is KV\n    public let v: ref/i32 during a\n    public let x: Option<P.(KV).View(a)>\n" + ShortenH, false)]
+    [InlineData("fixed, alone", FixedV + "struct H<P> {a}\n    P is KV\n    public let x: Option<P.(KV).View(a)>\n" + ShortenH, false)]
+    [InlineData("fixed, contravariant, alone", FixedS + "struct H<P> {a}\n    P is KS\n    public let x: Option<P.(KS).View(a)>\n" + LengthenH, false)]
+    [InlineData("fixed, nested", FixedV + "struct H<P> {a}\n    P is KV\n    public let i: In<P> during a\nstruct In<P> {b}\n    P is KV\n    public let x: Option<P.(KV).View(b)>\n" + ShortenH, false)]
+    [InlineData("fixed, a closure", FixedV + "struct H<P> {a}\n    P is KV\n    public let d: (ref/i32 during a) -> i32\n    public let c = func [] (x: P.(KV).View(a)) -> i32 => 0\n" + LengthenH, false)]
+    [InlineData("child", ChildV + "struct H<P> {a}\n    P is K1\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, false)]
+    [InlineData("no Origin", "struct Cur\n    Self is Iterator\n    associate Iterator.Item is i32\n    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct H<P> {a}\n    P is Iterator\n    P is Owned\n    public let v: ref/i32 during a\n    public let x: Option<P.(LendingIterator).LentItem(a)>\nfunc k(h: H<Cur> during p) -> H<Cur> during q\n    origin p outlives q\n    return h@move", false)]
+    [InlineData("identity", FamilyK + "struct S\n    Self is K\n    associate X(step) is ref/i32 during step\nstruct H<P> {a}\n    P is K\n    P.(K).X(a) is ref/i32 during a\n    public let v: ref/i32 during a\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, false)]
+    [InlineData("a parameter", FamilyK + "struct N\n    Self is K\n    associate X(step) is i32\nstruct H<P, T> {a}\n    P is K\n    T is Option<ref/i32 during a>\n    public let v: ref/i32 during a\n    public let x: (T, Option<P.(K).X(static)>)\nfunc k(h: H<N, Option<ref/i32 during p>> during p) -> H<N, Option<ref/i32 during q>> during q\n    origin p outlives q\n    return h@move", false)]
+    [InlineData("fixed, a Contract's argument", FixedE + "    associate X is E\n" + HeadE, false)]
+    [InlineData("fixed, whatever the subject", "contract K0\n    associate X is i32\nstruct S {z}\n    Self is K0\n    public let r: ref/i32 during z\nstruct H<P>\n    P is K0\n    public let v: Option<P>\n    public let x: Option<P.(K0).X>\nfunc k(h: H<S during p>) -> H<S during q>\n    origin p outlives q\n    return h@move", false)]
+    public void AProjectionsOriginArgumentHasItsDeclaredTypesVariance(string row, string declarations, bool unproven)
+    {
+        Assert.NotEmpty(row);
+        Assert.Equal(unproven ? [nameof(DiagnosticCode.UnprovenOriginRelation_Kd)] : [], DiagnosticCorpus.Check(declarations + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code));
+    }
 
     // SPEC 15.3.5 (O-576 (a)), pairUniqLeak: in P's uniq case `write` stores `w` through `held`'s `uniq` layer into the caller's Rh, so
     // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and its loan conflicts.

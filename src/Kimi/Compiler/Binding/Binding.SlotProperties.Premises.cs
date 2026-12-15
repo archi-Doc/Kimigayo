@@ -146,7 +146,7 @@ public sealed partial class Binding
             }
         }
 
-        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature && this.FirstVisit(signature, query, (byte)(1 << (polarity + 1))))
+        if (this.StoredClosureSignature(type) is { } signature && this.FirstVisit(signature, query, (byte)(1 << (polarity + 1))))
         {
             this.PremisePart(signature, polarity, use, ref join, query);
         }
