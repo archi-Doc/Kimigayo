@@ -33420,6 +33420,93 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices (candidate steps, requests and case solves linear in the ring; requests
     linear in c, proof insertions as the c^m ends times the premises).
   - Rejected: a root-anchored cut (a key part by another name); the expansion in `CloseChains` (ruling 17); a second store for body time.
+- **R7-M372 G2187: a clause-time result default reads its pair inputs' admitted sets through PairSlotCases, settled by a Semantics sweep**
+  (Front, 2026-12-15; Q-1263, D-1914; Minor, behaviour change; PLAN G2187; builds on R7-M348, which it leaves whole; the owner's O-784 (A); SPEC 7.5,
+  8.1.2, 8.3, 8.3.2, 8.4.3, 8.8.1, 8.10, 15.4.3)
+  - **Rule.**
+    - BindConstraints first binds every clause list's Semantics premises (a clause whose subject's one lookup is a Semantics
+      parameter), the conditional conformances' `when` lists included (BindSemanticsPremises). Each clause is decided once per run in
+      DeferredConstraint's order, ClauseOrder: AfterConformances, Semantics and NamesContract (its requirement names a Contract with
+      IntrinsicKind None, by BindRequirement's own leaf lookup; never set for a conformance declaration, which is no premise). The
+      DeferredConstraints column holds the clause's pre-binding decisions: its binding order and whether it names a non-intrinsic
+      Contract. The passes and BindConditionalDeclarations skip only a swept clause's BindConstraint.
+    - PairCases publishes PairSlotCases, the admitted-set half of PairSlotCondition, which calls it: a pair layer's slot exists in no
+      case, every case or some cases (SlotPresence Never / Every / Some), or Unsettled.
+    - PairSlotCases is settled from `clausesBindable` on. Before then it is settled once `semanticsBound` (the sweep's end) is set, where
+      no premise bound later can change it: Never and Every always (a supply only intersects; an emptied set is 8.3.4's Error, an I
+      program), Some only under W: no scope AdmittedSemantics reads is a Contract's, and no clause of their lists (function,
+      Container, conditional premises) has the NamesContract row, read whatever the clause's binding state. Otherwise Unsettled.
+    - The result default (15.4.3; OmittedOrigin's Result arm and its rule-3 arm through DirectBorrowSlot) reads PairSlotCases. An
+      Unsettled input makes the slot one located Unsupported_Kd at the result. Its limit rows carry no Language record beside it once
+      G2196 lands (DECISIONS R7-M373, the owner's environment record rests on a missing-information cause), which G2187's Ready waits
+      for.
+    - Conditions, numbers, rows and PairSlotCondition's assertion keep R7-M348's moment.
+    - **Census exception** (ArchitectureRulesTest.LookupEntriesStayAtTheirSites, BU-144; the owner's O-785): UseLookupSites'
+      Binding.Constraints.cs row is 4, not 2. The two added sites are the clause order query's lookups, the Semantics row's subject
+      and NamesContract's requirement leaf. They add no resolution: under BU-144 a use's first NamePath call evaluates and publishes
+      its lookup in the use's own row, and every later read (BindConstraintClause's or BindRequirement's, where they look the use up)
+      reads it. Both go with those rows at R7-D2 d3, and the row returns to 2.
+  - **Reason.** A Function Type's result default inside clause binding (a Callable signature, a Contract's Type argument, a Type
+    requirement, an associated Type, a header a binding set demands) needs only whether its pair inputs' slots exist in some or every
+    admitted case. Its value is interned into facts that clause binding's own steps read, so it cannot wait for `clausesBindable`.
+    - Written Semantics premises need no Type binding, so the sweep settles those sets whatever the clause order.
+    - A Contract premise's supply (8.3.2 refinement, 8.4.3 inheritance; confirmed by O-784 (A)) can narrow a binder after the sweep: it
+      arrives at ExpandContractPremises / ExpandScopeContractPremises. W is the interim whitelist for that: a Some answer is final only
+      where no such supply can reach it.
+    - W reads what a clause names, not what it supplies: re-deriving the supply at the sweep's end would copy ContractSupply's
+      enumeration (ContractSolver.cs), which cannot run before the clauses bind.
+    - A number depends on every binder of its chain, so numbers stay at `clausesBindable`; only the number-free fact moves.
+  - **Removal.** The sweep (BindSemanticsPremises and the Semantics row), the NamesContract row and W (NoSupplyReaches), PairSlotCases'
+    Unsettled answer with its Unsupported_Kd, and `semanticsBound` go at R7-D2 d3 with `clausesBindable` (clauses bound on demand: a
+    reader demands the premises it reads, supplied ones included). PairSlotCases itself stays (PairSlotCondition's half).
+  - **Rejected.**
+    - Moving R7-M348's moment to the sweep (conformance heads would form rows before their `when` lists; pass-0 numbers before a
+      supply).
+    - Supplying in the sweep (a supply binds its Contract clause, whose arguments may hold the Function Types in question: d3's demand).
+    - A suppliers' fixpoint (a second copy of ContractSupply's enumeration).
+    - A pending result atom (an identity meet cannot drop an input, as tw-own-use-v needs; a completed atom is not imaged at calls;
+      PendingOrigin's rewrite misses interned facts).
+    - Binding clause Function Types after clause binding (misses ExpandContractPremises, PublishIdentityClauses and ImplTable point 3,
+      or binds twice).
+    - Waiting for d3 (13 V and 5 V twins keep CheckFaulted_Kd; sw-ex-i's and tw-fail-i's records stay hidden).
+  - **Moves** (cells on f76f3fdb8 and the head; `g2187/impl/cells-head.tsv`, `cells-own2.tsv`, `cells-c2.tsv`, `cells-c2b.tsv`).
+    - 13 V (fp-g-v and the sw- V rows of `g2187/sweep`) and the V twins tw-when-v, tw-wcall-v, tw-own-use2-v (tw-own-use-v with the
+      call spelled `f@move(...)`), tw-e5-v, tw-peek-cl-v and tw-sconf-v (a conformance declaration has no NamesContract row):
+      CheckFaulted_Kd -> accepted.
+    - tw-peek-cl-i, tw-inh-v and tw-child-w (V by O-784 (A) and Amendment 4): CheckFaulted_Kd -> one located Unsupported_Kd (W's
+      limit), alone once G2196 has landed (tw-inh-v alone already). tw-and-m-v (V; NamesContract under `and` on the method's chain):
+      CheckFaulted_Kd -> the limit alone. tw-and-v (the same clause in g's own list) gives the limit with G2196's record at `g` and
+      waits for G2196 with tw-peek-cl-i and tw-child-w (F's ruling (a)).
+    - sw-ex-i and tw-fail-i (I): CheckFaulted_Kd -> their Language records, MissingOriginBinding_Kd at the result included (Q13: added
+      records on programs dev rejects). inv-ma4-i (I): CheckFaulted_Kd -> its clause's records.
+    - Unchanged guards: tw-whead-v, tw-whead-i, tw-peek-hdr-i, tw-peek-k-v (V by O-784 (A), accepted on dev), K-v / K-i / H, and the
+      invalid Semantics clauses that also wait for the conformances (inv-ma1/2/3-i, F's ruling 3).
+- **R7-M373 An environment's record rests only when every failing premise rests** (Front, 2026-12-15; Q-1262, D-1913; PLAN G2196, split from G2187 by F ruling 1 §3; SPEC 8.2.3, 23.1.2).
+  - JudgeFacts judges every premise of an environment in the scope's view. An Error premise rests when its judgment names the input
+    it rests on: the missing-information part FindConformanceDiagnosticCause publishes, or the failed input its proof read (the cause
+    channel).
+  - The owner's one record is the first Error premise resting on nothing, written when met. Only when every Error premise rests is
+    it the first resting one's, in that premise's judgment frame, after the others. A resting environment is failed for the
+    enclosing-scope judgments, as before.
+  - Replaces the one-fact test (`facts.Facts.Count == 1`). That test let a second valid premise turn a dependent record into a
+    direct one (tw-c2-two-i), and the first Error premise decided the record by clause order.
+  - `Rests` means the owner's record rests, so no direct record joins arithmetic-direction contradictions for a resting environment.
+  - InvalidConstraint records by the same rule at the override (commit 2): InheritVirtualConstraints' resting test is the part alone;
+    it neither clears nor takes the channel. The cause it holds spans both of the override's sources (the original's environment and
+    its ConditionalDeclaration block) and is written once, after both.
+  - Every resting premise takes its cause (ICheckCause's contract), so a limit it rested on is still published. A premise whose own
+    proof failed the owner (a limit at the running site) is not held: its frame ends with that record, which takes the frame's reads
+    (the range rule). A failure that a later premise's check wrote at the owner keeps its own inputs: the held premise then records
+    nothing, and its frame is dropped.
+  - Later premises are proved in the same round, after FailPremise and without the per-round ClearCapabilityResults. A stale
+    capability work can only turn a resting Error into Proven or into an independent Error. At worst a dependent record shows as
+    direct, and no record is lost.
+  - Root: RecordConstraint's slot rule (a use keeps its first failure; Transitional, removed at R7-E5 c2-con-2b after D-924;
+    COMPILER_ARCHITECTURE.md:304). Both holds, JudgeFacts' held premise and InheritVirtualConstraints' held cause, are interim
+    orderings around it, and both are re-checked when c2-con-2b lands.
+  - Rejected: "every Error-kind premise" with JudgeFacts' first-Error return (hides tw-c2-mix-i's later contradiction); a second
+    pass re-proving the premises (doubles the proofs, loses the frame's reads); walking the enclosing scopes after a resting own failure
+    (adds the enclosing walk's duplicate, G2202, at every resting member).
 
 ## Tatara (adopted 2026-11-19)
 
