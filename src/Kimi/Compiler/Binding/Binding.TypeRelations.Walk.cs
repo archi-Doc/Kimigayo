@@ -98,9 +98,6 @@ public sealed partial class Binding
         // For Clause, the clause's syntax.
         internal Koto? Clause { get; init; }
 
-        // The Semantics cases the condition is required in (SPEC 15.6.5).
-        internal BorrowPattern Condition { get; init; }
-
         // SPEC 8.3.2 Conjunction, 23.1.2 (OE-418, OE-419): the failing pair, as walked, whose own comparison failed (a part's own shape,
         // its outer Origin, a Function part's arity); none for a description (Shape) or a position. A record's dependence is read at it
         // (RecordTypeMismatch), not over parts that did not fail; Same ignores it.
@@ -662,7 +659,7 @@ public sealed partial class Binding
                 kind = regional || judge.ComparedRegionLimit(longer, shorter, equality, at, instance, condition) ? ComparisonFailureKind.Limit : kind;
             }
 
-            failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance) { Condition = condition };
+            failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance);
             return kind == ComparisonFailureKind.None;
 
             static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition)
@@ -745,7 +742,7 @@ public sealed partial class Binding
             var part = formed.Part < actualInputs.Components.Count ? formed.Part : -1;
             var kind = this.binding.ComparedRegionLimit(formed.Longer, formed.Shorter, false, this.use!, instance, formed.Condition)
                 ? ComparisonFailureKind.Limit : ComparisonFailureKind.WellFormedness;
-            return this.Fail(new ComparisonFailure(kind, formed.Longer, formed.Shorter, false, instance) { Part = part, Condition = formed.Condition });
+            return this.Fail(new ComparisonFailure(kind, formed.Longer, formed.Shorter, false, instance) { Part = part });
         }
 
         // The members in the comparison's orientation: each input at a contravariant position and the result at a covariant one, both

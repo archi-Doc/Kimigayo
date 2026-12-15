@@ -665,7 +665,7 @@ public sealed partial class Binding
                 failed.Longer,
                 failed.Shorter,
                 false,
-                comparison) { Condition = failed.Condition }
+                comparison)
             : default;
 
     // An Origin as the comparison sees it: every per-call input of the implementation replaced by the required input at its position.
