@@ -33189,6 +33189,36 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     value in `RecordRegionBound` (a meet has no one region to bound; a second path beside the reading; a valid program stays rejected at the gate); the value read at the bound's Condition (a resolved or completed
     Origin names a row no walk reads, and an entry present in one case alone would be lost there).
 
+- **R7-M389 An erased callable that lends keeps each fixed Origin of its inputs** (Back, 2026-12-16; Q-1285, D-1934; PLAN G2278, step b1; M rulings 2, 4 to 7; class 1) SPEC 15.6.4, 15.3.7, 15.6.1, 15.6.5, 15.4.3, 8.15.1.
+  - **Rule:** where an output of an erased signature (its result or a writable input position) names one of its per-call Origins, at any depth of a meet, the fixed Origins of its inputs are one
+    (`Binding.JoinLent`): for a requirement on an abstract Self, a Function value and a Callable bound, called (`RetainsErased`) and handed to a body (`AddErasedSignature`).
+  - **Reason:** 15.6.4 lets an absence of retention stand only where the contract proves it. The implementation may relate two fixed Origins, as its conforming Type (`Self is K<uniq/i32 during c>` on a Type over c)
+    or its conversion site (`origin w outlives c`) does, and one of them may stand above the per-call Origin by a layer or a clause; the call kept nothing of the other: a use after free.
+  - **Amends R4-M52 and R4-M154 rule 3:** a fixed Origin of an input reaches not only each fixed Origin of an output but, through another input's layer, a per-call one. Per-call Origins themselves are related by the
+    signature's own clauses **and well-formedness** alone.
+  - **Not joined:** an occurrence inside the binding of the callee's own Type parameter (`RetentionAtom.Own`, per occurrence: SPEC 8.15.1 makes it opaque to every implementation). A requirement's Self and Contract
+    reference need no join of their own: without Type parameters of its own it relates only Origins that its inputs or outputs name.
+  - **The second node:** the finite Origins of the calling body meet below the fixed ones: an Origin whose bound is that body (`Binding.BoundByItsBody`: a Borrow rooted in a local, a parameter, a temporary or a
+    constructor's or `drop`'s receiver, in mutable static storage, or in an environment binding in a Consuming call), a meet with one as an operand, and a region that one outlives among the bounds the body recorded in every
+    Semantics case. SPEC 15.6.5: a chain that requires a finite Origin to outlive a fixed one outside its bound is Refuted, so no implementation relates them so; a lookup with a key of the body keeps its row alone.
+    A region of the body that is never finite (`Binding.NeverFinite`) stands with the fixed ones: the body's rows are complete (`RetentionState`), and each bound recorded on the region, or on a meet, and its value in each
+    Semantics case, followed through the body's other regions, is fixed around the body. Reason: `n outlives region` holds in the body only by a row of that body, which gives the region n as a bound; the row is recorded also
+    where the premises already prove the relation (`FitOrigin`, `FormBodyRelation`).
+    The two nodes are one in every other case (a doubt merges): a region with a finite bound in some cases alone or with neither bound nor value, any region while the body is being bound (`ReceiverIndependence` reads
+    then), a raw anchor (its bound excludes only `static`), a set's or a foreign declaration's Origin, and the callee's own Origin, for which the call may choose one of the caller's body, also in a recursive call.
+  - **Form:** the joined Origins meet at a node of their own, an edge each way, never by edges between them: `Related` drops a layer that a direct edge relates. No node for fewer than two.
+  - **Valid forms lost (O-678), class 3, PLAN G2278; dev accepts each of them.** In all of them, writing after the last use of the result is accepted; the other ways out stand with each.
+    (1) `v-keyback` (`g2278/review-m/p`): a result that can hold no value that the handed callable gives (`pick(x@ref, k, f)` returns `ref/K`, f gives `ref/i32`).
+    (2) `vk-rowloc` (`b1/p`): a row that stores another local's Borrow (`let row = Row.init(1, m@ref)`, `let r = at(row@ref, n@ref, idOf)`, `n = 2`, then r is read): finite Origins stay one among themselves, since the
+    calling body's premises are no part of a contract's view. A row or table of the body over a parameter's Borrow is accepted, also in a loop whose key ends with each turn.
+    (3) `vk-own`, its recursive case `rc-val3`, and the attacker's `o7-rowgen-v`, `o7-rowgenret-v`: a helper whose bound names the helper's own Origin (`F is Callable<(ref/Row{j}, U) -> ref/i32>` with
+    `origin j.s == s`), called with a key of the body. **Way out:** write the helper over a Type parameter T of the row.
+    (4) `ct-optkey-v`, `zz-call4`, `fv-opt` (`b1/rr/p`; the attacker's 40 `y-*-fvo-n`): the key's Type omits an Origin that the body infers, in a written Type argument passed directly
+    (`at(a, Option<ref/i32>.Some(n@ref), idO)`) or in a Function value's written Type (`let f: (ref/Row, Option<ref/i32>) -> ref/i32 = idO`): that region has n as a bound and does not count as finite. **Way out:** put the key
+    in a `let`, or leave the Type argument or the Function value's Type out.
+  - **Rejected:** joining Self and the Contract reference (it loses `v-ownmatch` and closes only a-ownc4-i and a-owncarg-i, which have no running caller until G664); the calling body's premises in the retention (a new mode).
+  - **Open:** virtuals (b2); identities and a requirement's own Constraints (c); G2295, G2296, G2301.
+
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
