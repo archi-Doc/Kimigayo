@@ -33284,6 +33284,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     oracle Close fills Floor(x.r, B) once at its own B, at most 2^u − 1 steps over the base, the classes capped by the view limit (64).
     Gate: a Debug whole suite (the first whose BindersCover reaches every program, M's rs-6b ruling 8.1), the cells and the A5 oracle,
     scaling s100..s800 against c20r, the allocation regressions.
+  - Amended by R7-M377 part 1 (PLAN G2191): a followed meet operand that is a call's region (SourcesAreValue) is read by `SourcesValue(op,
+    c)`, any other by the table (OperandAt, LongerRead's and CeilingRead's one read).
 - **R7-M367 A Close reads each region it judges at the region's value over the Close's own case set** (Back and Middle, 2026-12-14;
   RS-6b c2's fourth commit 3ea9fbd94, c2b's class edges: R2 with R4 and N4; Q-1257; M's rs-6b rulings 23, 24 and 26;
   `rs-6b/rescope-c2a/rescope.md` §3, `rs-6b/c2b/precheck.md` §6) SPEC 8.15.2, 15.3.6, 15.6.5 unchanged; an implementation contract.
