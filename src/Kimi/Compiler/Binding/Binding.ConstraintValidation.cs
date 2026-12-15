@@ -389,6 +389,16 @@ public sealed partial class Binding
                 return (true, !independent);
             }
 
+            if (!environment.IsFailed(fact) && this.failedCause is PremiseFailure)
+            {
+                // SPEC 8.2.3 (G2200f, G2202): an enclosing scope's premise whose Error rests on a failed premise's record is that premise's
+                // own failure, reported where its premises first met, whose own judgment fails it; this scope's view met nothing, so it
+                // neither records nor fails here, whichever is judged first.
+                this.TakeFailedCause();
+                this.DropConsultation(frame);
+                continue;
+            }
+
             if (resting is null)
             {
                 resting = (frame, this.failedCause, part);
@@ -770,6 +780,7 @@ public sealed partial class Binding
         }
         else
         {
+            this.RestUseOnFailedPremise(use, result, scope); // R7-C3, R7-M63 "its uses rest" (G2200f): a use, never a fact's own check.
             this.RequireConstraintInFrame(use, result, mode, frame);
         }
 

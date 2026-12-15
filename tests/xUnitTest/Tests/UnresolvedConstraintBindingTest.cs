@@ -151,6 +151,24 @@ public class UnresolvedConstraintBindingTest
     public void AnEnvironmentsRecordRestsOnlyWhenEveryFailingPremiseRests(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
+    // PLAN G2202 (SPEC 8.2.3, 23.1.2; G2200f unit A, DECISIONS R7-M63; twins `artifacts\units\g2200f\`, labelled from SPEC first): Box's
+    // contradiction is reported once, where its premises first meet, at Box. A member's view of it (encc, its order twin enccr, encoutc
+    // with a valid Callable premise) or a conditional conformance's (enccond) met nothing new, so it neither records nor fails there,
+    // whichever premise Box's judgment meets first (dev recorded it again at m's name, 5:10, and at the conditional). Its `Self` uses
+    // rest (FailedDeclarationUseTest; dev's 5:25, enccond's third 6:5, meet's 6:22). A member's own contradiction (encown) and its own
+    // premise meeting Box's (meet, beside Box's failed `T is Gone`; meet-v without it, whose `Self` reads m's own failure) keep their
+    // records.
+    [Theory]
+    [InlineData("encc", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("enccr", "struct Box<T>\n    T is not Copy\n    T is Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("encoutc", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Callable<owner, (i32) -> i32>\n        return 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("enccond", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@6:5")]
+    [InlineData("encown", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        F is not Copy\n        return 0\n", "InvalidConstraint_Kd@1:1 | InvalidConstraint_Kd@5:10")]
+    [InlineData("meet", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | InvalidConstraint_Kd@6:10")]
+    [InlineData("meet-v", "contract Marker\nstruct Box<T>\n    T is Marker\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "InvalidConstraint_Kd@5:10 | InvalidConstraint_Kd@5:22")]
+    public void AnEnclosingPremiseErrorIsReportedOnceWhereItsPremisesMeet(string form, string declarations, string sites)
+        => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
+
     [Theory]
     [InlineData("public struct Target\n    Future is Copy", "public struct Future\n    Self is Copy", true)]
     [InlineData("public contract Target\n    Future is Copy", "public struct Future\n    Self is Copy", true)]
