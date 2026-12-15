@@ -183,7 +183,7 @@ public sealed partial class Binding
 
     // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), and each raw anchor that Owned read by its sources,
     // of whichever body, as that reading (anchorReadings), `origin` itself where nothing is read; each region
-    // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable, not ValueAt's ReadsSources: a `let`
+    // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable, not PublishesSources: a `let`
     // region fixed with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the
     // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, ValueAt). A value names no
     // region whose value names it back, so the reads end.
