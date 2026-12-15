@@ -521,7 +521,6 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2249 (Front, class 1):** a named function's result layer that a pair binder names was not owed when the function was converted to a Function Type; closed by a1d6a8ee8 (Q-1272, DECISIONS R7-M380, the pair binder's layer). Witnesses `artifacts/units/mech-finding/step2/proto/p/extra/0000o`, `0015o`.
 - **G2107 (Front, class 4):** its value-call half was closed by R7-M354; its comparison half by a1d6a8ee8 (Q-1272, DECISIONS R7-M380, the pair binder's layer).
 - **G2274 (Front, class 1, native):** a value kept through a raw Borrow's region and a value call whose region stayed open counted as Owned; closed by <C-G2274> (Q-1276, D-1925, DECISIONS R7-M384).
-- **G2270 (Back, class 1, native):** the variance of a declared Type never read the Origin arguments of an unresolved projection; closed by <C-G2270> (Q-1278, D-1927, DECISIONS R7-M382).
 - **G2269 (Middle, class 1):** closed by <C-G2269> (Q-1277): an Origin that a local's initializer omits is bounded by no per-call Origin and by no literal's receiver (R7-M381).
 
 ## Retired audit records
