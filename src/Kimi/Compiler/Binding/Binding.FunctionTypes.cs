@@ -489,9 +489,14 @@ public sealed partial class Binding
         var session = this.OpenPremiseSession();
         var heldMark = this.heldPairs; // The held sink's mark (RestsOnHeld): a joint check after a held part may rest on it.
         var held = false; // SPEC 8.3.2 Conjunction (FitProof; OE-419): a part was held; the comparison is Unknown, failure none.
+        var function = (FunctionKoto)symbol.Declaration;
+
+        // SPEC 15.3.7, 15.6.1 (PLAN G2224): a comparison made at an anonymous function's own literal judges that function's contract, which is
+        // a premise of its body alone (proofSubject). A named function's uses keep theirs: one in its own body has the body's premises.
+        var subject = this.proofSubject;
+        this.proofSubject = function.IsAnonymous && ReferenceEquals(use, function) ? function : subject;
         try
         {
-            var function = (FunctionKoto)symbol.Declaration;
             var required = comparison.Expected!;
             var parameters = required.Components[0];
             var generic = function.GenericArguments.Count;
@@ -625,8 +630,11 @@ public sealed partial class Binding
             {
                 this.EnterJointSplitPart();
 
+                // SPEC 8.1.2 (PLAN G2249): the result premises are read under the binding that Bound reads the implementation's Types under.
+                var pairs = item is not null ? (this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default)
+                    : frame is { } slots ? SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]) : SubstitutionOf(function, container, default, default);
                 this.failedResultPremise = null;
-                if (!this.ProvesResultPremises(function, result, use, comparison))
+                if (!this.ProvesResultPremises(function, pairs, result, use, comparison))
                 {
                     this.contractFailure = this.PremiseFailure(ComparisonFailureKind.ResultPremise, use, comparison);
                     return false;
@@ -680,6 +688,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.proofSubject = subject;
             session?.Close();
         }
     }
