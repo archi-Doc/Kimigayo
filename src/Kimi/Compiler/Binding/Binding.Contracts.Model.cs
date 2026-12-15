@@ -354,6 +354,9 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal List<BoundAssociatedTypeEvidence> InferenceStorage { get; } = new();
 
+    // SPEC 8.6.1, 15.3.3 (PLAN G2242): a declared path's published conditions, `Longer outlives Shorter` over its Type's own Origins (Binding.ConformanceConditions).
+    internal List<(BoundOrigin Longer, BoundOrigin Shorter)> OriginConditions { get; } = new();
+
     internal Koto Use { get; set; } = null!;
 
     internal bool Active { get; set; }
@@ -487,6 +490,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.Needed = false;
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();
+        this.OriginConditions.Clear();
         this.RequirementMatches?.Clear();
         this.InferencePublished = false;
         if (this.AssociatedBindings is { } bindings)
