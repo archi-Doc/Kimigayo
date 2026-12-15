@@ -520,6 +520,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2229 (Middle, class 1):** a getter that implements a property requirement never proved its result Type's well-formedness; closed by <RR1C1> (Q-1272, DECISIONS R7-M380 D3). Witness `artifacts/units/root-relations/p/b-get-conf-i`.
 - **G2249 (Front, class 1):** a named function's result layer that a pair binder names was not owed when the function was converted to a Function Type; closed by <RR1C1> (Q-1272, DECISIONS R7-M380, the pair binder's layer). Witnesses `artifacts/units/mech-finding/step2/proto/p/extra/0000o`, `0015o`.
 - **G2107 (Front, class 4):** its value-call half was closed by R7-M354; its comparison half by <RR1C1> (Q-1272, DECISIONS R7-M380, the pair binder's layer).
+- **G2143 (Front, class 3):** an inferred construction's Type argument did not bound its Origins by an input's premise; closed by 41eeaeb2a (Q-1279, DECISIONS R7-M353's amendment). Witnesses rf-inf-v, rf-infe-v, rf-infx-v (`artifacts/units/g2143/review-f/p/`), and in the owner's own body own-cap-ex (`artifacts/units/g269c/ca/review/p5/`).
 
 ## Retired audit records
 
