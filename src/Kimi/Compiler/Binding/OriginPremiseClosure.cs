@@ -42,6 +42,10 @@ internal enum OriginPremiseRule : byte
     /// borrow (Binding.AddOwnerCase): only a closure whose every case fixes it so follows it (a part of Entails, A5's class, AtStatic's).</summary>
     OwnerCase,
 
+    /// <summary>R6: a Type identity's Origin image (SPEC 8.2.3, 15.2.3; Binding.IdentityPremises): every judgment follows it but identity's
+    /// own Origin judgment (Binding.OriginOutlivesAt), which excludes it.</summary>
+    Identity,
+
     /// <summary>SPEC 15.3.6, 15.6.5: a local region equals its value in a body's oracle that reads it so, its own or one carrying it
     /// (Binding.UniversalRelations; R7-O2 A1).</summary>
     Value,
@@ -55,12 +59,12 @@ internal enum OriginPremiseRule : byte
 /// each edge activated once and each operand incidence decremented once per closure, so a closure is linear in nodes, edges and meet
 /// incidences. Storage is reused across environments and allocates nothing when warm. An edge holds on a set of Semantics cases (SPEC 15.6.5;
 /// Binding.CaseSet's (Fixed, Free) over every bit, RS-6b): a premise of the catalog on the cases its Condition's binders borrow, an OwnerCase
-/// edge on those where its binder is no borrow; a closure stands for a case set too, and follows only the edges whose case set contains its
-/// own (Within, the one test), and none of the rule the request excludes (Target, which no edge carries, excludes none). A request over
-/// several cases is proven where each case's edges prove it (SPEC 8.15.2, 15.6.1; M's o757 ruling 47): <see cref="Entails"/> is the one owner
-/// of that question, and <see cref="Close"/> answers one case set by the edges that hold in all of it. It owns one further question, whether
-/// an Origin is at `static` (<see cref="AtStatic"/>; SPEC 5.2.2, 15.2.3, 15.6.5), which bars an exclusive raw borrow's anchor and which no
-/// reader answers by itself.
+/// edge on those where its binder is no borrow, an Identity edge on those of one pattern of its slots' binders; a closure stands for a case
+/// set too, and follows only the edges whose case set contains its own (Within, the one test), and none of the rule the request excludes
+/// (Target, which no edge carries, excludes none). A request over several cases is proven where each case's edges prove it (SPEC 8.15.2,
+/// 15.6.1; M's o757 ruling 47): <see cref="Entails"/> is the one owner of that question, and <see cref="Close"/> answers one case set by the
+/// edges that hold in all of it. It owns one further question, whether an Origin is at `static` (<see cref="AtStatic"/>; SPEC 5.2.2, 15.2.3,
+/// 15.6.5), which bars an exclusive raw borrow's anchor and which no reader answers by itself.
 /// </summary>
 internal sealed class OriginPremiseClosure
 {

@@ -1435,8 +1435,9 @@ public sealed partial class Binding
 
     // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
     // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
-    // premises) at `owner`. A "no" is final once the declarations it read are complete and the premise environment can be rented; a
-    // "yes" only grows with the premises.
+    // premises) at `owner`, resting on no identity's own Origin image (OriginPremiseRule.Identity excluded: SPEC 8.2.3 "never through that
+    // identity or what depends on it"; IdentityPremises). A "no" is final once the declarations it read are complete and the premise
+    // environment can be rented; a "yes" only grows with the premises.
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
         if (ReferenceEquals(longer, shorter))
@@ -1475,7 +1476,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None);
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRule.Identity);
         provisional |= !holds && incomplete;
         return holds;
     }

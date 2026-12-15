@@ -85,6 +85,12 @@ public partial class OriginPremiseCatalogTest
             Nested + "func f(x: ref/i32 during a, y: ref/i32 during b, keep: uniq/(ref/i32 during b)) -> S.Item(a, b)\n    $abort(\"unused\")\n" +
                 "func g(x: ref/i32 during c, y: ref/i32 during d, keep: uniq/(ref/i32 during d)) -> i32\n    let r = f(x, y, keep)\n    return 0\n" + Main
         },
+        {
+            // R6, SPEC 8.2.3: OwnedOrigins(U) is OwnedOrigins(T), which outlive t's Origin (R2).
+            nameof(OriginPremiseRule.Identity),
+            "func f<T, U>(t: ref/T) -> i32\n    U is T\n    let u: ref/U during t = t\n    return 0\n" + Main,
+            "func f<T, U>(t: ref/T, b: ref/i32) -> i32\n    U is T\n    let u: Option<ref/U during b> = .None\n    return 0\n" + Main
+        },
     };
 
     [Theory]

@@ -412,16 +412,19 @@ public sealed partial class Binding
         return environment.Closure.Node(resolved, out _);
     }
 
-    // SPEC 15.2.3, 8.3.2 (PLAN G2134; DECISIONS R7-M<m>; o757 ruling 38, O-789 (P)): the content of `A is Owned` where the Constraint
-    // enters the environment, the one producer of its edge: every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives
-    // `static`, a premise of A's declaring scope (R1). Each edge comes from a fact the scope supplies, never from a proof: a positive,
-    // top-level `A is Owned` (A abstract) among the facts of each Constraint scope from `from` outward, stated or supplied by
-    // ExpandScopeContractPremises and AddContractPremises (a Contract premise's own premises and ancestors, an associated requirement, a
-    // Contract scope's own `Self is Owned`). Nothing here asks the judge: a requirement is not evidence for its own satisfaction (the
-    // owner's O-792, O-793), and a fact under `or`, `not` or a Semantics case is no premise. Every closure built from the environment (a
-    // request's, a body's oracle) holds the edge, and the atom's node exists because this premise names it. A walk under a held instance
-    // adds none: its frames' Types are the instance's arguments, whose Owned facts are the use's own (ExtractHeldPremises).
-    private void AddOwnedPremises(OriginPremiseEnvironment environment, Koto? from)
+    // SPEC 15.2.3, 8.3.2, 8.2.3 (PLAN G2134; DECISIONS R7-M<m>; o757 ruling 38, O-789 (P)): the Origin premises the Constraints in scope
+    // supply, the one producer of their edges, each a premise of A's declaring scope (R1). `A is Owned`: every Origin of OwnedOrigins(A) is
+    // `static`, so A's owned atom outlives `static`. A Type identity `A is Y` (A abstract; o757 ruling 40, design-2b-cs 1.2): OwnedOrigins(A)
+    // is OwnedOrigins(Y), so A's atom outlives the meet of what Y stores, exactly per Semantics case (IdentityPremises), and each Origin Y
+    // stores outlives A's atom in its cases (AddStoredPremises); both sides of a fact are read, so neither member a request names decides.
+    // Each edge comes from a fact the scope supplies, never from a proof: a positive, top-level fact among the facts of each Constraint
+    // scope from `from` outward, stated or supplied by ExpandScopeContractPremises and AddContractPremises (a Contract premise's own
+    // premises and ancestors, an associated requirement, a Contract scope's own `Self is Owned`). Nothing here asks the judge: a requirement
+    // is not evidence for its own satisfaction (the owner's O-792, O-793), and a fact under `or`, `not` or a Semantics case is no premise. A
+    // failed fact is read too: it has its own record (FailPremise). Every closure built from the environment (a request's, a body's oracle)
+    // holds the edges, and an atom's node exists because a premise names it. A walk under a held instance adds none: its frames' Types are
+    // the instance's arguments, whose facts are the use's own (ExtractHeldPremises).
+    private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from)
     {
         if (from is null || environment.Instance is not null)
         {
@@ -443,7 +446,56 @@ public sealed partial class Binding
                     AddPremiseEdge(environment, this.PremiseNode(environment, owned), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
             }
+
+            foreach (var fact in constraints.IdentityFacts)
+            {
+                this.IdentityPremises(environment, fact.Subject!, fact.RequiredType!, from);
+                this.IdentityPremises(environment, fact.RequiredType!, fact.Subject!, from);
+            }
         }
+    }
+
+    // A Type identity's premises from its side `side`, when abstract, to the other side `other` (AddConstraintPremises; SPEC 8.2.3, 15.2.3,
+    // 8.1.2). Forward: OwnedOrigins(other) is S, what it stores in every case, plus each pair slot where its binder is a borrow; for each
+    // borrow pattern B over the binders j the slots name, `atom(side) outlives` the meet of S and the slots present in B, under CaseSet(B, j
+    // less B): exact in each case, so a request in every case is proven case by case (OriginPremiseClosure.Entails, A5's classes). The slots'
+    // binders mix in the constraint scope of `from` (StoredMeetAt), so a layer, a Field and a function's own node need no rule of their own.
+    // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
+    // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
+    // identity's own Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never
+    // through that identity or what depends on it" (SPEC 8.2.3; the owner's O-792, O-793); every other judgment follows them.
+    private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from)
+    {
+        if (this.OwnedOrigin(side) is not { } owned)
+        {
+            return;
+        }
+
+        var atom = this.PremiseNode(environment, owned);
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var stored = this.StoredMeetAt(other, from, ref slots);
+        var named = BorrowPattern.None;
+        for (var i = 0; i < (slots?.Count ?? 0); i++)
+        {
+            named |= slots![i].Case;
+        }
+
+        var (pattern, varying) = (BorrowPattern.None, named.WithinCaseBound ? named : BorrowPattern.None);
+        do
+        {
+            var meet = stored;
+            for (var i = 0; i < (slots?.Count ?? 0); i++)
+            {
+                if (varying.IsNone || slots![i].Case.PresentIn(pattern))
+                {
+                    meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
+                }
+            }
+
+            AddPremiseEdge(environment, atom, this.PremiseNode(environment, meet ?? BoundOrigin.Static), OriginPremiseRule.Identity, CaseSet(pattern, varying.Less(pattern)));
+        }
+        while (!(pattern = pattern.Next(varying)).IsNone);
+        this.AddStoredPremises(environment, other, atom, OriginPremiseRule.Identity);
     }
 
     // A premise in the Semantics cases `condition` (None: every case; a formation row's, SPEC 15.6.5).
@@ -526,7 +578,7 @@ public sealed partial class Binding
             own &= node is not DeclarationContainerKoto;
         }
 
-        this.AddOwnedPremises(environment, from);
+        this.AddConstraintPremises(environment, from);
 
         // SPEC 15.3.7, the owner's (a): a request made in a Callable comparison assumes the own well-formedness of the comparison's
         // required signature and of each enclosing comparison's; no other request sees them.

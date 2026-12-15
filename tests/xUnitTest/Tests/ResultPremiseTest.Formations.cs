@@ -1,5 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi;
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -164,7 +167,80 @@ public partial class ResultPremiseTest
     [InlineData("func k<s/T>(f: (ref/i32 during f2) -> (ref/i32 during f2, Option<s/T during f2>), d: s/T during f2, p: ref/i32 during f2) -> ref/i32 during f2\n    s is ref\n    let t = f(p)\n    return t.0\npublic func main() => ()\n", "")] // vt-res-ann-v (V)
     [InlineData("contract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\nfunc k<s/T>(d: s/T, z: T, p: ref/i32 during e) -> ref/i32 during e\n    s is ref\n    T is Into\n    let c = func (y: Option<s/T during e>, z2: T) -> ref/i32 during e => z2.into(.None, p)\n    return c(.None, z@move)\nfunc mid(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let b = Box.init(o)\n    return k(b@ref, Box.init(o), p)\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc outer(w: ref/i32) -> ref/i32 during w\n    let short: i32 = 7\n    return mid(w, short@ref)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n", "UnprovenOriginRelation_Kd@.None")] // clo-par-abs-nat-i (I)
     [InlineData("struct HF<s/T> {f2}\n    s is ref\n    public let f: (Option<s/T during f2>) -> i32\n    public init(f: (Option<s/T during f2>) -> i32) => self.f = f@move\nfunc k<s/T>(h: ref/HF<s/T> {f2}) -> i32\n    s is ref\n    return h.f(.None)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@.None")] // fld-fn-abs2-i (I)
+    // R10 identity premises (o757 C1 2b; SPEC 8.2.3, 15.2.3, 8.1.2): a Type identity `A is Y` in scope makes A's owned atom the meet of what Y
+    // stores, exactly per Semantics case, and each Origin Y stores outlive it; a fact under `or` or in a `when` list is no premise.
+    // Identity's own judgments (a class's compared attributes, at the premises or a query) never read it (SPEC 8.2.3 "never through that
+    // identity"; o757 ruling 42): the premise-cycle rows, first SPEC 8.2.3's own example.
+    [InlineData("func otherView<T, U>(first: ref/U during a, second: ref/i32 during b, value: T) -> i32\n    T is ref/U during a\n    T is ref/i32 during b\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is ref/i32 during b")] // id-ov-i (I)
+    [InlineData("func f<T, U, V>(first: ref/U during a, second: ref/i32 during b, value: T, v: V) -> i32\n    T is ref/U during a\n    T is V\n    V is ref/i32 during b\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@V is ref/i32 during b")] // ov-chain-i (I)
+    [InlineData("func f<T, U>(first: ref/U during a, second: ref/i32 during b, value: T) -> i32\n    T is Option<ref/U during a>\n    T is Option<ref/i32 during b>\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is Option<ref/i32 during b>")] // ov-nest-i (I)
+    [InlineData("struct Holder<A>\n    public var item: A\nfunc f<T, U, V>(first: ref/U during a, second: ref/i32 during b, value: T, v: V) -> i32\n    V is Holder<T>\n    V is Holder<ref/i32 during b>\n    T is ref/U during a\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is ref/U during a")] // ov-hold-i (I)
+    [InlineData("func f<T>(first: ref/i32 during a, value: T) -> i32\n    T is ref/i32 during a\n    T is ref/i32 during static\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is ref/i32 during static")] // ov-static-i (I)
+    [InlineData("struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<T>(first: ref/i32 during a, second: ref/i32 during b, value: T) -> i32\n    T is D during a\n    T is D during b\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is D during b")] // ov-nom2-i (I)
+    [InlineData("func f<T>(first: ref/i32 during a, second: ref/i32 during b, value: T) -> i32\n    T is (ref/i32 during a) -> i32\n    T is (ref/i32 during b) -> i32\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is (ref/i32 during b) -> i32")] // ov-fn-i (I)
+    [InlineData("contract K\n    associate A\nfunc f<T, U>(first: ref/U during a, second: ref/i32 during b, value: T) -> i32\n    T is K\n    T.(K).A is ref/U during a\n    T.(K).A is ref/i32 during b\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T.(K).A is ref/i32 during b")] // ov-proj-i (I)
+    [InlineData("contract K\n    associate A\n    associate C\n    Self.(K).A is Option<Self.(K).C>\nfunc f<T, U>(first: ref/U during a, second: ref/i32 during b, value: T) -> i32\n    T is K\n    T.(K).A is Option<ref/U during a>\n    T.(K).C is ref/i32 during b\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T.(K).C is ref/i32 during b")] // ov-sup-i (I)
+    [InlineData("func f<s/W, T, U>(x: s/W, first: ref/i32 during a, second: ref/i32 during b, value: T, u: U) -> i32\n    s is ref or uniq\n    T is s/U during a\n    T is s/U during b\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is s/U during b")] // ov-pairru-i (I; its formation UORs close by piece P)
+    [InlineData("func f<T>(first: ref/i32 during a, second: ref/i32 during b, value: T) -> i32\n    origin a outlives b\n    T is ref/i32 during a\n    T is ref/i32 during b\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is ref/i32 during b")] // ov-half-i (I)
+    [InlineData("struct S<T, U> {a}\n    T is ref/U during a\n    public var n: i32\n    public func m(self: ref/Self, t: ref/T during b) -> i32\n        origin b outlives a\n        T is ref/i32 during b\n        return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@T is ref/i32 during b")] // ov-encl-i (I)
+    [InlineData("func need<X, Y>(x: ref/X) -> i32\n    X is Y\n    return 0\nfunc f<T>(first: ref/i32 during a, t: ref/T during b) -> i32\n    T is ref/i32 during a\n    origin b outlives a\n    return need<T, ref/i32 during b>(t)\npublic func main() => ()\n", "UnprovenConstraint_Kd@need<T, ref/i32 during b>(t)")] // id-query-i (I)
+    [InlineData("func f<T, U>(first: ref/U during a, second: ref/i32 during b, value: T) -> i32\n    T is ref/U during a\n    T is ref/i32 during b\n    origin a == b\n    return 0\npublic func main() => ()\n", "")] // ov-fix-v (V)
+    [InlineData("func f<T, U>(first: ref/U during a, second: ref/i32 during b, value: T) -> i32\n    T is ref/U during a\n    T is ref/i32 during b\n    origin a == b\n    let w: Option<ref/T during a> = .None\n    return 0\npublic func main() => ()\n", "")] // ov-fix-body-v (V)
+    // Every other judgment does.
+    [InlineData("func h<T, U>(x: ref/i32 during q, z: U) -> i32\n    T is Owned\n    U is T\n    let w: Option<ref/U during q> = .None\n    return 0\npublic func main() => ()\n", "")] // id-own-v (V)
+    [InlineData("func probe<T, U>(t: ref/T) -> i32\n    U is T\n    let u: ref/U during t = t\n    return 0\npublic func main() => ()\n", "")] // id-v (V)
+    [InlineData("contract K\n    associate X\nfunc probe<T, U>(k: ref/U during b) -> i32\n    T is K\n    U is T.(K).X\n    let w: Option<ref/T.(K).X during b> = .None\n    return 0\npublic func main() => ()\n", "")] // id-cont-v (V)
+    [InlineData("contract K\n    associate Item(a)\nfunc probe<T, U>(k: ref/T.(K).Item(p) during c, x: ref/i32 during p, y: ref/i32 during q) -> i32\n    T is K\n    U is T.(K).Item(p)\n    let w: Option<ref/U during c> = .None\n    return 0\npublic func main() => ()\n", "")] // id-oa-v2 (V)
+    [InlineData("struct Box<A, B>\n    public var first: A\n    public var second: B\nfunc probe<U, V, W>(v: ref/V during c, x: ref/W during c) -> i32\n    U is Box<V, W>\n    let w: Option<ref/U during c> = .None\n    return 0\npublic func main() => ()\n", "")] // id-conc-v (V)
+    [InlineData("contract K\n    associate Item(a)\nfunc probe<T, U, V>(k: ref/U during b, x: ref/i32 during p, y: ref/i32 during q) -> i32\n    T is K\n    U is T.(K).Item(p)\n    V is T.(K).Item(p)\n    let w: Option<ref/V during b> = .None\n    return 0\npublic func main() => ()\n", "")] // id-uv-oa-v (V)
+    [InlineData("struct Holder<A>\n    public var item: A\nfunc probe<U, V>(k: ref/U during b, x: ref/i32 during p, y: ref/i32 during q) -> i32\n    U is Holder<ref/i32 during p>\n    V is Holder<ref/i32 during p>\n    let w: Option<ref/V during b> = .None\n    return 0\npublic func main() => ()\n", "")] // id-uv-conc-v (V)
+    [InlineData("func probe<T, U>(t: ref/T) -> i32\n    T is U\n    let u: ref/U during t = t\n    return 0\npublic func main() => ()\n", "")] // id-rev-v (V)
+    [InlineData("func probe<T, U>(u: ref/U) -> i32\n    U is T\n    let t: ref/T during u = u\n    return 0\npublic func main() => ()\n", "")] // id-obl-v (V)
+    [InlineData("func probe<T, U>(t: ref/T, sink: (Option<ref/U during t>) -> ()) -> i32\n    U is T\n    let g: (Option<ref/T during t>) -> () = sink@move\n    let u: ref/U during t = t\n    return 0\npublic func main() => ()\n", "")] // id-cmp-ab-v (V)
+    [InlineData("func probe<T, U>(t: ref/T, sink: (Option<ref/U during t>) -> ()) -> i32\n    U is T\n    let u: ref/U during t = t\n    let g: (Option<ref/T during t>) -> () = sink@move\n    return 0\npublic func main() => ()\n", "")] // id-cmp-ba-v (V)
+    [InlineData("func probe<T, U>(t: ref/T during b) -> i32\n    U is T\n    let c = func [t] () -> i32\n        let w: Option<ref/U during b> = .None\n        return 0\n    return 0\npublic func main() => ()\n", "")] // id-clo-cap-v (V)
+    [InlineData("func probe<T, U>(f: (ref/T during b) -> i32, t: ref/T during b) -> i32\n    U is T\n    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n", "")] // id-nsig-v (V)
+    [InlineData("struct Marker<T>\n    public var count: i32\nfunc probe<U>(x: ref/i32 during b, y: ref/i32 during q) -> i32\n    U is Marker<ref/i32 during q>\n    origin q outlives b\n    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n", "")] // id-phan-v (V)
+    [InlineData("func probe<s/T, U>(t: ref/T during b, x: ref/i32 during c) -> i32\n    s is owner or ref\n    U is s/T during c\n    origin c outlives b\n    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n", "")] // id-pair-v (V)
+    [InlineData("func probe<s/T, U>(t: ref/T during b, z: ref/(s/i32 during c) during b) -> i32\n    s is owner or ref\n    U is s/T during c\n    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n", "")] // id-pair-case-v (V)
+    [InlineData("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\nfunc h<T>(x: ref/i32 during q, z: T) -> i32\n    T is Dup<i32>.Item\n    let w: Option<ref/T during q> = .None\n    return 0\npublic func main() => ()\n", "")] // id-dup-v (V)
+    [InlineData("func probe<T, U>(t: ref/T, b: ref/i32) -> i32\n    U is T\n    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during b")] // id-i (I)
+    [InlineData("struct Box<A, B>\n    public var first: A\n    public var second: B\nfunc probe<U, V, W>(v: ref/V during c) -> i32\n    U is Box<V, W>\n    let w: Option<ref/U during c> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during c")] // id-conc-i (I)
+    [InlineData("contract K\n    associate Item(a)\nfunc probe<T, U, V>(k: ref/U during b, x: ref/i32 during p, y: ref/i32 during q) -> i32\n    T is K\n    U is T.(K).Item(p)\n    V is T.(K).Item(q)\n    let w: Option<ref/V during b> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/V during b")] // id-uv-oa-i (I)
+    [InlineData("struct Holder<A>\n    public var item: A\nfunc probe<U, V>(k: ref/U during b, x: ref/i32 during p, y: ref/i32 during q) -> i32\n    U is Holder<ref/i32 during p>\n    V is Holder<ref/i32 during q>\n    let w: Option<ref/V during b> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/V during b")] // id-uv-conc-i (I)
+    [InlineData("struct Marker<T>\n    public var count: i32\nfunc probe<U>(x: ref/i32 during b, y: ref/i32 during q) -> i32\n    U is Marker<ref/i32 during q>\n    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during b")] // id-phan-i (I)
+    [InlineData("func probe<s/T, U>(t: ref/T during b, x: ref/i32 during c) -> i32\n    s is owner or ref\n    U is s/T during c\n    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during b")] // id-pair-i (I)
+    [InlineData("func probe<T, U>(t: ref/T during b, x: ref/i32 during c) -> i32\n    U is T or ref/i32 during c\n    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during b")] // id-or-i (I)
+    [InlineData("contract Mark\nstruct H<s/T, U>\n    s is owner or ref\n    Self is Mark when s is owner, U is T\n    public func f(self: ref/Self, t: ref/T during b) -> i32\n        let w: Option<ref/U during b> = .None\n        return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@Self is Mark|UnprovenOriginRelation_Kd@ref/U during b")] // id-case-i (I)
     public void AnAbstractTypesOwnedOriginIsRelatedByEveryWalk(string program, string records) => AssertRecords(program, records);
+
+    // R10 at size n (o757 C1 2b; DECISIONS R7-M<r>): the identity `U is T.(Holder).Next^n`, or one at each depth 1 to n, relates every use,
+    // and a fact adds at most four edges to an environment (one each way per side, no pair slot), so a closure's graph is linear in the
+    // facts.
+    [Theory]
+    [InlineData(8, false)] // chainOne (V)
+    [InlineData(16, false)]
+    [InlineData(8, true)] // chainMany (V)
+    [InlineData(16, true)]
+    public void AChainsIdentityPremisesAreLinearInItsFacts(int size, bool every)
+    {
+        var depths = Enumerable.Range(every ? 1 : size, every ? size : 1).ToArray();
+        var names = string.Join(", ", depths.Select(static k => $"U{k}"));
+        var inputs = string.Join(", ", depths.Select(static k => $"x{k}: ref/{Next(k)} during b"));
+        var facts = string.Concat(depths.Select(static k => $"    U{k} is {Next(k)}\n"));
+        var uses = string.Concat(depths.Select(static k => $"    let w{k}: Option<ref/U{k} during b> = .None\n"));
+        var program = $"contract Holder\n    associate Next is Holder\nfunc g<T, {names}>({inputs}) -> i32\n    T is Holder\n{facts}{uses}    return 0\npublic func main() => ()\n";
+        var c = Compilation.CreateForTest();
+        Assert.True(c.Prepare(TargetProfile.Windows.Target));
+        c.Kotonoha.AddSource(new SourceDocument("Program.kimi", program));
+        var metrics = new OriginProofMetrics();
+        c.Binding.OriginProofMetrics = metrics;
+        c.Bind();
+        Assert.Empty(c.Binding.Issues);
+        Assert.InRange(metrics.EdgesOf(OriginPremiseRule.Identity), 1, 4 * depths.Length * metrics.Closures);
+
+        static string Next(int depth) => "T" + string.Concat(Enumerable.Repeat(".(Holder).Next", depth));
+    }
 
     // M's o757 ruling 47 (SPEC 8.15.2, 15.6.1, 15.6.5): a relation required in every case is proven in each case by that case's premises. A
     // pair's own Origin `o` is absent where its binder is owner: a result's omitted Origin is (o and p) there and p here, and `w: ref/(s/T)
@@ -183,6 +259,26 @@ public partial class ResultPremiseTest
     [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, p: uniq/i32 during c, z: ref/(ref/i32 during c) during b, t: uniq/(ref/i32 during b) during w)\n    s is owner or ref\n    putAny(t, p@follow@ref)\n    p@follow = 5\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@p@follow = 5")] // ret5-i (I)
     [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, w0: ref/(s/T) during b, q: (uniq/i32 during c, uniq/(ref/i32 during b) during w)) -> Option<ref/(ref/i32 during c)>\n    s is owner or ref\n    q.0@follow = 5\n    putAny(q.1, q.0@follow@ref)\n    return .None\npublic func main() => ()\n", "")] // ret5-oc-v (V)
     [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, w0: ref/(s/T) during b, q: (uniq/i32 during c, uniq/(ref/i32 during b) during w)) -> Option<ref/(ref/i32 during c)>\n    s is owner or ref\n    putAny(q.1, q.0@follow@ref)\n    q.0@follow = 5\n    return .None\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@q.0@follow = 5")] // ret5-oc-i (I)
+    // An identity over a mixing pair slot (Identity edges), whose atom is related in each case by that case's edges: read by identity itself,
+    // which excludes them in every part (ov-split-i: where s is owner only V's own edges relate a and b), by the declaration judge, the formation
+    // proof in a body, a call's solve, a Closure's body, an associated formation and an exclusive raw borrow.
+    [InlineData("func f<s/T, V>(x: s/T, m: s/(ref/i32 during a) during c, n: s/(ref/i32 during b) during c) -> i32\n    s is owner or ref\n    V is s/(ref/i32 during a) during c\n    V is s/(ref/i32 during b) during c\n    origin c outlives a\n    origin c outlives b\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@V is s/(ref/i32 during b) during c")] // ov-split-i (I)
+    [InlineData("func f<s/T, V>(x: s/T, m: s/(ref/i32 during a) during c, n: s/(ref/i32 during b) during c) -> i32\n    s is owner or ref\n    V is s/(ref/i32 during a) during c\n    V is s/(ref/i32 during b) during c\n    origin c outlives a\n    origin c outlives b\n    origin a == b\n    return 0\npublic func main() => ()\n", "")] // ov-split-v (V)
+    [InlineData("func f<s/T, U>(z: ref/(s/i32 during c) during b, h: (i32) -> Option<ref/U during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    return 0\npublic func main() => ()\n", "")] // decl-res-v (V)
+    [InlineData("func f<s/T, U>(p: ref/i32 during b, z: s/i32 during c, h: (i32) -> Option<ref/U during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during b")] // decl-res-i (I)
+    [InlineData("func f<s/T, U>(z: s/i32 during c, zb: ref/i32 during b, h: (i32) -> Option<ref/U during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    origin c outlives b\n    return 0\npublic func main() => ()\n", "")] // decl-cl-v (V)
+    [InlineData("func probe<W>() -> i32 => 0\nstruct H<X> {k}\n    public let v: Option<ref/X during k>\nfunc f<s/T, U>(z: ref/(s/i32 during c) during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    let n = probe<H<U> during b>()\n    return n\npublic func main() => ()\n", "")] // form-body-v (V)
+    [InlineData("func probe<W>() -> i32 => 0\nstruct H<X> {k}\n    public let v: Option<ref/X during k>\nfunc f<s/T, U>(z: s/i32 during c, zb: ref/i32 during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    let n = probe<H<U> during b>()\n    return n\npublic func main() => ()\n", "UnprovenConstraint_Kd@probe<H<U> during b>()")] // form-body-i (I)
+    [InlineData("func probe<W>() -> i32 => 0\nstruct H<X> {k}\n    public let v: Option<ref/X during k>\nfunc f<s/T, U>(z: s/i32 during c, zb: ref/i32 during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    origin c outlives b\n    let n = probe<H<U> during b>()\n    return n\npublic func main() => ()\n", "")] // form-cl-v (V)
+    [InlineData("func g<X>(v: Option<ref/X during k>, m: uniq/Option<ref/i32 during k>) -> i32 => 0\nfunc f<s/T, U>(z: ref/(s/i32 during c) during b, m: uniq/Option<ref/i32 during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    return g<U>(.None, m)\npublic func main() => ()\n", "")] // solve-v (V)
+    [InlineData("func g<X>(v: Option<ref/X during k>, m: uniq/Option<ref/i32 during k>) -> i32 => 0\nfunc f<s/T, U>(z: s/i32 during c, m: uniq/Option<ref/i32 during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    return g<U>(.None, m)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@.None")] // solve-i (I)
+    [InlineData("func f<s/T, U>(z: ref/(s/i32 during c) during b, zb: ref/i32 during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    let g = func [] () -> i32\n        let w: Option<ref/U during b> = .None\n        return 0\n    return 0\npublic func main() => ()\n", "")] // d2-clo-v (V)
+    [InlineData("func f<s/T, U>(z: s/i32 during c, zb: ref/i32 during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    let g = func [] () -> i32\n        let w: Option<ref/U during b> = .None\n        return 0\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during b")] // d2-clo-i (I)
+    [InlineData("contract Lend\n    associate Item(step) for ref/Self during step\nfunc f<s/T, X, U>(z: ref/(s/X during c) during b) -> Option<U.(Lend).Item(b)>\n    s is owner or ref\n    U is s/X during c\n    U is Lend\n    return .None\npublic func main() => ()\n", "")] // assoc-res-v (V)
+    [InlineData("func f<s/T, k/R, U, V>(z1: ref/(s/i32 during c) during b, z2: ref/(k/i32 during d) during b) -> i32\n    s is owner or ref\n    k is owner or ref\n    U is s/i32 during c\n    V is k/i32 during d\n    let w: Option<ref/(U, V) during b> = .None\n    return 0\npublic func main() => ()\n", "")] // a-two-v (V)
+    [InlineData("func f<s/T, k/R, U, V>(z1: ref/(s/i32 during c) during b, z2: k/i32 during d) -> i32\n    s is owner or ref\n    k is owner or ref\n    U is s/i32 during c\n    V is k/i32 during d\n    let w: Option<ref/(U, V) during b> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/(U, V) during b")] // a-two-i (I)
+    [InlineData("func f<s/T, U>(x: ref/i32 during c, q: raw/i32) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    unsafe\n        let v: uniq/i32 during c = (*q)@uniq\n    return 0\npublic func main() => ()\n", "")] // id-raw-v (V)
+    [InlineData("func f<s/T, U>(x: ref/i32 during c, q: raw/i32) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    U is Owned\n    unsafe\n        let v: uniq/i32 during c = (*q)@uniq\n    return 0\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd@(*q)@uniq")] // id-raw-i (I)
     public void ARelationInEveryCaseIsProvenInEachByItsPremises(string program, string records) => AssertRecords(program, records);
 
     private static void AssertRecords(string program, string records)

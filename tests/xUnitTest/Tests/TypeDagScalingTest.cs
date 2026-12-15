@@ -282,13 +282,15 @@ public partial class TypeDagScalingTest
     [InlineData("identityArgument", 40)]
     public async Task BindingWalksOfAClosedChainFinish(string shape, int size)
     {
-        var source = Source(shape, size);
-        var cancel = TestContext.Current.CancellationToken;
-        var run = Task.Run(() => MirBuildTest.Compile(source), cancel);
-        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
-        var c = await run;
+        var c = await CompileInTime(Source(shape, size));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
+
+    // SPEC 8.15.2, 23.1.1 (o757 C1 2b): an identity premise's per-case edges range over its slots' binders within PairBinder.CaseBound, so 40
+    // mixed binders slotted in one side add one edge, not 2^40, beside the definition's CaseLimit record.
+    [Fact]
+    public async Task AnIdentityPremisesCasesStayWithinTheCaseBound()
+        => Assert.Equal([DiagnosticCode.OwnershipCaseLimit_Kd], (await CompileInTime(Source("identityWide", 40))).Binding.Issues.Select(static x => x.Code));
 
     // SPEC 9.6 (R7-N2c): member lookup's walk is linear in the layers it reads, on a chain and on a cycle, where its test may go three times round.
     [Theory]
@@ -988,6 +990,12 @@ public partial class TypeDagScalingTest
                 var value = string.Concat(Enumerable.Range(1, size).Reverse().Select(static i => $"E{i}.A(")) + "E0.Z(1)" + new string(')', size);
                 return text.Append($"func pass(v: E{size}) -> E{size} => v@move\nfunc sink(v: E{size}) -> () => ()\nfunc mk() -> E{size} => {value}\n")
                     .Append("public func main() -> ()\n    sink(pass(mk()))\n    return\n").ToString();
+            case "identityWide":
+                var binders = Enumerable.Range(1, size).ToArray();
+                text.Append($"func probe<{string.Join(", ", binders.Select(static i => $"s{i}/T{i}"))}, U>(x: ref/i32 during b, y: ref/i32 during c) -> i32\n");
+                text.Append(string.Concat(binders.Select(static i => $"    s{i} is owner or ref\n")));
+                text.Append($"    U is ({string.Join(", ", binders.Select(static i => $"s{i}/T{i} during c"))})\n");
+                return text.Append("    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n").ToString();
             case "chain":
                 for (var i = 0; i < size; i++)
                 {
@@ -1034,6 +1042,15 @@ public partial class TypeDagScalingTest
 
                 return text.Append(shape == "originLets" ? "    return\npublic func main() -> ()\n    let x = 1\n    f(x@ref)\n    return\n" : "    return\npublic func main() -> ()\n    f(1)\n    return\n").ToString();
         }
+    }
+
+    // A compilation within the 60 s deadline of the walks whose wrong form never ends.
+    private static async Task<Compilation> CompileInTime(string source)
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MirBuildTest.Compile(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        return await run;
     }
 
     // A `let` DAG t_{k+1} = (t_k, t_k), t_0 = (p, p), and its use: a leaf through `keep`, a `let` copy and depth + 1 projections, or a

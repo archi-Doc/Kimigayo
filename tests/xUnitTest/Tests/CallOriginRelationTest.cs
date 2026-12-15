@@ -756,18 +756,22 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // R7-C3 (F's C2 ruling 307 (2); SPEC 8.2.3, 15.6.1): Type identity decides the structure, the Origin relation the Origins. Under the
     // identity premise the result's Type is T's, so an Origin difference stays the relation's record (`during a`: `(one and a)` needs
     // `one outlives a`), it holds under `origin a outlives one`, and only a structure that differs is a Type mismatch. R7-O1 H: the
-    // mismatch's outer layer is a position of its own, `(one and a)` into `one`, which A5 judges at the value (SPEC 23.1.2: its own
-    // failure; a record added on a rejected program, DECISIONS Q13).
+    // mismatch's outer layer is a position of its own, `(one and a)` into `one`, which A5 judges at the value (SPEC 23.1.2); the premise
+    // below proves it.
     [InlineData(OneOf + "ref/T during a\n    T is uniq/Meter during a\n    return ir(one, 0)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(OneOf + "ref/T during one\n    T is uniq/Meter during a\n    origin a outlives one\n    return ir(one, 0)\n", "clean")]
-    [InlineData(OneOf + "ref/i32 during one\n    T is uniq/Meter during a\n    let r = ir(one, 0)\n    return r\n", "1*TypeMismatch_Kd 1*UnprovenOriginRelation_Kd")]
+    [InlineData(OneOf + "ref/i32 during one\n    T is uniq/Meter during a\n    let r = ir(one, 0)\n    return r\n", "1*TypeMismatch_Kd")]
+    // O-757 C1 2b (SPEC 15.6.1, 8.2.3): `uniq/One<T>` is well formed only where OwnedOrigins(T) outlives `one`, and the identity puts `a`
+    // among them, so `a outlives one` needs no clause; the same use without the identity, or at `during w`, is unproven.
+    [InlineData(OneOf + "ref/T during one\n    T is uniq/Meter during a\n    let r = ir(one, 0)\n    return r\n", "clean")]
+    [InlineData(OneOf + "ref/T during w\n    T is uniq/Meter during a\n    let r = ir(one, 0)\n    return r\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(OneOf + "i32\n    T is uniq/Meter during a\n    let v: Option<ref/i32 during one> = .Some(w)\n    return 0\n", "clean")]
+    [InlineData(OneOf + "i32\n    let v: Option<ref/i32 during one> = .Some(w)\n    return 0\n", "1*UnprovenOriginRelation_Kd")]
     // R7-C3 (F's C2 ruling 315; SPEC 8.2.3, 15.6.1): the walk's root pair is formed once, at its intake, and published with its parts,
     // so CheckTypeUse's decomposition reads the pair the walk walked: a Closure's input under the identity premise fits the argument's
     // structure and keeps only the Origin relation's record (fail-before: CheckFaulted_Kd; dev a585b50a5 adds NoApplicableOverload_Kd at
     // the call), as the twin without the premise does on every side.
-    // O-757 C1 (o757 ruling 9.2, group B, counted; design-r2's iu 1 -> 2): under the identity premise this invalid row gains a second
-    // record at the same call.
-    [InlineData(OneOf + "i32\n    T is uniq/Meter during a\n    let k = func (x: ref/T during w) -> i32 => 0\n    return k(ir(one, 0))\n", "2*UnprovenOriginRelation_Kd")]
+    [InlineData(OneOf + "i32\n    T is uniq/Meter during a\n    let k = func (x: ref/T during w) -> i32 => 0\n    return k(ir(one, 0))\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(OneOf + "i32\n    let k = func (x: ref/T during w) -> i32 => 0\n    return k(ir(one, 0))\n", "1*UnprovenOriginRelation_Kd")]
     // R7-C3 (F's C2 ruling 316, the Middle's C6; SPEC 8.2.3, 15.6.1): a call of a Function value whose input names a premise-identified
     // Type is accepted where its no-premise twin is: the identity changes no structure, and `origin a outlives one` makes the input well

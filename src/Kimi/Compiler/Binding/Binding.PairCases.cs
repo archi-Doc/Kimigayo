@@ -253,16 +253,7 @@ public sealed partial class Binding
             return origin; // A projection the completion leaves with no Type rests on that failure's record.
         }
 
-        var at = new UseScope(use);
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
-        {
-            return this.StoredMeet(image, ref at, ref slots, query);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
+        return this.StoredMeetAt(image, use, ref slots);
     }
 
     /// <summary>Gets the outer-Origin slot of a pair occurrence (SPEC 8.1.2): its annotation, the own slot of an application
@@ -554,11 +545,28 @@ public sealed partial class Binding
         return condition;
     }
 
+    // The Origins a Type stores at a use (OwnedOrigins, SPEC 15.2.3, 8.1.2), by StoredMeet's one walk under its own query: the meet of
+    // those every Semantics case holds (null where none), each pair slot that only its binder's borrow cases hold going to `slots` with
+    // those cases. Its readers: OwnedImage, and an identity premise's forward edges per case (AddConstraintPremises).
+    private BoundOrigin? StoredMeetAt(BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
+    {
+        var at = new UseScope(use);
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.StoredMeet(type, ref at, ref slots, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
     // The Origins a Type stores (OwnedOrigins, SPEC 15.2.3), by the steps every stored walk reads: its stored slot, its owned atom, its
     // Origin arguments and its parts. A pair slot that only its binder's borrow cases hold (RequiredCondition: neither every case nor a
     // binder the use does not number) goes to `slots` with those cases, made at the first (SPEC 8.1.1, 8.1.2, 15.6.1: `o` is absent in
-    // the others); the rest are met, null when none. Its readers: OwnedImage per case, OwnedMeet in every case (SPEC 15.3.6). Each distinct
-    // part is met once per `query` (DECISIONS BU-19): a revisit meets the same Origins again, and states the same slots twice.
+    // the others); the rest are met, null when none. Its one caller is StoredMeetAt. Each distinct part is met once per `query`
+    // (DECISIONS BU-19): a revisit meets the same Origins again, and states the same slots twice.
     private BoundOrigin? StoredMeet(BoundType type, ref UseScope use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots, uint query)
     {
         var meet = this.StoredSlot(type, ref use, out var slot, default);
