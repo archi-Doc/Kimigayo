@@ -436,6 +436,11 @@ public sealed partial class Binding
         }
 
         this.FormWrittenClauses(type, receiver); // The subject, which the projection's Type does not hold.
+        if (this.formingBody.IsBody)
+        {
+            this.OweEvidence(type, evidence, scope, syntax); // SPEC 8.6.1: a projection uses the conformance.
+        }
+
         var projection = this.ProjectionIdentity(type, associated, search.Reference, qualifier);
         this.PublishProjectionMember(syntax, associated);
         Complete(syntax.Right, projection);
