@@ -79,6 +79,26 @@ public sealed partial class Binding
         return ReferenceEquals(read, held) ? meet : this.HeldAtomIn(slice, read, site);
     }
 
+    // SPEC 15.6.5 ("A region whose candidate a Closure body or a Constraint proof takes as its value outlives that candidate in its own
+    // body"; O-747 (A); PLAN G2297): whether `origin`, a region fixed at its call by its value in the case whose borrows are `borrows`, is
+    // or meets a raw anchor Owned read by its sources (anchorReadings): it outlives that reading, so A5 relates each of its in-edges to
+    // it (ReadMeetIn), as it does a meet's.
+    internal bool ReadsAnchor(BoundOrigin origin, BorrowPattern borrows)
+    {
+        if (this.anchorReadings.Count == 0 || (this.FixedAtCall(origin) ? this.SourcesValue(origin, borrows) : origin) is not { } value)
+        {
+            return false;
+        }
+
+        var found = this.anchorReadings.ContainsKey(value);
+        for (var i = 0; !found && i < value.Operands.Count; i++)
+        {
+            found = this.anchorReadings.ContainsKey(value.Operands[i]);
+        }
+
+        return found;
+    }
+
     // SPEC 15.3.6, 15.6.5 (RS-6b rule 7, M's ruling 3.1; PLAN G2146): an atom's kind in the class of `body`'s views whose least case is
     // `borrows` and which agree with it on `fixedBinders` (RS-6b's (B, F), Close's name), with the value of an atom read by value there
     // (OriginAtomEntry.ByValue). A region of row 5 or 6 reads its value over the class's case set, At(region, CaseSet(B, F)) (Table.At, RS-6b

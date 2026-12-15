@@ -41,6 +41,11 @@ public sealed partial class Binding
     private static Koto JudgedAt(BindingScope scope)
         => scope.Owner is FunctionKoto function && ((Koto?)function.Body ?? function.ExpressionBody) is { } body ? body : scope.Owner;
 
+    // SPEC 7.7.1, 7.7.2, 7.7.4, 15.6.1 (PLAN G2245): the node from which a question about the value at `node` is asked. An anonymous
+    // function's value, its captures included, is formed by the body around it: its literal's parent; the literal's signature and
+    // environment are premises of its own body alone. Any other node is its own.
+    private static Koto EvaluatedAt(Koto node) => node is FunctionKoto { IsAnonymous: true } ? node.Parent! : node;
+
     // The first local region of an Origin or of its meet's operands.
     private static BoundOrigin? RegionOperand(BoundOrigin origin)
     {
@@ -92,7 +97,8 @@ public sealed partial class Binding
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
-    // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body.
+    // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body. A
+    // question about the literal's own value is asked in the scope around it (EvaluatedAt).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope, BorrowPattern slot)
     {
         var held = this.readsUnboundedRegion;
@@ -120,12 +126,12 @@ public sealed partial class Binding
             while (true)
             {
                 read = this.WithOpenAnchors(read, body, varying, borrows);
+                read = this.AnchorSources(read, body);
                 if (this.AnchorWaits(read, body))
                 {
                     (this.readsUnboundedRegion, proven) = (true, false);
                 }
 
-                read = this.AnchorSources(read, body);
                 var condition = borrows | slot;
                 if (proven && !leaf.Holds(read, BoundOrigin.Static, condition))
                 {
@@ -210,7 +216,7 @@ public sealed partial class Binding
     private ConstraintProof ProveOwned(BoundType type, Koto context, out OwnedRest rest)
     {
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned));
-        var scope = this.ConstraintScope(context);
+        var scope = this.ConstraintScope(EvaluatedAt(context));
         var proof = this.ProveConstraint(proposition, scope, context);
         rest = new(this.OwnedWork(type, scope, BorrowPattern.None), scope);
         return proof;
@@ -340,8 +346,9 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 15.3.6 (PLAN G1997): whether `origin` is or meets a raw anchor `body` formed while that body is being bound
     // (RegionBounded): a later line can still put a source above it, so StaticOrigin's read of it has no answer yet, as a `var` region's.
-    // Each anchor `body` formed that `origin` is or meets, which StaticOrigin reads by its sources (AnchorSources), is marked as read so
-    // (anchorMarks), waiting or not: that reading is the candidate the Constraint proof takes (AnchorReading; DECISIONS R7-M333).
+    // Each anchor `body` formed that `origin` is or meets, which StaticOrigin reads by its sources (AnchorSources: itself among them, and
+    // each anchor that is a source of it, read in turn), is marked as read so (anchorMarks), waiting or not: that reading is the candidate
+    // the Constraint proof takes (AnchorReading; DECISIONS R7-M333).
     private bool AnchorWaits(BoundOrigin origin, ExecutableBody body)
     {
         var waits = false;
@@ -359,10 +366,23 @@ public sealed partial class Binding
         return !this.RegionBounded(origin);
     }
 
-    // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region.
+    // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region. A
+    // judging node that is itself a literal (JudgedAt: a function's whole expression body) is a node of that body, so its signature is no
+    // premise (proofSubject; PLAN G2245); a work is cached by its Type and scope, so no other subject of the moment is read.
     private readonly struct StaticLeaf(Binding binding, Koto use, ExecutableBody body, Koto? function) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => binding.ProvesOriginOutlives(longer, shorter, use, body, condition) || binding.SolvedStatic(longer, function, condition);
+        {
+            var subject = binding.proofSubject;
+            binding.proofSubject = use is FunctionKoto { IsAnonymous: true } ? use : null;
+            try
+            {
+                return binding.ProvesOriginOutlives(longer, shorter, use, body, condition) || binding.SolvedStatic(longer, function, condition);
+            }
+            finally
+            {
+                binding.proofSubject = subject;
+            }
+        }
     }
 }
