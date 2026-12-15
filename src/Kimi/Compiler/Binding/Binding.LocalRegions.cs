@@ -27,7 +27,7 @@ namespace Kimi.Compiler;
 // the region, an inclusion (the value outlives the region), or none where those bounds reach nothing (Reaches): the region is then fixed
 // with no candidate (FixedWithNoCandidate), whatever bound a later use records on it, and its own body reads the region itself; a
 // published value's regions take the bounds recorded on the region before (HandBounds; O-725 (a)), as InferLocalOrigins hands them on, and
-// each Origin the region is recorded to outlive after (RecordRegionTarget; PLAN G2255);
+// each Origin that a region published as an inclusion is recorded to outlive after (RecordRegionTarget; PLAN G2255);
 // a slot that the local's equality fixes, `let` or `var`, is a region whose
 // value is the equality's other end as the body reads it, an equality, or an inclusion where that end holds a region published as one
 // (FixedRegion, LocalRegion.Equality; SPEC 15.3.6 "Unless fixed by equality", PLAN G1369). Its
@@ -110,7 +110,8 @@ namespace Kimi.Compiler;
 // readers above, and a written Origin's region is what a comparison constrains.
 // Must not: let a reader at a use in the local's own body take a `let` slot as written. The one exception, decided at one place
 // (Binding.OriginProof's OriginAtUse with the comparison): a Callable comparison's relation, in its walk and its conditions alike, is a
-// later use that constrains the slot, so it reads the region, an inference variable (SlotAtUse; the owner's O-363 (a)). It constrains
+// later use that constrains the slot, so it reads the region, an inference variable (the owner's O-363 (a)), unless the region equals its
+// value (LocalRegion.Equality), which it then reads in its ends and premises (EqualValue; PLAN G2255). It constrains
 // the region only where the region is named, so a read elsewhere still takes the value (O-375 Q1 (a)). A nested function's signature or
 // body reads the region, fixed there (SPEC 15.3.4, DECISIONS BU-28), as a fixed Origin equal to its value where the body carries it
 // (CarriedIn; SPEC 15.6.5's Closure sentence). Where a Closure's entries carry a `let` region whose value names a raw anchor with a stated
@@ -486,7 +487,7 @@ public sealed partial class Binding
     // carries it, which the oracle and ValueIn read, not this). A value holds no region of its
     // own body with a value (PublishRegionValue reads each through once), so a read is one step per region and a meet's operands are read
     // once each per read (at `least`, and again at All where that read changes the Origin). A Callable
-    // comparison's relation does not call it: it reads the region (the owner's O-363 (a); the contract above).
+    // comparison's relation reads the region where that may lie inside its value (EqualValue; the owner's O-363 (a); the contract above).
     // SPEC 8.15.2, 15.6.5 (Rule 3's equality over an up-set; RS-7d): a judgment required in the cases from `least` up (None where it is
     // required in every case, a case-free use) reads the value where it is one Origin in every one of them: the read at `least`
     // (RegionValueIn) where it is the read at All, every entry's, the same object (Meet interns); else the region itself, which the
@@ -2835,8 +2836,9 @@ public sealed partial class Binding
     // publication on, `region`'s own body reads `value` in its place, so a relation recorded on it before is one on the regions of the body
     // that `value` names, and is recorded there too: each Origin it outlives, one that `value` outlives (RecordRegionTarget), and, where
     // `value` is one region, each Origin that outlives it, one that outlives that region. Must not: leave a bound on `region` alone, where no
-    // walk from another region reaches it (BoundAtoms, LowerEnds and ChainsOf read a published value). A comparison's bound on `region`,
-    // recorded later, is handed on where it is recorded (RecordRegionTarget).
+    // walk from another region reaches it (BoundAtoms, LowerEnds and ChainsOf read a published value). A comparison's later bound names the
+    // value itself where `region` equals it (EqualValue), and is handed on where it is recorded where `region` may lie inside it
+    // (RecordRegionTarget).
     private void HandBounds(BoundOrigin region, LocalRegion record, BoundOrigin value)
     {
         for (var i = 0; i < record.Targets.Count + (record.MeetTargets?.Count ?? 0); i++)
@@ -3601,9 +3603,11 @@ public sealed partial class Binding
     // operand does). Each new entry moves the graph's version, as a region's value reads every one the walk reaches (ChainsOf).
     // SPEC 15.4.4, 15.6.5 (PLAN G2255): where the longer end has a published value, the bound is recorded on that value too, as every walk
     // reads the value in the region's place (ReadTarget): on each published entry, raw, at the bound's Condition joined with the entry's.
-    // The region keeps the bound as well, since a comparison's row names the region after its publication (O-363 (a)) and is judged there.
-    // One direction only: the value outlives the region, so it outlives what the region outlives, which adds no requirement; what outlives
-    // the region need not outlive the value. A value names no region with a value, so this ends after one step.
+    // The region keeps the bound as well, since a comparison's row names a region published as an inclusion after its publication (O-363
+    // (a)) and is judged there. One direction, the inclusion's: the value outlives the region, so it outlives what the region outlives,
+    // which adds no requirement; what outlives the region need not outlive the value, and the comparison leaves no row for it that the
+    // values do not prove (LeavesBodyRows, O-400 (b)). A region equal to its value is read as the value by the comparison (EqualValue). A
+    // value names no region with a value, so this ends after one step.
     private void RecordRegionTarget(BoundOrigin source, BoundOrigin target, BorrowPattern condition, ExecutableBody body)
     {
         var meet = source.Kind == OriginKind.Intersection;
