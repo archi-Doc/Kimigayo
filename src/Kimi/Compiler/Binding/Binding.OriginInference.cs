@@ -1341,10 +1341,11 @@ public sealed partial class Binding
             }
         }
 
-        // An Origin that, or an operand of which, a Function Type the collection is inside quantifies per call (Quantifiers).
+        // An Origin that, or an operand of which, a Function Type the collection is inside quantifies per call (Quantifiers); a rigid Origin
+        // of the comparison is none, whatever syntax formed them.
         internal bool Quantifies(BoundOrigin origin)
         {
-            for (var i = 0; origin.Kind == OriginKind.Input && i < this.Quantifiers.Count; i++)
+            for (var i = 0; origin.Kind == OriginKind.Input && !origin.IsRigid && i < this.Quantifiers.Count; i++)
             {
                 if (ReferenceEquals(origin.Binder, this.Quantifiers[i]))
                 {

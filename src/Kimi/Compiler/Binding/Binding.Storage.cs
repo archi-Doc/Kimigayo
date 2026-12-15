@@ -113,8 +113,8 @@ public sealed partial class Binding
     private static bool IsStoredVariable(Koto node)
         => node is VariableKoto && node is not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement };
 
-    // SPEC 15.3.4: whether `type` is a Function Type that quantifies `binder`'s input atoms per call (BoundType.Binder), so an atom of that
-    // binder inside it is its own. One syntax can form signatures at several levels of a Type: a walk that rewrites `binder`'s inputs at an
+    // SPEC 15.3.4: whether `type` is a Function Type that quantifies `binder`'s input atoms per call (BoundType.Binder), so a declared atom
+    // of that binder inside it is its own (a comparison's rigid one, BoundOrigin.IsRigid, never is). One syntax can form signatures at several levels of a Type: a walk that rewrites `binder`'s inputs at an
     // outer level never enters such a part.
     private static bool QuantifiesInputsOf(BoundType type, Koto binder) => type.Kind == BoundTypeKind.Function && ReferenceEquals(type.Binder, binder);
 
@@ -769,7 +769,8 @@ public sealed partial class Binding
     }
 
     // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
-    // images (BoundType.Binder); a signature nested in it keeps its own.
+    // images (BoundType.Binder); a signature nested in it keeps its own. What a Function Item inherits, an environment Tuple that Owned
+    // closes as the Item's signature (CallSignature, ClosedSignature), enters here too, so the parts are the Type's, never two members.
     private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
@@ -780,6 +781,26 @@ public sealed partial class Binding
         finally
         {
             this.rewrittenParts.End(query);
+        }
+    }
+
+    // A signature that quantifies an input, its own per-call Origins restated as `owner`'s input atoms at `level` (BoundOrigin.InputSlot).
+    private BoundType RestatedSignature(BoundType signature, Koto owner, int level)
+    {
+        var count = signature.Components[0].Components.Count;
+        var inputs = this.originScratch.Rent(count);
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                inputs[i] = this.OriginAtom(owner, OriginKind.Input, BoundOrigin.InputSlot(level, i));
+            }
+
+            return this.SubstituteSignature(signature, signature.Binder!, inputs.AsSpan(0, count));
+        }
+        finally
+        {
+            this.originScratch.Return(inputs, clearArray: true);
         }
     }
 

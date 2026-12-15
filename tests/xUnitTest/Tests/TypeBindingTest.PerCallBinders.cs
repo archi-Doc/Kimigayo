@@ -16,6 +16,8 @@ namespace XunitTest;
 // in a mixed nested Type, a result meet and with an Origin introduced by the result.
 // The rows marked PLAN G2243 (SPEC 15.3.4): one Function Type syntax (a generic result Type or an associated Type) forms
 // signatures at several levels of one Type, and each level's own per-call Origins are its own in a substitution.
+// The rows marked PLAN G2248 (SPEC 15.3.7): a comparison's required per-call Origins are rigid and its own, at whatever level
+// and on whatever side the same syntax formed them; a pair layer's per-call Origin corresponds as a borrow's does.
 public partial class TypeBindingTest
 {
     public static TheoryData<string, string, string> PerCallBinderRows => new()
@@ -1805,6 +1807,450 @@ public partial class TypeBindingTest
                 return n(x, x)
             """,
             string.Empty
+        },
+        // encl-i (invalid, SPEC 15.3.7, 15.6.1; PLAN G2248): two contravariant steps: the enclosing signature's input premise says nothing of the nested one's own per-call Origin.
+        {
+            "encl-i",
+            """
+            func mk<U>(x: U) -> ((ref/U) -> ref/i32) => mk(x@move)
+
+            func take<V>(x: V) -> ((V) -> i32) => take(x@move)
+
+            func f(b: ref/i32, g: (ref/(((ref/i32) -> ref/i32 during b) -> i32, ref/i32 during b)) -> ref/i32)
+                var h = mk((take(mk(0)), b))
+                h = g@move
+            """,
+            "UnprovenOriginContract_Kd g@move"
+        },
+        // encl-v (valid, SPEC 15.3.7; PLAN G2248): encl-i given the nested signature's own form.
+        {
+            "encl-v",
+            """
+            func mk<U>(x: U) -> ((ref/U) -> ref/i32) => mk(x@move)
+
+            func take<V>(x: V) -> ((V) -> i32) => take(x@move)
+
+            func f(b: ref/i32, g: (ref/(((ref/i32) -> ref/i32) -> i32, ref/i32 during b)) -> ref/i32)
+                var h = mk((take(mk(0)), b))
+                h = g@move
+            """,
+            string.Empty
+        },
+        // step-i (invalid, SPEC 15.3.7, 15.6.1; PLAN G2248): one step, the syntax once on each side.
+        {
+            "step-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func g(p: ref/(W<i32>.(Fn).T0, ref/i32 during b)) -> ref/i32 during p => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<((ref/i32) -> ref/i32 during b, ref/i32 during b)>.(Fn).T0 = g
+            """,
+            "UnprovenOriginContract_Kd g"
+        },
+        // step-v (valid, SPEC 15.3.7; PLAN G2248): step-i with the required nested signature in its own form.
+        {
+            "step-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func g(p: ref/(W<i32>.(Fn).T0, ref/i32 during b)) -> ref/i32 during p => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<((ref/i32) -> ref/i32, ref/i32 during b)>.(Fn).T0 = g
+            """,
+            string.Empty
+        },
+        // res2-i (invalid, SPEC 15.3.7; PLAN G2248): the implementation's Origin, solved to the outer required one, is not the nested required one.
+        {
+            "res2-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, R>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> (R, ref/i32)
+
+            func g(x: ref/(ref/i32 during b)) -> ((ref/i32) -> (i32, ref/i32 during x), ref/i32 during x) => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<ref/i32 during b, W<i32, i32>.(Fn).T0>.(Fn).T0 = g
+            """,
+            "UnprovenOriginContract_Kd g"
+        },
+        // res2-v (valid, SPEC 15.3.7; PLAN G2248): res2-i whose nested result follows its own input.
+        {
+            "res2-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, R>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> (R, ref/i32)
+
+            func g(x: ref/(ref/i32 during b)) -> ((ref/i32) -> (i32, ref/i32), ref/i32 during x) => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<ref/i32 during b, W<i32, i32>.(Fn).T0>.(Fn).T0 = g
+            """,
+            string.Empty
+        },
+        // img-i (invalid, SPEC 15.3.7; PLAN G2248): the solved Origin is not the nested implementation's own.
+        {
+            "img-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, R>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> (R, ref/i32)
+
+            func g(x: ref/(ref/i32 during b)) -> (W<i32, ref/i32 during x>.(Fn).T0, ref/i32 during x) => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<ref/i32 during b, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = g
+            """,
+            "UnprovenOriginContract_Kd g"
+        },
+        // img-v (valid, SPEC 15.3.7; PLAN G2248): img-i whose nested result follows its own input.
+        {
+            "img-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, R>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> (R, ref/i32)
+
+            func g(x: ref/(ref/i32 during b)) -> ((ref/i32) -> (ref/i32, ref/i32), ref/i32 during x) => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<ref/i32 during b, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = g
+            """,
+            string.Empty
+        },
+        // conf-i (invalid, SPEC 8.6.3, 15.3.7; PLAN G2248): step-i's relation at a requirement's input.
+        {
+            "conf-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            contract Maker
+                func make(self: ref/Self, b: ref/i32, h: W<(W<i32>.(Fn).T0, ref/i32 during b)>.(Fn).T0) -> i32
+                    origin b outlives self
+
+            struct S
+                Self is Maker
+                public init() => ()
+                public func make(self: ref/Self, b: ref/i32, h: W<((ref/i32) -> ref/i32 during b, ref/i32 during b)>.(Fn).T0) -> i32 => 0
+            """,
+            "IncompatibleContractImplementation_Kd Self is Maker"
+        },
+        // conf-v (valid, SPEC 8.6.3, 15.3.7; PLAN G2248): its valid twin.
+        {
+            "conf-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            contract Maker
+                func make(self: ref/Self, b: ref/i32, h: W<(W<i32>.(Fn).T0, ref/i32 during b)>.(Fn).T0) -> i32
+                    origin b outlives self
+
+            struct S
+                Self is Maker
+                public init() => ()
+                public func make(self: ref/Self, b: ref/i32, h: W<((ref/i32) -> ref/i32, ref/i32 during b)>.(Fn).T0) -> i32 => 0
+            """,
+            string.Empty
+        },
+        // chain-i (invalid, SPEC 15.3.7; PLAN G2248): three signatures of one syntax in one chain.
+        {
+            "chain-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func f(b: ref/i32, g: W<(W<((ref/i32) -> ref/i32 during b, ref/i32 during b)>.(Fn).T0, ref/i32 during b)>.(Fn).T0)
+                let h: W<(W<(W<i32>.(Fn).T0, ref/i32 during b)>.(Fn).T0, ref/i32 during b)>.(Fn).T0 = g@move
+            """,
+            "UnprovenOriginContract_Kd g@move"
+        },
+        // chain-v (valid, SPEC 15.3.7; PLAN G2248): its valid twin.
+        {
+            "chain-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func f(b: ref/i32, g: W<(W<((ref/i32) -> ref/i32, ref/i32 during b)>.(Fn).T0, ref/i32 during b)>.(Fn).T0)
+                let h: W<(W<(W<i32>.(Fn).T0, ref/i32 during b)>.(Fn).T0, ref/i32 during b)>.(Fn).T0 = g@move
+            """,
+            string.Empty
+        },
+        // clo-i (invalid, SPEC 7.7.4, 15.3.7; PLAN G2248): step-i with a Closure in a local.
+        {
+            "clo-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func f(b: ref/i32)
+                let r = func [] (p: ref/(W<i32>.(Fn).T0, ref/i32 during b)) -> ref/i32 during p => p.1
+                let h: W<((ref/i32) -> ref/i32 during b, ref/i32 during b)>.(Fn).T0 = r
+            """,
+            "UnprovenOriginContract_Kd r"
+        },
+        // clo-v (valid, SPEC 7.7.4, 15.3.7; PLAN G2248): its valid twin.
+        {
+            "clo-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func f(b: ref/i32)
+                let r = func [] (p: ref/(W<i32>.(Fn).T0, ref/i32 during b)) -> ref/i32 during p => p.1
+                let h: W<((ref/i32) -> ref/i32, ref/i32 during b)>.(Fn).T0 = r
+            """,
+            string.Empty
+        },
+        // cla-i (invalid, SPEC 7.7.4, 15.3.7; PLAN G2248): img-i with a Closure whose written result names its parameter.
+        {
+            "cla-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, R>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> (R, ref/i32)
+
+            func f(b: ref/i32)
+                let r = func [] (p: ref/(ref/i32 during b)) -> (W<i32, ref/i32 during p>.(Fn).T0, ref/i32 during p) => $abort("no")
+                let h: W<ref/i32 during b, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = r
+            """,
+            "UnprovenOriginContract_Kd r"
+        },
+        // cla-v (valid, SPEC 7.7.4, 15.3.7; PLAN G2248): its valid twin.
+        {
+            "cla-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, R>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> (R, ref/i32)
+
+            func f(b: ref/i32)
+                let r = func [] (p: ref/(ref/i32 during b)) -> ((ref/i32) -> (ref/i32, ref/i32), ref/i32 during p) => $abort("no")
+                let h: W<ref/i32 during b, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = r
+            """,
+            string.Empty
+        },
+        // gen-i (invalid, SPEC 10.5, 15.3.7; PLAN G2248): step-i with a generic function's reference.
+        {
+            "gen-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func g<U>(p: ref/(W<i32>.(Fn).T0, ref/i32 during b, U)) -> ref/i32 during p => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<((ref/i32) -> ref/i32 during b, ref/i32 during b, i32)>.(Fn).T0 = g
+            """,
+            "UnprovenOriginContract_Kd g"
+        },
+        // gen-v (valid, SPEC 10.5, 15.3.7; PLAN G2248): its valid twin.
+        {
+            "gen-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func g<U>(p: ref/(W<i32>.(Fn).T0, ref/i32 during b, U)) -> ref/i32 during p => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<((ref/i32) -> ref/i32, ref/i32 during b, i32)>.(Fn).T0 = g
+            """,
+            string.Empty
+        },
+        // prem-i (invalid, SPEC 15.6.1, 15.3.7; PLAN G2248): the enclosing input gives b outlives the outer per-call Origin, not the nested one.
+        {
+            "prem-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, V, R>
+                Self is Fn
+                associate Fn.T0 is (ref/U, V) -> (R, ref/i32)
+
+            func g(x: ref/(ref/i32 during b), u: W<i32, i32, ref/i32 during x>.(Fn).T0) -> (i32, ref/i32 during x) => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<ref/i32 during b, (ref/i32, i32) -> (ref/i32 during b, ref/i32 during b), i32>.(Fn).T0 = g
+            """,
+            "UnprovenOriginContract_Kd g"
+        },
+        // prem-v (valid, SPEC 15.6.1, 15.3.7; PLAN G2248): a nested relation that the enclosing input's well-formedness proves.
+        {
+            "prem-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, V, R>
+                Self is Fn
+                associate Fn.T0 is (ref/U, V) -> (R, ref/i32)
+
+            func g(x: ref/(ref/i32 during b), u: W<i32, i32, ref/i32 during x>.(Fn).T0) -> (i32, ref/i32 during x) => $abort("no")
+
+            func f(b: ref/i32)
+                let h: W<ref/i32 during b, (ref/i32, i32) -> (ref/i32 during b, ref/i32), i32>.(Fn).T0 = g
+            """,
+            string.Empty
+        },
+        // ref-v (valid, SPEC 10.6, 15.3.6; PLAN G2248): a generic reference whose slot's solution quantifies its own per-call Origin.
+        {
+            "ref-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func g<U>(x: ref/U) -> ref/i32 => $abort("no")
+
+            func f()
+                let h: W<W<i32>.(Fn).T0>.(Fn).T0 = g
+            """,
+            string.Empty
+        },
+        // pair-v (valid, SPEC 8.1.2, 15.3.5; PLAN G2248): a pair layer as the per-call input, one syntax on both sides.
+        {
+            "pair-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<s/T, V>
+                Self is Fn
+                associate Fn.T0 is (s/i32, V) -> i32
+
+            func f<s/T>(t: s/T, b: ref/i32, g: W<s/T, ref/i32 during b>.(Fn).T0)
+                s is owner or ref
+                let h: W<s/T, ref/i32 during static>.(Fn).T0 = g@move
+            """,
+            string.Empty
+        },
+        // pairo-v (valid, SPEC 8.1.2, 15.4.3; PLAN G2248): pair-v with a result that follows it.
+        {
+            "pairo-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<s/T, V>
+                Self is Fn
+                associate Fn.T0 is (s/i32, V) -> Option<s/i32>
+
+            func f<s/T>(t: s/T, b: ref/i32, g: W<s/T, (ref/i32 during b, i32)>.(Fn).T0)
+                s is owner or ref
+                let h: W<s/T, (ref/i32 during static, i32)>.(Fn).T0 = g@move
+            """,
+            string.Empty
+        },
+        // pair-d-v (valid, SPEC 8.1.2, 15.3.7; PLAN G2248): pair-v over two syntaxes.
+        {
+            "pair-d-v",
+            """
+            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32, ref/i32 during b) -> i32)
+                s is owner or ref
+                let h: (s/i32, ref/i32 during static) -> i32 = g@move
+            """,
+            string.Empty
+        },
+        // pair-i (invalid, SPEC 8.1.2, 15.3.5; PLAN G2248): pair-d-v reversed: b does not outlive static.
+        {
+            "pair-i",
+            """
+            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32, ref/i32 during static) -> i32)
+                s is owner or ref
+                let h: (s/i32, ref/i32 during b) -> i32 = g@move
+            """,
+            "UnprovenOriginContract_Kd g@move"
+        },
+        // fix-v (valid, SPEC 10.7, 8.1.2; PLAN G2248): a pair layer's per-call Origin solved to a fixed one.
+        {
+            "fix-v",
+            """
+            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32) -> Option<s/i32>)
+                s is owner or ref
+                let h: (s/i32 during b) -> Option<s/i32 during b> = g@move
+            """,
+            string.Empty
+        },
+        // fix-i (invalid, SPEC 10.7, 8.1.2; PLAN G2248): fix-v whose required result is static.
+        {
+            "fix-i",
+            """
+            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32) -> Option<s/i32>)
+                s is owner or ref
+                let h: (s/i32 during b) -> Option<s/i32 during static> = g@move
+            """,
+            "UnprovenOriginContract_Kd g@move"
         },
     };
 

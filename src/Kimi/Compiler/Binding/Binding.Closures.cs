@@ -149,27 +149,12 @@ public sealed partial class Binding
     // and results written over a fixed Origin of the enclosing body stay as written.
     private BoundType ClosureExpectation(FunctionKoto function, BoundType expected)
     {
-        if (expected.Kind != BoundTypeKind.Function || !expected.CarriesAnyOrigin || expected.Binder is not { } binder ||
-            ReferenceEquals(binder, function))
+        if (expected.Kind != BoundTypeKind.Function || !expected.CarriesAnyOrigin || expected.Binder is null || ReferenceEquals(expected.Binder, function))
         {
             return expected;
         }
 
-        var count = expected.Components[0].Components.Count;
-        var inputs = this.originScratch.Rent(count);
-        try
-        {
-            for (var i = 0; i < count; i++)
-            {
-                inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
-            }
-
-            return this.SubstituteSignature(expected, binder, inputs.AsSpan(0, count));
-        }
-        finally
-        {
-            this.originScratch.Return(inputs, clearArray: true);
-        }
+        return this.RestatedSignature(expected, function, 0);
     }
 
     // The anonymous function's header as written, with omitted parts taken from the fixed signature, is the found Type of a structural
