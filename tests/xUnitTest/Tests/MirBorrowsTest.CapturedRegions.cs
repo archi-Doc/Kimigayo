@@ -38,6 +38,12 @@ public sealed partial class MirBorrowsTest
     private const string Keep = "func keep<T>(x: T, rd: (T) -> i32) -> () -> i32\n    T is Owned\n    T is Copy\n    return func [x, rd@move] () => rd(x)\n" +
         "func rd(r: ref/i32) -> i32 => r@follow\n";
 
+    // A value call beside a pair limit, whose region its call leaves open (SPEC 15.3.6), with x held during a raw Borrow's region (OpenHeld).
+    private const string Open = Keep + "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+        "func f<s/T>(x: ref/i32, sv: ref/i32 during static, z: s/i32 during k, z2: s/i32 during k, p: raw/i32) -> () -> i32\n    s is owner or ref\n    origin k outlives static\n";
+
+    private const string OpenHeld = "    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let g = g5<s/i32>\n";
+
     // `need` and a Type whose slot s is contravariant (a stored Function Type's input, SPEC 15.3.5): the reading-cycle rows (LR-cyc).
     private const string NeedSlot = "func need<T>(t: T) -> ()\n    T is Owned\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n" +
         "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
@@ -317,6 +323,20 @@ public sealed partial class MirBorrowsTest
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, t: ref/i32, s: ref/i32 during static)\n    origin t outlives static\n    var u: ref/i32 = s\n    let m: ref/i32 during (u and t) = x\n    need(u)\n" + Main, "need(u)")] // fold-i
     public void AnOwnedRegionWithALaterSourceIsUnproven(string source, string context)
         => MirTargetSide.Check(source, (DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At(context, null)));
+
+    // SPEC 15.2.3, 15.3.6, 15.6.5 (PLAN G2274): a call's open region is Owned where each of its sources is `static`, and a raw Borrow among them
+    // is read by what its body holds during it, as a Borrow asked directly is: x, held during u, was kept by the Closure past its end
+    // (natively 32758 for 7 at O0). One record at the question; none where the Borrow holds nothing or a `static` value.
+    [Theory]
+    [InlineData(Open + OpenHeld + "        let t = g(.Some(m), z@move)\n        return keep(t, rd)\n" + Main, "keep(t, rd)")] // v-raw-x-i
+    [InlineData(Open + OpenHeld + "        var w = m\n        let t = g(.Some(w), z@move)\n        return keep(t, rd)\n" + Main, "keep(t, rd)")] // d-onew-x-i: through a `var`
+    [InlineData(Open + OpenHeld + "        var w = sv\n        let t = g(.Some(w), z@move)\n        w = m\n        return keep(t, rd)\n" + Main, "keep(t, rd)")] // d-late-x-i: a later source
+    [InlineData(Open + OpenHeld + "        let t = g(.Some(m), z@move)\n        let t2 = g(.Some(t), z2@move)\n        return keep(t2, rd)\n" + Main, "keep(t2, rd)")] // v-hop-x-i: two calls
+    [InlineData(Open + "    unsafe\n        let g = g5<s/i32>\n        let t = g(.Some((*p)@ref), z@move)\n        return keep(t, rd)\n" + Main, null)] // v-raw-tmp: the Borrow holds nothing
+    [InlineData(Open + "    origin x outlives static\n" + OpenHeld + "        let t = g(.Some(m), z@move)\n        return keep(t, rd)\n" + Main, null)] // what it holds is `static`
+    [InlineData(Open + "    let g = g5<s/i32>\n    let t = g(.Some(sv), z@move)\n    return keep(t, rd)\n" + Main, null)] // v-static-v
+    public void AnOpenCallRegionReadsItsRawSourcesByWhatTheyHold(string source, string? context)
+        => MirTargetSide.Check(source, context is null ? [] : [(DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At(context, null))]);
 
     // SPEC 15.6.5 (the owner's O-744 (A); PLAN G2080): a region whose candidate a Closure body or a Constraint proof takes as its value
     // outlives that candidate (read in turn) in its own body, one of that body's relations, so `x outlives (u and t)` asks x to outlive the

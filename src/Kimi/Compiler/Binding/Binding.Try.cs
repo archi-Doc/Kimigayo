@@ -132,7 +132,7 @@ public sealed partial class Binding
     private void CheckErrorFit(TryKoto attempt, TryPlan plan, BoundType error, BoundType result)
     {
         var expected = result.Components[1];
-        if (this.FitsValueAt(error, expected, attempt, attempt, out _))
+        if (this.FitsValueAt(error, expected, attempt, out _))
         {
             (plan.FailureType, plan.ErrorFit) = (result, new(HirAcquire.Move, HirAdaptation.None));
             return;

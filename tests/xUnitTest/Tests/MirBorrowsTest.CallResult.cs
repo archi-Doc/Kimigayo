@@ -15,6 +15,12 @@ namespace XunitTest;
 /// 23.1.2).</summary>
 public sealed partial class MirBorrowsTest
 {
+    private const string ErasedPick = "contract K\n    func pick(self: ref/Self, e: uniq/i32 during b, o: ref/i32 during q) -> ref/i32 during q\n";
+    private const string PickCall = "func g<V>(h: ref/V, o: ref/i32, y: uniq/i32) -> i32\n    V is K\n    let r = h.pick(y@follow@uniq, o)\n";
+
+    private const string VirtualPick = "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n" +
+        "    public virtual func pick(self: objref/Self, e: uniq/i32 during b, o: ref/i32 during q) -> ref/i32 during q\n        origin b outlives q\n        return e@follow@ref\n";
+
     // SPEC 5.6's Buffer and BufferView in S1 E12's text (the raw C corpus's e12-buffer and e12-view).
     private const string E12Buffer = """
         public struct Buffer<T>
@@ -486,6 +492,36 @@ public sealed partial class MirBorrowsTest
         new Stratum(c.Types).Run(program);
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, program, LoanCodes))}]");
     }
+
+    // SPEC 15.6.4, 15.3.3 (PLAN G2278): a call on an abstract Self or declaring Type keeps in its result, or in the storage it writes, each
+    // argument that the requirement's or virtual's own clauses let it hold: `write`, an access after the call that conflicts with the
+    // argument's Loan, is invalid before `use`, the holder's last read, and valid after it. Fail-before on db06c1c12: each invalid twin was
+    // accepted, a use after free. A Property requirement has no row: a getter's result Origin of its own is a located limit at the read.
+    [Theory]
+    [InlineData(ErasedPick + "        origin b outlives q\n" + PickCall, "y@follow = 5", "r@follow")]
+    [InlineData("contract K<E>\n    func pick(e: ref/E during b, o: ref/i32 during q) -> ref/i32 during q\n        origin b outlives q\nfunc g<V>(o: ref/i32, y: uniq/i32) -> i32\n    V is K<i32>\n    let r = V.pick(y@follow@ref, o)\n", "y@follow = 5", "r@follow")]
+    [InlineData("contract P<E>\n    func pick(self: ref/Self, e: uniq/E during b, o: ref/E during q) -> ref/E during q\n        origin b outlives q\ncontract K: P<i32>\n    func other(self: ref/Self) -> i32\n" + PickCall, "y@follow = 5", "r@follow")]
+    [InlineData("contract K\n    func pick(e: uniq/i32 during b, o: ref/i32 during p, x: ref/i32 during q) -> ref/i32 during q\n        origin (b and p) outlives q\nfunc g<V>(o: ref/i32, x: ref/i32, y: uniq/i32) -> i32\n    V is K\n    let r = V.pick(y@follow@uniq, o, x)\n", "y@follow = 5", "r@follow")]
+    [InlineData("contract K\n    func lend(self: uniq/Self during s, o: ref/i32 during q) -> ref/i32 during q\n        origin s outlives q\nfunc g<V>(h: uniq/V, w: V, o: ref/i32) -> i32\n    V is K\n    let r = h.lend(o)\n", "h@follow = w@move", "r@follow")]
+    [InlineData("struct Cu {at}\n    public let v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\ncontract K\n    func pass(self: ref/Self, x: Cu{x1}) -> Cu{r}\n        origin x1.at outlives r.at\nfunc g<V>(h: ref/V, y: uniq/i32) -> i32\n    V is K\n    let r = h.pass(Cu.init(y@follow@ref))\n", "y@follow = 5", "r.v@follow")]
+    [InlineData("contract K\n    func put(self: ref/Self, e: ref/i32 during b, o: uniq/(ref/i32 during q)) -> ()\n        origin b outlives q\nfunc g<V>(h: ref/V, a: ref/i32) -> i32\n    V is K\n    var n: i32 = 1\n    var s = a\n    h.put(n@ref, s@uniq)\n", "n = 2", "s@follow")]
+    [InlineData(VirtualPick + "func g<V>(h: objref/Base<V>, o: ref/i32, y: uniq/i32) -> i32\n    let r = h.pick(y@follow@uniq, o)\n", "y@follow = 5", "r@follow")]
+    [InlineData(VirtualPick + "open struct Der<T> : Base<T>\n    public init(t: T) : base(t@move) => ()\n    override func pick(self: objref/Self, e: uniq/i32 during b, o: ref/i32 during q) -> ref/i32 during q\n        return o\nfunc g<V>(h: objref/Der<V>, o: ref/i32, y: uniq/i32) -> i32\n    V is Owned\n    let r = h.pick(y@follow@uniq, o)\n", "y@follow = 5", "r@follow")]
+    public void AnErasedCalleesClauseKeepsItsArgument(string head, string write, string use)
+    {
+        Assert.Equal($"ComparisonLoanConflict_Kd {write}", Records($"{head}    {write}\n    return {use}\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}    let z = {use}\n    {write}\n    return z\npublic func main() => ()\n"));
+    }
+
+    // The same rule's bound: an argument that no clause relates to the result or the written storage is not kept (SPEC 15.6.4: its absence
+    // is proven by the contract), so it is written while the result lives.
+    [Theory]
+    [InlineData(ErasedPick + PickCall + "    y@follow = 5\n    return r@follow\n")] // no clause
+    [InlineData(ErasedPick + "        origin q outlives b\n" + PickCall + "    y@follow = 5\n    return r@follow\n")]
+    [InlineData("contract K\n    func pick(self: ref/Self, a: ref/i32 during a1, b: ref/i32 during q, c: ref/i32) -> ref/i32 during q\n        origin a1 outlives q\nfunc g<V>(h: ref/V, o: ref/i32, p: ref/i32) -> i32\n    V is K\n    var n: i32 = 1\n    let r = h.pick(o, p, n@ref)\n    n = 2\n    return r@follow\n")]
+    [InlineData("contract K\n    func two(self: ref/Self, e: ref/i32 during b, o: uniq/(ref/i32 during q), p: ref/i32 during p1) -> ref/i32 during p1\n        origin b outlives q\nfunc g<V>(h: ref/V, a: ref/i32, p: ref/i32) -> i32\n    V is K\n    var n: i32 = 1\n    var s = a\n    let r = h.two(n@ref, s@uniq, p)\n    s = a\n    n = 2\n    return r@follow\n")]
+    public void AnErasedCalleesClauseKeepsNoOtherArgument(string function)
+        => Assert.Equal(string.Empty, Records(function + "public func main() => ()\n"));
 
     // The scaling row of DECISIONS R4-M245's review (Revision 3, C4), kept after S2 h3: N calls, each with a by-value Tuple input of K
     // two-layer raw elements (each addressing a local holder) and a result with a raw Field. W reads each input once per own layer of its
