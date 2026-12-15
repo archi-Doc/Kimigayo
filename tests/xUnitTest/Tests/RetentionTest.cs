@@ -318,6 +318,27 @@ public sealed partial class RetentionTest
         Assert.Equal(expected, Declared(c, "at"));
     }
 
+    // SPEC 15.6.4 ("a borrow the call forms within the argument's storage"), 6.4.5 ("the whole payload, including derived Fields"), 3.3.1: only
+    // a Sealed View Target proves the payload complete, so a borrow of any Type may be formed within an object viewed as an open struct,
+    // and the result keeps the argument by Value. The reverse is no hold: an erased payload is Owned and retains no argument. Fail-before
+    // on 429ace819: each `Value` of a view of Shape was Content.
+    [Theory]
+    [InlineData("func f(k: objref/Shape) -> ref/i32 => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(k: objuniq/Shape) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(k: ref/(obj/Shape)) -> Option<ref/i32> => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(k: ref/(rc/Shape)) -> ref/i32 => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(k: ref/(rc/Shape)) -> uniq/i32 => $abort(\"x\")", "result {0 Content}")] // past a counted handle no exclusive borrow is formed
+    [InlineData("func f(k: ref/Array<(obj/Shape, bool)>) -> ref/i32 => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(k: Slice<obj/Shape> during a) -> Slice<i32> during a => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f<s/T>(k: s/Shape during a) -> ref/i32 during a\n    s is objref or uniq\n    return $abort(\"x\")", "result {0 Value}")] // an object view in one case
+    [InlineData("func f(d: uniq/(ref/i32 during a), k: objref/Shape during a) => $abort(\"x\")", "store 0: own {0 Content, 1 Value}, reached {}")] // a written slot
+    [InlineData("func f(k: objref/Plain) -> ref/i32 => $abort(\"x\")", "result {0 Content}")] // a Sealed Target
+    [InlineData("func f(k: ref/Shape) -> ref/i32 => $abort(\"x\")", "result {0 Content}")] // a value borrow refers to a Shape alone
+    [InlineData("func f(k: ref/[0 of obj/Shape]) -> ref/i32 => $abort(\"x\")", "result {0 Content}")] // no element
+    [InlineData("func f(x: ref/i32 during a) -> (obj/Shape, ref/i64 during a) => $abort(\"x\")", "result {0 Content}")] // an erased payload holds no x
+    public void ABorrowWithinAnObjectItsViewDoesNotShowWholeKeepsTheArgument(string function, string expected)
+        => Assert.Equal(expected, Declared(Bind("open struct Shape\nstruct Plain\n    public var w: i64\n" + function + "\n"), "f"));
+
     // The same rule at a position (SPEC 5.7 Calls: through `during self` a call may store what the holder's Type admits, an Origin bound):
     // a result whose `during self` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
     // raw layer, Content (PLAN G415's review B1). Fails on dev a788e14d5: `{0 Content, 1 Value}` with the layer.
