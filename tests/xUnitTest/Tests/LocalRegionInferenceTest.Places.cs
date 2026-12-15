@@ -11,6 +11,8 @@ public partial class LocalRegionInferenceTest
 {
     private const string MainDeclaration = "public func main() => ()\n";
 
+    private const string JoinedCells = "struct Cell<T>\n    public var v: Option<T>\n    public let f: (T) -> i32\n    public init(f: (T) -> i32)\n        self.v = .None\n        self.f = f@move\n    public func put(self: uniq/Self, v: T) => self.v = .Some(v@move)\nfunc tab<T>(f: (T) -> i32) -> Cell<T> => Cell.init(f@move)\nfunc wrap<T>(t: Cell<ref/T during o>) -> Cell<ref/T during o> => t@move\nfunc one(x: ref/(ref/i32 during a) during b) -> i32 => 0\n";
+
     public static TheoryData<string, string, string> PlaceRows => new()
     {
         { "vp1", "func f(p: ref/i64, q: ref/i64) -> ref/i64 during p\n    var t = (p, p)\n    t.0 = q\n    return t.1\n", string.Empty },
@@ -52,6 +54,21 @@ public partial class LocalRegionInferenceTest
         { "e1c", "func f() -> i32\n    var x = 1\n    var y = 2\n    var m = x@ref\n    var n = y@ref\n    let arr: Array<uniq/ref/i32> = [m@uniq, n@uniq]\n    return 0\n", string.Empty },
         { "e2u", "func f() -> i32\n    var x = 1\n    var y = 2\n    let arr = [x@ref, y@ref]\n    return 0\n", string.Empty },
         { "e2c", "func f() -> i32\n    var x = 1\n    var y = 2\n    let arr: Array<ref/i32> = [x@ref, y@ref]\n    return 0\n", string.Empty },
+
+        // PLAN G2338 (SPEC 14.9.2 step 2, 4.3.1, 15.3.6): at an invariant position the sources' regions are the place's one region, a call's
+        // (join-call, join-three, array-call) and a `var`'s (join-var), so what the place takes bounds each; beside a fixed Origin the place
+        // has that one, whatever the order, and two that differ stay unproven.
+        { "join-call", JoinedCells + "func f(b: bool, g: (ref/(ref/i32 during p)) -> i32, h: (ref/(ref/i32 during p)) -> i32, x: ref/(ref/i32 during p) during q)\n    var t = if b => wrap(tab(g@move)) else => wrap(tab(h@move))\n    t.put(x)\n", string.Empty },
+        { "join-call-i", JoinedCells + "func f(b: bool, g: (ref/(ref/i32 during p)) -> i32, h: (ref/(ref/i32 during p)) -> i32, m: ref/i32 during p) -> Cell<ref/(ref/i32 during p) during q>\n    let r = m\n    var t = if b => wrap(tab(g@move)) else => wrap(tab(h@move))\n    t.put(r@ref)\n    return t@move\n", "UnsatisfiedOriginRelation_Kd@15:12" },
+        { "join-three", JoinedCells + "func f(b: bool, g: (ref/(ref/i32 during p)) -> i32, h: (ref/(ref/i32 during p)) -> i32, x: ref/(ref/i32 during p) during q)\n    var t = if b => tab(one) else if b => wrap(tab(g@move)) else => wrap(tab(h@move))\n    t.put(x)\n", string.Empty },
+        { "array-call", JoinedCells + "func f(g: (ref/(ref/i32 during p)) -> i32, h: (ref/(ref/i32 during p)) -> i32, x: ref/(ref/i32 during p) during q)\n    var t = [wrap(tab(g@move)), wrap(tab(h@move))]\n    t[0].put(x)\n", string.Empty },
+        { "join-fixed-first", JoinedCells + "func f(b: bool, c: Cell<ref/(ref/i32 during p) during q>, g: (ref/(ref/i32 during p)) -> i32, h: (ref/(ref/i32 during p)) -> i32, x: ref/(ref/i32 during p) during q)\n    var t = if b => c@move else => wrap(tab(g@move))\n    t.put(x)\n", string.Empty },
+        { "join-fixed-last", JoinedCells + "func f(b: bool, c: Cell<ref/(ref/i32 during p) during q>, g: (ref/(ref/i32 during p)) -> i32, h: (ref/(ref/i32 during p)) -> i32, x: ref/(ref/i32 during p) during q)\n    var t = if b => wrap(tab(g@move)) else => c@move\n    t.put(x)\n", string.Empty },
+        { "join-fixed-i", JoinedCells + "func f(b: bool, c: Cell<ref/i32 during p>, d: Cell<ref/i32 during q>)\n    var t = if b => c@move else => d@move\n", "UnprovenOriginRelation_Kd@12:13|UnprovenOriginRelation_Kd@12:13" },
+        { "join-fixed-open-i", JoinedCells + "func f(b: bool, c: Cell<ref/(ref/i32 during p) during p>, d: Cell<ref/(ref/i32 during p) during q>)\n    var t = if b => wrap(tab(one)) else if b => c@move else => d@move\n", "UnprovenOriginRelation_Kd@12:13" },
+        { "join-var", JoinedCells + "func f(b: bool, g: (ref/(ref/i32 during p)) -> i32, h: (ref/(ref/i32 during p)) -> i32, x: ref/(ref/i32 during p) during q)\n    var t = tab(g@move)\n    var u = tab(h@move)\n    let w = if b => t@uniq else => u@uniq\n    w.put(x)\n", string.Empty },
+        { "join-var-i", JoinedCells + "func f(b: bool, g: (ref/(ref/i32 during p)) -> i32, h: (ref/(ref/i32 during p)) -> i32, m: ref/i32 during p) -> i32\n    var t = tab(g@move)\n    var u = tab(h@move)\n    do\n        let r = m\n        let w = if b => t@uniq else => u@uniq\n        w.put(r@ref)\n    match u.v\n        .Some(_) => return 1\n        .None => return 0\n", "ComparisonLoanConflict_Kd@15:9" },
+        { "join-captured", JoinedCells + "func f(b: bool, x: ref/(ref/i32 during p) during q) -> Cell<ref/(ref/i32 during p) during q>\n    var t = tab(one)\n    var u = tab(one)\n    let g = func [t@move, u@move] (c: bool) => if c => t@move else => u@move\n    t = g@move(b)\n    u = tab(one)\n    return u@move\n", string.Empty }, // An enclosing body's regions are fixed in the Closure that joins them (15.6.5).
     };
 
     [Theory]

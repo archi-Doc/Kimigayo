@@ -14,9 +14,10 @@ public sealed partial class Binding
 {
     // SPEC 4.3.1 Places, 14.9.2 step 2, 10.8, 15.3.6: the common Type of two parts whose structural parts agree. Its Origins are the place's
     // variables, each taking its candidate: the meet of the parts' Origins at a covariant position and at an invariant one (a bound a
-    // part's fit gives is no proven equality, so the invariant variable takes the covariant candidate); differing raw Origins stay
-    // unstated (5.7). The polarity is the canonical table's (ComposeVariance, ComponentVariance, OriginArgumentVariance), entered
-    // covariant. It forms no relation: each part's use-site fit to the result does, which its reader runs (FitsValueAt, RequireAtPosition).
+    // part's fit gives is no proven equality, so the invariant variable takes the covariant candidate), where a part's own region is that
+    // variable itself (PlaceCandidate); differing raw Origins stay unstated (5.7). The polarity is the canonical table's (ComposeVariance,
+    // ComponentVariance, OriginArgumentVariance), entered covariant. It forms no relation: each part's use-site fit to the result does,
+    // which its reader runs (FitsValueAt, RequireAtPosition).
     // A failure is the only record of a failed place: Shape for a structural difference (a presence difference FitOuterOrigins finds
     // included), Limit for a contravariant position whose Origins differ, whose candidate (a lower bound proven to outlive the others) this
     // search does not form: the located Unsupported_Kd until the place forms it (PLAN's contravariant-candidate row, from G1379).
@@ -223,8 +224,8 @@ public sealed partial class Binding
         return ReferenceEquals(left.Origin, right.Origin) ? left.Origin : null;
     }
 
-    // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position; at a contravariant
-    // one whose Origins differ, the Limit (null).
+    // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, but for a
+    // variable at an invariant one; at a contravariant one whose Origins differ, the Limit (null).
     private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, ref ComparisonFailure failure)
     {
         if (polarity == OriginVariance.Contravariant && !ReferenceEquals(left, right))
@@ -233,6 +234,17 @@ public sealed partial class Binding
             return null;
         }
 
+        // At an invariant position each part's fit states an equality with the place's variable (SPEC 14.9.2 step 2), so a part's own variable
+        // is that one: the place takes the other part's Origin, never the meet, which is no variable.
+        if (polarity == OriginVariance.Invariant && (this.PlaceVariable(left) || this.PlaceVariable(right)))
+        {
+            return this.PlaceVariable(right) ? left : right;
+        }
+
         return this.Meet(left, right);
     }
+
+    // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration or call gave
+    // a value (a `let` region without a candidate too, as its uses bound it), or whose value is one. An enclosing body's is fixed here (15.6.5).
+    private bool PlaceVariable(BoundOrigin origin) => RegionIn(this.RegionValueIn(origin, this.Region(origin)?.Body, BorrowPattern.None), this.formingBody);
 }
