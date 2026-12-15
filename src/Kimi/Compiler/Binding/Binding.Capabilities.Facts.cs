@@ -126,12 +126,12 @@ public sealed partial class Binding
             while (true)
             {
                 read = this.WithOpenAnchors(read, body, varying, borrows);
+                read = this.AnchorSources(read, body);
                 if (this.AnchorWaits(read, body))
                 {
                     (this.readsUnboundedRegion, proven) = (true, false);
                 }
 
-                read = this.AnchorSources(read, body);
                 var condition = borrows | slot;
                 if (proven && !leaf.Holds(read, BoundOrigin.Static, condition))
                 {
@@ -346,8 +346,9 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 15.3.6 (PLAN G1997): whether `origin` is or meets a raw anchor `body` formed while that body is being bound
     // (RegionBounded): a later line can still put a source above it, so StaticOrigin's read of it has no answer yet, as a `var` region's.
-    // Each anchor `body` formed that `origin` is or meets, which StaticOrigin reads by its sources (AnchorSources), is marked as read so
-    // (anchorMarks), waiting or not: that reading is the candidate the Constraint proof takes (AnchorReading; DECISIONS R7-M333).
+    // Each anchor `body` formed that `origin` is or meets, which StaticOrigin reads by its sources (AnchorSources: itself among them, and
+    // each anchor that is a source of it, read in turn), is marked as read so (anchorMarks), waiting or not: that reading is the candidate
+    // the Constraint proof takes (AnchorReading; DECISIONS R7-M333).
     private bool AnchorWaits(BoundOrigin origin, ExecutableBody body)
     {
         var waits = false;
