@@ -4467,7 +4467,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     forms at the definition's own result Type is judged from the definition's premises without that part, every other part of its
     result premise (another component's stored Origins, the result Type's clauses), which the calls carry, included; unproven, the
     definition is the located `Unsupported_Kd` at the row's use, the written borrow layer (a Function Type with only fixed inputs has
-    no Binder to point at). `WellFormedPremises.DefinitionProves` keeps its whole exclusion (`resultPremiseExcluded`: another rule, the
+    no Binder to point at). `WellFormedPremises.DefinitionProves` keeps its whole exclusion (`proofSubject`: another rule, the
     definition's own premise never proven from itself). **Vocabulary, decided by F's ruling O3-28 (not a COMPILER_ARCHITECTURE closed
     vocabulary): `OriginPremiseRule.HeldResult`**, R3's part inside a held Function Type, a value the proof reads, not a mode or a
     bool. Writer: `StoredPremisePart`, which switches a result walk's rule from `Result` to `HeldResult` where it meets a Function
@@ -15007,7 +15007,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   use's path of the innermost node the environment reads, by `PremiseFrame` (the frames `ExtractOriginPremises` reads), `ScopeStop`
   (`Binding.Scopes.cs`, the stops `ConstraintScope` uses), `ResolvesAt`, locals and the root; a generated function's block itself;
   the use itself when it is read or is a generated statement, NodeScope's rule), keyed with the excluded result premise
-  (`resultPremiseExcluded`), built once and rebuilt in place when `originStateVersion` changed. Each request adds its endpoints and
+  (`proofSubject`), built once and rebuilt in place when `originStateVersion` changed. Each request adds its endpoints and
   R5 over them and closes from its target. `PairSlotCondition`/`StoredSlot`/`WellFormedLayer` take a `UseScope`
   (`Binding.PairCases.cs`: a use whose constraint scope the first pair layer finds and its holder keeps: a premise environment, a
   written layer, a call; no walk for any other Type), so a pair form walks once per environment, not per stored part (cost fix
@@ -32976,6 +32976,42 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Shared with G2134's entry (lands with G2134 c2; PLAN G2134): its atom is read by this rule's own ends as the call's fixed Origin; the walk's `TryPairLayer` shape and target read (G2134 c1, behavior unchanged; rf-orig-i, rf-app2-i) is G2134's.
   - **O-761 (a) (owner, 2026-12-14).** A result premise's meet proves itself: `g` (`leak(q, m@ref)`, `pair` unused) is valid, since the call's `p` has the upper bounds `q` and `M outlives p'` and its solution is their meet (SPEC 15.6.4 step 3, 15.3.6); OriginPremiseCatalogTest's row is relabelled accepted, and its twin `h`, which returns `pair.1` as `during q`, keeps the use's obligation observable (A5's UnsatisfiedOriginRelation_Kd at the returned value, ComparisonLoanConflict_Kd at `m`; SPEC 15.6.5).
 
+- **R7-M380 A comparison proves what its implementation assumes, from premises that are not its own** (Q-1272, D-1922, 2026-12-15; Front,
+  Binding; O-803 (A), O-804 (A); `artifacts/units/root-relations/design.md` D1 to D4, `rr1c1/`; PLAN G2223, G2224, G2228, G2229;
+  SPEC 15.3.3, 15.3.5, 15.3.7, 15.6.1, 8.6.3, 11.9.1). Four places accepted an invalid program, each with a native dangling read.
+  - **D1 (G2223):** the result premises of a whole-contract comparison are the layers **and the declared clauses** of the result Type that the
+    definition assumes. One that the definition proves without its result premise is owed by nobody. The failure names the relation, of an
+    equality the direction that failed.
+  - **D3 (G2229):** whose result a definition assumes is asked of `AssumedResult`, so a conformance's getter owes its layers and clauses. No
+    caller tests a Koto kind. A stored Field's bridge assumes nothing.
+  - **D2 (G2224):** an anonymous function's contract is a premise of its body alone. `resultPremiseExcluded` is now `proofSubject`: the
+    definition whose contract the present requests judge. While a use asks what a definition proves by itself, that definition's result
+    premise is set aside; while the comparison at a literal's own place is judged, nested ones included, the literal's whole signature is.
+    It stays a column of the premise environment's key.
+  - **D4 (G2228):** the walk's frame carries the part's variance. At a contravariant position the fit makes the substituted layer's Origin
+    outlive the argument's, so what the argument stores is evidence only where the two Origins are one.
+  - **The decision on 8.6.3, temporary: a result premise that no comparison asked before this entry may also rest on the conforming Type's
+    well-formedness.** That is the Type's declared clauses and the conditions its associated-Type specifications publish, written or
+    inferred (15.3.3, 8.5.5; O-782 (A)), of each path that is unconditional or under the conformance's own condition. Those rows are every
+    declared clause and every row of a getter (`ReadsConformingType`, the one test), so the reading accepts nothing that was rejected. A
+    method's layers were asked before and keep their answer: an occurrence that does not owe the Type's well-formedness yet (G2225)
+    would make them accept an invalid program.
+    - Form: `CallableInstance.Conforming` (the conformance path) is a column of the premise environment's key; `AddConformingPremises` adds
+      the premises. No comparison reads a path before the pass has stored every inferred binding, so no order of conformances changes an answer.
+    - **Two removals.** The walk over the paths in `AddConformingPremises` goes when a Type's formation publishes its specifications'
+      conditions, inferred ones included (PLAN G2242): `NextClause` yields them then. `ReadsConformingType` and its test in `ProvesPremises`
+      go when the conforming Type's well-formedness is a premise of every row of the conformance (design C7, RR-1 c2).
+    - **Cost until then:** the walk reads every path of the Type at each comparison. For n conformances on one Type, each with an inferred Item
+      and a member that owes a clause, it adds 2, 11 and 44 ms at n = 50, 100 and 200 (a distinct Item each), where dev's own Bind takes
+      19, 92 and 563 ms (PLAN G2253); one shared Item: 0.3, 1.9 and 7.9 ms.
+  - **Two existing rows gain records** on programs that were invalid before: an argument at p given to a parameter at q in contravariant
+    slots now reports the parameter's unproven layers, as the same programs written with a `let` did.
+  - Rejected:
+    - the body a request is made in as D2's test: the proof of an enclosing literal's Constraint is asked at that literal, so a valid program is lost (r-lit-inclo-v);
+    - one subject for a call's and a comparison's result: it accepts r-call-held-i, whose clause the callee proves from a held Function Type that no call proves (G269 (C));
+    - the Type's clauses asked at its declaration, outside the comparison: a chain of a Type's clause and a requirement's premise is lost (r-tc-mixs-v);
+    - the required result as evidence for the implementation's: it sees an inferred Item's condition for that requirement alone (r-pub-same-v), and the conforming Type's well-formedness covers it;
+    - the published conditions gathered once per Type: 52 lines more for the cost above, in code that G2242 removes.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
