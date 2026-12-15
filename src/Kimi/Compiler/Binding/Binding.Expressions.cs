@@ -671,7 +671,7 @@ public sealed partial class Binding
                     }
 
                     if (actual is not null && resultType is not null &&
-                        !this.FitsValueAt(actual, resultType, node, jump.Expression ?? jump, out var failure))
+                        !this.FitsValueAt(actual, resultType, jump.Expression ?? jump, out var failure))
                     {
                         this.FailMismatch(jump, jump.Expression ?? jump, actual, resultType, failure); // A rested result rests the operand.
                     }
@@ -719,7 +719,7 @@ public sealed partial class Binding
     private BoundType? RequireType(Koto node, BindingScope scope, BoundType? expected)
     {
         var actual = this.BindNode(node, scope, expected);
-        if (expected is not null && actual is not null && !this.FitsValueAt(actual, expected, node, node, out var failure))
+        if (expected is not null && actual is not null && !this.FitsValueAt(actual, expected, node, out var failure))
         {
             this.FailMismatch(node, node, actual, expected, failure);
             return null;

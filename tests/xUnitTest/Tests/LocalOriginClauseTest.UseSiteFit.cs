@@ -29,6 +29,10 @@ public partial class LocalOriginClauseTest
 
     private const string Keeps = "struct Keeps<V>\n    public let g: (ref/i32) -> V\n    public init(g: (ref/i32) -> V) => self.g = g@move\n";
 
+    // It calls its argument twice under an Exclusive call (`u`) or once under a Consuming one (`o`), its result free of the receiver.
+    private const string Runs = "struct Runs<V>\n    public init()\n        return\n    public func u<F>(self: ref/Self, g: F) -> V\n        F is Callable<uniq, () -> V>\n        var c = g@move\n        let r = c()\n        let s = c()\n        return r@move\n" +
+        "    public func w<F>(self: ref/Self, g: F) -> V\n        V is Copy\n        F is Callable<uniq, () -> V>\n        var c = g@move\n        let r = c()\n        let s = c()\n        return r\n    public func o<F>(self: ref/Self, g: F) -> V\n        F is Callable<owner, () -> V>\n        return g@move()\n";
+
     // Each row: its name, the program without `main`, and its records in order as `code@line:column label`, joined by `|`.
     public static TheoryData<string, string, string> UseSiteFitRows => new()
     {
@@ -270,9 +274,10 @@ public partial class LocalOriginClauseTest
         { "rv4P1a", "contract M\n    func put<t/U>(self: uniq/Self, p: ref/i32, q: ref/i32, r: ref/i32, w: ref/i32 during q) -> (t/i32 during p) -> i32\n        t is owner or ref\n        origin p outlives q\nstruct H\n    Self is M\n    public func put<t/U>(self: uniq/Self, p: ref/i32, q: ref/i32, r: ref/i32, w: ref/i32 during a) -> (t/i32 during a) -> i32\n        t is owner or ref\n        return $abort(\"never\")\n", string.Empty },
     };
 
-    // SPEC 15.4.4, 15.3.4, 15.3.7, 8.10 (PLAN G2269): a per-call Origin, a Function Type's or an anonymous function's, is no bound of an
-    // Origin that a local's initializer omits, nor is a region or the environment of that function's body: no Origin outside the signature is
-    // outlived by every call's, so the fit is not proven.
+    // SPEC 15.4.4, 15.3.4, 15.3.7, 15.8.2, 8.10 (PLAN G2269): a per-call Origin, a Function Type's or an anonymous function's, is no bound of
+    // an Origin that a local's initializer omits: no Origin outside the signature is outlived by every call's, so the fit is not proven. An
+    // anonymous function inside the initializer bounds that Origin with what its body publishes of the returned value, never with its call
+    // receiver or its environment; the rest fails in its body, one record a fact.
     public static TheoryData<string, string, string> InitializerBoundRows => new()
     {
         // invalid: a `let` whose written Type argument omits the Origin; `take` hands `f` a Borrow of its own local.
@@ -294,6 +299,28 @@ public partial class LocalOriginClauseTest
         { "pcav", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32) => .None)\n    return 0\n", string.Empty },
         // invalid: its body returns a `var` of its own that holds x.
         { "pcab", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32)\n        var y = x\n        return .Some(y)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@7:22 requires x outlives the omitted Origin of h, which is not proven" },
+        // valid: the same `var` holding an input that is during p: what the body publishes of it is p (SPEC 15.8.2).
+        { "pcabv", "func tk<V>(y: ref/i32 during a, g: (ref/i32 during a) -> V) -> V => g(y)\nfunc m(p: ref/i32) -> i32\n    let h = tk<Option<ref/i32>>(p, func [] (x: ref/i32 during p)\n        var r = x\n        return .Some(r)\n    )\n    return 0\n", string.Empty },
+        // valid: the body's region reaches nothing, so the omitted Origin has no candidate, never an invented `static` (SPEC 15.3.6, 15.4.4).
+        { "pcan", "func tk<V>(y: ref/i32 during a, g: (ref/i32 during a) -> V) -> V => g(y)\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc m(p: ref/i32) -> i32\n    let b: Option<D{y}> = tk<Option<D>>(p, func [] (x: ref/i32 during p)\n        var r: Option<D> = .None\n        return r@move\n    )\n    let k: ref/i32 during y.s = p\n    return k@follow\n", string.Empty },
+        // valid: at an invariant place the equality relates h's Origin and the body's region both ways; h's is no bound of itself.
+        { "pcai", "func tu<V>(y: uniq/Option<ref/i32 during a> during b, g: (uniq/Option<ref/i32 during a> during b) -> V) -> V => g(y)\nfunc m(u: uniq/Option<ref/i32 during a>) -> i32\n    let h = tu<uniq/Option<ref/i32>>(u, func [] (x: uniq/Option<ref/i32 during a> during u)\n        var r = x\n        return r\n    )\n    let k: uniq/Option<ref/i32 during a> = h\n    return 1\n", string.Empty },
+        // invalid: a local of the body returned whole has the record of its twin with the Origin written, once.
+        { "pcas", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32)\n        let r: Option<ref/i32> = .Some(x)\n        return r\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@7:16 requires x outlives the omitted Origin of h, which is not proven" },
+        // invalid: a Reborrow through a captured exclusive reference depends on the call receiver in an Exclusive call (SPEC 15.8.2), which no result of a Callable does (8.10): one record, at the returned value.
+        { "pcro", Runs + "func m(p: uniq/Array<i32>) -> i32\n    let h = Runs<Option<ref/i32>>.init().u(func [p] ()\n        p.append(7)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@23:22 requires the borrow p[0]@ref outlives p, which is not proven" },
+        // invalid: the same with the Origin written: the same one record.
+        { "pcrw", Runs + "func m(p: uniq/Array<i32>) -> i32\n    let h = Runs<Option<ref/i32 during p>>.init().u(func [p] ()\n        p.append(7)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@23:22 requires the borrow p[0]@ref outlives p, which is not proven" },
+        // invalid: the same through a local of the body, one record.
+        { "pcrl", Runs + "func m(p: uniq/Array<i32>) -> i32\n    let h = Runs<Option<ref/i32>>.init().u(func [p] ()\n        p.append(7)\n        let r: Option<ref/i32> = .Some(p[0]@ref)\n        return r\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@24:16 requires the borrow p[0]@ref outlives p, which is not proven" },
+        // invalid: an exclusive result; a conditional method; the Origin omitted in another argument's Case.
+        { "pcru", Runs + "func m() -> i32\n    var a: i32 = 5\n    let u = a@uniq\n    let h = Runs<uniq/i32>.init().u(func [u@move] ()\n        u@follow = u@follow + 1\n        return u@follow@uniq\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@25:16 requires the borrow u@follow@uniq outlives the omitted Origin of u, which is not proven" },
+        { "pcrk", Runs + "func m(p: uniq/Array<i32>) -> i32\n    let h = Runs<Option<ref/i32>>.init().w(func [p] ()\n        p.append(7)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@23:22 requires the borrow p[0]@ref outlives p, which is not proven" },
+        { "pcra", "func tw<V, F>(w: V, g: F) -> V\n    F is Callable<uniq, () -> V>\n    var c = g@move\n    let r = c()\n    let s = c()\n    return r@move\nfunc m(p: uniq/Array<i32>) -> i32\n    let h = tw(Option<ref/i32>.None, func [p] ()\n        p.append(7)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@10:22 requires the borrow p[0]@ref outlives p, which is not proven" },
+        // valid: a Consuming call ends the environment, so the same Reborrow keeps p alone, through a `var` too.
+        { "pcrc", Runs + "func eat(a: Array<i32>) -> i32 => 1\nfunc m(p: uniq/Array<i32>) -> i32\n    let t: Array<i32> = [1]\n    let h = Runs<Option<ref/i32>>.init().o(func [p, t@move] ()\n        let e = eat(t@move)\n        var r = p[0]@ref\n        if e == 1 => return .Some(r)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", string.Empty },
+        // valid: a body's own receiver bounds an Origin that its own local omits, also through a literal inside it.
+        { "pcrv", Runs + "func pick<W>(x: W) -> W => x@move\nfunc one<V, F>(w: V, g: F) -> V\n    F is Callable<() -> V>\n    return g()\nfunc m() -> i32\n    var a: i32 = 5\n    let u = a@uniq\n    var c = func [u@move] () -> i32\n        let s = u@follow@ref\n        let i = pick<Option<ref/i32>>(.Some(u@follow@ref))\n        let j = one(Option<ref/i32>.None, func [s] () => .Some(s))\n        return 0\n    return c()\n", string.Empty },
         // invalid: its body returns a Borrow of its environment, which dies with it (SPEC 8.10).
         { "pcae", TakeOne + "func m(p: ref/i32) -> i32\n    let y: i32 = 5\n    let h = take<Option<ref/i32>>(func [y@move] (x: ref/i32) => .Some(y@ref))\n    return 0\n", "UnprovenOriginRelation_Kd@6:71 requires the borrow y@ref outlives the omitted Origin of h, which is not proven" },
         // valid: the environment's own body names that Borrow, and so does a body inside it.

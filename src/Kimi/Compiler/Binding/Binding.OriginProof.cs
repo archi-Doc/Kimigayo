@@ -460,13 +460,13 @@ public sealed partial class Binding
         return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
     }
 
-    // SPEC 15.4.4, 15.3.4, 15.3.7, 8.10 (PLAN G2269): the local whose open initializer omits `shorter`, where a fit bounds that Origin with
-    // `longer`; null where the fit is the pure proof. A bound is an Origin that the body declaring the local classes (ClassedIn, a meet by
-    // its operands). The per-call Origin of a Function Type, or of an anonymous function in the initializer, is none: it never escapes its
-    // binder, and no Origin outside is outlived by every call's. Nor is a root of that function's own body, or its environment's, which the
-    // function's body judges. An open region holds no Loans, so a value fitted into it would lose its Loans: such a fit bounds none.
+    // SPEC 15.4.4, 15.3.4, 15.3.7 (PLAN G2269): the local whose open initializer omits `shorter`, where a fit bounds that Origin with
+    // `longer`; null where the fit is the pure proof. A bound is an Origin that the body making the fit classes (ClassedIn, a meet by its
+    // operands), never a Function Type's per-call Origin: no Origin outside that signature is outlived by every call's. A body inside the
+    // initializer bounds the Origin with what it publishes (BoundInitializerOrigin). An open region holds no Loans, so a value fitted into
+    // it would lose its Loans: such a fit bounds none.
     private VariableKoto? BoundedInitializer(BoundOrigin longer, BoundOrigin shorter, Koto use)
-        => shorter is { Kind: OriginKind.Inference, Open: false } && !HeldAlone(longer, shorter) && this.ClassedIn(longer, shorter.Body) ? this.OpenInitializer(shorter, use) : null;
+        => shorter is { Kind: OriginKind.Inference, Open: false } && !HeldAlone(longer, shorter) && this.ClassedIn(longer, this.formingBody) ? this.OpenInitializer(shorter, use) : null;
 
     // SPEC 10.1: the Origin part of a fit (RelationWalk). During candidate evaluation and while a selected call's fits are collected
     // it is the pure answer; any other fit records its bounds at once (FitOriginOutlives). `comparison` is the Callable comparison the
@@ -702,10 +702,17 @@ public sealed partial class Binding
             this.FitsOriginOutlives(longer, shorter, use, comparison, condition);
 
     // Records `bound` for the Origin `variable` that `local` omits. A bound required only in some Semantics cases still bounds the Origin in
-    // every case.
+    // every case. The obligation is the fit's one row and keeps the bound whole. What a body inside the initializer publishes of it is known
+    // only once that body is bound and its receiver classified, so the local's declaration takes it from the obligation then
+    // (ResolveInitializerOrigins).
     private void BoundInitializerOrigin(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
     {
-        this.MeetInitializerBound(this.InitializerDeclaration(local), variable, bound);
+        var pending = this.InitializerDeclaration(local);
+        if (this.formingBody == variable.Body)
+        {
+            this.MeetInitializerBound(pending, variable, bound);
+        }
+
         this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, bound, variable, Condition: condition));
     }
 
