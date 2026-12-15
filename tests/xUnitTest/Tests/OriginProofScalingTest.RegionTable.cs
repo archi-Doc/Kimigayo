@@ -64,19 +64,22 @@ public partial class OriginProofScalingTest
         // §2 (bits by number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's
         // x.s: k under s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the
         // Condition of the bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r,
-        // fixed at a); a raw anchor, read by its sources, their Conditions (la-v's `(*p)@ref`: u2 under s; c1b/labels.md); a meet, read as its
-        // operands, and a Borrow's Origin, read as itself, none (lr-inv-v's `(k.s and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations'
-        // poke; M's rs-6b ruling 7); a row that may read its lower bounds, also every input of its ends' comparisons in any case (M's rs-6b
-        // ruling 11): an end its mask case does not keep (la-v's h: `(u and y)`, its anchor's source u2 under s) and a premise under a
-        // Condition (pv-v's h: hv's `v outlives w` where s is ref).
+        // fixed at a); a call's region, read by its sources, their Conditions (cr-src-v's call of g6, its open region named by kind and slot,
+        // which t's `let` row publishes: v's bound u2 under s; artifacts/units/g2191/impl/twins/labels.md); a raw anchor, which no reader keyed by Binders reads by its sources (PLAN G2191;
+        // DECISIONS R7-M359 as amended), none (la-v's `(*p)@ref`); a meet, read as its operands, and a Borrow's Origin, read as itself, none
+        // (lr-inv-v's `(k.s and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations' poke; M's rs-6b ruling 7); a row that may read
+        // its lower bounds, also every input of its ends' comparisons in any case (M's rs-6b ruling 11): a premise under a Condition (pv-v's
+        // h: hv's `v outlives w` where s is ref), and none from an end its mask case does not keep that is a raw anchor, read by the table
+        // (la-v's h: `(u and y)`; PLAN G2191).
         public static TheoryData<string, string, string> Binders => new()
         {
             { "lower-partner-v", "x1", "0" },
             { "cf-none-v", "h", "0" },
             { "mid-ring-v", "m", "0" },
             { "p2a-none-t-i", "b", "0.1" },
-            { "la-v", "Anchor0", "0" },
-            { "la-v", "h", "0" },
+            { "cr-src-v", "Inference-1073741824", "0" },
+            { "la-v", "Anchor0", string.Empty },
+            { "la-v", "h", string.Empty },
             { "pv-v", "h", "0" },
             { "lr-inv-v", "(Input3 and kk)", string.Empty },
             { "adapt-poke-v", "slot@", string.Empty },
@@ -86,11 +89,12 @@ public partial class OriginProofScalingTest
         // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x.s
         // through its meet end's operand k.s, an upper one in lr-up-v; lr-leak2-i rejected, Read), and the cover sweep's (M's
         // rs-6b ruling 11; artifacts/units/rs-6b/cover/sweep.md): a meet end with a raw anchor that the mask case does not keep (la-v), a premise
-        // under a Condition that decides the ends' comparison (pv-v), and an anchor beside a call's region, covered before (ta5-i, rejected).
+        // under a Condition that decides the ends' comparison (pv-v), and an anchor beside a call's region, covered before (ta5-i, rejected);
+        // a call's region read by its sources (cr-src-v; PLAN G2191).
         public static TheoryData<string> AllPrograms => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
-            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i",
+            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v",
         };
 
         [Theory]
@@ -105,8 +109,8 @@ public partial class OriginProofScalingTest
         }
 
         // RS-6b B1 (the column's contract, "the binders At(region, ·) depends on"): in every case k within a region's pair binders its value
-        // is its value at k's borrows on its Binders, which lie within those binders; for a raw anchor or a call's region, read by its sources,
-        // so is its sources' meet (SourcesValue; rs-6a ruling 6.2).
+        // is its value at k's borrows on its Binders, which lie within those binders; for a call's region, read by its sources, so is its
+        // sources' meet (SourcesValue; rs-6a ruling 6.2; PLAN G2191: a raw anchor is no such row).
         [Theory]
         [MemberData(nameof(AllPrograms))]
         public void ARegionsValueInEachCaseIsItsValueOnItsBinders(string program)
@@ -119,7 +123,7 @@ public partial class OriginProofScalingTest
                 do
                 {
                     Assert.Equal(Text(b.Table.At(region, Binding.CaseSet(k & binders, BorrowPattern.None))), Text(b.Table.At(region, Binding.CaseSet(k, BorrowPattern.None))));
-                    if (region.Kind == OriginKind.Anchor || region.IsOpenStandIn)
+                    if (CallRegion(b, region))
                     {
                         Assert.Equal(Text(b.SourcesValue(region, k & binders)), Text(b.SourcesValue(region, k)));
                     }
@@ -316,7 +320,7 @@ public partial class OriginProofScalingTest
         private static string AnyOf(params string[] origins) => string.Join(" or ", origins.Select(static x => $"Contravariant [{x}]"));
 
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
-        // two, rs-6b/c1b/p/lr-inv-v and lr-up-v, rs-6b/q13-c2a/p/m5x2-v), each valid, rs-6b/rv4/p/m5x11-i, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read).
+        // two, rs-6b/c1b/p/lr-inv-v and lr-up-v, rs-6b/q13-c2a/p/m5x2-v, g2191/impl/twins' cr-src-v), each valid, rs-6b/rv4/p/m5x11-i, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read).
         private static string Named(string program)
         {
             const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
@@ -374,6 +378,9 @@ public partial class OriginProofScalingTest
                     "    let e = func [d@move] (vv: ref/i32 during y) -> ref/i32 during w => d(vv)\n" +
                     "    let r = e(y)\n" +
                     "    return 0\n",
+                "cr-src-v" => "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return match x@move\n        .Some(let vv) => vv\n" +
+                    "        .None => $abort(\"no\")\nfunc f<s/T>(w: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    var v = w\n" +
+                    "    let b1: Option<s/(ref/i32 during u2) during v> = .None\n    let t = g6(.Some(v))\n    return 0\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
                     "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
                     "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",
@@ -436,6 +443,10 @@ public partial class OriginProofScalingTest
             Assert.True(walk.Keys.Any(k => members.All(x => walk.TryGetValue((x, k.Item2), out var set) && set == walk[(members[0], k.Item2)])), text);
             return places;
         }
+
+        // A call's region, fixed at its call or open (Binding.SourcesAreValue): the row kind read by its sources (PLAN G2191).
+        private static bool CallRegion(Binding b, BoundOrigin region)
+            => (bool)typeof(Binding).GetMethod("SourcesAreValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(b, [region])!;
 
         private static BoundOrigin[] Regions(Binding b)
             => ((Dictionary<BoundOrigin, Binding.LocalRegion>)typeof(Binding).GetField("localRegions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(b)!).Keys.ToArray();
