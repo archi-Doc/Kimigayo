@@ -16,8 +16,8 @@ namespace Kimi.Compiler;
 // `view` a walk position already takes); the producer and A5's key path never read the field. No computation starts while one is open.
 // The erased signature (ErasedSignature; DECISIONS R4-M154, Revision 9) is the one representation of a callable whose implementation the
 // call cannot see:
-// - Responsibility: what such a callable relates, read from its signature alone (AddErasedRelations): each fixed Origin of an input
-//   outlives each fixed Origin of an output.
+// - Responsibility: what such a callable relates: each fixed Origin of an input outlives each fixed Origin of an output, read from its
+//   signature alone (AddErasedRelations), and, for an erased callee, what its declaration's own clauses state (AddClausePremises).
 // - Inputs: the instantiated signature Type and the declaration whose syntax binds its per-call Origins, its Binder: a Function Type's
 //   FunctionTypeKoto (BoundType.Binder, null where it binds none), a requirement's or a Virtual's own declaration, a Property
 //   accessor's Binder (BoundAccessor.Binder: its declaration, else its Property's), never the accessor's FunctionKoto. TyCtxt.ErasedCallee
@@ -103,7 +103,7 @@ public sealed partial class Binding
     // constraint scope for its kept reading (its declared Types: Parametric, OutputRetention.Handed), and for the instantiated one the
     // scope TyCtxt read the instance under, the one decision of whose premises the instance's Types are read under (TyCtxt.Retains:
     // the calling definition's where the call brings an abstract part, else the callee's own; a Value callee's declaration's). None for
-    // an erased signature, which reads no declaration's premises. Each view also holds its cases (RetentionView.Cases): Instantiated the
+    // an erased signature, which reads no declaration's Constraints. Each view also holds its cases (RetentionView.Cases): Instantiated the
     // instance's, Kept the callee's declared reading's ([] for a declared callee, R4-M246; a Closure's, whose declared Types are its
     // inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
@@ -160,6 +160,7 @@ public sealed partial class Binding
             this.Instantiation(declaring);
             this.CollectOriginResolvers(environment);
             this.RetentionPremises(environment, callee, inputs, result, declaring, bounds);
+            this.AddClausePremises(environment, use, declaring);
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -183,12 +184,15 @@ public sealed partial class Binding
         }
     }
 
-    // An erased signature's retention (its instantiated inputs and result, and `binder`, the Binder of its per-call Origins): it reads no
-    // declaration's premises, only its own well-formedness and the relations of its fixed Origins (AddErasedRelations), which make the
-    // premises of `use`, the calling definition, redundant except for its pair layers' admitted cases. Its implementation is unknown, so
+    // An erased signature's retention (its instantiated inputs and result, and `binder`, the Binder of its per-call Origins): it reads its
+    // own well-formedness, the clauses that `binder` states (AddClausePremises: an erased callee's public contract binds every
+    // implementation, SPEC 15.6.4) under `declaring`, the Type or Contract reference that declares it (null for a Function value and a
+    // destruction, which state none), and the relations of its fixed Origins (AddErasedRelations), which make the premises of `use`, the
+    // calling definition, redundant except for its pair layers' admitted cases. `declaring`'s own formation does not enter: a virtual's
+    // comes with its receiver's, and a Contract reference's relates fixed Origins alone (open: PLAN G2278). Its implementation is unknown, so
     // any abstract part of its outputs may hold each raw source's own value (rule 3, the owner's reading of SPEC 15.6.4; DECISIONS BU-66).
     // `cases`: the view's cases its instantiated inputs and result are read in; it has no declared Type, so its kept reading's are [].
-    internal CallRetention RetainsErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, Koto? binder, PairCase[] cases)
+    internal CallRetention RetainsErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, Koto? binder, BoundType? declaring, PairCase[] cases)
     {
         OriginPremiseEnvironment? environment = null;
         try
@@ -198,6 +202,7 @@ public sealed partial class Binding
             this.retentionViews = (new(null, []), new(null, cases));
             environment = this.BeginRetention(use, inputs, result);
             this.RetentionPremises(environment, null, inputs, result, null, default);
+            this.AddClausePremises(environment, binder, declaring);
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -524,10 +529,9 @@ public sealed partial class Binding
 
     // The contract's own premises (SPEC 15.6.4 step 3): each input's well-formedness and Types' relations (R2; a Closure's call receiver
     // as its body reads it, AddEnvironmentPremises; Retains reads each region its premises name at its value or sources), the declaring Type's
-    // relations, the result's well-formedness (R3) and the callee's declared relations (R1) under its declaring Type, its own Origins
-    // kept as the call's fresh regions; then the relations of each erased callable it may call, its Callable bounds and the callables its
-    // inputs and result hand it (TyCtxt.HandedCallables, nested ones included). The enclosing declarations' premises follow from the
-    // catalog's walk (ExtractOriginPremises).
+    // relations and the result's well-formedness (R3); then the relations of each erased callable it may call, its Callable bounds and the
+    // callables its inputs and result hand it (TyCtxt.HandedCallables, nested ones included). Its clauses (R1) are AddClausePremises'. The
+    // enclosing declarations' premises follow from the catalog's walk (ExtractOriginPremises).
     private void RetentionPremises(
         OriginPremiseEnvironment environment,
         FunctionKoto? callee,
@@ -559,16 +563,6 @@ public sealed partial class Binding
         var output = this.OpenRetentionSite(callee, -1);
         this.AddDefinitionResultPremises(environment, result);
         this.Restore(output);
-        if (callee is not null && this.originDeclarations.TryGetValue(OriginBinder(callee), out var declaration) && declaration.Completed)
-        {
-            foreach (var relation in declaration.Relations)
-            {
-                var longer = this.SubstituteClauseOrigin(relation.Longer, callee, default, default, declaring);
-                var shorter = this.SubstituteClauseOrigin(relation.Shorter, callee, default, default, declaring);
-                this.AddPremise(environment, longer, shorter, relation.Equality, OriginPremiseRule.Declaration);
-            }
-        }
-
         for (var i = 0; i < inputs.Length; i++)
         {
             var site = this.OpenRetentionSite(callee, i);
@@ -602,6 +596,26 @@ public sealed partial class Binding
         for (var i = 0; i < this.retentionCallables.Count; i++)
         {
             this.AddErasedSignature(environment, new(this.retentionCallables[i], this.retentionCallables[i].Binder));
+        }
+    }
+
+    // SPEC 15.6.4, 8.3.1, 15.6.1 (R1; PLAN G2278): the relations that the callee's own clauses state, which every body it may run
+    // assumes and its call proves, visible or erased: those of `binder` (OriginBinder; a Function Type states none) with `declaring`'s
+    // slots substituted, the callee's own Origins kept as the call's fresh regions. The retention's key holds both, as the Subst's target
+    // and declaring Type (RetentionKey). The clauses of a callable that a contract hands its body are not read (AddErasedSignature): the
+    // body's call of it proves them from the body's own premises, which the graph holds.
+    private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, BoundType? declaring)
+    {
+        if (binder is null || !this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
+        {
+            return;
+        }
+
+        var substitution = SubstitutionOf(binder, declaring, default, default);
+        foreach (var relation in declaration.Relations)
+        {
+            var longer = this.Substitute(relation.Longer, substitution);
+            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, OriginPremiseRule.Declaration);
         }
     }
 
@@ -723,7 +737,8 @@ public sealed partial class Binding
     // write, and, where it meets a carrier through no shared layer (HiddenWritable, PLAN G963: a writer `absorb(self: uniq/Self, r: E)`, or
     // `set: (T, E)` taking the T by value), that carrier's ReachedNode, the storage its implementation may write through the part's
     // exclusive layers (SPEC 15.6.4 route 2 applied to its own signature); a result it returns replaces a part and reaches none (DECISIONS
-    // R4-M154). Its per-call Origins (IsFixed, its Binder's) keep only its own premises.
+    // R4-M154). Its per-call Origins (IsFixed, its Binder's) keep only its own premises: its well-formedness and, for an erased callee,
+    // its clauses (AddClausePremises).
     private void AddErasedRelations(OriginPremiseEnvironment environment, int start, Koto? binder)
     {
         var atoms = this.retentionAtoms;

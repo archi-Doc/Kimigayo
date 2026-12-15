@@ -95,7 +95,8 @@ public sealed partial class Binding
     // (SPEC 15.4.4), inside them the pure FitsOriginOutlives; (3) a body chain (an end not fixed in the body, an Unbound end included,
     // or a region chain) is the row whatever (2) said, since its obligation bounds the region graph (RecordLocalRegionBound), its ends
     // read as the fit reads them, a `let` region of the use's body as its value (RegionValueAtUse; PLAN G492-a (ii)); (4) a fixed-fixed
-    // relation (2) proves needs no row; (5) any other is the row, through AddObligation.
+    // relation (2) proves needs no row; (5) any other is the row, through AddObligation, but for one whose shorter end (2) bounded: the
+    // bound's obligation is its row (BoundInitializerOrigin; PLAN G2269).
     private void FormBodyRelation(in BindingObligation row)
     {
         var (at, longer, shorter, equality, condition) = (row.Use, row.Longer!, row.Shorter!, row.Equality, row.Condition);
@@ -115,7 +116,14 @@ public sealed partial class Binding
             return;
         }
 
-        var forward = this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition);
+        var (from, to) = (this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition));
+        var forward = this.FitConjunct(from, to, at, default, condition);
+        if (!equality && this.BoundedInitializer(from, to, at) is not null)
+        {
+            Debug.Assert(this.RecordsFacts, "A fit that bounds an omitted Origin recorded its obligation, the relation's one row (InternalInvariant; PLAN G2269).");
+            return;
+        }
+
         var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition);
         if (chain || !forward || !backward)
         {

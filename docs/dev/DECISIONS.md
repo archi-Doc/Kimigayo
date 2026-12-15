@@ -4467,7 +4467,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     forms at the definition's own result Type is judged from the definition's premises without that part, every other part of its
     result premise (another component's stored Origins, the result Type's clauses), which the calls carry, included; unproven, the
     definition is the located `Unsupported_Kd` at the row's use, the written borrow layer (a Function Type with only fixed inputs has
-    no Binder to point at). `WellFormedPremises.DefinitionProves` keeps its whole exclusion (`resultPremiseExcluded`: another rule, the
+    no Binder to point at). `WellFormedPremises.DefinitionProves` keeps its whole exclusion (`proofSubject`: another rule, the
     definition's own premise never proven from itself). **Vocabulary, decided by F's ruling O3-28 (not a COMPILER_ARCHITECTURE closed
     vocabulary): `OriginPremiseRule.HeldResult`**, R3's part inside a held Function Type, a value the proof reads, not a mode or a
     bool. Writer: `StoredPremisePart`, which switches a result walk's rule from `Result` to `HeldResult` where it meets a Function
@@ -9768,6 +9768,16 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     checks rest.
   - Amended by R7-M89 (R7-O2 A1+A2, 2026-11-22): its member `RowCandidate`'s contract names its two departures from SPEC 15.3.6's
     table (PLAN G1208); `StrongestLowerBound` is shared with `VarCandidate`.
+  - Amended by Q-1273 (D-1923, 2026-12-15; Front, Binding; PLAN G2240, G269 (C)) SPEC 10.8, 15.3.4, 15.3.6, 15.3.7: **the rule holds for
+    a proposal as for a bound.** Inside a Function Type pair, at any depth, an Origin that either side quantifies per call proposes no value
+    for the callee's Origins, also as a meet's operand. One owner, `PairQuantifiers` (Binding.OriginInference.cs), holds the pairs' binders
+    and the test; `CollectOriginInference`, `MatchInputOrigins` and `MatchResultOrigins` enter and leave it, and `OriginInference.Enter` and
+    `Quantifies` go. `known` stays: it also covers the Origins that an Item's or a Closure's declaration names (`OriginKind.Parameter`), which
+    no Function Type's binder quantifies. An Origin that loses its only proposal has no candidate and is the call's region
+    (`OpenUnsolvedOrigins`; a constructor's owner slot: `ConstructionRegion`). Before, such a proposal named an Origin outside its binder: a
+    premise read it, or a constructed value's Type kept it. Rejected: the test at each caller (the three walks would hold three copies);
+    one stack for the collection and the matching walks (an enclosing collection's pairs are not a nested walk's). Left: a Type slot's
+    binding (`Infer`) applies the rule at the argument's root signature alone (PLAN G269 (C)).
 - **BU-222 A nested definition's Type carries the instance it was formed in; its inherited arguments are Owned parts read
   through it** (2026-11-14; Front, designed and implemented at the Back's seat (C-305); Binding; PLAN G846, G856; Q17 class 1;
   Major, an acceptance mover; the owner's O-249 Q4 (a), verbatim 「Q1〜Q4 は、すべてa」, O-258 (a), verbatim 「O-258 a」, O-262 (a),
@@ -15007,7 +15017,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   use's path of the innermost node the environment reads, by `PremiseFrame` (the frames `ExtractOriginPremises` reads), `ScopeStop`
   (`Binding.Scopes.cs`, the stops `ConstraintScope` uses), `ResolvesAt`, locals and the root; a generated function's block itself;
   the use itself when it is read or is a generated statement, NodeScope's rule), keyed with the excluded result premise
-  (`resultPremiseExcluded`), built once and rebuilt in place when `originStateVersion` changed. Each request adds its endpoints and
+  (`proofSubject`), built once and rebuilt in place when `originStateVersion` changed. Each request adds its endpoints and
   R5 over them and closes from its target. `PairSlotCondition`/`StoredSlot`/`WellFormedLayer` take a `UseScope`
   (`Binding.PairCases.cs`: a use whose constraint scope the first pair layer finds and its holder keeps: a premise environment, a
   written layer, a call; no walk for any other Type), so a pair form walks once per environment, not per stored part (cost fix
@@ -32975,6 +32985,115 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Moves (Q13; `g2130/impl/cells-c2r3.tsv` vs dev daef34ad5, 115 programs: 61 move; both commits; on commit 0 `g2143/impl/cells-c2r4b.tsv`, 222 programs, differs only in G2143's family, each at commit 0's cell; M's consents `g2130/m-q13-consent.md` 12-13 and 12-14).** 40 I newly rejected toward their label (35 at the use by Part A, vc-res-i and vz-res-i at the use, and the value calls rf-vcres-i 16:13, vz-gr-i 9:13, vz-leak-i 15:13 at the call); 15 V newly accepted (Part A's 10, s-resapp-v, nz-res-v, rec-res-v, rf-mres-v, rf-shrrc-v); no V newly rejected; I still accepted: rf-orig-i, rf-app2-i (G2134's). Records on rejected programs: UOR +2 (s-clo-i 7:51, rf-mpres-i 16:50: SPEC's own independent records), UOR moved 3 (rf-mres-i 14:13 -> 15:50, s-resapp-i 10:13 -> 12:12, nz-res-i 8:13 -> 10:12: the call holds under its binding, the use's fit fails), s-clo2-low-v gains the Note "Found under the Semantics case s = owner" (no record difference). The constructor forms (s-ctor-i, s-ctor-low-v, ct-held-v, a-ret-v) are commit 0's (R7-M353). Also a gain: a-or-ret-v (V; dev UOR 12:12 at `return m`; `artifacts/units/rs-6h/k2/attack/p/`) is accepted.
   - Shared with G2134's entry (lands with G2134 c2; PLAN G2134): its atom is read by this rule's own ends as the call's fixed Origin; the walk's `TryPairLayer` shape and target read (G2134 c1, behavior unchanged; rf-orig-i, rf-app2-i) is G2134's.
   - **O-761 (a) (owner, 2026-12-14).** A result premise's meet proves itself: `g` (`leak(q, m@ref)`, `pair` unused) is valid, since the call's `p` has the upper bounds `q` and `M outlives p'` and its solution is their meet (SPEC 15.6.4 step 3, 15.3.6); OriginPremiseCatalogTest's row is relabelled accepted, and its twin `h`, which returns `pair.1` as `during q`, keeps the use's obligation observable (A5's UnsatisfiedOriginRelation_Kd at the returned value, ComparisonLoanConflict_Kd at `m`; SPEC 15.6.5).
+
+- **R7-M380 A comparison proves what its implementation assumes, from premises that are not its own** (Q-1272, D-1922, 2026-12-15; Front,
+  Binding; O-803 (A), O-804 (A); `artifacts/units/root-relations/design.md` D1 to D4, `rr1c1/`; PLAN G2223, G2224, G2228, G2229, G2249;
+  SPEC 15.3.3, 15.3.5, 15.3.7, 15.6.1, 8.1.2, 8.6.3, 11.9.1). Five places accepted an invalid program, each with a native dangling read.
+  - **D1 (G2223):** the result premises of a whole-contract comparison are the layers **and the declared clauses** of the result Type that the
+    definition assumes. One that the definition proves without its result premise is owed by nobody. The failure names the relation, of an
+    equality the direction that failed. An overload set reads the new row as a layer's: the candidate is inapplicable.
+  - **D3 (G2229):** whose result a definition assumes is asked of `AssumedResult`, so a conformance's getter owes its layers and clauses. No
+    caller tests a Koto kind. A stored Field's bridge assumes nothing.
+  - **D2 (G2224):** an anonymous function's contract is a premise of its body alone. `resultPremiseExcluded` is now `proofSubject`: the
+    definition whose contract the present requests judge. While a use asks what a definition proves by itself, that definition's result
+    premise is set aside; while the comparison at a literal's own place is judged, nested ones included, the literal's whole signature is.
+    It stays a column of the premise environment's key.
+  - **What a comparison owes on a region of the call proves its later conditions (G2224's other half, in the commit before).** An anonymous
+    function written as an argument is converted while the call's other waiting parts are open, so a callee Origin is `(E and region)` there
+    (J2, DECISIONS BU-223), the region standing for their bounds. The comparison holds only where its rows on that region do
+    (`LeavesBodyRows`), and the body judges them; so `AddComparisonPlaces` gives a request each such row as a premise. Without it a valid
+    argument lost its conversion once D2 set the function's own contract aside: the required input's `a outlives (b and region)` and
+    `(b and region) outlives b` did not give `a outlives b`.
+    - Each edge of such a chain is a row that the body judges or a premise of the contract that the comparison is made under. An edge into
+      the region is a premise that **each caller of the function value proves for the same Origins**, a row of this kind, or the law of the
+      meet; an edge out of it is owed and judged by the body. Nothing else reads the answer, which is conditional on that contract. A row
+      enters only after its own condition was not proven without it, so no condition proves itself.
+    - Three calls that owe such a premise are not judged yet, on dev and here, with or without a region: a layer over a held Function Type in
+      the required **input** (G269 (C); rh-in-i), over an abstract Type in the required result (G2134; rh-abs-i; O-757 C1), and the
+      parameter's Type that a nested signature binds (G2225; cb-i; RR-2 c1). Programs: `rr1c1/review-m/p3/`.
+    - On rejected programs a dependent record goes: rec-i `d outlives e` (`d outlives f`, which gives it, stays), er-ores-i, hr-w-i, hr-n-i.
+    - A region of a local is none of them: SPEC 15.6.1 proves no relation between fixed Origins by a chain through it.
+    - Known limit (PLAN G2265): where another waiting part gives the variable a local's region as a bound (er-var-x), the program is invalid
+      (15.6.1; M's ruling) and accepted, as on dev; the body proves that region's relation, so nothing dangles.
+    - The rows are read from the environment's comparison, not from the request's: `InstanceOutlives` sets the request's sink aside to try one
+      operand of a meet. The request's own rows were tried (M's review, condition 2) and lose the gain er-ores-v (the test row result-v);
+      they would need the meet handed whole to `FitOrigin` (`rr1c1/whole-meet-fit.patch`, measured), which waits for RR-1 c2, where
+      `InstanceOutlives` goes.
+    - Rejected: the erasure judged after the re-trial by `ErasePart` (the re-trial keeps the first solve's openings, so nothing changes); the
+      written header's Origins as evidence of the first solve (they fix the variable, so a second upper bound that another waiting part
+      gives is lost: er-mix-v, er-some2-v).
+  - **D4 (G2228):** the walk's frame carries the part's variance. At a contravariant position the fit makes the substituted layer's Origin
+    outlive the argument's, so what the argument stores is evidence only where the two Origins are one. Such a position may lie in a slot's
+    solution below a part that writes no Origin itself (`Sink<T>`), so beside an argument the walk asks whether the **Type at the use**
+    stores an Origin, not the pattern part.
+  - **A pair binder's layer (G2249, G2107's comparison half):** a comparison reads the implementation's declared result under its Type
+    binding, as a call does (R7-M354), so `s/T` bound to `ref` owes the layer's relations: without the binding the pair part had another
+    shape than its Type at the use and gave no row. The comparison's solve keeps its own walk: no program needs the binding there. The
+    walk's memo keeps a part that the binding formed (`WellFormedPremise.ByBinding`) apart from the same part as written.
+  - **The decision on 8.6.3 and 8.6.1 (O-820), temporary: a result premise that no comparison asked before this entry may also rest on the
+    conforming Type's declared clauses and on the Origin conditions of the conformance's own associated-Type bindings,** written or
+    inferred: those that the Contract **declaring the requirement** declares or inherits. The owner's O-820 gives such a condition to the
+    conformance, never to the Type, so another conformance of the Type gives none, and neither does a child Contract's binding: a use of
+    `S is Parent` owes Parent's conditions alone. Those rows are every declared clause, every row of a getter and every row inside
+    what a pair's binding formed (`ReadsConformingType`, the one test), so the reading accepts nothing that was rejected. A method's other
+    layers were asked before and keep their answer: an occurrence that does not owe the Type's well-formedness yet (G2225) would make them
+    accept an invalid program.
+    - Form: `CallableInstance.Conforming` (the conformance path) is a column of the premise environment's key; `AddConformingPremises` adds
+      the Type's clauses and the path's `AssociatedStorage`. A path compares only the requirements its own Contract declares
+      (`BoundContract.Declares`; an inherited one has the ancestor path's witness, `CopyRequirementWitness`) and stores that Contract's
+      effective bindings, so the path alone gives the rule above and the key. No comparison reads a path before the pass has stored every
+      inferred binding.
+    - **Removal:** `ReadsConformingType`, `ByBinding` and the test in `ProvesPremises` go when every occurrence owes the Type's clauses (G2225)
+      and every use of a conformance as evidence owes its conditions (G2242); every row of a conformance reads both then.
+    - Until G2242 lands, a use of the conformance proves its bindings' conditions nowhere, as on dev.
+  - **Two existing rows gain records** on programs that were invalid before: an argument at p given to a parameter at q in contravariant
+    slots now reports the parameter's unproven layers, as the same programs written with a `let` did (LocalOriginClauseTest n3a beside n3,
+    TypeBindingTest rn3g beside rn3k). The records are true: separate obligations of the call (15.6.1, 15.6.4 step 3, 23.1.2).
+  - **Accepted on dev, rejected here by O-820:** a Type one of whose conformances has a member that assumes a relation which only **another**
+    conformance's binding states. The author states it on the Type (`origin a outlives b` on S). By name, all in `rr1c1/`: rv-2cond-v,
+    rv-2cond2-v (the second conformance under the same or a stronger condition), r-pub-two-v, r-pub-two3-v, r-ord-rev-v, r-ord-decl-v
+    (unconditional), r-ord-req-v, r-ord-req2-v, r-ord-sel-v, r-ord-sel2-v, r-ord-dep-v, r-ord-dep2-v (they contain such a Type), and
+    r-ord-base-x, r-ord-base2-x (the first conformance is the base's). No library or existing test program is one.
+  - Rejected:
+    - the body a request is made in as D2's test: the proof of an enclosing literal's Constraint is asked at that literal, so a valid program is lost (r-lit-inclo-v);
+    - one subject for a call's and a comparison's result: it accepts r-call-held-i, whose clause the callee proves from a held Function Type that no call proves (G269 (C));
+    - the Type's clauses asked at its declaration, outside the comparison: a chain of a Type's clause and a requirement's premise is lost (r-tc-mixs-v);
+    - the required result as evidence for the implementation's: it sees an inferred Item's condition for that requirement alone (r-pub-same-v);
+    - the conditions of every conformance of the Type, as its formation (O-782 (A), withdrawn for bindings by O-820): a walk over the Type's
+      paths at each comparison, 2, 11 and 44 ms at 50, 100 and 200 conformances beside dev's 19, 92 and 563 ms. That cost is gone; G2253 keeps dev's own.
+
+- **R7-M381 An Origin that a local's initializer omits is bounded by what the body making the fit classes, and by what a literal's body publishes** (Middle, 2026-12-16; Q-1277, D-1926; PLAN G2269; class 1) SPEC 15.4.4, 15.3.4, 15.3.6, 15.3.7, 15.8.2, 8.10.
+  - **Rule.** A fit of an open initializer takes its longer end as a bound only where `ClassedIn` classes it in the body making the fit (`BoundedInitializer`, one condition for the recording fit and its answer); every other fit is the pure proof, so a Function Type's per-call Origin never bounds. A fit made in a body inside the initializer bounds the Origin with what that body publishes of the longer end (`PublishedBound`, over `ResolveLocalResultOrigins` and `AdmissibleSources`, the part of `PublishedOrigin` that finds the sources), read when the local's declaration closes. Of that the Origin takes only what its own body classes, never itself, and a Closure's receiver only where that Closure's body is its body or encloses it. With no source there is no bound, never an invented `static`.
+  - **One row.** The bound's obligation keeps the whole relation and is the fit's one row, judged in the literal's body (`FormBodyRelation`). `FitsValueAt` reads at the value alone: its first fit read at the statement, join or operator, so a bound met by both of its fits was two rows, at two places. A clause's or a well-formedness row made inside a literal of the initializer is recorded as the plain fit, without the name of its clause.
+  - **Why.** `let h = take<Option<ref/i32>>(f)` stored f's per-call Origin as h's, and a literal's result stored its pending receiver: h kept a Borrow of a dead local or of a freed block.
+  - **`ClassedIn` and a pending environment atom.** It is classed in its Closure's body and the bodies inside it, no longer in every body.
+  - **Acceptance beside the defect.** A raw Borrow formed in such a literal's body (`unsafe => (*q)@ref`) was CheckFaulted and is accepted, as its twin through a Closure's call is (PLAN G2285 for the exclusive one at `during static`).
+  - **Rejected:** a test for a Function Type's binder (it leaves an anonymous function's own inputs, its body's regions and its environment); refusing every atom of the literal's body at the fit (it loses each valid value that passes through a `var` or a call there); a second reader of a region's sources beside the published one; keeping the receiver as a bound and judging it at the local's use.
+
+- **R7-M383 An abstract call reads its callee's own `origin` clauses** (Back, 2026-12-16; Q-1280, D-1929; PLAN G2278, step (a); M ruling 1; class 1, Minor) SPEC 15.6.4, 15.3.3, 8.3.1, 15.6.1, 6.4.
+  - **Rule:** retention reads the declared relations (R1) of the callee's contract in one member, `Binding.AddClausePremises(binder, declaring)`, for both entry points: `Retains` (a
+    visible callee) and `RetainsErased` (a requirement, an accessor or a virtual on an abstract Self or declaring Type). The clauses are the Binder's (an accessor's its own or its Property's),
+    with the declaring Type's slots substituted and the callee's own Origins kept as the call's fresh regions. A Function value's and a destruction's signature state none.
+  - **Reason:** the call proves them (SPEC 15.6.1), every implementation may assume them (an override inherits them), and 15.6.4 decides retention by the instantiated public contract. A
+    result that a clause lets hold an argument kept nothing: a use after free in plain generic code (`n-clause`, `n-vclause`).
+  - **Not read:** the declaring Contract reference's own formation, which relates fixed Origins alone (the open part of G2278); a virtual's declaring Type is formed by its receiver.
+    A visible callee that calls such a requirement needs nothing more: its call proves the clause from its own premises, which are in the graph.
+  - **Key:** unchanged. The Subst's target and declaring Type, all that a clause is read from, are in `RetentionKey`.
+  - **A Property requirement:** its accessor's clauses are read by the same rule, but no program reaches one: a getter's result Origin of its own is a located Unsupported_Kd at the read.
+  - **Still open, not a whole answer for such a call:** whether a Type can hold the argument is asked beside these relations, and for an erased callee an abstract Type under a result's borrow is read as opaque
+    (PLAN G2295: `(ref/i32) -> ref/U` keeps nothing), with or without a clause; the environment of a `Callable<uniq, S>` callee is no written storage (PLAN G2296); G2278's steps b1, b2 and c.
+  - **A valid form lost (O-678), dev's limit for a visible callee:** the Loans of a local aggregate are kept for the whole local, so a Borrow of one part keeps a sibling part's Loan
+    (`artifacts/units/g2278/review-a/p/w-tupk`: `var w = (h0, n@ref)`, `let r = w.0.lend(o)`, `w.1 = o`, `n = 5`, then r is read). Way out: take the part out before the Borrow.
+  - **Amends R4-M52 and R4-M154 rule 3:** an erased callee's per-call Origins are related by its own well-formedness *and its declaration's clauses*.
+  - **Rejected:** handing the declaration to `RetentionPremises` itself: it would also open the declared input sites (`OpenRetentionSite`) and read the declaring reference's formation and callables.
+
+- **R7-M384 `Owned` reads a raw Borrow among an open call region's sources by what its body holds during it** (Q-1276, D-1925, 2026-12-16; Front; PLAN G2274, class 1, native; SPEC 15.2.3, 15.3.6, 15.6.5; `artifacts/units/g2274/`).
+  A value call beside a pair limit leaves its region open (PLAN G2154), and `SolvedStatic` proves it `static` by the oracle, in which a raw anchor of the body is above every Origin: the answer of a fit. So x, held during the Borrow, was kept past its end.
+  - **Rule.** `StaticOrigin` meets its read with each own raw anchor among the sources of an open region that the read is or meets (`WithOpenAnchors`), before `AnchorWaits` and `AnchorSources`, so R7-M312's reading and R7-M333's marks hold for it as for an anchor asked directly. A source absent in the judged pattern of the binders that vary is none there (the entry rule).
+  - The oracle is unchanged: it answers fits too, and a `let` region without a candidate or a carried region has no answer there already.
+  - Rejected: no `Owned` for any such region (`o822`, commit 2 of G2266: loses valid programs until PLAN G2267); the oracle's anchor rule itself (it decides every fit of the body).
+  - Still open (PLAN G2297): a value held during the call's **result** (`let m: ref/i32 during t = x`) stands above the open region itself, and a `var`'s region that is a source can still be bound later; neither is read here.
+  - Temporary: goes with the anchors' reading when O-822 (B) lands (G2266, Q-1282, with G2267).
 
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
