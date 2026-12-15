@@ -2252,6 +2252,126 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd g@move"
         },
+        // bare-v (valid, SPEC 10.7, 15.3.7; PLAN G2248): fix-v without a result that follows the input.
+        {
+            "bare-v",
+            """
+            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32) -> i32)
+                s is owner or ref
+                let h: (s/i32 during b) -> i32 = g@move
+            """,
+            string.Empty
+        },
+        // bare-i (invalid, SPEC 15.3.7; PLAN G2248): bare-v reversed: the required per-call Origin does not outlive b.
+        {
+            "bare-i",
+            """
+            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32 during b) -> i32)
+                s is owner or ref
+                let h: (s/i32) -> i32 = g@move
+            """,
+            "UnprovenOriginContract_Kd g@move"
+        },
+        // tw-v (valid, SPEC 15.3.5, 15.3.7; PLAN G2248): a pair layer's per-call Origin solved to a local region r, which the Origin of x outlives by the call of c.
+        {
+            "tw-v",
+            """
+            func k<s/T>(p: ref/i32 during static, x: s/i32 during o, w: (s/i32) -> i32) -> i32
+                s is owner or ref
+                var r = p
+                let c = func [] (y: s/i32 during r) -> i32 => 0
+                r = p
+                let e = c(x@move)
+                let b: (s/i32 during r) -> i32 = w@move
+                let d: (s/i32 during o) -> i32 = b@move
+                return 0
+            """,
+            string.Empty
+        },
+        // tw-i (invalid, SPEC 15.3.7; PLAN G2248): tw-v at a fixed q, which nothing makes o outlive.
+        {
+            "tw-i",
+            """
+            func k<s/T>(p: ref/i32 during q, x: s/i32 during o, w: (s/i32) -> i32) -> i32
+                s is owner or ref
+                let b: (s/i32 during q) -> i32 = w@move
+                let d: (s/i32 during o) -> i32 = b@move
+                return 0
+            """,
+            "UnprovenOriginContract_Kd b@move"
+        },
+        // an-i (invalid, SPEC 15.3.4, 15.3.7; PLAN G2248): a named function could hand its own local to a parameter whose result it returns: its Origin a is the outer required one, not the nested.
+        {
+            "an-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, V>
+                Self is Fn
+                associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
+
+            func f(x: ref/i32 during a, g: (ref/i32, i32) -> Option<ref/i32 during a>) -> Option<ref/i32 during a> => .None
+
+            func k()
+                let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = f
+            """,
+            "UnprovenOriginContract_Kd f"
+        },
+        // an-v (valid, SPEC 15.3.4, 15.3.7; PLAN G2248): an-i whose parameter's result follows that parameter's own input.
+        {
+            "an-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, V>
+                Self is Fn
+                associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
+
+            func f(x: ref/i32 during a, g: (ref/i32, i32) -> Option<ref/i32>) -> Option<ref/i32 during a> => .None
+
+            func k()
+                let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = f
+            """,
+            string.Empty
+        },
+        // fr-i (invalid, SPEC 10.5, 15.3.4; PLAN G2248): a generic reference whose slot would hold the nested signature's own per-call Origin.
+        {
+            "fr-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, V>
+                Self is Fn
+                associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
+
+            func pull<U>(x: ref/i32, g: (ref/i32, i32) -> Option<U>) -> Option<U> => .None
+
+            func k()
+                let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = pull
+            """,
+            "TypeMismatch_Kd pull"
+        },
+        // fr-v (valid, SPEC 10.5, 15.3.7; PLAN G2248): a generic reference whose slot is the nested signature.
+        {
+            "fr-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, V>
+                Self is Fn
+                associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
+
+            func hold<U>(x: ref/i32, y: U) -> Option<ref/i32 during x> => .Some(x)
+
+            func k()
+                let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = hold
+            """,
+            string.Empty
+        },
     };
 
     [Theory]
