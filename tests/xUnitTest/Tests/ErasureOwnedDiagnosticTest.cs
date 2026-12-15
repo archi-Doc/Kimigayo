@@ -63,6 +63,9 @@ public class ErasureOwnedDiagnosticTest
     // An input that gives `a outlives static` to its signature alone, and a literal that states it over a capture of a (PLAN G2245).
     private const string Told = "Option<ref/(ref/i32 during a) during static>";
 
+    // A Type whose Constraint asks Owned of the same Origin, in a place its formation alone asks.
+    private const string Held = "Option<OB<ref/i32 during a>>";
+
     private const string OwnInput = "func [x] (p: " + Told + ") -> i32 => x@follow";
 
     // SPEC 7.7.4, 15.2.3 (dev's records, pinned for PLAN G148 (1)): a capture over a body atom is not Owned, and the erasure's Owned part
@@ -491,6 +494,26 @@ public class ErasureOwnedDiagnosticTest
         Assert.Equal($"{form}: UnprovenConstraint_Kd {at}", Shown(string.Empty));
         Assert.Equal($"{form}: ", Shown(premise));
     }
+
+    // SPEC 15.6.1, 15.3.4: the inputs of a nested signature are premises of that signature, in any place it is written and whatever its order
+    // (`a outlives static`, by the input's layer, gives `ref/i32 during a is Owned`), and of a signature inside it; they prove nothing of a
+    // sibling, of the signature around it, or of the body, which the call of the value proves. The valid rows were UnprovenConstraint_Kd
+    // at OB's argument but where a Closure literal was the whole body.
+    [Theory]
+    [InlineData("result", "func k(x: ref/i32 during a, f: (" + Told + ") -> " + Held + ") -> i32 => 0", "")]
+    [InlineData("input", "func k(x: ref/i32 during a, f: (" + Held + ", " + Told + ") -> i32) -> i32 => 0", "")]
+    [InlineData("inside", "func k(x: ref/i32 during a, f: (" + Told + ") -> (() -> " + Held + ")) -> i32 => 0", "")]
+    [InlineData("local", "func k(x: ref/i32 during a) -> i32\n    let f: Option<(" + Told + ") -> " + Held + "> = .None\n    return 0", "")]
+    [InlineData("field", "struct S {a}\n    public let f: (" + Told + ") -> " + Held + "\n    public init(f: (" + Told + ") -> " + Held + ") => self.f = f@move", "")]
+    [InlineData("literal", "func k(x: ref/i32 during a) -> (" + Told + ") -> " + Held + " => func [] (p) => .None", "")]
+    [InlineData("called", "func k(x: ref/i32 during a, f: (" + Told + ") -> " + Held + ") -> i32\n    origin a outlives static\n    let c = f(.None)\n    return 0", "")]
+    [InlineData("untold", "func k(x: ref/i32 during a, f: (Option<ref/i32 during a>) -> " + Held + ") -> i32 => 0", "UnprovenConstraint_Kd OB<ref/i32 during a>")]
+    [InlineData("sibling", "func k(x: ref/i32 during a, f: (" + Told + ") -> i32, c: " + Held + ") -> i32 => 0", "UnprovenConstraint_Kd OB<ref/i32 during a>")]
+    [InlineData("around", "func k(x: ref/i32 during a, f: ((" + Told + ") -> i32) -> " + Held + ") -> i32 => 0", "UnprovenConstraint_Kd OB<ref/i32 during a>")]
+    [InlineData("body", "func k(x: ref/i32 during a, f: (" + Told + ") -> " + Held + ") -> i32\n    let c: Option<OB<ref/(i32) during a>> = .None\n    return 0", "UnprovenConstraint_Kd OB<ref/(i32) during a>")]
+    [InlineData("call", "func k(x: ref/i32 during a, f: (" + Told + ") -> " + Held + ") -> i32\n    let c = f(.None)\n    return 0", "UnprovenOriginRelation_Kd .None")]
+    public void ANestedSignaturesInputsProveItsOwnTypes(string form, string program, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join("; ", Records("struct OB<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" + program + "\npublic func main() => ()\n"))}");
 
     private static string[] Records(string source) => [.. DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")];
 
