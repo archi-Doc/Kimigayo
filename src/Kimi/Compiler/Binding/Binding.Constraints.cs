@@ -30,6 +30,19 @@ public sealed partial class Binding
     private readonly List<BoundConstraint> conjuncts = new();
     private ConstraintSyntaxVisitor? constraintSyntaxVisitor;
 
+    // A clause's pre-binding decisions (DeferredConstraint; the DeferredConstraints column's rows): its binding order, the first pass
+    // (None) or after the conformances, or before every other clause as a Semantics premise; and whether its requirement names a
+    // non-intrinsic Contract, read only by PairSlotCases' W. Semantics and NamesContract go at R7-D2 d3 with clausesBindable (DECISIONS
+    // R7-M372).
+    [Flags]
+    internal enum ClauseOrder : byte
+    {
+        None = 0,
+        AfterConformances = 1,
+        Semantics = 2,
+        NamesContract = 4,
+    }
+
     // The scaling rows' measure: the parts NormalizeProofType normalized in this compilation (its walk's visits that missed the memo).
     internal int ProofPartWork { get; private set; }
 
@@ -149,6 +162,12 @@ public sealed partial class Binding
     // (`typeIdentity`: HasTypeIdentity). Its readers: NormalizeProofConstraint's early return, Supply's consult (per environment) and
     // IndexNormalized (per environment, then per fact).
     private static bool ReadingCanDiffer(bool projection, bool typeIdentity) => projection || typeIdentity;
+
+    // A node's clause list, the one BindConstraints' passes bind (they enumerate a function's and a Container's themselves, each kind with
+    // its pass filter): a function's or a Container's; none for any other node. The sweep and W read it beside ConditionalPremises, a
+    // conditional conformance's premise list (BindConditionalDeclarations').
+    private static IReadOnlyList<Koto> ClauseList(Koto node)
+        => node is FunctionKoto function ? function.TypeConstraints : node is DeclarationContainerKoto container ? container.ConstraintNodes : [];
 
     // SPEC 14.8.2: the scope of the arm of `match` whose body is `body`, its pattern's; null when `body` is no arm's body.
     private BindingScope? ArmScope(MatchKoto match, Koto body)
@@ -367,6 +386,7 @@ public sealed partial class Binding
     {
         this.ResetSourceStates();
         this.bindingConstraintTypes = true;
+        this.BindSemanticsPremises();
         // Collect ordinary facts, then complete outer Type/Contract constraints, then P.
         // Dependent function constraints may use P only through their declaration scope.
         for (var pass = 0; pass < 3; pass++)
@@ -384,7 +404,7 @@ public sealed partial class Binding
                     for (var j = 0; j < function.TypeConstraints.Count; j++)
                     {
                         var clause = (IsKoto)function.TypeConstraints[j];
-                        if (IsRecovery(clause, out _) || this.DeferredConstraint(clause, this.scopes[function]) == (pass != 0))
+                        if (Binds(clause, this.scopes[function], pass))
                         {
                             this.BindConstraint(clause, this.scopes[function]);
                         }
@@ -401,7 +421,7 @@ public sealed partial class Binding
                     for (var j = 0; j < container.ConstraintNodes.Count; j++)
                     {
                         var clause = container.ConstraintNodes[j];
-                        if (IsRecovery(clause, out _) || this.DeferredConstraint(clause, this.scopes[container]) == (pass != 0))
+                        if (Binds(clause, this.scopes[container], pass))
                         {
                             this.BindConstraint(clause, this.scopes[container]);
                         }
@@ -447,24 +467,93 @@ public sealed partial class Binding
         this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
         this.ValidateConstraintProjectionAccess();
+
+        // A recovery clause binds in each pass of its list; any other in the first, or in the later one when it waits for the
+        // conformances, and a Semantics premise in none (BindSemanticsPremises bound it).
+        bool Binds(IsKoto clause, BindingScope scope, int pass)
+            => IsRecovery(clause, out _) || (this.DeferredConstraint(clause, scope) is var order && (order & ClauseOrder.Semantics) == 0 &&
+                ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
     }
 
-    // A clause waits for the conformances when it names an associated projection (SPEC 8.5, 15.3.1), except a conformance declaration
-    // (DeclaresConformance): RegisterConformances registers it after pass 0, so it binds in pass 0 (point 1, ImplTable.Reached). Each clause is
-    // decided once per Bind run, before any Constraint binds: the query's TypeName lookups publish import and qualifier facts as every
-    // lookup does, and a lookup through a base clause not ready yet is an early read (TypeName's note) that VerifyEarlyReads evaluates
-    // again, running the declarations once more on a different answer, so the decision cannot disagree with the final names
-    // (Binding.BaseLayers).
-    private bool DeferredConstraint(IsKoto clause, BindingScope scope)
+    // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; removed at R7-D2 d3 with clausesBindable, when a reader demands the premises it reads): the
+    // Semantics premises of every clause list the passes bind, a conditional conformance's premise list included, bind before any other
+    // clause, so an admitted set read during clause binding (PairSlotCases) holds them whatever the clause order. Every other clause's
+    // order is decided on the way, so W reads each NamesContract row before any clause binds; semanticsBound marks the end. A recovery
+    // clause keeps the passes' path.
+    private void BindSemanticsPremises()
     {
-        if (!this.deferredConstraints.TryGetValue(clause, out var deferred))
+        for (var i = 0; i < this.nodes.Count; i++)
         {
-            deferred = !DeclaresConformance(clause) && (clause.IsAssociatedConstraint || this.ContainsProjection(clause.Left, scope) || this.ContainsProjection(clause.Right, scope));
-            this.deferredConstraints.Add(clause, deferred);
+            var node = this.nodes[i];
+            var clauses = ClauseList(node);
+            for (var j = 0; j < clauses.Count; j++)
+            {
+                this.BindSemanticsPremise((IsKoto)clauses[j], this.scopes[node]);
+            }
+
+            if (ConditionalPremises(node) is { } premises)
+            {
+                var scope = this.GetScope(node, this.scopes[node.Parent!]); // BindConditionalDeclarations' conditional scope
+                foreach (var premise in premises.Operands)
+                {
+                    if (premise is IsKoto condition)
+                    {
+                        this.BindSemanticsPremise(condition, scope);
+                    }
+                }
+            }
         }
 
-        return deferred;
+        this.semanticsBound = true;
     }
+
+    private void BindSemanticsPremise(IsKoto clause, BindingScope scope)
+    {
+        if (!IsRecovery(clause, out _) && (this.DeferredConstraint(clause, scope) & ClauseOrder.Semantics) != 0)
+        {
+            this.BindConstraint(clause, scope);
+        }
+    }
+
+    // A clause's pre-binding decisions (ClauseOrder), made once per Bind run before any Constraint binds (BindSemanticsPremises asks every
+    // clause first). It waits for the conformances when it names an associated projection (SPEC 8.5, 15.3.1), except a conformance
+    // declaration (DeclaresConformance): RegisterConformances registers it after pass 0, so it binds in pass 0 (point 1,
+    // ImplTable.Reached). It is a Semantics premise when its subject's one lookup (BindConstraintClause's) selects a Semantics parameter;
+    // else it names a non-intrinsic Contract when a requirement leaf does (NamesContract), never a conformance declaration, which is no
+    // premise. Neither is asked of an associate item (a Contract's, whose scope W refuses) or a recovery clause, whose subject
+    // BindConstraintClause never looks up. The query's TypeName lookups publish import and qualifier facts as every lookup does, and a
+    // lookup through a base clause not ready yet is an early read (TypeName's note) that VerifyEarlyReads evaluates again, running the
+    // declarations once more on a different answer, so the decision cannot disagree with the final names (Binding.BaseLayers).
+    private ClauseOrder DeferredConstraint(IsKoto clause, BindingScope scope)
+    {
+        if (!this.deferredConstraints.TryGetValue(clause, out var order))
+        {
+            var conformance = DeclaresConformance(clause);
+            order = !conformance && (clause.IsAssociatedConstraint || this.ContainsProjection(clause.Left, scope) || this.ContainsProjection(clause.Right, scope))
+                ? ClauseOrder.AfterConformances : ClauseOrder.None;
+            if (!clause.IsAssociatedConstraint && !IsRecovery(clause, out _))
+            {
+                order |= this.TypeName(clause.Left, scope)?.Kind == BindingSymbolKind.SemanticsParameter ? ClauseOrder.Semantics
+                    : !conformance && this.NamesContract(clause.Right, scope) ? ClauseOrder.NamesContract : ClauseOrder.None;
+            }
+
+            this.deferredConstraints.Add(clause, order);
+        }
+
+        return order;
+    }
+
+    // The NamesContract row's input (ClauseOrder's contract, read by W): whether a requirement names a Contract that is no intrinsic one at
+    // a leaf under its operators (a group, not, and, or: BindRequirement's), by BindRequirement's own lookup of the leaf in its Requirement
+    // row (NamePath, published once). It says what the clause names, never what it supplies: ContractSupply owns SPEC 8.3.2's supply.
+    private bool NamesContract(Koto node, BindingScope scope)
+        => node switch
+        {
+            ParenthesizedKoto group => this.NamesContract(group.Operand, scope),
+            UnaryKoto { Akind: KotoKind.Not } not => this.NamesContract(not.Operand, scope),
+            BinaryKoto { Akind: KotoKind.And or KotoKind.Or } binary => this.NamesContract(binary.Left, scope) || this.NamesContract(binary.Right, scope),
+            _ => this.TypeName(node, scope) is { IsContract: true, Intrinsic: IntrinsicKind.None },
+        };
 
     // SPEC 8.5, 15.3.1: whether a requirement names an associated projection anywhere: a PathSuffix that names no declared Type, under
     // the requirement's operators (a group, not, and, or: BindRequirement's) or in any Type component a Type node publishes. It decides by
@@ -925,18 +1014,20 @@ public sealed partial class Binding
         }
     }
 
-    /// <summary>The `deferredConstraints` family's one accessor (DECISIONS BU-220): a pass family, whether a clause waits for the
-    /// conformances (DeferredConstraint), kept in its module's NodeColumns at the clause's SyntaxId as a `bool?` (null, all-zero, is no
-    /// decision). It is decided once per Bind run: every read and write is BindConstraints', which each run's ResetPass precedes, so the
-    /// pass counter empties it where BindConstraints cleared it. Its members keep the names its readers use.</summary>
+    /// <summary>The `deferredConstraints` family's one accessor (DECISIONS BU-220): a pass family, a clause's pre-binding decisions
+    /// (DeferredConstraint): its binding order and whether its requirement names a non-intrinsic Contract, kept in its module's NodeColumns
+    /// at the clause's SyntaxId as a <see cref="ClauseOrder"/>? (null, all-zero, is no decision). It is decided once per Bind run: every
+    /// write is BindConstraints' and every read is made while it runs (its passes, BindConditionalDeclarations' and PairSlotCases' W),
+    /// which each run's ResetPass precedes, so the pass counter empties it where BindConstraints cleared it. Its members keep the names its
+    /// readers use.</summary>
     private readonly struct DeferredConstraintRows(Binding binding)
     {
-        internal void Add(IsKoto clause, bool deferred) => HirTables.Of(clause).Families.DeferredConstraints.Ref(clause.SyntaxId, binding) = deferred;
+        internal void Add(IsKoto clause, ClauseOrder order) => HirTables.Of(clause).Families.DeferredConstraints.Ref(clause.SyntaxId, binding) = order;
 
-        internal bool TryGetValue(IsKoto clause, out bool deferred)
+        internal bool TryGetValue(IsKoto clause, out ClauseOrder order)
         {
             var row = clause.SyntaxOwner is { } table ? HirTables.In(table).Families.DeferredConstraints.Get(clause.SyntaxId, binding) : null;
-            deferred = row ?? false;
+            order = row ?? ClauseOrder.None;
             return row.HasValue;
         }
     }

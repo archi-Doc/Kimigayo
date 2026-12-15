@@ -49,8 +49,12 @@ public class ArchitectureRulesTest
 
     private const string UseLookups = "NamePath|TypeName|LookupAdaptationTarget|PublishLookup|ReadLeft";
 
+    // Binding.Constraints.cs=4 (G2187, DECISIONS R7-M372, O-785; F's implementation review approves the row): the clause order query's two
+    // sites, the Semantics row's subject lookup and NamesContract's requirement-leaf lookup, add no resolution. Under BU-144 a use's first
+    // NamePath call evaluates and publishes its lookup in the use's own row, and every later read, BindConstraintClause's or
+    // BindRequirement's where they look the use up, reads it. Both go with those rows at R7-D2 d3, and the row returns to 2.
     private const string UseLookupSites = "Binding.Aliases.cs=1;Binding.AssociatedInference.Discovery.cs=1;Binding.AssociatedTypes.cs=3;" +
-        "Binding.Constraints.Requirements.cs=1;Binding.Constraints.cs=2;Binding.ContainerReferences.cs=1;Binding.Contracts.cs=1;" +
+        "Binding.Constraints.Requirements.cs=1;Binding.Constraints.cs=4;Binding.ContainerReferences.cs=1;Binding.Contracts.cs=1;" +
         "Binding.Conversions.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;" +
         "Binding.Lengths.cs=1;Binding.MemberLookup.cs=1;Binding.OriginDeclarations.cs=1;Binding.Patterns.cs=1;Binding.ResolvePath.cs=4;" +
         "Binding.Structs.cs=1;Binding.Types.cs=3";
