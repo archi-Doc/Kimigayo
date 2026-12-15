@@ -9768,6 +9768,16 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     checks rest.
   - Amended by R7-M89 (R7-O2 A1+A2, 2026-11-22): its member `RowCandidate`'s contract names its two departures from SPEC 15.3.6's
     table (PLAN G1208); `StrongestLowerBound` is shared with `VarCandidate`.
+  - Amended by Q-1273 (D-1923, 2026-12-15; Front, Binding; PLAN G2240, G269 (C)) SPEC 10.8, 15.3.4, 15.3.6, 15.3.7: **the rule holds for
+    a proposal as for a bound.** Inside a Function Type pair, at any depth, an Origin that either side quantifies per call proposes no value
+    for the callee's Origins, also as a meet's operand. One owner, `PairQuantifiers` (Binding.OriginInference.cs), holds the pairs' binders
+    and the test; `CollectOriginInference`, `MatchInputOrigins` and `MatchResultOrigins` enter and leave it, and `OriginInference.Enter` and
+    `Quantifies` go. `known` stays: it also covers the Origins that an Item's or a Closure's declaration names (`OriginKind.Parameter`), which
+    no Function Type's binder quantifies. An Origin that loses its only proposal has no candidate and is the call's region
+    (`OpenUnsolvedOrigins`; a constructor's owner slot: `ConstructionRegion`). Before, such a proposal named an Origin outside its binder: a
+    premise read it, or a constructed value's Type kept it. Rejected: the test at each caller (the three walks would hold three copies);
+    one stack for the collection and the matching walks (an enclosing collection's pairs are not a nested walk's). Left: a Type slot's
+    binding (`Infer`) applies the rule at the argument's root signature alone (PLAN G269 (C)).
 - **BU-222 A nested definition's Type carries the instance it was formed in; its inherited arguments are Owned parts read
   through it** (2026-11-14; Front, designed and implemented at the Back's seat (C-305); Binding; PLAN G846, G856; Q17 class 1;
   Major, an acceptance mover; the owner's O-249 Q4 (a), verbatim 「Q1〜Q4 は、すべてa」, O-258 (a), verbatim 「O-258 a」, O-262 (a),

@@ -515,6 +515,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2202 (Front, class 4):** closed by G2200f unit A, 5dab24d18 (Q-1268): JudgeFacts' enclosing walk writes nothing for an enclosing premise whose Error rests on a PremiseFailure (SPEC 8.2.3, reported where the premises first meet), whichever premise is met first: tw-c2-encoutc-i, tw-s-encc-i and its order twin tw-a-enccr-i lose m's IC 6:10, tw-s-enccond-i the conditional's view 7:5, and2 8:23 (UnresolvedConstraintBindingTest.AnEnclosingPremiseErrorIsReportedOnceWhereItsPremisesMeet).
 - **G2235 (Back, tooling):** closed by 5ce28a16e (Q-1270; DECISIONS R7-M378): the poison switch: a checking build overwrites dead storage (study (3), step 1).
 - **G2213 (Middle, class 1):** closed by d1d912f3a (Q-1271): a declared Type's variance takes the premises that its signatures' inputs supply (SPEC 15.3.5, Input premises; R7-M379).
+- **G2240 (Front, class 3):** `CheckFaulted_Kd`: a constructor's owner slot took the per-call Origin of its argument's Function Type, so the constructed value's Type named an Origin outside its binder; closed by cbbbac847 (Q-1273, DECISIONS BU-221's amendment D-1923). Witnesses ctorpc-v and ctor-root-v, with their invalid twins ctorpc-i and ctor-root-i (`artifacts/units/g269c/ca/b1/p/`).
 
 ## Retired audit records
 
