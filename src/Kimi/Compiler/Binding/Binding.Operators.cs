@@ -335,7 +335,7 @@ public sealed partial class Binding
         }
 
         var destination = this.PropertyUpdateDestination(binary.Left) ?? target;
-        return this.FitsValueAt(computed, destination, binary, binary, out var failure)
+        return this.FitsValueAt(computed, destination, binary, out var failure)
             ? Complete(binary, BoundType.Unit) : this.FailMismatch(binary, binary, computed, destination, failure);
     }
 
@@ -343,7 +343,7 @@ public sealed partial class Binding
     // fits its own result (CompleteRoutedUpdate).
     private bool FitsUpdateResult(BinaryKoto update, BoundType read)
     {
-        if (this.PropertyUpdateDestination(update.Left) is not { } destination || this.FitsValueAt(read, destination, update, update.Left, out var failure))
+        if (this.PropertyUpdateDestination(update.Left) is not { } destination || this.FitsValueAt(read, destination, update.Left, out var failure))
         {
             return true;
         }
@@ -387,7 +387,7 @@ public sealed partial class Binding
                 ? Complete(binary, result) : this.FailMismatch(binary, binary.Right, right, BoundType.ISize, ComparisonFailure.Shape);
         }
 
-        if (!this.FitsValueAt(right, left, binary, binary.Right, out var fit))
+        if (!this.FitsValueAt(right, left, binary.Right, out var fit))
         {
             return this.FailMismatch(binary, binary.Right, right, left, fit);
         }

@@ -38,6 +38,12 @@ public sealed partial class MirBorrowsTest
     private const string Keep = "func keep<T>(x: T, rd: (T) -> i32) -> () -> i32\n    T is Owned\n    T is Copy\n    return func [x, rd@move] () => rd(x)\n" +
         "func rd(r: ref/i32) -> i32 => r@follow\n";
 
+    // A value call beside a pair limit, whose region its call leaves open (SPEC 15.3.6), with x held during a raw Borrow's region (OpenHeld).
+    private const string Open = Keep + "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+        "func f<s/T>(x: ref/i32, sv: ref/i32 during static, z: s/i32 during k, z2: s/i32 during k, p: raw/i32) -> () -> i32\n    s is owner or ref\n    origin k outlives static\n";
+
+    private const string OpenHeld = "    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let g = g5<s/i32>\n";
+
     // `need` and a Type whose slot s is contravariant (a stored Function Type's input, SPEC 15.3.5): the reading-cycle rows (LR-cyc).
     private const string NeedSlot = "func need<T>(t: T) -> ()\n    T is Owned\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n" +
         "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
@@ -318,6 +324,20 @@ public sealed partial class MirBorrowsTest
     public void AnOwnedRegionWithALaterSourceIsUnproven(string source, string context)
         => MirTargetSide.Check(source, (DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At(context, null)));
 
+    // SPEC 15.2.3, 15.3.6, 15.6.5 (PLAN G2274): a call's open region is Owned where each of its sources is `static`, and a raw Borrow among them
+    // is read by what its body holds during it, as a Borrow asked directly is: x, held during u, was kept by the Closure past its end
+    // (natively 32758 for 7 at O0). One record at the question; none where the Borrow holds nothing or a `static` value.
+    [Theory]
+    [InlineData(Open + OpenHeld + "        let t = g(.Some(m), z@move)\n        return keep(t, rd)\n" + Main, "keep(t, rd)")] // v-raw-x-i
+    [InlineData(Open + OpenHeld + "        var w = m\n        let t = g(.Some(w), z@move)\n        return keep(t, rd)\n" + Main, "keep(t, rd)")] // d-onew-x-i: through a `var`
+    [InlineData(Open + OpenHeld + "        var w = sv\n        let t = g(.Some(w), z@move)\n        w = m\n        return keep(t, rd)\n" + Main, "keep(t, rd)")] // d-late-x-i: a later source
+    [InlineData(Open + OpenHeld + "        let t = g(.Some(m), z@move)\n        let t2 = g(.Some(t), z2@move)\n        return keep(t2, rd)\n" + Main, "keep(t2, rd)")] // v-hop-x-i: two calls
+    [InlineData(Open + "    unsafe\n        let g = g5<s/i32>\n        let t = g(.Some((*p)@ref), z@move)\n        return keep(t, rd)\n" + Main, null)] // v-raw-tmp: the Borrow holds nothing
+    [InlineData(Open + "    origin x outlives static\n" + OpenHeld + "        let t = g(.Some(m), z@move)\n        return keep(t, rd)\n" + Main, null)] // what it holds is `static`
+    [InlineData(Open + "    let g = g5<s/i32>\n    let t = g(.Some(sv), z@move)\n    return keep(t, rd)\n" + Main, null)] // v-static-v
+    public void AnOpenCallRegionReadsItsRawSourcesByWhatTheyHold(string source, string? context)
+        => MirTargetSide.Check(source, context is null ? [] : [(DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At(context, null))]);
+
     // SPEC 15.6.5 (the owner's O-744 (A); PLAN G2080): a region whose candidate a Closure body or a Constraint proof takes as its value
     // outlives that candidate (read in turn) in its own body, one of that body's relations, so `x outlives (u and t)` asks x to outlive the
     // candidate `static` of u: a Closure body that carries u (clos-i, and clos2-i, where u's chain reaches t but the meet asked only x
@@ -475,6 +495,8 @@ public sealed partial class MirBorrowsTest
     // (p2v `r == p`, p8v `r == (p and q)`, p9v `p outlives r`, eq_let, lv_let, e1l `p outlives r outlives` the receiver), a contravariant
     // `let` slot's (p5v), a retention through it (p10v, ret_v2) and a `var` region's candidate by its row (lv_var, eq_var, p10v_var, a `var`
     // Pattern binding pc_eq_var). Each was rejected with BU-127's shorter-end limit (Q-542's nine, O-443 (a); the `var` rows G572 (ii)).
+    // j1, cmp (PLAN G2255): the carried region's candidate also reads a bound that a comparison records on another region after that one was
+    // fixed as it (j1's unannotated Closure, cmp's w.s); without the relation to that end each was accepted.
     [Theory]
     [InlineData("p2v", "func see(p: ref/i32) => ()\nfunc f(p: ref/i32)\n    let r = p\n    let c = func [r] () -> i32\n        let w: i32 = 1\n            origin r == p\n        return w\n    let n = c()\n    see(n@ref)\npublic func main() => ()\n", "")]
     [InlineData("p5v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(a: ref/i32, g: (ref/i32 during a) -> i32) -> i32\n    let h = C.init(g@move)\n    let k = func [h@move, a] () -> i32 => (h.call)(a)\n    return k@move()\npublic func main() => ()\n", "")]
@@ -489,6 +511,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("eq_var", "public func main() => ()\nfunc same(a: uniq/(ref/i32 during o), b: uniq/(ref/i32 during o)) => ()\nfunc f(p: ref/i32, h: uniq/(ref/i32 during p))\n    var r = p\n    var c = func [var r, h] ()\n        same(h, r@uniq)\n    c()\n", "")]
     [InlineData("p10v_var", "public func main() => ()\nfunc f(z: uniq/i32, x: ref/i32)\n    origin z outlives x\n    var first = x\n    var remember = func [var first] (value: ref/i32 during x) => first = value\n    remember(z@follow@ref)\n    remember(x)\n", "")]
     [InlineData("pc_eq_var", "public func main() => ()\nfunc f(p: ref/i32, o: Option<ref/i32 during p>) -> i32\n    match o@move\n        .Some(var r)\n            let c = func [r] () -> i32\n                let w: i32 = 1\n                    origin r == p\n                return w\n            return c()\n        .None => return 0\n", "")]
+    [InlineData("j1-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y\n    origin q outlives hz.s\n    origin y outlives hz.s\n    let f1 = func [hz@move, y, q] ()\n        var zk: C{z} = hz@move\n        let zz = func [] (w: ref/i32 during z.s) -> ref/i32 during z.s => w\n        let p3: (ref/i32 during z.s) -> ref/i32 during y = zz@move\n        let e = func [zk@move, p3@move, q] () -> ref/i32 during y => p3(q)\n        return e()\n    return f1@move()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let e = func [zk@move, p3@move, q] () -> ref/i32 during y => p3(q)")]
+    [InlineData("j1-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y\n    origin q outlives hz.s\n    origin y outlives hz.s\n    origin q outlives y\n    let f1 = func [hz@move, y, q] ()\n        var zk: C{z} = hz@move\n        let zz = func [] (w: ref/i32 during z.s) -> ref/i32 during z.s => w\n        let p3: (ref/i32 during z.s) -> ref/i32 during y = zz@move\n        let e = func [zk@move, p3@move, q] () -> ref/i32 during y => p3(q)\n        return e()\n    return f1@move()\npublic func main() => ()\n", "")]
+    [InlineData("cmp-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(hz: C, hw: C, t: ref/i32, x: ref/i32) -> i32\n    origin x outlives hz.s\n    origin hz.s outlives hw.s\n    origin t outlives hz.s\n    var kz: C{z} = hz@move\n    let p: (C{w}, Option<ref/i32 during w.s>) = (hw@move, .None)\n        origin z.s outlives w.s\n    let h = func [] (v: ref/i32 during t) -> i32 => 0\n    let h2: (ref/i32 during w.s) -> i32 = h@move\n    let d = func [kz@move] (a: ref/i32 during x) -> ref/i32 during z.s => a\n    return h2(d(x))\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [kz@move] (a: ref/i32 during x) -> ref/i32 during z.s => a")]
+    [InlineData("cmp-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(hz: C, hw: C, t: ref/i32, x: ref/i32) -> i32\n    origin x outlives hz.s\n    origin hz.s outlives hw.s\n    origin t outlives hz.s\n    origin x outlives t\n    var kz: C{z} = hz@move\n    let p: (C{w}, Option<ref/i32 during w.s>) = (hw@move, .None)\n        origin z.s outlives w.s\n    let h = func [] (v: ref/i32 during t) -> i32 => 0\n    let h2: (ref/i32 during w.s) -> i32 = h@move\n    let d = func [kz@move] (a: ref/i32 during x) -> ref/i32 during z.s => a\n    return h2(d(x))\npublic func main() => ()\n", "")]
     public void ACarriedRegionReadsAsItsValueAtEitherEnd(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 

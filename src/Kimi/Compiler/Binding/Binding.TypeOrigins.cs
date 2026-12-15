@@ -534,12 +534,13 @@ public sealed partial class Binding
 
         // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
         // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M265; no
-        // pair layer's slot); one it names is read through that signature (below).
+        // pair layer's slot); one it names is read through that signature (below). So is an Origin argument of a projection that the
+        // declaration's scope leaves one (StoredForm): no declaration states its variance (SPEC 15.3.5, 8.5.4; PLAN G2270).
         var parts = this.PartsOf(type);
         var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
-        for (var i = type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        for (var i = type.Kind == BoundTypeKind.AssociatedProjection ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
-            if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
+            if (i < type.OriginArguments.Count || this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
                 this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotCases(true, default), inSignature, ref changed);
             }
@@ -601,7 +602,7 @@ public sealed partial class Binding
 
         // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
         // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
-        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature)
+        if (this.StoredClosureSignature(type) is { } signature)
         {
             this.SlotLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
             if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))

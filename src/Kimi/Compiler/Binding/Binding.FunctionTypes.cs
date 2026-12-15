@@ -29,25 +29,26 @@ public sealed partial class Binding
     internal static Koto? SignatureOwner(BoundType callee)
         => CallableCore(callee) is { Kind: BoundTypeKind.FunctionItem or BoundTypeKind.Closure, Symbol.Declaration: FunctionKoto declaration } ? declaration : null;
 
-    // SPEC 10.5: the input Origins a slot binding holds. `perCall` collects the parameters of S whose per-call Origin, the outer Origin
-    // of a direct input that S quantifies, the binding holds, alone or in a meet; `foreign` is any other input Origin, except one that a
-    // Function Type inside the binding quantifies itself (an inner per-call Origin never escapes its Function Type) and an input Origin
-    // of a function enclosing the reference, which is fixed in its body (SPEC 15.6.5), so a bound argument may hold it.
-    private static void InputOrigins(BoundType type, BoundType parameters, Koto? binder, Koto use, bool nested, ref ulong perCall, ref bool foreign)
+    // SPEC 10.5: the input Origins a slot binding holds, formed from the opened S (OpenedSignature), whose inputs are `parameters`. `perCall`
+    // collects the parameters of S whose per-call Origin, the rigid outer Origin of a direct input that S quantifies, the binding holds,
+    // alone or in a meet; `foreign` is any other input Origin, except one that a Function Type inside the binding quantifies itself (an
+    // inner per-call Origin never escapes its Function Type) and an input Origin of a function enclosing the reference, which is fixed in
+    // its body (SPEC 15.6.5), so a bound argument may hold it.
+    private static void InputOrigins(BoundType type, BoundType parameters, Koto use, bool nested, ref ulong perCall, ref bool foreign)
     {
-        Origin(type.Origin, parameters, binder, use, nested, ref perCall, ref foreign, 0);
+        Origin(type.Origin, parameters, use, nested, ref perCall, ref foreign, 0);
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
-            Origin(type.OriginArguments[i], parameters, binder, use, nested, ref perCall, ref foreign, 0);
+            Origin(type.OriginArguments[i], parameters, use, nested, ref perCall, ref foreign, 0);
         }
 
         nested |= type.Kind == BoundTypeKind.Function;
         for (var i = 0; i < type.Components.Count; i++)
         {
-            InputOrigins(type.Components[i], parameters, binder, use, nested, ref perCall, ref foreign);
+            InputOrigins(type.Components[i], parameters, use, nested, ref perCall, ref foreign);
         }
 
-        static void Origin(BoundOrigin? origin, BoundType parameters, Koto? binder, Koto use, bool nested, ref ulong perCall, ref bool foreign, int depth)
+        static void Origin(BoundOrigin? origin, BoundType parameters, Koto use, bool nested, ref ulong perCall, ref bool foreign, int depth)
         {
             if (origin is null)
             {
@@ -58,7 +59,7 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < origin.Operands.Count && depth < 64; i++)
                 {
-                    Origin(origin.Operands[i], parameters, binder, use, nested, ref perCall, ref foreign, depth + 1);
+                    Origin(origin.Operands[i], parameters, use, nested, ref perCall, ref foreign, depth + 1);
                 }
 
                 return;
@@ -69,12 +70,11 @@ public sealed partial class Binding
                 return;
             }
 
-            if (binder is not null && ReferenceEquals(origin.Binder, binder) && origin.Occurrence is null && (uint)origin.Slot < (uint)Math.Min(parameters.Components.Count, 64) &&
-                ReferenceEquals(parameters.Components[origin.Slot].Origin, origin))
+            if (origin.IsRigid && origin.InputIndex < Math.Min(parameters.Components.Count, 64) && ReferenceEquals(parameters.Components[origin.InputIndex].Origin, origin))
             {
-                perCall |= 1UL << origin.Slot;
+                perCall |= 1UL << origin.InputIndex;
             }
-            else if (!(nested && origin.Binder is FunctionTypeKoto && !ReferenceEquals(origin.Binder, binder)) && !(origin.Declaration is FunctionKoto owner && IsWithin(use, owner)))
+            else if (!(nested && origin.Binder is FunctionTypeKoto && !origin.IsRigid) && !(origin.Declaration is FunctionKoto owner && IsWithin(use, owner)))
             {
                 foreign = true;
             }
@@ -182,12 +182,6 @@ public sealed partial class Binding
     private static bool IsErasure(BoundType actual, BoundType expected)
         => actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && expected.Kind == BoundTypeKind.Function;
 
-    // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, without an implementation signature (it solves the
-    // implementation's Origins itself): every proof, its solve's too, assumes the required signature's own well-formedness (the owner's
-    // (a)), and `rows` is the sink of the reader that builds it (CallableInstance.Rows; null: a region conjunct is not proven).
-    private static CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows)
-        => new(null, null, required, required.Binder, null) { Rows = rows };
-
     // SPEC 7.7.4: an erasure's receiver condition, its source's minimum receiver Shared (BoundClosure.Receiver, classified with its body);
     // an Item, or a Closure with no signature, has none.
     private static bool SharedReceiver(BoundType actual) => (BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
@@ -199,6 +193,13 @@ public sealed partial class Binding
     // JudgeErasedOwned read it.
     private static TryPlan? ErasingFailurePath(Koto use)
         => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure } plan ? plan : null;
+
+    // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature opened (OpenedSignature), without an
+    // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
+    // signature's own well-formedness (the owner's (a)), and `rows` is the sink of the reader that builds it (CallableInstance.Rows; null: a
+    // region conjunct is not proven).
+    private CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows)
+        => new(null, null, this.OpenedSignature(required, null), required.Binder, null) { Rows = rows };
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
     // contract fits under its conditions (DefinitionContractFits), its complete environment is Owned and its result contract does not
@@ -489,9 +490,14 @@ public sealed partial class Binding
         var session = this.OpenPremiseSession();
         var heldMark = this.heldPairs; // The held sink's mark (RestsOnHeld): a joint check after a held part may rest on it.
         var held = false; // SPEC 8.3.2 Conjunction (FitProof; OE-419): a part was held; the comparison is Unknown, failure none.
+        var function = (FunctionKoto)symbol.Declaration;
+
+        // SPEC 15.3.7, 15.6.1 (PLAN G2224): a comparison made at an anonymous function's own literal judges that function's contract, which is
+        // a premise of its body alone (proofSubject). A named function's uses keep theirs: one in its own body has the body's premises.
+        var subject = this.proofSubject;
+        this.proofSubject = function.IsAnonymous && ReferenceEquals(use, function) ? function : subject;
         try
         {
-            var function = (FunctionKoto)symbol.Declaration;
             var required = comparison.Expected!;
             var parameters = required.Components[0];
             var generic = function.GenericArguments.Count;
@@ -625,8 +631,11 @@ public sealed partial class Binding
             {
                 this.EnterJointSplitPart();
 
+                // SPEC 8.1.2 (PLAN G2249): the result premises are read under the binding that Bound reads the implementation's Types under.
+                var pairs = item is not null ? (this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default)
+                    : frame is { } slots ? SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]) : SubstitutionOf(function, container, default, default);
                 this.failedResultPremise = null;
-                if (!this.ProvesResultPremises(function, result, use, comparison))
+                if (!this.ProvesResultPremises(function, pairs, result, use, comparison))
                 {
                     this.contractFailure = this.PremiseFailure(ComparisonFailureKind.ResultPremise, use, comparison);
                     return false;
@@ -680,6 +689,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.proofSubject = subject;
             session?.Close();
         }
     }

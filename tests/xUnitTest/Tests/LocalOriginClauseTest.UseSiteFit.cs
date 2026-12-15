@@ -21,6 +21,18 @@ public partial class LocalOriginClauseTest
     // MeetOnly's operands related by clauses to `c`, which is at an input contravariant in its slot (SPEC 15.3.5) and a covariant input.
     private const string MeetToInvariant = "struct Sink {a}\n    public let g: (ref/i64 during a) -> i32\nfunc m3(w: ref/i64 during (a and b), s: Sink during c, v: ref/i64 during c) -> i32\n    origin a outlives c\n    origin b outlives c\n    return 0\n";
 
+    // It calls its argument with a Borrow of its own local, which its result must not keep.
+    private const string TakeOne = "func take<V>(g: (ref/i32) -> V) -> V\n    let k: i32 = 5\n    return g(k@ref)\n";
+
+    // Its result's Origin is its per-call input's.
+    private const string Escapes = "func f(x: ref/i32) -> Option<ref/i32 during x> => .Some(x)\n";
+
+    private const string Keeps = "struct Keeps<V>\n    public let g: (ref/i32) -> V\n    public init(g: (ref/i32) -> V) => self.g = g@move\n";
+
+    // It calls its argument twice under an Exclusive call (`u`) or once under a Consuming one (`o`), its result free of the receiver.
+    private const string Runs = "struct Runs<V>\n    public init()\n        return\n    public func u<F>(self: ref/Self, g: F) -> V\n        F is Callable<uniq, () -> V>\n        var c = g@move\n        let r = c()\n        let s = c()\n        return r@move\n" +
+        "    public func w<F>(self: ref/Self, g: F) -> V\n        V is Copy\n        F is Callable<uniq, () -> V>\n        var c = g@move\n        let r = c()\n        let s = c()\n        return r\n    public func o<F>(self: ref/Self, g: F) -> V\n        F is Callable<owner, () -> V>\n        return g@move()\n";
+
     // Each row: its name, the program without `main`, and its records in order as `code@line:column label`, joined by `|`.
     public static TheoryData<string, string, string> UseSiteFitRows => new()
     {
@@ -136,8 +148,8 @@ public partial class LocalOriginClauseTest
         { "n1w", Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/R<ref/i32 during a> during p>) -> i32\n    origin q outlives p\n    origin a == b\n    origin b outlives q\n    let r: R<uniq/R<ref/i32 during b> during q> = r0@move\n    return 0\n", string.Empty },
         // invalid: `a == b` and `c == d` are not proven, nor the declared Type's `b outlives q` and `d outlives q`.
         { "n3", Reader2 + "func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq/(ref/i32 during a) during p, uniq/(ref/i32 during c) during p>) -> i32\n    origin q outlives p\n    let r: R2<uniq/(ref/i32 during b) during q, uniq/(ref/i32 during d) during q> = r0@move\n    return 0\n", "UnprovenOriginRelation_Kd@7:15 requires b outlives q, which is not proven|UnprovenOriginRelation_Kd@7:49 requires d outlives q, which is not proven|UnprovenOriginRelation_Kd@7:85 requires a == b, which is not proven|UnprovenOriginRelation_Kd@7:85 requires c == d, which is not proven" },
-        // invalid: n3's pair at an argument through a `var` local.
-        { "n3a", Reader2 + "func g(d: ref/i32, q: ref/i32, b: ref/i32, r: R2<uniq/(ref/i32 during b) during q, uniq/(ref/i32 during d) during q>) -> i32\n    origin b outlives q\n    origin d outlives q\n    return 0\nfunc f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq/(ref/i32 during a) during p, uniq/(ref/i32 during c) during p>) -> i32\n    origin q outlives p\n    origin b outlives q\n    origin d outlives q\n    var r1 = r0@move\n    return g(d, q, b, r1@move)\n", "UnprovenOriginRelation_Kd@13:14 requires b outlives a, which is not proven|UnprovenOriginRelation_Kd@13:14 requires d outlives c, which is not proven|UnprovenOriginRelation_Kd@14:14 requires c outlives q, which is not proven|UnprovenOriginRelation_Kd@14:20 requires a outlives q, which is not proven" },
+        // invalid: n3's pair at an argument through a `var` local; the argument at p proves no layer of the parameter at q (PLAN G2228).
+        { "n3a", Reader2 + "func g(d: ref/i32, q: ref/i32, b: ref/i32, r: R2<uniq/(ref/i32 during b) during q, uniq/(ref/i32 during d) during q>) -> i32\n    origin b outlives q\n    origin d outlives q\n    return 0\nfunc f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq/(ref/i32 during a) during p, uniq/(ref/i32 during c) during p>) -> i32\n    origin q outlives p\n    origin b outlives q\n    origin d outlives q\n    var r1 = r0@move\n    return g(d, q, b, r1@move)\n", "UnprovenOriginRelation_Kd@13:14 requires b outlives a, which is not proven|UnprovenOriginRelation_Kd@13:14 requires d outlives c, which is not proven|UnprovenOriginRelation_Kd@14:14 requires c outlives q, which is not proven|UnprovenOriginRelation_Kd@14:20 requires a outlives q, which is not proven|UnprovenOriginRelation_Kd@14:23 requires a outlives q, which is not proven|UnprovenOriginRelation_Kd@14:23 requires c outlives q, which is not proven" },
         // invalid: the first slot's Function Types differ, the second needs `c == d`.
         { "n3f", Reader2 + "func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq/((ref/i32) -> i32) during p, uniq/(ref/i32 during c) during p>) -> i32\n    origin q outlives p\n    origin b outlives q\n    let r: R2<uniq/((ref/i32 during b) -> i32) during q, uniq/(ref/i32 during d) during q> = r0@move\n    return 0\n", "UnprovenOriginRelation_Kd@8:58 requires d outlives q, which is not proven|UnprovenOriginContract_Kd@8:94 the 1st parameter requires b == the omitted Origin of ref/i32, which is not proven|UnprovenOriginRelation_Kd@8:94 requires c == d, which is not proven" },
         // invalid: with both equalities the declared Type still needs `b outlives q` and `d outlives q`.
@@ -262,8 +274,74 @@ public partial class LocalOriginClauseTest
         { "rv4P1a", "contract M\n    func put<t/U>(self: uniq/Self, p: ref/i32, q: ref/i32, r: ref/i32, w: ref/i32 during q) -> (t/i32 during p) -> i32\n        t is owner or ref\n        origin p outlives q\nstruct H\n    Self is M\n    public func put<t/U>(self: uniq/Self, p: ref/i32, q: ref/i32, r: ref/i32, w: ref/i32 during a) -> (t/i32 during a) -> i32\n        t is owner or ref\n        return $abort(\"never\")\n", string.Empty },
     };
 
+    // SPEC 15.4.4, 15.3.4, 15.3.7, 15.8.2, 8.10 (PLAN G2269): a per-call Origin, a Function Type's or an anonymous function's, is no bound of
+    // an Origin that a local's initializer omits: no Origin outside the signature is outlived by every call's, so the fit is not proven. An
+    // anonymous function inside the initializer bounds that Origin with what its body publishes of the returned value, never with its call
+    // receiver or its environment; the rest fails in its body, one record a fact.
+    public static TheoryData<string, string, string> InitializerBoundRows => new()
+    {
+        // invalid: a `let` whose written Type argument omits the Origin; `take` hands `f` a Borrow of its own local.
+        { "pcl", TakeOne + Escapes + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(f)\n    return 0\n", "UnprovenOriginContract_Kd@6:35 the result requires the omitted Origin of ref/i32 outlives the omitted Origin of ref/i32, which is not proven" },
+        // invalid: the same of a `var`: one record, at the argument; the local's region takes none.
+        { "pcr", TakeOne + Escapes + "func m(p: ref/i32) -> i32\n    var h = take<Option<ref/i32>>(f)\n    return 0\n", "UnprovenOriginContract_Kd@6:35 the result requires the omitted Origin of ref/i32 outlives the omitted Origin of ref/i32, which is not proven" },
+        // valid: the twin: the result's Origin stands outside the call, so it bounds h's.
+        { "pcv", TakeOne + "func m(p: ref/i32) -> i32\n    func fx(x: ref/i32) -> Option<ref/i32 during p> => .None\n    let h = take<Option<ref/i32>>(fx)\n    return 0\n", string.Empty },
+        // invalid: a meet with a per-call operand is no bound either (SPEC 15.3.6).
+        { "pcm", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32) -> Option<ref/i32 during (x and p)> => .Some(x))\n    return 0\n", "UnprovenOriginContract_Kd@5:35 the result requires (ref/i32 and p) outlives the omitted Origin of ref/i32, which is not proven" },
+        // invalid: an anonymous function whose written result names its input (PLAN G2248: that input reads as the required signature's rigid Origin).
+        { "pcw", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32) -> Option<ref/i32 during x> => .Some(x))\n    return 0\n", "UnprovenOriginContract_Kd@5:35 the result requires the omitted Origin of ref/i32 outlives the omitted Origin of ref/i32, which is not proven" },
+        // valid: a pair input fixed at b: f's per-call Origin is solved to p, which bounds h's (PLAN G2248); and its invalid twin, h returned during q.
+        { "pcpv", "func take<s/T, V>(b: ref/i32, w: s/T, g: (s/i32 during b) -> V) -> V\n    s is owner or ref\n    return $abort(\"no\")\nfunc m<s/T>(p: ref/i32, w: s/T, f: (s/i32) -> s/i32) -> i32\n    s is owner or ref\n    let h = take<s/T, s/i32>(p, w@move, f@move)\n    return 0\n", string.Empty },
+        { "pcpr", "func take<s/T, V>(b: ref/i32, w: s/T, g: (s/i32 during b) -> V) -> V\n    s is owner or ref\n    return $abort(\"no\")\nfunc m<s/T>(p: ref/i32, q: ref/i32, w: s/T, f: (s/i32) -> s/i32) -> s/i32 during q\n    s is owner or ref\n    let h = take<s/T, s/i32>(p, w@move, f@move)\n    return h@move\n", "UnprovenOriginRelation_Kd@7:12 requires p outlives q, which is not proven" },
+        // invalid: the outer signature's per-call Origin in a nested signature's result, and its valid twin.
+        { "pcn", "func take2<V>(g: (ref/i32) -> (i32) -> V) -> V\n    let k: i32 = 5\n    return g(k@ref)(0)\nfunc f2(x: ref/i32) -> (i32) -> Option<ref/i32 during x> => func [] (i: i32) -> Option<ref/i32 during x> => .None\nfunc m(p: ref/i32) -> i32\n    let h = take2<Option<ref/i32>>(f2)\n    return 0\n", "UnprovenOriginContract_Kd@6:36 the result's result requires the omitted Origin of ref/i32 outlives the omitted Origin of ref/i32, which is not proven" },
+        { "pcnv", "func take2<V>(g: (ref/i32) -> (i32) -> V) -> V\n    let k: i32 = 5\n    return g(k@ref)(0)\nfunc m(p: ref/i32) -> i32\n    func f2(x: ref/i32) -> (i32) -> Option<ref/i32 during p> => func [] (i: i32) -> Option<ref/i32 during p> => .None\n    let h = take2<Option<ref/i32>>(f2)\n    return 0\n", string.Empty },
+        // invalid: an invariant place of the omitted Origin.
+        { "pci", TakeOne + "struct Inv {a}\n    public let c: (ref/i32 during a) -> ref/i32 during a\n    public init(c: (ref/i32 during a) -> ref/i32 during a) => self.c = c@move\nfunc mk(x: ref/i32) -> Inv during x => Inv.init(func [] (y: ref/i32 during x) -> ref/i32 during x => y)\nfunc m(p: ref/i32) -> i32\n    let h = take<Inv>(mk)\n    return 0\n", "UnprovenOriginContract_Kd@9:23 the 1st parameter requires the omitted Origin of ref/i32 outlives the omitted Origin of Inv, which is not proven" },
+        // invalid: an anonymous function with no written result, whose result is V: its own input's Origin never bounds h's.
+        { "pca", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32) => .Some(x))\n    return 0\n", "UnprovenOriginRelation_Kd@5:65 requires x outlives the omitted Origin of h, which is not proven" },
+        // valid: its twin returns no Borrow.
+        { "pcav", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32) => .None)\n    return 0\n", string.Empty },
+        // invalid: its body returns a `var` of its own that holds x.
+        { "pcab", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32)\n        var y = x\n        return .Some(y)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@7:22 requires x outlives the omitted Origin of h, which is not proven" },
+        // valid: the same `var` holding an input that is during p: what the body publishes of it is p (SPEC 15.8.2).
+        { "pcabv", "func tk<V>(y: ref/i32 during a, g: (ref/i32 during a) -> V) -> V => g(y)\nfunc m(p: ref/i32) -> i32\n    let h = tk<Option<ref/i32>>(p, func [] (x: ref/i32 during p)\n        var r = x\n        return .Some(r)\n    )\n    return 0\n", string.Empty },
+        // valid: the body's region reaches nothing, so the omitted Origin has no candidate, never an invented `static` (SPEC 15.3.6, 15.4.4).
+        { "pcan", "func tk<V>(y: ref/i32 during a, g: (ref/i32 during a) -> V) -> V => g(y)\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc m(p: ref/i32) -> i32\n    let b: Option<D{y}> = tk<Option<D>>(p, func [] (x: ref/i32 during p)\n        var r: Option<D> = .None\n        return r@move\n    )\n    let k: ref/i32 during y.s = p\n    return k@follow\n", string.Empty },
+        // valid: at an invariant place the equality relates h's Origin and the body's region both ways; h's is no bound of itself.
+        { "pcai", "func tu<V>(y: uniq/Option<ref/i32 during a> during b, g: (uniq/Option<ref/i32 during a> during b) -> V) -> V => g(y)\nfunc m(u: uniq/Option<ref/i32 during a>) -> i32\n    let h = tu<uniq/Option<ref/i32>>(u, func [] (x: uniq/Option<ref/i32 during a> during u)\n        var r = x\n        return r\n    )\n    let k: uniq/Option<ref/i32 during a> = h\n    return 1\n", string.Empty },
+        // invalid: a local of the body returned whole has the record of its twin with the Origin written, once.
+        { "pcas", TakeOne + "func m(p: ref/i32) -> i32\n    let h = take<Option<ref/i32>>(func [] (x: ref/i32)\n        let r: Option<ref/i32> = .Some(x)\n        return r\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@7:16 requires x outlives the omitted Origin of h, which is not proven" },
+        // invalid: a Reborrow through a captured exclusive reference depends on the call receiver in an Exclusive call (SPEC 15.8.2), which no result of a Callable does (8.10): one record, at the returned value.
+        { "pcro", Runs + "func m(p: uniq/Array<i32>) -> i32\n    let h = Runs<Option<ref/i32>>.init().u(func [p] ()\n        p.append(7)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@23:22 requires the borrow p[0]@ref outlives p, which is not proven" },
+        // invalid: the same with the Origin written: the same one record.
+        { "pcrw", Runs + "func m(p: uniq/Array<i32>) -> i32\n    let h = Runs<Option<ref/i32 during p>>.init().u(func [p] ()\n        p.append(7)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@23:22 requires the borrow p[0]@ref outlives p, which is not proven" },
+        // invalid: the same through a local of the body, one record.
+        { "pcrl", Runs + "func m(p: uniq/Array<i32>) -> i32\n    let h = Runs<Option<ref/i32>>.init().u(func [p] ()\n        p.append(7)\n        let r: Option<ref/i32> = .Some(p[0]@ref)\n        return r\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@24:16 requires the borrow p[0]@ref outlives p, which is not proven" },
+        // invalid: an exclusive result; a conditional method; the Origin omitted in another argument's Case.
+        { "pcru", Runs + "func m() -> i32\n    var a: i32 = 5\n    let u = a@uniq\n    let h = Runs<uniq/i32>.init().u(func [u@move] ()\n        u@follow = u@follow + 1\n        return u@follow@uniq\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@25:16 requires the borrow u@follow@uniq outlives the omitted Origin of u, which is not proven" },
+        { "pcrk", Runs + "func m(p: uniq/Array<i32>) -> i32\n    let h = Runs<Option<ref/i32>>.init().w(func [p] ()\n        p.append(7)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@23:22 requires the borrow p[0]@ref outlives p, which is not proven" },
+        { "pcra", "func tw<V, F>(w: V, g: F) -> V\n    F is Callable<uniq, () -> V>\n    var c = g@move\n    let r = c()\n    let s = c()\n    return r@move\nfunc m(p: uniq/Array<i32>) -> i32\n    let h = tw(Option<ref/i32>.None, func [p] ()\n        p.append(7)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", "UnprovenOriginRelation_Kd@10:22 requires the borrow p[0]@ref outlives p, which is not proven" },
+        // valid: a Consuming call ends the environment, so the same Reborrow keeps p alone, through a `var` too.
+        { "pcrc", Runs + "func eat(a: Array<i32>) -> i32 => 1\nfunc m(p: uniq/Array<i32>) -> i32\n    let t: Array<i32> = [1]\n    let h = Runs<Option<ref/i32>>.init().o(func [p, t@move] ()\n        let e = eat(t@move)\n        var r = p[0]@ref\n        if e == 1 => return .Some(r)\n        return .Some(p[0]@ref)\n    )\n    return 0\n", string.Empty },
+        // valid: a body's own receiver bounds an Origin that its own local omits, also through a literal inside it.
+        { "pcrv", Runs + "func pick<W>(x: W) -> W => x@move\nfunc one<V, F>(w: V, g: F) -> V\n    F is Callable<() -> V>\n    return g()\nfunc m() -> i32\n    var a: i32 = 5\n    let u = a@uniq\n    var c = func [u@move] () -> i32\n        let s = u@follow@ref\n        let i = pick<Option<ref/i32>>(.Some(u@follow@ref))\n        let j = one(Option<ref/i32>.None, func [s] () => .Some(s))\n        return 0\n    return c()\n", string.Empty },
+        // invalid: its body returns a Borrow of its environment, which dies with it (SPEC 8.10).
+        { "pcae", TakeOne + "func m(p: ref/i32) -> i32\n    let y: i32 = 5\n    let h = take<Option<ref/i32>>(func [y@move] (x: ref/i32) => .Some(y@ref))\n    return 0\n", "UnprovenOriginRelation_Kd@6:71 requires the borrow y@ref outlives the omitted Origin of h, which is not proven" },
+        // valid: the environment's own body names that Borrow, and so does a body inside it.
+        { "pcaev", "func m(p: ref/i32) -> i32\n    let y: i32 = 5\n    let w = func [y@move] () -> i32\n        let h: Option<ref/i32> = .Some(y@ref)\n        let i = y@ref\n        let u = func [i] () -> i32\n            let j: Option<ref/i32> = .Some(i)\n            return 0\n        return u()\n    return w()\n", string.Empty },
+        // invalid: a construction keeps the signature in a Field, and its valid twin.
+        { "pcc", Keeps + Escapes + "func m(p: ref/i32) -> i32\n    let b = Keeps<Option<ref/i32>>.init(f)\n    return 0\n", "UnprovenOriginContract_Kd@6:41 the result requires the omitted Origin of ref/i32 outlives the omitted Origin of ref/i32, which is not proven" },
+        { "pccv", Keeps + "func m(p: ref/i32) -> i32\n    func fx(x: ref/i32) -> Option<ref/i32 during p> => .None\n    let b = Keeps<Option<ref/i32>>.init(fx)\n    return 0\n", string.Empty },
+        // invalid: the local stands in an anonymous function's body.
+        { "pcb", TakeOne + Escapes + "func m(p: ref/i32) -> i32\n    let w = func [] (q: ref/i32) -> i32\n        let h = take<Option<ref/i32>>(f)\n        return 0\n    return w(p)\n", "UnprovenOriginContract_Kd@7:39 the result requires the omitted Origin of ref/i32 outlives the omitted Origin of ref/i32, which is not proven" },
+        // valid: there the body's own per-call input is a fixed Origin, which bounds h's.
+        { "pcbv", TakeOne + "func m(p: ref/i32) -> i32\n    let w = func [] (q: ref/i32) -> i32\n        func fx(x: ref/i32) -> Option<ref/i32 during q> => .None\n        let h = take<Option<ref/i32>>(fx)\n        let i: Option<ref/i32> = .Some(q)\n        return 0\n    return w(p)\n", string.Empty },
+    };
+
     [Theory]
     [MemberData(nameof(UseSiteFitRows))]
+    [MemberData(nameof(InitializerBoundRows))]
     public void AUseSiteFitRecordsEachPartsOwnFacts(string row, string body, string records)
     {
         var source = body + Main;

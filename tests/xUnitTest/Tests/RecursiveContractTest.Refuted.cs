@@ -144,7 +144,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("k-qorx", G866Origins + "func g<W>(f: ref/((ref/i32) -> i32))\n    needNotCallN<(ref/i32) -> i32, W>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(ref/i32) -> i32, W>(f)")]
     [InlineData("k-qorx2", G866Origins + "func g<W>(f: ref/((ref/i32) -> i32))\n    needNotCallR<(ref/i32) -> i32, W>(f)\n", "UnprovenConstraint_Kd: needNotCallR<(ref/i32) -> i32, W>(f)")]
     [InlineData("r6-occpv", G866Parts + "func g<s/T>(f: ref/((s/T) -> i32))\n    needNotCallN<(s/T) -> i32, Option<s/T>>(f)\n", "")]
-    [InlineData("r6-occpx", G866Parts + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    needNotCallN<(s/Leaf) -> i32, Leaf>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/Leaf) -> i32, Leaf>(f) | UnprovenOriginContract_Kd: needNotCallN<(s/Leaf) -> i32, Leaf>(f)")]
+    [InlineData("r6-occpx", G866Parts + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    needNotCallN<(s/Leaf) -> i32, Leaf>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/Leaf) -> i32, Leaf>(f)")]
     [InlineData("r6-occpx2", G866Heads + "func g<s/T>(f: ref/((s/T) -> i32))\n    needNotCallN<(s/T) -> i32, T>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/T) -> i32, T>(f)")]
     [InlineData("r6-samev2", G866Heads + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is object\n    needNotCallN<(s/Leaf) -> i32, s/Leaf2>(f)\n", "")]
     [InlineData("r6-samex2", G866Heads + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is object\n    needNotCallN<(s/Leaf) -> i32, s/Leaf>(f)\n", "NoApplicableOverload_Kd: needNotCallN<(s/Leaf) -> i32, s/Leaf>(f)")]
