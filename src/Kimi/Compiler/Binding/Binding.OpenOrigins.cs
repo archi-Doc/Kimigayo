@@ -310,8 +310,15 @@ public sealed partial class Binding
     // keys (CallRegion). IsCallRegion holds; IsSlotRegion and IsSlotVariable do not.
     private BoundOrigin ConstructionRegion(InvocationKoto call, int index) => this.OpenOrigin(call, ConstructionSlotKey - index);
 
-    // SPEC 15.3.6, 15.4.4, 15.6.4 (R1-a; Binding.LocalRegions' RegionBounded reads it): whether a call's region has every bound its
-    // candidate reads, so that the candidate has an answer before the body is bound: its binder node is bound and its bound Type names the
+    // SPEC 15.3.6, 15.4.4, 15.6.4 (R1-a, PLAN G2334; Binding.LocalRegions' RegionBounded reads it): whether a call's region has every bound
+    // its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the region is fixed at
+    // its call, which published its value (FixCallRegions, CompleteMeet). **No candidate:** the region is open, with no recorded upper
+    // bound, at covariant positions alone, so no later use bounds it (below). **None yet** (false): an open region at an invariant or a
+    // contravariant position, which later uses bound, or with a recorded upper bound; and a region fixed at its call whose bounds are not
+    // complete. The last holds also where they reach nothing, a shared raw borrow's anchor or a `let` region with no candidate alone: that
+    // region is told apart from a waiting one only where the body is bound, as the body still bounds an anchor (AnchorSources), and until
+    // then a reader takes the safe answer, undecided.
+    // No candidate: its binder node is bound and its bound Type names the
     // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound. The binder node is the call
     // (its result; a construction's unsupplied slot too, ConstructionRegion), or for the regions keyed
     // elsewhere: an interpolation's segment call (Binding.Interpolation), a function reference's use (Binding.OriginInference); the
@@ -326,6 +333,11 @@ public sealed partial class Binding
     // nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
     private bool CallRegionComplete(BoundOrigin region)
     {
+        if (this.Region(region) is { FixedBy: RegionFixing.Call } row)
+        {
+            return !row.Published.IsEmpty;
+        }
+
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
         return IsCallRegion(region) && result is not null && !this.HasRecordedBound(region) &&
             this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
