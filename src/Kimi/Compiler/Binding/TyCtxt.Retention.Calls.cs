@@ -126,7 +126,7 @@ internal sealed partial class TyCtxt
         CallRetention retention;
         if (owner is null)
         {
-            retention = binding.RetainsErased(use, inputs, signature.Components[1], signature.Binder, held);
+            retention = binding.RetainsErased(use, inputs, signature.Components[1], signature.Binder, null, held);
         }
         else
         {
@@ -155,7 +155,7 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, null, held);
+        var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, null, null, held);
         this.retentions.Add(key, retention);
         return retention;
     }
@@ -283,8 +283,8 @@ internal sealed partial class TyCtxt
     }
 
     // The retention of a callee's contract and the callables its premises hand its body (Binding.HandedSignatures, erased callables it may
-    // call) as the Types instantiate them, or of an erased callee's own signature (ErasedCallee) in `definition`; null where one of them is
-    // past Binding's storage limits or does not substitute (CallRetention.Limit; Instance). A `drop` declares no parameter (Signature
+    // call) as the Types instantiate them, or of an erased callee's own signature and clauses (ErasedCallee) in `definition`; null where one
+    // of them is past Binding's storage limits or does not substitute (CallRetention.Limit; Instance). A `drop` declares no parameter (Signature
     // numbers none): its input 0 is its destruction receiver over the layer the Types instantiate. Each instantiated Type it hands the
     // contract (the result, every input, a bound's signature) is then read in `cases` (CaseType: in the owner case a pair layer's input is
     // its target by value, SPEC 8.14); Binding.Retains keeps the case-free `types` (its target, Origins and declaring Type's clauses).
@@ -324,7 +324,7 @@ internal sealed partial class TyCtxt
 
         if (ErasedCallee(declaration, types) is { } binder)
         {
-            return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, binder, held);
+            return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, binder, types!.Declaring, held);
         }
 
         var bounds = this.retentionBounds;
