@@ -33132,6 +33132,13 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Still open (PLAN G2297): a value held during the call's **result** (`let m: ref/i32 during t = x`) stands above the open region itself, and a `var`'s region that is a source can still be bound later; neither is read here.
   - Temporary: goes with the anchors' reading when O-822 (B) lands (G2266, Q-1282, with G2267).
 
+- **R7-M385 A value call of a Function Item owes its result Type as the named call does** (Middle, 2026-12-16; Q-1275, D-1924; PLAN G2226, class 1, native leak; Major, an acceptance mover) SPEC 7.7.4, 15.6.1, 15.6.4 step 3.
+  - **Rule.** The Final loop judges the result Type of an Item's value call by the member that judges a named call's (`RequireCallTypes`, taken out of `RequireCallVerdicts`): the same frame, the same record, the function named as the library presents it. A clause of the result between two fixed Origins is no row of the call (`RequireClause`), so nothing else states it: `let g = mk`, `g(x, y)` was accepted where `mk(x, y)` is rejected.
+  - **Where.** The test is on the callee's Type (`CallableCore`), so an Item in a Field, a generic Item, an unbound method and an Item below a borrow or a handle meet it. A Closure's and a Function Type's result stay judged where they are written (R4-M162).
+  - `CallPlan.SetValue` clears the conforming Type: a plan's storage is reused, and `CheckCallTypes` reads it.
+  - **Not here:** the Item's Constraints, proven at its reference; the Type that a call infers for a slot (G2225, G2234); a layer over a projection (G2227). These stay in their rows.
+  - **Rejected.** A row for each clause between fixed Origins at the value call: a second owner of what `CheckCallTypes` judges.
+
 - **R7-M387 A signature's per-call Origins are its own at every level; a comparison opens its required signature with rigid Origins of its own** (Q-1284, D-1933,
   2026-12-16; Middle, Binding; PLAN G2243, G2248, Q17 class 1; F's ACCEPT of the design; a native attack of every gain) SPEC 15.3.4,
   15.3.7, 10.7, 8.1.2, 15.3.5, 15.6.1. Amends BU-215 and BU-221; supersedes BU-211's `CallableInstance.Exchanged` and the sentence of R4-M155
