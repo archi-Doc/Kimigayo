@@ -53,7 +53,7 @@ public sealed partial class Binding
         Array.Clear(inputs, 0, inputCount);
         try
         {
-            var fits = this.ContractFits(use, symbol, ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
+            var fits = this.ContractFits(use, symbol, this.ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
             failure = fits ? default : this.contractFailure;
             return fits;
         }
@@ -667,25 +667,6 @@ public sealed partial class Binding
                 false,
                 comparison)
             : default;
-
-    private OriginContractFact ConditionFact(Koto at, string member, BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, Koto use)
-    {
-        if (!equality && longer.Kind == OriginKind.Intersection)
-        {
-            for (var i = 0; i < longer.Operands.Count; i++)
-            {
-                if (!InstanceOutlives(longer.Operands[i], shorter, instance, this, this, use))
-                {
-                    longer = longer.Operands[i];
-                    break;
-                }
-            }
-        }
-
-        var a = this.Instantiated(longer, instance);
-        var b = this.Instantiated(shorter, instance);
-        return new(at, member, a, b, equality);
-    }
 
     // An Origin as the comparison sees it: every per-call input of the implementation replaced by the required input at its position.
     private BoundOrigin Instantiated(BoundOrigin origin, in CallableInstance instance)

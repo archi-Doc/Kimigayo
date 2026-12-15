@@ -55,7 +55,7 @@ public sealed partial class Binding
         {
             if (!ReferenceEquals(from[i], to[i]))
             {
-                return this.SubstituteStoredOrigins(signature, definition.Symbol!.Declaration!, [], new PerCallImages([], null, null, from, to));
+                return this.SubstituteSignature(signature, definition.Symbol!.Declaration!, new PerCallImages([], null, null, from, to));
             }
         }
 

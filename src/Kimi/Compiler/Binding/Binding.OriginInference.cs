@@ -1029,8 +1029,9 @@ public sealed partial class Binding
     // SPEC 15.3.4, 10.7, 10.8 (DECISIONS BU-221): the Function Type pairs that a walk over a callee's Type and an actual one is inside, as the
     // per-call binders (BoundType.Binder) of both sides. Each side's own per-call Origins there (an Input Origin of its binder) are that
     // Type's quantification, which the Type relation corresponds position by position: at any slot or depth they are no bound of the
-    // call's Origins (CollectOriginInference) and no proposal for one (MatchInputOrigins, MatchResultOrigins). Enter before a pair's parts and
-    // Leave with what it returned after them.
+    // call's Origins (CollectOriginInference) and no proposal for one (MatchInputOrigins, MatchResultOrigins). A rigid Origin
+    // (BoundOrigin.IsRigid) is none of them, whatever syntax it names: the pair's comparison quantifies it, around the pairs of its parts.
+    // Enter before a pair's parts and Leave with what it returned after them.
     private readonly struct PairQuantifiers(List<Koto> binders)
     {
         internal int Enter(BoundType pattern, BoundType actual)
@@ -1057,7 +1058,7 @@ public sealed partial class Binding
         // An Origin that, or an operand of which, one of the pairs quantifies per call.
         internal bool Quantifies(BoundOrigin origin)
         {
-            for (var i = 0; origin.Kind == OriginKind.Input && i < binders.Count; i++)
+            for (var i = 0; origin.Kind == OriginKind.Input && !origin.IsRigid && i < binders.Count; i++)
             {
                 if (ReferenceEquals(origin.Binder, binders[i]))
                 {

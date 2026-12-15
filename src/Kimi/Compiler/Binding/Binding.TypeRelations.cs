@@ -70,11 +70,6 @@ public sealed partial class Binding
     private static bool IsInvariantLayer(BoundType type, Binding? binding, Koto? use, in CallableInstance comparison)
         => (type.Semantics.ToMask() & InvariantTargets) != 0 || (binding is not null && binding.InvariantAdmitted(type, use, comparison));
 
-    // The Callable comparison of `actual`, whose per-call inputs its own syntax binds, with `expected`, nested in the comparisons
-    // `enclosing` names and judged in its scope, its region conjuncts taken by `rows` (CallableInstance.Rows).
-    private static CallableInstance Comparison(BoundType actual, BoundType expected, in CallableInstance enclosing, List<BindingObligation>? rows)
-        => new(actual, actual.Binder, expected, expected.Binder, enclosing.Enclosing) { Scope = enclosing.Scope, Rows = rows };
-
     // SPEC 10.7: within one Callable comparison, `a` outlives `b` after the implementation's call-time Origins are instantiated. The
     // required per-call Origins are rigid: one outlives another only at the same position or by the own well-formedness of the
     // comparison's required signatures (the owner's (a)), and a fixed Origin outlives one only when it is static, since the call that
@@ -177,6 +172,25 @@ public sealed partial class Binding
     // R7-C2e2 e2-5b (SPEC 8.6.3, 8.3.1): a judgment's verdict as its reader reads it against the held sink: Unknown when a relation the
     // judgment read held a side since `mark` (heldPairs grew: the verdict may rest on a part no evidence decides yet), else `verdict`.
     private ConstraintProof RestsOnHeld(int mark, ConstraintProof verdict) => this.heldPairs != mark ? ConstraintProof.Unknown : verdict;
+
+    // The one opening of a comparison's required signature (SPEC 15.3.7: required universal Origins are rigid): its own per-call Origins are
+    // the atoms of the comparison's level in its chain (BoundOrigin.InputSlot), `outer` the comparisons around it. A signature that
+    // quantifies no input is its own; so is an opened one.
+    private BoundType OpenedSignature(BoundType required, ComparisonPremises? outer)
+    {
+        if (required.Binder is not { } binder)
+        {
+            return required;
+        }
+
+        var level = 1;
+        for (; outer is not null; outer = outer.Outer)
+        {
+            level++;
+        }
+
+        return this.RestatedSignature(required, binder, level);
+    }
 
     // The required signature an implementation's is compared against (CompatibleResult): the required one, its result replaced.
     private BoundType CompatibleSignature(BoundType implementation, BoundType required)

@@ -113,6 +113,11 @@ public sealed partial class Binding
     private static bool IsStoredVariable(Koto node)
         => node is VariableKoto && node is not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement };
 
+    // SPEC 15.3.4: whether `type` is a Function Type that quantifies `binder`'s input atoms per call (BoundType.Binder), so a declared atom
+    // of that binder inside it is its own (a comparison's rigid one, BoundOrigin.IsRigid, never is). One syntax can form signatures at
+    // several levels of a Type: a walk that rewrites `binder`'s inputs at an outer level never enters such a part.
+    private static bool QuantifiesInputsOf(BoundType type, Koto binder) => type.Kind == BoundTypeKind.Function && ReferenceEquals(type.Binder, binder);
+
     private static bool TryEnumPayload(Koto node, out SyntaxFormKoto payload)
     {
         if (node is SyntaxFormKoto { Akind: KotoKind.EnumCase } form && form.Operands.Length == 2 && form.Operands[1] is SyntaxFormKoto { Akind: KotoKind.EnumCase } found)
@@ -741,10 +746,13 @@ public sealed partial class Binding
 
     // One call is one query of rewrittenParts, its binder, arguments, images and corresponding binder fixed: a part's result depends on the
     // part alone, so each distinct part is substituted once per call (DECISIONS BU-19, PLAN G309).
+    // A signature's own per-call Origins are bound by it (SPEC 15.3.4), so a Function Type whose Binder is `binder` is its own image, the part
+    // given included: the same syntax formed it at another level (QuantifiesInputsOf; PLAN G2243). A caller that replaces a signature's own inputs
+    // starts at its parts (SubstituteSignature).
     private BoundType SubstituteStoredOrigins(
         BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default, Koto? correspondingBinder = null)
     {
-        if (arguments.IsEmpty && images.IsEmpty && correspondingBinder is null)
+        if ((arguments.IsEmpty && images.IsEmpty && correspondingBinder is null) || QuantifiesInputsOf(type, binder))
         {
             return type;
         }
@@ -760,9 +768,50 @@ public sealed partial class Binding
         }
     }
 
+    // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
+    // images (BoundType.Binder); a signature nested in it keeps its own. What a Function Item inherits, an environment Tuple that Owned
+    // closes as the Item's signature (CallSignature, ClosedSignature), enters here too, so the parts are the Type's, never two members.
+    private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.StoredOriginParts(signature, binder, [], images, null, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
+
+    // A signature that quantifies an input, its own per-call Origins restated as `owner`'s input atoms at `level` (BoundOrigin.InputSlot).
+    private BoundType RestatedSignature(BoundType signature, Koto owner, int level)
+    {
+        var count = signature.Components[0].Components.Count;
+        var inputs = this.originScratch.Rent(count);
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                inputs[i] = this.OriginAtom(owner, OriginKind.Input, BoundOrigin.InputSlot(level, i));
+            }
+
+            return this.SubstituteSignature(signature, signature.Binder!, inputs.AsSpan(0, count));
+        }
+        finally
+        {
+            this.originScratch.Return(inputs, clearArray: true);
+        }
+    }
+
     // A component's result (SubstituteStoredOrigins); a leaf is cheaper to substitute again than to record.
     private BoundType StoredOriginPart(BoundType part, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, Koto? correspondingBinder, uint query)
     {
+        if (QuantifiesInputsOf(part, binder))
+        {
+            return part;
+        }
+
         if (part.Components.Count == 0)
         {
             return this.StoredOriginParts(part, binder, arguments, images, correspondingBinder, query);
