@@ -334,7 +334,6 @@ public sealed partial class Binding
         switch (node)
         {
             case IsKoto or SyntaxFormKoto when AssociatedHead(node) is OriginApplicationKoto:
-            case FunctionTypeKoto: // SPEC 15.6.1: the inputs of a nested signature are premises of that signature (ConstraintScope).
                 scope = this.GetScope(node, scope);
                 break;
             case ForKoto iteration:
