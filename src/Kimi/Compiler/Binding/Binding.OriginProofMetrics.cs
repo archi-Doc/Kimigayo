@@ -101,6 +101,9 @@ internal sealed class OriginProofMetrics
     /// below one (R7-O1 d).</summary>
     internal long WellFormedParts { get; private set; }
 
+    /// <summary>Gets the premises the premise scan of declaration variance read (<c>Binding.JoinInputPremises</c>, SPEC 15.3.5).</summary>
+    internal long ScannedPremises { get; private set; }
+
     /// <summary>Gets the premise closures the fixed-fixed oracle formed (<c>Binding.UniversalRelations</c>, A5's and the published
     /// readings'), which <see cref="Closures"/> does not count: one per target, condition and case while its graph stands.</summary>
     internal long OracleClosures { get; private set; }
@@ -150,6 +153,7 @@ internal sealed class OriginProofMetrics
         this.ClosureTicks = 0;
         this.ChainWork = 0;
         this.WellFormedParts = 0;
+        this.ScannedPremises = 0;
         this.CarriedWalks = 0;
         this.Unions = 0;
         this.CarriedAdmissions = 0;
@@ -202,6 +206,8 @@ internal sealed class OriginProofMetrics
     internal void Chained(long work) => this.ChainWork += work;
 
     internal void WellFormedPart() => this.WellFormedParts++;
+
+    internal void ScannedPremise() => this.ScannedPremises++;
 
     internal void Enter(int depth)
     {

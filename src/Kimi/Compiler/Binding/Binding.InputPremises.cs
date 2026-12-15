@@ -20,8 +20,9 @@ namespace Kimi.Compiler;
 // (declaration variance, SPEC 15.3.5, Input premises; Binding.SlotProperties.Premises.cs).
 // Invariants: lazy: an item is formed when MoveNext reaches it, so a consumer's work between items is done before the next one. A relation
 // that holds by itself is an item too, and a stored part met again may repeat its items: each consumer applies its own contract to them,
-// its joins idempotent. One stored walk at a time, begun at its layer and disposed when it ends, its query and frames LIFO with a
-// consumer's. The frames are Binding's scratch (inputFrames), one stack per enumeration, returned at Dispose.
+// its joins idempotent, and may leave out what a nested layer's own walk states (SkipNestedLayer). One stored walk at a time, begun at
+// its layer and disposed when it ends, its query and frames LIFO with a consumer's. The frames are Binding's scratch (inputFrames), one
+// stack per enumeration, returned at Dispose.
 // Must not: judge, record, oblige, form an edge or join a variance; read a Closure's body or call receiver.
 public sealed partial class Binding
 {
@@ -107,6 +108,18 @@ public sealed partial class Binding
             }
 
             this.binding.inputFrames.Return(this.frames, clearArray: true);
+        }
+
+        // After a relation that states a nested layer's Origin outlives the running one's: leaves out what that layer stores, which its own
+        // walk relates to its Origin. Only a layer that is there in every case and that this enumeration enters as a part of its own, so
+        // none of a held Function Type's signature; nothing after any other item. Whether the relations left out say more is the consumer's.
+        internal void SkipNestedLayer()
+        {
+            if (this.layer is not null && this.stored.Current is { Held: false, Type: var type } &&
+                this.binding.WellFormedLayer(type, ref this.at, this.comparison) is { Condition.IsNone: true })
+            {
+                this.stored.SkipParts();
+            }
         }
 
         // A part, entered once under the walk's instance; a nested Function Type adds none.

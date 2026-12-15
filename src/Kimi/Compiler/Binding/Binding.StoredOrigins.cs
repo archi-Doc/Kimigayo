@@ -124,6 +124,9 @@ public sealed partial class Binding
             this.binding.storedFrames.Return(this.frames, clearArray: true);
         }
 
+        // Leaves out the parts of the Type of Current, whose stored slot is its one Origin of its own: a consumer's, between two items.
+        internal void SkipParts() => this.depth--;
+
         // A Type slot as a stored part: a Type parameter or a pair's target (an original pair is a layer, its target a part).
         private static bool IsTypeSlot(BoundType type) => type.Kind == BoundTypeKind.TargetProjection || (type.Kind == BoundTypeKind.Parameter && !TryPairLayer(type, out _, out _));
 

@@ -15,8 +15,9 @@ namespace Kimi.Compiler;
 // Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance,
 // variance only), or one target's position (TargetPremises: a Closure Type's argument, a held slot; PremisePosition), each occurrence
 // grouped as OccurrenceOf groups it (Grouped: under the meet that names the target, else the target's own group).
-// Invariants: each distinct part once per polarity per query (visitedParts); every join is monotone, so the fixed point terminates as
-// before; another declaration is read only through PartVariance, whose edges CollectSlotEdges records.
+// Invariants: each distinct part once per polarity per query (visitedParts), and each borrow layer's premises up to the next layer it
+// stores (RelatedBelow), so a chain of n layers is n premises, not n of them per layer; every join is monotone, so the fixed point
+// terminates as before; another declaration is read only through PartVariance, whose edges CollectSlotEdges records.
 // Must not: expand an instance's storage (a declared Type's own Function Types are its variance, never its consumer's); judge, record
 // or oblige; read a Closure's call receiver (SPEC 15.3.7 checks it); or run for a written Function Type at a fit (SPEC 3.8's
 // comparison).
@@ -42,8 +43,8 @@ public sealed partial class Binding
     // when `a outlives c` and `b outlives c`; any other Origin is its own one operand), each still named by `longer`, as OccurrenceOf names
     // an operand. An operand that outlives `shorter` by the solver rules alone (OriginOutlives) contributes none, and `shorter` is an
     // occurrence where some operand is one. A meet on the right is never split (SPEC 15.3.6): `a outlives (b and c)` is weaker than both
-    // of `a outlives b` and `a outlives c`, so `shorter` is one end, whole.
-    private static void JoinRelation<TJoin>(BoundOrigin longer, BoundOrigin shorter, int polarity, ref TJoin join)
+    // of `a outlives b` and `a outlives c`, so `shorter` is one end, whole. Returns whether some operand is an occurrence.
+    private static bool JoinRelation<TJoin>(BoundOrigin longer, BoundOrigin shorter, int polarity, ref TJoin join)
         where TJoin : struct, IPremiseJoin
     {
         var supplied = false;
@@ -61,7 +62,19 @@ public sealed partial class Binding
         {
             join.Origin(shorter, shorter, -polarity);
         }
+
+        return supplied;
     }
+
+    // Whether a nested layer's own premises and the relation of its Origin `nested` to the outer layer's Origin `outer` (`supplied`: it is
+    // a premise of its own) join every occurrence that the outer layer's premises over the nested layer's stored Origins join. For a
+    // stored `x`, `x outlives nested` gives x and `nested outlives outer` gives `outer`, the two ends of `x outlives outer`. So it needs
+    // `nested outlives outer` to be supplied or the two to be one Origin: `static`, or an operand of the meet `outer`, gives no
+    // occurrence of `outer`. An `x` that names `nested` as an operand gives it one more occurrence under that meet, which asks nothing
+    // that its own does not (MeetPosition). A pair's own Origin (a slot below 0) is no such layer: it gives the pair's target no premise
+    // (OwnLayer), which the outer layer does.
+    private static bool RelatedBelow(BoundOrigin nested, BoundOrigin outer, bool supplied)
+        => (supplied || ReferenceEquals(nested, outer)) && nested is { Kind: not OriginKind.Intersection, Slot: >= 0 };
 
     // The fixed point's join of `type`'s premises, met at `polarity` in `work`'s declaration; whether it changed the schema.
     private bool AccumulatePremises(BoundType type, SlotPropertyWork work, int polarity)
@@ -141,24 +154,38 @@ public sealed partial class Binding
         where TJoin : struct, IPremiseJoin
     {
         var at = new UseScope(use);
-        foreach (var premise in new InputPremises(this, input, this.premiseScanTypes, null, ref at, default))
+        var premises = new InputPremises(this, input, this.premiseScanTypes, null, ref at, default);
+        try
         {
-            if (premise.Slot is { } slot)
+            while (premises.MoveNext())
             {
-                if (!this.OwnLayer(slot, premise.Shorter))
+                this.OriginProofMetrics?.ScannedPremise();
+                var premise = premises.Current;
+                if (premise.Slot is { } slot)
                 {
-                    join.Slot(slot.Symbol!, polarity);
-                    join.Origin(premise.Shorter, premise.Shorter, -polarity);
+                    if (!this.OwnLayer(slot, premise.Shorter))
+                    {
+                        join.Slot(slot.Symbol!, polarity);
+                        join.Origin(premise.Shorter, premise.Shorter, -polarity);
+                    }
+
+                    continue;
                 }
 
-                continue;
+                var supplied = JoinRelation(premise.Longer!, premise.Shorter, polarity, ref join);
+                if (premise.Equality)
+                {
+                    JoinRelation(premise.Shorter, premise.Longer!, polarity, ref join);
+                }
+                else if (RelatedBelow(premise.Longer!, premise.Shorter, supplied))
+                {
+                    premises.SkipNestedLayer();
+                }
             }
-
-            JoinRelation(premise.Longer!, premise.Shorter, polarity, ref join);
-            if (premise.Equality)
-            {
-                JoinRelation(premise.Shorter, premise.Longer!, polarity, ref join);
-            }
+        }
+        finally
+        {
+            premises.Dispose();
         }
     }
 
