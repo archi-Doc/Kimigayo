@@ -323,7 +323,8 @@ public sealed class PairVarianceTest
     // (eq-static) and a clause of a Type declared later (dcl-order). A meet as L is one premise per operand (SPEC 15.3.6): `(r and q)
     // outlives r` is `q outlives r`, so r stays contravariant and q is invariant, whether the input's layer (meet-self), a clause between
     // the two (dcl-v, dcl-i: a is r, b is q) or an equality (meet-eq) states it, and in a Closure Type's signature (clo-meet).
-    // A chain of layers relates each stored Origin to the next layer's (chain), through a `static` layer too.
+    // A chain of layers relates each stored Origin to the next layer's (chain), through a `static` layer too, and a pair's target to the
+    // layer above the pair's own (pown).
     [Theory]
     [InlineData(OwnerS + "    origin w.r == static\n    origin w.o == e.o\n    origin w.a == e.a\n    return s@move", "UnprovenOriginRelation_Kd 8:12")] // s-r-i
     [InlineData(OwnerS + "    origin w.r == e.r\n    origin w.o == e.o\n    origin w.a == e.a\n    return s@move", "")] // s-r-v
@@ -387,6 +388,8 @@ public sealed class PairVarianceTest
     [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == e.r\n    origin w.q == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // chain-q-i
     [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == e.r\n    origin w.q == e.q\n    origin w.o == static\n    return s@move", "")] // chain-o-v
     [InlineData("struct LS {r, o}\n    let call: (ref/(ref/(ref/i32 during r) during static) during o) -> i32\nfunc widen(s: LS{e}) -> LS{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // chain-static-i
+    [InlineData("struct L<s/T> {o}\n    s is ref\n    let call: (ref/(s/T) during o) -> i32\nfunc keep(p: ref/i32, s1: L<ref/(ref/i32 during p) during p>{e}) -> L<ref/(ref/i32 during static) during p>{w}\n    origin w.o == e.o\n    return s1@move", "UnprovenOriginRelation_Kd 6:12")] // pown-i
+    [InlineData("struct L<s/T> {o}\n    s is ref\n    let call: (ref/(s/T) during o) -> i32\nfunc keep(p: ref/i32, s1: L<ref/(ref/i32 during p) during p>{e}) -> L<ref/(ref/i32 during p) during p>{w}\n    origin w.o == e.o\n    return s1@move", "")] // pown-v
     public void AnInputPremiseIsAnOccurrenceOfItsEnds(string declarations, string records)
         => Assert.Equal(
             records,

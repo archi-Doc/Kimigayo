@@ -15,9 +15,10 @@ namespace Kimi.Compiler;
 // Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance,
 // variance only), or one target's position (TargetPremises: a Closure Type's argument, a held slot; PremisePosition), each occurrence
 // grouped as OccurrenceOf groups it (Grouped: under the meet that names the target, else the target's own group).
-// Invariants: each distinct part once per polarity per query (visitedParts), and each borrow layer's premises up to the next layer it
-// stores (RelatedBelow), so a chain of n layers is n premises, not n of them per layer; every join is monotone, so the fixed point
-// terminates as before; another declaration is read only through PartVariance, whose edges CollectSlotEdges records.
+// Invariants: each distinct part once per polarity per query (visitedParts), and each borrow layer's premises up to the next layer that
+// RelatedBelow names, so a chain of n such layers is n premises, not n of them per layer (a layer at a meet, a conditional pair or a body
+// region is read in full); every join is monotone, so the fixed point terminates as before; another declaration is read only through
+// PartVariance, whose edges CollectSlotEdges records.
 // Must not: expand an instance's storage (a declared Type's own Function Types are its variance, never its consumer's); judge, record
 // or oblige; read a Closure's call receiver (SPEC 15.3.7 checks it); or run for a written Function Type at a fit (SPEC 3.8's
 // comparison).
@@ -70,9 +71,12 @@ public sealed partial class Binding
     // a premise of its own) join every occurrence that the outer layer's premises over the nested layer's stored Origins join. For a
     // stored `x`, `x outlives nested` gives x and `nested outlives outer` gives `outer`, the two ends of `x outlives outer`. So it needs
     // `nested outlives outer` to be supplied or the two to be one Origin: `static`, or an operand of the meet `outer`, gives no
-    // occurrence of `outer`. An `x` that names `nested` as an operand gives it one more occurrence under that meet, which asks nothing
-    // that its own does not (MeetPosition). A pair's own Origin (a slot below 0) is no such layer: it gives the pair's target no premise
-    // (OwnLayer), which the outer layer does.
+    // occurrence of `outer`. A pair's own Origin (a slot below 0) is no such layer: it gives the pair's target no premise (OwnLayer), which
+    // the outer layer does; a body region, whose slot is below 0 too, is read in full. For a target's position alone (the fixed point does
+    // not read the naming end) two more things hold: a meet `nested` is refused, since its operands' occurrences are named by it and those
+    // of the layers below by others; and an `x` that names `nested` as an operand loses that one occurrence under its meet, which no reader
+    // of the position tells apart: the target's own group is there beside it, invariant (the layer's place and this premise) and
+    // unconditional (SkipNestedLayer takes no conditional layer).
     private static bool RelatedBelow(BoundOrigin nested, BoundOrigin outer, bool supplied)
         => (supplied || ReferenceEquals(nested, outer)) && nested is { Kind: not OriginKind.Intersection, Slot: >= 0 };
 
