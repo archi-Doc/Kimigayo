@@ -6,10 +6,11 @@ namespace Kimi.Compiler;
 
 // The premise scan: the occurrences a declaration's input premises add to its variance (SPEC 15.3.5, Input premises; G2213).
 // Responsibility: for a Type met at polarity `p` in a declaration's frame, each common Function Type part and each concrete Closure
-// part's call signature F, at its polarity q, joins every premise that F's inputs supply to its body (InputPremises: L at q, R at -q, an
-// equality's ends both ways; a Type slot as L). A nested Function Type contributes at its own polarity, never at F's; a result supplies
-// none. Two premises contribute none (the owner's O-797): one that a Type argument of the declaration guarantees at its instance's
-// formation (OwnLayer), and one that the solver rules prove from no premises (OriginOutlives, SPEC 15.3.6).
+// part's call signature F, at its polarity q, joins every premise that F's inputs supply to its body (InputPremises: L at q, operand by
+// operand where it is a meet, R at -q, an equality's ends both ways; a Type slot as L). A nested Function Type contributes at its own
+// polarity, never at F's; a result supplies none. Two premises contribute none (the owner's O-797): one that a Type argument of the
+// declaration guarantees at its instance's formation (OwnLayer), and one that the solver rules prove from no premises (OriginOutlives,
+// SPEC 15.3.6).
 // Inputs: the Type and its polarity; the use whose constraint scope gives a pair layer's cases (the declaration, or a Closure's literal).
 // Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance,
 // variance only), or one target's position (TargetPremises: a Closure Type's argument, a held slot; PremisePosition), each occurrence
@@ -24,10 +25,11 @@ public sealed partial class Binding
     // The Types the scan's input walk entered (InputPremises), emptied at each Function Type part.
     private readonly HashSet<(BoundType Type, BoundType? Instance)> premiseScanTypes = new();
 
-    // Where the scan joins a premise's ends: an Origin end, or a Type slot as L, at a polarity (1, -1 or 0).
+    // Where the scan joins a premise's ends: an occurrence `origin` (an operand of L, or R whole) named by the end `by`, or a Type slot as
+    // L, at a polarity (1, -1 or 0).
     private interface IPremiseJoin
     {
-        void Origin(BoundOrigin origin, int polarity);
+        void Origin(BoundOrigin origin, BoundOrigin by, int polarity);
 
         void Slot(BindingSymbol slot, int polarity);
     }
@@ -35,6 +37,31 @@ public sealed partial class Binding
     // The variance of a position of `polarity` (1, -1 or 0).
     private static OriginVariance PolarityVariance(int polarity)
         => polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+
+    // `longer outlives shorter`, supplied at `polarity`: one premise per operand of `longer` (SPEC 15.3.6: `(a and b) outlives c` exactly
+    // when `a outlives c` and `b outlives c`; any other Origin is its own one operand), each still named by `longer`, as OccurrenceOf names
+    // an operand. An operand that outlives `shorter` by the solver rules alone (OriginOutlives) contributes none, and `shorter` is an
+    // occurrence where some operand is one. A meet on the right is never split (SPEC 15.3.6): `a outlives (b and c)` is weaker than both
+    // of `a outlives b` and `a outlives c`, so `shorter` is one end, whole.
+    private static void JoinRelation<TJoin>(BoundOrigin longer, BoundOrigin shorter, int polarity, ref TJoin join)
+        where TJoin : struct, IPremiseJoin
+    {
+        var supplied = false;
+        for (var i = 0; i < (longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1); i++)
+        {
+            var operand = longer.Kind == OriginKind.Intersection ? longer.Operands[i] : longer;
+            if (!OriginOutlives(operand, shorter))
+            {
+                join.Origin(operand, longer, polarity);
+                supplied = true;
+            }
+        }
+
+        if (supplied)
+        {
+            join.Origin(shorter, shorter, -polarity);
+        }
+    }
 
     // The fixed point's join of `type`'s premises, met at `polarity` in `work`'s declaration; whether it changed the schema.
     private bool AccumulatePremises(BoundType type, SlotPropertyWork work, int polarity)
@@ -108,9 +135,8 @@ public sealed partial class Binding
         }
     }
 
-    // One input's premises (InputPremises) joined at the polarity `polarity` of its Function Type: L at it, R at the reverse, an equality
-    // as both directions, a relation the solver rules prove from no premises (OriginOutlives) and a Type argument's own layer (OwnLayer)
-    // contributing none.
+    // One input's premises (InputPremises) joined at the polarity `polarity` of its Function Type: a relation as JoinRelation reads it, an
+    // equality as both directions, a Type slot as L; a Type argument's own layer (OwnLayer) contributes none.
     private void JoinInputPremises<TJoin>(BoundType input, int polarity, Koto use, ref TJoin join)
         where TJoin : struct, IPremiseJoin
     {
@@ -122,23 +148,16 @@ public sealed partial class Binding
                 if (!this.OwnLayer(slot, premise.Shorter))
                 {
                     join.Slot(slot.Symbol!, polarity);
-                    join.Origin(premise.Shorter, -polarity);
+                    join.Origin(premise.Shorter, premise.Shorter, -polarity);
                 }
 
                 continue;
             }
 
-            var (longer, shorter) = (premise.Longer!, premise.Shorter);
-            if (!OriginOutlives(longer, shorter))
+            JoinRelation(premise.Longer!, premise.Shorter, polarity, ref join);
+            if (premise.Equality)
             {
-                join.Origin(longer, polarity);
-                join.Origin(shorter, -polarity);
-            }
-
-            if (premise.Equality && !OriginOutlives(shorter, longer))
-            {
-                join.Origin(shorter, polarity);
-                join.Origin(longer, -polarity);
+                JoinRelation(premise.Shorter, premise.Longer!, polarity, ref join);
             }
         }
     }
@@ -156,7 +175,7 @@ public sealed partial class Binding
     {
         internal bool Changed;
 
-        public void Origin(BoundOrigin origin, int polarity) => binding.AccumulateOrigin(origin, schema, polarity, default, default, StoragePosition.Stored, ref this.Changed);
+        public void Origin(BoundOrigin origin, BoundOrigin by, int polarity) => binding.AccumulateOrigin(origin, schema, polarity, default, default, StoragePosition.Stored, ref this.Changed);
 
         public void Slot(BindingSymbol slot, int polarity)
         {
@@ -173,16 +192,16 @@ public sealed partial class Binding
     }
 
     // One target's join: the premises' occurrences of the Origin `atom`, grouped as OccurrenceOf groups an occurrence (Grouped: under
-    // the meet that names it as an operand, else its own group), or of the Type slot `target`, in its own group (Position).
+    // the meet `by` that names it as an operand, else its own group), or of the Type slot `target`, in its own group (Position).
     private struct TargetPremises(BoundOrigin? atom, BindingSymbol? target) : IPremiseJoin
     {
         internal RegionPosition Position = new(OriginVariance.Unused, default);
 
-        public void Origin(BoundOrigin origin, int polarity)
+        public void Origin(BoundOrigin origin, BoundOrigin by, int polarity)
         {
             if (atom is not null && ContainsOrigin(origin, atom))
             {
-                this.Position = Grouped(this.Position, origin, atom, PolarityVariance(polarity), default);
+                this.Position = Grouped(this.Position, by, atom, PolarityVariance(polarity), default);
             }
         }
 

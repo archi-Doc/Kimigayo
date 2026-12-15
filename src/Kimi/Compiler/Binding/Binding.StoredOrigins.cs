@@ -20,9 +20,9 @@ namespace Kimi.Compiler;
 // associated formation outside a body (AssociatedOriginsOutlive), O-757 C1's fold c2.
 // Invariants: lazy: an item is formed when MoveNext reaches it, so a consumer's work between items is done before the next one. One
 // visitedParts query per walk, begun at construction and ended at Dispose; a consumer's queries end between items, so the table's
-// queries stay LIFO. Each distinct part is entered once per (part, Held) (BU-19): a part met inside and outside a held Function Type
-// yields the items of both, and a revisit would yield the same items again. The frames are Binding's scratch (storedFrames), one stack
-// per walk, returned at Dispose.
+// queries stay LIFO. Each distinct part with components is entered once per (part, Held) (BU-19): a part met inside and outside a held
+// Function Type yields the items of both, and a revisit would yield the same items again; a leaf, a Type parameter included, is read at
+// each visit. The frames are Binding's scratch (storedFrames), one stack per walk, returned at Dispose.
 // Must not: judge, oblige, add an edge or meet; test an Origin for being per-call (that is BU-73's PerCallImages, read only through
 // StoredSignature); read a held Function Type other than through StoredSignature.
 public sealed partial class Binding

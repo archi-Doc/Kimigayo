@@ -145,8 +145,8 @@ public sealed partial class Binding
             {
                 if (this.binding.WellFormedLayer(type, ref this.at, this.comparison) is { } formed)
                 {
-                    this.layer = (formed.Outer, formed.Condition);
                     this.stored = new(this.binding, formed.Target, ref this.at, this.comparison);
+                    this.layer = (formed.Outer, formed.Condition); // Last: a walk that failed to begin is none to end (Dispose).
                 }
             }
             else if (step - 1 < PartCount(type))
