@@ -725,7 +725,10 @@ public sealed partial class Binding
     // container's formation is no condition of a nested Type's use. SPEC 15.6.1, 8.1.1, 8.1.2 (DECISIONS R7-M<m> S6): the longer end's
     // image is per case (OwnedImage), so each pair slot that only its binder's borrow cases hold, at any depth, is stated after the row as
     // its own clause under its own binder's Bit (cursor.Slot), as the premises give it; an equality's ends and the shorter end are read in
-    // every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never split).
+    // every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an
+    // empty owned image (OwnedOrigins of the argument is empty, as for `u8`) forms no row, never `static outlives o`, so no reader (a
+    // call's solve, its rows, FixCallRegions through them) takes it as a limit or a candidate; a non-empty image's row is the instantiated
+    // well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value.
     private bool NextClause(BoundType type, ref (Koto? Declaration, int Next, int Slot) cursor, Koto use, out OriginRelation clause)
     {
         for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0, 0))
@@ -750,11 +753,16 @@ public sealed partial class Binding
                 var arguments = OccurrenceOrigins(type, single);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
                 var longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments, types: types);
-                longer = relation.Equality ? this.OwnedMeet(longer, type, use) : this.OwnedImage(longer, type, use, ref slots);
+                var image = relation.Equality ? this.OwnedMeet(longer, type, use) : this.OwnedImage(longer, type, use, ref slots);
                 cursor.Slot = slot < (slots?.Count ?? 0) ? slot + 1 : 0;
+                if (slot == 0 && image is null)
+                {
+                    continue; // An empty owned image forms no row; its pair-slot rows follow.
+                }
+
                 clause = relation with
                 {
-                    Longer = slot == 0 ? longer : slots![slot - 1].Slot,
+                    Longer = slot == 0 ? image! : slots![slot - 1].Slot,
                     Shorter = this.OwnedMeet(this.SubstituteStoredOrigin(relation.Shorter, binder, arguments, types: types), type, use),
                     Condition = slot == 0 ? condition : condition | slots![slot - 1].Case,
                 };

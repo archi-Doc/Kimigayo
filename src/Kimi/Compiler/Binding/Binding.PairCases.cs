@@ -225,7 +225,8 @@ public sealed partial class Binding
 
     /// <summary>Gets an end of a formation row at an occurrence of its Type in every Semantics case (SPEC 15.2.3, 15.3.6, 15.6.1; O-757 (A),
     /// G2134's stop 1): <see cref="OwnedImage"/>'s end with each pair slot it states apart met back, since a meet holds only where each
-    /// operand does.</summary>
+    /// operand does. The meet of no Origin is <c>static</c>, its identity: its readers (a shorter end, an equality's ends, a join) read a
+    /// meet, never a set.</summary>
     /// <param name="origin">The end, already substituted through the occurrence's Origin and pair arguments.</param>
     /// <param name="type">The occurrence.</param>
     /// <param name="use">The use, whose binders give a pair slot's case.</param>
@@ -236,30 +237,34 @@ public sealed partial class Binding
         var meet = this.OwnedImage(origin, type, use, ref slots);
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
-            meet = this.Meet(meet, slots![i].Slot);
+            meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
         }
 
-        return meet;
+        return meet ?? BoundOrigin.Static;
     }
 
     /// <summary>Gets an end of a formation row at an occurrence of its Type, per Semantics case (SPEC 15.2.3, 15.6.1, 8.1.1, 8.1.2; O-757
     /// (A); DECISIONS R7-M&lt;m&gt; S6): an owned atom of a Type parameter of the occurrence's declaration stands for OwnedOrigins of that
     /// parameter's Type argument there, the Origins the argument stores (<see cref="StoredMeet"/>), each pair slot that only its binder's
-    /// borrow cases hold stated apart with those cases, at any depth, the rest met (<c>static</c> when none); an identity occurrence (the
-    /// Type's own <c>SelfType</c>) and every other Origin keep the end; a meet is rebuilt operand by operand.</summary>
+    /// borrow cases hold stated apart with those cases, at any depth, the rest met; an identity occurrence (the Type's own
+    /// <c>SelfType</c>) and every other Origin keep the end; a meet is rebuilt operand by operand. An empty owned image is no Origin, never
+    /// <c>static</c> (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an end with none is null.</summary>
     /// <param name="origin">The end, already substituted through the occurrence's Origin and pair arguments.</param>
     /// <param name="type">The occurrence.</param>
     /// <param name="use">The use, whose binders give a pair slot's case.</param>
     /// <param name="slots">Receives each pair slot stated apart, with its binder's borrow cases; made at the first.</param>
-    /// <returns>The end at the occurrence, in every case of its row.</returns>
-    internal BoundOrigin OwnedImage(BoundOrigin origin, BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
+    /// <returns>The end at the occurrence, in every case of its row; null where it holds no Origin.</returns>
+    internal BoundOrigin? OwnedImage(BoundOrigin origin, BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
     {
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
         {
-            var result = this.OwnedImage(origin.Operands[0], type, use, ref slots);
-            for (var i = 1; i < origin.Operands.Count; i++)
+            var result = (BoundOrigin?)null;
+            for (var i = 0; i < origin.Operands.Count; i++)
             {
-                result = this.Meet(result, this.OwnedImage(origin.Operands[i], type, use, ref slots));
+                if (this.OwnedImage(origin.Operands[i], type, use, ref slots) is { } operand)
+                {
+                    result = result is null ? operand : this.Meet(result, operand);
+                }
             }
 
             return result;
@@ -276,7 +281,7 @@ public sealed partial class Binding
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            return this.StoredMeet(image, ref at, ref slots, query) ?? BoundOrigin.Static;
+            return this.StoredMeet(image, ref at, ref slots, query);
         }
         finally
         {
