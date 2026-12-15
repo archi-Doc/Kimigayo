@@ -32,7 +32,7 @@ internal static class Program
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine(e is FormatException ? e.Message : e);
+            Console.Error.WriteLine(e is FormatException or IOException ? e.Message : e);
             return 2;
         }
     }

@@ -26,6 +26,9 @@ internal static partial class Checker
 
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
+    /// <summary>Gets the Errors that say nothing of the relation at the use: they stand before it, or the compiler ends at a limit or a contract of its own.</summary>
+    internal static string[] NoVerdicts => [Frame, Carrier, Use + nameof(DiagnosticCode.Unsupported_Kd), Use + nameof(DiagnosticCode.OwnershipDepthLimit_Kd), Use + nameof(DiagnosticCode.InternalInvariant_Kd)];
+
     /// <summary>Gives each program its verdict, on all cores but two.</summary>
     /// <param name="samples">The programs.</param>
     /// <returns>The work.</returns>
@@ -61,15 +64,21 @@ internal static partial class Checker
         return c;
     }
 
-    internal static string VerdictOf(Compilation c, string source)
-        => c.Accepts ? Accepted : string.Join(' ', c.Diagnostics.Finalize().Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error)
+    internal static string VerdictOf(Compilation c, string source) => c.Accepts ? Accepted : ErrorsOf(c, source);
+
+    internal static string ErrorsOf(Compilation c, string source)
+        => string.Join(' ', c.Diagnostics.Finalize().Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error)
             .Select(x => PlaceOf(source, x.Span?.Start ?? 0) + x.Code).Distinct().Order(StringComparer.Ordinal));
 
-    /// <summary>Gets whether the compiler failed on the program: a verdict of no Error, none at all, or a broken contract of its own.</summary>
+    /// <summary>Gets whether the check threw, did not end, or rejected the program without an Error: no family of failures explains that.</summary>
     /// <param name="verdict">The verdict.</param>
     /// <returns>Whether it did.</returns>
-    internal static bool IsInternalError(string verdict)
-        => verdict.Length == 0 || verdict.StartsWith(Fault, StringComparison.Ordinal) || verdict.Contains(nameof(DiagnosticCode.InternalInvariant_Kd), StringComparison.Ordinal);
+    internal static bool IsFault(string verdict) => verdict.Length == 0 || verdict.StartsWith(Fault, StringComparison.Ordinal);
+
+    /// <summary>Gets whether the compiler failed on the program: a fault, or an Error that names a broken contract of its own.</summary>
+    /// <param name="verdict">The verdict.</param>
+    /// <returns>Whether it did.</returns>
+    internal static bool IsInternalError(string verdict) => IsFault(verdict) || verdict.Contains(nameof(DiagnosticCode.InternalInvariant_Kd), StringComparison.Ordinal);
 
     // The names are TwinWriter's: the frame begins at `outer` or, where `run` holds the short storage itself, at `run`.
     private static string PlaceOf(string source, int at)

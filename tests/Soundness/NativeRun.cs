@@ -16,6 +16,9 @@ internal static class NativeRun
     /// <summary>What a program reads whose short storage lives.</summary>
     internal const string Alive = "7";
 
+    /// <summary>How the value of an accepted program begins that could not be built.</summary>
+    internal const string Unbuilt = "not built: ";
+
     private const int PackSize = 64;
     private const int Lanes = 4;
 
@@ -46,7 +49,7 @@ internal static class NativeRun
         Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(static x => (string)x.Key, static x => (string?)x.Value ?? string.Empty),
         StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Gives each accepted program what it reads: an integer, or how its process ended.</summary>
+    /// <summary>Gives each accepted program what it reads: an integer, how its process ended, or why it was not built.</summary>
     /// <param name="samples">The programs; one that was not accepted is passed over.</param>
     /// <returns>The work.</returns>
     internal static async Task Read(IEnumerable<Sample> samples)
@@ -70,12 +73,17 @@ internal static class NativeRun
     {
         var source = string.Concat(pack.Select(static x => x.Text).Concat(pack.Select(static (x, i) => $"#Test\nfunc t{i}()\n    let r = {x.Group}.run()\n    $expect(r == {Alive})\n")));
         var c = Checker.Check(source, isTest: true);
-        if (!c.Accepts)
+        Directory.CreateDirectory(folder);
+        c.PoisonsDeadStorage = true;
+        c.Project.Directory = folder;
+        c.Project.ProjectFile.Optimization = "O0";
+        var paths = ArtifactPaths.Create(Path.Combine(folder, "tests.ll"), "O0", TargetProfile.Windows);
+        if (await Build(c, paths, source) is { } failure)
         {
-            // Each program was accepted alone: halve the pack until the one that a test build rejects stands alone.
+            // Each program was accepted alone: halve the pack until the one that is at fault stands alone.
             if (pack.Length == 1)
             {
-                pack[0].Value = "rejected in a test build: " + Checker.VerdictOf(c, source);
+                pack[0].Value = Unbuilt + failure;
                 return;
             }
 
@@ -84,17 +92,6 @@ internal static class NativeRun
             return;
         }
 
-        Directory.CreateDirectory(folder);
-        c.PoisonsDeadStorage = true;
-        c.Project.Directory = folder;
-        c.Project.ProjectFile.Optimization = "O0";
-        var paths = ArtifactPaths.Create(Path.Combine(folder, "tests.ll"), "O0", TargetProfile.Windows);
-        if (!EmissionArtifacts.Publish(c, paths))
-        {
-            throw new InvalidOperationException($"No code was generated for {folder}: {Checker.VerdictOf(c, source)}");
-        }
-
-        await NativeToolchain.Build(c.Project, paths, static (_, _) => { }, CancellationToken.None);
         await Parallel.ForAsync(0, c.Tests.Cases.Count, new ParallelOptions { MaxDegreeOfParallelism = Lanes }, async (i, token) =>
         {
             var outcome = new TestOutcome(c.Tests.Cases[i], c.Tests) { Selected = true };
@@ -102,6 +99,30 @@ internal static class NativeRun
             pack[int.Parse(outcome.Test.Name.AsSpan(1), CultureInfo.InvariantCulture)].Value = ValueOf(outcome);
         });
         Directory.Delete(folder, recursive: true);
+    }
+
+    private static async Task<string?> Build(Compilation c, ArtifactPaths paths, string source)
+    {
+        if (!c.Accepts)
+        {
+            return "a test build rejects it, " + Checker.ErrorsOf(c, source);
+        }
+
+        if (!EmissionArtifacts.Publish(c, paths))
+        {
+            return "no code, " + Checker.ErrorsOf(c, source);
+        }
+
+        try
+        {
+            await NativeToolchain.Build(c.Project, paths, static (_, _) => { }, CancellationToken.None);
+            return null;
+        }
+        catch (Exception e) when (Tatara.FirstRefusal() is null)
+        {
+            // After a refusal of the toolchain this process builds nothing more, so that one ends the run.
+            return "no link, " + string.Join(' ', e.Message.Split(default(char[]), StringSplitOptions.RemoveEmptyEntries));
+        }
     }
 
     // A failed `$expect(r == 7)` records its left side; a process that ended otherwise read nothing.

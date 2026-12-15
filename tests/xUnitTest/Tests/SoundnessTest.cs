@@ -73,25 +73,26 @@ public partial class SoundnessTest
         Assert.Equal("carrier:UnresolvedBinding_Kd frame:UnresolvedBinding_Kd use:UnresolvedBinding_Kd", broken.Verdict);
     }
 
-    // Beside an accepted closed twin a rejected frame alone leaves the use accepted, and a rejected carrier leaves it unasked; where the closed twin
-    // is rejected too, only an accepted open one says anything. No Error at all, or a broken check, is the compiler's failure.
+    // Errors of the frame alone leave the use accepted, whatever the closed twin is. A pair judges the relation only beside an accepted closed twin and
+    // by an Error of SPEC's at the use. A fault is no Error of a broken contract, which known.tsv may name.
     [Theory]
-    [InlineData(Checker.Accepted, true, false, false)]
-    [InlineData("frame:A frame:B", true, false, false)]
-    [InlineData("carrier:A", false, true, false)]
-    [InlineData("carrier:A frame:B", false, true, false)]
-    [InlineData("carrier:A use:B", false, false, false)]
-    [InlineData("frame:A use:B", false, false, false)]
-    [InlineData("use:InternalInvariant_Kd", false, false, true)]
-    [InlineData("fault:no end", false, false, true)]
-    [InlineData("", false, false, true)]
-    public void AVerdictSaysWhatWasJudged(string verdict, bool isLeak, bool isUnreached, bool isInternalError)
+    [InlineData(Checker.Accepted, true, true, false, false)]
+    [InlineData("frame:A frame:B", true, true, false, false)]
+    [InlineData("carrier:A", false, false, false, false)]
+    [InlineData("carrier:A frame:B", false, false, false, false)]
+    [InlineData("carrier:A use:B", false, true, false, false)]
+    [InlineData("frame:A use:B", false, true, false, false)]
+    [InlineData("frame:A use:OwnershipDepthLimit_Kd use:Unsupported_Kd", false, false, false, false)]
+    [InlineData("use:InternalInvariant_Kd", false, false, true, false)]
+    [InlineData("fault:no end", false, false, true, true)]
+    [InlineData("", false, false, true, true)]
+    public void AVerdictSaysWhatWasJudged(string verdict, bool isLeak, bool isJudged, bool isInternalError, bool isFault)
     {
         var pair = Pair.Of(Validity.Tables.Complete(default), 0);
         (pair.Open.Verdict, pair.Closed.Verdict) = (verdict, Checker.Accepted);
-        Assert.Equal((isLeak, isUnreached, isInternalError), (pair.IsLeak, pair.IsUnreached, Checker.IsInternalError(verdict)));
+        Assert.Equal((isLeak, isJudged, isInternalError, isFault), (pair.IsLeak, pair.IsJudged, pair.HasInternalError, Checker.IsFault(verdict)));
         pair.Closed.Verdict = "frame:A";
-        Assert.Equal((verdict == Checker.Accepted, false), (pair.IsLeak, pair.IsUnreached));
+        Assert.Equal((isLeak, false), (pair.IsLeak, pair.IsJudged));
     }
 
     // Head and base are compared line by line, so both must draw the same combinations.
@@ -131,18 +132,31 @@ public partial class SoundnessTest
         Assert.NotEmpty(KnownLeak.Parse(LeakRun.KnownText()));
         Assert.Throws<FormatException>(static () => KnownLeak.Parse("G1\tsingle:none\tu"));
         Assert.Throws<FormatException>(static () => KnownLeak.Parse("G1\tsource:borrow"));
-        var pair = Pair.Of(Validity.Tables.Complete(default), 0);
-        KnownLeak leak = new("G1", "source:borrow", "u"), error = new("G1", "error source:borrow", "u"), other = new("G1", "source:slotCo", "u"), wider = new("G2", "source:borrow,slotCo", "u");
-        (pair.Open.Verdict, pair.Closed.Verdict) = (Checker.Accepted, Checker.Accepted);
-        Assert.Equal((1, 1, 1), leak.Count([pair], [leak, error, other]));
-        Assert.Equal((1, 0, 1), leak.Count([pair], [leak, wider]));
-        Assert.Equal((0, 0, 1), error.Count([pair], [leak, error]));
-        Assert.Equal((0, 0, 0), other.Count([pair], [other]));
-        pair.Open.Verdict = "use:InternalInvariant_Kd";
-        Assert.Equal((0, 0, 1), leak.Count([pair], [leak]));
-        Assert.Equal((1, 1, 1), error.Count([pair], [leak, error]));
-        pair.Closed.Verdict = "use:A";
-        Assert.Equal((0, 0, 0), leak.Count([pair], [leak]));
+        var known = KnownLeak.Parse("G1\tsource:borrow\tu\nG2\tsource:borrow,slotCo\tu\nG1\tsource:slotCo\tu");
+        AssertCounts(Checker.Accepted, Checker.Accepted, (1, 0, 1), (1, 0, 1), (0, 0, 0));
+        known = [known[0], known[2]];
+        AssertCounts(Checker.Accepted, Checker.Accepted, (1, 1, 1), (0, 0, 0));
+        AssertCounts("frame:A", "frame:A", (1, 1, 1), (0, 0, 0));
+        AssertCounts("use:A", Checker.Accepted, (0, 0, 1), (0, 0, 0));
+        AssertCounts("use:A", "use:A", (0, 0, 0), (0, 0, 0));
+
+        void AssertCounts(string open, string closed, params (int Failures, int Alone, int Tested)[] counts) => Assert.Equal(counts, known.Select(x => x.Count([Judged(open, closed)], known)));
+    }
+
+    // One combination, three ways to fail, and a line names its own alone: a leak line no accepted program among SPEC's exclusions, which is there to
+    // find another cause, and an error line no check that throws or does not end. The line of an exclusion ends as the others do.
+    [Fact]
+    public void AKnownLineNamesOneKindOfFailure()
+    {
+        var known = KnownLeak.Parse("G1\tsource:borrow\tu\nG1\terror source:borrow\tu\nG1\texcluded source:borrow\tu");
+        Assert.Equal([Failure.Leak, Failure.Error, Failure.Excluded], known.Select(static x => x.Kind));
+        AssertNames("use:A", Checker.Accepted, false, false, true);
+        AssertNames(Checker.Accepted, "use:A", true, false, true);
+        AssertNames("use:InternalInvariant_Kd", "use:A", false, true, false);
+        AssertNames("fault:no end", "use:InternalInvariant_Kd", false, false, false);
+        Assert.Equal((0, 0, 1), known[2].Count([Judged("use:A", "use:A")], known));
+
+        void AssertNames(string open, string closed, params bool[] names) => Assert.Equal(names, known.Select(x => x.Describes(Judged(open, closed))));
     }
 
     // Two families: every slotCo leaks, and a tuple leaks at a method. The second's leak comes to the first by single steps, yet the report names both.
@@ -156,13 +170,20 @@ public partial class SoundnessTest
         Combination first = Of("source=slotCo caller=nested"), second = Of("source=tuple use=method route=stored caller=generic");
         var found = await new Reducer(static x => Task.FromResult(x.Select(IsLeak).ToArray()), x => isFirstKnown && x.Source.Name == "slotCo").Reduce(isFirstKnown ? [second] : [first, second]);
         Assert.Equal([.. isFirstKnown ? Array.Empty<string>() : ["source=slotCo"], "source=tuple use=method"], found.Select(static x => x.Form.ToString()));
-        Assert.All(found, static x => Assert.Equal(1, x.Count));
+        Assert.Equal(isFirstKnown ? [second] : [first, second], found.SelectMany(static x => x.Leaks));
         Assert.Equal(Of("source=tuple use=method"), found[^1].Example);
     }
 
     // An exclusion that the others leave nothing says nothing.
     [Fact]
     public void EachExclusionExcludesSomething() => Assert.All([.. FrameP.Invalid, .. TwinWriter.Refused], static x => Assert.NotEmpty(Validity.ExcludedBy(x, 1)));
+
+    private static Pair Judged(string open, string closed)
+    {
+        var pair = Pair.Of(Validity.Tables.Complete(default), 0);
+        (pair.Open.Verdict, pair.Closed.Verdict) = (open, closed);
+        return pair;
+    }
 
     // Braces that are no program's: not after a declaration's name, and not a set's.
     [GeneratedRegex(@"(?<!(struct|enum) \w+(<[^>\n]*>)? )\{(?!hn?\d)\+?\w+\}")]

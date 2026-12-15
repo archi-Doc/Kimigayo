@@ -2,62 +2,77 @@
 
 namespace Soundness;
 
+/// <summary>How a pair fails that a line of <c>known.tsv</c> is about.</summary>
+internal enum Failure
+{
+    /// <summary>The compiler accepts the use of the open twin.</summary>
+    Leak,
+
+    /// <summary>A twin ends in <c>InternalInvariant_Kd</c>. A check that throws or does not end is in no family.</summary>
+    Error,
+
+    /// <summary>The compiler accepts the use of a twin of a combination that SPEC excludes, where both are invalid.</summary>
+    Excluded,
+}
+
 /// <summary>A line of <c>known.tsv</c>: a family of failures that PLAN owns, so that a run ends with a finding only for one outside every family.</summary>
 /// <param name="Row">The PLAN row.</param>
-/// <param name="Pattern">Conditions as <see cref="Condition.ParseAll"/> reads them, or <c>single:name,name</c>, for open twins that are accepted;
-/// after <c>error </c> for twins that end in an internal error.</param>
+/// <param name="Kind">How the family fails. A line speaks of no other failure of the same rows, which would have another cause.</param>
+/// <param name="Pattern">Conditions as <see cref="Condition.ParseAll"/> reads them, or <c>single:name,name</c>.</param>
 /// <param name="Unit">The unit that closes the family; its commit removes the line.</param>
-internal sealed record KnownLeak(string Row, string Pattern, string Unit)
+internal sealed record KnownLeak(string Row, Failure Kind, string Pattern, string Unit)
 {
-    private const string Error = "error ";
     private const string Single = "single:";
 
-    private readonly Condition[]? conditions = Pattern.StartsWith(Single, StringComparison.Ordinal) ? null
-        : Condition.ParseAll(Pattern.StartsWith(Error, StringComparison.Ordinal) ? Pattern[Error.Length..] : Pattern);
+    private readonly Condition[] conditions = Pattern.StartsWith(Single, StringComparison.Ordinal) ? [] : Condition.ParseAll(Pattern);
 
     // The names of the pairs; one that no pair has would hide that the line is stale.
     private readonly string[] singles = Pattern.StartsWith(Single, StringComparison.Ordinal) ? Array.ConvertAll(Pattern[Single.Length..].Split(','), static x =>
         Singles.All.Any(y => y.Name == x) ? "single=" + x : throw new FormatException($"known.tsv: no single is named '{x}'.")) : [];
 
-    /// <summary>Gets a value indicating whether the line is about internal errors and not about leaks.</summary>
-    internal bool IsError => this.Pattern.StartsWith(Error, StringComparison.Ordinal);
-
-    /// <summary>Reads the file's text: a comment begins with <c>#</c>, and every other line has three columns.</summary>
+    /// <summary>Reads the file's text: a comment begins with <c>#</c>, and every other line has three columns. The second gives the kind before the
+    /// pattern, <c>error</c> or <c>excluded</c>; a pattern alone is about leaks.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The lines.</returns>
     internal static KnownLeak[] Parse(string text)
         => [.. text.Split('\n').Select(static x => x.TrimEnd('\r')).Where(static x => x.Length != 0 && x[0] != '#')
-            .Select(static x => x.Split('\t') is [var row, var pattern, var unit] ? new KnownLeak(row, pattern, unit) : throw new FormatException($"known.tsv: '{x}' has not three columns."))];
+            .Select(static x => x.Split('\t') is [var row, var failure, var unit] ? Of(row, failure, unit) : throw new FormatException($"known.tsv: '{x}' has not three columns."))];
 
-    /// <summary>Gets whether the line is about a combination's leak.</summary>
-    /// <param name="c">The combination.</param>
-    /// <returns>Whether it is.</returns>
-    internal bool Covers(Combination c) => !this.IsError && this.conditions is { } conditions && Array.TrueForAll(conditions, x => x.Holds(c));
+    /// <summary>Gets whether the line's rows hold a combination.</summary>
+    /// <param name="c">The combination; a single has none.</param>
+    /// <returns>Whether they do.</returns>
+    internal bool Covers(Combination c) => this.conditions.Length != 0 && Array.TrueForAll(this.conditions, x => x.Holds(c));
 
-    /// <summary>Gets whether the line is about a pair: one of its singles, or its combination.</summary>
+    /// <summary>Gets whether a pair is of the line's family.</summary>
     /// <param name="pair">The pair.</param>
     /// <returns>Whether it is.</returns>
-    internal bool IsAbout(Pair pair)
-        => this.conditions is { } conditions ? Array.TrueForAll(conditions, x => x.Holds(pair.Rows)) : this.singles.Contains(pair.Name);
-
-    /// <summary>Gets whether a pair that the line is about fails in the line's way.</summary>
-    /// <param name="pair">The pair.</param>
-    /// <returns>Whether it does.</returns>
-    internal bool Describes(Pair pair) => this.IsAbout(pair) && (this.IsError ? pair.HasInternalError : pair.IsLeak);
-
-    /// <summary>Gets whether a run could have shown the failure: an error in any twin, a leak only beside an accepted closed one.</summary>
-    /// <param name="pair">The pair.</param>
-    /// <returns>Whether it could.</returns>
-    internal bool IsTestedBy(Pair pair) => this.IsAbout(pair) && (this.IsError || pair.Closed.IsAccepted);
+    internal bool Describes(Pair pair)
+        => this.IsAbout(pair) && this.Kind switch
+        {
+            Failure.Leak => pair.IsLeak,
+            Failure.Error => pair.HasInternalError && !Array.Exists(pair.Twins, static x => Checker.IsFault(x.Verdict)),
+            _ => Array.Exists(pair.Twins, static x => x.IsUseAccepted),
+        };
 
     /// <summary>Counts the failures of the line's family.</summary>
-    /// <param name="pairs">The run's pairs.</param>
+    /// <param name="pairs">The pairs of a run that can fail in the line's way.</param>
     /// <param name="known">All lines.</param>
-    /// <returns>Those that the line describes, those of them that no other line does, and the pairs that could have shown one. A line that could have
-    /// and is alone for none is stale: its family is closed, or other lines name it.</returns>
+    /// <returns>Those that the line describes, those of them that no other line does, and the pairs that would have shown one: for a leak only where the
+    /// closed twin is accepted. A line that is tested and alone for none is stale: its family is closed, or other lines name it.</returns>
     internal (int Failures, int Alone, int Tested) Count(IReadOnlyCollection<Pair> pairs, KnownLeak[] known)
     {
         Pair[] failures = [.. pairs.Where(this.Describes)];
-        return (failures.Length, failures.Count(x => !Array.Exists(known, y => y != this && y.IsError == this.IsError && y.Describes(x))), pairs.Count(this.IsTestedBy));
+        return (failures.Length, failures.Count(x => !Array.Exists(known, y => y != this && y.Kind == this.Kind && y.Describes(x))),
+            pairs.Count(x => this.IsAbout(x) && (this.Kind != Failure.Leak || x.Closed.IsAccepted || x.IsLeak)));
     }
+
+    private static KnownLeak Of(string row, string failure, string unit)
+        => failure.Split(' ', 2) switch
+        {
+            ["error", var pattern] => new(row, Failure.Error, pattern, unit),
+            ["excluded", var pattern] => new(row, Failure.Excluded, pattern, unit),
+            _ => new(row, Failure.Leak, failure, unit),
+        };
+
+    private bool IsAbout(Pair pair) => this.singles.Contains(pair.Name) || this.Covers(pair.Rows);
 }

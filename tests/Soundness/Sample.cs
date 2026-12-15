@@ -22,11 +22,20 @@ internal sealed class Sample(string group, string text)
 
     public bool IsAccepted => this.Verdict == Checker.Accepted;
 
-    /// <summary>Gets whether the program is rejected at the given places alone.</summary>
-    /// <param name="places">The places.</param>
+    /// <summary>Gets a value indicating whether the compiler accepts the program and cannot build it.</summary>
+    public bool IsUnbuilt => this.Value.StartsWith(NativeRun.Unbuilt, StringComparison.Ordinal);
+
+    /// <summary>Gets a value indicating whether the compiler accepts the program or at least its use: Errors of the frame alone speak of the storage.</summary>
+    public bool IsUseAccepted => this.IsAccepted || this.HasOnly(Checker.Frame);
+
+    /// <summary>Gets what the compiler makes of an invalid program whose use it accepts.</summary>
+    public string Acceptance => this.IsAccepted ? $"is accepted and reads {this.Value}" : $"is accepted but for the frame around its use, {this.Verdict}";
+
+    /// <summary>Gets whether every Error of the program is one of some.</summary>
+    /// <param name="errors">How those Errors begin: a place, or a place and a code.</param>
     /// <returns>Whether it is.</returns>
-    public bool HasOnly(params string[] places)
-        => Array.TrueForAll(this.Verdict.Split(' '), x => Array.Exists(places, y => x.StartsWith(y, StringComparison.Ordinal)));
+    public bool HasOnly(params string[] errors)
+        => Array.TrueForAll(this.Verdict.Split(' '), x => Array.Exists(errors, y => x.StartsWith(y, StringComparison.Ordinal)));
 }
 
 /// <summary>The twins of one combination or of one of <see cref="Singles"/>: a line of a run's results.</summary>
@@ -41,15 +50,15 @@ internal sealed record Pair(string Name, Combination Rows, Sample Open, Sample C
 
     public Sample[] Twins => [this.Open, this.Closed];
 
-    /// <summary>Gets a value indicating whether the compiler accepts the open twin or at least its use: where the closed twin is accepted, the frame
-    /// can be written, so Errors of the open one's frame alone speak of the storage and not of the use.</summary>
-    public bool IsLeak => this.Open.IsAccepted || (this.Closed.IsAccepted && this.Open.HasOnly(Checker.Frame));
+    /// <summary>Gets a value indicating whether the compiler accepts the use of the open twin, whatever it makes of the closed one.</summary>
+    public bool IsLeak => this.Open.IsUseAccepted;
+
+    /// <summary>Gets a value indicating whether the pair says whether the relation is asked: the compiler accepts the valid twin and accepts the use of
+    /// the other or rejects it there.</summary>
+    public bool IsJudged => this.Closed.IsAccepted && (this.IsLeak || !(Checker.IsFault(this.Open.Verdict) || this.Open.HasOnly(Checker.NoVerdicts)));
 
     /// <summary>Gets a value indicating whether a twin has no verdict of SPEC's: that is a defect of the compiler, whatever the twin's label is.</summary>
     public bool HasInternalError => Array.Exists(this.Twins, static x => Checker.IsInternalError(x.Verdict));
-
-    /// <summary>Gets a value indicating whether the open twin is rejected before its use: then its rejection says nothing about the use.</summary>
-    public bool IsUnreached => this.Closed.IsAccepted && !this.IsLeak && this.Open.HasOnly(Checker.Frame, Checker.Carrier);
 
     public override string ToString() => string.Join('\t', this.Name, this.Open.Verdict, this.Closed.Verdict, this.Open.Value, this.Closed.Value);
 

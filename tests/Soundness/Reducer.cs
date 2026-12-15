@@ -3,12 +3,12 @@
 namespace Soundness;
 
 // Reduces leaks to the few rows that each family needs. A form is a partial combination: the rows that are not the simplest of their axis.
-// A step takes an earlier row of one axis and is kept while the pair stays a leak with an accepted closed twin. It never goes onto a combination that
-// a known line or an already reported form covers: otherwise the leaks of a rare family slide into the most common one, and the report shows one
+// A step takes an earlier row of one axis and is kept while the compiler accepts the use of the open twin. It never goes onto a combination that a
+// known line or an already reported form covers: otherwise the leaks of a rare family slide into the most common one, and the report shows one
 // family for ten.
 
 /// <summary>The minimal forms of leaks.</summary>
-/// <param name="areLeaks">Whether each given combination is a leak beside an accepted closed twin.</param>
+/// <param name="areLeaks">Whether each given combination is a leak.</param>
 /// <param name="isKnown">Whether a known line covers a combination.</param>
 internal sealed class Reducer(Func<IReadOnlyList<Combination>, Task<bool[]>> areLeaks, Func<Combination, bool> isKnown)
 {
@@ -32,10 +32,10 @@ internal sealed class Reducer(Func<IReadOnlyList<Combination>, Task<bool[]>> are
 
     /// <summary>Reduces leaks that no known line covers.</summary>
     /// <param name="leaks">The leaks.</param>
-    /// <returns>Each form, the leak of the fewest rows that has it, and the number of the given leaks that it covers.</returns>
-    internal async Task<List<(Combination Form, Combination Example, int Count)>> Reduce(IEnumerable<Combination> leaks)
+    /// <returns>Each form, the leak of the fewest rows that has it, and the given leaks that it covers.</returns>
+    internal async Task<List<(Combination Form, Combination Example, Combination[] Leaks)>> Reduce(IEnumerable<Combination> leaks)
     {
-        List<(Combination Form, Combination Example, int Count)> found = [];
+        List<(Combination Form, Combination Example, Combination[] Leaks)> found = [];
         var left = leaks.OrderBy(Size).ToList();
         while (left.Count != 0)
         {
@@ -44,13 +44,14 @@ internal sealed class Reducer(Func<IReadOnlyList<Combination>, Task<bool[]>> are
             var reduced = await this.Simplest(left.Take(Batch));
             var form = reduced.CountBy(FormOf).OrderBy(static x => Size(x.Key)).ThenByDescending(static x => x.Value).ThenBy(static x => x.Key.Bits).First().Key;
             this.forms.Add(form);
-            var count = left.RemoveAll(x => Covers(form, x));
-            if (count == 0)
+            Combination[] covered = [.. left.Where(x => Covers(form, x))];
+            if (covered.Length == 0)
             {
-                count = left.RemoveAll(left.Take(Batch).Where((_, i) => FormOf(reduced[i]) == form).ToHashSet().Contains);
+                covered = [.. left.Take(Batch).Where((_, i) => FormOf(reduced[i]) == form)];
             }
 
-            found.Add((form, reduced.First(x => FormOf(x) == form), count));
+            found.Add((form, reduced.First(x => FormOf(x) == form), covered));
+            left.RemoveAll(covered.Contains);
         }
 
         return found;
