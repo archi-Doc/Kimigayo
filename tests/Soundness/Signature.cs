@@ -12,17 +12,6 @@ internal readonly record struct Input(string Name, string Type, string Argument 
     /// <summary>Gets a value indicating whether the Type is Copy, so that the name alone passes the value on.</summary>
     public bool IsCopy => this.Type == "i32" || this.Type.StartsWith("ref/", StringComparison.Ordinal);
 
-    /// <summary>Reads <c>name: Type</c> or <c>name: Type = default</c>.</summary>
-    /// <param name="text">The text.</param>
-    /// <param name="argument">The argument.</param>
-    /// <returns>The input.</returns>
-    public static Input Parse(string text, string argument)
-    {
-        var halves = text.Split(" = ", 2);
-        var (name, type) = halves[0].Split(": ", 2) is [var x, var y] ? (x, y) : throw new FormatException($"'{text}' is no input.");
-        return new(name, type, argument, halves.Length == 2 ? halves[1] : null);
-    }
-
     public override string ToString() => this.Default is null ? $"{this.Name}: {this.Type}" : $"{this.Name}: {this.Type} = {this.Default}";
 }
 
@@ -48,6 +37,9 @@ internal sealed class Signature
     /// <summary>Gets the inputs; those with a default stand last.</summary>
     public string InputText => string.Join(", ", this.Inputs.OrderBy(static x => x.Default is not null));
 
+    /// <summary>Gets the inputs as a declaration writes them that inherits their defaults.</summary>
+    public string PlainInputText => string.Join(", ", this.Inputs.OrderBy(static x => x.Default is not null).Select(static x => x with { Default = null }));
+
     public string InputTypes => string.Join(", ", this.Inputs.Select(static x => x.Type));
 
     public string ResultText => this.Result is null ? string.Empty : $" -> {this.Result}";
@@ -56,10 +48,10 @@ internal sealed class Signature
 
     public string Clauses => Template.Lines([.. this.Constraints, .. this.Sets, .. this.Relations]);
 
-    /// <summary>Writes the arguments of a call, which passes nothing for an input with a default.</summary>
+    /// <summary>Writes the arguments of a call, which passes nothing for an input with a default or with an empty argument.</summary>
     /// <param name="argument">Gives an input's argument.</param>
     /// <returns>The arguments.</returns>
-    public string Arguments(Func<Input, string> argument) => string.Join(", ", this.Inputs.Where(static x => x.Default is null).Select(argument));
+    public string Arguments(Func<Input, string> argument) => string.Join(", ", this.Inputs.Where(static x => x.Default is null).Select(argument).Where(static x => x.Length != 0));
 
     public string Function(string name, string body)
         => $"func {name}{this.GenericText}({this.InputText}){this.ResultText}\n{Template.Indent(Template.Lines(this.Clauses, body))}";

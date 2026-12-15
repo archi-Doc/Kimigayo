@@ -25,19 +25,19 @@ internal sealed partial class TwinWriter
 
     private void ComposeArguments()
     {
-        var (source, route) = (this.rows.Source, this.rows.Route);
-        this.arguments["v"] = this.isAbstract ? "o@move" : source.LentArgument.Replace("{ov}", this.ShortBorrow);
+        var route = this.rows.Route;
+        this.arguments["v"] = this.isAbstract ? "o@move" : this.LentValue.Replace("{ov}", this.ShortBorrow);
         this.arguments["x5"] = ".None";
         this.arguments["p"] = "p";
         this.arguments["q0"] = "q0";
         this.arguments["q9"] = route.LongValue;
         this.arguments["k0"] = route.HelperUse;
 
-        this.carry.Inputs.Add(this.isAbstract ? new("o", this.AbstractLent, source.LentArgument.Replace("{ov}", "{lent}")) : new("o", this.HeaderOrigins.Write(this.rows.Lent.Type), "{lent}"));
+        this.carry.Inputs.Add(this.isAbstract ? new("o", this.AbstractLent, this.LentValue.Replace("{ov}", "{lent}")) : new("o", this.HeaderOrigins.Write(this.rows.Lent.Type), "{lent}"));
         this.carry.Inputs.Add(new("p", CarryOrigins.Write(route.Target), "{long}"));
-        if (route.HelperInput is { } helper)
+        if (route.Helper is { } helper)
         {
-            this.carry.Inputs.Add(Input.Parse(CarryOrigins.Write(helper), route.HelperArgument));
+            this.carry.Inputs.Add(helper with { Type = CarryOrigins.Write(helper.Type) });
         }
 
         this.holes["apar"] = this.carry.InputText;
@@ -52,7 +52,7 @@ internal sealed partial class TwinWriter
                 this.arguments["c0"] = "c7@move";
                 break;
             case "captured":
-                this.statements.Add(this.Local("w0", "{W}", this.Literal!));
+                this.statements.Add(this.Local("w0", "{W}", this.Literal));
                 break;
         }
     }
@@ -60,7 +60,7 @@ internal sealed partial class TwinWriter
     // The argument at the input that states the relation, with the inputs and statements that carry needs for it.
     private string ComposeEvidence()
     {
-        var literal = this.Literal!;
+        var literal = this.Literal;
         switch (this.rows.Evidence.Name)
         {
             case "literal":
@@ -115,19 +115,18 @@ internal sealed partial class TwinWriter
     {
         List<string> sets = [];
         this.declarations.Add(slot.Declarations);
-        this.declarations.Add(Template.Fill(slot.Function, new() { ["w"] = Type(slot.FunctionOrigins, sets), ["wset"] = Template.Lines(sets) }));
-        this.holes["w"] = Type(CarryOrigins, sets: null);
+        this.declarations.Add(Template.Fill(slot.Function, new() { ["w"] = Type(slot.FunctionOrigins ?? DefinitionOrigins, concrete: true, sets), ["wset"] = Template.Lines(sets) }));
+        this.holes["w"] = Type(CarryOrigins, !this.keepsT, sets: null);
         this.holes["o8"] = this.MakerBorrow;
         this.holes["q9"] = this.rows.Route.LongValue;
         this.statements.Add(Template.Fill(slot.Before, this.holes));
-        this.AddInputs(slot.CallerInput, slot.CallerArgument);
+        this.AddInputs(slot.CallerInputs);
 
-        string Type(Origins at, List<string>? sets) => this.WriteType(this.Layered(concrete: true), this.rows.Source.SetClauses, at, sets);
+        string Type(Origins at, bool concrete, List<string>? sets) => this.WriteType(this.Layered(concrete), this.rows.Source.SetClauses, at, sets);
     }
 
-    // Adds inputs, one a line, with their arguments.
-    private void AddInputs(string? inputs, string passed)
-        => this.carry.Inputs.AddRange(inputs is null ? [] : inputs.Split('\n').Zip(passed.Split('\n'), (x, y) => Input.Parse(Template.Fill(x, this.holes), Template.Fill(y, this.holes))));
+    private void AddInputs(Input[]? inputs)
+        => this.carry.Inputs.AddRange((inputs ?? []).Select(x => new Input(x.Name, Template.Fill(x.Type, this.holes), Template.Fill(x.Argument, this.holes), x.Default is null ? null : Template.Fill(x.Default, this.holes))));
 
     // `let name: form = value`, with the carrier of carry's Origins in the form.
     private string Local(string name, string form, string value)

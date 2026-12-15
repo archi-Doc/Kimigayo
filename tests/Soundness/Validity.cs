@@ -4,24 +4,14 @@ using System.Numerics;
 
 namespace Soundness;
 
-// Which combinations exist: the pair rules of FrameP, the axes that do not always apply, and the one rule computed from the rows' variances.
-// Input: the tables. Output: the valid completions of a partial combination. It never asks the compiler, so every revision has the same ones.
+// Which combinations exist: those that neither SPEC (FrameP.Invalid) nor the writer (TwinWriter.Refused) excludes, and the one rule computed from the
+// rows' variances. Input: the tables. Output: the valid completions of a partial combination. It never asks the compiler, so every revision has the
+// same ones.
 
-/// <summary>An axis that applies only under a condition; elsewhere its row is the last one, "-".</summary>
-/// <param name="Axis">The axis.</param>
-/// <param name="Condition">The condition, in <see cref="Soundness.Condition"/>'s form.</param>
-internal sealed record Application(Axis Axis, string Condition);
-
-/// <summary>Rows that exclude each other.</summary>
-/// <param name="Number">The number, never used again after a withdrawal.</param>
-/// <param name="First">A condition.</param>
-/// <param name="Second">A condition on another axis.</param>
-/// <param name="Reason">Why no combination holds both.</param>
-internal sealed record PairRule(int Number, string First, string Second, string Reason)
-{
-    /// <summary>Gets a third condition, without which the pair is valid.</summary>
-    public string? Third { get; init; }
-}
+/// <summary>Rows that no combination holds together.</summary>
+/// <param name="Pattern">Their conditions, as <see cref="Condition.ParseAll"/> reads them.</param>
+/// <param name="Reason">Why.</param>
+internal sealed record Exclusion(string Pattern, string Reason);
 
 /// <summary>The valid combinations.</summary>
 internal static class Validity
@@ -29,9 +19,10 @@ internal static class Validity
     private static readonly Condition Comparison = Condition.Parse("use:#compare");
     private static readonly Condition PerCall = Condition.Parse("lent:perCall");
     private static readonly Condition Place = Condition.Parse("evidence:place");
-    private static readonly Condition[][] Triples = [.. FrameP.Pairs.Where(static x => x.Third is not null).Select(static x => new[] { Condition.Parse(x.First), Condition.Parse(x.Second), Condition.Parse(x.Third!) })];
+    private static readonly (Exclusion Rule, Condition[] Conditions)[] Exclusions = [.. FrameP.Invalid.Concat(TwinWriter.Refused).Select(static x => (x, Condition.ParseAll(x.Pattern)))];
+    private static readonly Condition[][] Wider = [.. Exclusions.Select(static x => x.Conditions).Where(static x => x.Length != 2)];
 
-    // [a, i, b]: the rows of axis b that the pair rules admit beside row i of axis a; an open axis (i = 0) admits each row.
+    // [a, i, b]: the rows of axis b that the exclusions of two axes admit beside row i of axis a; an open axis (i = 0) admits each row.
     private static readonly ulong[,,] Admitted = Compile();
 
     /// <summary>Gets the rows of an open axis that every chosen row admits, one bit at each row's number.</summary>
@@ -97,7 +88,8 @@ internal static class Validity
     /// <returns>The combination.</returns>
     /// <exception cref="FormatException">No valid combination holds the rows.</exception>
     internal static Combination Complete(Combination c)
-        => IsValid(c) && TryComplete(ref c) ? c : throw new FormatException($"No valid combination holds '{c}'.");
+        => IsValid(c) && TryComplete(ref c) ? c : throw new FormatException(Array.Find(Exclusions, x => Holds(x.Conditions, c)).Rule is { } rule
+            ? $"'{c}' is excluded by '{rule.Pattern}': {rule.Reason}." : $"No valid combination holds '{c}'.");
 
     /// <summary>Gets whether every two of the chosen rows, and all of them together, admit each other.</summary>
     /// <param name="c">The combination; an open axis excludes nothing.</param>
@@ -110,12 +102,9 @@ internal static class Validity
     // one, so there the weakened short end must be static.
     private static bool HoldsTogether(Combination c)
     {
-        foreach (var triple in Triples)
+        if (Array.Exists(Wider, x => Holds(x, c)))
         {
-            if (triple[0].Holds(c) && triple[1].Holds(c) && triple[2].Holds(c))
-            {
-                return false;
-            }
+            return false;
         }
 
         if (c[Axis.Source] == 0 || c[Axis.Position] == 0 || c[Axis.Layer] == 0 || c[Axis.Parts] == 0 || c.Parts.Name == "-")
@@ -130,6 +119,8 @@ internal static class Validity
 
         return !Place.Holds(c) || Weakening.Of(c, isResult: false) is not null;
     }
+
+    private static bool Holds(Condition[] conditions, Combination c) => Array.TrueForAll(conditions, x => x.Holds(c));
 
     private static ulong[,,] Compile()
     {
@@ -146,17 +137,10 @@ internal static class Validity
             }
         }
 
-        foreach (var pair in FrameP.Pairs.Where(static x => x.Third is null))
+        foreach (var (_, pair) in Exclusions.Where(static x => x.Conditions.Length == 2))
         {
-            Exclude(Condition.Parse(pair.First), Condition.Parse(pair.Second));
-        }
-
-        foreach (var (axis, text) in FrameP.Applications)
-        {
-            var applies = Condition.Parse(text);
-            var absent = 1ul << Condition.Number(axis, "-");
-            Exclude(applies, new(axis, absent));
-            Exclude(applies with { Rows = ~applies.Rows }, new(axis, ~absent));
+            Exclude(pair[0], pair[1]);
+            Exclude(pair[1], pair[0]);
         }
 
         return admitted;
@@ -166,7 +150,6 @@ internal static class Validity
             for (var i = 1; i < admitted.GetLength(1); i++)
             {
                 admitted[(int)first.Axis, i, (int)second.Axis] &= (first.Rows >> i & 1) != 0 ? ~second.Rows : ulong.MaxValue;
-                admitted[(int)second.Axis, i, (int)first.Axis] &= (second.Rows >> i & 1) != 0 ? ~first.Rows : ulong.MaxValue;
             }
         }
     }

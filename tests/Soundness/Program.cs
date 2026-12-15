@@ -19,7 +19,7 @@ internal static class Program
         {
             var isClean = args switch
             {
-                ["basic"] => await new LeakRun().List(from axis in Combination.Axes from row in FrameP.Rows[(int)axis].Index() where !row.Item.Is("later") select Validity.Complete(default(Combination).With(axis, row.Index + 1))),
+                ["basic"] => await new LeakRun().List(from axis in Combination.Axes from row in Enumerable.Range(1, FrameP.Rows[(int)axis].Length) select Validity.Complete(default(Combination).With(axis, row))),
                 ["recall"] => await new LeakRun().List(FrameP.Recall.SelectMany(static x => x.Coordinates).Select(static x => Validity.Complete(Combination.Parse(x)))),
                 ["show", .. var coordinates] => Show(Validity.Complete(Combination.Parse(string.Join(' ', coordinates)))),
                 _ => throw new FormatException("Usage: Soundness basic | recall | show <coordinates>"),

@@ -60,7 +60,7 @@ internal readonly record struct Combination(ulong Bits)
         foreach (var part in coordinates.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var (axis, names) = Condition.Split(part, '=');
-            c = c.With(axis, Condition.Number(axis, names));
+            c = c[axis] == 0 ? c.With(axis, Condition.Number(axis, names)) : throw new FormatException($"'{coordinates}' names the axis {axis} twice.");
         }
 
         return c;

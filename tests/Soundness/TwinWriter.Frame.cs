@@ -8,9 +8,6 @@ internal sealed partial class TwinWriter
     // Both storages alive at the call; {+outer} is the long one's, where the same function holds it.
     private const string Alive = "let short: i32 = 7\n{+locals}\n{+outer}\n{get}{call}";
 
-    // Writes over a dead frame's stack, so that a leaked borrow reads something else also without poison.
-    private const string Clobber = "func clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c";
-
     // The call of carry, with the holes {lent}, {long} and {meet}.
     private string carryCall = string.Empty;
 
@@ -25,7 +22,7 @@ internal sealed partial class TwinWriter
         {
             carry.Generics.Add(source.CallerGeneric ?? source.Generic!);
             carry.Constraints.Add(source.CallerConstraints ?? source.Constraints);
-            this.AddInputs(source.CallerInput, source.CallerArgument);
+            this.AddInputs(source.CallerInputs);
             if (this.isRelated)
             {
                 carry.Inputs.Add(new("w8", $"Option<ref/({this.AbstractLent}) during e>", ".None"));
@@ -36,8 +33,8 @@ internal sealed partial class TwinWriter
             carry.Relations.Add(this.HeaderOrigins.Clause);
         }
 
-        this.AddInputs(position.CallerInput, position.CallerArgument);
-        this.AddInputs(use.CallerInput, use.CallerArgument);
+        this.AddInputs(position.CallerInputs);
+        this.AddInputs(use.CallerInputs);
         carry.Constraints.Add(Template.Fill(use.CallerConstraints, this.holes));
         carry.Sets.Add(Template.Fill(use.CallerSets, this.holes));
         if (this.needsMeet)
@@ -48,12 +45,12 @@ internal sealed partial class TwinWriter
         }
 
         carry.Generics.AddRange(new[] { use.CallerGeneric, caller.Generic }.OfType<string>());
-        if (caller.Input is { } first)
+        if (caller.First is { } first)
         {
-            carry.Inputs.Insert(0, Input.Parse(first, caller.Argument));
+            carry.Inputs.Insert(0, first);
         }
 
-        this.statements.Add(Template.Fill(position.Name == "container" ? use.Before.Replace("pick", "M.pick") : use.Before, this.holes));
+        this.statements.Add(Template.Fill(use.Before, this.holes));
         this.statements.Add(this.CallLender());
         this.DeclareCaller(Template.Lines(this.statements));
     }
@@ -128,17 +125,13 @@ internal sealed partial class TwinWriter
         {
             var holder = new Signature { Result = this.carry.Result };
             holder.Inputs.Add(new("p", CarryOrigins.Write(route.Target), route.Long));
-            if (position.CallerInput is { } input)
-            {
-                holder.Inputs.Add(Input.Parse(input, position.CallerArgument) with { Name = position.CallerArgument });
-            }
+            holder.Inputs.AddRange((position.CallerInputs ?? []).Select(static x => x with { Name = x.Argument }));
 
             this.declarations.Add(holder.Function("outer", Call(Alive, "p", this.Return)));
             main = Template.Lines(outer, $"{value}outer({holder.Arguments(static x => x.Argument)})");
         }
 
-        this.declarations.Add(Clobber);
-        this.declarations.Add("public func run() -> i32\n" + Template.Indent(Template.Lines(main, "let c1: i32 = clobber(11)", "return " + route.Read)));
+        this.declarations.Add("public func run() -> i32\n" + Template.Indent(Template.Lines(main, "return " + route.Read)));
 
         string Call(string text, string longBorrow, string get, string outerLocals = "")
             => Template.Fill(text, new()

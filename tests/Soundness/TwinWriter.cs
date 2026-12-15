@@ -67,7 +67,10 @@ internal sealed partial class TwinWriter
         this.lenderStates = this.isRelated && hasNoPremise && !this.lenderWitnesses;
     }
 
-    private string? Literal => this.rows.Position.Name == "field" ? ".None" : this.rows.Parts.Literal;
+    private string Literal => this.rows.Position.Name == "field" ? ".None" : this.rows.Parts.Literal;
+
+    // The lent value, made of the short borrow {ov}.
+    private string LentValue => this.lendsT ? "Vv.init({ov})" : "o";
 
     /// <summary>Writes a twin.</summary>
     /// <param name="rows">A valid combination.</param>
@@ -120,8 +123,7 @@ internal sealed partial class TwinWriter
             case "result" or "resultInner":
                 // A local's Type omits the set of a converted function's result, which is inferred (15.4.4).
                 var sets = carrier is not null && this.rows.Use.Name == "functionReference" ? null : contract.Sets;
-                var type = this.Term(carrier ?? at, concrete, sets);
-                type = this.rows.Position.Name == "result" ? type : $"Option<{type}>";
+                var type = this.InResult(this.Term(carrier ?? at, concrete, sets));
                 contract.Result = contract.Result is null ? type : $"({contract.Result}, {type})";
                 break;
         }
@@ -134,9 +136,9 @@ internal sealed partial class TwinWriter
         }
 
         contract.Inputs.Add(new("p", at.Write(route.Target)));
-        if (route.HelperInput is { } helper)
+        if (route.Helper is { } helper)
         {
-            contract.Inputs.Add(Input.Parse(at.Write(helper), route.HelperArgument));
+            contract.Inputs.Add(helper with { Type = at.Write(helper.Type) });
         }
 
         if (this.lenderWitnesses)
@@ -146,6 +148,8 @@ internal sealed partial class TwinWriter
 
         return contract;
     }
+
+    private string InResult(string type) => this.rows.Position.Name == "resultInner" ? $"Option<{type}>" : type;
 
     // The Origins of a weakened Type. Validity admits no combination that asks for one where none exists.
     private Origins Weakened(bool isResult, Origins at)

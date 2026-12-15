@@ -2,9 +2,9 @@
 
 namespace Soundness;
 
-/// <summary>Some rows of one axis, the form in which the pair rules and <c>known.tsv</c> name them: <c>axis:row,row</c>, where <c>#tag</c> stands for
-/// the rows with that tag, <c>*</c> for every row, and a leading <c>!</c> for all rows but those named. An open axis, and the row "-" of an axis
-/// that does not apply, is in no condition.</summary>
+/// <summary>Some rows of one axis, the form in which the exclusions and <c>known.tsv</c> name them: <c>axis:row,row</c>, where <c>#tag</c> stands for
+/// the rows with that tag, <c>{hole}</c> for those whose texts have that hole, <c>*</c> for every row, and a leading <c>!</c> for all rows but those
+/// named. An open axis is in no condition, and the row "-" of an axis that does not apply only in one that names it.</summary>
 /// <param name="Axis">The axis.</param>
 /// <param name="Rows">The rows, one bit at each row's number.</param>
 internal readonly record struct Condition(Axis Axis, ulong Rows)
@@ -14,14 +14,30 @@ internal readonly record struct Condition(Axis Axis, ulong Rows)
     public static Condition Parse(string text)
     {
         var (axis, names) = Split(text, ':');
-        var every = Select(axis, static x => x.Name != "-");
+        var every = Select(axis, "*", static x => x.Name != "-");
         var named = 0ul;
         foreach (var name in names.TrimStart('!').Split(','))
         {
-            named |= name == "*" ? every : name.StartsWith('#') ? Select(axis, x => x.Is(name[1..])) : 1ul << Number(axis, name);
+            named |= name switch
+            {
+                "*" => every,
+                ['#', .. var tag] => Select(axis, name, x => x.Is(tag)),
+                ['{', .. var hole, '}'] => Select(axis, name, x => x.Has(hole)),
+                _ => 1ul << Number(axis, name),
+            };
         }
 
         return new(axis, names.StartsWith('!') ? every & ~named : named);
+    }
+
+    /// <summary>Reads conditions joined by spaces, which hold together; two on one axis are one.</summary>
+    /// <param name="pattern">The conditions.</param>
+    /// <returns>One condition for each axis named.</returns>
+    /// <exception cref="FormatException">No row meets the conditions on an axis.</exception>
+    public static Condition[] ParseAll(string pattern)
+    {
+        Condition[] conditions = [.. pattern.Split(' ').Select(Parse).GroupBy(static x => x.Axis, static (axis, same) => new Condition(axis, same.Aggregate(ulong.MaxValue, static (rows, x) => rows & x.Rows)))];
+        return Array.TrueForAll(conditions, static x => x.Rows != 0) ? conditions : throw new FormatException($"'{pattern}' holds for no row.");
     }
 
     /// <summary>Gets the number of a row in a <see cref="Combination"/>.</summary>
@@ -34,14 +50,9 @@ internal readonly record struct Condition(Axis Axis, ulong Rows)
     internal static (Axis Axis, string Names) Split(string text, char separator)
         => text.Split(separator) is [var name, var names] && Enum.TryParse<Axis>(name, ignoreCase: true, out var axis) ? (axis, names) : throw new FormatException($"'{text}' names no axis and its rows.");
 
-    private static ulong Select(Axis axis, Func<Row, bool> predicate)
+    private static ulong Select(Axis axis, string name, Func<Row, bool> predicate)
     {
-        var rows = 0ul;
-        for (var i = 0; i < FrameP.Rows[(int)axis].Length; i++)
-        {
-            rows |= predicate(FrameP.Rows[(int)axis][i]) ? 2ul << i : 0;
-        }
-
-        return rows;
+        var rows = FrameP.Rows[(int)axis].Index().Where(x => predicate(x.Item)).Aggregate(0ul, static (rows, x) => rows | (2ul << x.Index));
+        return rows != 0 ? rows : throw new FormatException($"'{name}' stands for no row of the axis {axis}.");
     }
 }

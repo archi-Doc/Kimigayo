@@ -657,10 +657,6 @@ internal static class Singles
                  func carry(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e
                 +    origin o outlives e
                      return f<i32, S>(.None, p, o)
-                 func clobber(a: i32) -> i32
-                     var b: i32 = a * 3
-                     var c: i32 = b + 1000
-                     return b + c
                 -func outer(w: ref/i32) -> ref/i32 during w
                 -    let short: i32 = 7
                 -    return carry(w, short@ref)
@@ -669,7 +665,6 @@ internal static class Singles
                 -    let d1 = outer(one@ref)
                 +    let seven: i32 = 7
                 +    let d1 = carry(one@ref, seven@ref)
-                     let x1: i32 = clobber(11)
                      return d1@follow
                 """,
         },
@@ -680,10 +675,6 @@ internal static class Singles
                  func viaResult<E>(f: (ref/i32 during x, ref/i32 during y) -> E, x8: ref/i32 during x, x9: ref/i32 during y) -> E => f(x8, x9)
                  func pick(w: Option<ref/(ref/i32 during a) during z>, v: ref/i32 during a, p: uniq/(ref/i32 during z))
                      p@follow = v
-                 func clobber(a: i32) -> i32
-                     var b: i32 = a * 3
-                     var c: i32 = b + 1000
-                     return b + c
                 -func carry(o: ref/i32 during b, k: ref/i32 during e, p: uniq/(ref/i32 during e))
                 +func carry(o: ref/i32 during b, k: ref/i32 during e, p: uniq/(ref/i32 during q))
                 +    origin b outlives q
@@ -699,7 +690,6 @@ internal static class Singles
                      var slot: ref/i32 = one@ref
                 -    outer(one@ref, slot@uniq)
                 +    carry(short@ref, one@ref, slot@uniq)
-                     let c1: i32 = clobber(11)
                      return slot@follow
                 """,
         },

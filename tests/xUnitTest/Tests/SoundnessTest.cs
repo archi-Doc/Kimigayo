@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Soundness;
 using Xunit;
 
@@ -7,21 +8,38 @@ namespace XunitTest;
 
 /// <summary>The leak generator's own rules (tests/Soundness, PLAN G2257): its tables admit every row and its covering set holds every tuple. What its
 /// programs make of the compiler is the tool's run, not a test.</summary>
-public class SoundnessTest
+public partial class SoundnessTest
 {
-    // A pair rule too many would silently take a row out of every run.
+    // An exclusion too many would silently take a row out of every run.
     [Fact]
     public void EveryRowStandsInAValidCombination()
+        => Assert.All(
+            from axis in Combination.Axes from row in Enumerable.Range(1, FrameP.Rows[(int)axis].Length) select default(Combination).With(axis, row),
+            static c => Assert.True(Validity.IsValid(Validity.Complete(c)), c.ToString()));
+
+    // A condition that stands for no row would exclude nothing, and say nothing.
+    [Theory]
+    [InlineData("source:#generik")]
+    [InlineData("source:borow")]
+    [InlineData("use:{gne}")]
+    [InlineData("sauce:borrow")]
+    public void AConditionNamesRows(string condition) => Assert.Throws<FormatException>(() => Condition.Parse(condition));
+
+    // The writer says with its text what each row states: no two combinations have one text, and no hole stays open. Of the open twin: the closed one
+    // of lent=perCall is that of lent=shared.
+    [Fact]
+    public void EachCombinationHasATextOfItsOwn()
     {
-        foreach (var axis in Combination.Axes)
+        var set = new CoveringSet();
+        var drawn = set.Cover(set.Tuples);
+        var neighbors = from c in drawn.Where(static (_, i) => i % 40 == 0) from axis in Combination.Axes from row in Enumerable.Range(1, FrameP.Rows[(int)axis].Length) select c.With(axis, row);
+        Dictionary<string, Combination> texts = [];
+        Assert.All(drawn.Concat(neighbors.Where(Validity.IsValid)).Distinct(), c =>
         {
-            for (var row = 1; row <= FrameP.Rows[(int)axis].Length; row++)
-            {
-                var c = default(Combination).With(axis, row);
-                Assert.Equal(!c.Row(axis).Is("later"), Validity.TryComplete(ref c));
-                Assert.True(Validity.IsValid(c), c.ToString());
-            }
-        }
+            var text = TwinWriter.Write(c, Twin.Open, "G");
+            Assert.True(texts.TryAdd(text, c), $"{c}\nhas the text of\n{texts[text]}");
+            Assert.DoesNotMatch(Hole(), text);
+        });
     }
 
     // A shape that the tables can no longer write would silently leave the recall.
@@ -96,14 +114,17 @@ public class SoundnessTest
         const string Head = "group G\n    func pick(w: Option<ref/(ref/i32 during a) during z>, v: ref/i32 during a, p: uniq/(ref/i32 during z))\n        p@follow = v\n" +
             "    func carry(o: ref/i32 during b, p: uniq/(ref/i32 during e))\n";
         const string Clause = "        origin b outlives e\n";
-        const string Clobber = "    func clobber(a: i32) -> i32\n        var b: i32 = a * 3\n        var c: i32 = b + 1000\n        return b + c\n";
-        const string Read = "        let c1: i32 = clobber(11)\n        return slot@follow\n";
-        const string Dies = "        pick(.None, o, p)\n    func outer(p: uniq/(ref/i32 during e))\n        let short: i32 = 7\n        carry(short@ref, p)\n" + Clobber +
+        const string Read = "        return slot@follow\n";
+        const string Dies = "        pick(.None, o, p)\n    func outer(p: uniq/(ref/i32 during e))\n        let short: i32 = 7\n        carry(short@ref, p)\n" +
             "    public func run() -> i32\n        let one: i32 = 1\n        var slot: ref/i32 = one@ref\n        outer(slot@uniq)\n" + Read;
         Assert.Equal(Head + Dies, TwinWriter.Write(c, Twin.Open, "G"));
         Assert.Equal(Head + Clause + Dies, TwinWriter.Write(c, Twin.Cut, "G"));
         Assert.Equal(
-            Head + Clause + "        pick(.None, o, p)\n" + Clobber + "    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        var slot: ref/i32 = one@ref\n        carry(short@ref, slot@uniq)\n" + Read,
+            Head + Clause + "        pick(.None, o, p)\n    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        var slot: ref/i32 = one@ref\n        carry(short@ref, slot@uniq)\n" + Read,
             TwinWriter.Write(c, Twin.Closed, "G"));
     }
+
+    // Braces that are no program's: not after a declaration's name, and not a set's.
+    [GeneratedRegex(@"(?<!(struct|enum) \w+(<[^>\n]*>)? )\{(?!hn?\d)\+?\w+\}")]
+    private static partial Regex Hole();
 }
