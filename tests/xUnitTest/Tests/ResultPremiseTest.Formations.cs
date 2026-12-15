@@ -166,6 +166,25 @@ public partial class ResultPremiseTest
     [InlineData("struct HF<s/T> {f2}\n    s is ref\n    public let f: (Option<s/T during f2>) -> i32\n    public init(f: (Option<s/T during f2>) -> i32) => self.f = f@move\nfunc k<s/T>(h: ref/HF<s/T> {f2}) -> i32\n    s is ref\n    return h.f(.None)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@.None")] // fld-fn-abs2-i (I)
     public void AnAbstractTypesOwnedOriginIsRelatedByEveryWalk(string program, string records) => AssertRecords(program, records);
 
+    // M's o757 ruling 47 (SPEC 8.15.2, 15.6.1, 15.6.5): a relation required in every case is proven in each case by that case's premises. A
+    // pair's own Origin `o` is absent where its binder is owner: a result's omitted Origin is (o and p) there and p here, and `w: ref/(s/T)
+    // during p` gives o outlives p where s is ref alone. Read by A5's class (oc), the declaration judge (decl-oc) and a call's retention
+    // (ret5), which keeps the Loan wherever the proof holds: ret5-oc-i conflicts in both cases.
+    [Theory]
+    [InlineData("func f<s/T, U>(x: s/T, w: ref/(s/T) during p) -> Option<ref/U>\n    s is owner or ref\n    let v: Option<ref/U during p> = .None\n    return .None\npublic func main() => ()\n", "")] // oc-res-v (V)
+    [InlineData("func f<s/T, U>(x: s/T, w: ref/T during p) -> Option<ref/U>\n    s is owner or ref\n    let v: Option<ref/U during p> = .None\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during p")] // oc-res-i (I)
+    [InlineData("func f<s/T, U>(x: s/T, w: ref/(s/T) during p, h: (i32) -> Option<ref/U during p>) -> Option<ref/U>\n    s is owner or ref\n    return .None\npublic func main() => ()\n", "")] // decl-oc-v (V)
+    [InlineData("func f<s/T, U>(x: s/T, w: ref/T during p, h: (i32) -> Option<ref/U during p>) -> Option<ref/U>\n    s is owner or ref\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during p")] // decl-oc-i (I)
+    [InlineData("func one<k/V>(x: k/V, z: ref/i32 during static) -> ref/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref/(s/T) during q, z: ref/i32 during static) -> ref/i32 during q\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "")] // oc-one-v (V)
+    [InlineData("func one<k/V>(x: k/V, z: ref/i32 during static) -> ref/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref/T during q, z: ref/i32 during static) -> ref/i32 during q\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@one(x@move, z)")] // oc-one-i (I)
+    [InlineData("func f<s/T>(x: s/T, w: ref/(s/T) during p, y: Option<ref/i32 during a>) -> Option<ref/(ref/i32 during a)>\n    s is owner or ref\n    let v: Option<ref/(ref/i32 during a) during p> = .None\n    return .None\npublic func main() => ()\n", "")] // oc-named-v (V)
+    [InlineData("func f<s/T>(x: s/T, w: ref/T during p, y: Option<ref/i32 during a>) -> Option<ref/(ref/i32 during a)>\n    s is owner or ref\n    let v: Option<ref/(ref/i32 during a) during p> = .None\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/(ref/i32 during a) during p")] // oc-named-i (I)
+    [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, p: uniq/i32 during c, z: ref/(ref/i32 during c) during b, t: uniq/(ref/i32 during b) during w)\n    s is owner or ref\n    p@follow = 5\n    putAny(t, p@follow@ref)\npublic func main() => ()\n", "")] // ret5-v (V)
+    [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, p: uniq/i32 during c, z: ref/(ref/i32 during c) during b, t: uniq/(ref/i32 during b) during w)\n    s is owner or ref\n    putAny(t, p@follow@ref)\n    p@follow = 5\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@p@follow = 5")] // ret5-i (I)
+    [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, w0: ref/(s/T) during b, q: (uniq/i32 during c, uniq/(ref/i32 during b) during w)) -> Option<ref/(ref/i32 during c)>\n    s is owner or ref\n    q.0@follow = 5\n    putAny(q.1, q.0@follow@ref)\n    return .None\npublic func main() => ()\n", "")] // ret5-oc-v (V)
+    [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, w0: ref/(s/T) during b, q: (uniq/i32 during c, uniq/(ref/i32 during b) during w)) -> Option<ref/(ref/i32 during c)>\n    s is owner or ref\n    putAny(q.1, q.0@follow@ref)\n    q.0@follow = 5\n    return .None\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@q.0@follow = 5")] // ret5-oc-i (I)
+    public void ARelationInEveryCaseIsProvenInEachByItsPremises(string program, string records) => AssertRecords(program, records);
+
     private static void AssertRecords(string program, string records)
         => Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(program).Diagnostics.Select(x => $"{x.Code}@{Text(program, x.Span)}")));
 }

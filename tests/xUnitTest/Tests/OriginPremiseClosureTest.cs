@@ -159,6 +159,50 @@ public class OriginPremiseClosureTest
         Assert.Equal(entailed, closure.Entails(x, atStatic, Binding.CaseSet(condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), cases)));
     }
 
+    // M's o757 ruling 47 (SPEC 8.15.2, 15.6.1): a request in every case is proven where each case's edges prove it: x outlives y where binder 0
+    // is no borrow by one edge (rule Associated) and where it is one by another (Input), both of which a single closure over every case
+    // follows none of. Without the second it is not, nor where the excluded rule is the first's, in any part; a request in one case asks
+    // its own edge alone. LastWork sums the request's closures.
+    [Theory]
+    [InlineData(true, false, -1, true, 3)]
+    [InlineData(false, false, -1, false, 3)]
+    [InlineData(true, true, -1, false, 2)]
+    [InlineData(true, true, 0, true, 1)]
+    public void ARequestInEveryCaseIsProvenByEachCasesEdges(bool borrowed, bool excluded, int condition, bool entailed, int closes)
+    {
+        var closure = new OriginPremiseClosure();
+        var (x, y) = (closure.Node(Atom("x"), out _), closure.Node(Atom("y"), out _));
+        closure.AddEdge(x, y, OriginPremiseRule.Associated, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(0)));
+        if (borrowed)
+        {
+            closure.AddEdge(x, y, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.Of(0), BorrowPattern.None));
+        }
+
+        var cases = Binding.CaseSet(condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), BorrowPattern.None);
+        Assert.Equal(entailed, closure.Entails(x, y, cases, excluded ? OriginPremiseRule.Associated : OriginPremiseRule.Target));
+        Assert.Equal(closes, closure.LastWork.Closes);
+        Assert.Equal(BorrowPattern.Of(0), closure.OwnerCases);
+    }
+
+    // M's o757 ruling 47 (SPEC 8.15, 23.1.1): a chain of n links, each proven by one edge where its own binder is no borrow and by another where
+    // it is one, is asked in each of its 2^n patterns within PairBinder.CaseBound (n = 6), and beyond it in none (n = 7), at one closure.
+    [Theory]
+    [InlineData(6, true, 65)]
+    [InlineData(7, false, 1)]
+    public void ARequestIsAskedCaseByCaseWithinTheCaseBound(int links, bool entailed, int closes)
+    {
+        var closure = new OriginPremiseClosure();
+        var nodes = Enumerable.Range(0, links + 1).Select(i => closure.Node(Atom($"x{i}"), out _)).ToArray();
+        for (var i = 0; i < links; i++)
+        {
+            closure.AddEdge(nodes[i], nodes[i + 1], OriginPremiseRule.Associated, Binding.CaseSet(BorrowPattern.None, BorrowPattern.Of(i)));
+            closure.AddEdge(nodes[i], nodes[i + 1], OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.Of(i), BorrowPattern.None));
+        }
+
+        Assert.Equal(entailed, closure.Entails(nodes[0], nodes[links], Binding.CaseSet(BorrowPattern.None, BorrowPattern.None)));
+        Assert.Equal(closes, closure.LastWork.Closes);
+    }
+
     // RS-6b (design §2 rule 4 (rv1) C1): a case set is over every bit a Condition can carry, so an edge whose Condition names a binder no
     // other edge or closure varies (binder 9) holds in the proof closure that borrows it (B = {9}, F none) and in no closure without it.
     [Theory]
@@ -372,7 +416,7 @@ public class OriginPremiseClosureTest
             for (var s = 0; s < universe.Length; s++)
             {
                 entails[l, s] = closure.Entails(nodes[l], nodes[s], Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
-                var (insertions, activations, decrements) = closure.LastWork;
+                var (_, insertions, activations, decrements) = closure.LastWork;
                 Assert.True(insertions <= closure.NodeCount && activations <= closure.EdgeCount && decrements <= closure.MeetIncidences);
             }
         }
@@ -404,7 +448,7 @@ public class OriginPremiseClosureTest
                     Assert.Fail($"{universe[l]} >= {universe[s]}: oracle {expected[l, s]} under [{string.Join(", ", premises.Select(x => $"{universe[x.Longer]} >= {universe[x.Shorter]}"))}]");
                 }
 
-                var (insertions, activations, decrements) = closure.LastWork;
+                var (_, insertions, activations, decrements) = closure.LastWork;
                 Assert.True(insertions <= closure.NodeCount && activations <= closure.EdgeCount && decrements <= closure.MeetIncidences);
             }
         }

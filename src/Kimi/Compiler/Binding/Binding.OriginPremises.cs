@@ -85,12 +85,13 @@ public sealed partial class Binding
     // Whether a request is made in a Callable comparison, whose required signatures' premises it assumes (ExtractOriginPremises).
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
-    // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
-    // The structural instances of reflexivity, `static`, shared anchors and meets (I1-I4) answer first, an anchor only where `longer`'s
-    // anchors are top in `body` (AnchorsTopIn); in a body that carries it, and for an exclusive borrow's, the closure decides. Otherwise one
+    // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use. The
+    // structural instances of reflexivity, `static`, shared anchors and meets (I1-I4) answer first, an anchor only where `longer`'s anchors
+    // are top in `body` (AnchorsTopIn); in a body that carries it, and for an exclusive borrow's, the closure decides. Otherwise one
     // environment collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
-    // and a single closure from `shorter` decides the relation; its work is linear in the graph (OriginPremiseClosure). The closure
-    // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body` is the body the request is made in.
+    // and the closure from `shorter` decides the relation in each case that has `condition`'s borrows (OriginPremiseClosure.Entails); its
+    // work is linear in the graph. The closure follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body`
+    // is the body the request is made in.
     private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
         if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
@@ -755,9 +756,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin, the pair's own `o` or an application's input atom (BorrowCondition), is `static` in
-    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge under the binder, read as a down-set
-    // (followed only in a one-case closure where it is absent, OriginPremiseClosure.Close), none where the binder admits borrows alone, for
-    // AtStatic's closure.
+    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge that fixes the binder so, which a
+    // closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes, AtStatic); none where the binder
+    // admits borrows alone.
     private void AddOwnerCase(OriginPremiseEnvironment environment, BoundType input)
     {
         if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is { IsNone: false } binder &&

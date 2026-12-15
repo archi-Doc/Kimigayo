@@ -147,6 +147,9 @@ public readonly record struct BorrowPattern
     /// <summary>Gets a value indicating whether the pattern has no borrow.</summary>
     internal bool IsNone => this.binders == 0;
 
+    /// <summary>Gets a value indicating whether the patterns within it (<see cref="Next"/>'s) are at most <see cref="PairBinder.CaseBound"/>.</summary>
+    internal bool WithinCaseBound => BitOperations.PopCount(this.binders) <= BitOperations.Log2(PairBinder.CaseBound);
+
     /// <summary>Gets the pattern of its lowest binder alone; <see cref="None"/> for <see cref="None"/>.</summary>
     internal BorrowPattern Lowest => new(this.binders & (~this.binders + 1));
 
