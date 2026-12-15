@@ -14,8 +14,7 @@ namespace Kimi.Compiler;
 //   (FailOnLimit, OwnVerdictScope, R7-M258); the reset of each pass (ClearProofScopes);
 //   the judgment that left a candidate trial Pending before its proof, carried by the trial frame to its selection (trialPending, BU-86);
 //   the clause fact a scope holds at its answer (ProofClause), which a clause list and a Type's per-use formation hand on (LeaveClause,
-//   G354 (2)) and a candidate trial keeps for its evaluation (trialClause, TakeTrialClause); a query, the judge's answer with nothing
-//   joined, settled or recorded (QueryConstraint, o757 rulings 33, 34).
+//   G354 (2)) and a candidate trial keeps for its evaluation (trialClause, TakeTrialClause).
 // - Inputs: a proof's answers and the causes its producers met (ICheckCause: a conformance on its specification or limited by OCC-X, a
 //   component summary's site or stored Type); the capability engine's consumer, under which a scope stays combined.
 // - Outputs: each scope's answer combined as P < E < U < L < R in a conjunction (CombineProof, DECISIONS R7-M286); where an answer
@@ -150,23 +149,6 @@ public sealed partial class Binding
         }
 
         return this.JoinOrSettle(proof, cause, fact);
-    }
-
-    // SPEC 8.3.3, 23.1.2 (o757 rulings 33, 34; DECISIONS R7-M<q>): a query, the judge's answer to `proposition` in `scope` as no judgment (a
-    // record belongs to the judgment that needs the answer). The same judge (ProveConstraint) runs one level deeper than the query's own
-    // scope, so it is never an own-verdict scope, and the query's scope is cleared before its end: no limit, Error cause, U, clause,
-    // Origin or R fact joins an enclosing scope, nothing settles, and the facts a judgment opened at depth 0 drops (the last judgment's
-    // untaken U and clause facts) are kept. Its site is the scope's owner. Its one caller is each extraction's owned premise
-    // (AddOwnedPremise).
-    private ConstraintProof QueryConstraint(BoundConstraint proposition, BindingScope scope)
-    {
-        var (unknown, clause) = (this.failedUnknown, this.failedClause);
-        this.BeginProof(scope.Owner);
-        var proof = this.ProveConstraint(proposition, scope, QuerySite.Nested);
-        this.ScopeReads = default;
-        proof = this.EndProof(proof);
-        (this.failedUnknown, this.failedClause) = (unknown, clause);
-        return proof;
     }
 
     // SPEC 8.3.3, 23.1.1, 23.1.2 (DECISIONS BU-22): the channel's one join-or-settle of an answer and what it rests on (EndProof's, an Error

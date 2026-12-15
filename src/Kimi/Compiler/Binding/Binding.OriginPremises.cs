@@ -411,14 +411,15 @@ public sealed partial class Binding
         return environment.Closure.Node(resolved, out _);
     }
 
-    // SPEC 15.2.3 (PLAN G2134; DECISIONS R7-M<m>): the content of `A is Owned` where the Constraint enters the environment, the one
-    // producer of its edge: every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives `static`, a premise of A's declaring
-    // scope (R1). The abstract Types the Constraints in scope at `from` constrain (each Constraint scope's facts, stated or inherited, and a
-    // Contract's Self) are each queried Owned there (QueryConstraint; o757 rulings 33, 34), so a Constraint that implies Owned (a Contract's
-    // premise, a requirement) adds it too; only Proven adds the edge, and a query records nothing: a judgment that needs `A is Owned`
-    // records at its own place. Every closure built from the environment (a request's, a body's oracle) holds the edge, and the atom's
-    // node exists because this premise names it. A walk under a held instance adds none: its frames' Types are the instance's arguments,
-    // whose Owned facts are the use's own (ExtractHeldPremises).
+    // SPEC 15.2.3, 8.3.2 (PLAN G2134; DECISIONS R7-M<m>; o757 ruling 38, O-789 (P)): the content of `A is Owned` where the Constraint
+    // enters the environment, the one producer of its edge: every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives
+    // `static`, a premise of A's declaring scope (R1). Each edge comes from a fact the scope supplies, never from a proof: a positive,
+    // top-level `A is Owned` (A abstract) among the facts of each Constraint scope from `from` outward, stated or supplied by
+    // ExpandScopeContractPremises and AddContractPremises (a Contract premise's own premises and ancestors, an associated requirement, a
+    // Contract scope's own `Self is Owned`). Nothing here asks the judge: a requirement is not evidence for its own satisfaction (the
+    // owner's O-792, O-793), and a fact under `or`, `not` or a Semantics case is no premise. Every closure built from the environment (a
+    // request's, a body's oracle) holds the edge, and the atom's node exists because this premise names it. A walk under a held instance
+    // adds none: its frames' Types are the instance's arguments, whose Owned facts are the use's own (ExtractHeldPremises).
     private void AddOwnedPremises(OriginPremiseEnvironment environment, Koto? from)
     {
         if (from is null || environment.Instance is not null)
@@ -426,33 +427,21 @@ public sealed partial class Binding
             return;
         }
 
-        var at = this.ConstraintScope(from);
-        for (var scope = at; scope is not null; scope = scope.Parent)
+        for (var scope = this.ConstraintScope(from); scope is not null; scope = scope.Parent)
         {
-            if (scope.Owner is ContractKoto && HirTables.Symbol(scope.Owner) is { } contract)
+            if (scope.Constraints is not { } constraints)
             {
-                this.AddOwnedPremise(environment, this.ContractSelfType(contract), at);
+                continue;
             }
 
-            if (scope.Constraints is { } constraints)
+            foreach (var fact in constraints.Facts)
             {
-                foreach (var fact in constraints.Facts)
+                if (fact is { Kind: ConstraintKind.Contract, Subject: { IsAbstractType: true } subject } && ReferenceEquals(fact.Contract, this.Library.Owned) &&
+                    this.OwnedOrigin(subject) is { } owned)
                 {
-                    if (fact is { Kind: ConstraintKind.Contract, Subject: { IsAbstractType: true } subject })
-                    {
-                        this.AddOwnedPremise(environment, subject, at);
-                    }
+                    AddPremiseEdge(environment, this.PremiseNode(environment, owned), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
             }
-        }
-    }
-
-    private void AddOwnedPremise(OriginPremiseEnvironment environment, BoundType type, BindingScope at)
-    {
-        if (this.QueryConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned)), at) == ConstraintProof.Proven &&
-            this.OwnedOrigin(type) is { } owned)
-        {
-            AddPremiseEdge(environment, this.PremiseNode(environment, owned), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
         }
     }
 
