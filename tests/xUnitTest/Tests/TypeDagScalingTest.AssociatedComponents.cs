@@ -175,6 +175,24 @@ public partial class TypeDagScalingTest
         Assert.Equal((nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd), at), (limit.Code, limit.Span.Start));
     }
 
+    // SPEC 15.3.5, 8.2.3 (PLAN G2270): a declaration's slot walks read a stored Type as its scope reads it (StoredForm), each distinct part
+    // once: 28 nested `(T, T)` over a family's projection, which stays one (open) or which the Contract fixes (fixed). Formed as a tree it is
+    // 2^28 parts (72 s at 26), so the check has a deadline and fails, never hangs.
+    [Theory]
+    [InlineData("P.(K).X(a)")]
+    [InlineData("P.(KV).View(a)")]
+    public async Task AStoredProjectionInASharedTypeIsFormedOncePerPart(string leaf)
+    {
+        var type = string.Concat(Enumerable.Repeat("W<", 28)) + leaf + string.Concat(Enumerable.Repeat(">.(KD).D", 28));
+        var source = "contract K\n    associate X(step)\ncontract KV\n    associate View(a) is ref/i32 during a\ncontract KD\n    associate D\n" +
+            "struct W<T>\n    Self is KD\n    associate D is (T, T)\n    public let t: Option<T>\n" +
+            $"struct H<P> {{a}}\n    P is K\n    P is KV\n    public let v: ref/i32 during a\n    public let x: Option<{type}>\npublic func main() => ()\n";
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => DiagnosticCorpus.Check(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        Assert.Empty((await run).Diagnostics);
+    }
+
     // A two-value ring past OQ2's items: its request holds 65,536 states, and its one Resource record is at R0's conformance, naming the bound.
     private static void AssertOneLimitRecord(int size)
     {
