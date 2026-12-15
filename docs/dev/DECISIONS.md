@@ -33092,6 +33092,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rule.** `StaticOrigin` meets its read with each own raw anchor among the sources of an open region that the read is or meets (`WithOpenAnchors`), before `AnchorWaits` and `AnchorSources`, so R7-M312's reading and R7-M333's marks hold for it as for an anchor asked directly. A source absent in the judged pattern of the binders that vary is none there (the entry rule).
   - The oracle is unchanged: it answers fits too, and a `let` region without a candidate or a carried region has no answer there already.
   - Rejected: no `Owned` for any such region (`o822`, commit 2 of G2266: loses valid programs until PLAN G2267); the oracle's anchor rule itself (it decides every fit of the body).
+  - Still open (PLAN G2297): a value held during the call's **result** (`let m: ref/i32 during t = x`) stands above the open region itself, and a `var`'s region that is a source can still be bound later; neither is read here.
   - Temporary: goes with the anchors' reading when O-822 (B) lands (G2266, Q-1282, with G2267).
 
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
