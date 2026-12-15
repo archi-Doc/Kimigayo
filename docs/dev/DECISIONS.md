@@ -33101,6 +33101,19 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     them (fix-v); the whole Type's class form: it removes a parameter's own occurrences (tid-v); a second reading of the family's clauses in
     the walk: ClassForm is the one normal form.
 
+- **R7-M383 An abstract call reads its callee's own `origin` clauses** (Back, 2026-12-16; Q-1280, D-1929; PLAN G2278, step (a); M ruling 1; class 1, Minor) SPEC 15.6.4, 15.3.3, 8.3.1, 15.6.1, 6.4.
+  - **Rule:** retention reads the declared relations (R1) of the callee's contract in one member, `Binding.AddClausePremises(binder, declaring)`, for both entry points: `Retains` (a
+    visible callee) and `RetainsErased` (a requirement, an accessor or a virtual on an abstract Self or declaring Type). The clauses are the Binder's (an accessor's its own or its Property's),
+    with the declaring Type's slots substituted and the callee's own Origins kept as the call's fresh regions. A Function value's and a destruction's signature state none.
+  - **Reason:** the call proves them (SPEC 15.6.1), every implementation may assume them (an override inherits them), and 15.6.4 decides retention by the instantiated public contract. A
+    result that a clause lets hold an argument kept nothing: a use after free in plain generic code (`n-clause`, `n-vclause`).
+  - **Not read:** the declaring Contract reference's own formation, which relates fixed Origins alone (the open part of G2278); a virtual's declaring Type is formed by its receiver.
+    A visible callee that calls such a requirement needs nothing more: its call proves the clause from its own premises, which are in the graph.
+  - **Key:** unchanged. The Subst's target and declaring Type, all that a clause is read from, are in `RetentionKey`.
+  - **A Property requirement:** its accessor's clauses are read by the same rule, but no program reaches one: a getter's result Origin of its own is a located Unsupported_Kd at the read.
+  - **Amends R4-M52 and R4-M154 rule 3:** an erased callee's per-call Origins are related by its own well-formedness *and its declaration's clauses*.
+  - **Rejected:** handing the declaration to `RetentionPremises` itself: it would also open the declared input sites (`OpenRetentionSite`) and read the declaring reference's formation and callables.
+
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
