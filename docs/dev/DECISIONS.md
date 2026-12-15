@@ -645,6 +645,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     the Coordinator replacing placeholders in the window (its docs commit would change `src`, a verification input); the base
     run as a Verify gate (base compilation, a defect-fix label and a rerun at every refresh merge); a pointer in place of
     AGENTS's verification table (VERIFICATION is not loaded with every session).
+  - Amended (owner, 2026-12-15, verbatim 「PLANの「1 行 100 語以内」という制約は、撤廃してください」): the 100-word limit on an open
+    PLAN issue is removed (AGENTS's PLAN row); an open issue still keeps current facts only, citing commits and DECISIONS for history,
+    and a closed one still moves to PLAN_HISTORY.
 
 - **Q29 O-639 (e)'s landing route and occupancy** (2026-12-07, the owner in K's dialog, O-671 (a) and O-672 (a), verbatim
   「O-668〜O-673 は、6 問すべて推奨どおりでお願いします」; [WORKFLOW](WORKFLOW.md) "Working-time limit"; amends Q12 and Q27's stop
