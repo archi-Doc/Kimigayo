@@ -454,14 +454,17 @@ public sealed partial class Binding
     }
 
     // A node's stored Type (a declaration's Field with its syntax, a binding node's Type), as the stored walk judged an instantiated
-    // Field: one that failed (FailedStoredType) is Error resting on its node; none, an unbound or unresolved one, is Unknown; else walked.
+    // Field: one that failed (FailedStoredType) is Error resting on its node where that is an Invalid syntax or the failed operand
+    // context's node (held as it is: Invalid by BU-75's contract, which SettleDerivedUses checks), the only causes a held use settles on
+    // (DECISIONS BU-75, BU-76); a missing-information syntax (G2204), none, an unbound or unresolved one, is Unknown; else walked.
     private void WalkStored(ComponentSummary summary, Koto? syntax, BoundType? stored, int site, uint query)
     {
-        if (this.FailedStoredType(syntax, stored) is { } failed)
+        var failed = this.FailedStoredType(syntax, stored);
+        if (failed is not null && (!ReferenceEquals(failed, syntax) || HirTables.State(failed) == BindingState.Invalid))
         {
             summary.Fail(failed);
         }
-        else if (stored is null || this.OperandContexts(stored).Unresolved)
+        else if (stored is null || failed is not null || this.OperandContexts(stored).Unresolved)
         {
             summary.Unresolved = true;
         }
