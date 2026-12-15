@@ -722,16 +722,22 @@ public partial class TypeDagScalingTest
 
     // SPEC 8.3: a constraint on a shared Tuple whose part names a failed declaration is an Error of that constraint, as for a tree. Bad
     // opts in to Copy, so the proof walks the shared Tuple and reads the failed Field: without the opt-in, Bad is Refuted by its
-    // declaration before any part is read (SPEC 3.5.2; G1220-1 O2, G1220-2). The opt-in's own record at 2:5 is a dependent one (PLAN
-    // G1181's remainder).
+    // declaration before any part is read (SPEC 3.5.2; G1220-1 O2, G1220-2). The Error rests on `Missing` (G2204; DECISIONS R7-M233's
+    // G2204 line), so the opt-in's record and the call's are dependent ones and derived; the shared Tuple's Copy stays Error.
     [Fact]
     public void AFailedPartOfASharedTupleFailsItsConstraint()
     {
         const string Source = "struct Bad\n    Self is Copy\n    public var x: Missing\nfunc need<T>(x: ref/T) -> ()\n    T is Copy\n    return\nfunc f(v: ref/((Bad, Bad), (Bad, Bad))) -> ()\n" +
             "    need(v)\n    return\npublic func main() -> ()\n    return\n";
         Assert.Equal(
-            ["UnprovenConstraint_Kd 2:5", "UnresolvedBinding_Kd 3:19", "UnprovenConstraint_Kd 8:5"],
+            ["UnresolvedBinding_Kd 3:19"],
             DiagnosticCorpus.LocatedRecords(Source).Select(static x => string.Join(' ', x.Split(' ', 3)[..2])));
+        var c = CompilationTestHelper.ParseSuccess(Source);
+        Assert.False(c.Bind().IsComplete);
+        var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
+        var shared = f.Parameters[0].Type.TypeOf()!.Components[0];
+        Assert.Equal(BoundTypeKind.Tuple, shared.Kind);
+        Assert.Equal(ConstraintProof.Error, c.Binding.ProveCopy(shared, f));
     }
 
     // The MIR's walks: A5's cleanup observation (whether a cleanup observes Loans) over shared struct, enum and Tuple parts, generic ones

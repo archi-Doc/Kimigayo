@@ -775,8 +775,10 @@ public class ConstraintBindingTest
     // Type that does not contain it (n1, f1, f2, f7), a Type argument no premise names (v4, q1), a fact the leaf rule decides (f3, f4, n2,
     // c4's unconditional opt-in), an annotation (e1a, r1), a callee's own declaration check (f6) and a body's request (n3) demand nothing;
     // r2's annotated re-entry keeps its records. A Copy opt-in's proof and a Property reading the failed one record their own Unproven
-    // (c1, c5, q2, x6: PLAN G1181's remainder, readers of the Type only). O-639 (e) A4-2's accessor rule (a standard accessor's signature
-    // is its Property's Type, read, never copied; DECISIONS R7-M275) removes p1r's fact-less UnprovenConstraint_Kd (G1181 narrowed; Q13).
+    // (c1, c5, q2, x6: PLAN G1181's remainder, readers of the Type only), and so do readers beyond the opt-in's own struct, Holder's opt-in
+    // through its Field (r3x-holder) and a call outside it (r3x-outer0), by NominalCopy's temporary arm (DECISIONS R7-M233's G2204 line).
+    // O-639 (e) A4-2's accessor rule (a standard accessor's signature is its Property's Type, read, never copied; DECISIONS R7-M275)
+    // removes p1r's fact-less UnprovenConstraint_Kd (G1181 narrowed; Q13).
     [Theory]
     [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry\n    var tag = Tags.tagOf<Entry>()\n", "CyclicBinding_Kd 6:5")] // e1
     [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry\n    var tag: i32 = Tags.tagOf<Entry>()\n", "")] // e1a
@@ -811,6 +813,8 @@ public class ConstraintBindingTest
     [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Entry\n    var tag = Tags.dupOf<raw/Entry>()\n", "")] // f3
     [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Entry\n    var tag = Tags.payOf<Entry>()\n", "")] // f4
     [InlineData("struct Holder<T>\n    T is Owned\n    var items: Array<T>\ngroup G2\n    public func f(h: Holder<Entry>? = .None) -> i32 => 0\nstruct Entry\n    var tag = G2.f()\n", "")] // f6
+    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Entry>()\nstruct Holder\n    Self is Copy\n    var e: Entry\n    var n: i32 = Tags.dupOf<Holder>()\n", "UnprovenConstraint_Kd 6:5; CyclicBinding_Kd 7:5; UnprovenConstraint_Kd 7:15; UnprovenConstraint_Kd 9:5")] // r3x-holder
+    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Entry>()\nstruct Outer\n    Self is Copy\n    var e: Entry\nfunc f() -> i32 => Tags.dupOf<Entry>()\n", "UnprovenConstraint_Kd 6:5; CyclicBinding_Kd 7:5; UnprovenConstraint_Kd 7:15; UnprovenConstraint_Kd 9:5; UnprovenConstraint_Kd 11:20")] // r3x-outer0
     [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Holder<T>\n    T is Owned\n    var items: Array<T>\nstruct Entry2\n    var h: Holder<Entry2>\nstruct Entry\n    var tag = Tags.tagOf<Entry2>()\n", "")] // f7
     public void AFactAboutATypeContainingAnInferredPropertyIsACycle(string source, string records)
     {
