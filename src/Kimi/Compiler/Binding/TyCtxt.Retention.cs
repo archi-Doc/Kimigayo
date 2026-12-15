@@ -51,7 +51,8 @@
 // its body: a Callable bound, a requirement of a Contract premise, a Function part of an input; a requirement called on an abstract Self,
 // a virtual or overriding function called on an abstract declaring Type), is read as its erased signature (Binding.ErasedSignature, the
 // signature with the Binder of its per-call Origins): compared under premises no view reads, it relates each fixed Origin of an input to
-// each fixed Origin of an output, an abstract carrier's hidden Origins among them (owner decision 2026-10-17, DECISIONS R4-M52, R4-M154).
+// each fixed Origin of an output, an abstract carrier's hidden Origins among them (owner decision 2026-10-17, DECISIONS R4-M52, R4-M154),
+// and a requirement's, accessor's or virtual's own clauses relate what they state (PLAN G2278).
 // An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
 // stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
 // retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`during self` content).
