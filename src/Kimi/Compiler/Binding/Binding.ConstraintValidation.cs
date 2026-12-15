@@ -780,6 +780,7 @@ public sealed partial class Binding
         }
         else
         {
+            this.RestUseOnFailedPremise(use, result, scope); // R7-C3, R7-M63 "its uses rest" (G2200f): a use, never a fact's own check.
             this.RequireConstraintInFrame(use, result, mode, frame);
         }
 

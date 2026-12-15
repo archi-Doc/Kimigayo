@@ -59,6 +59,26 @@ public sealed partial class Binding
             scope.Constraints is { } environment && environment.IsFailed(fact) && !this.AvailableConstraintFact(environment, fact, out _)
             ? environment.CauseOf(fact) : null;
 
+    // R7-C3 (SPEC 8.2.3 "never again at uses", 23.1.2; DECISIONS R7-M63 "its uses rest", R7-M286; G2200f, F rulings 6, 8 and 15): a use
+    // whose clause list failed only on failed inputs rests on the failed node the channel's PremiseFailure names, whatever node that is,
+    // as its Part (IsDerived's part arm); the record is still written and derived. Only where the list's clause fact (LeaveClause: the
+    // first clause at the combined verdict, R > L > U > E) is an Error clause, so every clause that failed read a failed input. An
+    // Unknown clause fact keeps the record: an own Unknown decides the conjunction (R7-M286) and is the use's independent failure, which
+    // EndProof settles as Error only on the limit a failed clause's consult left in the list; one resting on a limit may rank above an
+    // own Unknown. The one use-rest member, called only by the use recorders (JudgeOccurrence). A fact's own check (JudgeFacts over its
+    // own environment, a conformance's own check: ChecksOwnSite) never calls it and keeps its record (R7-M63's premise naming an invalid
+    // declaration, and a conformance over a Failed premise). A cause naming the judging declaration itself (the occurrence inside its own
+    // failed premise, cc-n2) and a use that already failed keep their records. The channel's cause is left to the recorder
+    // (RequireConstraint); the clause fact, which no other reader at the use takes, is taken here.
+    private void RestUseOnFailedPremise(Koto use, ConstraintProof proof, BindingScope scope)
+    {
+        if (proof == ConstraintProof.Error && this.failedCause is PremiseFailure { Use: var failed } && !ReferenceEquals(failed, scope.Declaration) &&
+            this.RecordedFailure(use) == BindingFailure.None && this.TakeClauseFact(use) is { Outcome: ConstraintProof.Error })
+        {
+            this.AddPrerequisite(use, failed);
+        }
+    }
+
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
     // it contributes Proven, so only the clauses that can be judged decide.
     private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, BoundType? self = null, bool incomplete = false, bool skipUnresolved = false)

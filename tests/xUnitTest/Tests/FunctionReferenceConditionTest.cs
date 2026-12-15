@@ -107,7 +107,8 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     // parameter). Controls: the reference without a Function Type (its Item's own records, unchanged), a valid callee (none), a valid
     // callee under a failed annotation (the annotation's record and its dependent mismatch, unchanged). PLAN G1278 (G1278-A, Q13; F's
     // G1278-10 (2)): the Function `g` carries its written result, so the record is the written Type's alone (4:13; dev's second record
-    // of that Type at `g`, 4:6, goes: one Type, one record).
+    // of that Type at `g`, 4:6, goes: one Type, one record). G2200f unit A (DECISIONS R7-M63 "its uses rest", SPEC 8.2.3): `Bad<i32>` reads
+    // only Bad's failed `T is Missing`, so its uses (8:20, 13:19) rest on Bad's records (5:1, 6:10).
     [Theory]
     [InlineData("() -> Box<string>", "", "    let f: () -> Box<string> = g\n    return 0", "UnsatisfiedConstraint_Kd@4:13 | UnsatisfiedConstraint_Kd@7:18")]
     [InlineData("() -> Box<string>", "func take(f: () -> Box<string>) -> i32 => 0", "    return take(g)", "UnsatisfiedConstraint_Kd@4:13 | UnsatisfiedConstraint_Kd@5:20 | UnsatisfiedConstraint_Kd@7:17")]
@@ -122,7 +123,7 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     [InlineData("<U>(x: U, y: Box<string>) -> i32", "", "    let f: (i32, i32) -> i32 = g<bool>\n    return 0", "UnsatisfiedConstraint_Kd@4:20 | TypeMismatch_Kd@7:32")]
     [InlineData("(x: i32, y: Box<string>) -> i32", "func g(x: bool) -> i32 => 0\n", "    let f: (bool, i32) -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@4:19 | NoApplicableOverload_Kd@8:33")]
     [InlineData("_unused() -> i32", "contract Marker\nfunc g<U>(x: U, y: Box<string>) -> i32\n    U is Marker\n    return 0\n", "    let f: (bool, i32) -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@6:20 | UnsatisfiedConstraint_Kd@11:33")]
-    [InlineData("_unused() -> i32", "struct Bad<T>\n    T is Missing\ncontract Marker\nfunc g<U>(x: U, y: Bad<i32>) -> i32\n    U is Marker\n    return 0\n", "    let f: (bool, Bad<i32>) -> i32 = g\n    return 0", "InvalidConstraint_Kd@5:1 | UnresolvedBinding_Kd@6:10 | InvalidConstraint_Kd@8:20 | InvalidConstraint_Kd@13:19 | UnsatisfiedConstraint_Kd@13:38")]
+    [InlineData("_unused() -> i32", "struct Bad<T>\n    T is Missing\ncontract Marker\nfunc g<U>(x: U, y: Bad<i32>) -> i32\n    U is Marker\n    return 0\n", "    let f: (bool, Bad<i32>) -> i32 = g\n    return 0", "InvalidConstraint_Kd@5:1 | UnresolvedBinding_Kd@6:10 | UnsatisfiedConstraint_Kd@13:38")]
     [InlineData("() -> Result<Box<string>, i32>", "", "    let f: () -> Result<i32, bool> = g\n    return 0", "UnsatisfiedConstraint_Kd@4:20 | TypeMismatch_Kd@7:38")]
     [InlineData("() -> Result<i32, Box<string>>", "", "    let f: () -> Result<bool, i32> = g\n    return 0", "UnsatisfiedConstraint_Kd@4:25 | TypeMismatch_Kd@7:38")]
     [InlineData("<U>(x: U, y: Result<Box<string>, i32>) -> i32", "", "    let f: (bool, Result<i32, bool>) -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@4:27 | TypeMismatch_Kd@7:47")]
