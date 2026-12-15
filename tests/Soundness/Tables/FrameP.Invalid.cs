@@ -2,8 +2,9 @@
 
 namespace Soundness;
 
-// What SPEC excludes: rows whose closed twin is invalid, so that a rejected open twin would say nothing. The other combinations that ask nothing, in
-// which each fitting Type proves the relation, are computed (Weakening). What the writer has no text for stands in TwinWriter.Refused, not here.
+// What SPEC excludes: rows whose closed twin is invalid, so that a rejected open twin would say nothing. The open twin is invalid as well, and a run
+// tries some of both. The other combinations that ask nothing, in which each fitting Type proves the relation, are computed (Weakening). What the
+// writer has no text for stands in TwinWriter.Refused, not here.
 internal static partial class FrameP
 {
     /// <summary>The exclusions, each with SPEC's reason why the closed twin is invalid. A run checks some combinations of each.</summary>
@@ -11,7 +12,7 @@ internal static partial class FrameP
     [
         new("evidence:default use:requirement,selfRequirement,conformance,conformanceGeneric", "8.4.2: a requirement has no defaults; a call through it supplies every argument"),
         new("evidence:default use:itemValue,erasedValue,parameterValue,signatureParameter,selfSolved,functionReference,#closure", "7.2.2, 7.7.1: a function value and an anonymous function have no defaults; their calls supply every parameter"),
-        new("use:defaultArgument evidence:place", "7.2.3: a default cannot Move a preceding parameter, here w1"),
+        new("use:defaultArgument evidence:place", "7.2.3: a default cannot Move a preceding parameter, here w1, which is Non-Copy: only Parts that hold a Function Type have a weakened Type here"),
         new("use:defaultArgument route:erasedSink", "7.2.3: a default cannot Move a preceding parameter, here k0"),
         new("use:defaultArgument caller:abstract", "7.2.3: a default cannot Move a preceding parameter, here o of the Type T"),
         new("use:defaultArgument lent:fixed source:!#lentT", "7.2.3: a default's result cannot keep a Reborrow of a preceding exclusive borrow"),

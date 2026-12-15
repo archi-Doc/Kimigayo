@@ -56,8 +56,7 @@ internal sealed class CoveringSet
             var (best, gain) = (default(Combination), 0);
             for (var i = 0; i < Draws; i++)
             {
-                var c = this.tuples[tuple];
-                Validity.TryComplete(ref c, this.random);
+                var c = Validity.Tables.Completion(this.tuples[tuple], this.random)!.Value;
                 var covered = TuplesOf(c).Count(open.Contains);
                 (best, gain) = covered > gain ? (c, covered) : (best, gain);
             }
@@ -79,19 +78,15 @@ internal sealed class CoveringSet
             var axis = set.Axes[depth];
             for (var row = 1; row <= FrameP.Rows[(int)axis].Length; row++)
             {
-                if ((Validity.Candidates(chosen, axis) >> row & 1) != 0)
+                if ((Validity.Tables.Candidates(chosen, axis) >> row & 1) != 0)
                 {
                     this.AddTuples(set, chosen.With(axis, row), depth + 1);
                 }
             }
         }
-        else if (!this.tuples.ContainsKey(set.Project(chosen)))
+        else if (!this.tuples.ContainsKey(set.Project(chosen)) && Validity.Tables.Completion(chosen) is not null)
         {
-            var c = chosen;
-            if (Validity.TryComplete(ref c))
-            {
-                this.tuples.Add(set.Project(chosen), chosen);
-            }
+            this.tuples.Add(set.Project(chosen), chosen);
         }
     }
 

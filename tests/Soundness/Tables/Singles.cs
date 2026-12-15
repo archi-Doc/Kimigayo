@@ -409,6 +409,7 @@ internal static class Singles
                      public init(call: (ref/i32 during s) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y
                      origin q outlives hz.s
+                     origin y outlives hz.s
                 +    origin q outlives y
                      let f1 = func [hz@move, y] ()
                          var zk: C{z} = hz@move
@@ -462,6 +463,7 @@ internal static class Singles
                      public init(call: (ref/i32 during s) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y
                      origin q outlives hz.s
+                     origin y outlives hz.s
                 +    origin q outlives y
                      let f1 = func [hz@move, y, q] ()
                          var zk: C{z} = hz@move
@@ -488,6 +490,7 @@ internal static class Singles
                      public init(call: (ref/i32 during s) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y
                      origin q outlives hz.s
+                     origin y outlives hz.s
                 +    origin q outlives y
                      let f1 = func [hz@move, y] ()
                          var zk: C{z} = hz@move
@@ -541,6 +544,7 @@ internal static class Singles
                      public init(call: (ref/i32 during s) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y
                      origin q outlives hz.s
+                     origin y outlives hz.s
                 +    origin q outlives y
                      let f1 = func [hz@move, y, q] ()
                          var zk: C{z} = hz@move
@@ -567,6 +571,7 @@ internal static class Singles
                      public init(call: (ref/i32 during s) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y
                      origin q outlives hz.s
+                     origin y outlives hz.s
                 +    origin q outlives y
                      let f1 = func [hz@move, y] ()
                          var zk: C{z} = hz@move
@@ -594,6 +599,7 @@ internal static class Singles
                      public init(call: (ref/i32 during s) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y
                      origin q outlives hz.s
+                     origin y outlives hz.s
                 +    origin q outlives y
                      let f1 = func [hz@move, y] ()
                          var zk: C{z} = hz@move
@@ -621,6 +627,7 @@ internal static class Singles
                      public init(call: (ref/i32 during s) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C, y2: ref/i32) -> ref/i32 during y2
                      origin q outlives hz.s
+                     origin y2 outlives hz.s
                      origin y outlives y2
                 +    origin q outlives y2
                      let f1 = func [hz@move, y, y2] ()

@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="xUnitTest" />
+    <EmbeddedResource Include="known.tsv" LogicalName="Soundness.known.tsv" />
   </ItemGroup>
 
   <ItemGroup>

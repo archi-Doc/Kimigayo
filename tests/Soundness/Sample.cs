@@ -11,6 +11,9 @@ internal sealed class Sample(string group, string text)
 
     public string Text => text;
 
+    /// <summary>Gets the text as a program of its own, which prints what <c>run</c> gives.</summary>
+    public string Program => $"{text}public func main() => Console.writeLine(\"read \\({group}.run())\")\n";
+
     /// <summary>Gets or sets the verdict, which <see cref="Checker"/> writes.</summary>
     public string Verdict { get; set; } = string.Empty;
 
@@ -42,10 +45,20 @@ internal sealed record Pair(string Name, Combination Rows, Sample Open, Sample C
     /// can be written, so Errors of the open one's frame alone speak of the storage and not of the use.</summary>
     public bool IsLeak => this.Open.IsAccepted || (this.Closed.IsAccepted && this.Open.HasOnly(Checker.Frame));
 
+    /// <summary>Gets a value indicating whether a twin has no verdict of SPEC's: that is a defect of the compiler, whatever the twin's label is.</summary>
+    public bool HasInternalError => Array.Exists(this.Twins, static x => Checker.IsInternalError(x.Verdict));
+
     /// <summary>Gets a value indicating whether the open twin is rejected before its use: then its rejection says nothing about the use.</summary>
     public bool IsUnreached => this.Closed.IsAccepted && !this.IsLeak && this.Open.HasOnly(Checker.Frame, Checker.Carrier);
 
     public override string ToString() => string.Join('\t', this.Name, this.Open.Verdict, this.Closed.Verdict, this.Open.Value, this.Closed.Value);
+
+    /// <summary>Reads a line of results. It holds no program.</summary>
+    /// <param name="line">What <see cref="ToString"/> wrote.</param>
+    /// <returns>The verdicts.</returns>
+    internal static Pair Parse(string line)
+        => line.Split('\t') is [var name, var open, var closed, _, _] ? new(name, default, new(string.Empty, string.Empty) { Verdict = open }, new(string.Empty, string.Empty) { Verdict = closed })
+            : throw new FormatException($"'{line}' is no line of results.");
 
     internal static Pair Of(Combination rows, int number)
         => new(rows.ToString(), rows, new($"P{number}o", TwinWriter.Write(rows, Twin.Open, $"P{number}o")), new($"P{number}c", TwinWriter.Write(rows, Twin.Closed, $"P{number}c")));

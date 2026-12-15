@@ -14,95 +14,152 @@ namespace Soundness;
 internal sealed record Exclusion(string Pattern, string Reason);
 
 /// <summary>The valid combinations.</summary>
-internal static class Validity
+internal sealed class Validity
 {
+    /// <summary>Those of the tables: what neither SPEC nor the writer excludes.</summary>
+    internal static readonly Validity Tables = new([.. FrameP.Invalid, .. TwinWriter.Refused]);
+
     private static readonly Condition Comparison = Condition.Parse("use:#compare");
     private static readonly Condition PerCall = Condition.Parse("lent:perCall");
     private static readonly Condition Place = Condition.Parse("evidence:place");
-    private static readonly (Exclusion Rule, Condition[] Conditions)[] Exclusions = [.. FrameP.Invalid.Concat(TwinWriter.Refused).Select(static x => (x, Condition.ParseAll(x.Pattern)))];
-    private static readonly Condition[][] Wider = [.. Exclusions.Select(static x => x.Conditions).Where(static x => x.Length != 2)];
+
+    private readonly (Exclusion Rule, Condition[] Conditions)[] exclusions;
+    private readonly Condition[][] wider;
 
     // [a, i, b]: the rows of axis b that the exclusions of two axes admit beside row i of axis a; an open axis (i = 0) admits each row.
-    private static readonly ulong[,,] Admitted = Compile();
+    private readonly ulong[,,] admitted;
+
+    private Validity(IEnumerable<Exclusion> rules)
+    {
+        this.exclusions = [.. rules.Select(static x => (x, Condition.ParseAll(x.Pattern)))];
+        this.wider = [.. this.exclusions.Select(static x => x.Conditions).Where(static x => x.Length != 2)];
+        this.admitted = Compile(this.exclusions.Select(static x => x.Conditions).Where(static x => x.Length == 2));
+    }
+
+    /// <summary>Draws combinations that one exclusion alone keeps out, the same ones for the same tables.</summary>
+    /// <param name="rule">The exclusion.</param>
+    /// <param name="count">How many to draw.</param>
+    /// <returns>The distinct ones drawn: none where the other exclusions leave the rule nothing.</returns>
+    internal static Combination[] ExcludedBy(Exclusion rule, int count)
+    {
+        var others = new Validity(Tables.exclusions.Select(static x => x.Rule).Where(x => x != rule));
+        IEnumerable<Combination> choices = [default];
+        foreach (var condition in Condition.ParseAll(rule.Pattern))
+        {
+            choices = from c in choices from row in Enumerable.Range(1, FrameP.Rows[(int)condition.Axis].Length) let next = c.With(condition.Axis, row) where condition.Holds(next) select next;
+        }
+
+        Combination[] alone = [.. choices.Where(x => others.IsValid(x) && others.Completion(x) is not null)];
+        var random = new Random(1);
+        return alone.Length == 0 ? [] : [.. Enumerable.Range(0, count).Select(i => others.Completion(alone[i * alone.Length / count], random)!.Value).Distinct()];
+    }
 
     /// <summary>Gets the rows of an open axis that every chosen row admits, one bit at each row's number.</summary>
     /// <param name="c">The combination.</param>
     /// <param name="axis">The axis.</param>
     /// <returns>The rows.</returns>
-    internal static ulong Candidates(Combination c, Axis axis)
+    internal ulong Candidates(Combination c, Axis axis)
     {
         var rows = ulong.MaxValue;
         foreach (var other in Combination.Axes)
         {
-            rows &= Admitted[(int)other, c[other], (int)axis];
+            rows &= this.admitted[(int)other, c[other], (int)axis];
         }
 
         return rows;
     }
 
     /// <summary>Chooses a row for each open axis: the simplest that fits or, with a generator, any.</summary>
-    /// <param name="c">A combination whose rows admit each other; the completed one.</param>
+    /// <param name="c">A combination whose rows admit each other.</param>
     /// <param name="random">The generator.</param>
-    /// <returns>Whether a valid combination holds the given rows.</returns>
-    internal static bool TryComplete(ref Combination c, Random? random = null)
+    /// <returns>The completed combination, or null where no valid one holds the given rows.</returns>
+    internal Combination? Completion(Combination c, Random? random = null)
     {
-        if (!HoldsTogether(c))
+        if (!this.HoldsTogether(c))
         {
-            return false;
+            return null;
         }
 
-        foreach (var axis in Combination.Axes)
+        var open = Array.FindIndex(Combination.Axes, x => c[x] == 0);
+        if (open < 0)
         {
-            if (c[axis] != 0)
-            {
-                continue;
-            }
-
-            for (var rows = Candidates(c, axis); rows != 0;)
-            {
-                var pick = rows;
-                for (var skip = random?.Next(BitOperations.PopCount(rows)) ?? 0; skip > 0; skip--)
-                {
-                    pick &= pick - 1;
-                }
-
-                var row = BitOperations.TrailingZeroCount(pick);
-                var next = c.With(axis, row);
-                if (TryComplete(ref next, random))
-                {
-                    c = next;
-                    return true;
-                }
-
-                rows &= ~(1ul << row);
-            }
-
-            return false;
+            return c;
         }
 
-        return true;
+        for (var rows = this.Candidates(c, Combination.Axes[open]); rows != 0;)
+        {
+            var pick = rows;
+            for (var skip = random?.Next(BitOperations.PopCount(rows)) ?? 0; skip > 0; skip--)
+            {
+                pick &= pick - 1;
+            }
+
+            var row = BitOperations.TrailingZeroCount(pick);
+            if (this.Completion(c.With(Combination.Axes[open], row), random) is { } found)
+            {
+                return found;
+            }
+
+            rows &= ~(1ul << row);
+        }
+
+        return null;
     }
 
     /// <summary>Chooses the simplest row for each open axis.</summary>
     /// <param name="c">Some rows.</param>
     /// <returns>The combination.</returns>
     /// <exception cref="FormatException">No valid combination holds the rows.</exception>
-    internal static Combination Complete(Combination c)
-        => IsValid(c) && TryComplete(ref c) ? c : throw new FormatException(Array.Find(Exclusions, x => Holds(x.Conditions, c)).Rule is { } rule
+    internal Combination Complete(Combination c)
+        => (this.IsValid(c) ? this.Completion(c) : null) ?? throw new FormatException(Array.Find(this.exclusions, x => Holds(x.Conditions, c)).Rule is { } rule
             ? $"'{c}' is excluded by '{rule.Pattern}': {rule.Reason}." : $"No valid combination holds '{c}'.");
 
     /// <summary>Gets whether every two of the chosen rows, and all of them together, admit each other.</summary>
     /// <param name="c">The combination; an open axis excludes nothing.</param>
     /// <returns>Whether they do.</returns>
-    internal static bool IsValid(Combination c)
-        => Array.TrueForAll(Combination.Axes, x => c[x] == 0 || (Candidates(c, x) >> c[x] & 1) != 0) && HoldsTogether(c);
+    internal bool IsValid(Combination c)
+        => Array.TrueForAll(Combination.Axes, x => c[x] == 0 || (this.Candidates(c, x) >> c[x] & 1) != 0) && this.HoldsTogether(c);
+
+    private static bool Holds(Condition[] conditions, Combination c) => Array.TrueForAll(conditions, x => x.Holds(c));
+
+    private static ulong[,,] Compile(IEnumerable<Condition[]> pairs)
+    {
+        var axes = Combination.Axes.Length;
+        var admitted = new ulong[axes, FrameP.Rows.Max(static x => x.Length) + 1, axes];
+        foreach (var a in Combination.Axes)
+        {
+            foreach (var b in Combination.Axes)
+            {
+                for (var i = 0; i < admitted.GetLength(1); i++)
+                {
+                    admitted[(int)a, i, (int)b] = (1ul << (FrameP.Rows[(int)b].Length + 1)) - 2;
+                }
+            }
+        }
+
+        foreach (var pair in pairs)
+        {
+            Exclude(pair[0], pair[1]);
+            Exclude(pair[1], pair[0]);
+        }
+
+        return admitted;
+
+        void Exclude(Condition first, Condition second)
+        {
+            for (var i = 1; i < admitted.GetLength(1); i++)
+            {
+                admitted[(int)first.Axis, i, (int)second.Axis] &= (first.Rows >> i & 1) != 0 ? ~second.Rows : ulong.MaxValue;
+            }
+        }
+    }
 
     // The rules over more than two axes. A comparison's required side and the argument "place" hold the Type at weakened Origins: where none
     // exists, every fitting Type already proves the relation and the combination asks nothing. A per-call Origin has no relation to a fixed
     // one, so there the weakened short end must be static.
-    private static bool HoldsTogether(Combination c)
+    private bool HoldsTogether(Combination c)
     {
-        if (Array.Exists(Wider, x => Holds(x, c)))
+        if (Array.Exists(this.wider, x => Holds(x, c)))
         {
             return false;
         }
@@ -118,39 +175,5 @@ internal static class Validity
         }
 
         return !Place.Holds(c) || Weakening.Of(c, isResult: false) is not null;
-    }
-
-    private static bool Holds(Condition[] conditions, Combination c) => Array.TrueForAll(conditions, x => x.Holds(c));
-
-    private static ulong[,,] Compile()
-    {
-        var axes = Combination.Axes.Length;
-        var admitted = new ulong[axes, FrameP.Rows.Max(static x => x.Length) + 1, axes];
-        foreach (var a in Combination.Axes)
-        {
-            foreach (var b in Combination.Axes)
-            {
-                for (var i = 0; i < admitted.GetLength(1); i++)
-                {
-                    admitted[(int)a, i, (int)b] = (1ul << (FrameP.Rows[(int)b].Length + 1)) - 2;
-                }
-            }
-        }
-
-        foreach (var (_, pair) in Exclusions.Where(static x => x.Conditions.Length == 2))
-        {
-            Exclude(pair[0], pair[1]);
-            Exclude(pair[1], pair[0]);
-        }
-
-        return admitted;
-
-        void Exclude(Condition first, Condition second)
-        {
-            for (var i = 1; i < admitted.GetLength(1); i++)
-            {
-                admitted[(int)first.Axis, i, (int)second.Axis] &= (first.Rows >> i & 1) != 0 ? ~second.Rows : ulong.MaxValue;
-            }
-        }
     }
 }

@@ -28,7 +28,6 @@ internal sealed partial class TwinWriter
         new("use:getter position:!result,resultInner", "a Property states its relation in its Type"),
         new("use:getter,selfRequirement route:!returned", "its declaration returns the lent borrow itself"),
         new("use:selfRequirement source:!abstractT", "Lend writes its own input Option<ref/Self during x>"),
-        new("use:selfRequirement position:!input", "the same"),
         new("use:selfRequirement layer:!ref", "the same"),
         new("use:selfRequirement parts:!option", "the same"),
         new("evidence:#slot parts:!option", "the function gives an Option of its slot"),
