@@ -1022,6 +1022,13 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233): the node a capability walk's read of a stored Type rests on where that Type failed,
+    // the one test of Owned's summary walk (WalkStored): its syntax when Invalid, else the failed operand context its Type names
+    // (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed; a binding node's Type has no syntax.
+    private Koto? FailedStoredType(Koto? syntax, BoundType? type)
+        => syntax is not null && HirTables.State(syntax) == BindingState.Invalid ? syntax
+            : type is not null && this.OperandContexts(type).Invalid ? this.InvalidOperandContext(type) : null;
+
     // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned reads component summaries.
     private ConstraintProof StoredCapability(CapabilityWork work, AdtDef shape)
     {
