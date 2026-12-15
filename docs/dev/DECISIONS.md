@@ -8868,6 +8868,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     its twins) are newly rejected or gain a record; no valid program moves and no record is lost.
   - Rejected: exchanging where invariance starts; one-way members in both; a rigid-both mode; a search variant that duplicates the
     decomposition.
+  - Amended by R7-M387 (PLAN G2243, G2248): a comparison's required per-call Origins are rigid ones of its own level; `CallableInstance.Exchanged` is gone.
 - **BU-212 One step of the safe value-reference layers; a pair slot below a met layer is implied by well-formedness** (Front,
   2026-11-15; PLAN G794; Major; design reviews 1-2, implementation reviews 1-2 (accepted; N1 in 2458180cd); the Middle's RP17
   consent C-283, its A5 oracle complete (0 record differences)) SPEC 3.4.3, 10.2, 13.5.5, 14.6.2, 15.6.1, 8.1.1.
@@ -8980,6 +8981,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     rejected; no valid program newly rejected, no invalid one newly accepted. Open on dev and the head: c0v (PLAN G905), and s5v,
     m0v-m3v, b0v, b1v, n0j (valid, rejected) with n3j (invalid, accepted) in PLAN G913.
   - Rejected: arity or instance tests on the Type; the enclosing comparisons' binders in the walk; `binder.BoundType == signature`.
+  - Amended by R7-M387 (PLAN G2243, G2248): a substitution of the binder's inputs enters no Function Type of that binder.
 - **BU-216 The use-site fit walks the Type relation once (PLAN G492-a unit (i))** (Front, 2026-11-16; Binding; Major,
   behavior-preserving; the owner's O-264 (a), O-297 (a), O-310 (a); after G900, BU-211) SPEC 15.6.1.
   - Decision: `CheckTypeUse` (SPEC 15.6.1's use-site fit) walks the Type relation once, at its root. The walk publishes one result
@@ -9778,6 +9780,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     premise read it, or a constructed value's Type kept it. Rejected: the test at each caller (the three walks would hold three copies);
     one stack for the collection and the matching walks (an enclosing collection's pairs are not a nested walk's). Left: a Type slot's
     binding (`Infer`) applies the rule at the argument's root signature alone (PLAN G269 (C)).
+  - Amended by R7-M387 (PLAN G2243, G2248): a comparison's required per-call Origins are rigid ones of its own level; `CallableInstance.Exchanged` is gone.
 - **BU-222 A nested definition's Type carries the instance it was formed in; its inherited arguments are Owned parts read
   through it** (2026-11-14; Front, designed and implemented at the Back's seat (C-305); Binding; PLAN G846, G856; Q17 class 1;
   Major, an acceptance mover; the owner's O-249 Q4 (a), verbatim 「Q1〜Q4 は、すべてa」, O-258 (a), verbatim 「O-258 a」, O-262 (a),
@@ -33128,6 +33131,36 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: no `Owned` for any such region (`o822`, commit 2 of G2266: loses valid programs until PLAN G2267); the oracle's anchor rule itself (it decides every fit of the body).
   - Still open (PLAN G2297): a value held during the call's **result** (`let m: ref/i32 during t = x`) stands above the open region itself, and a `var`'s region that is a source can still be bound later; neither is read here.
   - Temporary: goes with the anchors' reading when O-822 (B) lands (G2266, Q-1282, with G2267).
+
+- **R7-M387 A signature's per-call Origins are its own at every level; a comparison opens its required signature with rigid Origins of its own** (Q-1284, D-1933,
+  2026-12-16; Middle, Binding; PLAN G2243, G2248, Q17 class 1; F's ACCEPT of the design; a native attack of every gain) SPEC 15.3.4,
+  15.3.7, 10.7, 8.1.2, 15.3.5, 15.6.1. Amends BU-215 and BU-221; supersedes BU-211's `CallableInstance.Exchanged` and the sentence of R4-M155
+  on `ContractFact`'s ends.
+  - Cause: a Function Type's per-call Origin is the atom (syntax, slot). One syntax can form several signatures: an associated Type's
+    right-hand side or a generic function's result Type, nested in itself, or one occurrence on each side of a comparison. The atoms of two
+    such signatures are one Origin, and SPEC 15.3.4 gives each signature its own.
+  - **Substitution (G2243):** a substitution of a binder's inputs enters no Function Type whose `Binder` is that binder
+    (`QuantifiesInputsOf`, the one predicate, read by `SubstituteStoredOrigins`, `StoredOriginPart` and `OpenKnownOrigins`). The callers that
+    read a signature's own inputs (`ClosedSignature`, `ClosureSignature`, `ClosureExpectation`) enter at the signature's parts
+    (`SubstituteSignature`).
+  - **Comparison (G2248):** every comparison opens its required signature (`OpenedSignature`): its per-call atoms become rigid ones, the same
+    syntax's `Input` atoms at the slot `level * 65536 + input`, where the level is the comparison's place in the chain of enclosing
+    comparisons (`ComparisonPremises.Outer`), from 1. `BoundOrigin.InputSlot` forms the slot, `IsRigid` and `InputIndex` read it, and no
+    other code knows the number; a signature of 65,536 inputs or more is `InternalInvariant_Kd`. An opened signature has no `Binder`, so
+    opening it again is the identity. No Origin that a syntax declares is an end of a relation, so neither an enclosing premise nor a solved
+    image proves a nested requirement.
+  - `CallableInstance.Instantiate` is total: each per-call Origin of the implementation is the required input's outer Origin at the same
+    position, for a pair layer too (SPEC 8.1.2), whatever that Origin is.
+  - Removed: `CallableInstance.Exchanged` and `IsQuantifiedInput`, the walk's `skipOrigin`, `InputOrigins`' `binder`. The exchanged half of an
+    invariant position (BU-211) is a comparison of its own, at the same level, with its own required side opened.
+  - **A comparison's record has one maker of its ends** (`ContractFact`; `ResultPremises.ConditionFact` is gone; `ImplementationOriginMismatch` keeps the record of an override and a specialization, another contract): either end is instantiated, then named without an Unbound operand, for every
+    kind of failure: a deferred slot's atom is judged at Final by its own slot, a resting one, the implementation's or a required input's, by the part it rests on (SPEC 23.1.2), and no record can show it. It reads the operand's kind, never whether it rests (R4-M118's rejected form stays rejected). Before, the total `Instantiate` brought such a meet to the adapter (an internal error). Which operand fails is named for a clause and a result premise alone, as before.
+  - Reason for the form: the rigid atom is the kind, field and interner that exist (as `ExclusiveAnchorSlot`), so no reader needs a new case.
+  - Rejected: a new `OriginKind` (about 20 switches) or a `Level` field (the interner's key, the order and every slot test change); another
+    kind (`Parameter`, `ConstraintSet`, `Inference`: another text and class); the raw atoms at the chain's root with rigid ones below it
+    (ca-i: the solved image is the nested implementation's own atom); a level per nesting of a Type (os-i: one syntax on each side); a fresh
+    number per comparison (new Types in every pass); opening the required side alone (a pair layer's input corresponded only by the shared
+    atom: pl-v and plo-v are lost); a shape test that keeps the pair family rejected (a symptom fix).
 
 - **R7-M388 A bound that a comparison records on a region with a published value is a bound of its value** (Q-1281, D-1930, 2026-12-16; Front, Binding; class 1 closed; `artifacts/units/g2255/edit.md`, `sweep.md`, `rev2/sweep.md`,
   `rev2/design.md`; `w2/sweep.md`; M's rulings 1 to 4 `artifacts/units/g2245/m-ruling-g2255.md`; PLAN G2255, G2122; SPEC 15.3.6, 15.3.7, 15.4.4, 15.6.1, 15.6.5, 15.8.2).
