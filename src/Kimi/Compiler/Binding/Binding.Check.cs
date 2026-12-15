@@ -80,7 +80,7 @@ public sealed partial class Binding
             this.formationCauses.Empty();
             for (var i = 0; i < this.nodes.Count; i++)
             {
-                if (ClosurePlan(this.nodes[i]) is { } plan)
+                if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
                 {
                     this.JudgeCopiedCaptures((FunctionKoto)this.nodes[i], plan); // Before the erasures, which rest on a failed creation.
                 }
