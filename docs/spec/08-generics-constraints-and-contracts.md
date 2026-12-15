@@ -470,7 +470,7 @@ An associated Type may declare **Origin parameters**, simple Names in parenthese
 
 **Formation conditions.** The Contract and the declaration's attached `origin` relations fix the domain. A fixed right-hand side publishes its well-formedness: for `associate View(a) is ref/E during a`, the Origins in OwnedOrigins(E) outlive `a` ([§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)). A capability requirement fixes no Type, but may end with a **formation Type** `for Type`, which publishes the formation conditions of `Type`, as in `associate IteratorType(source) is LendingIterator for ref/Self during source`; `Type` must be provable from the enclosing Constraints. Clauses such as `origin source outlives a` are processed in the order of [§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations): equalities bind unbound Origins of the right-hand side, and the rest form the domain. Without right-hand side or conditions, every Origin the Contract allows is admitted.
 
-A use proves the substituted conditions; a pair layer publishes its outer-Origin conditions only in its binder's cases with an outer Origin ([§8.1.2](#812-pair-reconstruction-and-origin-annotations)). An implementation proves the remaining conditions after binding its right-hand side and cannot add call conditions. Origin parameters create no Loan and have no runtime representation.
+A use proves the substituted conditions; a pair layer publishes its outer-Origin conditions only in its binder's cases with an outer Origin ([§8.1.2](#812-pair-reconstruction-and-origin-annotations)). An implementation proves the remaining conditions that involve the family's Origin parameters after binding its right-hand side and cannot add call conditions; the others belong to the conformance ([§8.6.1](#861-conformance-declarations-and-identity)). Origin parameters create no Loan and have no runtime representation.
 
 ```kimi
 contract Lender<E>
@@ -550,7 +550,13 @@ In a Type declaration, `Self is C` declares conformance to `C` (compiler-intrins
 
 **Conformance Identity** is the pair of the complete conforming Type and the bound Contract reference: the Contract declaration together with the bindings of its own Type arguments and of its enclosing declarations, normalized in the head scope of the Type's Constraints alone with the bindings that projections select ([§8.2.3](#823-type-identity-and-identity-premises)), so a judgment never makes two references one. Two bound references of a Type are one once proven identical there, by a judgment that uses every fact not depending on it ([§8.3.3](#833-recursion-and-finality)); this decides Qualification ([§8.5.1](#851-declaration-and-specification)) and merging paths ([§8.9.2](#892-merging-paths-and-cycles)). Duplicates and collisions compare completed headers ([§8.6.3](#863-implementation-matching), [§8.9.1](#891-direct-conformance-collisions)); two references neither proven identical nor Refuted there may collide. `Self is Multipliable<f64>` and `Self is Multipliable<Vec2>` are two conformances. Associated-Type bindings do not distinguish conformances, and an explicit conformance and one implied by refinement with the same bound reference are one conformance; a redundant explicit one is allowed. Contract identity ([§6.1.2](06-declarations-and-containers.md#612-container-fragments)) identifies declarations only. Equal bound references of one Type are duplicates, whatever their conditions; other direct conformances to one Contract declaration follow [§8.9.1](#891-direct-conformance-collisions).
 
-An unconditional conformance of a generic Type must hold for every binding its Constraints allow (conditional: [§8.8](#88-conditional-conformance)); instantiations never validate it. Ancestor conformances and mappings are verified. A conformance generates no implementations except intrinsic derivations ([§8.7.1](#871-compiler-intrinsic-contracts)) and Property witness bridges ([§11.9.2](11-properties.md#1192-standard-access-witnesses)). Its requirement-to-member mapping and associated-Type bindings are fixed by the conformance, and calls through the Contract use them, never a lookup at the caller or after instantiation. There is no external registration, replacement conformance or default implementation.
+An unconditional conformance of a generic Type is verified at definition for every binding its Constraints allow (conditional: [§8.8](#88-conditional-conformance)). Its associated-Type bindings and requirement-to-member mappings are fixed at definition. Instantiations never revalidate or reselect them. Ancestor conformances and mappings are verified. A conformance generates no implementations except intrinsic derivations ([§8.7.1](#871-compiler-intrinsic-contracts)) and Property witness bridges ([§11.9.2](11-properties.md#1192-standard-access-witnesses)). Calls through the Contract use the mapping and the bindings so fixed, never a lookup at the caller or after instantiation. There is no external registration, replacement conformance or default implementation.
+
+**Origin conditions.** A conformance, unconditional or conditional, publishes the remaining Origin well-formedness conditions of its associated-Type bindings, whether explicitly specified or inferred. These conditions belong to the conformance and do not become well-formedness conditions of the conforming Type. Conditions involving an associated Type's own Origin parameters follow [§8.5.4](#854-origin-parameters).
+
+Every use of the conformance as evidence, directly or indirectly, must establish its substituted Origin conditions as Origin relations ([§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)). This applies also to inherited conformances and paths through parent Contracts. These conditions do not participate in conformance identity, path selection, associated-Type binding selection or applicability. Where selection is involved, they are judged after selection and never cause reselection.
+
+A member does not acquire these conditions as premises merely by being declared in the conformance's implementation block. The verification of the conformance, which compares each implementation with its requirement ([§8.6.3](#863-implementation-matching)), assumes them, since every use establishes them.
 
 ```kimi
 contract C
@@ -558,6 +564,40 @@ contract C
 struct Twice<T>
     Self is C
     Self is C when T is Copy        // Error: the same bound reference twice.
+```
+
+```kimi
+contract Maker
+    associate Item
+    func mk(self: ref/Self) -> Self.Item
+
+struct Two {a, b}
+    Self is Maker                                          // Infers Item; the conformance publishes a outlives b.
+    public let x: ref/i32 during a
+    public let y: ref/i32 during b
+    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None
+
+func make<T>(t: ref/T) -> T.(Maker).Item
+    T is Maker
+    return t.mk()
+
+func held(p: ref/i32, q: ref/i32, s: ref/Two{t}) -> i32    // Valid: Two's own well-formedness needs no relation.
+    origin t.a == p
+    origin t.b == q
+    return 0
+
+func unproven(p: ref/i32, q: ref/i32, s: ref/Two{t}) -> i32
+    origin t.a == p
+    origin t.b == q
+    let m = make(s)                                        // Error: make uses the conformance, and p outlives q is not proven.
+    return 0
+
+func proven(p: ref/i32, q: ref/i32, s: ref/Two{t}) -> i32
+    origin t.a == p
+    origin t.b == q
+    origin p outlives q
+    let m = make(s)                                        // Valid.
+    return 0
 ```
 
 ### 8.6.2. Inherited conformance
@@ -627,7 +667,7 @@ struct S
     public func take(value: i32) -> () => ()        // Error: duplicate of the previous take.
 ```
 
-Forming a Type written in a requirement's or an implementation's signature, or in an associated-Type specification ([§8.5.1](#851-declaration-and-specification)), is no compatibility obligation: the Constraints its formation needs ([§8.3](#83-constraint-proof)) are proven where it is written, after the conformance holds, and its Origin well-formedness follows [§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness). An associated Type's requirement is part of the conformance's compatibility ([§8.11.3](#8113-checking-and-use)): the evidence that the specified Type meets it rests on that Type's Constraints, an instance of a generic Type's at its arguments ([§8.6.1](#861-conformance-declarations-and-identity)), and evidence that depends on the conformance being verified, directly or through other declarations, supplies none ([§8.3.3](#833-recursion-and-finality)).
+Forming a Type written in a requirement's or an implementation's signature, or in an associated-Type specification ([§8.5.1](#851-declaration-and-specification)), is no compatibility obligation: the Constraints its formation needs ([§8.3](#83-constraint-proof)) are proven where it is written, after the conformance holds, and its Origin well-formedness follows [§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness), a binding's remaining conditions [§8.6.1](#861-conformance-declarations-and-identity). An associated Type's requirement is part of the conformance's compatibility ([§8.11.3](#8113-checking-and-use)): the evidence that the specified Type meets it rests on that Type's Constraints, an instance of a generic Type's at its arguments ([§8.6.1](#861-conformance-declarations-and-identity)), and evidence that depends on the conformance being verified, directly or through other declarations, supplies none ([§8.3.3](#833-recursion-and-finality)).
 
 ```kimi
 contract K
@@ -828,6 +868,8 @@ At a use, a proof of `P` for the substituted arguments enables the verified conf
 | Refuted | Inapplicable | No conformance from this path |
 | Unknown | Unproven ([§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability)) | Neither conformance nor absence |
 | Error | Error | Error |
+
+A conditional conformance publishes and requires its Origin well-formedness conditions under [§8.6.1](#861-conformance-declarations-and-identity). Its condition `P` governs conformance availability and member applicability. The published Origin conditions are separate obligations of conformance use.
 
 Conditions never change the committed lookup layer, an inapplicable member never reopens lookup, condition strength does not rank candidates, and a later Loan failure never causes reselection. Step 5 of [§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability) owns how Unknown applicability affects selection.
 
