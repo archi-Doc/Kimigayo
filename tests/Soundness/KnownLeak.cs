@@ -11,7 +11,8 @@ internal enum Failure
     /// <summary>A twin ends in <c>InternalInvariant_Kd</c>. A check that throws or does not end is in no family.</summary>
     Error,
 
-    /// <summary>The compiler accepts the use of a twin of a combination that SPEC excludes, where both are invalid.</summary>
+    /// <summary>The compiler accepts the use of the closed twin alone of a combination that SPEC excludes, where both are invalid. The open
+    /// one states no relation either, so its acceptance is another failure, a leak.</summary>
     Excluded,
 }
 
@@ -51,7 +52,7 @@ internal sealed record KnownLeak(string Row, Failure Kind, string Pattern, strin
         {
             Failure.Leak => pair.IsLeak,
             Failure.Error => pair.HasInternalError && !Array.Exists(pair.Twins, static x => Checker.IsFault(x.Verdict)),
-            _ => Array.Exists(pair.Twins, static x => x.IsUseAccepted),
+            _ => pair.Closed.IsUseAccepted && !pair.Open.IsUseAccepted,
         };
 
     /// <summary>Counts the failures of the line's family.</summary>

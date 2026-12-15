@@ -108,20 +108,20 @@ internal static class NativeRun
             return "a test build rejects it, " + Checker.ErrorsOf(c, source);
         }
 
-        if (!EmissionArtifacts.Publish(c, paths))
-        {
-            return "no code, " + Checker.ErrorsOf(c, source);
-        }
-
         try
         {
+            if (!EmissionArtifacts.Publish(c, paths))
+            {
+                return "no code, " + Checker.ErrorsOf(c, source);
+            }
+
             await NativeToolchain.Build(c.Project, paths, static (_, _) => { }, CancellationToken.None);
             return null;
         }
         catch (Exception e) when (Tatara.FirstRefusal() is null)
         {
             // After a refusal of the toolchain this process builds nothing more, so that one ends the run.
-            return "no link, " + string.Join(' ', e.Message.Split(default(char[]), StringSplitOptions.RemoveEmptyEntries));
+            return e.GetType().Name + ", " + string.Join(' ', e.Message.Split(default(char[]), StringSplitOptions.RemoveEmptyEntries));
         }
     }
 

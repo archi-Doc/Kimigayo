@@ -200,7 +200,9 @@ internal sealed class LeakRun(string? output = null)
         var forms = await new Reducer(AreLeaks, c => Array.Exists(this.known, x => x.Kind == Failure.Leak && x.Covers(c))).Reduce(unknown.Where(static x => x.Rows != default).Select(static x => x.Rows));
         foreach (var (form, example, leaks) in forms)
         {
+            // Where the simplest program is accepted but for its frame, a leak that reads the dead storage says more.
             var seen = await Observe(example);
+            seen = seen.Open.IsAccepted ? seen : unknown.Where(x => x.Open.IsAccepted && leaks.Contains(x.Rows)).MinBy(static x => Reducer.Size(x.Rows)) ?? seen;
             this.Find($"An invalid program {seen.Open.Acceptance}: {seen.Name}. Leaks of the run of the form '{form}': {Names(leaks.Select(static x => x.ToString()))}", seen.Open);
         }
     }

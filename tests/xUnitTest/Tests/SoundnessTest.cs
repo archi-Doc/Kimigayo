@@ -151,7 +151,7 @@ public partial class SoundnessTest
         var known = KnownLeak.Parse("G1\tsource:borrow\tu\nG1\terror source:borrow\tu\nG1\texcluded source:borrow\tu");
         Assert.Equal([Failure.Leak, Failure.Error, Failure.Excluded], known.Select(static x => x.Kind));
         AssertNames("use:A", Checker.Accepted, false, false, true);
-        AssertNames(Checker.Accepted, "use:A", true, false, true);
+        AssertNames(Checker.Accepted, "use:A", true, false, false);
         AssertNames("use:InternalInvariant_Kd", "use:A", false, true, false);
         AssertNames("fault:no end", "use:InternalInvariant_Kd", false, false, false);
         Assert.Equal((0, 0, 1), known[2].Count([Judged("use:A", "use:A")], known));
