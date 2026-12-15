@@ -33,9 +33,9 @@ public sealed partial class Binding
     // An ordinal's English text ("1st", "22nd", "13th"), for the members the adapter names.
     private static string Ordinal(int n) => n + (n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
-    // An end as a contract's record names it: a meet without its Unbound operands, a deferred slot's atom, which Final judges
-    // (JudgeDeferredDefault), or one that rests on a failed part (UnboundCause): neither is a part of another operand's failure (SPEC
-    // 23.1.2).
+    // An instantiated end as a comparison's record names it: a meet without its Unbound operands, the implementation's own or a required
+    // input's: a deferred slot's atom, which Final judges (JudgeDeferredDefault), or one that rests on a failed part (UnboundCause);
+    // neither is a part of another operand's failure (SPEC 23.1.2).
     private BoundOrigin ContractEnd(BoundOrigin origin)
     {
         BoundOrigin? end = null;
@@ -56,7 +56,7 @@ public sealed partial class Binding
 
     // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
     // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends instantiated under the
-    // comparison, for every kind without a deferred operand (ContractEnd), which no record can show. A clause's or a result premise's meet
+    // comparison, for every kind without an Unbound operand (ContractEnd), which no record can show. A clause's or a result premise's meet
     // is named by its first operand that does not outlive the other end (SPEC 15.3.6), and naming it leaves the body no row; a member's and
     // a well-formedness' is named whole, as the compared Types write it.
     private OriginContractFact ContractFact(Koto at, in ComparisonFailure failure, Koto use)
@@ -92,7 +92,7 @@ public sealed partial class Binding
             this.DropComparisonRows(rows);
         }
 
-        return new(at, member, this.Instantiated(this.ContractEnd(longer), instance), this.Instantiated(this.ContractEnd(shorter), instance), failure.Equality);
+        return new(at, member, this.ContractEnd(this.Instantiated(longer, instance)), this.ContractEnd(this.Instantiated(shorter, instance)), failure.Equality);
     }
 
     // SPEC 10.7, 15.6.1: the record of an erasure that failed only its signature's fit (ErasesToFunction's Condition part, whose

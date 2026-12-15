@@ -421,15 +421,18 @@ public partial class OriginRelationDiagnosticTest
         Assert.True(issue.Problem >= 0);
     }
 
-    // SPEC 10.7, 23.1.2 (PLAN G2248): a contract's record names a member's ends whole (cond) but for a deferred result slot's atom, which
-    // Final judges by itself: beside a pair input's per-call Origin (def), in an equality (eq), a comparison's input (con) and a Callable's
-    // proof (call), each an internal error before.
+    // SPEC 10.7, 23.1.2 (PLAN G2248): a comparison's record names a member's ends whole (cond) but for an operand that no Origin stands
+    // for: a deferred result slot's atom, which Final judges by itself, beside a pair input's per-call Origin (def), in an equality (eq), a
+    // comparison's input (con) and a Callable's proof (call); and the Origin of a local whose initializer failed, which a required input
+    // supplies for the implementation's own (rest-two, rest-one: the failed call has its own record). Each was an internal error.
     [Theory]
     [InlineData("def", BoxOf + DeferredC + "Box = $abort(\"no\")\n    let d: " + DeferredOf + "Box during static = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|outlives|s/i32|static")]
     [InlineData("eq", InvOf + DeferredC + "Inv = $abort(\"no\")\n    let d: " + DeferredOf + "Inv during static = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|==|s/i32|static")]
     [InlineData("con", BoxOf + DeferredFrame + "    let c: (" + DeferredOf + "Box during static) -> i32 = $abort(\"no\")\n    let d: (" + DeferredOf + "Box) -> i32 = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the 1st parameter's result|outlives|s/i32|static")]
     [InlineData("call", BoxOf + "func need<F, A, B, V>(h: ref/F, w: A, k: B, v: uniq/V) -> i32\n    F is Callable<(A, B) -> V>\n    return 0\n" + DeferredC + "Box = $abort(\"no\")\n    let n = need(c@ref, x@move, k@move, b)\n" + DeferredEnd, "UnprovenConstraint_Kd", "the result|outlives|x|static")]
     [InlineData("cond", "func g<s/T>(d: ref/i32, e: ref/i32, z: ref/i32, y: ref/(s/T during d) during e, f: (i32) -> s/i32 during (d and z)) -> i32\n    s is owner or ref\n    let h: (i32) -> s/i32 during e = f@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|(d and z)|e")]
+    [InlineData("rest-two", "func f(r: ref/i32, q: ref/i32, h: (ref/i32, ref/i32) -> ref/i32) -> i32\n    let k: ref/i32 = nosuch()\n    let g: (ref/i32 during k, ref/i32 during r) -> ref/i32 during q = h@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|r|q")]
+    [InlineData("rest-one", "func f(r: ref/i32, q: ref/i32, h: (ref/i32) -> ref/i32) -> i32\n    let k: ref/i32 = nosuch()\n    let g: (ref/i32 during (k and r)) -> ref/i32 during q = h@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|r|q")]
     public void AContractsRecordNamesTheEndsThatFail(string form, string body, string code, string evidence)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(body + Main).Diagnostics, x => x.Code == code);
