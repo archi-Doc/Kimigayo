@@ -196,12 +196,7 @@ internal static partial class FrameP
             Type = "Option<Rd<{W}>>",
             Literal = ".None",
         },
-        new("functionResult", "var=+ noPremise")
-        {
-            Declarations = "func noRes<T>() -> Option<() -> T> => .None",
-            Type = "Option<() -> {W}>",
-            Literal = ".None",
-        },
+        new("functionResult", "var=+ noPremise") { Type = "Option<() -> {W}>", Literal = ".None" },
         new("functionInput", "var=- noPremise") { Type = "Option<(Option<{W}>) -> i32>", Literal = ".None" },
         new("-"),
     ];

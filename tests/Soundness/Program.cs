@@ -5,45 +5,42 @@ namespace Soundness;
 // The leak generator (PLAN G2257): it writes programs that SPEC's Origin rules reject from the tables of frame P, and reports those that the
 // compiler accepts. This file is the command line.
 //
+//   basic                 Each row of each axis once: after a change of the tables or of the language.
+//   recall                The shapes that were found by hand.
 //   show <coordinates>    Writes the three twins of one combination, for a person: `show source=abstractT route=stored`. An axis that is not
 //                         named takes its simplest row.
 //
 // Exit code: 0; 1 for a finding; 2 where the tool itself failed or was called wrongly.
 internal static class Program
 {
-    private const int Failed = 2;
-
-    private static int Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
         try
         {
-            return args switch
+            var isClean = args switch
             {
-                ["show", .. var coordinates] => Show(string.Join(' ', coordinates)),
-                _ => throw new FormatException("Usage: Soundness show <coordinates>"),
+                ["basic"] => await new LeakRun().List(from axis in Combination.Axes from row in FrameP.Rows[(int)axis].Index() where !row.Item.Is("later") select Validity.Complete(default(Combination).With(axis, row.Index + 1))),
+                ["recall"] => await new LeakRun().List(FrameP.Recall.SelectMany(static x => x.Coordinates).Select(static x => Validity.Complete(Combination.Parse(x)))),
+                ["show", .. var coordinates] => Show(Validity.Complete(Combination.Parse(string.Join(' ', coordinates)))),
+                _ => throw new FormatException("Usage: Soundness basic | recall | show <coordinates>"),
             };
+            return isClean ? 0 : 1;
         }
-        catch (FormatException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine(e.Message);
-            return Failed;
+            Console.Error.WriteLine(e is FormatException ? e.Message : e);
+            return 2;
         }
     }
 
-    private static int Show(string coordinates)
+    private static bool Show(Combination c)
     {
-        var c = Combination.Parse(coordinates);
-        if (!Validity.IsValid(c) || !Validity.TryComplete(ref c))
-        {
-            throw new FormatException($"No valid combination holds '{coordinates}'.");
-        }
-
         Console.WriteLine($"// {c}");
         foreach (var twin in Enum.GetValues<Twin>())
         {
             Console.WriteLine($"\n// {twin} twin\n{TwinWriter.Write(c, twin, "P0")}public func main() => Console.writeLine(\"read \\(P0.run())\")");
         }
 
-        return 0;
+        return true;
     }
 }

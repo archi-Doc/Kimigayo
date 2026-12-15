@@ -12,6 +12,7 @@ namespace Soundness;
 // Names in a program. carry: o the lent value or its borrow, p the long input. The lender: w the input whose Type states the relation (c0 under a
 // Constraint), v the lent value, p the long input, q9 a borrow at the long Origin, k0 the Route's helper. Both: q0 an Origin below both others, and
 // x5 or w8, the input by which a function over T states the relation.
+// Checker tells by the names where an Error stands: carry's locals w0, w1, w2 and c7 hold the carrier; the frame is `outer`, if any, and `run`.
 
 /// <summary>A program of a combination.</summary>
 internal enum Twin

@@ -92,6 +92,13 @@ internal static class Validity
         return true;
     }
 
+    /// <summary>Chooses the simplest row for each open axis.</summary>
+    /// <param name="c">Some rows.</param>
+    /// <returns>The combination.</returns>
+    /// <exception cref="FormatException">No valid combination holds the rows.</exception>
+    internal static Combination Complete(Combination c)
+        => IsValid(c) && TryComplete(ref c) ? c : throw new FormatException($"No valid combination holds '{c}'.");
+
     /// <summary>Gets whether every two of the chosen rows, and all of them together, admit each other.</summary>
     /// <param name="c">The combination; an open axis excludes nothing.</param>
     /// <returns>Whether they do.</returns>
