@@ -2372,6 +2372,24 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
+        // an-min-i (invalid, SPEC 15.3.4, 15.3.7; PLAN G2248): an-i with one input: the shortest form with a native dead read.
+        {
+            "an-min-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func f(p: ref/((ref/i32) -> ref/i32 during a) during a) -> ref/i32 during a => $abort("no")
+
+            func k()
+                let h: W<W<i32>.(Fn).T0>.(Fn).T0 = f
+            """,
+            "UnprovenOriginContract_Kd f"
+        },
     };
 
     [Theory]
