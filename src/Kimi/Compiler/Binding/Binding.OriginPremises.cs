@@ -795,53 +795,17 @@ public sealed partial class Binding
         }
     }
 
-    // Every Origin stored in `type` (OwnedOrigins, SPEC 15.2.3) outlives the node `shorter`. A held Function Type's part is its call
-    // signature with its own per-call Origins closed (DECISIONS BU-73, StoredSignature): its fixed Origins are stored, its per-call
-    // Origins never are (SPEC 15.2.3, 15.3.4); on a result's walk its edges are R3's held part (OriginPremiseRule.HeldResult, F's ruling
-    // O3-27), passed down as the walk's rule. `condition` is the Semantics case of the storage itself;
-    // a pair layer's own slot, the implicit `o` of an original `s/T` included (SPEC 8.1.1), is stored only in its binder's borrow cases,
-    // while its target is stored in every case (SPEC 15.6.5).
-    // Each distinct part is visited once per call and rule (DECISIONS BU-19, PLAN G309): a revisit adds the same edges, which the closure
-    // reaches anyway; a part met inside and outside a held Function Type forms the edges of both rules.
+    // Every Origin stored in `type` (OwnedOrigins, SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives the
+    // node `shorter`; on a result's walk a held one's edges are R3's held part (OriginPremiseRule.HeldResult, F's ruling O3-27).
+    // `condition` is the Semantics case of the storage itself; a stored slot holds only in its binder's borrow cases (its item's Case),
+    // while every other stored Origin holds in every case (SPEC 15.6.5). A revisit would add the same edges, which the closure reaches
+    // anyway (DECISIONS BU-19, PLAN G309).
     private void AddStoredPremises(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, BorrowPattern condition = default)
     {
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
+        foreach (var stored in new StoredOrigins(this, type, ref environment.At, environment.Comparison))
         {
-            this.StoredPremisePart(environment, type, shorter, rule, condition, query);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
-    }
-
-    private void StoredPremisePart(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, BorrowPattern condition, uint query)
-    {
-        rule = rule == OriginPremiseRule.Result && type.Kind == BoundTypeKind.Function ? OriginPremiseRule.HeldResult : rule;
-        type = this.StoredSignature(type);
-        if (!type.StoresOrigin)
-        {
-            return;
-        }
-
-        if (this.StoredSlot(type, ref environment.At, out var slot, environment.Comparison) is { } origin)
-        {
-            AddPremiseEdge(environment, this.PremiseNode(environment, origin), shorter, rule, CaseSet(condition | slot, BorrowPattern.None));
-        }
-
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            AddPremiseEdge(environment, this.PremiseNode(environment, type.OriginArguments[i]), shorter, rule, CaseSet(condition, BorrowPattern.None));
-        }
-
-        for (var i = 0; i < PartCount(type); i++)
-        {
-            var part = Part(type, i);
-            if (this.FirstVisit(part, query, rule == OriginPremiseRule.HeldResult ? (byte)2 : (byte)1))
-            {
-                this.StoredPremisePart(environment, part, shorter, rule, condition, query);
-            }
+            var edgeRule = rule == OriginPremiseRule.Result && stored.Held ? OriginPremiseRule.HeldResult : rule;
+            AddPremiseEdge(environment, this.PremiseNode(environment, stored.Origin), shorter, edgeRule, CaseSet(condition | stored.Case, BorrowPattern.None));
         }
     }
 
