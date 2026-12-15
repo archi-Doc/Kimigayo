@@ -33229,6 +33229,43 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** joining Self and the Contract reference (it loses `v-ownmatch` and closes only a-ownc4-i and a-owncarg-i, which have no running caller until G664); the calling body's premises in the retention (a new mode).
   - **Open:** virtuals (b2); identities and a requirement's own Constraints (c); G2295, G2296, G2301.
 
+- **R7-M390 Each use of a conformance as evidence owes the Origin conditions that its associated-Type bindings need** (Q-1286, D-1935, 2026-12-16; Back,
+  Binding; PLAN G2242, its first commit; `artifacts/units/g2242/`; SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2, 10.8, 15.3.3, 15.6.1, 15.6.4 step 3; the owner's
+  O-820 (B'), O-829 (D), O-831 (B); M's ruling `artifacts/units/g2242/m-ruling.md`)
+  - **Defect (class 1, native).** An inferred or Contract-fixed binding `Item := Option<ref/(ref/i32 during a) during b>` is well formed only where a outlives b.
+    The conformance's body assumes it, and nobody proved it: `g(s)` with `T is K` let a short Borrow leave as a long one (nat-call-n).
+  - **Rule.** A declared conformance path **publishes** the relations that its bindings need and that its Type's premises do not prove
+    (`BoundConformancePath.OriginConditions`, filled once per pass by `PublishConformanceConditions`, after the bindings are stored and before any
+    body). Each binding is read as its conformance forms it (`FormedBinding`), so one fixed to a projection, as the library's Iterator fixes `LendingIterator.LentItem(step) is Item`, publishes for the parent's path what the Type
+    it stands for needs (SPEC 8.6.1 "declares or inherits"; `review-c1/p/m-fixp`, `m-deep`). A **use in a body owes** them, substituted, as rows of that body (`OweEvidence`), which A5 judges. One owner: `Binding.ConformanceConditions.cs`.
+  - **The uses:** a selected call's own clauses, the `when` conditions of the conditional member it calls, and the Contract whose requirement it calls (an operator, an
+    index, a formatting write, a loop's step and entry); a conditional Property's read and write; a function taken as a value, where the reference is formed; a
+    projection written in a body; a loop's two conformances. What an atom **supplies** (`contract Use<E>` with `E is K`, `associate Elem is K`; `ContractSupply`) is an atom of
+    its own; a family's clause (`associate Elem(step) is K`) is not, since a condition that names `step` is its specification's (SPEC 8.5.4: k/fam-v). A subject that a premise of the scope proves owes nothing: whoever gave the premise did.
+  - **Not carried through the proof.** Which conformance proves an atom is a declaration fact (`SelectConformance`), and no condition takes part in it, so the enumerator asks
+    the selected conformance and its paths again with the proof's own intake (`ConformanceInput`, shared with `ProveConformance`).
+  - **O-831 (B): nothing of it reaches the solve.** A call's conditions are formed after the call has fixed its regions (`FixCallRegions`), so no region
+    of the solve takes a bound from them; they can constrain a region of a local alone. (Today a waiting argument opens no slot that a Constraint reads, O-368 (a), so the order shows in no program.)
+  - **O-829 (D): one fold, where the paths of one conformance are read** (`AddEvidenceRows`). Each available path gives its conditions and those of the evidence for its `when`
+    premises, less what is established at the use; a path with none left ends it, nothing being owed; else the union of all. "Established" is the scope's premise closure
+    (`ProvesOriginOutlives`, the one reader of premises) for two fixed Origins, and what holds in every body without a constraint: reflexivity, `static` above every Origin,
+    a fixed Origin above a Borrow of a local (SPEC 15.6.5). A relation with a region of the body, or between two local Borrows, constrains the body and is left.
+  - **A path that rests on the evidence that it is to give is none (SPEC 8.3.3),** so that the order of the paths decides nothing: `Op<T> is PA` by CA when `T is K`, and by CB when
+    `T is Dep<Op<T>>`, whose reference supplies `Op<T> is PA` again (`artifacts/units/g2242/h/cyc-i`, accepted in one order without it). The same for a supply that grows
+    along such a path (`Dep<Op<Op<T>>>`, `h/grow-*`, which dev accepts): a declared conformance met again in its own supply at a Type that is no smaller supplies
+    nothing, since it was verified without itself; without it the walk does not end. Three fields of the walk: the rows per atom, the open supplies, the least open depth met.
+  - **Each atom is walked once per use and each row kept once** (`Join`), so a Type that shares its parts (`(T, T)` nested) costs one walk per distinct part. The proof of each atom's `when` conditions is asked again
+    there, and dev's proof of them is a tree: see the PLAN row below.
+  - **Cost:** nothing where no path of the pass publishes a condition (one test per use); the library's publish none (KimiLibraryShapeTest.EveryBaseConformancePathIsVerified).
+  - **Temporary, until PLAN G2242's second commit** (on O-757 C1): a written specification without a projection publishes nothing, its rows being judged at the specification, as before; one that writes a projection (`associate P.V is Self.(Q).I`) publishes, since
+    the specification shows no layer there and nothing judges it (`review-c1/p/m-spec`, native on dev); a row over an
+    abstract Type, a per-call Origin or a pair's layer is not published; a family's clause, a Type's formation (`Box<T>` with `T is K`), a signature's projection and what another conformance's bindings and
+    bodies use beside its Contract's supply owe nothing; an intrinsic capability that rests on a conformance (O-828 (A)) owes nothing.
+  - **Guard:** `ArchitectureRulesTest`'s row "Callers of a conformance's proof" names every caller as a use or a question.
+  - **Rejected:** a channel through the proof's verdict (cached, in solved terms, across four caches); the conditions as bounds of the solve (the owner's O-831); the located limit where two
+    conditional paths hold (it takes valid programs of dev; O-829 (D) needs no more code); owing a family's clause at the use (it loses k/fam-v, a valid program; near, light and grid did not show it); walking a binding as stored (a parent's path published nothing: the reviewer's F1, native); owing the Constraints of a container or of a constructor's Type now (four valid programs of dev
+    need the assumption that comes with the second commit: as-own-v, as-fld-v, as-ctor-v, base-v).
+
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
