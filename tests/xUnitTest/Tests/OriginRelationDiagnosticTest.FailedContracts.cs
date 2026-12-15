@@ -20,6 +20,22 @@ public partial class OriginRelationDiagnosticTest
     private const string PairCondition = "func g<s/T>(a: ref/i32, d: ref/i32, e: ref/i32, y: ref/(s/T during d) during e, x: s/T during d) -> s/T during a\n" +
         "    s is owner or ref\n    T is Copy\n";
 
+    // A body whose Function value c returns the meet of a pair input's per-call Origin, where s is a borrow, and the deferred `static` of
+    // its result slot, where s is an owner (SPEC 15.4.3, 15.4.4), over a region r that has no answer before Final.
+    private const string DeferredOf = "(s/i32, Option<ref/i32 during r>) -> ";
+
+    private const string DeferredFrame = "func g<s/T>(p: ref/i32 during static, x: s/i32, k: Option<ref/i32 during static>, b: uniq/(Box during static)) -> i32\n" +
+        "    s is owner or ref\n    T is Owned\n    var r = p\n";
+
+    private const string DeferredC = DeferredFrame + "    let c: " + DeferredOf;
+
+    private const string DeferredEnd = "    r = p\n    return 0\n";
+
+    private const string BoxOf = "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n";
+
+    private const string InvOf = BoxOf + "struct Inv {a}\n    public let f: (ref/i32 during a) -> ref/i32 during a\n" +
+        "    public init(f: (ref/i32 during a) -> ref/i32 during a) => self.f = f@move\n";
+
     /// <summary>Gets each form with a failed contract and its Origin records, with its repair or valid twin (or null) and the twin's.</summary>
     public static TheoryData<string, string[], string?, string[]> FailedContracts => new()
     {
@@ -403,5 +419,22 @@ public partial class OriginRelationDiagnosticTest
         var issue = Assert.Single(MirBuildTest.Compile(body + Main).Binding.Issues, static x => x.Failure == BindingFailure.OriginContract);
         Assert.Equal(DiagnosticCode.UnprovenOriginContract_Kd, issue.Code);
         Assert.True(issue.Problem >= 0);
+    }
+
+    // SPEC 10.7, 15.3.6, 23.1.2 (PLAN G2248): of a meet that must outlive an Origin a contract's record names the first operand that does
+    // not, in the cases the relation is required in (cond: d outlives e where s is a borrow), and it names no deferred result slot's atom,
+    // which Final judges by itself: beside a pair input's per-call Origin (def), in an equality (eq), a comparison's input (con) and a
+    // Callable's proof (call), each an internal error before.
+    [Theory]
+    [InlineData("def", BoxOf + DeferredC + "Box = $abort(\"no\")\n    let d: " + DeferredOf + "Box during static = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|outlives|s/i32|static")]
+    [InlineData("eq", InvOf + DeferredC + "Inv = $abort(\"no\")\n    let d: " + DeferredOf + "Inv during static = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|==|s/i32|static")]
+    [InlineData("con", BoxOf + DeferredFrame + "    let c: (" + DeferredOf + "Box during static) -> i32 = $abort(\"no\")\n    let d: (" + DeferredOf + "Box) -> i32 = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the 1st parameter's result|outlives|s/i32|static")]
+    [InlineData("call", BoxOf + "func need<F, A, B, V>(h: ref/F, w: A, k: B, v: uniq/V) -> i32\n    F is Callable<(A, B) -> V>\n    return 0\n" + DeferredC + "Box = $abort(\"no\")\n    let n = need(c@ref, x@move, k@move, b)\n" + DeferredEnd, "UnprovenConstraint_Kd", "the result|outlives|x|static")]
+    [InlineData("cond", "func g<s/T>(d: ref/i32, e: ref/i32, z: ref/i32, y: ref/(s/T during d) during e, f: (i32) -> s/i32 during (d and z)) -> i32\n    s is owner or ref\n    let h: (i32) -> s/i32 during e = f@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|z|e")]
+    public void AContractsRecordNamesTheEndsThatFail(string form, string body, string code, string evidence)
+    {
+        var error = Assert.Single(DiagnosticCorpus.Check(body + Main).Diagnostics, x => x.Code == code);
+        var found = string.Join("|", error.Reason!.TakeLast(4).Select(static x => x.Value));
+        Assert.True(evidence == found, $"{form}: {found}");
     }
 }

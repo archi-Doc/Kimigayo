@@ -30,10 +30,10 @@ public sealed partial class Binding
         => CallableCore(callee) is { Kind: BoundTypeKind.FunctionItem or BoundTypeKind.Closure, Symbol.Declaration: FunctionKoto declaration } ? declaration : null;
 
     // SPEC 10.5: the input Origins a slot binding holds, formed from the opened S (OpenedSignature), whose inputs are `parameters`. `perCall`
-    // collects the parameters of S whose per-call Origin, the rigid outer Origin
-    // of a direct input that S quantifies, the binding holds, alone or in a meet; `foreign` is any other input Origin, except one that a
-    // Function Type inside the binding quantifies itself (an inner per-call Origin never escapes its Function Type) and an input Origin
-    // of a function enclosing the reference, which is fixed in its body (SPEC 15.6.5), so a bound argument may hold it.
+    // collects the parameters of S whose per-call Origin, the rigid outer Origin of a direct input that S quantifies, the binding holds,
+    // alone or in a meet; `foreign` is any other input Origin, except one that a Function Type inside the binding quantifies itself (an
+    // inner per-call Origin never escapes its Function Type) and an input Origin of a function enclosing the reference, which is fixed in
+    // its body (SPEC 15.6.5), so a bound argument may hold it.
     private static void InputOrigins(BoundType type, BoundType parameters, Koto use, bool nested, ref ulong perCall, ref bool foreign)
     {
         Origin(type.Origin, parameters, use, nested, ref perCall, ref foreign, 0);

@@ -665,27 +665,8 @@ public sealed partial class Binding
                 failed.Longer,
                 failed.Shorter,
                 false,
-                comparison)
+                comparison) { Condition = failed.Condition }
             : default;
-
-    private OriginContractFact ConditionFact(Koto at, string member, BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, Koto use)
-    {
-        if (!equality && longer.Kind == OriginKind.Intersection)
-        {
-            for (var i = 0; i < longer.Operands.Count; i++)
-            {
-                if (!InstanceOutlives(longer.Operands[i], shorter, instance, this, this, use))
-                {
-                    longer = longer.Operands[i];
-                    break;
-                }
-            }
-        }
-
-        var a = this.Instantiated(longer, instance);
-        var b = this.Instantiated(shorter, instance);
-        return new(at, member, a, b, equality);
-    }
 
     // An Origin as the comparison sees it: every per-call input of the implementation replaced by the required input at its position.
     private BoundOrigin Instantiated(BoundOrigin origin, in CallableInstance instance)

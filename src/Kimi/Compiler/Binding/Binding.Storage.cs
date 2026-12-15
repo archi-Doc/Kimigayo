@@ -114,8 +114,8 @@ public sealed partial class Binding
         => node is VariableKoto && node is not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement };
 
     // SPEC 15.3.4: whether `type` is a Function Type that quantifies `binder`'s input atoms per call (BoundType.Binder), so a declared atom
-    // of that binder inside it is its own (a comparison's rigid one, BoundOrigin.IsRigid, never is). One syntax can form signatures at several levels of a Type: a walk that rewrites `binder`'s inputs at an
-    // outer level never enters such a part.
+    // of that binder inside it is its own (a comparison's rigid one, BoundOrigin.IsRigid, never is). One syntax can form signatures at
+    // several levels of a Type: a walk that rewrites `binder`'s inputs at an outer level never enters such a part.
     private static bool QuantifiesInputsOf(BoundType type, Koto binder) => type.Kind == BoundTypeKind.Function && ReferenceEquals(type.Binder, binder);
 
     private static bool TryEnumPayload(Koto node, out SyntaxFormKoto payload)

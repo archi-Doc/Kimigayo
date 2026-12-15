@@ -393,7 +393,7 @@ public sealed partial class Binding
                 // Origin, even through a held representative, the located limit (SPEC 15.3.6: "If none is reached, the variable has no
                 // candidate").
                 var failure = longer is not null && shorter is not null
-                    ? BoundFailure(inference.Comparison, bound.Member, bound.Clause, longer, shorter, bound.Equality)
+                    ? BoundFailure(inference.Comparison, bound.Member, bound.Clause, longer, shorter, bound.Equality) with { Condition = bound.Condition }
                     : Limits(Open(longer is null ? bound.Longer : bound.Shorter, origins, inputs, slotValues), false, origins, inputs, slotValues).Conflict;
                 inference.Failure = failure.Kind == ComparisonFailureKind.None ? new(ComparisonFailureKind.Limit, null, null, false, inference.Comparison) : failure;
                 return false;
