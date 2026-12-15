@@ -485,7 +485,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+                var variance = PolarityVariance(polarity);
                 var combined = slot.OriginVariance == OriginVariance.Unused ? variance : slot.OriginVariance == variance ? variance : OriginVariance.Invariant;
                 if (combined != slot.OriginVariance)
                 {
@@ -660,7 +660,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+            var variance = PolarityVariance(polarity);
             var combined = parameter.Variance == OriginVariance.Unused ? variance : parameter.Variance == variance ? variance : OriginVariance.Invariant;
             if (combined != parameter.Variance)
             {
