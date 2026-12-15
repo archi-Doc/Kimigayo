@@ -6,7 +6,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private ConstraintProof CompareCallableContracts(FnSig requirement, FnSig implementation, BindingScope scope, QuerySite site, BoundType self, BoundType? declaringType, BoundType?[] arguments, BoundOrigin[] origins, BoundOrigin[] inputs, BoundMemberPath? path = null)
+    private ConstraintProof CompareCallableContracts(FnSig requirement, FnSig implementation, BindingScope scope, BoundConformancePath conformance, BoundType self, BoundType? declaringType, BoundType?[] arguments, BoundOrigin[] origins, BoundOrigin[] inputs, BoundMemberPath? path = null)
     {
         if (requirement.InputCount != implementation.InputCount)
         {
@@ -69,12 +69,12 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 this.MatchInputOrigins(written[i], demanded[i], implementation.Binder, origins, inputs);
-                this.CollectOriginInference(written[i], demanded[i], inference, site);
+                this.CollectOriginInference(written[i], demanded[i], inference, conformance.Use);
             }
 
             if (this.WrittenSignaturePart(implementation, implementation.InputCount) is { } produced && expected is not null && this.ProjectCallableType(produced, declaringType) is { } projected)
             {
-                this.CollectOriginInference(this.ContractType(projected, scope), expected, inference, site, result: true);
+                this.CollectOriginInference(this.ContractType(projected, scope), expected, inference, conformance.Use, result: true);
             }
 
             // SPEC 15.3.7: only the implementation's call Origins are solved, also under its result premises and its declared relations.
@@ -110,10 +110,9 @@ public sealed partial class Binding
             }
 
             var result = this.WrittenSignaturePart(implementation, implementation.InputCount) is { } output ? Translate(output) : null;
-            if (result is not null && implementation.Binder is FunctionKoto function &&
-                !this.ProvesResultPremises(function, result, requirement.Binder, comparison))
+            if (result is not null && !this.ProvesResultPremises(implementation.Binder, result, requirement.Binder, comparison with { Conforming = conformance }))
             {
-                return ConstraintProof.Refuted; // SPEC 15.3.7: the implementation's result premises follow from the requirement's.
+                return ConstraintProof.Refuted; // SPEC 15.3.7, 11.9.1: the implementation's result premises, a getter's too, follow from the requirement's.
             }
 
             if (result is null || expected is null)

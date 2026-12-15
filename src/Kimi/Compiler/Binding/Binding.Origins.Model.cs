@@ -515,6 +515,10 @@ internal readonly struct CallableInstance
     // premises; null: the scope of the use it is made at (Binding.RelationScope).
     internal BindingScope? Scope { get; init; }
 
+    // SPEC 8.6.1, 8.6.3: the conformance whose Type's clauses and own bindings' conditions a request assumes too, beside the required
+    // signature's well-formedness (AddConformingPremises); null but for the result premises that ReadsConformingType names.
+    internal BoundConformancePath? Conforming { get; init; }
+
     // The row sink of the reader that built the query (see the type's contract); a nested comparison and an exchanged one carry it.
     internal List<BindingObligation>? Rows { get; init; }
 
@@ -526,11 +530,12 @@ internal readonly struct CallableInstance
     // invariant position's two-way relation (SPEC 3.8, 15.3.5; RelationWalk.Fits).
     internal CallableInstance Exchanged => new(this.expected, this.expectedBinder, this.actual, this.actualBinder, this.outer) { Scope = this.Scope, Rows = this.Rows };
 
-    // Whether `other` is this comparison: the same signatures, binders, enclosing comparisons, scope and row sink (without a boxing Equals).
+    // Whether `other` is this comparison: the same signatures, binders, enclosing comparisons, scope, conformance and row sink (without a
+    // boxing Equals).
     internal bool Same(in CallableInstance other)
         => ReferenceEquals(this.actual, other.actual) && ReferenceEquals(this.actualBinder, other.actualBinder) && ReferenceEquals(this.expected, other.expected) &&
             ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
-            ReferenceEquals(this.Rows, other.Rows);
+            ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Rows, other.Rows);
 
     // A direct input whose outer Origin the implementation binds at that input's own position.
     internal bool IsQuantifiedInput(BoundType input, int position)

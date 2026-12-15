@@ -24,6 +24,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string Box = "public struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n";
 
+    private const string Literal = "func [] (p: Option<ref/(ref/i32 during a) during b>) -> i32 => 0";
+
+    private const string LiteralLet = "    let f: (Option<ref/(ref/i32 during static) during b>, ref/i32 during a) -> ref/i32 during b = func [] (p: Option<ref/(ref/i32 during a) during b>, q: ref/i32 during a) -> ref/i32 during b => q\n";
+
+    private const string LiteralNested = "    let f: (Option<ref/(ref/i32 during static) during b>, (Option<ref/(ref/i32 during a) during b>) -> i32) -> i32 = func [] (p: Option<ref/(ref/i32 during a) during b>, h: (Option<ref/(ref/i32 during static) during b>) -> i32) -> i32 => 0\n";
+
+    private const string Contravariant = "struct C<T>\n    public let call: (T) -> i32\nfunc put(h: C<ref/(ref/i32 during b) during x>, w: ref/i32 during b, y: uniq/(ref/i32 during x))\n    y@follow = w\n";
+
     // q35: the clause is related with the role `relation`, and its source is `declared`.
     private const string Clause = "func needs(a: ref/i32) -> i32\n    origin a outlives static\n    return 1\n\nfunc caller(p: ref/i32) -> i32 => needs(p)\n";
 
@@ -1537,6 +1545,65 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal([code], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
     }
 
+    // SPEC 15.3.7, 15.6.1 ("none proves itself"; PLAN G2224): an anonymous function's inputs are premises of its body alone, so the conversion
+    // made at its literal proves them from outside: at a let, a call argument (alone, in a literal argument, as a join's result and of a value
+    // call, whose required input is the function's own where the call's other arguments fix its Origins) and a nested comparison, and where a
+    // region of the body is an end (region: the row bounds it, and the return needs `a outlives b`; local: no chain through a local's region
+    // proves it, 15.6.1). Inside the body they hold: for a conversion there (body), a Callable proof (proof, whose use is the enclosing
+    // literal) and a named function converted in its own body (named). Labels from SPEC before the runs:
+    // `artifacts/units/root-relations/rr1c1/labels.md`. Fail first: every `-i` row but proof-i was accepted.
+    public static TheoryData<string, string, string> LiteralConversions => new()
+    {
+        { "let-i", "func k(z: ref/i32 during a, b: ref/i32) -> ref/i32 during b\n" + LiteralLet + "    return f(.None, z)\n", "UnprovenOriginContract_Kd: " + LiteralLet.Trim() },
+        { "let-v", "func k(z: ref/i32 during a, b: ref/i32) -> ref/i32 during b\n    origin a outlives b\n" + LiteralLet + "    return f(.None, z)\n", string.Empty },
+        { "argument-i", "func pass(f: (Option<ref/(ref/i32 during static) during d>) -> i32, y: ref/i32 during d) -> i32 => 0\nfunc k(z: ref/i32 during a, b: ref/i32) -> i32\n    return pass(" + Literal + ", b)\n", "UnprovenOriginContract_Kd: return pass(" + Literal + ", b)" },
+        { "argument-v", LiteralAt("f: @", "run(" + Literal + ", a, b)", "u"), string.Empty },
+        { "tuple-i", LiteralAt("f: (@, i32)", "run((" + Literal + ", 1), a, b)", "static"), "UnprovenOriginContract_Kd: return run((" + Literal + ", 1), a, b)" },
+        { "tuple-v", LiteralAt("f: (@, i32)", "run((" + Literal + ", 1), a, b)", "u"), string.Empty },
+        { "join-v", LiteralAt("f: @", "run(if a@follow == 1 => " + Literal + " else => " + Literal + ", a, b)", "u"), string.Empty },
+        { "value-call-i", LiteralAt("f: @", "h(" + Literal + ", a, b)", "static"), "UnprovenOriginContract_Kd: return h(" + Literal + ", a, b)" },
+        { "value-call-v", LiteralAt("f: @", "h(" + Literal + ", a, b)", "u"), string.Empty },
+        { "local-i", "func k(a: ref/i32, b: ref/i32) -> i32\n    let f: (Option<ref/ref/i32>) -> i32 = " + Literal + "\n    return 0\n", "UnprovenOriginContract_Kd: let f: (Option<ref/ref/i32>) -> i32 = " + Literal },
+        { "nested-i", "func k(a: ref/i32, b: ref/i32) -> i32\n" + LiteralNested + "    return 0\n", "UnprovenOriginContract_Kd: " + LiteralNested.Trim() },
+        { "nested-v", "func k(a: ref/i32, b: ref/i32) -> i32\n    let f: ((ref/(ref/i32 during a) during b) -> i32) -> i32 = func [] (h: (ref/(ref/i32 during a) during b) -> i32) -> i32 => 0\n    return 0\n", string.Empty },
+        { "body-i", "func k(a: ref/i32, b: ref/i32) -> i32\n    let h = func [] (n: i32) -> i32\n        let f: (Option<ref/(ref/i32 during static) during b>) -> i32 = " + Literal + "\n        return 0\n    return 0\n", "UnprovenOriginContract_Kd: let f: (Option<ref/(ref/i32 during static) during b>) -> i32 = " + Literal },
+        { "body-v", "func k(a: ref/i32, b: ref/i32) -> i32\n    let h = func [] (w: Option<ref/(ref/i32 during a) during b>) -> i32\n        let f: (Option<ref/(ref/i32 during static) during b>) -> i32 = " + Literal + "\n        return 0\n    return 0\n", string.Empty },
+        { "proof-i", LiteralProof(string.Empty), "UnprovenConstraint_Kd: return need(" + Literal + ", g@move)" },
+        { "proof-v", LiteralProof("w: Option<ref/(ref/i32 during a) during b>, "), string.Empty },
+        { "named-v", "func g(p: Option<ref/(ref/i32 during a) during b>, q: ref/i32 during a, z: ref/i32 during b) -> i32\n    let f: (Option<ref/(ref/i32 during static) during b>, ref/i32 during a, ref/i32 during b) -> i32 = g\n    return 0\n", string.Empty },
+        { "region-i", LiteralRegion(string.Empty), "UnprovenOriginRelation_Kd: return t.y" },
+        { "region-v", LiteralRegion("    origin a outlives b\n"), string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(LiteralConversions))]
+    public void ALiteralsConversionReadsNoPremiseOfItsOwn(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 15.3.5, 15.3.7, 15.6.4 step 3 (PLAN G2228): at a contravariant position the fit makes the instantiated layer's Origin outlive the
+    // argument's, so what the argument stores below its layer proves nothing of the instantiated one: a call, a conversion and a
+    // conformance state the relation, and the argument's is evidence where the layer keeps its Origin (same). A slot's solution is
+    // read below a part that writes no Origin itself (slot), and the argument that has it states it (slot-own). Labels as above. Fail
+    // first: every `-i` row was accepted.
+    public static TheoryData<string, string, string> ContravariantArguments => new()
+    {
+        { "call-i", Contravariant + "func outer(h: C<ref/(ref/i32 during b) during o>, w: ref/i32 during b, y: uniq/(ref/i32 during e))\n    origin e outlives o\n    put(h@move, w, y)\n", "UnprovenOriginRelation_Kd: put(h@move, w, y)" },
+        { "call-v", Contravariant + "func outer(h: C<ref/(ref/i32 during b) during o>, w: ref/i32 during b, y: uniq/(ref/i32 during e))\n    origin e outlives o\n    origin b outlives e\n    put(h@move, w, y)\n", string.Empty },
+        { "same-v", Contravariant + "func outer(h: C<ref/(ref/i32 during b) during o>, w: ref/i32 during b, y: uniq/(ref/i32 during o))\n    put(h@move, w, y)\n", string.Empty },
+        { "conversion-i", Contravariant + ContravariantLet(string.Empty), "UnprovenOriginContract_Kd: let f: (C<ref/(ref/i32 during b) during o>, ref/i32 during b, uniq/(ref/i32 during e)) -> () = put" },
+        { "conversion-v", Contravariant + ContravariantLet("    origin b outlives e\n"), string.Empty },
+        { "conformance-i", ContravariantConformance(string.Empty), "IncompatibleContractImplementation_Kd: Self is Put" },
+        { "conformance-v", ContravariantConformance("        origin b outlives e\n"), string.Empty },
+        { "slot-i", Contravariant + ContravariantSlot(string.Empty), "UnprovenOriginRelation_Kd: let w = pick(func [] (p: ref/(ref/i32 during b) during e) -> i32 => 0, s)" },
+        { "slot-v", Contravariant + ContravariantSlot("    origin b outlives e\n"), string.Empty },
+        { "slot-own-v", Contravariant + "func both<T>(x: C<T>, y: C<T>) -> Option<T> => .None\nfunc outer(s: C<ref/(ref/i32 during b) during o>, t: C<ref/(ref/i32 during b) during e>)\n    origin e outlives o\n    let w = both(s@move, t@move)\n", string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(ContravariantArguments))]
+    public void AContravariantArgumentProvesNothingOfItsInstantiatedLayer(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     // SPEC 15.6.4 steps 2 and 3, 15.3.6, 15.3.7 (PLAN G2224): an anonymous function written as an argument waits for its call, which solves
     // the Origins that its position names with the bounds of every waiting part (run's u and v, a region of the call beside a and b): what
     // its conversion owes on that region proves its later conditions (result, both; a outlives the meet, which outlives e), a relation
@@ -2478,6 +2545,31 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var check = DiagnosticCorpus.Check(source);
         Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
     }
+
+    private static string LiteralAt(string parameter, string call, string stored)
+        => $"func run({parameter.Replace("@", $"(Option<ref/(ref/i32 during {stored}) during v>) -> i32", StringComparison.Ordinal)}, x: ref/i32 during u, y: ref/i32 during v) -> i32 => 0\n" +
+            $"func k(a: ref/i32, b: ref/i32) -> i32\n{(call[0] == 'h' ? "    let h = run\n" : string.Empty)}    return {call}\n";
+
+    private static string LiteralProof(string input)
+        => "func need<F, G>(f: F, g: G) -> i32\n    F is Callable<(G) -> i32>\n    return f(g@move)\n" +
+            $"func k(a: ref/i32, b: ref/i32) -> i32\n    let h = func [] ({input}g: Option<ref/(ref/i32 during static) during b>) -> i32\n        return need({Literal}, g@move)\n    return 0\n";
+
+    private static string LiteralRegion(string clause)
+        => "struct D {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
+            "func k(p: ref/i32 during c, q: ref/i32 during b, z: ref/i32 during a) -> ref/i32 during b\n    origin c outlives b\n" + clause +
+            "    var t = D.init(p, q)\n    let f: (Option<ref/(ref/i32 during static) during t.b>) -> i32 = func [] (u: Option<ref/(ref/i32 during a) during t.b>) -> i32 => 0\n    return t.y\n";
+
+    private static string ContravariantLet(string clause)
+        => "func outer(v: ref/i32 during b, o: ref/i32, e: ref/i32) -> i32\n    origin e outlives o\n" + clause +
+            "    let f: (C<ref/(ref/i32 during b) during o>, ref/i32 during b, uniq/(ref/i32 during e)) -> () = put\n    return 0\n";
+
+    private static string ContravariantSlot(string clause)
+        => "func pick<T>(f: (T) -> i32, s: ref/C<T>) -> Option<T> => .None\nfunc outer(s: ref/C<ref/(ref/i32 during b) during o>, e: ref/i32)\n    origin e outlives o\n" + clause +
+            "    let w = pick(func [] (p: ref/(ref/i32 during b) during e) -> i32 => 0, s)\n";
+
+    private static string ContravariantConformance(string clause)
+        => "struct C<T>\n    public let call: (T) -> i32\ncontract Put\n    func put(h: C<ref/(ref/i32 during b) during o>, w: ref/i32 during b, y: uniq/(ref/i32 during e))\n        origin e outlives o\n" + clause +
+            "struct S\n    Self is Put\n    public func put(h: C<ref/(ref/i32 during b) during x>, w: ref/i32 during b, y: uniq/(ref/i32 during x))\n        y@follow = w\n";
 
     private static string LiteralCall(string waiting) => $"return run(func [] (w: Option<ref/(ref/i32 during a) during e>) -> i32 => 0, {waiting}, a, b)";
 
