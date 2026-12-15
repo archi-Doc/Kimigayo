@@ -15,7 +15,6 @@ G2227	source:abstractProjection	RR-2 c1
 G2227 (B2)	source:projectionOfPair	RR-2 c1 (B2 of its review)
 G2225	evidence:slotOfClosureInput,slotOfBoundInput,slotOfConstructor,slotOfParameterInput,slotOfArrayElement,slotOfResult source:!typeClause,containerClause,fieldCondition,baseCondition,payloadCondition	RR-2 c1 (the last two: B1 and B3 of its review)
 G2225	single:slot-meet	RR-2 c1
-G2226	source:typeClause,containerClause position:result,resultInner use:itemValue	RR-2 c1, D6
 G2234	use:selfSolved lent:omitted	RR-2
 G2245	single:owned-drop,owned-box	G2245's unit
 G2158	single:copy-case	G2158's unit
