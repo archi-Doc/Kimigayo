@@ -679,8 +679,8 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
 //   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`;
-//   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types the declaration judge publishes (PublishFormations, SPEC
-//   15.3.2, 15.3.3; O-757 (A)). Each is the state as the formation left it, with no judgment.
+//   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
+//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
 //   declaration's other clauses. A failed clause's bound Origins (the formation's FailedClauses)
 //   are no premise or obligation anywhere and name only the slots it leaves Unbound (RestsOnFailedClause). Every other

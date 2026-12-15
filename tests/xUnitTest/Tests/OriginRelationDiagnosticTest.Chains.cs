@@ -12,8 +12,8 @@ namespace XunitTest;
 // clause, or its Type, alias target or Case payload that failed first) are judged by R4-M118's rule. Such a row is never judged itself; a
 // chain through it is judged between its Fixed ends at its last edge, once per source and last edge; and one that starts or ends at it
 // records nothing. A row the published premises at its use entail forms no edge.
-// A Field's and a payload's relations are its declaration's published formation (O-757 (A); o757 ruling 9.1, design §5): a valid twin
-// records nothing at the declaration, and its use proves them (ADeclarationsPublishedConditionIsProvenAtItsUse).
+// A Field's, a payload's and a base's relations are its declaration's published formation (O-757 (A), O-819 (B); o757 ruling 9.1, design
+// §5): a valid twin records nothing at the declaration, and its use proves them (ADeclarationsPublishedConditionIsProvenAtItsUse).
 public partial class OriginRelationDiagnosticTest
 {
     private const string Cell = "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
@@ -134,14 +134,14 @@ public partial class OriginRelationDiagnosticTest
         },
 
         // A failed clause's declaration keeps its bound clauses (H11b-0 B1): `b outlives a` proves the first; in the second the bound
-        // `x.s == a` substitutes, so it reports its twin's record.
+        // `x.s == a` substitutes, so it publishes its twin's relation, as a base's chain does (O-819 (B)).
         {
             Cell + OpenBase + "struct D {a, b} : B<(" + Chain + ")>\n    origin b outlives a\n    origin x.s == zz\n    public init() : base() => ()\n", [],
             "x.s == zz", "x.s == a", []
         },
         {
             Cell + OpenBase + "struct D {a, b, c} : B<(" + Chain + ")>\n    origin x.s == a\n    origin c outlives zz\n    public init() : base() => ()\n",
-            [Unproven + "ref/(ref/i32 during b) during x.s"], "c outlives zz", "c outlives a", [Unproven + "ref/(ref/i32 during b) during x.s"]
+            [], "c outlives zz", "c outlives a", []
         },
 
         // A chain through two failed declarations' Origins, and a signature's well-formed input, a premise at its use, which forms no edge.
@@ -149,7 +149,7 @@ public partial class OriginRelationDiagnosticTest
             Cell + OpenBase + "struct D {a, b} : B<(C{x}, ref/(ref/i32 during b) during x.s, Missing)>\n    origin x.s == a\n" +
             "    public init() : base() => ()\n" +
             "    public let d: (C{y}, ref/(ref/i32 during x.s) during y.s, ref/(ref/i32 during y.s) during a, Missing)\n        origin y.s == a\n",
-            [Unproven + "ref/(ref/i32 during y.s) during a"], ", Missing", string.Empty, [Unproven + "ref/(ref/i32 during b) during x.s"]
+            [Unproven + "ref/(ref/i32 during y.s) during a"], ", Missing", string.Empty, []
         },
         {
             Cell + OpenBase + "struct D {a, b} : B<(ref/C{x} during a, Missing)>\n    origin x.s == a\n    public init() : base() => ()\n" +

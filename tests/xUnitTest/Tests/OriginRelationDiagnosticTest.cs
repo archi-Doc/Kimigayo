@@ -506,13 +506,12 @@ public partial class OriginRelationDiagnosticTest
         static string Reason(CheckDiagnostic error) => string.Join(' ', error.Reason!.Select(static x => $"{x.Name}={x.Value}"));
     }
 
-    // SPEC 15.3.2, 15.3.4, 15.6.1 (DECISIONS BU-26): a declaration's Type occurrence (a base's declared Type, a nested Function Type
-    // part of a signature, which no premise covers; a Field's and a payload's are published, O-757 (A):
+    // SPEC 15.3.2, 15.3.4, 15.6.1 (DECISIONS BU-26): a declaration's Type occurrence (a nested Function Type part of a signature, which no
+    // premise covers; a Field's, a payload's and a base's are published, O-757 (A), O-819 (B):
     // ADeclarationsPublishedConditionIsProvenAtItsUse) is judged by Binding from the premises visible at it: an unproven
     // relation is Binding's wellFormed record there, one per failing operand of a meet. The valid twin writes the premise (a clause or a
     // Semantics bound of the declaration) or, in a nested Function Type part, the Origin.
     [Theory]
-    [InlineData("open struct B<T>\n    public init() => ()\nstruct D {a, b} : B<ref/(ref/i32 during b) during a>\n    public init() : base() => ()\n", "    public init() :", "    origin b outlives a\n    public init() :", "ref/(ref/i32 during b) during a", "self.b outlives self.a")]
     [InlineData("contract C\n    func f() -> (ref/i32) -> Option<ref/(ref/i32) during static>\n", "(ref/i32) during", "(ref/i32 during static) during", "ref/(ref/i32) during static", "the omitted Origin of ref/i32 outlives static")]
     [InlineData("func g0(q: ref/i32) -> Option<ref/(ref/i32 during static) during static>\n    return .None\nfunc get() -> (ref/i32) -> Option<ref/(ref/i32) during static>\n    return g0\n", "(ref/i32) during", "(ref/i32 during static) during", "ref/(ref/i32) during static", "the omitted Origin of ref/i32 outlives static")]
     public void ADeclarationsRelationIsBindingsRecordAtItsTypeOccurrence(string body, string written, string premise, string text, params string[] relations)
@@ -550,15 +549,12 @@ public partial class OriginRelationDiagnosticTest
     }
 
     // SPEC 15.3.3, 15.3.4, 15.6.1, 23.1.2 (DECISIONS R4-M162, BU-26; hold-b's twins): a written Type formed in a declaration frame (a
-    // base's, a conformance argument's, a nested result's, and a Constraint clause's Type, which is no signature Type (15.4.2), of a
-    // function, a function requirement, a named nested function or a member: G1485) is the declaration judge's after Completion (its
-    // FormedTypes row's frame), so a Type's own clause the declaration's premises do not entail is one record at the root occurrence with
+    // conformance argument's, a nested result's, and a Constraint clause's Type, which is no signature Type (15.4.2), of a function, a
+    // function requirement, a named nested function or a member: G1485) is the declaration judge's after Completion (its FormedTypes row's
+    // frame), so a Type's own clause the declaration's premises do not entail is one record at the root occurrence with
     // the clause related; a local's Type, a Closure's nested result and a body use stay their bodies' (the local's entry, A5, G491 D1).
-    // A Field's, a payload's and an associated specification's Type are published instead (O-757 (A); the next theory).
+    // A Field's, a payload's, a base's and an associated specification's Type are published instead (O-757 (A), O-819 (B); the next theory).
     [Theory]
-    // H12: a base: the formation step's later record at the node is dropped (R3.6); the struct's record names its clause and is derived (G1141-in
-    // B1, Q13 class 4: its InvalidTypeFormation_Kd -1).
-    [InlineData("open struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a} : Hold during a\n    public init(r: ref/i32 during a) : base(r) => ()\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static | UnprovenConstraint_Kd base(r)")]
     // H13: a conformance argument, at its root.
     [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<Hold during a>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "UnprovenOriginRelation_Kd Keep<Hold during a> / relation origin s outlives static")]
     // X1: a nested result in a conformance argument.
@@ -606,9 +602,9 @@ public partial class OriginRelationDiagnosticTest
             (x.Related is null ? string.Empty : " / " + string.Join(", ", x.Related.Select(y => $"{y.Role} {Text(source, y.Span)}"))))));
     }
 
-    // SPEC 15.3.2, 15.3.3, 15.6.1 (O-757 (A), the owner's decision; o757 ruling 9.1, design §5): a Field's, a payload's and an associated-Type
-    // specification's remaining conditions are published as the Type's well-formedness, never judged at the declaration. Each declaration
-    // here (formerly one record at its written Type's root or at its Type occurrence, the two theories above, or a valid twin's record in
+    // SPEC 15.3.2, 15.3.3, 15.6.1 (O-757 (A), O-819 (B), the owner's decisions; o757 ruling 9.1, design §5): a Field's, a payload's, a base
+    // Type's and an associated-Type specification's remaining conditions are published as the Type's well-formedness, never judged at the
+    // declaration. Each declaration here (formerly one record at its written Type's root or at its Type occurrence, the two theories above, or a valid twin's record in
     // AChainThroughAnUnboundOriginIsJudgedBetweenItsFixedEnds) is valid, and its I twin `use` forms the Type at input Origins nothing
     // relates: one record at the use per failing relation, the published relation related.
     [Theory]
@@ -632,6 +628,8 @@ public partial class OriginRelationDiagnosticTest
         { "struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nenum Carry {a}\n    One(Hold during static, Hold during a)\n", UseAtQ("Carry"), Unproven + "Option<Carry during q>: requires q outlives static, which is not proven / relation origin s outlives static" },
         // H10: an associated specification.
         { "contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\n", UseAtQ("Host"), Unproven + "Option<Host during q>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        // H12: a base (formerly one record at its clause and one at `base(r)`).
+        { "open struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a} : Hold during a\n    public init(r: ref/i32 during a) : base(r) => ()\n", UseAtQ("Host"), Unproven + "Option<Host during q>: requires q outlives static, which is not proven / relation origin s outlives static" },
         // H06: a generic argument.
         { "struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    public var item: Option<Hold during a>\n        get\n        set\n    public init(item: Option<Hold during a>) => self.item = item@move\n", UseAtQ("Host"), Unproven + "Option<Host during q>: requires q outlives static, which is not proven / relation origin s outlives static" },
         // H07: a layer and the clause at one node.
@@ -651,6 +649,12 @@ public partial class OriginRelationDiagnosticTest
             "struct Pair {a, b}\n    public let x: ref/(ref/i32 during b) during a\n    public init(x: ref/(ref/i32 during b) during a) => self.x = x\n",
             UseOf("Pair", "ab", string.Empty),
             Unproven + "Option<Pair{z}>: requires b0 outlives a0, which is not proven / relation ref/(ref/i32 during b) during a"
+        },
+        // A base's layer (BU-26's former row).
+        {
+            "open struct B<T>\n    public init() => ()\nstruct D {a, b} : B<ref/(ref/i32 during b) during a>\n    public init() : base() => ()\n",
+            UseOf("D", "ab", string.Empty),
+            Unproven + "Option<D{z}>: requires b0 outlives a0, which is not proven / relation ref/(ref/i32 during b) during a"
         },
         // A meet: one record per failing operand.
         {

@@ -68,10 +68,10 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.2, 15.3.3, 8.5.4 (O-757 (A)): the struct or enum whose formation the rows of a declaration Type `node` are: a Type written
-    // in one of its Field's (instance storage), payload's or associated specification's declared Types, through every Type argument,
-    // outside a nested Function Type (whose result is judged where it occurs, SPEC 15.6.1); null for every other Type, a base's, a
-    // conformance argument's and a Field initializer's included. The walk ends at the first parent that is no Type argument's: its
+    // SPEC 15.3.2, 15.3.3, 8.5.4 (O-757 (A), O-819 (B)): the struct or enum whose formation the rows of a declaration Type `node` are: a Type
+    // written in one of its Field's (instance storage), payload's or associated specification's declared Types or in its base Type, through
+    // every Type argument, outside a nested Function Type (whose result is judged where it occurs, SPEC 15.6.1); null for every other Type,
+    // a conformance argument's and a Field initializer's included. The walk ends at the first parent that is no Type argument's: its
     // formation root's (FormationRoot).
     private static Koto? FormationOwner(Koto node)
     {
@@ -86,14 +86,16 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.2, 8.5.4 (O-757 (A); DECISIONS R7-M<m> L1): the struct or enum whose formation root `node` is, a Type written directly as
-    // one of its Field's (instance storage), payload's or associated specification's declared Types (FormationOwner's first step, which
-    // FormationOwner reads at the end of its walk); null for every other node, a Type nested in a root included.
+    // SPEC 15.3.2, 8.5.4 (O-757 (A), O-819 (B); DECISIONS R7-M<m> L1): the struct or enum whose formation root `node` is, a Type written
+    // directly as one of its Field's (instance storage), payload's or associated specification's declared Types or as its base
+    // (FormationOwner's first step, which FormationOwner reads at the end of its walk); null for every other node, a Type nested in a root
+    // included.
     private static Koto? FormationRoot(Koto node) => node.Parent switch
     {
         PropertyKoto { Parent: StructKoto container } field => IsStoredVariable(field) && ReferenceEquals(field.TypeKoto, node) ? container : null,
         SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto container } } => container,
         IsKoto { IsAssociatedConstraint: true, Parent: StructKoto or EnumKoto } specification => ReferenceEquals(specification.Right, node) ? specification.Parent : null, // Parser.ParseAssociatedTypeItem's form.
+        StructKoto { BaseClause: { } clause } heir => ReferenceEquals(clause, node) ? heir : null,
         _ => null,
     };
 
@@ -101,13 +103,15 @@ public sealed partial class Binding
     // a slot (a pair's `o` included) of it or of a container enclosing it, or the owned atom of a Type parameter one of them declares (by
     // its Declaration), a meet's operand included, and no associated family's own Origin parameter (its Declaration the specification,
     // AssociatedHead). Such a row is that specification's, judged there with the requirement's parameters substituted by
-    // position (SPEC 8.5.4), never published. Any other Parameter end is InternalInvariant_Kd.
-    private static bool FormationRow(BoundOrigin longer, BoundOrigin shorter, Koto owner)
+    // position (SPEC 8.5.4), never published. Null for a row that names any other owned atom, which only a projection without evidence
+    // leaves (a closed one's, its Declaration a Contract, or the parameter's it was not substituted for, OwnedImage): it rests on that
+    // projection's record (SPEC 23.1.2). Any other Parameter end is InternalInvariant_Kd.
+    private static bool? FormationRow(BoundOrigin longer, BoundOrigin shorter, Koto owner)
     {
-        var (own, family) = (false, false);
+        var (own, family, failed) = (false, false, false);
         Read(longer);
         Read(shorter);
-        return own && !family;
+        return failed ? null : own && !family;
 
         void Read(BoundOrigin origin)
         {
@@ -124,9 +128,20 @@ public sealed partial class Binding
                     mine |= ReferenceEquals(container, declaring);
                 }
 
-                // SPEC 15.3.2, 6: a formation root names its owner's, an enclosing container's or a family's Origins only, so another
-                // declaration's Origin is a broken substitution (OccurrenceOrigins), never a row (DECISIONS R7-M<m>).
-                own = mine ? true : throw new InvalidOperationException($"The formation row of `{owner}` names `{origin}`, another declaration's Origin (InternalInvariant; PLAN G2138).");
+                if (mine)
+                {
+                    own = true;
+                }
+                else if (origin.OwnedType is not null)
+                {
+                    failed = true;
+                }
+                else
+                {
+                    // SPEC 15.3.2, 6: a formation root names its owner's, an enclosing container's or a family's Origins only, so another
+                    // declaration's slot is a broken substitution (OccurrenceOrigins), never a row (DECISIONS R7-M<m>).
+                    throw new InvalidOperationException($"The formation row of `{owner}` names `{origin}`, another declaration's Origin (InternalInvariant; PLAN G2138).");
+                }
             }
 
             for (var i = 0; i < origin.Operands.Count; i++)
@@ -206,12 +221,13 @@ public sealed partial class Binding
         this.JudgeDeclarationRows();
     }
 
-    // SPEC 15.3.2, 15.3.3, 15.6.1, 8.5.4 (O-757 (A); PLAN G2138; DECISIONS R7-M<m>): a struct's or enum's formation, the rows of its Fields',
-    // payloads' and associated specifications' declared Types (each layer's stored-Origin rows, formed at the layer's binding, and each
-    // nested Type's clauses and formation, AddTypeClauseObligations) over its own Origins (FormationRow): published, never judged.
+    // SPEC 15.3.2, 15.3.3, 15.3.5, 15.6.1, 8.5.4 (O-757 (A), O-819 (B); PLAN G2138; DECISIONS R7-M<m>): a struct's or enum's formation, the
+    // rows of its Fields', payloads' and associated specifications' declared Types and of its base Type (each layer's stored-Origin rows,
+    // formed at the layer's binding, and each nested Type's clauses and formation, AddTypeClauseObligations) over its own Origins
+    // (FormationRow): published, never judged.
     // NextClause enumerates it after the declared clauses, so every reader of that one enumeration proves it where the Type is formed and
-    // assumes it where the Type is assumed well formed, the Type's own members (R1) included. A closed row and a base's or conformance
-    // argument's stay this judge's (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run before
+    // assumes it where the Type is assumed well formed, the Type's own members (R1) included. A closed row and a conformance argument's
+    // stay this judge's (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run before
     // every signature and body (BindDeclarations); the walk repeats while a formation grew, since a holder's rows read its stored Types'
     // formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished), so every remaining
     // condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a declaration's atoms
@@ -285,7 +301,7 @@ public sealed partial class Binding
                 if (row is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: false, Longer: { } longer, Shorter: { } shorter } ||
                     FormationOwner(row.Use) is not { } owner ||
                     !DeclarationAtom(longer = this.OriginAtUse(longer, row.Use, row.Condition)) || !DeclarationAtom(shorter = this.OriginAtUse(shorter, row.Use, row.Condition)) ||
-                    (UnboundAtom(longer) ?? UnboundAtom(shorter)) is not null || !FormationRow(longer, shorter, owner))
+                    (UnboundAtom(longer) ?? UnboundAtom(shorter)) is not null || FormationRow(longer, shorter, owner) is not true)
                 {
                     this.obligations[remaining++] = row;
                     continue;
@@ -467,7 +483,8 @@ public sealed partial class Binding
     // and the rejected clauses never decide a row. A fixed-fixed row waits to be judged at once, one with an Unbound end for JudgeChains.
     // A fixed-fixed HeldResult row its premises do not entail is the located limit at its use, the written borrow layer (F's ruling
     // O3-24), so no program is accepted on the part of a result premise no call carries; one with an Unbound end rests on its atom's failed
-    // cause with no record (rule W), and is the limit there too where its atom has none (JudgeDeclarationRows).
+    // cause with no record (rule W), and is the limit there too where its atom has none (JudgeDeclarationRows). A formation root's row over
+    // a projection without evidence (FormationRow) rests on that projection's record.
     private void CollectDeclarationRows()
     {
         var remaining = 0;
@@ -486,7 +503,8 @@ public sealed partial class Binding
                 }
 
                 this.obligationSet.Remove(new(obligation));
-                if (obligation.Discharge == OriginDischarge.CallBorrows || this.PublishedPremise(obligation, longer, shorter))
+                if (obligation.Discharge == OriginDischarge.CallBorrows || this.PublishedPremise(obligation, longer, shorter) ||
+                    (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner) is null))
                 {
                     continue;
                 }

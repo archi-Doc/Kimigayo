@@ -493,18 +493,22 @@ public class ConditionalConformanceBindingTest
             "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
             "struct H {a, b}\n    Self is L<ref/(ref/i32 during a) during a, ref/(ref/i32 during b) during a>\n" + members));
 
-    // SPEC 6.2.2, 11.9.2, 8.8.2 (PLAN G801; the Middle's MR7: inh-v, inh-base-i): an inherited conformance's bridge is compared under
-    // the derived Type's premises: `origin y outlives x` proves the base's fit through the path (rejected before C2); without it only
-    // the base clause fails, and the Base's own valid conformance keeps no record (it had one before C2).
+    // SPEC 6.2.2, 11.9.2, 8.8.2, 15.3.2 (PLAN G801; the Middle's MR7: inh-v, inh-base-i; O-819 (B)): an inherited conformance's bridge is
+    // compared under the derived Type's premises: `origin y outlives x` proves the base's fit through the path, and without it the base's
+    // clause is D's published condition, which D assumes. Either way D records nothing and its use owes the relation once.
     [Theory]
-    [InlineData("    origin y outlives x\n", "clean")]
-    [InlineData("", "1*UnprovenOriginRelation_Kd")] // the base clause's record is the judge's at the base node (the Hold, H12; DECISIONS Q13, counted by code); D's record names its clause and is derived (G1141-in B1, Q13 class 4: InvalidTypeFormation_Kd -1)
-    public void AnInheritedConformancesBridgeIsComparedUnderTheDerivedTypesPremises(string premise, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+    [InlineData("    origin y outlives x\n")]
+    [InlineData("")]
+    public void AnInheritedConformancesBridgeIsComparedUnderTheDerivedTypesPremises(string premise)
+    {
+        var source = "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
             "open struct Base {a, b}\n    origin b outlives a\n    Self is L<ref/i32 during a, ref/i32 during b>\n" +
             "    public var item: ref/i32 during a\n    public var other: ref/i32 during b\n" +
-            "struct D {x, y} : Base{v}\n    origin v.a == x\n    origin v.b == y\n" + premise));
+            "struct D {x, y} : Base{v}\n    origin v.a == x\n    origin v.b == y\n" + premise;
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
+        Assert.Equal("1*UnprovenOriginRelation_Kd", DiagnosticCorpus.RecordProfile(
+            source + "func use(x: ref/i32, y: ref/i32)\n    let d: Option<D{z}> = .None\n        origin z.x == x\n        origin z.y == y\n"));
+    }
 
     // SPEC 8.8.2, 11.9.2 (PLAN G801; the Middle's MR7: g-copy-v, g-copy-i): a generic caller of a Copy-bridge conformance proves its
     // `when` at the call; a caller whose binder still admits `uniq` fails only that proof.

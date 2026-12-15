@@ -52,7 +52,7 @@ public partial class OriginRelationDiagnosticTest
             "    public func m(self: ref/Self, l: ref/i32) -> ref/i32 during a => l\n",
             ["UnprovenOriginRelation_Kd l"]
         },
-        // a-base-method-dep (twin a-base-method-dep-r1)
+        // a-base-method-dep (twin a-base-method-dep-r1: the base's `b outlives a` is D's published formation, which m assumes; O-819 (B))
         {
             "struct C {s}\n    public let r: ref/i32 during s\n" +
             "    public init(r: ref/i32 during s) => self.r = r\nopen struct B<T>\n    public init() => ()\n" +
@@ -65,7 +65,7 @@ public partial class OriginRelationDiagnosticTest
             "struct D {a, b} : B<(ref/C{x} during a, i32)>\n    origin x.s == b\n" +
             "    public init() : base() => ()\n" +
             "    public func m(self: ref/Self, l: ref/i32 during b) -> ref/i32 during a => l\n",
-            ["UnprovenOriginRelation_Kd ref/C{x} during a", "UnprovenOriginRelation_Kd l"]
+            []
         },
         // a-fn-clause (twin a-fn-clause-valid)
         {
