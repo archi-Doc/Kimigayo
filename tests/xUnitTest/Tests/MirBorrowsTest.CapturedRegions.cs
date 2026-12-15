@@ -299,6 +299,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32)\n    origin t outlives static\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during (u and t) = x\n        need(m)\n" + Main)] // meetx-v
     [InlineData(Keep + "func f(x: ref/i32, t: ref/i32, s: ref/i32 during static) -> () -> i32\n    origin t outlives static\n    origin x outlives static\n    var u: ref/i32 = s\n    let m: ref/i32 during (u and t) = x\n    return keep(m, rd)\n" + Main)] // meetvarrun-v
     [InlineData(Keep + Id2 + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let t = id2(.Some(u))\n        let m: ref/i32 during t = x\n        return keep(m, rd)\n" + Main)] // late-v
+    [InlineData(Keep + Id2 + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let v = (*p)@ref\n        let r: ref/i32 during u = v\n        let w: ref/i32 during v = u\n        let t = id2(.Some(u))\n        let m: ref/i32 during t = x\n        return keep(m, rd)\n" + Main)] // ring-v
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(s: ref/i32 during static, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        let v = (*p)@ref\n        let a: ref/i32 during v = u\n        let b: ref/i32 during u = v\n        let c: ref/i32 during (u and v) = s\n        need(u)\n        need(v)\n" + Main)] // ringboth (PLAN G2312: a stack overflow before)
     public void AStaticOnlyRegionIsOwnedOnceEveryBodyIsBound(string source) => MirTargetSide.Check(source);
 
     // SPEC 10.1, 15.2.3: the invalid twins, a later local source, so the region is not `static` and the obligation fails at the call (h5, and
@@ -360,6 +362,7 @@ public sealed partial class MirBorrowsTest
     // RS-F11's sentence itself (u's candidate `static` is a choice of the meet, so x outlives t is asked); its V label predates that
     // sentence (W-549). A call's region over a raw Borrow takes that Borrow's reading for its value (O-747 (A)), so x held during the
     // call's result outlives it as at a meet (late*-i, PLAN G2297: accepted before, late-i natively -842150451 for 7).
+    // Raw Borrows that outlive each other have one reading, what is above them from outside (ring-i, ring-v).
     [Theory]
     [InlineData("func f(x: ref/i32, t: ref/i32, s: ref/i32 during static) -> ref/i32 during t\n    var u: ref/i32 = s\n    let m: ref/i32 during (u and t) = x\n    let g = func [m] () -> ref/i32 during t\n        return m\n    return g()\n" + Main, "let m: ref/i32 during (u and t) = x")] // clos-i
     [InlineData("func f(x: ref/i32, t: ref/i32, t2: ref/i32, s: ref/i32 during static) -> ref/i32 during t2\n    origin x outlives t\n    var u: ref/i32 = s\n    let k: ref/i32 during t = u\n    let m: ref/i32 during (u and t2) = x\n    let g = func [m] () -> ref/i32 during t2\n        return m\n    return g()\n" + Main, "let m: ref/i32 during (u and t2) = x")] // clos2-i
@@ -380,6 +383,7 @@ public sealed partial class MirBorrowsTest
     [InlineData(Keep + Id2 + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        var b = u\n        let t = id2(.Some(b))\n        let m: ref/i32 during t = x\n        return keep(m, rd)\n" + Main, "let m: ref/i32 during t = x")] // latevar-i
     [InlineData(Keep + Id2 + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let t = id2(.Some(if s@follow > 0 => s else => u))\n        let m: ref/i32 during t = x\n        return keep(m, rd)\n" + Main, "let m: ref/i32 during t = x")] // latejoin-i
     [InlineData(Keep + Id2 + "func j1(r: ref/i32 during q, o: Option<ref/i32 during q>) -> ref/i32 during q => r\nfunc f(y: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let t = id2(.Some(u))\n        let x = j1(u, .Some(y))\n        let m: ref/i32 during t = x\n        return keep(m, rd)\n" + Main, "let m: ref/i32 during t = x")] // latecall-i
+    [InlineData(Keep + Id2 + "func f(x: ref/i32, s: ref/i32 during static, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let v = (*p)@ref\n        let r: ref/i32 during u = v\n        let w: ref/i32 during v = u\n        let t = id2(.Some(u))\n        let m: ref/i32 during t = x\n        return keep(m, rd)\n" + Main, "let m: ref/i32 during t = x")] // ring-i
     public void ARegionReadAsItsCandidateOutlivesItInItsOwnBody(string source, string context)
         => MirTargetSide.Check(source, (DiagnosticCode.UnprovenOriginRelation_Kd, MirTargetSide.At(context, "x")));
 
