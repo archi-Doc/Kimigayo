@@ -411,7 +411,9 @@ public sealed partial class Binding
     // call region still forming (FormingCallRegion); each region once, with the cases that carry it. Each borrow pattern is its own walk
     // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
     // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
-    // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set.
+    // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set. Final's prologue forms each
+    // Closure's walk first (ProduceFailures), while the pass produces, so a located limit its reads reach (CeilingRead) is the pass's
+    // failure; MIR's CarriedIn reads it formed (PLAN G2191).
     private List<(BoundOrigin Region, ulong Cases)> CarriedRegions(BoundClosure plan, Parsing.Koto function)
     {
         if (plan.WalkVersion == this.regionVersion)

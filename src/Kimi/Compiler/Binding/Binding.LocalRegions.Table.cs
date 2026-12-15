@@ -21,8 +21,11 @@ namespace Kimi.Compiler;
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, those of
 // every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the
 // premises at its use hold in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each
-// region it reads in turn (the closure, RS-6a c3-1c); for a region fixed at its call or a region or raw anchor read by its sources, its
-// sources' Conditions; none for any other row, a meet's and a Borrow's Origin's included, with no row or with no answer yet), a row of
+// region it reads in turn (the closure, RS-6a c3-1c); for a call's region, read by its sources (SourcesAreValue), its sources' Conditions;
+// none for any other row, a raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet: the Conditions
+// that computing At(region, ·) tests for presence, closed over what it reads in turn; a case-free read and a read whose cases Binders
+// does not key add none; each kind's part is one reader's read-set, changed in that reader's commit, and BindersCover checks it; PLAN
+// G2191), a row of
 // the table per region per key (T6, binderRows; RS-6b c2a rv4 R2), its value the per-read closure's: each stored row equals that closure
 // for its own region under that region's own body (M's rs-6b ruling 18.2);
 // CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.

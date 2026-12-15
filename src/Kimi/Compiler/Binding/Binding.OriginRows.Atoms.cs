@@ -185,8 +185,8 @@ public sealed partial class Binding
     // of whichever body, as that reading (anchorReadings), `origin` itself where nothing is read; each region
     // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable, not PublishesSources: a `let`
     // region fixed with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the
-    // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, ValueAt). A value names no
-    // region whose value names it back, so the reads end.
+    // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, PositionValue's
+    // PublishesSources). A value names no region whose value names it back, so the reads end.
     private BoundOrigin ReadAt(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Intersection)
