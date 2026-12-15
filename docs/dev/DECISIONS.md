@@ -33175,7 +33175,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       requirement; what outlives the region need not outlive the value, and O-400 (b)'s gate leaves no such row that the values do not prove.
   - **The family** is every region with a published value that a comparison names at either end: an unannotated Closure's own region, a named `let` set's, a slot fixed by an equality, a meet, a raw borrow's anchor, a Function Type's
     value, each at any position. One other row names a region after its publication: a nested function's written result, a Closure's (O-397 (A)) or a named function's, a Type of the body around it
-    (SPEC 15.3.4) at a node of the function's own. Its ends are read as the row's body reads the slot, by the same `EqualValue` (`SuppliedAtUse` with the row), so `n outlives u.s` bounds k.s there too. A parameter's Type (premises; the
+    (SPEC 15.3.4) at a node of the function's own. Its ends are read as the row's body reads the slot, by the same `EqualValue` (`SuppliedAtUse` with the row), so `n outlives u.s` bounds k.s there too. That reading comes
+    first, before a premise shortens the meet (`PremiseMeet`), so a slot and its value written out give the same records (`review/p/sn1u-v`, `sn5u-i`). A parameter's Type (premises; the
     call owes them), a local's annotation, an explicit Type argument and a nested literal's result inside a literal need nothing (`w2/sweep.md`).
   - **Supersedes BU-262's rejected line** "a Callable comparison reading an equality region as its value (one reader's exception; the published relation decides instead)". Its reason no longer holds: the published relation decides the
     verdict at the comparison alone, and takes a relation over a region that takes part in region inference as Proven with nobody recording it on the value, so 24 invalid programs were accepted, 13 of them reading dead storage
