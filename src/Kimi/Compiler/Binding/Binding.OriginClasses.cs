@@ -202,9 +202,11 @@ public sealed partial class Binding
     // The C1-F4 view's classes (2a0-D section 3's precedence; DECISIONS R4-M101 E5, BU-102; board C-400: a row's every end is one A5 judges
     // in the body): whether the view of `body` gives `origin` a class: static, a Constraint set or an Unbound end (Dependent, R4-M118); a
     // declaration atom of `body`'s contract (row 1: not ForeignDeclarationAtom); a meet whose every operand is classed; any other atom
-    // formed in a body (E5) that is pending, `body`'s own call atom (row 5), its root (RootOf) or an enclosing body's atom (row 6). Never
-    // another declaration's atom (row 1) or another body's root (row 9), which no relation of `body` names. ClassifyAtom classes exactly
-    // these (and, in a constructor's slice, its layer's roots); LeavesBodyRows leaves a row only over them, operand by operand.
+    // formed in a body (E5) that is a pending ρ, `body`'s own call atom (row 5), its root (RootOf) or an enclosing body's atom (row 6).
+    // Never another declaration's atom (row 1) or another body's root (row 9), an environment binding's of a Closure inside `body` among
+    // them, pending or not, which no relation of `body` names. ClassifyAtom classes exactly these (and, in a constructor's slice, its
+    // layer's roots); LeavesBodyRows leaves a row only over them, operand by operand, and an Origin that a local's initializer omits takes
+    // no other bound (BoundedInitializer; PLAN G2269).
     internal bool ClassedIn(BoundOrigin origin, ExecutableBody body)
     {
         switch (origin.Kind)
@@ -227,7 +229,7 @@ public sealed partial class Binding
 
         var role = RoleOf(origin);
         return (role is not (ProjectionRole.None or ProjectionRole.Place) || origin.Body.IsBody) &&
-            (PendingAtom(origin) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
+            ((role == ProjectionRole.ClosureValue && PendingAtom(origin)) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544, G936): whether `origin` is, or has as a meet operand, a call's

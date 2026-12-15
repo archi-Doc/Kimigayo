@@ -571,7 +571,7 @@ public sealed partial class Binding
                     return this.FailMismatch(use, use, result, expected, decided);
                 }
 
-                if (!this.FitsValueAt(result, expected, use, use, out var failure))
+                if (!this.FitsValueAt(result, expected, use, out var failure))
                 {
                     return this.FailMismatch(use, use, result, expected, failure);
                 }
@@ -888,7 +888,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            var fits = adapts && (this.JudgeSelectedInput(source, kind, type.Semantics, actual, adaptedType) || this.FitsValueAt(adaptedType, type, source, source, out failure));
+            var fits = adapts && (this.JudgeSelectedInput(source, kind, type.Semantics, actual, adaptedType) || this.FitsValueAt(adaptedType, type, source, out failure));
             var acquisition = this.acquisitionFailure is { } deferred && (fits || this.FitsStructuralPartAt(adaptedType, type, source))
                 ? deferred : default(AcquisitionFailure?);
             if (acquisition is { } failed)
