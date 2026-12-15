@@ -630,8 +630,11 @@ public sealed partial class Binding
             {
                 this.EnterJointSplitPart();
 
+                // SPEC 8.1.2 (PLAN G2249): the result premises are read under the binding that Bound reads the implementation's Types under.
+                var pairs = item is not null ? (this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default)
+                    : frame is { } slots ? SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]) : SubstitutionOf(function, container, default, default);
                 this.failedResultPremise = null;
-                if (!this.ProvesResultPremises(function, result, use, comparison))
+                if (!this.ProvesResultPremises(function, pairs, result, use, comparison))
                 {
                     this.contractFailure = this.PremiseFailure(ComparisonFailureKind.ResultPremise, use, comparison);
                     return false;

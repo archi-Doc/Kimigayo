@@ -110,7 +110,8 @@ public sealed partial class Binding
             }
 
             var result = this.WrittenSignaturePart(implementation, implementation.InputCount) is { } output ? Translate(output) : null;
-            if (result is not null && !this.ProvesResultPremises(implementation.Binder, result, requirement.Binder, comparison with { Conforming = conformance }))
+            var pairs = SubstitutionOf(implementation.Binder, declaringType, arguments.AsSpan(0, requirement.GenericCount), default); // SPEC 8.1.2: Corresponding's binding.
+            if (result is not null && !this.ProvesResultPremises(implementation.Binder, pairs, result, requirement.Binder, comparison with { Conforming = conformance }))
             {
                 return ConstraintProof.Refuted; // SPEC 15.3.7, 11.9.1: the implementation's result premises, a getter's too, follow from the requirement's.
             }

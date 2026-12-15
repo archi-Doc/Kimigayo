@@ -419,7 +419,8 @@ public partial class ResultPremiseTest
     // an inherited implementation, alone or beside a premise of the requirement (mixed), or from what the conformance's own associated-Type
     // bindings need, those that the Contract declaring the requirement declares or inherits (SPEC 8.6.1, 8.5.5; parent, parent-own): neither
     // another conformance's, conditional or not (published-other, published-later, published-conditional), nor a child Contract's, which a
-    // use through the parent does not owe (child). Labels from SPEC before the runs:
+    // use through the parent does not owe (child). A pair binder's layer is the layer its binding forms (SPEC 8.1.2; PLAN G2249: pair).
+    // Labels from SPEC before the runs:
     // `artifacts/units/root-relations/rr1c1/labels.md`. Fail first: every `-i` row was accepted.
     public static TheoryData<string, string, string> ComparedResultRows => new()
     {
@@ -450,12 +451,34 @@ public partial class ResultPremiseTest
         { "getter-v", GetterConformance("    origin a outlives b\n"), string.Empty },
         { "inherited-getter-v", InheritedGetter("    origin a outlives b\n"), string.Empty },
         { "inherited-getter-i", InheritedGetter(string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-i", PairReference("Option<s0/(ref/i32 during a) during z>", "Option<ref/(ref/i32 during b) during q>", string.Empty), "UnprovenOriginContract_Kd: *" },
+        { "pair-v", PairReference("Option<s0/(ref/i32 during a) during z>", "Option<ref/(ref/i32 during b) during q>", "    origin b outlives e\n"), string.Empty },
+        { "pair-below-i", PairReference("Option<ref/(s0/(ref/i32 during a) during z) during y>", "Option<ref/(ref/(ref/i32 during b) during q) during q>", string.Empty), "UnprovenOriginContract_Kd: *" },
+        { "pair-below-v", PairReference("Option<ref/(s0/(ref/i32 during a) during z) during y>", "Option<ref/(ref/(ref/i32 during b) during q) during q>", "    origin b outlives e\n"), string.Empty },
+        { "pair-inherited-i", PairInherited("Option<s/(ref/i32 during a) during b>", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-inherited-v", PairInherited("Option<s/(ref/i32 during a) during b>", "    origin a outlives b\n"), string.Empty },
+        { "pair-stored-inherited-i", PairInherited("Option<ref/(s/i32 during a) during b>", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-stored-inherited-v", PairInherited("Option<ref/(s/i32 during a) during b>", "    origin a outlives b\n"), string.Empty },
     };
 
     [Theory]
     [MemberData(nameof(ComparedResultRows))]
     public void AComparisonProvesTheResultItsImplementationAssumes(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 8.1.2, 8.6.3 (PLAN G2249): a layer that a pair's binding formed and the same layer as written are two parts, whose rows rest on
+    // other premises (WellFormedPremise.ByBinding): the answer does not depend on which of them the result Type names first.
+    [Fact]
+    public void APairsLayerAndTheWrittenOneAreTwoPartsInEitherOrder()
+    {
+        const string Bound = "s/(ref/(ref/i32 during a) during b) during b";
+        const string Written = "ref/(ref/i32 during a) during b";
+        const string Stored = "ref/(ref/i32 during self) during self";
+        Assert.Equal(Records(Bound, Written, $"ref/({Stored}) during self, {Stored}"), Records(Written, Bound, $"{Stored}, ref/({Stored}) during self"));
+
+        static string[] Records(string first, string second, string required)
+            => CompilationTestHelper.RecordsAtLines(PairInherited($"Option<({first}, {second})>", "    origin a outlives b\n").Replace($"Option<{Stored}>", $"Option<({required})>", StringComparison.Ordinal) + Main);
+    }
 
     // The record names the clause's relation, an equality's failing direction (DIAGNOSTICS; PLAN G1084's result half).
     [Fact]
@@ -891,6 +914,18 @@ public partial class ResultPremiseTest
             "    public computed value: Option<ref/(ref/i32 during a) during b>\n        get() -> Option<ref/(ref/i32 during a) during b> => .None\n",
             clause,
             string.Empty);
+
+    private static string PairReference(string result, string required, string clause)
+        => "func pick<s0/S0>(v: ref/i32 during a, p: uniq/(ref/i32 during z)) -> " + result + "\n    s0 is ref or uniq\n    p@follow = v\n    return .None\n" +
+            "func k(o: ref/i32 during b, p: uniq/(ref/i32 during e), m: ref/i32 during q)\n    origin b outlives q\n    origin e outlives q\n" + clause +
+            $"    let g: (ref/i32 during b, uniq/(ref/i32 during e)) -> {required} = pick<ref/i32 during static>\n";
+
+    private static string PairInherited(string result, string clause)
+        => Inheriting(
+            "contract K\n    func give(self: ref/Self) -> Option<ref/(ref/i32 during self) during self>\n",
+            $"    public func give(self: ref/Self) -> {result} => .None\n",
+            clause,
+            string.Empty).Replace("Base {a, b}\n", "Base<s/T> {a, b}\n    s is ref or uniq\n", StringComparison.Ordinal).Replace("Base{h}", "Base<ref/i32 during static>{h}", StringComparison.Ordinal);
 
     private static string Other(string text) => text.Replace("K", "L", StringComparison.Ordinal).Replace("give", "other", StringComparison.Ordinal);
 

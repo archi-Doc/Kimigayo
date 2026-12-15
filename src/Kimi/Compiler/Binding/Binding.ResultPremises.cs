@@ -128,12 +128,13 @@ public sealed partial class Binding
     private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
 
     // SPEC 8.6.1, 8.6.3: whether a conformance's result premise rests on the conforming Type's clauses and the conformance's own conditions
-    // too (CallableInstance.Conforming): a declared clause and every premise of a getter, which no comparison asked before PLAN G2223 and
-    // G2229, so the reading accepts no program that was rejected. A function's stored relation, asked since the first whole-contract
-    // comparison, does not: a slot that a nested signature binds owes no well-formedness of its Type yet (PLAN G2225), so it would accept
-    // an invalid one. Temporary: it goes, with the test in ProvesPremises, when every occurrence owes the Type's clauses (G2225) and every
-    // use of a conformance as evidence owes its conditions (G2242, G2256); every row of a conformance reads both then.
-    private static bool ReadsConformingType(in WellFormedPremise premise, Koto? definition) => premise.Clause is not null || definition is PropertyAccessorKoto;
+    // too (CallableInstance.Conforming): a declared clause, every premise of a getter and one inside what a pair's binding formed, which no
+    // comparison asked before PLAN G2223, G2229 and G2249, so the reading accepts no program that was rejected. A function's other stored
+    // relations, asked since the first whole-contract comparison, do not: a slot that a nested signature binds owes no well-formedness of
+    // its Type yet (PLAN G2225), so it would accept an invalid one. Temporary: it goes, with the test in ProvesPremises, when every
+    // occurrence owes the Type's clauses (G2225) and every use of a conformance as evidence owes its conditions (G2242, G2256); every row
+    // of a conformance reads both then.
+    private static bool ReadsConformingType(in WellFormedPremise premise, Koto? definition) => premise.Clause is not null || premise.ByBinding || definition is PropertyAccessorKoto;
 
     // A premise as a row of the forming body at `at`: a Type's declared clause, or a borrow layer's stored relation (WellFormed).
     private static BindingObligation WellFormedRow(in WellFormedPremise premise, Koto at)
@@ -572,13 +573,14 @@ public sealed partial class Binding
     // SPEC 15.3.7 (the owner's (a)): a whole-contract comparison proves the implementation's result condition for its substituted result
     // from the required contract's premises at `use`: the result premises of a definition that assumes them, a named function's or a
     // getter's (AssumedResult; PLAN G2229), its Types' clauses included (PLAN G2223); an anonymous function's result well-formedness,
-    // which is no premise of its body (SPEC 15.3.4, 15.6.1, DECISIONS R4-M162) and which every comparison judges.
-    private bool ProvesResultPremises(Koto definition, BoundType result, Koto use, in CallableInstance comparison)
+    // which is no premise of its body (SPEC 15.3.4, 15.6.1, DECISIONS R4-M162) and which every comparison judges. `pairs` is the binding
+    // of the definition's Type slots, so a pair binder's layer is read as the layer it forms (PatternPart; PLAN G2249).
+    private bool ProvesResultPremises(Koto definition, in CallSubstitution pairs, BoundType result, Koto use, in CallableInstance comparison)
     {
         if (definition is not FunctionKoto { IsAnonymous: true })
         {
             return AssumedResult(definition) is not { StoresOrigin: true } assumed ||
-                this.ProvesPremises(new(this, assumed, default, result, null, WellFormedSubject.NamedResult, definition, use, comparison), use, comparison);
+                this.ProvesPremises(new(this, assumed, pairs, result, null, WellFormedSubject.NamedResult, definition, use, comparison), use, comparison);
         }
 
         if (result.StoresOrigin && this.FailedWellFormedness(result, comparison, use) is { } failed)
