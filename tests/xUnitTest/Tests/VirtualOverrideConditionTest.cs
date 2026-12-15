@@ -84,6 +84,15 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
         Assert.True(codes == string.Join(" ", c.Binding.Issues.Select(static x => x.Code.ToString()).Order(StringComparer.Ordinal)), $"{form}: {MinimalEmissionTest.Describe(c)}");
     }
 
+    // PLAN G2196 (SPEC 6.4.3, 23.1.2; twins `artifacts\units\g2187-c2\p2`, labelled from SPEC first): the override's inherited premises
+    // record by JudgeFacts' rule. A premise failed on its missing-information part (`(Nope)`) rests on it, and `T is not Copy`, Refuted for
+    // `i32`, is the override's own declaration error whatever the order of the two (ovr-i; dev recorded only the first, ovrr-i).
+    [Theory]
+    [InlineData("ovr-i", "open struct Base<T, F>\n    public virtual func read(self: objref/Self) -> i32\n        F is Callable<owner, (Nope) -> i32>\n        T is not Copy\n        return 1\nstruct Derived : Base<i32, i32>\n    override func read(self: objref/Self) -> i32 => 2")]
+    [InlineData("ovrr-i", "open struct Base<T, F>\n    public virtual func read(self: objref/Self) -> i32\n        T is not Copy\n        F is Callable<owner, (Nope) -> i32>\n        return 1\nstruct Derived : Base<i32, i32>\n    override func read(self: objref/Self) -> i32 => 2")]
+    public void AnOverridesInheritedPremisesRecordWhateverTheirOrder(string form, string program)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32> | InvalidConstraint_Kd: override func read(self: objref/Self) -> i32 => 2");
+
     // R7-E2 E2-5a (B's O8 and C3, M1; labelled from SPEC first): an override of a slot whose substituted condition is Refuted (x1) or
     // Error (s5n: `contract Bad: Missing`) also breaking the slot's external names (6.4.2's third step) fails two independent requirements:
     // the names are the two declarations' own, so each is its own record at the override (SPEC 6.4.3, 23.1.2; dev kept the first only).

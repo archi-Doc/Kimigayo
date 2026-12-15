@@ -475,16 +475,26 @@ public sealed partial class Binding
         premises.Function = function;
         // ResetPass owns this shared environment. Resetting premises would also erase the body's facts.
         premises.Constraints = bodyScope.Constraints ??= new();
-        this.InheritVirtualConstraints(function, this.scopes[slot.Original], slot, premises);
+        Koto? resting = null;
+        this.InheritVirtualConstraints(function, this.scopes[slot.Original], slot, premises, ref resting);
         if (HirTables.Symbol(slot.Original)!.ConditionalDeclaration is { } block)
         {
-            this.InheritVirtualConstraints(function, this.scopes[block], slot, premises);
+            this.InheritVirtualConstraints(function, this.scopes[block], slot, premises, ref resting);
+        }
+
+        // G2196 (JudgeFacts' rule): the override's record rests on the first resting premise's part only when no inherited premise of
+        // either source failed on its own.
+        if (resting is not null && this.RecordedFailure(function) == BindingFailure.None)
+        {
+            this.FailConstraint(function, resting);
         }
 
         this.ExpandScopeContractPremises(premises);
     }
 
-    private void InheritVirtualConstraints(FunctionKoto function, BindingScope source, VirtualSlot slot, BindingScope premises)
+    // `resting`: the missing-information part the first premise failing on one rests on (FindConformanceDiagnosticCause; the proof runs
+    // in no judgment frame, so the cause channel names none), held by the caller across both sources.
+    private void InheritVirtualConstraints(FunctionKoto function, BindingScope source, VirtualSlot slot, BindingScope premises, ref Koto? resting)
     {
         if (source.Constraints is not { } environment)
         {
@@ -504,7 +514,15 @@ public sealed partial class Binding
             premises.Constraints!.AddStatement(bound, source.Owner, fact); // the slot's premise as written (SPEC 6.4.2 step 3, 8.11.4)
             if (proof is ConstraintProof.Refuted or ConstraintProof.Error)
             {
-                this.FailConstraint(function, this.FindConformanceDiagnosticCause(source.Owner, fact));
+                if (this.FindConformanceDiagnosticCause(source.Owner, fact) is { } part)
+                {
+                    resting ??= part;
+                }
+                else
+                {
+                    this.FailConstraint(function);
+                }
+
                 FailRefuted(bound);
             }
         }
