@@ -821,7 +821,7 @@ public sealed partial class Binding
             for (var i = adaptations; i < this.lateAdaptations.Count; i++)
             {
                 var (part, type) = this.lateAdaptations[i];
-                if (!this.AdaptAtPosition(part, HirTables.TypeOf(part)!, type, use))
+                if (!this.AdaptAtPosition(part, HirTables.TypeOf(part)!, type))
                 {
                     failedConversion ??= part;
                 }
@@ -848,7 +848,7 @@ public sealed partial class Binding
     // what that delivers taking the use-site fit at the position's Type as a source does at a Type known first (FitsValueAt at the part,
     // as in DecideResult's step 4; R7-O1: its Origin positions are rows A5 judges). False when the erasure, the acquisition or its located
     // limits (no fit formed then, rule W, as JudgeCallFit) or that fit failed: the part's own record.
-    private bool AdaptAtPosition(Koto part, BoundType actual, BoundType type, Koto use)
+    private bool AdaptAtPosition(Koto part, BoundType actual, BoundType type)
     {
         if (actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && type.Kind == BoundTypeKind.Function)
         {
@@ -856,7 +856,7 @@ public sealed partial class Binding
         }
 
         var delivered = this.ExpectedAdaptation(part, actual, type); // The selected destination writes its own row.
-        if (delivered is null || this.FitsValueAt(delivered, type, use, part, out var failure))
+        if (delivered is null || this.FitsValueAt(delivered, type, part, out var failure))
         {
             return delivered is not null;
         }
