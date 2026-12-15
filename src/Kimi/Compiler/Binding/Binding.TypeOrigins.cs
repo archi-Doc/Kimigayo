@@ -399,44 +399,23 @@ public sealed partial class Binding
         => annotation.OriginExpression is { } expression ? this.BindOrigin(expression, scope) : this.BindOriginName(annotation.OriginName!, use, scope, out _);
 
     // SPEC 15.6.1: each relation is the well-formedness of the Type occurrence `use` (WellFormed), never a fit of a value: every Origin
-    // of OwnedOrigins(inner) (SPEC 15.2.3) outlives `outer`. A held Function Type's part is its call signature with its own per-call
-    // Origins closed (DECISIONS BU-73, StoredSignature): its fixed Origins relate, its per-call Origins never do, as they cannot escape
-    // their binder (SPEC 15.3.4). `discharge` applies to the Origins stored directly in `inner`; those of its components are judged,
-    // except below a definition's assumed result layer (AssumedResult, the walk's state, whose own rows are Judgment rows): there a held
-    // Function Type's Origins form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). `condition` is the Semantics case in
-    // which `outer` stores `inner`; a pair layer's own slot, the implicit `o` of an original `s/T` included, is stored only in its binder's
-    // borrow cases (SPEC 15.6.5). The layers below one written layer share its use's scope.
+    // of OwnedOrigins(inner) (SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives `outer`, its own
+    // stored Type the row's Type. `discharge` applies to the Origins stored directly in `inner`; those of its parts are judged, except
+    // below a definition's assumed result layer (AssumedResult, whose own rows are Judgment rows): there a held Function Type's Origins
+    // form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). `condition` is the Semantics case in which `outer` stores
+    // `inner`; a stored slot is stored only in its binder's borrow cases (RequiredCondition of its item's Case, SPEC 15.6.5). The layers
+    // below one written layer share its use's scope; a written Type's retention is in no comparison (default). A revisit would form the
+    // same rows, which the obligation list keeps once (DECISIONS BU-19).
     private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge = OriginDischarge.Judgment, BorrowPattern condition = default)
     {
-        if (!inner.StoresOrigin)
+        foreach (var stored in new StoredOrigins(this, inner, ref use, default))
         {
-            return;
-        }
-
-        var below = discharge is OriginDischarge.AssumedResult or OriginDischarge.HeldResult
-            ? inner.Kind == BoundTypeKind.Function ? OriginDischarge.HeldResult : discharge
-            : OriginDischarge.Judgment;
-        var row = discharge == OriginDischarge.AssumedResult ? below == OriginDischarge.HeldResult ? below : OriginDischarge.Judgment : discharge;
-        inner = this.StoredSignature(inner);
-
-        // A written Type's retention at its use, in no comparison (default).
-        if (this.StoredSlot(inner, ref use, out var slot, default) is { } origin && !HeldAlone(origin, outer))
-        {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(slot)));
-        }
-
-        for (var i = 0; i < inner.OriginArguments.Count; i++)
-        {
-            var argument = inner.OriginArguments[i];
-            if (!HeldAlone(argument, outer))
+            var row = discharge == OriginDischarge.AssumedResult ? stored.Held ? OriginDischarge.HeldResult : OriginDischarge.Judgment
+                : stored.Direct ? discharge : OriginDischarge.Judgment;
+            if (!HeldAlone(stored.Origin, outer))
             {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, argument, outer, WellFormed: true, Discharge: row, Condition: condition));
+                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, stored.Origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
             }
-        }
-
-        for (var i = 0; i < PartCount(inner); i++)
-        {
-            this.RetainInnerOutlives(Part(inner, i), outer, ref use, below, condition);
         }
     }
 

@@ -236,7 +236,7 @@ public enum OriginDischarge : byte
     AssumedResult,
 
     /// <summary>A fixed Origin of a Function Type held below a borrow layer of a definition's assumed result Type (SPEC 15.2.3, 15.6.1):
-    /// the result premise assumes it (StoredPremisePart, R3's held part: OriginPremiseRule.HeldResult) but no call carries that part yet
+    /// the result premise assumes it (AddStoredPremises, R3's held part: OriginPremiseRule.HeldResult) but no call carries that part yet
     /// (WellFormedPremises.EnterStored), so the definition proves it from its premises without that part; where they do not, the row is
     /// the located Unsupported_Kd at its use, the written borrow layer (CollectDeclarationRows, PublishedPremise). It goes when EnterStored
     /// carries a held Function Type's fixed Origins to each call and the whole-contract comparison discharges them over the
