@@ -596,6 +596,7 @@ public sealed partial class Binding
     // (IsSlotRegion) stands for a solved variable and is neither (J2), and a local input is fixed in its body (PLAN G1127 R1). Nor is a
     // region that its own call has fixed (TakesNoLaterBound): it has its bounds, so it is evidence as any other Origin, and the slot's
     // Origin is the meet of both (SPEC 15.3.6), in either order; filled, its bound would be lost (`last(p, pick(p, .Some(n@ref)))`).
+    // Nor is a region of an enclosing body, a call's that still forms around this Closure included: it is fixed here (SPEC 15.3.4, 15.6.5).
     // `type` with each open region replaced by the Origin that `other` has at the same position, when that one is an ordinary Origin,
     // or also an open region of `other` (`takeOpen`), so that two open positions keep the earlier region. Unequal structure is left to
     // the caller's ordinary comparison.
@@ -640,7 +641,7 @@ public sealed partial class Binding
         }
 
         BoundOrigin? Fill(BoundOrigin? origin, BoundOrigin? supplied, bool takeOpen)
-            => origin is { IsOpenStandIn: true } && !IsSlotRegion(origin) && !this.TakesNoLaterBound(origin) && supplied is not null &&
+            => origin is { IsOpenStandIn: true } && !IsSlotRegion(origin) && !this.TakesNoLaterBound(origin) && !EnclosingAtom(origin, this.formingBody) && supplied is not null &&
                 (supplied.Kind != OriginKind.Inference || (takeOpen && supplied.Open)) ? supplied : origin;
     }
 

@@ -1970,9 +1970,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.True(check.Accepted, string.Join("\n", check.Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
     }
 
-    // SPEC 10.8, 15.3.6 (PLAN G2334): a region that an argument's own call has fixed is no open position, so the Origin of an argument before
+    // SPEC 10.8, 15.3.6 (PLAN G2343): a region that an argument's own call has fixed is no open position, so the Origin of an argument before
     // it never replaces it: T's Origin is the meet of both, whatever the order and the place, and the Borrow of m stays in the result, which
-    // each twin reads after m is written.
+    // each twin reads after m is written. Nor is the region of a call that still forms around a Closure (cb's k), fixed in its body (15.6.5).
     [Theory]
     [InlineData("first", "", "last(p, pick(p, .Some(m@ref)))")]
     [InlineData("reversed", "", "last(pick(p, .Some(m@ref)), p)")]
@@ -1983,11 +1983,15 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("option", "    let o: Option<ref/i32> = .Some(pick(p, .Some(m@ref)))\n", "lasto(p, o)")]
     [InlineData("array", "", "lasta(p, [pick(p, .Some(m@ref))])")]
     [InlineData("closure-input", "", "lastf(p, pick(p, .Some(m@ref)), func (r) => r@follow)")]
+    [InlineData("enclosing", "", "cb(p, func [p] (e) => last(p, e), .Some(m@ref))")]
+    [InlineData("enclosing-call", "", "cb(p, func [p] (e) => last(p, pick(e, .None)), .Some(m@ref))")]
     public void ARegionItsCallFixedIsNeverFilledByAnotherArgument(string form, string before, string value)
     {
         const string Head = "func pick(d: ref/i32 during k, own: Option<ref/i32 during k>) -> ref/i32 during k\n    return match own\n        .Some(let r) => r\n        .None => d\n" +
             "func last<T>(a: T, b: T) -> T => b@move\nfunc last3<T>(a: T, b: T, c: T) -> T => b@move\nfunc lasto<T>(a: T, b: Option<T>) -> T => a@move\nfunc lasta<T>(a: T, b: Array<T>) -> T => a@move\n" +
-            "func lastf<T>(a: T, b: T, f: (T) -> i32) -> T => b@move\nfunc use(p: ref/i32 during static, b: ref/i32) -> i32\n    var m: i32 = 3\n";
+            "func lastf<T>(a: T, b: T, f: (T) -> i32) -> T => b@move\n" +
+            "func cb(a: ref/i32 during k, f: (ref/i32 during k) -> ref/i32 during k, x: Option<ref/i32 during k>) -> ref/i32 during k\n    return match x\n        .Some(let v) => f(v)\n        .None => f(a)\n" +
+            "func use(p: ref/i32 during static, b: ref/i32) -> i32\n    var m: i32 = 3\n";
         var bound = Head + before + $"    let r = {value}\n";
         CompilationTestHelper.AssertRecordsAtLines(form, bound + "    let w = r@follow\n    m = 5\n    return w\n" + Main, string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", bound + "    m = 5\n    return r@follow\n" + Main, "ComparisonLoanConflict_Kd: m = 5");
