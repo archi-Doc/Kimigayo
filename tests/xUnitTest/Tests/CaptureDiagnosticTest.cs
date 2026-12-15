@@ -277,6 +277,43 @@ public class CaptureDiagnosticTest
     public void AnInnerEntryAcquiresTheEnclosingEnvironmentBinding(string body, string records)
         => Assert.Equal(records, Records("func g() -> ()\n    var n: i32 = 1\n" + body + Main));
 
+    // SPEC 7.7.2, 15.2.3, 15.6.1 (PLAN G2245): a bare entry acquires as `let c = c` would in the body that evaluates the literal, and an
+    // omitted list's capture is Copy there, so C's condition (T is Owned) rests on that body's premises: an input of the literal that
+    // gives `a outlives static` proves nothing of its captures, and proves the Copies of its own body (body) and of the entries that
+    // body evaluates (inner entry). Each row is valid with `premise` at the mark. The first two were InternalInvariant_Kd.
+    [Theory]
+    [InlineData("entry", "func k(x: ref/i32 during a) -> i32\n§    let c = C<ref/i32 during a>.init(x)\n    let f = func [c] (p: Option<ref/(ref/i32 during a) during static>) -> i32 => 0\n    return 0", "    origin a outlives static\n", "TransferRequired_Kd c")]
+    [InlineData("omitted", "func k(x: ref/i32 during a) -> i32\n§    let c = C<ref/i32 during a>.init(x)\n    let f = func (p: Option<ref/(ref/i32 during a) during static>) -> i32 => peek(c@ref)\n    return 0", "    origin a outlives static\n", "TransferRequired_Kd func (p: Option<ref/(ref/i32 during a) during static>) -> i32 => peek(c@ref)")]
+    [InlineData("inner entry", "func k(x: ref/i32 during a) -> i32\n    let c = C<ref/i32 during a>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = func [c] () -> i32 => 0\n        let h = func [c] () -> i32 => 0\n        return 0\n    return 0", ", p: Option<ref/(ref/i32 during a) during static>", "TransferRequired_Kd c | TransferRequired_Kd c")]
+    [InlineData("body", "func k(x: ref/i32 during a) -> i32\n    let c = C<ref/i32 during a>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = c\n        let h = c\n        return 0\n    return 0", ", p: Option<ref/(ref/i32 during a) during static>", "TransferRequired_Kd c | TransferRequired_Kd c")]
+    [InlineData("value", "func k(x: ref/i32 during a) -> i32\n§    let c = C<ref/i32 during a>.init(x)\n    let f = func [c@move] (p: Option<ref/(ref/i32 during a) during static>) -> i32 => 0\n    let g = f\n    let h = f\n    return 0", "    origin a outlives static\n", "TransferRequired_Kd f | TransferRequired_Kd f")]
+    public void ACapturesCopyReadsThePremisesOfTheBodyThatEvaluatesTheLiteral(string form, string program, string premise, string records)
+    {
+        const string C = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\nfunc peek<T>(c: ref/C<T>) -> i32 => 0\n";
+        Assert.Equal((form, records), (form, Records(C + program.Replace("§", string.Empty, StringComparison.Ordinal) + Main)));
+        Assert.Equal((form, string.Empty), (form, Records(C + program.Replace("§", premise, StringComparison.Ordinal) + Main)));
+    }
+
+    // SPEC 15.3.6, 8.3.3 (PLAN G2297): the capture's Copy rests on the region of a call's result, whose source is the `var` b: every bound
+    // of b counts, a later line's too (`b = n@ref`), so the creation is judged again once the body is bound; an erasure of a Closure whose
+    // creation failed adds nothing, nor does a use above it, bound already, through parentheses too. Each row is valid where the later line
+    // stores p again.
+    [Theory]
+    [InlineData("entry", "    let f = func [c] () -> i32 => 0\n", "TransferRequired_Kd c")]
+    [InlineData("omitted", "    let f = func () -> i32 => peek(c@ref)\n", "TransferRequired_Kd func () -> i32 => peek(c@ref)")]
+    [InlineData("erased", "    let f: () -> i32 = func [c] () -> i32 => 0\n", "TransferRequired_Kd c")]
+    [InlineData("two", "    let f = func [c] () -> i32 => 0\n    let g = func [c] () -> i32 => 0\n", "TransferRequired_Kd c | TransferRequired_Kd c")]
+    [InlineData("argument", "    _ = take(func [c] () -> i32 => 0)\n", "TransferRequired_Kd c")]
+    [InlineData("grouped argument", "    _ = take((func [c] () -> i32 => 0))\n", "TransferRequired_Kd c")]
+    [InlineData("grouped callee", "    _ = (func [c] () -> i32 => 0)()\n", "TransferRequired_Kd c")]
+    public void ACapturesCopyIsJudgedAgainOnceItsBodyIsBound(string form, string closure, string records)
+    {
+        const string Head = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\nfunc peek<T>(c: ref/C<T>) -> i32 => 0\n" +
+            "func take(f: () -> i32) -> i32 => f()\nfunc id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let c = C<ref/i32 during t>.init(t)\n";
+        Assert.Equal((form, records), (form, Records(Head + closure + "    b = n@ref\n    return 0" + Main)));
+        Assert.Equal((form, string.Empty), (form, Records(Head + closure + "    b = p\n    return 0" + Main)));
+    }
+
     // SPEC 7.7.2, 23.1.2 (PLAN G1602): an enclosing omitted list that captures a non-Copy source forms its environment binding, and
     // only its creation fails (TransferRequired_Kd at the literal), so the inner `[n@uniq]` of that `let`-like binding is its own
     // InvalidAssignment_Kd, as under an explicit `[n]`; where no environment can hold the name (a contextual `self`, never captured
