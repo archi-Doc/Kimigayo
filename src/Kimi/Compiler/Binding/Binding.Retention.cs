@@ -47,6 +47,10 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionOwnCallables = new();
     private readonly Dictionary<BoundType, int> retentionCarriers = new(ReferenceEqualityComparer.Instance);
 
+    // NeverFinite's walk and the regions it has read, reused.
+    private readonly List<BoundOrigin> finiteWork = new();
+    private readonly HashSet<BoundOrigin> finiteReached = new(ReferenceEqualityComparer.Instance);
+
     // The local regions AddRegionMeet has read, and the (part, layer above) pairs AddEnvironmentPremises has entered, in the retention
     // computation being made (EndRetention clears them), reused.
     private readonly HashSet<BoundOrigin> retentionRegions = new(ReferenceEqualityComparer.Instance);
@@ -803,9 +807,9 @@ public sealed partial class Binding
     // that a direct edge relates. The calling body's finite ones (BodyLocal) meet at a second node that the first outlives: their bound is the
     // body, and a chain that requires one to outlive a fixed Origin is Refuted (SPEC 15.6.5), so no implementation that the call may reach
     // relates them so. That body is the innermost one that formed a finite Origin here, an enclosing body's being fixed in it. Where an Origin
-    // is neither finite in it nor fixed around it (FixedAround: a region without a finite bound, such as a Reborrow's, which may equal a fixed
-    // Origin; a raw anchor), or is one that the callee declares (`callee`, its Binder), which the call chooses, also where the callee encloses
-    // the calling body (a recursive call), the two nodes are one. Finite ones stay one among themselves: a local that stores another's
+    // is neither finite in it, nor fixed around it (FixedAround), nor a region of it that is never finite (NeverFinite: a finite Origin outlives a
+    // region only by a row of its body), or is one that the callee declares (`callee`, its Binder), which the call chooses, also where the
+    // callee encloses the calling body (a recursive call), the two nodes are one. Finite ones stay one among themselves: a local that stores another's
     // Borrow relates them, and the calling body's premises are no part of a contract's view (its valid loss: PLAN G2278).
     private void JoinLent(OriginPremiseEnvironment environment, int start, Koto? binder, Koto? callee)
     {
@@ -855,9 +859,10 @@ public sealed partial class Binding
         static bool IsJoined(in RetentionAtom atom, Koto? binder)
             => atom is { Input: >= 0, Own: false } && IsFixed(atom, binder) && !NamesPerCall(atom.Origin, binder);
 
-        // FixedAround for an occurrence: an abstract Type's hidden Origins are fixed where a declaration enclosing the body binds the Type.
+        // Whether an occurrence stands with the fixed Origins: FixedAround, or a region that is NeverFinite; an abstract Type's hidden Origins are
+        // fixed where a declaration enclosing the body binds the Type.
         bool FixedHere(in RetentionAtom atom, ExecutableBody body)
-            => atom.Carrier is not { } carrier ? this.FixedAround(atom.Origin!, body)
+            => atom.Carrier is not { } carrier ? this.FixedAround(atom.Origin!, body) || (RegionIn(atom.Origin!, body) && this.NeverFinite(atom.Origin!, body))
                 : carrier is { Kind: BoundTypeKind.Parameter, Symbol.Scope.Owner: { } owner } && this.InContract(owner, body);
     }
 
@@ -876,6 +881,74 @@ public sealed partial class Binding
         }
 
         return read is not null && this.ResolveReceiver(read) is var atom && this.BoundByItsBody(atom) ? atom : null;
+    }
+
+    // SPEC 15.3.6, 15.6.5 (M's ruling 7 on PLAN G2278): whether no finite Origin outlives `region`, a region of `body`, in any Semantics case: the
+    // body's rows are complete (RetentionState), and each bound recorded on the region and its value in each case, read in turn through the
+    // body's other regions, each once, is fixed around the body. A doubt answers false: a region with neither, or with no analyzed case, a raw
+    // anchor, another declaration's Origin.
+    private bool NeverFinite(BoundOrigin region, ExecutableBody body)
+    {
+        if (!this.retentionComplete)
+        {
+            return false;
+        }
+
+        this.finiteWork.Clear();
+        this.finiteReached.Clear();
+        this.finiteWork.Add(region);
+        while (this.finiteWork.Count != 0)
+        {
+            var origin = this.finiteWork[^1];
+            this.finiteWork.RemoveAt(this.finiteWork.Count - 1);
+            if (!this.finiteReached.Add(origin))
+            {
+                continue;
+            }
+
+            var read = this.finiteWork.Count;
+            for (var i = 0; this.LocalRegionBound(origin, i) is { } bound; i++)
+            {
+                this.finiteWork.Add(bound.Origin);
+            }
+
+            if (origin.Operands.Count != 0)
+            {
+                this.finiteWork.AddRange(origin.Operands);
+                continue;
+            }
+
+            if (!RegionIn(origin, body))
+            {
+                if (!this.FixedAround(origin, body))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (this.ViewPatterns(origin.Binder, []) is not { } patterns)
+            {
+                return false;
+            }
+
+            var pattern = BorrowPattern.None;
+            do
+            {
+                if (this.Table.At(origin, CaseSet(patterns.Fixed | pattern, BorrowPattern.None)) is { } value && !ReferenceEquals(value, origin))
+                {
+                    this.finiteWork.Add(this.ResolveReceiver(this.CompletedOrigin(value)));
+                }
+            }
+            while (!(pattern = pattern.Next(patterns.Free)).IsNone);
+            if (this.finiteWork.Count == read)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,
