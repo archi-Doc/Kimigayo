@@ -952,8 +952,8 @@ public sealed partial class RetentionTest
     // requirement's (one it inherits, one over a Type parameter's layer, one that states a meet on either side or a chain, one that
     // relates a storage it writes) and a virtual's, whose clause may name its Type's slot. An input that no clause relates to the output's
     // Origin is not kept: without the clause, with the clause the other way round, or with `b outlives (p and q)` at a result during p.
-    // The last row is the rule's bound: the Contract reference's own formation (`w outlives z`) is not read, so `e`, input 0, is missing
-    // there (PLAN G2278's open part). Fail-before on db06c1c12: each row that a clause adds lacked it.
+    // Fail-before on db06c1c12: each row that a clause adds lacked it. The last row needs no clause: its conforming Type's formation may
+    // relate `w` and `z` (ALendingErasedCallableKeepsEachFixedInput's rule), so `e`, input 0, is kept.
     [Theory]
     [InlineData("contract K\n    func pick(self: ref/Self, e: uniq/i32 during b, o: ref/i32 during q) -> ref/i32 during q\n        origin b outlives q\n" + PickK, "result {1 Value, 2 Value}")]
     [InlineData("contract K\n    func pick(self: ref/Self, e: uniq/i32 during b, o: ref/i32 during q) -> ref/i32 during q\n" + PickK, "result {2 Value}")]
@@ -966,9 +966,26 @@ public sealed partial class RetentionTest
     [InlineData("contract K\n    func pick(e: uniq/i32 during b, o: ref/i32 during p, x: ref/i32 during q) -> ref/i32 during q\n        origin b outlives p\n        origin p outlives q\n" + PickK3, "result {0 Value, 1 Value, 2 Value}")]
     [InlineData("contract K\n    func pick(self: ref/Self, e: ref/i32 during b, o: uniq/(ref/i32 during q)) -> ()\n        origin b outlives q\nfunc g<V>(h: ref/V, o: uniq/(ref/i32 during c), y: ref/i32)\n    V is K\n    h.pick(y, o)", "store 2: own {1 Value, 2 Content}, reached {}")]
     [InlineData("open struct Base<T> {a}\n    public let t: T\n    public let k: ref/i32 during a\n    public virtual func pick(self: objref/Self, e: uniq/i32 during b) -> ref/i32 during a\n        origin b outlives a\n        return e@follow@ref\nfunc g<V>(h: objref/Base<V>{x}, y: uniq/i32 during w)\n    origin x.a == w\n    _ = h.pick(y@follow@uniq)", "result {0 Content, 1 Value}")]
-    [InlineData("contract K<E, F, G>\n    func pick(e: E, f: ref/F during q) -> ref/i32 during q\nfunc g<V>(o: ref/(ref/i32 during z), y: uniq/i32 during w)\n    origin w outlives z\n    V is K<uniq/i32 during w, ref/i32 during z, ref/(ref/i32 during w) during z>\n    _ = V.pick(y@follow@uniq, o)", "result {1 Content}")]
+    [InlineData("contract K<E, F, G>\n    func pick(e: E, f: ref/F during q) -> ref/i32 during q\nfunc g<V>(o: ref/(ref/i32 during z), y: uniq/i32 during w)\n    origin w outlives z\n    V is K<uniq/i32 during w, ref/i32 during z, ref/(ref/i32 during w) during z>\n    _ = V.pick(y@follow@uniq, o)", "result {0 Value, 1 Content}")]
     public void AnErasedCalleesOwnClausesRelateItsOrigins(string source, string expected)
         => Assert.Equal([expected], Calls(Bind(source + "\n"), "pick"));
+
+    // SPEC 15.6.4 (DECISIONS R4-M52 as amended; PLAN G2278): where an output of an erased callable lends, names a per-call Origin, its
+    // implementation may relate any two fixed Origins of its inputs, so each input that the result can hold is kept; the last two rows pin
+    // two open leaks beside this rule, which their units change.
+    [Theory]
+    [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> ref/i32 during q\nfunc g<V>(h: ref/V, y: uniq/i32 during w)\n    V is K<uniq/i32 during w>\n    _ = h.pick(y@follow@uniq)", "result {0 Value, 1 Value}")] // a requirement
+    [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> E\nfunc g<V>(h: ref/V, y: ref/i32 during w)\n    V is K<ref/i32 during w>\n    _ = h.pick(y)", "result {0 Content, 1 Value}")] // no output lends: the fixed Origins alone relate
+    [InlineData("contract K<E>\n    func pick(e: E, f: ref/i32 during q) -> ref/i32 during q\nfunc g<V>(o: ref/i32, y: uniq/i32 during w)\n    V is K<uniq/i32 during w>\n    _ = V.pick(y@follow@uniq, o)", "result {1 Value}")] // one fixed Origin has nothing to meet
+    [InlineData("contract K<E, F>\n    func pick<Q>(e: E, f: ref/F during q, k: ref/Q) -> ref/i32 during q\nfunc g<V>(f: ref/(ref/i32 during v), y: uniq/i32 during w, k: ref/(ref/i32 during u))\n    V is K<uniq/i32 during w, ref/i32 during v>\n    _ = V.pick(y@follow@uniq, f, k)", "result {0 Value, 1 Content}")] // the own Q is opaque
+    [InlineData("func g(f: ref/((ref/(ref/i32 during c), Option<uniq/i32 during w>) -> ref/i32), t: ref/(ref/i32 during c), y: uniq/i32 during w)\n    _ = f(t, .Some(y@follow@uniq))", "result {0 Content, 1 Value}")] // a Function value
+    [InlineData("contract K<E>\n    func pick(e: ref/i32 during q, o: ref/E during q) -> ref/E during q\nfunc g<V, E>(o: ref/E, y: ref/i32)\n    V is K<E>\n    _ = V.pick(y, o)", "result {0 Content, 1 Value}")] // open, PLAN G2295: `E` may be i32, but `0 Value` is missing
+    [InlineData("struct Ca {at}\n    public let v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(f: uniq/F, x: Ca during w)\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(x@move)", "")] // open, PLAN G2296: no storage is written, though the callee may keep `x` in its environment
+    public void ALendingErasedCallableKeepsEachFixedInput(string source, string expected)
+    {
+        var c = Bind(source + "\n");
+        Assert.Equal([expected], ValueCalls(c).Concat(Calls(c, "pick")));
+    }
 
     // SPEC 15.6.4 (β′; DECISIONS R4-M154): the callables a callee's premises and inputs hand its body are erased callables it may call: each
     // requirement of a Contract premise on its subject with the Contract reference's bindings (a builder of Self from a Contract Type
