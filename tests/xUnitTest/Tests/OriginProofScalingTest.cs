@@ -2141,6 +2141,32 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             }
         }
 
+        // SPEC 15.3.6, 15.6.5 (PLAN G2214): A5 reads the Binders of the regions a body's view reads by value (Binding.ValueBinders: a call's
+        // region fixed at its call, a region a Closure carries); a rebind's new key empties the table's Binders rows, so its first read
+        // walks again, and the walk keeps its storage across walks, so a warm rebind, its MIR build and A5 allocate nothing (608 B per
+        // rebind before). Labels (V): call, T's region at `pickw(p, n, .None)` has the upper bounds p and n in every case (covariant, 15.3.6)
+        // and is fixed at its call (10.8, `.None` waiting), its value `(p and n)`, which outlives m by f's premises; carried, the Closure
+        // carries v's region, whose value is a, and `v@follow` reads it while g's call holds a.
+        [Theory]
+        [InlineData("func pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\nfunc f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin p outlives m\n    origin n outlives m\n    let k = pickw(p, n, .None)\n    return k\n")]
+        [InlineData("func g(a: ref/i32) -> i32\n    var v = a\n    let c = func [v] () -> i32 => v@follow\n    return c()\n")]
+        public void AWarmRebindReadsItsRegionsBindersWithoutAllocating(string program)
+        {
+            var c = Carried(program + "public func main() => ()\n");
+            _ = CarriedMetrics(c);
+            _ = c.BuildMir();
+            var metrics = c.Binding.OriginProofMetrics = new OriginProofMetrics();
+            c.Binding.Bind(BindingMode.Final);
+            _ = c.BuildMir();
+            Assert.NotEqual(0, metrics.BinderRows);
+            c.Binding.OriginProofMetrics = null;
+            Assert.Equal(0, AllocationMeasurement.Measure(() =>
+            {
+                c.Binding.Bind(BindingMode.Final);
+                _ = c.BuildMir();
+            }));
+        }
+
         // A first Bind's allocation of BorrowMeet at n = 10, 20, 40, 80.
         private static long[] ColdBytes(int k, bool one)
         {
