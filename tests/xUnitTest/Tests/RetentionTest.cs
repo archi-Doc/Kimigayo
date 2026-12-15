@@ -346,7 +346,8 @@ public sealed partial class RetentionTest
     // SPEC 15.6.2, 15.6.3, 15.6.4: past a shared layer no exclusive borrow is formed, so a position that is exclusive in every admitted case
     // keeps an input reached through one only as a read (Content), not for a part that its Type shows; raw storage it owns and what an
     // abstract part or a view of an open struct hides may still lend there, by the authority of their own pointers (5.2.1, 5.2.2). A layer
-    // is shared or exclusive only where it is so in every admitted case. Fail-before on 429ace819: each `Content` of a shared input beside an exclusive position was Value.
+    // is shared or exclusive only where it is so in every admitted case. Fail-before on 429ace819: each `Content` of a shared input beside
+    // an exclusive position was Value.
     [Theory]
     [InlineData("func f(m: uniq/Bx, k: ref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")]
     [InlineData("func f(k: ref/Bx, m: uniq/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Content, 1 Value}")] // one Type at both layers, the shared one asked first
