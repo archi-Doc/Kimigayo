@@ -33070,6 +33070,37 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Acceptance beside the defect.** A raw Borrow formed in such a literal's body (`unsafe => (*q)@ref`) was CheckFaulted and is accepted, as its twin through a Closure's call is (PLAN G2285 for the exclusive one at `during static`).
   - **Rejected:** a test for a Function Type's binder (it leaves an anonymous function's own inputs, its body's regions and its environment); refusing every atom of the literal's body at the fit (it loses each valid value that passes through a `var` or a call there); a second reader of a region's sources beside the published one; keeping the receiver as a bound and judging it at the local's use.
 
+- **R7-M382 A stored projection is read in its declaration's scope: the Type its premises give it, else invariant in every part** (Q-1278,
+  D-1927, 2026-12-16; Back, Binding; PLAN G2270; `artifacts/units/g2270/`; SPEC 15.3.5, 8.2.3, 8.5.3, 8.5.4; the owner's O-832 (B), which keeps O-580 (c) and O-594 (a))
+  - **Defect (class 1, native).** The slot fixed point reads an Origin argument through its declaration's slot, and an associated Type has no
+    schema: the argument of `P.(K).X(a)` joined no variance. `struct H<P> {a}` with `v: Option<ref/i32 during a>` and `x: P.(K).X(a)` was
+    covariant in `a`, whatever P's binding does with it, so `H<S> during static` fitted `H<S> during q` and a local's Borrow left its block.
+  - **Rule.** A declaration's slot walks (variance, positions, input premises) read one Type per Field, payload and base: the Type as the
+    declaration's own scope reads it (`StoredForm`). A projection that a premise of that scope identifies with another Type is that Type, its
+    class's form (`ClassForm`): a Contract's fixed right-hand side (`associate View(a) is ref/E during a`), a child Contract's
+    `associate K.X(b) is ..`, Iterator's `LentItem(step) is Item`, an identity Constraint. One that stays a projection is an invariant
+    occurrence of each of its Origin arguments, in every case, beside its subject and its Contract's arguments (ComponentVariance's row).
+    This is 15.3.5's "once per declaration": it reads the declaration's premises and expands no instance.
+  - **Scope.** The declaration's own (`scopes[container]`); a stored Closure's signature is read in its literal's, inside it. A Type
+    parameter stays as written: under `T is Option<ref/i32 during a>` a Field of Type `T` is an occurrence of T's slot.
+  - **Family swept (O-746):** every Type at which the fixed point met no schema. A Closure Type's arguments are read by its signature, a
+    Function Item has none, so the projection is the one member. Its places: a Field, a payload, a base, a nested Type, a Type argument that
+    is stored, named in a signature or not stored, a Tuple, an array, a layer, a Function Type's input and result, a Closure's input; its
+    argument alone, the second of two, in a meet, `static`; its subject a parameter, a pair's target, a projection. 120 programs.
+  - **Moves.** Accepted to `UnprovenOriginRelation_Kd`: a fit that changes the Origin of such a slot where another use is co- or
+    contravariant. Two forms of it:
+    - invalid: the binding is, or may be, of another variance than the use beside it (n-sink-i), and the same for a fixed binding
+      (n-fixsink-i, n-childsink-i);
+    - **valid, the known limit of the owner's O-594 (a):** an instance whose own binding is covariant or names no Origin (cov-h, none-h). The
+      owner's O-580 (c) calls the fit valid, since a stored projection stores the argument's binding; per-instance variance is PLAN
+      G1466p-V.
+    `UnprovenOriginRelation_Kd` to accepted: a fit over a slot that only a fixed projection names (fix-only-v, refine-only-v, fthr-v, fbase-v,
+    prem-v, sfix-v, cfix-v): the slot closed as invariant.
+  - **Cost.** A Type that names no projection pays one flag (`NamesAssociatedProjection`).
+  - Rejected: every projection invariant as written (eight lines): it takes back ten valid programs of dev, the fixed right-hand side among
+    them (fix-v); the whole Type's class form: it removes a parameter's own occurrences (tid-v); a second reading of the family's clauses in
+    the walk: ClassForm is the one normal form.
+
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
