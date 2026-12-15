@@ -280,6 +280,31 @@ Measurement commands and fixed conditions belong to their dedicated documents be
 | `Benchmark --diagnostics` | No document; `DiagnosticMeasurements` writes its input projects under `temp/diagnostic-measurements/` and prints one JSON report to stdout: compiler and runtime versions, and per input the median and minimum microseconds and median bytes per operation. |
 | `benchmark-o2-corpus.ps1` | [O2Corpus.md](../../src/Benchmark/O2Corpus.md) |
 
+### The leak generator
+`tests/Soundness` writes programs that SPEC's Origin rules reject, each beside a twin that only states the missing relation and that SPEC accepts, and reports where the compiler says
+something else. It is a tool with its own exit code and no test class: 0; 1 for a finding; 2 where the tool itself failed (a wrong argument, the toolchain, a control that did not read
+poison).
+
+| Command (`dotnet tests/Soundness/bin/Release/net10.0/Soundness.dll ...`) | What it does | Time |
+| --- | --- | --- |
+| `run [--base <results.tsv>] [--out <folder>]` | the whole covering set and the Singles, checked and run natively with `PoisonsDeadStorage`; compares with the base's results; reduces each leak that `known.tsv` does not cover to its smallest form | 81 to 117 s beside light runs, 111 to 190 s beside three to five heavy ones; alone not measured |
+| `basic` | each row of each table once, three twins; after a change of the tables or of the language | 6 s |
+| `recall` | the shapes that were found by hand | 9 s |
+| `show <axis=row ...>` | prints the three twins of one combination; an excluded one is refused with the reason | - |
+
+- Results live in the main checkout's `artifacts/soundness/<commit>/`: `report.txt` (the findings, then the counts, the known families, what the run could not judge),
+  `results.tsv` (the next base), `masked.tsv` and `leaks/<n>/main.kimi`. The newest three landed folders are kept.
+- A finding is: an invalid program whose use is accepted (Errors of the frame alone, which speak of the storage, change nothing) outside every known family; a valid program that the base accepted and this compiler rejects, or that reads anything but 7; an internal
+  error in either twin; an accepted program that cannot be built, whether the test build, the code generator or the linker fails (its value names the cause); a known family that grew against the base; a line of `known.tsv` that no failure needs (none, or all of them under other lines too); an accepted twin of a
+  combination that SPEC excludes (then the exclusion is wrong, or the compiler accepts an invalid program).
+- **`known.tsv`** names each open family: the PLAN row, a pattern over the tables' rows, the unit that closes it. A pattern alone is about leaks; after
+  `error ` it names programs that end in `InternalInvariant_Kd` (never a check that throws or hangs), after `excluded ` combinations among SPEC's exclusions whose closed
+  twin alone is accepted. A line of one kind
+  names no failure of another. The commit that closes a
+  family removes its line, and a commit that opens a PLAN row for a new family adds one. A line is never widened to make a run pass.
+- Every round after the first draws for the tuples that the compiler masks, so two compilers share the first round alone (8,909 combinations): only those are judged against the base.
+- It counts as one heavy run. Whether a unit must run it before it lands is the owner's (O-809), once its time is reported; until then it is run on request.
+
 ## Native fixtures
 
 `verify.ps1 -NativeParallel <n>` controls native fixture workers independently of managed test and milestone parallelism. The default is up to four; 1 runs serially. The runner (`test-scalars.ps1 -Configuration`) writes each fixture's two IR/manifest pairs (the manifest `kimi emit` writes for this compiler, once per run) and builds them in up to that many `kimi tatara` sessions of the configuration's `Kimi.dll` (`build --Manifest`, through Tatara: the input IR verified, O2 optimized and verified again, each object inspected as `kimi build` does), then runs O0 and O2 of each fixture whose run the base does not reuse ([Shared heavy runs and bases](#shared-heavy-runs-and-bases)). stdout, stderr, exit-code and dependency oracles are checked at each level. A build whose record is not linked is a failure, whatever stopped it. Use a fresh output folder: every pending pair is rewritten and its earlier record removed before the first session.
