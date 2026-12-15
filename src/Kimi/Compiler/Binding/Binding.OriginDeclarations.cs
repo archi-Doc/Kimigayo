@@ -127,6 +127,12 @@ public sealed partial class Binding
     private static OriginVariance JoinVariance(OriginVariance a, OriginVariance b)
         => a == OriginVariance.Unused || a == b ? b : b == OriginVariance.Unused ? a : OriginVariance.Invariant;
 
+    // OccurrenceOf's grouping of a target's occurrences (DECISIONS R7-M254): occurrences of variance `at` with the pair layers `pairs`,
+    // named by the Origin `by`, join the target's own group where `by` is the target, else the group of the meet `by` that names it as
+    // an operand (MeetPosition). Every occurrence is grouped so, a premise's (TargetPremises) included.
+    private static RegionPosition Grouped(RegionPosition into, BoundOrigin by, BoundOrigin target, OriginVariance at, PairOccurrences pairs)
+        => ReferenceEquals(by, target) ? into.Join(at, pairs) : into with { Meets = MeetPosition.Join(into.Meets, by, at, pairs) };
+
     // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
     private static bool RepeatedSet(TypeSemanticsKoto set) => set.BindingFailure == BindingFailure.Duplicate;
 
@@ -201,9 +207,11 @@ public sealed partial class Binding
             return (new(OriginVariance.Unused, default), null);
         }
 
+        // SPEC 15.3.5, Input premises: the premises the signature's inputs supply join the slot's occurrences (the premise scan).
         var self = this.SelfType(declaration);
-        return ((slot < self.OriginArguments.Count ? this.OccurrenceOf(signature, self.OriginArguments[slot], null, this)
-            : this.OccurrenceOf(signature, null, self.Components[slot - self.OriginArguments.Count], this)).Every, declaration.Schema);
+        var (atom, parameter) = slot < self.OriginArguments.Count ? (self.OriginArguments[slot], (BoundType?)null) : (null, self.Components[slot - self.OriginArguments.Count]);
+        var premises = this.PremisePosition(signature, atom, parameter?.Symbol, declaration.Declaration!);
+        return (this.OccurrenceOf(signature, atom, parameter, this).Join(premises).Every, declaration.Schema);
     }
 
     // A held slot's position (OriginArgumentOccurrence): HeldSlotPosition's, its pair layers of the declaring Type's binders read as the
@@ -378,9 +386,7 @@ public sealed partial class Binding
             return own.Meets is null ? position : position with { Positions = OriginPosition.Join(position.Positions, part, argument, own) };
 
             RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
-                => at == OriginVariance.Unused && pairs == default ? into
-                    : ReferenceEquals(by, target) ? into.Join(ComposeVariance(polarity, at), pairs)
-                    : into with { Meets = MeetPosition.Join(into.Meets, by, ComposeVariance(polarity, at), pairs) };
+                => at == OriginVariance.Unused && pairs == default ? into : Grouped(into, by, target, ComposeVariance(polarity, at), pairs);
         }
     }
 

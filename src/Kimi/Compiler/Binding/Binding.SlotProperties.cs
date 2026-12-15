@@ -316,7 +316,8 @@ public sealed partial class Binding
             }
             else
             {
-                changed |= this.AccumulateSlots(type, work.Schema, polarity);
+                // SPEC 15.3.5, Input premises: the premises its Function Types' inputs supply join the same fields (the premise scan).
+                changed |= this.AccumulateSlots(type, work.Schema, polarity) | this.AccumulatePremises(type, work, polarity);
             }
         }
     }

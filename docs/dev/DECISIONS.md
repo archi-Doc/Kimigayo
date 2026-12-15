@@ -4512,6 +4512,12 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     - Behavior-preserving: the diagnostic and semantic snapshots show 0 differences.
     - **Rejected:** a recursive walk calling a struct reader. It is shorter, but no lazy consumer (`InputPremises`, `WellFormedPremises`)
       could read it item by item.
+  - Amended by G2213 (Q-1271, D-1920, 2026-12-15; Middle, Binding; M ruling 43) SPEC 15.2.3, 15.6.1: **`StoredOrigins` also gives the Type
+    slots a Type stores** (a Type parameter or a pair's target: `OwnedOrigins(T)`), as an item with no Origin whose Type is the slot;
+    it enters every part that carries an Origin or a slot. `InputPremises` reads it for an input's layers, its own copy of the walk gone;
+    `AddStoredPremises` and `RetainInnerOutlives` relate Origins alone and skip the item. Supersedes the G2221 line's "NextStored walks
+    three Types in lockstep and stops below some layers" (that is `WellFormedPremises`' walk; InputPremises' was this walk of one Type).
+    O-757 C1's fold c2 reads the same item.
   - Superseded in part by R7-M191 (O-560 (a)): "The BU-60 gap row" (no withheld view remains) and R7-D3 D3-1's premise "a held context
     erases Origins, BU-60" (the held row is now an Origin position the maker's call images, so `FixedAtoms`' EnclosingAnonymous
     class crosses it). `UnimagedClosure` and its signature reach stand until R7-P7b-3.
@@ -20607,6 +20613,7 @@ Closure row of `MirCases.Branch`).
     - a mode parameter on `ArgumentAt`;
     - A5 taking a Return as every Arg's end: a consumer reconstructing a storage end;
     - a StorageLive at the entry.
+  - Amended by R7-M378: in a checking build (`Compilation.PoisonsDeadStorage`) the StorageDead overwrites the local's home.
 - **R7-M176 A conversion target's omission in a local comes from the operand; the typed borrow's identity test is NamesOperand**
   (2026-11-29; Back, Binding; R7-P9 U3b, PLAN G203 (2); Major, an acceptance mover; the Middle's A5 consent at implementation, 2026-11-30, `artifacts\units\r7p9\m-rp17-u3b\rp17.md` §7) SPEC 5.4,
   13.5.1, 13.5.6, 15.3.6, 15.4.2.
@@ -23846,6 +23853,32 @@ Closure row of `MirCases.Branch`).
     A meet of n regions: O(n²) over MeetAt's n reads, as PositionValue's NoAnswer runs before its memo. RP8 measures time and
     allocations.
   - **Removal.** PLAN G1812 (the owner's (C)). **Open.** PLAN G1801 (14)'s kept class-1 parts: a region's one published Origin serving its whole group and each meet group of one argument, or two unordered meets of one argument, each exact through a premise of one borrow case (tw-meet-prem-w, tw-meet-2case: I where s is owner, accepted), fix route an Origin per signature slot in the published Closure Type (PLAN G1812 (C)) or K's word on the limit. Amended by R7-M259: a meet in a returned literal's signature, and a meet that is itself a Type argument, are read at their own place (tw-meet-prem, tw-meet-nest, tw-meet-arg closed).
+- **R7-M379 Declaration variance takes its input premises from the input contract (SPEC 15.3.5, Input premises; the owner's O-795
+  (D''), O-796, O-797, O-799's text)** (Middle, 2026-12-15; Q-1271, D-1920; G2213) SPEC 15.3.5, 15.6.1, 15.3.3, 15.3.6, 3.8.
+  - **Owner and representation.** The premise scan (`Binding.SlotProperties.Premises.cs`) joins the occurrences into the slot fixed
+    point's `OriginParameter.Variance` and `GenericSlot.OriginVariance` (variance only: Stored, Occurrence, InStoredSignature,
+    Position and OuterPosition untouched); a Closure Type's argument variance (`ClosureArgumentOccurrence`) and a held slot's
+    (`HeldSlotPosition`) join the same scan for their target, each occurrence grouped by OccurrenceOf's one rule (`Grouped`,
+    R7-M254). The premises are `InputPremises`' items (`Binding.InputPremises.cs`), the enumeration `AddTypePremises` consumes: one
+    input contract for the body and the variance.
+  - **Why.** The owner's principle (O-796): "The variance of a signature depends on the premises it provides, regardless of how they
+    are expressed." `S {r, o, a}` (O-795) and `V<T>`, `E`, `HookP` (O-796) let a fit drop a premise the body assumed.
+  - **How O-797's two exclusions are read** (the rule is SPEC 15.3.5's). (1) `OwnLayer`: the layer of a Type slot's original pair
+    (`s/T`), the one premise of an argument that the declaration's frame can name. (2) `OriginOutlives`, the solver's premise-free answer
+    (EntailsOrigin's first step), asked per direction of an equality and per operand of a meet that is the longer end: `(a and b)
+    outlives c` is the two premises `a outlives c` and `b outlives c` (SPEC 15.3.6; O-796: the spelling gives no variance), so `(r and q)
+    outlives r` leaves r contravariant and makes q invariant, as `origin q outlives r` does. A meet as the shorter end is never split. An
+    operand's occurrence stays grouped under its meet (R7-M254).
+  - **What InputPremises does not enumerate.** `AddOwnerCase`'s edge (SPEC 15.4.3: an input's unnamed pair Origin is `static` where its
+    binder is no borrow) is an input's fact too, and gives no occurrence: its longer end is a Type argument's own `o` (exclusion 1) or a
+    per-call Origin, its shorter end `static`, so it names no slot. A Closure's call receiver is none of the scan's inputs either: it reads
+    a Closure part's call signature (SPEC 15.3.7 checks receivers separately; Hook stays contravariant).
+  - **Cost.** A layer's stored walk ends at the next borrow layer whose own walk relates the rest (`RelatedBelow`, `SkipNestedLayer`): `x outlives nested` and `nested outlives outer` join both ends of `x
+    outlives outer`. So a chain of n layers is n premises; a layer at a meet, a conditional pair, a pair's own Origin or a body region is read in full. Only the variance scan skips: the premise environment
+    keeps every relation, since Retention reads direct edges. Each stored Function Type costs one scan, about 2 us per Field (measured, `impl/scale/growth/`).
+  - **Rejected:** a meet as the longer end read as one end, each operand an occurrence (r invariant in `(r and q) outlives r`: one relation,
+    two variances by its spelling, and a sound fit lost); (F) Fields compared at each fit (O-795); a second enumeration for declared relations or Closures; removing O-792 /
+    O-794's comparison (cmp-v stays V through it).
 - **R7-M255 HandedSignatures walks one Type per form in the callee's view (PLAN G1810)** (Front, 2026-12-06; O-639 (e) S1-R, Q-1114, W-496,
   f576db6f6 + c2 bdec2769b; Minor, behavior-preserving; design `artifacts\units\o639-e\design-s1.md` r1.3 §2.6, its review `review-s1-r13.md` (C1), the cure's
   recheck `recheck-s1r-cure.md` (R1), F's OE-108 to OE-111, B's Back consent `b-consent-s1-r13.md`) SPEC 15.6.4, 8.2.3. Amends R7-M63.
@@ -33725,6 +33758,22 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       in paired runs, dev and head alternating, 2 runs each (`impl/scaling-paired.txt`). s800: dev 87.8 / 83.2 s then head 75.3 / 72.3 s;
       reversed, head 65.2 / 64.4 s then dev 62.9 / 66.7 s. s400: dev 7.1 s, head 4.6 s (warm). Every Purpose=Allocation test passes
       unchanged (1,455).
+- **R7-M378 The checking build overwrites dead storage** (Back, 2026-12-15 (Q-1270, D-1921); PLAN G2235; the owner's O-807 (a); Major) SPEC 3.5, 5.2, 16.2.1; IMPL 21.4.3.
+  - **Rule:** `Compilation.PoisonsDeadStorage`, internal and false in every build a command makes, is handed to `ModuleCodegen` before each `Write`, a property of the module
+    like its test build (R5-M137). With it, two writes make storage that ended hold a fixed wrong value:
+    - `FunctionCodegen.EndStorage`, at a local's `StorageDead`: 0xDD over its home, an alloca's or a pointer-passed argument's (the callee owns it, R5-M89). Nothing for a
+      zero-sized local, or for a receiver (`MirLocalRole.Receiver`: storage another body makes and ends).
+    - `__kimi_heap_release` (`LlvmModuleText.Poison`, one insertion at its head and one routine): 0xCD over the payload; a class block (at most 256 KiB) then stays off its
+      list for good. A larger run takes its ordinary path after the fill, which bounds what a loop of large blocks keeps, so a later run may reuse its pages.
+  - **Amends R7-M175:** `StorageDead` generates nothing in every other build, whose text is byte-identical.
+  - **Purpose:** A5 ends every Loan of a local at the same `StorageDead`, so a Borrow the checker lets outlive its storage reads -572662307 (a local) or -842150451 (the heap), or
+    faults: a leak is found by running the program (the mechanized finding).
+  - **What it cannot show:** a truncated Array element keeps its value; the copy slot of an owner call of a Copy Closure whose body only borrows its environment is not a MIR
+    local and is never overwritten; a `bool` read from dead storage still reads `true`. A tool observes integers.
+  - **Evidence:** with the switch on, every native fixture but one at O0 and O2 and the 40 milestones are unchanged; `HeapRuntimeBlocks` asserts that a released block is
+    taken again.
+  - **Rejected:** AddressSanitizer (a C runtime), lifetime markers with a pass (changes O2's input), a MIR statement (every body and dump), a second allocator text (a
+    copy), a public option (O-807 (b), possible later).
 
 ## Tatara (adopted 2026-11-19)
 
