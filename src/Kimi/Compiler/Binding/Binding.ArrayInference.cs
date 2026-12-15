@@ -162,7 +162,7 @@ public sealed partial class Binding
             for (var i = 0; owned && i < literal.Elements.Count; i++)
             {
                 var part = literal.Elements[i];
-                if (adapted[i] is { } actual && !this.FitsValueAt(actual, place, part, part, out var failure))
+                if (adapted[i] is { } actual && !this.FitsValueAt(actual, place, part, out var failure))
                 {
                     this.FailMismatch(part, part, actual, place, failure);
                     complete = false;
