@@ -22,8 +22,8 @@
 // a floating constant's hexadecimal spelling. Code generation writes the frame through it (PD2: promoted, never copied; Name came from the old writer with ObjectRuntime, R5-M69; Hexadecimal from
 // FunctionCodegen, replacing the old writer's hardware widening, PLAN G157 (19)).
 // Input: a writer, a target row (TargetProfile) and its frame, the module's LlvmConstantPool, the test runtime text of a test build,
-// ExternalFunction records, numbers, a floating constant's IEEE bits, name prefixes and symbols; the runtime ABI records, constants and
-// layer records (RuntimeAbi) and the abort reasons (AbortReasons).
+// whether the module is a checking build (ModuleCodegen.PoisonsDeadStorage), ExternalFunction records, numbers, a floating constant's IEEE
+// bits, name prefixes and symbols; the runtime ABI records, constants and layer records (RuntimeAbi) and the abort reasons (AbortReasons).
 // Output: LLVM text written to the writer; a row's frame; a symbol's spelling after @; an expanded
 // runtime template; a floating constant's hexadecimal spelling bits.
 // Invariants: warm writes allocate nothing; a row's frame is built once, on its first use, so a process builds no other row's text; a
@@ -33,7 +33,7 @@
 // checkout path.
 // Must not take syntax, HIR, Binding internals or MIR types in its signatures, or use LINQ.
 // Files: the module frame and the runtime templates (this file); the spellings of symbols, numbers, names and floating constants
-// (LlvmModuleText.Spelling.cs).
+// (LlvmModuleText.Spelling.cs); a checking build's poison of dead storage and its runtime (LlvmModuleText.Poison.cs).
 
 #pragma warning disable SA1402 // The external declaration record is this writer's input.
 
@@ -156,13 +156,23 @@ internal static partial class LlvmModuleText
         }
     }
 
-    // The frame's runtime, in its test variant when a test build supplies its test runtime text, then the memory part, then that text. A
-    // test build on a row whose layer names no test runtime is a broken contract (B7b8 refuses such a test before any build).
-    internal static void WriteRuntime(TextWriter output, ModuleFrame frame, string? testRuntime)
+    // The frame's runtime, in its test variant when a test build supplies its test runtime text, with the release of a checking build
+    // where the module poisons dead storage, then the memory part, then that text. A test build on a row whose layer names no test runtime
+    // is a broken contract (B7b8 refuses such a test before any build).
+    internal static void WriteRuntime(TextWriter output, ModuleFrame frame, string? testRuntime, bool poisons)
     {
-        output.Write(testRuntime is null
+        var runtime = testRuntime is null
             ? frame.Runtime
-            : frame.TestRuntime ?? throw new InvalidOperationException("A test build's target row must have a test runtime."));
+            : frame.TestRuntime ?? throw new InvalidOperationException("A test build's target row must have a test runtime.");
+        if (poisons)
+        {
+            WritePoisoned(output, runtime);
+        }
+        else
+        {
+            output.Write(runtime);
+        }
+
         output.Write(MemoryRuntime);
         output.Write(testRuntime);
     }

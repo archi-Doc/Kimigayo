@@ -119,7 +119,7 @@ internal sealed partial class GeneratedIr
     private static HashSet<string> ReadRuntimeSymbols()
     {
         var text = new StringWriter();
-        LlvmModuleText.WriteRuntime(text, LlvmModuleText.Frame(Kimi.Compiler.TargetProfile.Windows), null);
+        LlvmModuleText.WriteRuntime(text, LlvmModuleText.Frame(Kimi.Compiler.TargetProfile.Windows), null, poisons: false);
         return [.. Regex.Matches(text.ToString(), @"(?m)^define [^@\n]*@([^(\n]+)\(").Select(static x => x.Groups[1].Value)];
     }
 

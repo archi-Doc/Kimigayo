@@ -102,7 +102,7 @@ internal sealed partial class ModuleCodegen
         var frame = LlvmModuleText.Frame(this.row);
         var testRuntime = this.IsTestBuild ? Testing.TestRuntime.Text : null; // A test build's routines.
         LlvmModuleText.WriteHeader(output, frame, this.constants);
-        LlvmModuleText.WriteRuntime(output, frame, testRuntime);
+        LlvmModuleText.WriteRuntime(output, frame, testRuntime, this.PoisonsDeadStorage);
         LlvmModuleText.WriteExternals(output, frame, CollectionsMarshal.AsSpan(this.externals), testRuntime);
         if ((this.needs & Needs.ZeroSized) != 0)
         {
