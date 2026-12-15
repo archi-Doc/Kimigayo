@@ -163,9 +163,13 @@ public sealed partial class Binding
     /// <summary>Gets the owned atom of an abstract Type <c>A</c> (SPEC 15.2.3, 15.6.1, 8.15.1; PLAN G2134): one fixed Origin of A's
     /// declaring scope standing for the meet of OwnedOrigins(A) under every binding (15.3.6: <c>(a and b) outlives c</c> exactly when both
     /// do; <c>static</c> when empty), which every walk of the Origins a Type stores relates as a written stored Origin. A use binding A to
-    /// W walks W, never this atom. Keyed by A's root parameter: its declaration node (a Type parameter's or a pair's
-    /// GenericParameterKoto, a Contract's node for its <c>Self</c>) as Binder and Occurrence, slot 0 for the parameter itself and the
-    /// projection's Type id for a projection over it; never a negative slot (the pair's <c>o</c>, <see cref="PairOuterOrigin"/>).</summary>
+    /// W walks W, never this atom. Keyed by A's root (o757 C1 fix-design 1.2, 8.4.6): the first Type parameter, pair target or Contract
+    /// <c>Self</c> met walking A's subject chain and then its Components depth-first (<c>T.Item</c>, <c>D12&lt;T&gt;.Item</c>,
+    /// <c>Box&lt;T.Y&gt;.X</c>), its declaration node (a Type parameter's or a pair's GenericParameterKoto, a Contract's node for its
+    /// <c>Self</c>) as Binder and Occurrence; a closed projection, which names none (<c>i32.Up</c>, <c>Src.Item</c>), by the Contract that
+    /// declares its associated Type, the key space Self-rooted projections use, where a Contract declares no Origin slot (SPEC 15.3). The
+    /// slot is 0 for the root itself and else the projection's Type id, never 0 (DECISIONS BU-220); never a negative slot (the pair's
+    /// <c>o</c>, <see cref="PairOuterOrigin"/>). An edit that interns A anew replaces the atom, as OriginAtom's edit rule does.</summary>
     /// <param name="type">A Type.</param>
     /// <returns>The interned atom, with <see cref="BoundOrigin.OwnedType"/>; null for a Type that is no abstract Type.</returns>
     internal BoundOrigin? OwnedOrigin(BoundType type)
@@ -175,15 +179,11 @@ public sealed partial class Binding
             return null;
         }
 
-        var root = type;
-        while (root.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection)
+        var root = AtomRoot(type);
+        var binder = root is null ? type.Symbol?.Scope.Owner as ContractKoto : root.Symbol?.Declaration;
+        if (binder is null or FunctionKoto or FunctionTypeKoto)
         {
-            root = root.Components[0];
-        }
-
-        if (root is not { Kind: BoundTypeKind.Parameter or BoundTypeKind.TargetProjection, Symbol.Declaration: { } binder } || binder is FunctionKoto or FunctionTypeKoto)
-        {
-            throw new InvalidOperationException($"The abstract Type `{type}` has no root parameter for its owned atom (InternalInvariant; PLAN G2134).");
+            throw new InvalidOperationException($"The abstract Type `{type}` has no root for its owned atom (InternalInvariant; PLAN G2134).");
         }
 
         var key = (binder, OriginKind.Parameter, ReferenceEquals(root, type) ? 0 : type.Id, binder, false);
@@ -191,11 +191,36 @@ public sealed partial class Binding
         {
             this.originAtoms[key] = origin = new(OriginKind.Parameter, binder, key.Item3, $"OwnedOrigins({type})")
             {
-                Occurrence = binder, OwnedType = type, Declaration = binder is GenericParameterKoto ? root.Symbol.Scope.Owner : binder, // A Contract's Self: its Contract.
+                Occurrence = binder, OwnedType = type, Declaration = binder is GenericParameterKoto ? root!.Symbol!.Scope.Owner : binder, // A Contract's Self and a closed projection: its Contract.
             };
         }
 
         return origin;
+
+        // The first Type parameter, pair target or Contract Self met through a projection's subject chain, then depth-first through
+        // the Components (a projection's subject only, never its Contract reference); null where none is met.
+        static BoundType? AtomRoot(BoundType type)
+        {
+            while (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection)
+            {
+                type = type.Components[0];
+            }
+
+            if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
+            {
+                return type;
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                if (AtomRoot(type.Components[i]) is { } root)
+                {
+                    return root;
+                }
+            }
+
+            return null;
+        }
     }
 
     /// <summary>Gets an end of a formation row at an occurrence of its Type in every Semantics case (SPEC 15.2.3, 15.3.6, 15.6.1; O-757 (A),
