@@ -126,7 +126,7 @@ internal sealed partial class TyCtxt
         CallRetention retention;
         if (owner is null)
         {
-            retention = binding.RetainsErased(use, inputs, signature.Components[1], signature.Binder, null, held);
+            retention = binding.RetainsErased(use, inputs, signature.Components[1], new(signature.Binder, null, Relates: true), held);
         }
         else
         {
@@ -155,7 +155,7 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, null, null, held);
+        var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, new(null, null, Relates: true), held);
         this.retentions.Add(key, retention);
         return retention;
     }
@@ -251,22 +251,19 @@ internal sealed partial class TyCtxt
         return found;
     }
 
-    // SPEC 15.6.4 (β′, DECISIONS R4-M154 rule 3, Revision 9): the Binder of a callee's erased signature where its implementation is
+    // SPEC 15.6.4 (β′, DECISIONS R4-M154 rule 3, Revision 9): what a call knows of a callee (Binding.ErasedCallee) whose implementation is
     // erased at the call, read as its own instantiated signature (Binding.RetainsErased), else null: a requirement on a Self with an
     // abstract part, whose implementation is any conforming Type's (SPEC 8.15.1), or a virtual or overriding function on a declaring Type
     // with one, whose implementation is any deriving Type's override, bounded by the original's declared contract (SPEC 6.4, 8.13.2); the
     // callee's own declaration binds its per-call Origins, an accessor's Binder an accessor's (the `use` Binding.Retains takes). On a
     // concrete Self the standard computation reads the contract.
-    private static Koto? ErasedCallee(FunctionKoto callee, Subst? types)
-    {
-        var self = callee switch
+    private static Binding.ErasedCallee? ErasedCallee(FunctionKoto callee, Subst? types)
+        => callee switch
         {
-            { IsRequirement: true } => types?.Self,
-            { IsVirtual: true } or { IsOverride: true } => types?.Declaring,
+            { IsRequirement: true } when types?.Self?.HasAbstractPart == true => new(Binding.OriginBinder(callee), types.Declaring, Relates: true),
+            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.HasAbstractPart == true => new(Binding.OriginBinder(callee), types.Declaring, Relates: false),
             _ => null,
         };
-        return self?.HasAbstractPart == true ? Binding.OriginBinder(callee) : null;
-    }
 
     // A callee's declared parameter and result Types, in its own terms.
     private BoundType[] Declared(BindingSymbol callee)
@@ -322,9 +319,9 @@ internal sealed partial class TyCtxt
             }
         }
 
-        if (ErasedCallee(declaration, types) is { } binder)
+        if (ErasedCallee(declaration, types) is { } erased)
         {
-            return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, binder, types!.Declaring, held);
+            return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, erased, held);
         }
 
         var bounds = this.retentionBounds;
