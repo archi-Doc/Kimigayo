@@ -160,7 +160,7 @@ public sealed partial class Binding
             this.Instantiation(types?.Self);
             this.Instantiation(declaring);
             this.CollectOriginResolvers(environment);
-            this.RetentionPremises(environment, callee, inputs, result, declaring, bounds);
+            this.RetentionPremises(environment, callee, use, inputs, result, declaring, bounds);
             this.AddClausePremises(environment, use, declaring);
             if (this.retentionLimit)
             {
@@ -208,7 +208,7 @@ public sealed partial class Binding
 
             environment = this.BeginRetention(use, inputs, result);
             this.retentionDeclared.Clear();
-            this.RetentionPremises(environment, null, inputs, result, null, default);
+            this.RetentionPremises(environment, null, callee.Binder, inputs, result, null, default);
             this.AddClausePremises(environment, callee.Binder, callee.Declaring);
             if (this.retentionLimit)
             {
@@ -219,7 +219,7 @@ public sealed partial class Binding
             this.AddErasedRelations(environment, 0, callee.Binder);
             if (callee.Relates)
             {
-                this.JoinLent(environment, 0, callee.Binder);
+                this.JoinLent(environment, 0, callee.Binder, callee.Binder);
             }
 
             this.retentionErased = true;
@@ -556,10 +556,12 @@ public sealed partial class Binding
     // as its body reads it, AddEnvironmentPremises; Retains reads each region its premises name at its value or sources), the declaring Type's
     // relations and the result's well-formedness (R3); then the relations of each erased callable it may call, its Callable bounds and the
     // callables its inputs and result hand it (TyCtxt.HandedCallables, nested ones included). Its clauses (R1) are AddClausePremises'. The
-    // enclosing declarations' premises follow from the catalog's walk (ExtractOriginPremises).
+    // enclosing declarations' premises follow from the catalog's walk (ExtractOriginPremises). `binder`: the one of the callee's own Origins,
+    // an erased callee's too, which a signature that it hands may name (JoinLent).
     private void RetentionPremises(
         OriginPremiseEnvironment environment,
         FunctionKoto? callee,
+        Koto? binder,
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         BoundType? declaring,
@@ -611,7 +613,7 @@ public sealed partial class Binding
         foreach (var bound in bounds)
         {
             this.retentionHanded.Add(bound.Signature);
-            this.AddErasedSignature(environment, bound);
+            this.AddErasedSignature(environment, bound, binder);
             this.Handed(bound.Signature, bound.Signature, this.retentionViews.Instantiated.Cases, this.retentionCallables);
             var own = this.ViewedDeclared(bound.Declared ?? bound.Signature);
             this.retentionOwnHanded.Add(own); // As the callee's declaration states it, in its view.
@@ -620,7 +622,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < this.retentionCallables.Count; i++)
         {
-            this.AddErasedSignature(environment, new(this.retentionCallables[i], this.retentionCallables[i].Binder));
+            this.AddErasedSignature(environment, new(this.retentionCallables[i], this.retentionCallables[i].Binder), binder);
         }
     }
 
@@ -736,8 +738,8 @@ public sealed partial class Binding
     }
 
     // An erased signature's own atoms, walked after the contract's, its relations added, then dropped with its raw sources, which are no
-    // inputs of the contract.
-    private void AddErasedSignature(OriginPremiseEnvironment environment, ErasedSignature erased)
+    // inputs of the contract. `callee`: the Binder of the Origins of the callee that hands it.
+    private void AddErasedSignature(OriginPremiseEnvironment environment, ErasedSignature erased, Koto? callee)
     {
         var (atoms, signature) = (this.retentionAtoms, erased.Signature);
         var (start, raws) = (atoms.Count, this.retentionRawSources.Count);
@@ -752,7 +754,7 @@ public sealed partial class Binding
         var result = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null);
         this.RetentionWalk(signature.Components[1], result, OriginVariance.Covariant, callable: false); // An erased signature has no declared counterpart.
         this.AddErasedRelations(environment, start, erased.Binder);
-        this.JoinLent(environment, start, erased.Binder);
+        this.JoinLent(environment, start, erased.Binder, callee);
         atoms.RemoveRange(start, atoms.Count - start);
         this.retentionRawSources.RemoveRange(raws, this.retentionRawSources.Count - raws);
     }
@@ -798,16 +800,18 @@ public sealed partial class Binding
     // (RetentionAtom.Own) is opaque to every implementation (SPEC 8.15.1). The Origins of a requirement's Self and Contract reference need no
     // join of their own: without Type parameters of its own, it relates only Origins that its inputs or outputs name (its own Constraints are
     // open: PLAN G2278, step c). They meet at a node of their own by an edge each way, never by edges between them: Related drops a layer
-    // that a direct edge relates. The finite ones (LocalOf) meet at a second node that the first outlives: the Origin of a local's own Place
-    // ends with the body, and a fixed Origin equal to one that it outlives would be outlived by the local Place, which no premise proves
-    // (SPEC 15.6.5). Where any other Origin is among them, a region without such a bound (a Reborrow's, which may equal a fixed Origin) or a
-    // nested function's, the two are one. Finite ones stay one among themselves: a local that stores another's Borrow relates them, and the
-    // calling body's premises are no part of a contract's view (its valid loss: PLAN G2278).
-    private void JoinLent(OriginPremiseEnvironment environment, int start, Koto? binder)
+    // that a direct edge relates. The calling body's finite ones (BodyLocal) meet at a second node that the first outlives: their bound is the
+    // body, and a chain that requires one to outlive a fixed Origin is Refuted (SPEC 15.6.5), so no implementation that the call may reach
+    // relates them so. That body is the innermost one that formed a finite Origin here, an enclosing body's being fixed in it. Where an Origin
+    // is neither finite in it nor fixed around it (FixedAround: a region without a finite bound, such as a Reborrow's, which may equal a fixed
+    // Origin; a raw anchor), or is one that the callee declares (`callee`, its Binder), which the call chooses, also where the callee encloses
+    // the calling body (a recursive call), the two nodes are one. Finite ones stay one among themselves: a local that stores another's
+    // Borrow relates them, and the calling body's premises are no part of a contract's view (its valid loss: PLAN G2278).
+    private void JoinLent(OriginPremiseEnvironment environment, int start, Koto? binder, Koto? callee)
     {
         var atoms = this.retentionAtoms;
         var (first, several, lends) = (-1, false, false);
-        VariableKoto? local = null;
+        BoundOrigin? local = null;
         for (var i = start; i < atoms.Count; i++)
         {
             lends |= (atoms[i].Input == CallRetention.ResultOutput || atoms[i].Writable) && NamesPerCall(atoms[i].Origin, binder);
@@ -815,7 +819,10 @@ public sealed partial class Binding
             {
                 var node = this.AtomNode(environment, atoms[i]);
                 (first, several) = (node, several || (first >= 0 && node != first));
-                local ??= this.LocalOf(atoms[i].Origin);
+                if (this.BodyLocal(atoms[i].Origin) is { } found && (local is null || EnclosingAtom(local, found.Body)))
+                {
+                    local = found;
+                }
             }
         }
 
@@ -830,11 +837,11 @@ public sealed partial class Binding
         {
             if (IsJoined(atoms[i], binder))
             {
-                var (node, own) = (this.AtomNode(environment, atoms[i]), this.LocalOf(atoms[i].Origin));
-                var at = own is null ? joined : finite;
-                Edge(node, at);
-                Edge(at, node);
-                if (local is not null && !(own is null ? Encloses(atoms[i], local) : ReferenceEquals(PremiseSignature(own), PremiseSignature(local))))
+                var node = this.AtomNode(environment, atoms[i]);
+                var ends = local is not null && this.BodyLocal(atoms[i].Origin) is { } own && own.Body == local.Body;
+                Edge(node, ends ? finite : joined);
+                Edge(ends ? finite : joined, node);
+                if (local is not null && !ends && (NamesPerCall(atoms[i].Origin, callee) || !FixedHere(atoms[i], local.Body)))
                 {
                     Edge(finite, joined);
                 }
@@ -848,29 +855,27 @@ public sealed partial class Binding
         static bool IsJoined(in RetentionAtom atom, Koto? binder)
             => atom is { Input: >= 0, Own: false } && IsFixed(atom, binder) && !NamesPerCall(atom.Origin, binder);
 
-        // Whether the declaration that binds an Origin, or an abstract Type with its hidden ones, encloses the local's body.
-        static bool Encloses(in RetentionAtom atom, VariableKoto local)
-            => (atom.Carrier is { } carrier ? carrier.Kind == BoundTypeKind.Parameter ? carrier.Symbol?.Scope.Owner : null :
-                IsLocalRegion(atom.Origin!) ? null : atom.Origin!.Binder) is { } owner && IsWithin(local, owner);
+        // FixedAround for an occurrence: an abstract Type's hidden Origins are fixed where a declaration enclosing the body binds the Type.
+        bool FixedHere(in RetentionAtom atom, ExecutableBody body)
+            => atom.Carrier is not { } carrier ? this.FixedAround(atom.Origin!, body)
+                : carrier is { Kind: BoundTypeKind.Parameter, Symbol.Scope.Owner: { } owner } && this.InContract(owner, body);
     }
 
-    // The local whose own Place's Origin outlives `origin`, so that it is finite (JoinLent; SPEC 15.6.5); otherwise null: that Origin itself
-    // (PlaceOrigin, as LocalPlaceType reads it), a meet with it as an operand, and a region with it among the bounds that the body recorded
-    // and judges in every Semantics case: one present in some cases alone does not count.
-    private VariableKoto? LocalOf(BoundOrigin? origin)
+    // The finite Origin, in the body that formed it (BoundByItsBody), that outlives `origin` in every Semantics case, so that `origin` ends with
+    // that body too; null without one: the Origin itself, an operand of a meet, or a bound that the body recorded for a region and judges
+    // (one present in some cases alone does not count).
+    private BoundOrigin? BodyLocal(BoundOrigin? origin)
     {
         var read = origin is not null && IsLocalRegion(origin) ? this.SourcesValue(origin, BorrowPattern.None) : origin;
         for (var i = 0; read is not null && i < read.Operands.Count; i++)
         {
-            if (Place(read.Operands[i]) is { } local)
+            if (this.ResolveReceiver(read.Operands[i]) is var operand && this.BoundByItsBody(operand))
             {
-                return local;
+                return operand;
             }
         }
 
-        return Place(read);
-
-        static VariableKoto? Place(BoundOrigin? origin) => origin is { Kind: OriginKind.Projection, Binder: VariableKoto variable } ? variable : null;
+        return read is not null && this.ResolveReceiver(read) is var atom && this.BoundByItsBody(atom) ? atom : null;
     }
 
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,
