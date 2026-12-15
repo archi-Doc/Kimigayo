@@ -109,6 +109,26 @@ public partial class ResultPremiseTest
 
     private const string Clause = "    origin q outlives r\n";
 
+    private const string PairClause = "struct D {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n";
+
+    private const string Stores = "func mk(p: ref/i32, q: ref/i32, slot: uniq/(ref/i32 during q)) -> Option<D{r}>\n    origin r.a == p\n    origin r.b == q\n    slot@follow = p\n    return .None\n";
+
+    private const string Converted = "let f: (ref/i32 during e, ref/i32 during c, uniq/(ref/i32 during c)) -> Option<D> = mk";
+
+    private const string Give = "contract K\n    associate Item\n    func give(self: ref/Self) -> Self.Item\n";
+
+    private const string Slots = "struct S {a, b, d}\n    origin a outlives d\n    origin b outlives d\n";
+
+    private const string SlotFields = "    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public let z: ref/i32 during d\n";
+
+    private const string GiveSelf = "contract K\n    func give(self: ref/Self) -> Option<D{t}>\n        origin t.a == self\n        origin t.b == self\n";
+
+    private const string Gives = "    public func give(self: ref/Self) -> Option<D{r}>\n        origin r.a == a\n        origin r.b == b\n        return .None\n";
+
+    private const string PairItem = "    associate K.Item is Option<D{r}>\n        origin r.a == a\n        origin r.b == b\n";
+
+    private const string PairFields = "    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n";
+
     private const string ClauseType = "struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n\n    public init(x: ref/i32 during a) => self.x = x\n\n";
 
     // A Type whose argument must be Copy: `Box<Array<i32>>` fails a closed clause wherever it is written.
@@ -259,7 +279,7 @@ public partial class ResultPremiseTest
         Assert.True(DiagnosticCorpus.Check(source.Replace("    origin h.a outlives x\n", "    origin h.a outlives x\n    origin x outlives s\n", StringComparison.Ordinal)).Accepted);
     }
 
-    // SPEC 15.3.7 (PLAN G778): a recursive call's result premises are proven without the definition's own (resultPremiseExcluded), each
+    // SPEC 15.3.7 (PLAN G778): a recursive call's result premises are proven without the definition's own (proofSubject), each
     // a request at the definition; each one the definition does not prove becomes an obligation of the call, which changes the Origin
     // state, so the next request rebuilds the definition's premise environment in place. Three nested layers give three such premises:
     // the call passing its inputs in order is valid, and its twin passing q for p needs q outlives p, which is unproven.
@@ -390,6 +410,89 @@ public partial class ResultPremiseTest
         var refused = "contract Leaker\n    func leak(self: ref/Self, p: ref/i32, q: ref/i32) -> (Option<ref/(ref/i32 during (p and q)) during (p and q)>, ref/i32 during p)\n\n" + implementation + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(refused).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.IncompatibleContractImplementation_Kd), "Self is Leaker"), (error.Code, Text(refused, error.Span)));
+    }
+
+    // SPEC 15.3.7, 15.6.1, 15.3.3, 11.9.1 (PLAN G2223, G2229): a definition assumes its result Type well formed, its Types' clauses included,
+    // so a whole-contract comparison proves each such relation that the definition's other premises do not: a reference, a conformance's
+    // method, its getter, a component of the result and an equality's failing direction. The relation follows from the definition's own
+    // container (set-aside), from a premise of the requirement, or from the conforming Type's well-formedness (SPEC 8.6.3): its clauses, for
+    // an inherited implementation, alone or beside a premise of the requirement (mixed), or from what the conformance's own associated-Type
+    // bindings need, those that the Contract declaring the requirement declares or inherits (SPEC 8.6.1, 8.5.5; parent, parent-own): neither
+    // another conformance's, conditional or not (published-other, published-later, published-conditional), nor a child Contract's, which a
+    // use through the parent does not owe (child). A pair binder's layer is the layer its binding forms (SPEC 8.1.2; PLAN G2249: pair).
+    // Labels from SPEC before the runs:
+    // `artifacts/units/root-relations/rr1c1/labels.md`. Fail first: every `-i` row was accepted.
+    public static TheoryData<string, string, string> ComparedResultRows => new()
+    {
+        { "reference-i", PairClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
+        { "reference-v", PairClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
+        { "equality-i", "struct D {a, b}\n    origin a == b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" + Stores + Reference("    origin e outlives c\n"), "UnprovenOriginContract_Kd: " + Converted },
+        { "method-i", ClauseConformance(string.Empty, "d"), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "method-v", ClauseConformance("    origin a outlives b\n", "d"), string.Empty },
+        { "set-aside-v", ClauseConformance("    origin a outlives b\n", "b"), string.Empty },
+        { "inherited-v", Inheriting(Give, Gives, "    origin a outlives b\n", PairItem), string.Empty },
+        { "conforming-v", Inheriting(GiveSelf, Gives, "    origin a outlives b\n", string.Empty), string.Empty },
+        { "conforming-i", Inheriting(GiveSelf, Gives, string.Empty, string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "reverse-i", Inheriting(GiveSelf, Gives, "    origin b outlives a\n", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "mixed-v", Mixed("    origin a outlives b\n"), string.Empty },
+        { "mixed-i", Mixed(string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "inferred-v", PairClause + Give + Publishing("    Self is K\n") + Gives, string.Empty },
+        { "published-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", string.Empty, StringComparison.Ordinal) + Publishing("    Self is K\n") + Gives + Other(Gives), string.Empty },
+        { "published-other-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is K\n    Self is L\n") + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
+        { "published-conditional-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is K when T is Copy\n    Self is L when T is Copy\n    public let t: T\n").Replace("struct S ", "struct S<T> ", StringComparison.Ordinal) + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L when T is Copy" },
+        { "parent-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    Self is L\n") + Gives + Other(Gives), string.Empty },
+        { "parent-own-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", string.Empty, StringComparison.Ordinal) + "contract L: K\n" + Publishing("    Self is L\n") + Gives + Other(Gives), string.Empty },
+        { "child-i", PairClause + GiveSelf + Other(Give).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    Self is L\n") + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
+        { "child-v", PairClause + GiveSelf + Other(Give).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    origin a outlives b\n    Self is L\n") + Gives + Other(Gives), string.Empty },
+        { "published-later-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is L\n    Self is K\n") + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
+        { "conditional-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is K when T is Copy\n    Self is L\n    public let t: T\n").Replace("struct S ", "struct S<T> ", StringComparison.Ordinal) + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
+        { "unpublished-i", PairClause + GiveSelf + Publishing("    Self is K\n") + Gives, "IncompatibleContractImplementation_Kd: Self is K" },
+        { "getter-i", GetterConformance(string.Empty), "IncompatibleContractImplementation_Kd: Self is Src" },
+        { "getter-v", GetterConformance("    origin a outlives b\n"), string.Empty },
+        { "inherited-getter-v", InheritedGetter("    origin a outlives b\n"), string.Empty },
+        { "inherited-getter-i", InheritedGetter(string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-i", PairReference("Option<s0/(ref/i32 during a) during z>", "Option<ref/(ref/i32 during b) during q>", string.Empty), "UnprovenOriginContract_Kd: *" },
+        { "pair-v", PairReference("Option<s0/(ref/i32 during a) during z>", "Option<ref/(ref/i32 during b) during q>", "    origin b outlives e\n"), string.Empty },
+        { "pair-below-i", PairReference("Option<ref/(s0/(ref/i32 during a) during z) during y>", "Option<ref/(ref/(ref/i32 during b) during q) during q>", string.Empty), "UnprovenOriginContract_Kd: *" },
+        { "pair-below-v", PairReference("Option<ref/(s0/(ref/i32 during a) during z) during y>", "Option<ref/(ref/(ref/i32 during b) during q) during q>", "    origin b outlives e\n"), string.Empty },
+        { "pair-inherited-i", PairInherited("Option<s/(ref/i32 during a) during b>", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-inherited-v", PairInherited("Option<s/(ref/i32 during a) during b>", "    origin a outlives b\n"), string.Empty },
+        { "pair-stored-inherited-i", PairInherited("Option<ref/(s/i32 during a) during b>", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-stored-inherited-v", PairInherited("Option<ref/(s/i32 during a) during b>", "    origin a outlives b\n"), string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(ComparedResultRows))]
+    public void AComparisonProvesTheResultItsImplementationAssumes(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 8.1.2, 8.6.3 (PLAN G2249): a layer that a pair's binding formed and the same layer as written are two parts, whose rows rest on
+    // other premises (WellFormedPremise.ByBinding): the answer does not depend on which of them the result Type names first.
+    [Fact]
+    public void APairsLayerAndTheWrittenOneAreTwoPartsInEitherOrder()
+    {
+        const string Bound = "s/(ref/(ref/i32 during a) during b) during b";
+        const string Written = "ref/(ref/i32 during a) during b";
+        const string Stored = "ref/(ref/i32 during self) during self";
+        Assert.Equal(Records(Bound, Written, $"ref/({Stored}) during self, {Stored}"), Records(Written, Bound, $"{Stored}, ref/({Stored}) during self"));
+
+        static string[] Records(string first, string second, string required)
+            => CompilationTestHelper.RecordsAtLines(PairInherited($"Option<({first}, {second})>", "    origin a outlives b\n").Replace($"Option<{Stored}>", $"Option<({required})>", StringComparison.Ordinal) + Main);
+    }
+
+    // The record names the clause's relation, an equality's failing direction (DIAGNOSTICS; PLAN G1084's result half).
+    [Fact]
+    public void AResultClausesFailureNamesItsRelation()
+    {
+        foreach (var (clause, premise, label) in new[]
+        {
+            ("origin a outlives b", string.Empty, "the result's well-formedness requires e outlives c, which is not proven"),
+            ("origin a == b", "    origin e outlives c\n", "the result's well-formedness requires c outlives e, which is not proven"),
+        })
+        {
+            var error = Assert.Single(DiagnosticCorpus.Check(PairClause.Replace("origin a outlives b", clause, StringComparison.Ordinal) + Stores + Reference(premise) + Main).Diagnostics);
+            Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), label), (error.Code, error.Label));
+        }
     }
 
     // SPEC 15.3.6, 15.6.1: a meet at the longer end of a fit is decomposed; the record names its failing operand, and either a premise
@@ -786,6 +889,53 @@ public partial class ResultPremiseTest
         => Assert.Equal(
             [(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "let local: i32 = 99", null), (nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "pair.1", "requires the borrow local@ref outlives x, which is false")],
             DiagnosticCorpus.Check(escape).Diagnostics.Select(x => (x.Code, Text(escape, x.Span), x.Label)));
+
+    private static string Reference(string clause)
+        => "func k(p: ref/i32 during e, o: ref/i32 during c) -> i32\n" + clause + "    " + Converted + "\n    return 0\n";
+
+    private static string ClauseConformance(string clause, string item)
+        => PairClause + Give + Slots + clause + $"    Self is K\n    associate K.Item is Option<D{{t}}>\n        origin t.a == a\n        origin t.b == {item}\n" + SlotFields +
+            "    public func give(self: ref/Self) -> Option<D{r}>\n        origin r.a == a\n        origin r.b == b\n        return .None\n";
+
+    private static string Inheriting(string contract, string member, string clause, string item)
+        => PairClause + contract + "open struct Base {a, b}\n" + PairFields + "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" + member +
+            "struct S {a, b}: Base{h}\n    origin h.a == a\n    origin h.b == b\n" + clause + "    Self is K\n" + item + "    public init(x: ref/i32 during a, y: ref/i32 during b) : base(x, y) => ()\n";
+
+    private static string Mixed(string clause)
+        => Inheriting(
+            "contract K\n    associate Item\n    func give(self: ref/Self, s: uniq/(ref/i32 during q), p: ref/Self.Item during q) -> Option<D{t}>\n        origin t.a == t.b\n        origin self outlives t.a\n        origin q outlives t.b\n",
+            "    public func give(self: ref/Self, s: uniq/(ref/i32 during q), p: ref/(ref/i32 during b) during q) -> Option<D{r}>\n        origin r.a == a\n        origin r.b == q\n        return .None\n",
+            clause,
+            "    associate K.Item is ref/i32 during b\n");
+
+    private static string InheritedGetter(string clause)
+        => Inheriting(
+            "contract K\n    property value: Option<ref/(ref/i32 during self) during self> has get\n",
+            "    public computed value: Option<ref/(ref/i32 during a) during b>\n        get() -> Option<ref/(ref/i32 during a) during b> => .None\n",
+            clause,
+            string.Empty);
+
+    private static string PairReference(string result, string required, string clause)
+        => "func pick<s0/S0>(v: ref/i32 during a, p: uniq/(ref/i32 during z)) -> " + result + "\n    s0 is ref or uniq\n    p@follow = v\n    return .None\n" +
+            "func k(o: ref/i32 during b, p: uniq/(ref/i32 during e), m: ref/i32 during q)\n    origin b outlives q\n    origin e outlives q\n" + clause +
+            $"    let g: (ref/i32 during b, uniq/(ref/i32 during e)) -> {required} = pick<ref/i32 during static>\n";
+
+    private static string PairInherited(string result, string clause)
+        => Inheriting(
+            "contract K\n    func give(self: ref/Self) -> Option<ref/(ref/i32 during self) during self>\n",
+            $"    public func give(self: ref/Self) -> {result} => .None\n",
+            clause,
+            string.Empty).Replace("Base {a, b}\n", "Base<s/T> {a, b}\n    s is ref or uniq\n", StringComparison.Ordinal).Replace("Base{h}", "Base<ref/i32 during static>{h}", StringComparison.Ordinal);
+
+    private static string Other(string text) => text.Replace("K", "L", StringComparison.Ordinal).Replace("give", "other", StringComparison.Ordinal);
+
+    private static string Publishing(string conformances) => "struct S {a, b}\n" + conformances + PairFields;
+
+    private static string GetterConformance(string clause)
+        => "contract Src\n    associate Item\n    property value: Self.Item has get\n" + Slots + clause +
+            "    Self is Src\n    associate Src.Item is (Option<ref/(ref/i32 during a) during d>, ref/i32 during b)\n" + SlotFields +
+            "    public computed value: (Option<ref/(ref/i32 during a) during b>, ref/i32 during b)\n" +
+            "        get() -> (Option<ref/(ref/i32 during a) during b>, ref/i32 during b) => (.None, self.x)\n";
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 }
