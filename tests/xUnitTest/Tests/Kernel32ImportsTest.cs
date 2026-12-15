@@ -327,13 +327,13 @@ public sealed class Kernel32ImportsTest
         var allocated = AllocationMeasurement.MeasureOnce(static () =>
         {
             var frame = LlvmModuleText.Frame(TargetProfile.Windows);
-            LlvmModuleText.WriteRuntime(TextWriter.Null, frame, null);
-            LlvmModuleText.WriteRuntime(TextWriter.Null, frame, TestRuntime.Text);
+            LlvmModuleText.WriteRuntime(TextWriter.Null, frame, null, poisons: false);
+            LlvmModuleText.WriteRuntime(TextWriter.Null, frame, TestRuntime.Text, poisons: false);
         });
         var texts = new StringWriter();
         var windows = LlvmModuleText.Frame(TargetProfile.Windows);
-        LlvmModuleText.WriteRuntime(texts, windows, null);
-        LlvmModuleText.WriteRuntime(texts, windows, TestRuntime.Text);
+        LlvmModuleText.WriteRuntime(texts, windows, null, poisons: false);
+        LlvmModuleText.WriteRuntime(texts, windows, TestRuntime.Text, poisons: false);
         texts.Write(LlvmModuleText.TryAllocate + LlvmModuleText.TransferBytes);
         var chars = texts.GetStringBuilder().Length;
         Assert.True(allocated <= 11L * chars, $"runtime texts allocation {allocated} for {chars} chars");
