@@ -424,14 +424,15 @@ public sealed partial class Binding
     // an instantiated input ill formed (SolveOriginInference): every premise is an upper bound of its layer's Origin, and the selected
     // call requires those the argument's own Type does not satisfy (RequireInputPremises). Only a call collects it: a whole-contract
     // comparison proves it instead (ProvesInputPremises), since the required contract's input premises are no premises at its use.
-    private void CollectInputPremises(BoundType pattern, BoundType instantiated, OriginInference inference, Koto use, in CallSubstitution pairs)
+    // `evidence`, the input's own Type where it has one, answers for a projection below a layer (WellFormedPremises.StatedWhole).
+    private void CollectInputPremises(BoundType pattern, BoundType instantiated, BoundType? evidence, OriginInference inference, Koto use, in CallSubstitution pairs)
     {
         if (!instantiated.StoresOrigin)
         {
             return;
         }
 
-        foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, null, WellFormedSubject.Bounds, null, use, default))
+        foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, evidence, WellFormedSubject.Bounds, null, use, default))
         {
             // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origin (a layer's premise its
             // layer's, by the enumeration; a clause relates Origin arguments of its own Type, since no SPEC form names a component's
@@ -505,12 +506,14 @@ public sealed partial class Binding
     //   meets an anchor that no reader states (a slot over an anchor read through a clause of the call) is a row.
     // A value that failed is no instance (SPEC 23.1.2), as for an input (RequireInputPremises). Each row, RelateCarriedAnchors' too, has a
     // region or an anchor of the body at an end, so it is a row whatever a fit says of it (FormBodyRelation (3)): AddObligation takes it, as
-    // it takes a written Type's.
-    private BoundType FormInferredType(BoundType type, Koto owner, Koto value)
+    // it takes a written Type's. `initializer`: an unannotated local's initializer Type, which `type` is part by part and which is well
+    // formed, so it answers for a projection below a layer (WellFormedPremises.StatedWhole); null for a Pattern binding and a for slot, whose
+    // Type is not their value's.
+    private BoundType FormInferredType(BoundType type, Koto owner, Koto value, BoundType? initializer = null)
     {
         if (type.FormsRelation && value.BindingFailure == BindingFailure.None)
         {
-            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, value, default))
+            foreach (var premise in new WellFormedPremises(this, type, default, type, initializer, WellFormedSubject.InferredType, null, value, default))
             {
                 if (!Held(premise.Value, premise.Substituted) || (premise.Equality && !Held(premise.Substituted, premise.Value)))
                 {
@@ -758,7 +761,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.CollectInputPremises(parameters.Components[i], parameters.Components[i], inference, use, default);
+                this.CollectInputPremises(parameters.Components[i], parameters.Components[i], actuals[i], inference, use, default);
             }
 
             if (expected is not null)

@@ -331,7 +331,7 @@ public sealed partial class Binding
                     binding.slotCollectTable.Clear();
                 }
 
-                binding.CollectInputPremises(skeleton, skeleton, inference, this.Call, default); // SPEC 15.6.4 step 3: the solution is well formed.
+                binding.CollectInputPremises(skeleton, skeleton, null, inference, this.Call, default); // SPEC 15.6.4 step 3: the solution is well formed.
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {
