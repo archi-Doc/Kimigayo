@@ -16240,6 +16240,24 @@ Closure row of `MirCases.Branch`).
     (`ProjectionOutcome.Failed`, ruling 296; withdrawn: the capture's dependent record is G1169's memo cause).
   - Guarded by BU-245 (R7-C3 C3c): every other comparison of two Types in Binding stands at a reviewed row.
   - Amended by R7-M255 (PLAN G1810): `ClassForm`'s reader (vi), HandedSignatures' walk, walks one reached Type per form in the callee's view; the form is the walk's set key only.
+  - Amended by G2200f unit A (Q-1268, D-1918; PLAN G2200, G2202; commits 5dab24d18 and d7549a2e8; F's rulings 6, 8, 13-15; design
+    `artifacts\units\g2200f\a\design.md` (r5)): **a use rests; a fact's own check keeps its record.**
+    - **The use-rest member** (`RestUseOnFailedPremise`, R7-C3's owner, beside FailedClauseRead) is called only by the occurrence
+      recorder (JudgeOccurrence). It rests a use whose Error the channel settled on a failed node (its `PremiseFailure`, whatever node
+      that names) on that node as its Part. The judging declaration itself is excluded (`scope.Declaration`). The rest applies only
+      where the clause list's clause fact (LeaveClause, read by TakeClauseFact) is an Error clause: every clause that failed read a
+      failed input.
+    - An Unknown clause fact keeps the record. An own Unknown decides the conjunction (R7-M286) and is independent, which EndProof
+      settles as Error only on the limit a failed clause's consult left in the list. An L clause fact may rank above an own Unknown.
+    - **The enclosing walk** (JudgeFacts) writes nothing for an enclosing scope's premise whose Error rests on a `PremiseFailure` that
+      is not its own fact: that premise's own judgment reports it where its premises first met (SPEC 8.2.3), whatever the order.
+    - Kept: JudgeFacts over its own environment and a conformance's own check (`ChecksOwnSite`) never call the member (R7-M63's two
+      forms).
+    - Rejected: the rest in RequireConstraint's shared Error arm (it reverses R7-M63's two kept forms); named causes for a failed
+      declaration context or verification read (they move R7-M62 / ProofRestsOnLimit own-check records: RecursiveContractTest
+      closed-k2k, bl-cyc); a narrowed Type copy (a form arm; R7-M196, R7-M243 B4a keep RecordCopy until R7-E5 c2-con-2b); resting on
+      the channel's cause alone (it loses an own Unknown beside a failed premise).
+    - Open: PLAN G2200 (an L-only list keeps dev's record; C3 / C4's use moves), G2222 (the call path's limit leak).
 - **R7-M64 A failed slot is a MIR local of no Type** (Middle, 2026-11-21; PLAN G1073, D-834's MIR half, Q-578, a joint unit with
   BU-234; Major; design `...\2026-11-16-pause\middle\notes\d834-mir-design.md` Revision 1; the Middle's ruling 291b) SPEC 23.1.2,
   9.2, 10.5.4, 8.15.3.
