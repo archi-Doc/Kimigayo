@@ -14,11 +14,11 @@ namespace Kimi.Compiler;
 // - Outputs: the column, and the rows (FormBodyRelation) with the conformance's clause related.
 // - Invariants: the conditions take no part in selection, applicability or a slot's solution: they are owed after the call's solve, and one
 //   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
-//   supplies to the callee (ContractSupply: `contract Use<E>` with `E is K`) is owed as an atom of its own. No pass that publishes no
-//   condition walks anything (publishesConditions).
+//   supplies to the callee (ContractSupply: `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an atom of its own. No pass
+//   that publishes no condition walks anything (publishesConditions).
 // - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes publishes nothing, its rows being judged
-//   there; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation, another conformance's
-//   verification and a signature's projection owe nothing.
+//   there; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation, a family's clause, a
+//   signature's projection and what another conformance's bindings and bodies use, beside what its Contract supplies, owe nothing.
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
@@ -223,10 +223,10 @@ public sealed partial class Binding
         this.evidenceSupplies[identity] = (depth, type.Height);
         foreach (var (_, _, premise, clause) in new ContractSupply(this, shape, type, scope))
         {
-            // A clause on an associated Type (`Elem is K`) is proven where the conformance is verified (PLAN G2242's second commit).
-            if (premise is not null && HirTables.Constraint(clause!)?.Subject?.Kind != BoundTypeKind.AssociatedProjection)
+            // SPEC 8.5.4: a clause on a family (`Elem(step) is K`) holds for every `step`, so its specification proves it (PLAN G2242's second commit).
+            if (premise is not null && AssociatedHead(clause!) is not OriginApplicationKoto)
             {
-                Join(rows, this.EvidenceRows(premise, scope, use));
+                Join(rows, this.EvidenceRows(this.ContractConstraint(premise, scope, type), scope, use));
             }
         }
 
