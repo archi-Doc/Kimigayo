@@ -155,10 +155,10 @@ public sealed partial class Binding
     // (AnchorsTopIn), as in a declaration's own requests; a body's request reads an enclosing body's anchor as fixed instead (BU-303), and
     // a signature's premises name such an anchor only in a Closure's carried binding (AddReceiverPremises; DECISIONS R7-M310). A signature
     // whose header is being bound (its Origin declaration not completed, a Closure's header) has no fact yet; a read inside the fact's own
-    // formation finds the signature formed and none of its Origins yet.
+    // formation finds the signature formed and none of its Origins yet. A read at a literal is its evaluating body's (EvaluatedAt).
     private bool PremisesProveStatic(BoundOrigin origin, Koto use)
     {
-        var signature = PremiseSignature(use);
+        var signature = PremiseSignature(EvaluatedAt(use));
         var key = SourceRef.Written(signature);
         if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false })
         {
