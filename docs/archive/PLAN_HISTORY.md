@@ -510,6 +510,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2203 (Middle):** G2203 (an extra record at a cast) closed 12-15 as a label error, no code. dn-cast-v's UnprovenConstraint 18:56 is 7.7.4's Owned-environment condition on d's erasure (d captures h, whose x.s reads z, and `z outlives static` is Unknown). It is independent of the Loan conflict, and the cast's own relation is Proven (15.6.5). 34 family twins, labelled first: every I rejected, every V accepted, except G1030 (1)'s known call-argument limit (`artifacts/units/g2203/trace.md`).
 - **G2187 (Front, class 2):** closed by G2187, 3fc17ab71 (DECISIONS R7-M372): a clause-time result default reads its pair inputs' admitted sets through PairSlotCases, settled by a Semantics sweep; its interim limit is G2207.
 - **G2196 (Front, class 4):** closed by G2196, 1dbef054e (DECISIONS R7-M373): an environment's record rests only when every failing premise rests; G2200-G2202 and G2204 stay open.
+- **G2214 (Middle, class 4, allocation):** closed by G2214, 086676396 (Q-1267): RegionTable's binders walk rents its storage, UpperConditions' work list included, one set per nested fill depth, kept across walks and cleared at its reuse; a warm rebind's binders walk allocates nothing (it allocated 608 B per rebind, 7,296 B in the standard window, plus 88 B per UpperConditions step). Fail-first OriginProofScalingTest+AllocationTests.AWarmRebindReadsItsRegionsBindersWithoutAllocating; the chain fills' remaining scratch is G2220.
 
 ## Retired audit records
 
