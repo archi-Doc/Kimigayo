@@ -593,7 +593,9 @@ public sealed partial class Binding
 
     // SPEC 10.8 ("another argument's Origin at an open position solves it"): the open regions that later evidence fills are an
     // argument's per-call stand-in and a call's unsolved region (CallRegion), the stand-ins (BoundOrigin.IsOpenStandIn); a slot region
-    // (IsSlotRegion) stands for a solved variable and is neither (J2), and a local input is fixed in its body (PLAN G1127 R1).
+    // (IsSlotRegion) stands for a solved variable and is neither (J2), and a local input is fixed in its body (PLAN G1127 R1). Nor is a
+    // region that its own call has fixed (TakesNoLaterBound): it has its bounds, so it is evidence as any other Origin, and the slot's
+    // Origin is the meet of both (SPEC 15.3.6), in either order; filled, its bound would be lost (`last(p, pick(p, .Some(n@ref)))`).
     // `type` with each open region replaced by the Origin that `other` has at the same position, when that one is an ordinary Origin,
     // or also an open region of `other` (`takeOpen`), so that two open positions keep the earlier region. Unequal structure is left to
     // the caller's ordinary comparison.
@@ -637,8 +639,9 @@ public sealed partial class Binding
             this.originScratch.Return(origins, clearArray: true);
         }
 
-        static BoundOrigin? Fill(BoundOrigin? origin, BoundOrigin? supplied, bool takeOpen)
-            => origin is { IsOpenStandIn: true } && !IsSlotRegion(origin) && supplied is not null && (supplied.Kind != OriginKind.Inference || (takeOpen && supplied.Open)) ? supplied : origin;
+        BoundOrigin? Fill(BoundOrigin? origin, BoundOrigin? supplied, bool takeOpen)
+            => origin is { IsOpenStandIn: true } && !IsSlotRegion(origin) && !this.TakesNoLaterBound(origin) && supplied is not null &&
+                (supplied.Kind != OriginKind.Inference || (takeOpen && supplied.Open)) ? supplied : origin;
     }
 
     /// <summary>The `openOrigins` family's one accessor (DECISIONS BU-220): a kept interner, a source's open regions (Inference atoms whose
