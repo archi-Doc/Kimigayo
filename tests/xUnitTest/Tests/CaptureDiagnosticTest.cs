@@ -294,6 +294,22 @@ public class CaptureDiagnosticTest
         Assert.Equal((form, string.Empty), (form, Records(C + program.Replace("§", premise, StringComparison.Ordinal) + Main)));
     }
 
+    // SPEC 15.3.6, 8.3.3 (PLAN G2297): the capture's Copy rests on the region of a call's result, whose source is the `var` b: every bound
+    // of b counts, a later line's too (`b = n@ref`), so the creation is judged again once the body is bound; an erasure of a Closure whose
+    // creation failed adds nothing. Each row is valid where the later line stores p again.
+    [Theory]
+    [InlineData("entry", "    let f = func [c] () -> i32 => 0\n", "TransferRequired_Kd c")]
+    [InlineData("omitted", "    let f = func () -> i32 => peek(c@ref)\n", "TransferRequired_Kd func () -> i32 => peek(c@ref)")]
+    [InlineData("erased", "    let f: () -> i32 = func [c] () -> i32 => 0\n", "TransferRequired_Kd c")]
+    [InlineData("two", "    let f = func [c] () -> i32 => 0\n    let g = func [c] () -> i32 => 0\n", "TransferRequired_Kd c | TransferRequired_Kd c")]
+    public void ACapturesCopyIsJudgedAgainOnceItsBodyIsBound(string form, string closure, string records)
+    {
+        const string Head = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\nfunc peek<T>(c: ref/C<T>) -> i32 => 0\n" +
+            "func id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let c = C<ref/i32 during t>.init(t)\n";
+        Assert.Equal((form, records), (form, Records(Head + closure + "    b = n@ref\n    return 0" + Main)));
+        Assert.Equal((form, string.Empty), (form, Records(Head + closure + "    b = p\n    return 0" + Main)));
+    }
+
     // SPEC 7.7.2, 23.1.2 (PLAN G1602): an enclosing omitted list that captures a non-Copy source forms its environment binding, and
     // only its creation fails (TransferRequired_Kd at the literal), so the inner `[n@uniq]` of that `let`-like binding is its own
     // InvalidAssignment_Kd, as under an explicit `[n]`; where no environment can hold the name (a contextual `self`, never captured

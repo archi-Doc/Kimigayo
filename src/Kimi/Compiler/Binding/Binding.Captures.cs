@@ -358,6 +358,53 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 7.7.2, 8.14: whether the written entry `i` of `function` acquires `held` (CaptureEntry); a failure is its record, a bare entry's
+    // with its Type and the cases its bare acquisition moves in, judged here for its Note.
+    private bool JudgeEntry(FunctionKoto function, int i, BindingSymbol held, BindingSymbol environment)
+    {
+        var capture = function.Captures![i];
+        if (this.CaptureEntry(function, capture, held, environment) is not { } failure)
+        {
+            return true;
+        }
+
+        var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, held);
+        facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(held.Type!)));
+        if (this.BareAcquisition(held.Type!, function, out _) is not SemanticsMask.None and var moving)
+        {
+            facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(capture), (long)moving));
+        }
+
+        this.RecordCapture(capture, failure);
+        return false;
+    }
+
+    // SPEC 7.7.2, 3.5.2, 8.3.3, 15.3.6 (PLAN G2297): each capture that the creation of `function` Copies is judged again once every body is
+    // bound (ProduceFailures), where its Type names an Origin: a conditional Copy may rest on Owned over a region that a later line bounds.
+    // Its record is the creation's own (JudgeEntry, JudgeOmittedCaptures), on which the literal rests.
+    private void JudgeCopiedCaptures(FunctionKoto function, BoundClosure plan)
+    {
+        for (var i = 0; function.BindingFailure == BindingFailure.None && i < plan.Storage.Count; i++)
+        {
+            var (source, environment) = plan.Storage[i];
+            if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { CarriesAnyOrigin: true })
+            {
+                continue;
+            }
+
+            if (function.Captures is null)
+            {
+                _ = this.JudgeOmittedCaptures(function, plan); // Each of them.
+                return;
+            }
+
+            if (CaptureEntryIndex(function, environment.Name) is { } entry && !this.JudgeEntry(function, entry, source, environment))
+            {
+                this.CompleteDependent(function, function.Captures[entry]);
+            }
+        }
+    }
+
     // SPEC 7.7.2: each explicit entry initializes one environment binding exactly as `let x = x` or `let x = x@op` would.
     // A bare entry Copies a Copy binding and Reborrows a binding storing an exclusive reference; `x@ref` and `x@uniq`
     // borrow the outer binding's slot, adding a reference layer (an exclusive one of a writable slot, which Capture judges first).

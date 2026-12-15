@@ -42,6 +42,12 @@ public sealed partial class MirBorrowsTest
     private const string Open = Keep + "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
         "func f<s/T>(x: ref/i32, sv: ref/i32 during static, z: s/i32 during k, z2: s/i32 during k, p: raw/i32) -> () -> i32\n    s is owner or ref\n    origin k outlives static\n";
 
+    // A call's result over a `var` b, whose region the call's region has for a source (SPEC 15.3.6), and erasures over it (PLAN G2297).
+    private const string Id2 = "func id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\n";
+
+    private const string CallOfVar = Id2 + "func need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc takeFn(g: () -> i32) -> i32 => g()\nopen struct Base\n    protected init() => ()\nstruct Leaf<T>: Base\n    public init(): base() => ()\n" + Main +
+        "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n";
+
     private const string OpenHeld = "    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let g = g5<s/i32>\n";
 
     // `need` and a Type whose slot s is contravariant (a stored Function Type's input, SPEC 15.3.5): the reading-cycle rows (LR-cyc).
@@ -827,7 +833,9 @@ public sealed partial class MirBorrowsTest
     // rv1v: its result during R itself; dev's O-61 (a) reading superseded for the Owned condition); in a nested body that carries R (c11,
     // c11own0, s2own0), at a `return` (rt1v) and at a call's argument (ag1v: a Closure literal bound at its destination, judged at the
     // literal, not by the applicability row that judges a named value's erasure, s2c). An object view's payload erasure reads the same
-    // (obj1v, SPEC 15.8.1: RequireObjectErasure takes the same obligation). Each was rejected with UnprovenConstraint_Kd before.
+    // (obj1v, SPEC 15.8.1: RequireObjectErasure takes the same obligation). Each was rejected with UnprovenConstraint_Kd before. Where a
+    // call's region has R for a source, the bounds so far prove the erasure, which is judged again there: ec*v stay valid, and a function
+    // reference's Constraints over that region are judged again alike (ecrefv).
     [Theory]
     [InlineData("s2", See + "func f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    var g: () -> ref/i32 during static = func [y] () => y\n    see(g())\n" + Main)]
     [InlineData("e6v", See + "func t(x: ref/i32 during static)\n    var s = x\n    let c = func [s] () => s\n    let f: () -> ref/i32 during static = c@move\n    see(f())\n" + Main)]
@@ -841,6 +849,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("c11own0", "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let outer = func [r] () -> i32\n        let inner = func [r] () -> i32 => r@follow\n        let g: () -> i32 = inner@move\n        return g()\n    return outer()\n" + Main)]
     [InlineData("s2own0", "func f(s: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    var g: () -> i32 = func [y] () => y@follow\n    return g()\n" + Main)]
     [InlineData("rv1v", "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> ref/i32 during r => r\n    let g: () -> ref/i32 during r = c@move\n    r = p\n    return g()@follow\n" + Main)]
+    [InlineData("ec1v", CallOfVar + "    let g: () -> i32 = func [t] () -> i32 => t@follow\n    b = p\n    return 0\n")]
+    [InlineData("ec2v", CallOfVar + "    let c = func [t] () -> i32 => t@follow\n    let g: () -> i32 = c@move\n    b = p\n    return 0\n")]
+    [InlineData("ecag2v", CallOfVar + "    let c = func [t] () -> i32 => t@follow\n    let g = takeFn(c@move)\n    b = p\n    return 0\n")]
+    [InlineData("ecchv", CallOfVar + "    let t2 = id2(.Some(t))\n    let g = takeFn(func [t2] () -> i32 => t2@follow)\n    b = p\n    return 0\n")]
+    [InlineData("ecobjv", CallOfVar + "    let h = Kimi.Intrinsics.makeObj(Leaf<ref/i32 during t>.init())\n    let v = h@objref/Base\n    b = p\n    return 0\n")]
+    [InlineData("ecrefv", CallOfVar + "    let r = need<ref/i32 during t>\n    b = p\n    return r(t)\n")]
     public void AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
 
@@ -851,7 +865,9 @@ public sealed partial class MirBorrowsTest
     // Borrow local to the body, the chain to `static` is Refuted (SPEC 15.6.5): UnsatisfiedConstraint_Kd (s2own, s2late, eo0n, eol0n, rv1n;
     // dev's Unknown was judged before the bound existed, a record-kind move under Q13); in a nested body (c11own, c11late, c11b, rt1n)
     // `n@ref` is an enclosing Borrow, fixed there: Unknown, UnprovenConstraint_Kd. A relation's record stays beside it (c11late, s2late,
-    // c11b). Their valid twins: AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound.
+    // c11b). Their valid twins: AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound. Through a call's result the same (PLAN G2297):
+    // ec*n were accepted, and one written in a loop read ended storage natively (g2245/review: -842150451 for 7); so does a function
+    // reference whose Constraint asks Owned of that region (ecrefn, SPEC 8.3.3, 10.5).
     [Theory]
     [InlineData("c11own", "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let outer = func [r] () -> i32\n        let inner = func [r] () -> i32 => r@follow\n        let g: () -> i32 = inner@move\n        return g()\n    r = n@ref\n    return outer()\n" + Main, "UnprovenConstraint_Kd: let g: () -> i32 = inner@move")]
     [InlineData("s2own", "func f(s: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    var g: () -> i32 = func [y] () => y@follow\n    r = n@ref\n    return g()\n" + Main, "UnsatisfiedConstraint_Kd: var g: () -> i32 = func [y] () => y@follow")]
@@ -864,6 +880,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("obj1n", "open struct Base\n    protected init() => ()\nstruct Leaf<T>: Base\n    public init(): base() => ()\npublic func main() => ()\nfunc f(s: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = s\n    let h = Kimi.Intrinsics.makeObj(Leaf<ref/i32 during r>.init())\n    let v = h@objref/Base\n    r = n@ref\n    return 0\n", "UnprovenConstraint_Kd: let v = h@objref/Base")]
     [InlineData("rt1n", "func takeFn(g: () -> i32) -> i32 => g()\npublic func main() => ()\nfunc f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> () -> i32\n        return func [r] () -> i32 => r@follow\n    r = n@ref\n    return c()()\n", "UnprovenConstraint_Kd: return func [r] () -> i32 => r@follow")]
     [InlineData("rv1n", "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> ref/i32 during r => r\n    let g: () -> ref/i32 during r = c@move\n    r = n@ref\n    return g()@follow\n" + Main, "UnsatisfiedConstraint_Kd: let g: () -> ref/i32 during r = c@move")]
+    [InlineData("ec1n", CallOfVar + "    let g: () -> i32 = func [t] () -> i32 => t@follow\n    b = n@ref\n    return 0\n", "UnsatisfiedConstraint_Kd: let g: () -> i32 = func [t] () -> i32 => t@follow")]
+    [InlineData("ec2n", CallOfVar + "    let c = func [t] () -> i32 => t@follow\n    let g: () -> i32 = c@move\n    b = n@ref\n    return 0\n", "UnsatisfiedConstraint_Kd: let g: () -> i32 = c@move")]
+    [InlineData("ecag2n", CallOfVar + "    let c = func [t] () -> i32 => t@follow\n    let g = takeFn(c@move)\n    b = n@ref\n    return 0\n", "UnsatisfiedConstraint_Kd: let g = takeFn(c@move)")]
+    [InlineData("ecchn", CallOfVar + "    let t2 = id2(.Some(t))\n    let g = takeFn(func [t2] () -> i32 => t2@follow)\n    b = n@ref\n    return 0\n", "UnsatisfiedConstraint_Kd: let g = takeFn(func [t2] () -> i32 => t2@follow)")]
+    [InlineData("ecobjn", CallOfVar + "    let h = Kimi.Intrinsics.makeObj(Leaf<ref/i32 during t>.init())\n    let v = h@objref/Base\n    b = n@ref\n    return 0\n", "UnprovenConstraint_Kd: let v = h@objref/Base")]
+    [InlineData("ecrefn", CallOfVar + "    let r = need<ref/i32 during t>\n    b = n@ref\n    return 0\n", "UnprovenConstraint_Kd: let r = need<ref/i32 during t>")]
     public void ACarriedVarRegionsCandidateIsReadOnceItsBodyIsBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
