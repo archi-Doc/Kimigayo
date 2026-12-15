@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
@@ -22,6 +23,10 @@ public sealed partial class Binding
     private static readonly Func<BoundOrigin, AtomRowKey> AtomKey = static x => new(x.Kind, x.Slot, x.BorrowRoot is not null, x.Binder);
 
     private readonly OriginAtomRows originAtoms;
+
+    // OwnedOrigin's atoms by projection: a function of the interned Type alone, so an entry never goes stale and the table is never
+    // cleared, as originSummaries.
+    private readonly Dictionary<BoundType, BoundOrigin> ownedOrigins = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, List<BoundOrigin>> originExpressions = new();
     private long originRowProbes;
 
@@ -165,6 +170,21 @@ public sealed partial class Binding
     private static BoundOrigin Interned(BoundOrigin atom, Koto owner, AtomRowKey key)
         => ReferenceEquals(atom.BorrowRoot ?? atom.Binder, owner) && AtomKey(atom) == key ? atom
             : throw new InvalidOperationException($"{atom} was interned at ({owner}, {key}) (InternalInvariant; DECISIONS BU-220).");
+
+    // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is. A
+    // layer over the projection relates this atom, never the Origins that the projection names: their relations imply the atom's, and
+    // neither implication holds in reverse. It has no binder, and its Type's Id as its slot, so no reader by binder and slot takes two for
+    // one. Temporary as an atom of its own table until O-757's 2c makes it a Fixed atom of A5's view.
+    private BoundOrigin OwnedOrigin(BoundType type)
+    {
+        Debug.Assert(type.Kind == BoundTypeKind.AssociatedProjection, "Only an unresolved projection has an atom for what it stores (InternalInvariant; PLAN G2264).");
+        if (!this.ownedOrigins.TryGetValue(type, out var origin))
+        {
+            this.ownedOrigins.Add(type, origin = new(OriginKind.Parameter, slot: type.Id, name: $"OwnedOrigins({type})") { OwnedType = type });
+        }
+
+        return origin;
+    }
 
     // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
     private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null, BoundOrigin? within = null)

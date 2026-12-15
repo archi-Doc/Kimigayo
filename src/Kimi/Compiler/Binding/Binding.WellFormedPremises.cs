@@ -34,6 +34,8 @@ namespace Kimi.Compiler;
 // it and change of its substituted part between consecutive meets of that pair, and whether that bounds a form whose argument parts
 // alternate beside a shared pattern part is unshown (PLAN G387). One premise session from construction to Dispose (PLAN G778). The
 // frames are Binding's scratch (wellFormedFrames), one stack per nesting level, returned at Dispose.
+// An unresolved projection below a layer is asked whole first, the one atom for what it stores (OwnedOrigin; SPEC 15.2.3; PLAN G2264), and
+// is no item then: its parts are walked only where that is not known (NextStored).
 // Must not: judge, record, oblige or bound: a verdict and its consequence are the consumer's.
 public sealed partial class Binding
 {
@@ -54,14 +56,16 @@ public sealed partial class Binding
     // clauses included); the result a definition assumes (AssumesResult) in a whole-contract comparison, whose definition may prove each
     // relation without the premise; a selected call's result, the same, but with every clause of its Types, which are the call's where
     // they are relations of the body (RequireClause): the definition may prove one from a premise that no call proves yet (a held Function
-    // Type's, EnterStored; PLAN G269 (C)); or the Type that a body's binding takes without a written one, or a Closure carries
-    // (FormInferredType, RelateCarriedAnchors), as pattern and Type alike.
+    // Type's, EnterStored; PLAN G269 (C)); the Type that a body's binding takes without a written one, or a Closure carries
+    // (FormInferredType, RelateCarriedAnchors), as pattern and Type alike; or a Type in its callee's own terms, whose relations bound that
+    // call's solve: in a recursive call those are the body's terms too, so a premise at the use says nothing of them (NextStored).
     private enum WellFormedSubject : byte
     {
         Input,
         NamedResult,
         CallResult,
         InferredType,
+        Bounds,
     }
 
     // SPEC 13.5.5 (PLAN G2134): two pair layers are shaped alike whatever their representation (TryPairLayer: the original or its
@@ -390,6 +394,15 @@ public sealed partial class Binding
                 {
                     this.depth--;
                 }
+                else if (type.Kind == BoundTypeKind.AssociatedProjection)
+                {
+                    if (this.StatedWhole(pattern, type, argument, frame.ByBinding))
+                    {
+                        this.depth--; // Its parts are asked only where the whole is not known.
+                    }
+
+                    return false;
+                }
 
                 return this.binding.OuterOrigin(shape) is { } origin && this.binding.StoredSlot(type, ref at, out var slot, this.comparison) is { } value &&
                     this.Premise(pattern is null ? null : origin, type, value, argument is null ? null : this.binding.OuterOrigin(argument), RequiredCondition(slot), frame.ByBinding);
@@ -433,6 +446,17 @@ public sealed partial class Binding
 
             this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, condition, type, null, Equality: false, byBinding);
             return true;
+        }
+
+        // SPEC 15.2.3 (PLAN G2264): whether the relation of the atom of the projection `type` (OwnedOrigin) holds at the layer, as a premise
+        // does: kept by the argument's projection, proven by the result's definition, or proven at the use, but for bounds and for a
+        // comparison, whose ends name per-call Origins that only its instance images. Temporary until O-757's 2c.
+        private bool StatedWhole(BoundType? pattern, BoundType type, BoundType? argument, bool byBinding)
+        {
+            var owned = this.binding.OwnedOrigin(type);
+            return !this.Premise(pattern is null ? null : this.binding.OwnedOrigin(pattern), type, owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None, byBinding) ||
+                (this.subject != WellFormedSubject.Bounds && !InComparison(this.comparison) &&
+                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, this.use, this.binding.formingBody, this.layer.Condition));
         }
 
         // Whether two Origins are one as the fit reads them at the use (OriginAtUse: a `let` region of the use's body as its value; PLAN

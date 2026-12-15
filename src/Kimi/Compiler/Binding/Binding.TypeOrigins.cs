@@ -405,16 +405,76 @@ public sealed partial class Binding
     // form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). `condition` is the Semantics case in which `outer` stores
     // `inner`; a stored slot is stored only in its binder's borrow cases (RequiredCondition of its item's Case, SPEC 15.6.5). The layers
     // below one written layer share its use's scope; a written Type's retention is in no comparison (default). A revisit would form the
-    // same rows, which the obligation list keeps once (DECISIONS BU-19).
+    // same rows, which the obligation list keeps once (DECISIONS BU-19). An unresolved projection is one Origin here (OwnedOrigin), whose
+    // row RetainRow takes.
     private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge = OriginDischarge.Judgment, BorrowPattern condition = default)
     {
         foreach (var stored in new StoredOrigins(this, inner, ref use, default))
         {
             var row = discharge == OriginDischarge.AssumedResult ? stored.Held ? OriginDischarge.HeldResult : OriginDischarge.Judgment
                 : stored.Direct ? discharge : OriginDischarge.Judgment;
-            if (stored.Origin is { } longer && !HeldAlone(longer, outer))
+            if (stored.Origin is { } longer)
             {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
+                this.RetainRow(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
+            }
+        }
+    }
+
+    // One row of a written layer, `row`, unless it holds by itself. A row over a projection's atom (OwnedOrigin) whose other end and every
+    // Origin that the projection names are fixed in the forming body waits whole for the published premises (RelateProjections); any other
+    // gives its parts' rows at once, as a region takes its bounds from its declaration's rows and the region graph reads no atom.
+    // Temporary until O-757's 2c (PLAN G2264): the atom's row is then a row like any other.
+    private void RetainRow(in BindingObligation row)
+    {
+        var (longer, outer) = (row.Longer!, row.Shorter!);
+        if (HeldAlone(longer, outer))
+        {
+            return;
+        }
+
+        if (longer.OwnedType is { } projection && !(FixedIn(outer, this.formingBody) && NamesFixed(projection)))
+        {
+            this.RetainParts(row, projection);
+            return;
+        }
+
+        this.AddObligation(row);
+
+        bool NamesFixed(BoundType type)
+        {
+            foreach (var origin in this.SummaryOf(type).Nodes)
+            {
+                if (!FixedIn(origin, this.formingBody))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each Origin argument of the
+    // projection, and each Origin that its subject and its Contract reference store, outlives the row's other end, in its own Semantics
+    // cases. A projection among those is one atom again (RetainRow). A part is discharged as its row is, but for a direct input's: a call
+    // judges the Origins stored directly there alone (RetainInnerOutlives). Temporary, as RetainRow's branch.
+    private void RetainParts(in BindingObligation row, BoundType projection)
+    {
+        for (var i = 0; i < projection.OriginArguments.Count; i++)
+        {
+            this.RetainRow(row with { Type = projection, Longer = projection.OriginArguments[i] });
+        }
+
+        var use = new UseScope(row.Use);
+        var discharge = row.Discharge == OriginDischarge.CallBorrows ? OriginDischarge.Judgment : row.Discharge;
+        for (var i = 0; i < projection.Components.Count; i++)
+        {
+            foreach (var stored in new StoredOrigins(this, projection.Components[i], ref use, default))
+            {
+                if (stored.Origin is { } longer)
+                {
+                    this.RetainRow(row with { Type = stored.Type, Longer = longer, Discharge = discharge, Condition = row.Condition | RequiredCondition(stored.Case) });
+                }
             }
         }
     }

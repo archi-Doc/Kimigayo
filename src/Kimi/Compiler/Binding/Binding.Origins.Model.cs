@@ -430,6 +430,10 @@ public sealed class BoundOrigin
     // states none. RawAnchor writes it as the atom is formed, and the premise graph reads it (OriginPremiseClosure.Node).
     internal BoundOrigin? Within { get; init; }
 
+    // SPEC 15.2.3 (PLAN G2264): the unresolved projection whose stored Origins this atom stands for (Binding.OwnedOrigin, its one writer);
+    // null for every other atom. The premise graph and the rows of a layer read it; it is no Origin of a Type, a value or a solve.
+    internal BoundType? OwnedType { get; init; }
+
     // Whether a raw anchor's borrow is exclusive (SPEC 5.2.2, 15.2.3), part of its identity as its slot: a raw Place lent in both modes has
     // two atoms. Binding.LentOrigin alone forms the exclusive one.
     internal bool Exclusive => this is { Kind: OriginKind.Anchor, Slot: ExclusiveAnchorSlot };

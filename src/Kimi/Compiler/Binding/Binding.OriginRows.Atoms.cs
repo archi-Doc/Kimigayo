@@ -17,6 +17,7 @@
 // resolves a table atom or a part of one again (PLAN G492-a (ii), the owner's O-385 (a)).
 // Must not: let a slot or binder leave the view (only ProjectionRole does, D7).
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -124,9 +125,10 @@ public sealed partial class Binding
 
     // The view's row 1 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its Declaration is B's contract (its or an
     // enclosing declaration's), else another declaration's atom, which no row of B judges (a broken contract, ClassifyAtom). Obligation
-    // formation reads the same predicate: a relation with such an end is its nested signature's declaration row, in no body (ForeignEnd).
+    // formation reads the same predicate: a relation with such an end is its nested signature's declaration row, in no body (ForeignEnd). A
+    // projection's atom (OwnedOrigin) has no declaration: its row keeps its body, and its parts' ends decide theirs (RelateProjections).
     internal bool ForeignDeclarationAtom(BoundOrigin atom, ExecutableBody body)
-        => atom.Kind is OriginKind.Parameter or OriginKind.Input && !this.InContract(atom.Declaration, body);
+        => atom.Kind is OriginKind.Parameter or OriginKind.Input && atom.OwnedType is null && !this.InContract(atom.Declaration, body);
 
     // E4 (DECISIONS R4-M114, BU-102): an atom's part in a constructor's slice, the part whose unit formed it (1 the body's own, 2 its
     // layer's, the Field initializers'), a meet its operands' parts; a declaration atom or another body's names none, as no unit forms it.
@@ -257,6 +259,7 @@ public sealed partial class Binding
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.
+        Debug.Assert(atom.OwnedType is null, "A projection's atom is an end of no row of a view (InternalInvariant; RelateProjections, PLAN G2264).");
         IOriginRowSetBuilder builder = slice;
         if (!builder.Index.TryGetValue(atom, out var index))
         {
