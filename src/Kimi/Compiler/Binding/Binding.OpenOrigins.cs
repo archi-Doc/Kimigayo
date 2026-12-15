@@ -417,10 +417,11 @@ public sealed partial class Binding
         return origin;
     }
 
-    // The evidence Type with each Origin that `binder` quantifies replaced by the open region of `source`.
+    // The evidence Type with each Origin that `binder` quantifies replaced by the open region of `source`; a signature that binds them
+    // itself keeps its own (QuantifiesInputsOf).
     private BoundType OpenKnownOrigins(BoundType type, Koto binder, Koto source)
     {
-        if (!type.CarriesOrigin)
+        if (!type.CarriesOrigin || QuantifiesInputsOf(type, binder))
         {
             return type;
         }

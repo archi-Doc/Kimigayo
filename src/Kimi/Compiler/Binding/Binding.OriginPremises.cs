@@ -389,7 +389,8 @@ public sealed partial class Binding
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
     // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint; in a
-    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first.
+    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first; in a Callable comparison as its
+    // ends are read (EqualValue), so a premise and a request that name one slot name one node.
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
         if (environment.Instance is { Symbol: { } held } instance)
@@ -405,6 +406,7 @@ public sealed partial class Binding
                 resolved = this.ResolveOrigin(resolved, environment.Resolvers[i]);
             }
 
+            resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None) : resolved;
             environment.Resolved.Add(origin, resolved);
         }
 

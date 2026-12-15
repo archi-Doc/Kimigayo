@@ -520,6 +520,11 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2229 (Middle, class 1):** a getter that implements a property requirement never proved its result Type's well-formedness; closed by 36d998d6b (Q-1272, DECISIONS R7-M380 D3). Witness `artifacts/units/root-relations/p/b-get-conf-i`.
 - **G2249 (Front, class 1):** a named function's result layer that a pair binder names was not owed when the function was converted to a Function Type; closed by a1d6a8ee8 (Q-1272, DECISIONS R7-M380, the pair binder's layer). Witnesses `artifacts/units/mech-finding/step2/proto/p/extra/0000o`, `0015o`.
 - **G2107 (Front, class 4):** its value-call half was closed by R7-M354; its comparison half by a1d6a8ee8 (Q-1272, DECISIONS R7-M380, the pair binder's layer).
+- **G2243 (Middle, class 1):** a substitution of a binder's inputs entered the nested Function Types that the same syntax formed, so a signature's per-call Origins were not its own; closed by ae1e0c50d (Q-1284, D-1933, DECISIONS R7-M387).
+- **G2248 (Middle, class 1):** a contract comparison took the required Function Type's per-call atoms as its rigid Origins, so two signatures of one syntax shared them; closed by 554bb2d0a to de8190c5f (Q-1284, D-1933, DECISIONS R7-M387).
+- **G2255 (Front, class 1, native):** a bound that a comparison records on a region after its value is published never met the value; closed by 8ebc9ad38, f999c92be and 5ef1b5ad2 (Q-1281, D-1930, DECISIONS R7-M388). Natives `artifacts/units/g2245/e1/`, `artifacts/units/g2255/p/{n1,n2,n3,eq1,eq2,mt}-i`.
+- **G2122 (Front, class 1):** the same defect as G2255 (cmp-i); closed with it by 8ebc9ad38, f999c92be and 5ef1b5ad2 (Q-1281, D-1930, DECISIONS R7-M388).
+- **G2270 (Back, class 1, native):** the variance of a declared Type never read the Origin arguments of an unresolved projection; closed by f1e8c3f8a and 06f353a96 (Q-1278, D-1927, DECISIONS R7-M382).
 - **G2274 (Front, class 1, native):** a value kept through a raw Borrow's region and a value call whose region stayed open counted as Owned; closed by 941ff9150 (Q-1276, D-1925, DECISIONS R7-M384).
 - **G2269 (Middle, class 1):** closed by f1de33b7e (Q-1277): an Origin that a local's initializer omits is bounded by no per-call Origin and by no literal's receiver (R7-M381).
 

@@ -126,7 +126,7 @@ public sealed partial class Binding
         var sources = this.retentionRawSources.Count;
         if (this.BorrowReferent(input, out var outer, out var exclusive) is { } referent)
         {
-            this.AddRetentionAtom(new(index, RetentionKind.Value, Writable: false, outer, null, null), callable: false);
+            this.AddRetentionAtom(new(index, RetentionKind.Value, Writable: false, outer, null, null, Signature: declared), callable: false);
             var place = exclusive ? RetentionPlace.None : RetentionPlace.Shared;
             var written = Below(declared, declared is null ? null : this.BorrowReferent(declared, out _, out _));
             var content = new RetentionAtom(index, RetentionKind.Content, exclusive, null, null, outer, place, written, HiddenWritable: exclusive);
@@ -213,7 +213,7 @@ public sealed partial class Binding
 
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
-            this.retentionAtoms.Add(here with { Carrier = type, Signature = null });
+            this.retentionAtoms.Add(here with { Carrier = type, Signature = null, Own = Hides(here.Signature) });
         }
 
         this.AddRetentionAtom(here with { Origin = type.Origin }, callable);
@@ -339,7 +339,7 @@ public sealed partial class Binding
     {
         if (atom.Origin is { } origin && !(callable && origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto }))
         {
-            this.retentionAtoms.Add(atom with { Signature = null }); // A position's declared counterpart is no part of its atom.
+            this.retentionAtoms.Add(atom with { Signature = null, Own = Hides(atom.Signature) }); // A position's declared counterpart is no part of its atom.
         }
     }
 
@@ -350,10 +350,11 @@ public sealed partial class Binding
     // and whether the walk met it through no shared layer and outside a callable (HiddenWritable, PLAN G963, BU-225: narrowed at each
     // layer by HiddenWritableBelow, false past a shared borrow or handle, a raw layer stepping Shared or a pair layer admitting no
     // exclusive case, and inside a callable Type; the condition on which the storage walk enters a state, StorageAt.HiddenWritable), which
-    // says for a carrier that what its instances hide is written.
+    // says for a carrier that what its instances hide is written. `Own`: it lies in the binding of an abstract Type of the callee's own
+    // declaration (Hides), set on a kept atom; JoinLent's test, for an erased callee with a declaration.
     private readonly record struct RetentionAtom(
         int Input, RetentionKind? Kind, bool Writable, BoundOrigin? Origin, BoundType? Carrier, BoundOrigin? Layer, RetentionPlace Place = RetentionPlace.None,
-        BoundType? Signature = null, bool HiddenWritable = false)
+        BoundType? Signature = null, bool HiddenWritable = false, bool Own = false)
     {
         public bool Shared => (this.Place & RetentionPlace.Shared) != 0;
 

@@ -422,6 +422,32 @@ public sealed partial class Binding
         return role == ProjectionRole.Storage || this.ReadsReferent(atom.Binder!) ? OriginAtomKind.Inferred : OriginAtomKind.Finite;
     }
 
+    // SPEC 15.6.5: whether an atom is a finite Origin whose bound is the body that formed it: a Borrow's that is rooted in a local, a
+    // parameter, a temporary or a constructor's or `drop`'s receiver of that body, in mutable static storage, or in an environment binding in
+    // a Consuming call. Read after the receiver resolution (ResolveReceiver), which gives an environment binding's Borrow ρ under a borrowed
+    // receiver: fixed in its Closure's body and no Borrow of the evaluating one's, whichever body formed its atom first. Never a raw anchor,
+    // whose bound excludes only `static`, nor an Origin that is fixed or pending there.
+    private bool BoundByItsBody(BoundOrigin atom)
+        => atom is { Kind: OriginKind.Projection, Body: { IsBody: true } body } && RoleOf(atom) is not ProjectionRole.ClosureValue and var role && RootOf(atom, role, body) &&
+            !FixedIn(atom, body) && !PendingAtom(atom) && this.RootKind(atom, role) == OriginAtomKind.Finite;
+
+    // SPEC 15.6.5 ("a fixed Origin contains every point of the body"): whether an Origin is fixed in `body` by a contract that encloses it or by
+    // an enclosing body, a meet when each operand is. Not an Origin of a declaration that does not enclose `body` (ForeignDeclarationAtom) or a set's
+    // that its Constraint names, for which a caller may choose an Origin of `body`.
+    private bool FixedAround(BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (!this.FixedAround(origin.Operands[i], body))
+            {
+                return false;
+            }
+        }
+
+        origin = this.ResolveReceiver(origin);
+        return FixedIn(origin, body) && origin.Kind != OriginKind.ConstraintSet && !this.ForeignDeclarationAtom(origin, body);
+    }
+
     // Rows 2 and 2': a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS
     // R4-M118), an Inferred meet node otherwise, and no class when an operand has none; it is an enclosing body's call region when an
     // operand is, and its kind is its class's when an operand is read by value (ClassKindIn).
