@@ -37,6 +37,18 @@ public sealed partial class Binding
     // frozen paths misses none.
     private bool publishesConditions;
 
+    // Each row once: the parts that a Type shares give theirs at every level.
+    private static void Join(List<EvidenceRow> rows, List<EvidenceRow> more)
+    {
+        foreach (var row in more)
+        {
+            if (!rows.Contains(row))
+            {
+                rows.Add(row);
+            }
+        }
+    }
+
     // SPEC 15.3.3: the column of every declared path of the pass, once its Types and premises are formed and before any body. An inherited
     // path's is its declared path's, at the declared Self (EvidenceRows).
     private void PublishConformanceConditions()
@@ -145,7 +157,7 @@ public sealed partial class Binding
         _ => [],
     };
 
-    // The rows that the evidence of `type is contract` owes at `use` (AddEvidenceRows), once per use. An atom met again while it is walked
+    // The rows that the evidence of `type is contract` owes at `use` (AddEvidenceRows), each once. An atom met again while it is walked
     // gives none: what it owes is that walk's, and what rests on it is kept for that walk alone.
     private List<EvidenceRow> EvidenceRows(BoundType type, BindingSymbol contract, BindingScope scope, Koto use)
     {
@@ -190,7 +202,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < type.Components.Count; i++)
             {
-                rows.AddRange(this.EvidenceRows(type.Components[i], contract, scope, use));
+                Join(rows, this.EvidenceRows(type.Components[i], contract, scope, use));
             }
 
             return;
@@ -214,14 +226,14 @@ public sealed partial class Binding
             // A clause on an associated Type (`Elem is K`) is proven where the conformance is verified (PLAN G2242's second commit).
             if (premise is not null && HirTables.Constraint(clause!)?.Subject?.Kind != BoundTypeKind.AssociatedProjection)
             {
-                rows.AddRange(this.EvidenceRows(premise, scope, use));
+                Join(rows, this.EvidenceRows(premise, scope, use));
             }
         }
 
         this.evidenceSupplies[identity] = enclosing;
 
-        var (supplied, met, resting, available) = (rows.Count, this.evidenceRests, int.MaxValue, false);
-        List<EvidenceRow> rested = [];
+        var (met, resting, available) = (this.evidenceRests, int.MaxValue, false);
+        List<EvidenceRow> owed = [], rested = []; // What the paths that stand alone leave, and those that rest on a walk in progress.
         foreach (var path in this.impls.PathsOf(identity))
         {
             if (FailedPath(path) is not null || this.ProveConformanceConditions(path, type, scope, use) != ConstraintProof.Proven)
@@ -229,34 +241,33 @@ public sealed partial class Binding
                 continue;
             }
 
-            var before = rows.Count;
             this.evidenceRests = int.MaxValue;
-            this.AddPathRows(rows, path, type, scope, use);
+            var left = this.PathRows(path, type, scope, use);
             if (this.evidenceRests != int.MaxValue)
             {
-                rested.AddRange(rows[before..]);
-                rows.RemoveRange(before, rows.Count - before);
+                Join(rested, left);
                 resting = Math.Min(resting, this.evidenceRests);
                 continue;
             }
 
             available = true;
-            if (rows.Count == before)
+            Join(owed, left);
+            if (left.Count == 0)
             {
-                rows.RemoveRange(supplied, before - supplied);
+                owed.Clear();
                 break;
             }
         }
 
-        // Where no path stands alone, what the walk in progress lacks is still owed.
-        rows.AddRange(available ? [] : rested);
+        Join(rows, available ? owed : rested); // Where no path stands alone, what the walk in progress lacks is still owed.
         this.evidenceRests = available ? met : Math.Min(met, resting);
     }
 
     // The conditions of one path at `type` that the use's premises do not prove, an inherited one's as its declared path's at the declared
     // Self (ProveConformanceConditions).
-    private void AddPathRows(List<EvidenceRow> rows, BoundConformancePath path, BoundType type, BindingScope scope, Koto use)
+    private List<EvidenceRow> PathRows(BoundConformancePath path, BoundType type, BindingScope scope, Koto use)
     {
+        List<EvidenceRow> rows = [];
         for (; path.InheritedFrom is { } source; path = path.DeclaredSelf is null ? source : path.DeclaredPath!)
         {
             type = this.StoredType(path.DeclaredSelf ?? path.InheritedBase!, type)!; // Formed by the proof of the path's conditions.
@@ -276,6 +287,8 @@ public sealed partial class Binding
                 Add(row);
             }
         }
+
+        return rows;
 
         // O-829 (D) point 2: nothing is left of a relation between fixed Origins that the premises established at the use prove, nor of one
         // that holds in every body and constrains none of its regions: `static` outlives every Origin and a fixed Origin each Borrow of a
