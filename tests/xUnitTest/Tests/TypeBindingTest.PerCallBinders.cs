@@ -14,6 +14,8 @@ namespace XunitTest;
 // marked PLAN G913 (SPEC 15.3.4) cover the call's bounds: a nested Function Type's own per-call Origins are never a bound of the
 // call's Origins, with `b` or the caller's Origin at slot 0 or 1, at depths 0 to 3, in both orders, at a local, a call and a generic,
 // in a mixed nested Type, a result meet and with an Origin introduced by the result.
+// The rows marked PLAN G2243 (SPEC 15.3.4): one Function Type syntax (a generic result Type or an associated Type) forms
+// signatures at several levels of one Type, and each level's own per-call Origins are its own in a substitution.
 public partial class TypeBindingTest
 {
     public static TheoryData<string, string, string> PerCallBinderRows => new()
@@ -1614,6 +1616,193 @@ public partial class TypeBindingTest
             func f(c: ref/i32) -> i32
                 let k: ((((ref/i32) -> i32) -> i32) -> i32) -> ref/i32 during c = h
                 return 0
+            """,
+            string.Empty
+        },
+        // call-i (invalid, SPEC 15.3.4, 15.6.4; PLAN G2243): a value call reads its parameter at its argument's Origin, and the nested signature that the same syntax formed keeps its own per-call Origin.
+        {
+            "call-i",
+            """
+            func mk<U>(x: U) -> ((ref/U) -> ref/i32) => mk(x@move)
+
+            func f(b: ref/i32, g: (ref/i32) -> ref/i32 during b)
+                let h = mk((mk(0), b))
+                let t = (g@move, b)
+                let r = h(t@ref)
+            """,
+            "UnprovenOriginContract_Kd t@ref"
+        },
+        // call-v (valid, SPEC 15.3.4, 15.6.4; PLAN G2243): call-i given the nested signature's own form.
+        {
+            "call-v",
+            """
+            func mk<U>(x: U) -> ((ref/U) -> ref/i32) => mk(x@move)
+
+            func f(b: ref/i32, g: (ref/i32) -> ref/i32)
+                let h = mk((mk(0), b))
+                let t = (g@move, b)
+                let r = h(t@ref)
+            """,
+            string.Empty
+        },
+        // arg-v (valid, SPEC 3.8, 15.3.4; PLAN G2243): the identical argument, the nested signature one contravariant step deeper.
+        {
+            "arg-v",
+            """
+            func mk<U>(x: U) -> ((ref/U) -> ref/i32) => mk(x@move)
+
+            func take<V>(x: V) -> ((V) -> i32) => take(x@move)
+
+            func f(b: ref/i32)
+                let h = mk((take(mk(0)), b))
+                let t = (take(mk(0)), b)
+                let r = h(t@ref)
+            """,
+            string.Empty
+        },
+        // res-i (invalid, SPEC 15.3.4, 15.6.4; PLAN G2243): a value call's result: the callable in it takes the nested signature, not its image at this call.
+        {
+            "res-i",
+            """
+            func mk<U, R>(x: U, y: R) -> ((ref/U) -> (R, ref/i32)) => mk(x@move, y@move)
+
+            func take<V>(x: V) -> ((V) -> i32) => take(x@move)
+
+            func f(b: ref/i32, g: (ref/i32) -> (i32, ref/i32 during b)) -> i32
+                let h = mk(0, take(mk(0, 0)))
+                let s = h(b)
+                return s.0(g@move)
+            """,
+            "UnprovenOriginContract_Kd g@move"
+        },
+        // res-v (valid, SPEC 15.3.4, 15.6.4; PLAN G2243): a value call's result that is a signature of the callee's syntax, at that Type written again.
+        {
+            "res-v",
+            """
+            func mk<U>(x: U) -> ((ref/i32) -> U) => mk(x@move)
+
+            func f(p: ref/i32)
+                let h = mk(mk(0))
+                let r: (ref/i32) -> i32 = h(p)
+            """,
+            string.Empty
+        },
+        // lit-i (invalid, SPEC 10.5, 15.6.4; PLAN G2243): an expected Type restated over an anonymous function: its parameter's nested signature keeps its own.
+        {
+            "lit-i",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, V>
+                Self is Fn
+                associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
+
+            func g(x: ref/i32, z: (ref/i32 during m, i32)) -> Option<ref/i32 during m> => .None
+
+            func f(b: ref/i32)
+                let h: W<((W<i32, (ref/i32 during b, i32)>.(Fn).T0) -> i32, (ref/i32 during b, i32)), i32>.(Fn).T0 = func [] (p, i)
+                    let r = p.0(g)
+                    return .None
+            """,
+            "UnprovenOriginContract_Kd g"
+        },
+        // lit-v (valid, SPEC 10.5, 15.6.4; PLAN G2243): lit-i given a function whose result follows its own input.
+        {
+            "lit-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U, V>
+                Self is Fn
+                associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
+
+            func g(x: ref/i32, z: (ref/i32 during m, i32)) -> Option<ref/i32 during x> => .None
+
+            func f(b: ref/i32)
+                let h: W<((W<i32, (ref/i32 during b, i32)>.(Fn).T0) -> i32, (ref/i32 during b, i32)), i32>.(Fn).T0 = func [] (p, i)
+                    let r = p.0(g)
+                    return .None
+            """,
+            string.Empty
+        },
+        // proof-v (valid, SPEC 10.7, 10.8; PLAN G2243): a Function value under a Callable: the evidence's nested signature is not opened with the outer one.
+        {
+            "proof-v",
+            """
+            func mk<U, R>(x: U, y: R) -> ((ref/U) -> (R, ref/i32)) => mk(x@move, y@move)
+
+            func take<V>(x: V) -> ((V) -> i32) => take(x@move)
+
+            func app<F, A, R>(f: F, x: A) -> R
+                F is Callable<(A) -> R>
+                return f(x@move)
+
+            func f(b: ref/i32, n: (ref/i32) -> (i32, ref/i32)) -> i32
+                let h = mk(0, take(mk(0, 0)))
+                let s = app(h@move, b)
+                return s.0(n@move)
+            """,
+            string.Empty
+        },
+        // own-v (valid, SPEC 15.2.3; PLAN G2243): Owned of two levels: each level's own per-call Origins are closed where it is visited.
+        {
+            "own-v",
+            """
+            func mk<U, V>(x: U, y: V) -> ((ref/U, V) -> Option<ref/i32>) => mk(x@move, y@move)
+
+            func own<F>(f: F) -> i32
+                F is Owned
+                return 0
+
+            func f(b: ref/i32) -> i32 => own(mk(mk(0, 0), 0))
+            """,
+            string.Empty
+        },
+        // own-i (invalid, SPEC 15.2.3; PLAN G2243): own-v with a fixed Origin in the nested level.
+        {
+            "own-i",
+            """
+            func mk<U, V>(x: U, y: V) -> ((ref/U, V) -> Option<ref/i32>) => mk(x@move, y@move)
+
+            func own<F>(f: F) -> i32
+                F is Owned
+                return 0
+
+            func f(b: ref/i32) -> i32 => own(mk(mk(0, (b, 0)), 0))
+            """,
+            "UnprovenConstraint_Kd own(mk(mk(0, (b, 0)), 0))"
+        },
+        // layer-v (valid, SPEC 15.2.3, 15.6.1; PLAN G2243): two levels below a borrow layer store no Origin.
+        {
+            "layer-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<U>
+                Self is Fn
+                associate Fn.T0 is (ref/U) -> ref/i32
+
+            func f(h: ref/(W<W<i32>.(Fn).T0>.(Fn).T0)) -> Option<ref/(W<W<i32>.(Fn).T0>.(Fn).T0)> => .Some(h)
+            """,
+            string.Empty
+        },
+        // slot-v (valid, SPEC 15.3.4, 15.6.4; PLAN G2243): the nested level quantifies a slot that the outer level of its syntax does not.
+        {
+            "slot-v",
+            """
+            contract Fn
+                associate T0
+
+            struct W<s/T, R>
+                Self is Fn
+                associate Fn.T0 is (s/i32, ref/i32) -> R
+
+            func f(x: ref/i32, h: W<i32, W<ref/i32 during x, i32>.(Fn).T0>.(Fn).T0) -> i32
+                let n = h(0, x)
+                return n(x, x)
             """,
             string.Empty
         },

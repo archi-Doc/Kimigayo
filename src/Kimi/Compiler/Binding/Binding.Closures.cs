@@ -164,7 +164,7 @@ public sealed partial class Binding
                 inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
             }
 
-            return this.SubstituteStoredOrigins(expected, binder, default, inputs.AsSpan(0, count));
+            return this.SubstituteSignature(expected, binder, inputs.AsSpan(0, count));
         }
         finally
         {
