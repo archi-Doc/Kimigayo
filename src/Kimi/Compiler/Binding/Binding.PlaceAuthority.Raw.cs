@@ -65,9 +65,10 @@ public sealed partial class Binding
 
     // SPEC 5.2.2, 4.7.1: a Place rooted at a raw Place: *p or p[n], or a Place reached from one by built-in steps (IsSyntax): a stored
     // Field, a Tuple element and a built-in (no user indexer's) element at an integer position, an Array's included (its receiver is the
-    // raw Place's part), each step also past a reference stored in the raw storage (BorrowRawPlace then bounds a borrow by that
-    // reference's Origin). A range or from-end position ends it, so a from-end raw Place (IsRawPlace) is not rooted here. Its borrow is a
-    // fresh anchor (BorrowRawPlace), its address and its place-ness the raw Place's; only IsRawPlace's Places offer Take.
+    // raw Place's part). A range or from-end position ends it, so a from-end raw Place (IsRawPlace) is not rooted here; and so does a
+    // Slice or a reference stored in the raw storage: a part past one is reached through a borrow, whose Origin contains its borrow's
+    // (SPEC 15.6.3, 15.6.5), which the Place classification gives. A rooted Place's borrow is a fresh anchor (BorrowRawPlace), its
+    // address and its place-ness the raw Place's; only IsRawPlace's Places offer Take.
     private bool IsRawRooted(Koto source)
     {
         for (source = KotoHelper.UnwrapParentheses(source); !IsRawRoot(source); source = KotoHelper.UnwrapParentheses(source))
@@ -84,10 +85,19 @@ public sealed partial class Binding
         return true;
     }
 
-    // One step of IsRawRooted: a built-in selection (IsSyntax) at no range or from-end position, an integer one for an element.
+    // One step of IsRawRooted: a built-in selection (IsSyntax) at no range or from-end position, an integer one for an element, past no
+    // stored borrow of its owner.
     private bool IsRootedStep(BinaryKoto element)
-        => this.IsSyntax(element) && (element is not IndexKoto || (KotoHelper.UnwrapParentheses(element.Right) is not (RangeKoto or FromEndIndexKoto) &&
-            HirTables.TypeOf(element.Right) is { IsInteger: true }));
+        => this.IsSyntax(element) && !this.ReachesByBorrow(HirTables.TypeOf(element.Left)) &&
+            (element is not IndexKoto || (KotoHelper.UnwrapParentheses(element.Right) is not (RangeKoto or FromEndIndexKoto) &&
+                HirTables.TypeOf(element.Right) is { IsInteger: true }));
+
+    // SPEC 15.6.3, 15.6.5: whether a part selected from a value of the stored Type `owner` is reached through a borrow in every case, so
+    // that its own borrow is contained in that one's Origin: `owner`, or a Type below its own layers (BelowLayer), is a Slice or has borrow
+    // Semantics (HasBorrowSemantics). It reads the stored Type, not the AccessType: an in-place read of an owned element is no borrow on the
+    // path.
+    private bool ReachesByBorrow(BoundType? owner)
+        => owner is not null && (owner.Kind == BoundTypeKind.Slice || this.HasBorrowSemantics(owner) || this.ReachesByBorrow(BelowLayer(owner)));
 
     // The position an inline part step selects in its owner's Type (a Tuple element's, 0 for a fixed-array element); null for any other
     // step (SPEC 3.4.3).
