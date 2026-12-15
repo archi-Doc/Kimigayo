@@ -347,7 +347,7 @@ A struct or enum declares its own Origin slots in a header after its generic par
 - **Names in storage** (Fields, payloads, bases) resolve to a declared slot or a visible enclosing Origin ([§15.3.4](#1534-names-scope-and-quantification)); on a raw layer the only name is `self`, the owning mark ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)); an undeclared name is an error. Nested Types inherit enclosing slots lexically.
 - **Fragments** follow [§6.1.2](06-declarations-and-containers.md#612-container-fragments), including the shared Constraint region and generated members; enums cannot be split.
 - **Stability.** Slot names are API ([§15.3.7](#1537-contract-comparison)). A slot that no storage uses stays a Phantom Origin ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)).
-- **Storage completion.** Every stored borrow layer and aggregate slot is completed from the Type's public Origins, `static`, complete Type arguments, annotations and relations; initializers never infer it, and no hidden slot is created. A Field-local set is visible only in that Field and its clauses. Remaining Field and payload conditions over the Type's slots and abstract Types are published as its well-formedness: assumed in its declaration and proven at each use after substitution, one rule with an associated-Type specification ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)).
+- **Storage completion.** Every stored borrow layer and aggregate slot is completed from the Type's public Origins, `static`, complete Type arguments, annotations and relations; initializers never infer it, and no hidden slot is created. A Field-local set is visible only in that Field and its clauses. Remaining Origin well-formedness conditions of stored Types (Fields, payloads and the base Type), expressed in terms of the declaring Type's slots and abstract Types, are published as part of its well-formedness. They are assumed in its declaration and proven at each use after substitution. This includes the substituted Origin well-formedness conditions that a stored Type itself publishes, the base Type's included. Associated-Type specifications follow the same publication rule within the domain of [§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters).
 
 ```kimi
 struct Renamed<T> {buffer}
@@ -369,6 +369,15 @@ struct S {a, c}
 func fieldUse(o: ref/i32, x: ref/i32 during q) -> i32
     let w: Option<R<ref/i32 during o> during q> = .None   // Error: R's well-formedness needs o outlives q, which is not proven here.
     return 0
+
+open struct Holder<T>
+    public let t: T
+    public init(t: T) => self.t = t@move
+struct Heir<T> {z} : Holder<ref/T during z>               // Valid: the base's condition, OwnedOrigins(T) outlives z, is published as Heir's.
+    public init(t: ref/T during z) : base(t) => ()
+func baseUse(o: ref/i32, x: ref/i32 during q) -> i32
+    let w: Option<Heir<ref/i32 during o> during q> = .None   // Error: as for R.
+    return 0
 ```
 
 ### 15.3.3. Declaration-attached relations
@@ -378,8 +387,7 @@ func fieldUse(o: ref/i32, x: ref/i32 during q) -> i32
 | Owner | Obligation |
 | --- | --- |
 | Public function or Type | Check the definition for every admitted binding; prove the substituted premises at each use |
-| Field, payload, associated-Type specification | Publish remaining conditions as the Type's well-formedness; prove them at each use |
-| Base Type | Publish extra premises in the Type's Constraint region |
+| Field, payload, base Type, associated-Type specification | Publish remaining Origin well-formedness conditions as specified in [§15.3.2](#1532-type-schemas-and-storage) and [§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters); prove them at each use after substitution |
 | Local or Container alias | Check against established evidence and the initializer; assume nothing |
 
 A closed condition that depends on no declaration parameter is a definition-time obligation; a false one is an error.
