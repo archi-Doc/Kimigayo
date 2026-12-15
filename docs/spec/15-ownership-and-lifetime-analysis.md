@@ -269,6 +269,18 @@ func erasure(x: ref/i32 during static)
     see(f())
 ```
 
+```kimi
+func needOwned<T>(value: T) -> T
+    T is Owned
+    return value@move
+
+unsafe func example(p: raw/i32)
+    let u = (*p)@ref
+    let a = needOwned(u)                          // Error: u's Origin has no candidate, so its equality with static is not proven.
+    let v: ref/i32 during static = (*p)@ref
+    let b = needOwned(v)                          // Valid: v has the Origin static; the unsafe function must guarantee its validity (§5.2.2).
+```
+
 ### 15.2.4. `Transferable`
 
 `Kimi.Transferable` is a compiler-intrinsic Contract ([§8.7.1](08-generics-constraints-and-contracts.md#871-compiler-intrinsic-contracts)), with no parameters or members. Its written name follows ordinary lookup; only the Kimi declaration has these rules. Conformance is determined structurally, never granted by a user declaration. It decides which values structured workers may receive ([§22.3.6](22-core-execution-and-foreign-functions.md#2236-structured-worker-offload)), the only worker boundary, and which immutable statics a `confined` implementation may read ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)). It requires no `Owned`: borrows of caller storage may qualify, with their Loans kept until join. It supplies no synchronization and permits no concurrent foreign reentry.
