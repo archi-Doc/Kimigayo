@@ -26,7 +26,8 @@ namespace Kimi.Compiler;
 // candidate of SPEC 15.3.6's table over the bounds its declaration recorded, FixDeclaredRegions), also recorded as a bound of
 // the region, an inclusion (the value outlives the region), or none where those bounds reach nothing (Reaches): the region is then fixed
 // with no candidate (FixedWithNoCandidate), whatever bound a later use records on it, and its own body reads the region itself; a
-// published value's regions take the bounds recorded on the region before (HandBounds; O-725 (a)), as InferLocalOrigins hands them on;
+// published value's regions take the bounds recorded on the region before (HandBounds; O-725 (a)), as InferLocalOrigins hands them on, and
+// each Origin the region is recorded to outlive after (RecordRegionTarget; PLAN G2255);
 // a slot that the local's equality fixes, `let` or `var`, is a region whose
 // value is the equality's other end as the body reads it, an equality, or an inclusion where that end holds a region published as one
 // (FixedRegion, LocalRegion.Equality; SPEC 15.3.6 "Unless fixed by equality", PLAN G1369). Its
@@ -2834,7 +2835,8 @@ public sealed partial class Binding
     // publication on, `region`'s own body reads `value` in its place, so a relation recorded on it before is one on the regions of the body
     // that `value` names, and is recorded there too: each Origin it outlives, one that `value` outlives (RecordRegionTarget), and, where
     // `value` is one region, each Origin that outlives it, one that outlives that region. Must not: leave a bound on `region` alone, where no
-    // walk from another region reaches it (BoundAtoms, LowerEnds and ChainsOf read a published value).
+    // walk from another region reaches it (BoundAtoms, LowerEnds and ChainsOf read a published value). A comparison's bound on `region`,
+    // recorded later, is handed on where it is recorded (RecordRegionTarget).
     private void HandBounds(BoundOrigin region, LocalRegion record, BoundOrigin value)
     {
         for (var i = 0; i < record.Targets.Count + (record.MeetTargets?.Count ?? 0); i++)
@@ -3597,6 +3599,11 @@ public sealed partial class Binding
     // where `body` may bound it (BoundableIn, as the upper end): a relation of a nested body over an enclosing region, fixed there, is
     // judged, never a bound. A meet at the longer end is recorded on each such operand (MeetTargets: `(a and b) outlives c` exactly when each
     // operand does). Each new entry moves the graph's version, as a region's value reads every one the walk reaches (ChainsOf).
+    // SPEC 15.4.4, 15.6.5 (PLAN G2255): where the longer end has a published value, the bound is recorded on that value too, as every walk
+    // reads the value in the region's place (ReadTarget): on each published entry, raw, at the bound's Condition joined with the entry's.
+    // The region keeps the bound as well, since a comparison's row names the region after its publication (O-363 (a)) and is judged there.
+    // One direction only: the value outlives the region, so it outlives what the region outlives, which adds no requirement; what outlives
+    // the region need not outlive the value. A value names no region with a value, so this ends after one step.
     private void RecordRegionTarget(BoundOrigin source, BoundOrigin target, BorrowPattern condition, ExecutableBody body)
     {
         var meet = source.Kind == OriginKind.Intersection;
@@ -3607,6 +3614,13 @@ public sealed partial class Binding
                 && MergeEntry(region, meet ? region.MeetTargets ??= new() : region.Targets, new(target, condition)))
             {
                 this.regionVersion++;
+                foreach (var entry in region.Published)
+                {
+                    if (!ReferenceEquals(entry.Origin, target))
+                    {
+                        this.RecordRegionTarget(entry.Origin, target, condition | entry.Condition, body);
+                    }
+                }
             }
         }
     }

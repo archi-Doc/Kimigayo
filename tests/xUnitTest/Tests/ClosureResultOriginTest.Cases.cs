@@ -339,6 +339,10 @@ public partial class ClosureResultOriginTest
     // `static`; pubturn's n, an upper reader, is read in turn through z.s. An invariant position (pub2inv, an input and the result; invw, whose
     // value is another lower reader's) needs both ends to be one. A covariant position (launderpub-cov)
     // publishes hz.s, which z.s outlives whatever its other bounds are, with or without an upper end.
+    // SPEC 15.4.4, 15.6.5 (PLAN G2255): in the last six the bound that takes z.s to t is a comparison's, recorded on a region after its
+    // declaration fixed it as z.s (as the meet of z.s and n.s: me; as an anchor that z.s outlives: ra), so it is z.s's too: an unannotated
+    // Closure's region (min), a named `let` set (n1), a `var` set fixed by equality (eq1), and x15's, where the source is a Function Type's
+    // value at a call's argument. Each was accepted without `x outlives t`, and g(x) could return a Borrow of dead storage.
     [Theory]
     [InlineData("pub2", "(x: ref/i32, hz: C, t: ref/i32) -> ref/i32 during t\n    origin x outlives hz.s\n", "    origin hz.s outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{z} = hz@move\n        var n: ref/i32 = t\n        let p2: (ref/i32 during z.s) -> ref/i32 during n = func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y\n        let p3: (ref/i32 during z.s) -> ref/i32 during t = p2@move\n        return func [p3@move] (y: ref/i32 during z.s) -> ref/i32 during t => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
     [InlineData("pub2reach", "(x: ref/i32, hz: C, t: ref/i32) -> ref/i32 during t\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{z} = hz@move\n        var n: ref/i32 = t\n        let p2: (ref/i32 during z.s) -> ref/i32 during n = func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y\n        let p3: (ref/i32 during z.s) -> ref/i32 during t = p2@move\n        return func [p3@move] (y: ref/i32 during z.s) -> ref/i32 during t => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
@@ -347,6 +351,12 @@ public partial class ClosureResultOriginTest
     [InlineData("pubturn", "(x: ref/i32, hz: C, t: ref/i32) -> ref/i32 during t\n    origin x outlives hz.s\n", "    origin hz.s outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{z} = hz@move\n        var n: ref/i32 = t\n        let e1: Option<ref/(ref/i32 during z.s) during n> = .None\n        let p2: (ref/i32 during n) -> ref/i32 during t = func [] (y: ref/i32 during n) -> ref/i32 during n => y\n        return func [p2@move] (y: ref/i32 during n) -> ref/i32 during t => p2(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
     [InlineData("invw", "(hw: C, t: ref/i32) -> i32\n", "    origin hw.s outlives t\n", "    let f1 = func [hw@move, t] ()\n        var wk: C{w} = hw@move\n        var ik: Option<I{i}> = .None\n        let e0: Option<ref/(ref/i32 during i.s) during w.s> = .None\n        var n: ref/i32 = t\n        let e1: Option<ref/(ref/i32 during i.s) during n> = .None\n        let e2: Option<ref/(ref/i32 during n) during t> = .None\n        return ik@move\n    let g = f1@move()\n    return 0\n", "Unsupported_Kd var ik: Option<I{i}> = .None")]
     [InlineData("launderpub-cov", "(hz: C, hn: D, t: ref/i32, u: ref/i32) -> i32\n    origin hn.s outlives t\n", "    origin hz.s outlives t\n    origin hz.s outlives u\n", "    let k = func [hz@move, hn@move, t] ()\n        var zk: C{z} = hz@move\n        var nk: D{n} = hn@move\n        let e1: Option<ref/(ref/i32 during z.s) during n.s> = .None\n        let e2: Option<ref/(ref/i32 during n.s) during t> = .None\n        let o: Option<ref/i32 during z.s> = .None\n        return o\n    let g = k@move()\n    let h: Option<ref/i32 during u> = g\n    return 0\n", "Unsupported_Kd var zk: C{z} = hz@move")] // without it z.s has no candidate: 15.8.2 names no published Origin (pubz-v)
+    [InlineData("min", "(x: ref/i32, hz: C, t: ref/i32) -> ref/i32 during t\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{z} = hz@move\n        let zz = func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y\n        let p3: (ref/i32 during z.s) -> ref/i32 during t = zz@move\n        return func [p3@move] (y: ref/i32 during z.s) -> ref/i32 during t => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("n1", "(x: ref/i32, hz: C, t: ref/i32) -> ref/i32 during t\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{z} = hz@move\n        let zu: C{u} = zk@move\n        let p3: (ref/i32 during u.s) -> ref/i32 during t = func [] (y: ref/i32 during u.s) -> ref/i32 during u.s => y\n        return func [p3@move] (y: ref/i32 during u.s) -> ref/i32 during t => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("eq1", "(x: ref/i32, hz: C, t: ref/i32) -> ref/i32 during t\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{z} = hz@move\n        var zv: C{u} = zk@move\n            origin u.s == z.s\n        let p3: (ref/i32 during u.s) -> ref/i32 during t = func [] (y: ref/i32 during u.s) -> ref/i32 during u.s => y\n        return func [p3@move] (y: ref/i32 during u.s) -> ref/i32 during t => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("me", "(x: ref/i32, hz: C, t: ref/i32, hn: C) -> ref/i32 during t\n    origin x outlives hz.s\n    origin t outlives hz.s\n    origin t outlives hn.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t, hn@move] ()\n        var zk: C{z} = hz@move\n        var nk: C{n} = hn@move\n        let k: Option<D{m}> = .None\n            origin m.s == (z.s and n.s)\n        let a2: () -> Option<ref/i32 during t> = func [] () -> Option<ref/i32 during m.s> => .None\n        return func [] (y: ref/i32 during z.s) -> i32 => 0\n    let g = f1@move()\n    let r = g(x)\n    return t\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("ra", "(x: ref/i32, hz: C, t: ref/i32, p: raw/i32) -> ref/i32 during t\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t, p] ()\n        var zk: C{z} = hz@move\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref/(ref/i32 during z.s) during u> = .None\n            let a2: () -> Option<ref/i32 during t> = func [] () -> Option<ref/i32 during u> => .None\n        return func [] (y: ref/i32 during z.s) -> i32 => 0\n    let g = f1@move()\n    let r = g(x)\n    return t\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("x15", "(x: ref/i32, hz: C, t: ref/i32) -> ref/i32 during t\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{z} = hz@move\n        let zu: C{u} = zk@move\n        var d: Option<ref/i32 during t> = .None\n        let a1: () -> Option<ref/i32 during u.s> = func [] () -> Option<ref/i32 during u.s> => .None\n        let a2: () -> Option<ref/i32 during t> = keepo(a1@move, d)\n        return func [] (y: ref/i32 during z.s) -> i32 => 0\n    let g = f1@move()\n    let r = g(x)\n    return t\nfunc keepo(f: () -> Option<ref/i32 during b>, o: Option<ref/i32 during b>) -> () -> Option<ref/i32 during b> => f@move\n", "UnprovenOriginRelation_Kd x")]
     public void APublishedPositionReadsTheEndOfALowerReadingItsRelationNames(string form, string head, string premise, string body, string record)
     {
         const string Slots = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
@@ -355,6 +365,31 @@ public partial class ClosureResultOriginTest
         const string Main = "public func main() => ()\n";
         Assert.Equal($"{form}-i: {record}", $"{form}-i: {Records(Slots + "func f" + head + body + Main)}");
         Assert.Equal($"{form}-v: ", $"{form}-v: {Records(Slots + "func f" + head + premise + body + Main)}");
+    }
+
+    // SPEC 15.3.6, 15.8.2 (PLAN G2255; the owner's O-824 (A)): z.s outlives hz.s and t. Where no premise orders the two, z.s has no candidate,
+    // so an argument that outlives both is not proven to outlive it, and a result has no published Origin (the located limit). An equality
+    // at the `var` fixes z.s (eq), and a premise that orders the two bounds gives it its candidate (t-long, hz-long; res-t-long, whose
+    // result lives during t). The literal compared with p's Type in one step and as an unannotated Closure's value gives one answer:
+    // the Closure's hid the second bound, so it accepted the unordered argument and rejected res-t-long.
+    [Theory]
+    [InlineData("unordered", "", "", false, "UnprovenOriginRelation_Kd: let i = g(x)")]
+    [InlineData("eq", "", "            origin z.s == x\n", false, "")]
+    [InlineData("t-long", "    origin t outlives hz.s\n", "", false, "")]
+    [InlineData("hz-long", "    origin hz.s outlives t\n", "", false, "")]
+    [InlineData("res-unordered", "", "", true, "Unsupported_Kd: var zk: K{z} = hz@move")]
+    [InlineData("res-t-long", "    origin t outlives hz.s\n", "", true, "")]
+    public void ARegionsTwoLowerBoundsGiveACandidateOnlyWhereOrdered(string form, string premise, string clause, bool result, string records)
+    {
+        const string Literal = "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y";
+        var (made, use) = result ? ("func [] () -> Option<ref/i32 during z.s> => .None", "let o: Option<ref/i32 during t> = g()") : ("func [] (y: ref/i32 during z.s) -> i32 => 0", "let i = g(x)");
+        foreach (var (closure, value) in new[] { (string.Empty, Literal), ($"        let c = {Literal}\n", "c@move") })
+        {
+            var program = RegionSlots + "func f(x: ref/i32, hz: K, t: ref/i32) -> i32\n    origin x outlives hz.s\n    origin x outlives t\n" + premise +
+                "    let f1 = func [hz@move, t] ()\n        var zk: K{z} = hz@move\n" + clause + closure + $"        let p: (ref/i32 during z.s) -> ref/i32 during t = {value}\n" +
+                $"        return {made}\n    let g = f1@move()\n    {use}\n    return 0\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {value}", program, records);
+        }
     }
 
     // SPEC 15.8.2 ("outlived by every source of the returned values"), 15.6.5 (PLAN G1996; DECISIONS R7-M311): each Origin that a returned
