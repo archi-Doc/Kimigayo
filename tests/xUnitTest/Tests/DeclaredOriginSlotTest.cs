@@ -219,10 +219,10 @@ public class DeclaredOriginSlotTest
         Assert.Equal(cell, string.Join(' ', DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code}@{At(source, x.Span)}")));
     }
 
-    // SPEC 15.3.5 stored projections ("never toward its variance") and R7-M265's Occurrence (PLAN G1466 part 2, C round 1's R10; G1883's
-    // c3): the columns of a slot only stored projections reach, read from its declaration's schema as "Variance, whether it is stored in some
-    // case, Occurrence's unconditional part, its first binder": a slot no position reaches has an occurrence in every case (DECISIONS
-    // R7-M280).
+    // SPEC 15.3.5 and R7-M265's Occurrence (PLAN G1466 part 2, C round 1's R10; G1883's c3): the columns of a slot only stored projections
+    // reach, read from its declaration's schema as "Variance, whether it is stored in some case, Occurrence's unconditional part, its first
+    // binder": an unresolved projection's Origin argument is an invariant occurrence in every case and no stored use (PLAN G2270), and a
+    // slot no position reaches has an occurrence in every case (DECISIONS R7-M280).
     [Theory]
     [InlineData("c2c/g-i", "Lent", "Invariant False True -1", "struct Lent<I> {k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem(k)>\n")]
     [InlineData("c2c/hold", "User", "Invariant False True -1", "struct Tag {at}\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during at\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq/i32 during at> => .None\n\nstruct Keep<I>\n    I is Iterator\n    let item: Option<I.(Iterator).Item>\n\nstruct User {a}\n    let keep: Keep<Tag during a>\n")]
