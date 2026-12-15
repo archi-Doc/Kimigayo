@@ -4496,6 +4496,22 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     B1); excluding only the row's own Function Type's part (a second held Function Type with the same Origin would be accepted on a
     premise no call carries); a bool walk parameter, a mode on the exclusion or a second premise environment; `EnterStored` reading
     `StoredSignature` now (rejects l1v, e1v, b1v).
+  - Amended by G2221 (Q-1269, D-1919, 2026-12-15; Back, Binding; M ruling 43, K 14:51) SPEC 15.2.3, 15.6.1, 15.6.5: **the stored walk has
+    one implementation, `StoredOrigins` (`Binding.StoredOrigins.cs`), and every stored reader consumes it.** It is a lazy enumeration of
+    the Origins a Type stores: its stored slot (`StoredSlot`, with its binder's raw case), its Origin arguments, then its parts. A held
+    Function Type is entered only through `StoredSignature`. Each item carries its stored Type, `Held` (reached through a held Function
+    Type) and `Direct` (stored in the walked Type itself). Each distinct part with components is entered once per (part, Held) (BU-19); a
+    leaf is read at each visit. It never judges, obliges, adds an edge or meets, and never tests an Origin for being per-call.
+    - **Consumers now:** `AddStoredPremises` (it absorbs O3-B2's `StoredPremisePart` and keeps its role as `HeldResult`'s writer: a Held
+      item of a result walk is a `HeldResult` edge), and `RetainInnerOutlives` (each row's Type is the item's stored Type; it gains the
+      visited set).
+    - **Next:** O-757 C1's fold c2 (`StoredMeet`, `AssociatedOriginsOutlive`). G269 (C)'s `WellFormedPremises.EnterStored` shares BU-73's
+      reading `StoredSignature`, not this walk (M o757 ruling 44: a three-way walk with another contract). G2213's
+      `InputPremises.NextStored` moves onto it in whichever of G2213 and G2221 lands second, after a contract extension (NextStored walks
+      three Types in lockstep and stops below some layers; the item shape does not yet carry that).
+    - Behavior-preserving: the diagnostic and semantic snapshots show 0 differences.
+    - **Rejected:** a recursive walk calling a struct reader. It is shorter, but no lazy consumer (`InputPremises`, `WellFormedPremises`)
+      could read it item by item.
   - Superseded in part by R7-M191 (O-560 (a)): "The BU-60 gap row" (no withheld view remains) and R7-D3 D3-1's premise "a held context
     erases Origins, BU-60" (the held row is now an Origin position the maker's call images, so `FixedAtoms`' EnclosingAnonymous
     class crosses it). `UnimagedClosure` and its signature reach stand until R7-P7b-3.
@@ -16240,6 +16256,24 @@ Closure row of `MirCases.Branch`).
     (`ProjectionOutcome.Failed`, ruling 296; withdrawn: the capture's dependent record is G1169's memo cause).
   - Guarded by BU-245 (R7-C3 C3c): every other comparison of two Types in Binding stands at a reviewed row.
   - Amended by R7-M255 (PLAN G1810): `ClassForm`'s reader (vi), HandedSignatures' walk, walks one reached Type per form in the callee's view; the form is the walk's set key only.
+  - Amended by G2200f unit A (Q-1268, D-1918; PLAN G2200, G2202; commits 5dab24d18 and d7549a2e8; F's rulings 6, 8, 13-15; design
+    `artifacts\units\g2200f\a\design.md` (r5)): **a use rests; a fact's own check keeps its record.**
+    - **The use-rest member** (`RestUseOnFailedPremise`, R7-C3's owner, beside FailedClauseRead) is called only by the occurrence
+      recorder (JudgeOccurrence). It rests a use whose Error the channel settled on a failed node (its `PremiseFailure`, whatever node
+      that names) on that node as its Part. The judging declaration itself is excluded (`scope.Declaration`). The rest applies only
+      where the clause list's clause fact (LeaveClause, read by TakeClauseFact) is an Error clause: every clause that failed read a
+      failed input.
+    - An Unknown clause fact keeps the record. An own Unknown decides the conjunction (R7-M286) and is independent, which EndProof
+      settles as Error only on the limit a failed clause's consult left in the list. An L clause fact may rank above an own Unknown.
+    - **The enclosing walk** (JudgeFacts) writes nothing for an enclosing scope's premise whose Error rests on a `PremiseFailure` that
+      is not its own fact: that premise's own judgment reports it where its premises first met (SPEC 8.2.3), whatever the order.
+    - Kept: JudgeFacts over its own environment and a conformance's own check (`ChecksOwnSite`) never call the member (R7-M63's two
+      forms).
+    - Rejected: the rest in RequireConstraint's shared Error arm (it reverses R7-M63's two kept forms); named causes for a failed
+      declaration context or verification read (they move R7-M62 / ProofRestsOnLimit own-check records: RecursiveContractTest
+      closed-k2k, bl-cyc); a narrowed Type copy (a form arm; R7-M196, R7-M243 B4a keep RecordCopy until R7-E5 c2-con-2b); resting on
+      the channel's cause alone (it loses an own Unknown beside a failed premise).
+    - Open: PLAN G2200 (an L-only list keeps dev's record; C3 / C4's use moves), G2222 (the call path's limit leak).
 - **R7-M64 A failed slot is a MIR local of no Type** (Middle, 2026-11-21; PLAN G1073, D-834's MIR half, Q-578, a joint unit with
   BU-234; Major; design `...\2026-11-16-pause\middle\notes\d834-mir-design.md` Revision 1; the Middle's ruling 291b) SPEC 23.1.2,
   9.2, 10.5.4, 8.15.3.
