@@ -55,9 +55,10 @@ public sealed partial class Binding
         => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue((actual, expected), out var outcome) ? outcome : null;
 
     // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
-    // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends (ContractEnd)
-    // instantiated under the comparison. A meet outlives an Origin exactly when each operand does (SPEC 15.3.6), so the record names the
-    // first operand that does not, in the condition's cases; naming it leaves the body no row.
+    // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends instantiated under the
+    // comparison, for every kind without a deferred operand (ContractEnd), which no record can show. A clause's or a result premise's meet
+    // is named by its first operand that does not outlive the other end in the condition's cases (SPEC 15.3.6), and naming it leaves the
+    // body no row; a member's and a well-formedness' is named whole, as the compared Types write it.
     private OriginContractFact ContractFact(Koto at, in ComparisonFailure failure, Koto use)
     {
         var member = string.Empty;
@@ -76,7 +77,7 @@ public sealed partial class Binding
         };
 
         var (longer, shorter, instance) = (failure.Longer!, failure.Shorter!, failure.Instance);
-        if (!failure.Equality)
+        if (!failure.Equality && failure.Kind is (ComparisonFailureKind.Clause or ComparisonFailureKind.ResultPremise))
         {
             var rows = this.comparisonRows.Count;
             for (var i = 0; i < longer.Operands.Count; i++)
