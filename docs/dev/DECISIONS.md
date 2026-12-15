@@ -33266,6 +33266,21 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     conditional paths hold (it takes valid programs of dev; O-829 (D) needs no more code); owing a family's clause at the use (it loses k/fam-v, a valid program; near, light and grid did not show it); walking a binding as stored (a parent's path published nothing: the reviewer's F1, native); owing the Constraints of a container or of a constructor's Type now (four valid programs of dev
     need the assumption that comes with the second commit: as-own-v, as-fld-v, as-ctor-v, base-v).
 
+- **R7-M394 The leak generator `tests/Soundness`** (Back, 2026-12-16 (Q-1274, D-1939); PLAN G2257; the owner's O-809 (a); Major) SPEC 15.3 to 15.6.
+  - **Rule:** the oracle is a pair of twins: the open one states no relation and lets the storage die, so SPEC rejects it; the closed one states it and lets the storage live, so SPEC
+    accepts it and it reads 7. An open twin whose use is accepted is a leak whatever the closed twin is; a rejected one says something only beside an accepted closed twin, and only
+    by an Error of SPEC's at the use (`Pair.IsJudged`); every other tuple is drawn again and then listed with its cause.
+  - **Tables are data.** Ten axes; a combination takes one row of each. `TwinWriter` alone makes text of them. Two kinds of exclusion, one owner each: `FrameP.Invalid`, what SPEC makes
+    meaningless, with the reason, and every run tries 96 combinations of each, both twins judged; `TwinWriter.Refused`, what the writer has no text for, which every run counts. The writer never drops
+    a coordinate: distinct combinations have distinct programs (a test).
+  - **The set** holds every triple of rows and the quadruples (Source group, Position, Use, Route): 8,909 combinations for 89,899 tuples. Head and base draw the same first round; tuples of
+    which no closed twin is accepted are drawn again, three times, and the rest is listed with its cause.
+  - **State at landing** (dev 429ace819): 17,666 pairs with the redraws, 8,015 closed twins accepted (all read 7), 2,604 open uses accepted, all of them under 14 lines of leaks; 6,966 pairs
+    judge the relation; 9,311 tuples are listed as not judged; 2 lines of internal errors (G2258, G1084), 1 of an exclusion (G2238); no finding.
+  - **Judged by the compiler's acceptance**, confirmed by the native run under `PoisonsDeadStorage` (R7-M378). `known.tsv` holds what PLAN owns.
+  - **Rejected:** a class of xUnitTest (arguments, an exit code and files; a minute in every suite); a file per program and the `check` command (the prototype: 108 s for the checks alone); a list of known
+    programs instead of patterns (a family's next member would be new); one list of exclusions with one reason each (four of ten hid leaks, the review of 12-15).
+
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
