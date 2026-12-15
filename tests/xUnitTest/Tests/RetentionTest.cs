@@ -331,7 +331,7 @@ public sealed partial class RetentionTest
     [InlineData("func f(k: objuniq/Shape) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")]
     [InlineData("func f(k: ref/(obj/Shape)) -> Option<ref/i32> => $abort(\"x\")", "result {0 Value}")]
     [InlineData("func f(k: ref/(rc/Shape)) -> ref/i32 => $abort(\"x\")", "result {0 Value}")]
-    [InlineData("func f(k: ref/(rc/Shape)) -> uniq/i32 => $abort(\"x\")", "result {0 Content}")] // past a counted handle no exclusive borrow is formed
+    [InlineData("func f(k: ref/(rc/Shape)) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")] // a hidden part may lend by an authority of its own
     [InlineData("func f(k: ref/Array<(obj/Shape, bool)>) -> ref/i32 => $abort(\"x\")", "result {0 Value}")]
     [InlineData("func f(k: Slice<obj/Shape> during a) -> Slice<i32> during a => $abort(\"x\")", "result {0 Value}")]
     [InlineData("func f<s/T>(k: s/Shape during a) -> ref/i32 during a\n    s is objref or uniq\n    return $abort(\"x\")", "result {0 Value}")] // an object view in one case
@@ -374,6 +374,12 @@ public sealed partial class RetentionTest
     [InlineData("func f(m: uniq/i32, k: objref/Shape) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // and what a derived object owns
     [InlineData("func f(m: uniq/i32, k: ref/(obj/Shape)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
     [InlineData("func f(m: uniq/i32, k: objref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")] // a Sealed Target shows its object whole
+    [InlineData("func f(m: uniq/i32, k: ref/(rc/Ar)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // past a counted handle the same lenders (PLAN G2341; Content on d05c84789)
+    [InlineData("func f(m: uniq/i32, k: uniq/(arc/Ar)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f(m: uniq/i32, k: ref/Array<(rc/Ar, bool)>) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f<T>(m: uniq/i32, k: ref/(rc/T)) -> uniq/i32\n    T is ObjectPayload\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f(m: uniq/i32, k: ref/(rc/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")] // and no part that a Type shows
+    [InlineData("func f(m: uniq/i32, k: uniq/(rc/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")]
     public void AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + function + "\n"), "f"));
 

@@ -267,8 +267,9 @@ public sealed partial class Binding
         var borrows = false;
         if (this.Referent(run, out _) is { } target)
         {
-            // The layer's entry asks: a Place, or a view's run (Repeated).
-            borrows = this.HoldsFrom(referent, shared && this.Steps(run, HoldStep.Exclusive) ? target with { Part = null } : target);
+            // The layer's entry asks: a Place, or a view's run (Repeated), and an exclusive one also for a lender of its own authority (no Part).
+            borrows = (target.Step == HoldStep.Exclusive && this.HoldsFrom(referent, target with { Part = null })) ||
+                (!(shared && this.Steps(run, HoldStep.Exclusive)) && this.HoldsFrom(referent, target));
         }
         else
         {
@@ -309,10 +310,10 @@ public sealed partial class Binding
     }
 
     // Whether a storage holds what an entry asks, as itself or a part held by value (its entries; HeldByValue, an rc or arc payload's
-    // included, PLAN G2082), for an exclusive ask a part a write writes (ByValue: past an rc or arc handle no exclusive borrow is formed,
-    // SPEC 15.6.2): an Inline entry a value of its Part, a dereference (Referent's) a Place of its Part or, with Repeated, a view's run of
-    // it (SPEC 4.8.1: also an empty one), one of no Part nothing that a Type shows (Borrows); an Empty part answers at its own level
-    // (PartHolds). An abstract
+    // included, PLAN G2082), for an exclusive ask a part a write writes (ByValue: past an rc or arc handle no exclusive borrow of a part
+    // that a Type shows is formed, SPEC 15.6.2): an Inline entry a value of its Part, a dereference (Referent's) a Place of its Part or,
+    // with Repeated, a view's run of it (SPEC 4.8.1: also an empty one), an exclusive one of no Part only what may lend by an authority of
+    // its own (Borrows), past an rc or arc handle too; an Empty part answers at its own level (PartHolds). An abstract
     // part, a part Binding did not bind (Rejected storage keeps the rows that hold whatever it is, BU-36) and raw storage a value holds
     // (RawStorage; SPEC 5.7, 5.2, DECISIONS BU-91) hold any (a referent an abstract part is may hold any part, as an implementation of its
     // Contract may), so a borrow formed within raw storage, punned or not, is one formed through its holder; an object that its view does
@@ -341,7 +342,7 @@ public sealed partial class Binding
         {
             var part = this.retentionHeld[i];
             holds = part.Step == HoldStep.Abstract || RawStorage(part) ||
-                ((asked.Step == HoldStep.Exclusive ? this.ByValue(storage, part) : this.HeldByValue(storage, part)) && this.PartHolds(part, asked));
+                ((asked is { Step: HoldStep.Exclusive, Part: not null } ? this.ByValue(storage, part) : this.HeldByValue(storage, part)) && this.PartHolds(part, asked));
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
