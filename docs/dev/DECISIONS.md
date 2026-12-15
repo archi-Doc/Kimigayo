@@ -4496,6 +4496,22 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     B1); excluding only the row's own Function Type's part (a second held Function Type with the same Origin would be accepted on a
     premise no call carries); a bool walk parameter, a mode on the exclusion or a second premise environment; `EnterStored` reading
     `StoredSignature` now (rejects l1v, e1v, b1v).
+  - Amended by G2221 (Q-1269, D-1919, 2026-12-15; Back, Binding; M ruling 43, K 14:51) SPEC 15.2.3, 15.6.1, 15.6.5: **the stored walk has
+    one implementation, `StoredOrigins` (`Binding.StoredOrigins.cs`), and every stored reader consumes it.** It is a lazy enumeration of
+    the Origins a Type stores: its stored slot (`StoredSlot`, with its binder's raw case), its Origin arguments, then its parts. A held
+    Function Type is entered only through `StoredSignature`. Each item carries its stored Type, `Held` (reached through a held Function
+    Type) and `Direct` (stored in the walked Type itself). Each distinct part with components is entered once per (part, Held) (BU-19); a
+    leaf is read at each visit. It never judges, obliges, adds an edge or meets, and never tests an Origin for being per-call.
+    - **Consumers now:** `AddStoredPremises` (it absorbs O3-B2's `StoredPremisePart` and keeps its role as `HeldResult`'s writer: a Held
+      item of a result walk is a `HeldResult` edge), and `RetainInnerOutlives` (each row's Type is the item's stored Type; it gains the
+      visited set).
+    - **Next:** O-757 C1's fold c2 (`StoredMeet`, `AssociatedOriginsOutlive`). G269 (C)'s `WellFormedPremises.EnterStored` shares BU-73's
+      reading `StoredSignature`, not this walk (M o757 ruling 44: a three-way walk with another contract). G2213's
+      `InputPremises.NextStored` moves onto it in whichever of G2213 and G2221 lands second, after a contract extension (NextStored walks
+      three Types in lockstep and stops below some layers; the item shape does not yet carry that).
+    - Behavior-preserving: the diagnostic and semantic snapshots show 0 differences.
+    - **Rejected:** a recursive walk calling a struct reader. It is shorter, but no lazy consumer (`InputPremises`, `WellFormedPremises`)
+      could read it item by item.
   - Superseded in part by R7-M191 (O-560 (a)): "The BU-60 gap row" (no withheld view remains) and R7-D3 D3-1's premise "a held context
     erases Origins, BU-60" (the held row is now an Origin position the maker's call images, so `FixedAtoms`' EnclosingAnonymous
     class crosses it). `UnimagedClosure` and its signature reach stand until R7-P7b-3.
