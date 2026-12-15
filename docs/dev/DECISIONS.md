@@ -20607,6 +20607,7 @@ Closure row of `MirCases.Branch`).
     - a mode parameter on `ArgumentAt`;
     - A5 taking a Return as every Arg's end: a consumer reconstructing a storage end;
     - a StorageLive at the entry.
+  - Amended by R7-M378: in a checking build (`Compilation.PoisonsDeadStorage`) the StorageDead overwrites the local's home.
 - **R7-M176 A conversion target's omission in a local comes from the operand; the typed borrow's identity test is NamesOperand**
   (2026-11-29; Back, Binding; R7-P9 U3b, PLAN G203 (2); Major, an acceptance mover; the Middle's A5 consent at implementation, 2026-11-30, `artifacts\units\r7p9\m-rp17-u3b\rp17.md` §7) SPEC 5.4,
   13.5.1, 13.5.6, 15.3.6, 15.4.2.
@@ -33725,6 +33726,22 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       in paired runs, dev and head alternating, 2 runs each (`impl/scaling-paired.txt`). s800: dev 87.8 / 83.2 s then head 75.3 / 72.3 s;
       reversed, head 65.2 / 64.4 s then dev 62.9 / 66.7 s. s400: dev 7.1 s, head 4.6 s (warm). Every Purpose=Allocation test passes
       unchanged (1,455).
+- **R7-M378 The checking build overwrites dead storage** (Back, 2026-12-15 (Q-1270, D-1921); PLAN G2235; the owner's O-807 (a); Major) SPEC 3.5, 5.2, 16.2.1; IMPL 21.4.3.
+  - **Rule:** `Compilation.PoisonsDeadStorage`, internal and false in every build a command makes, is handed to `ModuleCodegen` before each `Write`, a property of the module
+    like its test build (R5-M137). With it, two writes make storage that ended hold a fixed wrong value:
+    - `FunctionCodegen.EndStorage`, at a local's `StorageDead`: 0xDD over its home, an alloca's or a pointer-passed argument's (the callee owns it, R5-M89). Nothing for a
+      zero-sized local, or for a receiver (`MirLocalRole.Receiver`: storage another body makes and ends).
+    - `__kimi_heap_release` (`LlvmModuleText.Poison`, one insertion at its head and one routine): 0xCD over the payload; a class block (at most 256 KiB) then stays off its
+      list for good. A larger run takes its ordinary path after the fill, which bounds what a loop of large blocks keeps, so a later run may reuse its pages.
+  - **Amends R7-M175:** `StorageDead` generates nothing in every other build, whose text is byte-identical.
+  - **Purpose:** A5 ends every Loan of a local at the same `StorageDead`, so a Borrow the checker lets outlive its storage reads -572662307 (a local) or -842150451 (the heap), or
+    faults: a leak is found by running the program (the mechanized finding).
+  - **What it cannot show:** a truncated Array element keeps its value; the copy slot of an owner call of a Copy Closure whose body only borrows its environment is not a MIR
+    local and is never overwritten; a `bool` read from dead storage still reads `true`. A tool observes integers.
+  - **Evidence:** with the switch on, every native fixture but one at O0 and O2 and the 40 milestones are unchanged; `HeapRuntimeBlocks` asserts that a released block is
+    taken again.
+  - **Rejected:** AddressSanitizer (a C runtime), lifetime markers with a pass (changes O2's input), a MIR statement (every body and dump), a second allocator text (a
+    copy), a public option (O-807 (b), possible later).
 
 ## Tatara (adopted 2026-11-19)
 
