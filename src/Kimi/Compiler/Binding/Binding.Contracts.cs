@@ -171,6 +171,7 @@ public sealed partial class Binding
             shape.AssociatedStorage.Clear();
             shape.ClauseStorage.Clear();
             shape.HoldsIdentity = false;
+            shape.ImpliesOwned = false;
             shape.Seen.Clear();
             shape.SeenRequirements.Clear();
             foreach (var members in shape.MembersByName.Values)
@@ -213,9 +214,22 @@ public sealed partial class Binding
     // through its parts), and its ancestors. Rounds over the pass's Contracts until none changes; an earlier pass's Contract keeps its
     // own (a library or earlier-layer Contract never refers to a later one). Once per BindConstraints, after every Contract clause is
     // bound and before the supply (ExpandContractPremises), so ConstraintEnvironment.Add reads it for every supplied fact; a written
-    // Contract premise added before it is read through its supply's facts.
+    // Contract premise added before it is read through its supply's facts. Beside it, with no round, whether `A is K` supplies
+    // `A is Owned` (BoundContract.ImpliesOwned; o757 C1 CS, DECISIONS R7-M<q>): K or one of its Ancestors (transitive) is the library's
+    // Owned or supplies `Self is Owned` for its own Self, read from each one's own clauses, so an ancestor declared later is read alike
+    // (SPEC 8.4.3 and 8.7.1 admit no other Contract-wide Self clause that could imply it).
     private void PublishIdentityClauses()
     {
+        for (var c = 0; c < this.contractShapes.Count; c++)
+        {
+            var shape = this.contractShapes[c];
+            shape.ImpliesOwned = this.SuppliesOwned(shape);
+            for (var i = 0; !shape.ImpliesOwned && i < shape.Ancestors.Count; i++)
+            {
+                shape.ImpliesOwned = HirTables.Symbol(shape.Ancestors[i].Declaration)?.Contract is { } ancestor && this.SuppliesOwned(ancestor);
+            }
+        }
+
         for (var changed = true; changed;)
         {
             changed = false;
@@ -257,6 +271,28 @@ public sealed partial class Binding
             ConstraintKind.And => HoldsClause(clause.Left!) || HoldsClause(clause.Right!),
             _ => false,
         };
+    }
+
+    // Whether a Contract declaration is the library's Owned or one of its own clauses supplies `Self is Owned` for its own Self (the
+    // supplied part, RolePart's Supplied column, as ContractSupply reads it).
+    private bool SuppliesOwned(BoundContract shape)
+    {
+        if (ReferenceEquals(shape.Symbol, this.Library.Owned))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < shape.ClauseStorage.Count; i++)
+        {
+            if (HirTables.Constraint(shape.ClauseStorage[i]) is { } clause && this.RolePart(shape.ClauseStorage[i], clause, RoleColumn.Supplied) is
+                { Kind: ConstraintKind.Contract, Subject.Symbol.SelfOf: { } self } supplied && ReferenceEquals(self, shape.Symbol) &&
+                ReferenceEquals(supplied.Contract, this.Library.Owned))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void DeclareAssociatedType(Koto declaration, ContractKoto contract)

@@ -413,8 +413,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3, 8.3.2, 8.2.3 (PLAN G2134; DECISIONS R7-M<m>; o757 ruling 38, O-789 (P)): the Origin premises the Constraints in scope
-    // supply, the one producer of their edges, each a premise of A's declaring scope (R1). `A is Owned`: every Origin of OwnedOrigins(A) is
-    // `static`, so A's owned atom outlives `static`. A Type identity `A is Y` (A abstract; o757 ruling 40, design-2b-cs 1.2): OwnedOrigins(A)
+    // supply, the one producer of their edges, each a premise of A's declaring scope (R1). `A is K` whose Contract is Owned or implies it
+    // (BoundContract.ImpliesOwned): every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives `static`. A Type identity `A is Y` (A abstract; o757 ruling 40, design-2b-cs 1.2): OwnedOrigins(A)
     // is OwnedOrigins(Y), so A's atom outlives the meet of what Y stores, exactly per Semantics case (IdentityPremises), and each Origin Y
     // stores outlives A's atom in its cases (AddStoredPremises); both sides of a fact are read, so neither member a request names decides.
     // Each edge comes from a fact the scope supplies, never from a proof: a positive, top-level fact among the facts of each Constraint
@@ -440,7 +440,8 @@ public sealed partial class Binding
 
             foreach (var fact in constraints.Facts)
             {
-                if (fact is { Kind: ConstraintKind.Contract, Subject: { IsAbstractType: true } subject } && ReferenceEquals(fact.Contract, this.Library.Owned) &&
+                if (fact is { Kind: ConstraintKind.Contract, Subject: { IsAbstractType: true } subject, Contract.Declaration: { } contract } &&
+                    HirTables.Symbol(contract)?.Contract is { ImpliesOwned: true } &&
                     this.OwnedOrigin(subject) is { } owned)
                 {
                     AddPremiseEdge(environment, this.PremiseNode(environment, owned), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
