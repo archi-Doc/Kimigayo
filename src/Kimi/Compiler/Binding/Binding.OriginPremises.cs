@@ -673,36 +673,24 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4, 15.3.7, 8.1.1: a well-formed input Type's own clauses substituted with its Origin arguments, and the Origins stored
-    // below each well-formedness layer (WellFormedLayer) outliving that layer's Origin. In the admitted borrow cases a pair layer is a
-    // borrow of its target within its outer-Origin slot, whose well-formedness makes the target's Origins outlive that slot; in the value
-    // cases no Type denotes the slot, so those edges hold only in the borrow cases (SPEC 15.6.5, PairSlotCondition). The stored Origins include
-    // the implicit `o` of an original pair layer below a borrow layer (StoresOrigin). Each Type is visited once per environment. A nested
-    // Function Type adds none. Its inputs' well-formedness is that signature's premise, proven at each call (RequireInputPremises;
-    // DECISIONS R4-M137). Its result is judged where it is written, under the enclosing premises and its own inputs (SPEC 15.3.4, 15.6.1;
-    // DECISIONS R4-M162). Neither is a premise of the body whose input holds the Function Type.
+    // SPEC 15.3.4, 15.3.7, 8.1.1, 15.6.5: a well-formed input Type's premises (InputPremises: its Types' own clauses, and the Origins
+    // stored below each well-formedness layer outliving that layer's Origin, a pair layer's in its binder's borrow cases) as edges under
+    // `rule`, each Type entered once per environment and instance; a Type slot's item names no Origin the graph holds. A nested Function
+    // Type adds none: its inputs' well-formedness is that signature's premise, proven at each call (RequireInputPremises; DECISIONS
+    // R4-M137), and its result is judged where it is written (SPEC 15.3.4, 15.6.1; DECISIONS R4-M162).
     private void AddTypePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
-        if (type.Kind == BoundTypeKind.Function || !environment.Types.Add((type, environment.Instance)))
+        foreach (var premise in new InputPremises(this, type, environment.Types, environment.Instance, ref environment.At, environment.Comparison))
         {
-            return;
-        }
-
-        this.AddTypeClausePremises(environment, type, rule);
-        if (this.WellFormedLayer(type, ref environment.At, environment.Comparison) is { Target.StoresOrigin: true } layer)
-        {
-            this.AddStoredPremises(environment, layer.Target, this.PremiseNode(environment, layer.Outer), rule, layer.Condition);
-        }
-
-        if (TryPairLayer(type, out _, out var target))
-        {
-            this.AddTypePremises(environment, target, rule);
-            return;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            this.AddTypePremises(environment, type.Components[i], rule);
+            if (premise.Longer is { } longer)
+            {
+                var (a, b) = (this.PremiseNode(environment, longer), this.PremiseNode(environment, premise.Shorter));
+                AddPremiseEdge(environment, a, b, rule, CaseSet(premise.Condition, BorrowPattern.None));
+                if (premise.Equality)
+                {
+                    AddPremiseEdge(environment, b, a, rule, CaseSet(premise.Condition, BorrowPattern.None));
+                }
+            }
         }
     }
 
@@ -719,7 +707,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.3: a well-formed Type's clauses (NextClause) are premises under `rule` (an input's, R2; a result's, R3).
+    // SPEC 15.3.3: a well-formed result Type's clauses (NextClause) are premises under `rule` (R3); an input's are InputPremises' (R2).
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
         var cursor = ClausesOf(type);
@@ -795,7 +783,8 @@ public sealed partial class Binding
         }
     }
 
-    // Every Origin stored in `type` (OwnedOrigins, SPEC 15.2.3) outlives the node `shorter`. A held Function Type's part is its call
+    // Every Origin stored in `type` (OwnedOrigins, SPEC 15.2.3) outlives the node `shorter`: a result's, a local Place's and a Closure
+    // environment's walk (an input's is InputPremises'). A held Function Type's part is its call
     // signature with its own per-call Origins closed (DECISIONS BU-73, StoredSignature): its fixed Origins are stored, its per-call
     // Origins never are (SPEC 15.2.3, 15.3.4); on a result's walk its edges are R3's held part (OriginPremiseRule.HeldResult, F's ruling
     // O3-27), passed down as the walk's rule. `condition` is the Semantics case of the storage itself;
