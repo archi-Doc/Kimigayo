@@ -33217,6 +33217,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (4) `ct-optkey-v`, `zz-call4`, `fv-opt` (`b1/rr/p`; the attacker's 40 `y-*-fvo-n`): the key's Type omits an Origin that the body infers, in a written Type argument passed directly
     (`at(a, Option<ref/i32>.Some(n@ref), idO)`) or in a Function value's written Type (`let f: (ref/Row, Option<ref/i32>) -> ref/i32 = idO`): that region has n as a bound and does not count as finite. **Way out:** put the key
     in a `let`, or leave the Type argument or the Function value's Type out.
+    (5) `b-if-loc-v`, `lv-two-v` (`g2278/review-b1/p`): the table is chosen by an `if` between two **local** `var` tables (`let t = if c => ra@ref else => rb@ref`), the key is a local: the row's Origin is a meet with a region
+    operand, which is not asked whether it is never finite (a doubt merges). **Way out:** look up in each branch, or write after the last use.
   - **Rejected:** joining Self and the Contract reference (it loses `v-ownmatch` and closes only a-ownc4-i and a-owncarg-i, which have no running caller until G664); the calling body's premises in the retention (a new mode).
   - **Open:** virtuals (b2); identities and a requirement's own Constraints (c); G2295, G2296, G2301.
 
