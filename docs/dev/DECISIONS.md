@@ -33080,6 +33080,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     A visible callee that calls such a requirement needs nothing more: its call proves the clause from its own premises, which are in the graph.
   - **Key:** unchanged. The Subst's target and declaring Type, all that a clause is read from, are in `RetentionKey`.
   - **A Property requirement:** its accessor's clauses are read by the same rule, but no program reaches one: a getter's result Origin of its own is a located Unsupported_Kd at the read.
+  - **Still open, not a whole answer for such a call:** whether a Type can hold the argument is asked beside these relations, and for an erased callee an abstract Type under a result's borrow is read as opaque
+    (PLAN G2295: `(ref/i32) -> ref/U` keeps nothing), with or without a clause; the environment of a `Callable<uniq, S>` callee is no written storage (PLAN G2296); G2278's steps b1, b2 and c.
+  - **A valid form lost (O-678), dev's limit for a visible callee:** the Loans of a local aggregate are kept for the whole local, so a Borrow of one part keeps a sibling part's Loan
+    (`artifacts/units/g2278/review-a/p/w-tupk`: `var w = (h0, n@ref)`, `let r = w.0.lend(o)`, `w.1 = o`, `n = 5`, then r is read). Way out: take the part out before the Borrow.
   - **Amends R4-M52 and R4-M154 rule 3:** an erased callee's per-call Origins are related by its own well-formedness *and its declaration's clauses*.
   - **Rejected:** handing the declaration to `RetentionPremises` itself: it would also open the declared input sites (`OpenRetentionSite`) and read the declaring reference's formation and callables.
 
