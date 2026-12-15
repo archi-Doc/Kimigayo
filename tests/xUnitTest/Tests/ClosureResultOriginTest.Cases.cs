@@ -400,7 +400,9 @@ public partial class ClosureResultOriginTest
     // value is a chain's end or a meet, at a result, at an invariant position, solved from a named function and in the Type that declares
     // the slot (own). Those were accepted without `q outlives r`, and reads of dead storage followed; with a fixed value (fixed) the record
     // was the comparison's, and with q itself at the longer end (fixed-longer) the valid program was rejected too. A required input's own
-    // premise `q outlives u.s` proves the implementation's, so the last owes nothing.
+    // premise `q outlives u.s` proves the implementation's, so `premise` owes nothing. A nested function's written result that names the slot
+    // is a Type of the body around it (SPEC 15.3.4), whose relation bounds the value as well: a Closure's (written), a fixed value's
+    // (written-fixed) and a named function's (written-named).
     [Theory]
     [InlineData("var", "", "var e: Option<D{u}> = .None", "k.s", "        let p: (ref/i32 during n) -> i32 = func [] (w: ref/i32 during $) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref/i32 during r> = c()")]
     [InlineData("let", "", "let e: Option<D{u}> = .None", "k.s", "        let p: (ref/i32 during n) -> i32 = func [] (w: ref/i32 during $) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref/i32 during r> = c()")]
@@ -414,6 +416,9 @@ public partial class ClosureResultOriginTest
     [InlineData("solved", "", "var e: Option<D{u}> = .None", "k.s", "        let p: (ref/i32 during n, ref/i32 during k.s) -> ref/i32 during $ = pick\n", "UnprovenOriginRelation_Kd: let o: Option<ref/i32 during r> = c()")]
     [InlineData("own", "", "let p: () -> Option<D{u}> = func [] () -> Option<D during n> => .None", "k.s", "", "UnprovenOriginRelation_Kd: let o: Option<ref/i32 during r> = c()")]
     [InlineData("premise", "", "var e: Option<D{u}> = .None", "r", "        let p: (ref/(ref/i32 during q) during $) -> i32 = func [] (w: ref/(ref/i32 during q) during $) -> i32 => 0\n", "")]
+    [InlineData("written", "", "var e: Option<D{u}> = .None", "k.s", "        let m = func [] () -> Option<ref/(ref/i32 during n) during $> => .None\n", "UnprovenOriginRelation_Kd: let o: Option<ref/i32 during r> = c()")]
+    [InlineData("written-fixed", "", "var e: Option<D{u}> = .None", "r", "        let m = func [] () -> Option<ref/(ref/i32 during n) during $> => .None\n", "UnprovenOriginRelation_Kd: let m = func [] () -> Option<ref/(ref/i32 during n) during $> => .None")]
+    [InlineData("written-named", "", "var e: Option<D{u}> = .None", "k.s", "        func m() -> Option<ref/(ref/i32 during q) during $> => .None\n", "UnprovenOriginRelation_Kd: let o: Option<ref/i32 during r> = c()")]
     public void AComparisonReadsASlotEqualToItsValueAsTheValue(string form, string before, string slot, string value, string lines, string records)
     {
         const string Pick = "func pick(a: ref/i32 during c, b: ref/i32 during c) -> ref/i32 during c => a\n";
@@ -429,6 +434,19 @@ public partial class ClosureResultOriginTest
             }
         }
     }
+
+    // The written result's bound meets the comparison's in the value (PLAN G2255): z.s, which the comparison makes outlive y, has the candidate y,
+    // so m's `n outlives u.s` needs `q outlives y`; without that bound z.s was read as y and the program was accepted.
+    [Theory]
+    [InlineData("u.s", "", "UnprovenOriginContract_Kd: let p: (ref/i32 during z.s) -> ref/i32 during y = a@move | UnprovenOriginRelation_Kd: let o: Option<ref/i32 during y> = c()")]
+    [InlineData("z.s", "", "UnprovenOriginContract_Kd: let p: (ref/i32 during z.s) -> ref/i32 during y = a@move | UnprovenOriginRelation_Kd: let o: Option<ref/i32 during y> = c()")]
+    [InlineData("u.s", "    origin q outlives y\n", "")]
+    public void AWrittenResultBoundsTheValueOfItsSlot(string slot, string premise, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(slot, RegionSlots + "func f(q: ref/i32, y: ref/i32, hz: K) -> i32\n    origin y outlives hz.s\n    origin q outlives hz.s\n" + premise +
+            "    let f1 = func [hz@move, y, q] ()\n        var zk: K{z} = hz@move\n        var zv: K{u} = zk@move\n            origin u.s == z.s\n        var n: ref/i32 = q\n" +
+            $"        var d: Option<ref/i32 during z.s> = .None\n        let m = func [] () -> Option<ref/(ref/i32 during n) during {slot}> => .None\n" +
+            "        let a = func [] (w: ref/i32 during z.s) -> ref/i32 during z.s => w\n        let p: (ref/i32 during z.s) -> ref/i32 during y = a@move\n" +
+            "        return func [d] () => d\n    let c = f1@move()\n    let o: Option<ref/i32 during y> = c()\n    return 0\npublic func main() => ()\n", records);
 
     // SPEC 15.8.2 ("outlived by every source of the returned values"), 15.6.5 (PLAN G1996; DECISIONS R7-M311): each Origin that a returned
     // value's Type names outlives the published Origin P, as under an annotated result, so a meet that names a region of the body asks at P
