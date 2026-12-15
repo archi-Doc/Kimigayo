@@ -35,7 +35,9 @@ internal enum OriginPremiseRule : byte
     /// <summary>R4: associated formation and requirement relations.</summary>
     Associated,
 
-    /// <summary>R5: the stored Origins of a borrowed complete local Place outlive that Place, in the body that declares the local.</summary>
+    /// <summary>R5: the stored Origins of a borrowed complete local Place outlive that Place, in the body that declares the local; in a
+    /// comparison also the recorded bounds of a region of the body (J1) and what the comparison owes on a region of a call
+    /// (Binding.AddComparisonPlaces).</summary>
     LocalPlace,
 
     /// <summary>SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin is `static` in each case where its binder, the edge's condition, is no

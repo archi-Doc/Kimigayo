@@ -1537,6 +1537,27 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal([code], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
     }
 
+    // SPEC 15.6.4 steps 2 and 3, 15.3.6, 15.3.7 (PLAN G2224): an anonymous function written as an argument waits for its call, which solves
+    // the Origins that its position names with the bounds of every waiting part (run's u and v, a region of the call beside a and b): what
+    // its conversion owes on that region proves its later conditions (result, both; a outlives the meet, which outlives e), a relation
+    // that the region itself does not satisfy stays the call's (region-i, finite-i), and one that no premise gives the conversion's
+    // (bound-i). At one layer the conversion needs no more (layer). Labels from SPEC before the runs:
+    // `artifacts/units/root-relations/rr1c1/labels.md`, blocks 24 to 27. Fail first: result-v was rejected.
+    public static TheoryData<string, string, string> LiteralArguments => new()
+    {
+        { "result-v", "func run(g: (Option<ref/(ref/i32 during u) during v>) -> Option<ref/(ref/i32 during u) during v>, x: ref/i32 during u, y: ref/i32 during v) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32) -> i32 => run(func [] (w: Option<ref/(ref/i32 during a) during b>) => w, a, b)\n", string.Empty },
+        { "both-v", LiteralArgument("    origin b outlives e\n    origin d outlives e\n", ".Some(d)"), string.Empty },
+        { "region-i", LiteralArgument("    origin b outlives e\n", ".Some(d)"), "UnprovenOriginRelation_Kd: " + LiteralCall(".Some(d)") },
+        { "bound-i", LiteralArgument("    origin d outlives e\n", ".Some(d)"), "UnprovenOriginContract_Kd: " + LiteralCall(".Some(d)") },
+        { "finite-i", LiteralArgument("    origin b outlives e\n    let z: i32 = 1\n", ".Some(z@ref)"), "UnsatisfiedOriginRelation_Kd: " + LiteralCall(".Some(z@ref)") },
+        { "layer-v", "func run(g: (ref/i32 during u) -> i32, x: ref/i32 during u, o: Option<ref/i32 during u>) -> i32 => 0\nfunc k(a: ref/i32, c: ref/i32, d: ref/i32) -> i32\n    origin a outlives c\n    origin d outlives c\n    return run(func [] (w: ref/i32 during c) -> i32 => 0, a, .Some(d))\n", string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(LiteralArguments))]
+    public void ALiteralArgumentsConversionReadsWhatItOwesOnTheCallsRegion(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     // SPEC 15.6.4 step 3, 7.2.3, 10.1.1 (DECISIONS BU-51): a slot that a default fills is an input too, so its instantiated Type's
     // well-formedness bounds the call's solution and is judged at the call, every position. A Finite end at a fixed one is Unsatisfied, two
     // fixed ends Unproven, a result the premise shortens fails its own fit at its destination, and local ends are a Loan conflict where
@@ -2457,6 +2478,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var check = DiagnosticCorpus.Check(source);
         Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
     }
+
+    private static string LiteralCall(string waiting) => $"return run(func [] (w: Option<ref/(ref/i32 during a) during e>) -> i32 => 0, {waiting}, a, b)";
+
+    private static string LiteralArgument(string body, string waiting)
+        => "func run(g: (Option<ref/(ref/i32 during u) during v>) -> i32, o: Option<ref/i32 during v>, x: ref/i32 during u, y: ref/i32 during v) -> i32 => 0\n" +
+            $"func k(a: ref/i32, b: ref/i32, d: ref/i32, e: ref/i32) -> i32\n{body}    {LiteralCall(waiting)}\n";
 
     // The source from a span's start to the end of its line, at most 20 characters.
     private static string At(string source, SourceSpan? span)

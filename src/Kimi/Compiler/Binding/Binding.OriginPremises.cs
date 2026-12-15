@@ -510,8 +510,14 @@ public sealed partial class Binding
         this.AddLocalPlacePremises(environment);
     }
 
-    // R5 in a comparison from the request's shorter end (none while an environment's base is built, BeginRequest), then J1 over the
-    // nodes from `from`: the base's own at its build, the request's own after it.
+    // R5 in a comparison from the request's shorter end (none while an environment's base is built, BeginRequest), after what the
+    // comparison owes on a region of a call, then J1 over the nodes from `from`: the base's own at its build, the request's own after it.
+    // Each edge of a chain through a call's region is a judged row of the body, or a premise of the contract that the comparison is made
+    // under. An edge into the region is such a premise (AddRequiredPremises), which each caller of the function value proves for the same
+    // Origins, such a row, or the law of the meet; an edge out of it is owed, and judged by the body. The comparison's answer is
+    // conditional on that contract, and nothing else reads it. A call that owes such a premise and is not judged yet is that call's open
+    // issue, with or without a region: a layer over a held Function Type in an input (PLAN G269 (C)), over an abstract Type in the result
+    // (G2134), and a Type slot that a nested signature binds (G2225).
     private void AddComparisonPlaces(OriginPremiseEnvironment environment, int from)
     {
         var body = PremiseSignature(environment.Use);
@@ -520,6 +526,23 @@ public sealed partial class Binding
         if (environment.Shorter is { } shorter && closure.TryNode(shorter, out var start))
         {
             closure.AddPlace(start, places);
+        }
+
+        // SPEC 15.3.6, 15.6.4 steps 2 and 3 (PLAN G2224): a call's region stands for the bounds that the call's waiting parts give its
+        // variable (J2, SlotSolution.OpenWaited), and the comparison holds only where what it owes on that region does: the row it left for
+        // the body to judge (LeavesBodyRows) is a premise of its later conditions. A region of a local is none (SPEC 15.6.1: no chain
+        // through it proves a relation between fixed Origins). The rows are read at each request, never in the base (a failed comparison drops its
+        // own), and from the environment's comparison: a request that sets the sink aside, so as to leave no row for one operand of a meet
+        // (InstanceOutlives), reads them too.
+        if (environment.Shorter is not null && environment.Comparison.Rows is { } rows)
+        {
+            foreach (var row in rows)
+            {
+                if (row is { Longer: { } region, Shorter: { } owed } && IsCallRegion(region))
+                {
+                    AddPremiseEdge(environment, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, CaseSet(row.Condition, BorrowPattern.None));
+                }
+            }
         }
 
         for (var i = 0; i < places.Count; i++)
