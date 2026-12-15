@@ -448,6 +448,20 @@ public partial class ClosureResultOriginTest
             "        let a = func [] (w: ref/i32 during z.s) -> ref/i32 during z.s => w\n        let p: (ref/i32 during z.s) -> ref/i32 during y = a@move\n" +
             "        return func [d] () => d\n    let c = f1@move()\n    let o: Option<ref/i32 during y> = c()\n    return 0\npublic func main() => ()\n", records);
 
+    // A written result over a slot equal to a meet that a premise shortens (`t outlives static`, so t leaves; PLAN G2080, G2255): the bound `q outlives
+    // u.s` is one on k.s, as where the meet stands in the slot's place, so o's Origin (q and r) needs no relation between q and r, and r alone does.
+    [Theory]
+    [InlineData("let m = func [] ", "u.s", "(q and r)", "")]
+    [InlineData("let m = func [] ", "(k.s and t)", "(q and r)", "")]
+    [InlineData("func m", "u.s", "(q and r)", "")]
+    [InlineData("func m", "u.s", "r", "UnprovenOriginRelation_Kd: let o: Option<ref/i32 during r> = c()")]
+    [InlineData("func m", "(k.s and t)", "r", "UnprovenOriginRelation_Kd: let o: Option<ref/i32 during r> = c()")]
+    public void AWrittenResultReadsItsSlotBeforeAPremiseShortensTheMeet(string form, string slot, string read, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} {slot} {read}", RegionSlots + "func f(q: ref/i32, r: ref/i32, t: ref/i32) -> i32\n    origin t outlives static\n" +
+            "    let f1 = func [q, r, t] ()\n        var g: Option<D{k}> = .None\n        var h: Option<ref/i32 during k.s> = .None\n        h = .Some(r)\n" +
+            $"        var h2: Option<D{{u}}> = .None\n            origin u.s == (k.s and t)\n        {form}() -> Option<ref/(ref/i32 during q) during {slot}> => .None\n" +
+            $"        return func [h] () => h\n    let c = f1()\n    let o: Option<ref/i32 during {read}> = c()\n    return 0\npublic func main() => ()\n", records);
+
     // SPEC 15.8.2 ("outlived by every source of the returned values"), 15.6.5 (PLAN G1996; DECISIONS R7-M311): each Origin that a returned
     // value's Type names outlives the published Origin P, as under an annotated result, so a meet that names a region of the body asks at P
     // too. t.s has no source, one in the ref case alone (p-case, x-mixcase, inv-case), or the source k (k-*), which P then names in its

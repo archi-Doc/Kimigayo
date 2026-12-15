@@ -296,15 +296,19 @@ public sealed partial class Binding
     // An end of a body row at its use, as the row's producer read it (the owner's O-385 (a): one reading per stored Origin): a Callable
     // comparison's row (Compared) as the comparison does, the slot unless it equals its value (EqualValue), every other row as its value
     // at its Condition (SuppliedAtUse). A row of a nested function's written result, a Type of the body around the function (SPEC
-    // 15.3.4) at a node of the function's own, names that body's slot, read as the row's body reads it (EqualValue at the function). The one
+    // 15.3.4) at a node of the function's own, names that body's slot, read first as the row's body reads it (EqualValue at the function), so
+    // that a premise shortens the meet with the slot's value in it (PremiseMeet), as where the value is written in the slot's place. The one
     // reading of a row's ends and the one reader of Compared: every reader of a row (the C1-F4 view, the local-region graph, the pending
     // list) reads its ends so, and what it stores from them it keeps as read.
     private BoundOrigin SuppliedAtUse(BoundOrigin origin, in BindingObligation obligation)
     {
-        var read = obligation.Compared ? this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), obligation.Use, obligation.Condition)
+        if (BodyOwner(obligation.Use) is { } function && !ReferenceEquals(obligation.Body.Definition?.Declaration, function))
+        {
+            origin = this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), function, obligation.Condition);
+        }
+
+        return obligation.Compared ? this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), obligation.Use, obligation.Condition)
             : this.SuppliedAtUse(origin, obligation.Use, obligation.Condition);
-        return BodyOwner(obligation.Use) is { } function && !ReferenceEquals(obligation.Body.Definition?.Declaration, function)
-            ? this.EqualValue(read, function, obligation.Condition) : read;
     }
 
     // A row's end as its producer read it (SuppliedAtUse with the row), its receivers resolved: OriginAtUse's composition for a row.
