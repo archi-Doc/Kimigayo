@@ -412,9 +412,9 @@ public sealed partial class Binding
         {
             var row = discharge == OriginDischarge.AssumedResult ? stored.Held ? OriginDischarge.HeldResult : OriginDischarge.Judgment
                 : stored.Direct ? discharge : OriginDischarge.Judgment;
-            if (!HeldAlone(stored.Origin, outer))
+            if (stored.Origin is { } longer && !HeldAlone(longer, outer))
             {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, stored.Origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
+                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
             }
         }
     }
@@ -464,7 +464,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+                var variance = PolarityVariance(polarity);
                 var combined = slot.OriginVariance == OriginVariance.Unused ? variance : slot.OriginVariance == variance ? variance : OriginVariance.Invariant;
                 if (combined != slot.OriginVariance)
                 {
@@ -639,7 +639,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+            var variance = PolarityVariance(polarity);
             var combined = parameter.Variance == OriginVariance.Unused ? variance : parameter.Variance == variance ? variance : OriginVariance.Invariant;
             if (combined != parameter.Variance)
             {

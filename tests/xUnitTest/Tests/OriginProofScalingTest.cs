@@ -1068,6 +1068,32 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"well-formed parts {string.Join(", ", visits)}");
     }
 
+    // SPEC 15.3.5, Input premises (PLAN G2213): a Field whose Function Type takes a chain of n borrow layers: the variance scan reads each
+    // layer's relation to the next layer, whose own walk reads the rest (RelatedBelow), so its premises grow linearly in n; a layer read
+    // against everything below it meets n of them per layer. The layers name one slot, two in turn, or end in a Type slot.
+    [Theory]
+    [InlineData("struct C {a, b}", "ref/i32 during a", "a", "a")]
+    [InlineData("struct C {a, b}", "ref/i32 during a", "b", "a")]
+    [InlineData("struct C<T> {a, b}", "ref/T during a", "b", "a")]
+    public void AnInputsChainOfLayersIsScannedOncePerLayer(string head, string inner, string odd, string even)
+    {
+        var premises = new[] { 32, 64, 128 }.Select(Scanned).ToArray();
+        output.WriteLine($"layers 32, 64, 128: scanned premises {string.Join(", ", premises)}");
+        Assert.True(premises[1] > premises[0] && MirBorrowsTest.Grows(premises, 2), $"scanned premises {string.Join(", ", premises)}");
+
+        long Scanned(int layers)
+        {
+            var type = new StringBuilder(inner);
+            for (var i = 1; i < layers; i++)
+            {
+                type.Insert(0, "ref/(").Append(") during ").Append(i % 2 == 1 ? odd : even);
+            }
+
+            var (c, _) = WellFormedParts($"{head}\n    let call: ({type}) -> i32\npublic func main() => ()\n");
+            return c.Binding.OriginProofMetrics!.ScannedPremises;
+        }
+    }
+
     // SPEC 15.6.1 (PLAN G1995; DECISIONS R7-M310): what each of n unannotated locals adds to a body, the parts of its Type that are walked
     // and the relations that it states as rows: nothing for a Type that relates nothing (BoundType.FormsRelation), one row per relation of a
     // `var`'s own regions, and for a `let` one per relation between two regions of its value and none over fixed Origins or a local's Borrow.

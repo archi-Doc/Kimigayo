@@ -56,6 +56,38 @@ public sealed class PairVarianceTest
 
     private const string ShortenUser = "func shorten(x: User during a, y: ref/i32 during b) -> User during b\n    origin a outlives b\n    return x@move";
 
+    // The declarations of the input-premise rows (SPEC 15.3.5, Input premises; G2213): the owner's S with its fit's head, and the
+    // declarations two rows share.
+    private const string OwnerS = "struct S {r, o, a}\n    public var call: (ref/(ref/i32 during r) during o, ref/i32 during a) -> ref/i32 during o\n    public init(call: (ref/(ref/i32 during r) during o, ref/i32 during a) -> ref/i32 during o) => self.call = call@move\nfunc widen(s: S{e}) -> S{w}\n";
+
+    private const string PremiseC = "struct C<s2/U> {r}\n    s2 is owner or ref\n    public var call: (s2/U during r) -> i32\n    public init(call: (s2/U during r) -> i32) => self.call = call@move\n";
+
+    private const string PremiseD = "struct D {x, y}\n    origin y outlives x\n    public let p: ref/i32 during x\n    public let q: ref/i32 during y\n";
+
+    private const string PremiseE = "struct E {a, b}\n    let call: (D{z}) -> i32\n        origin z.x == a\n        origin z.y == b\n";
+
+    private const string PremiseEFit = "func widen(s: E{e}) -> E{w}\n";
+
+    private const string PremiseD2 = "struct D2 {x, y}\n    origin x == y\n    public let p: ref/i32 during x\n    public let q: ref/i32 during y\n";
+
+    private const string PremiseMS = "struct MS {r, q}\n    let call: (ref/(ref/i32 during (r and q)) during r) -> i32\nfunc widen(s: MS{e}) -> MS{w}\n";
+
+    private const string PremiseME = "struct ME {r, q}\n    let call: (D2{z}) -> i32\n        origin z.x == r\n        origin z.y == (r and q)\nfunc widen(s: ME{e}) -> ME{w}\n";
+
+    private const string PremiseN = "struct N {r, o}\n    let call: ((ref/(ref/i32 during r) during o) -> i32) -> i32\n";
+
+    private const string PremiseP = "struct P<s/T> {r, o}\n    s is owner or ref\n    let call: (ref/(s/T during r) during o) -> i32\nfunc widen(s: P<i32>{e}) -> P<i32>{w}\n";
+
+    private const string PremiseR3 = "struct R3 {r, o}\n    let call: (Reader<ref/(ref/i32 during r) during o>) -> i32\n";
+
+    private const string PremiseAN = "struct AN<s/T> {b}\n    s is ref\n    let call: (s/T during b) -> i32\n";
+
+    private const string PremiseOF = "struct OF {r, o}\n    let call: Option<(ref/(ref/i32 during r) during o) -> i32>\nfunc widen(s: OF{e}) -> OF{w}\n";
+
+    private const string PremiseHF = "struct HF {x, o}\n    let call: (ref/((ref/i32 during x) -> i32) during o) -> ()\n";
+
+    private const string PremiseR = "struct R<T> {b}\n    let d: ref/T during b\nstruct G {a, c}\n    let call: (R<ref/i32 during a>{z}) -> i32\n        origin z.b == c\nfunc widen(s: G{e}) -> G{w}\n";
+
     // The target of an exclusive-admitting layer is invariant: the result fit requires a == b, as the concrete uniq form does.
     [Theory]
     [InlineData("s is owner or uniq")]
@@ -274,6 +306,94 @@ public sealed class PairVarianceTest
             ["ComparisonLoanConflict_Kd let gone = 2", "UnsatisfiedOriginRelation_Kd gone@ref"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(static x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal));
     }
+
+    // SPEC 15.3.5, Input premises (the owner's O-795 (D''), O-796, O-797; G2213): a premise `L outlives R` that a stored Function Type's
+    // or Closure's input supplies to its body is a covariant occurrence of L and a contravariant one of R in that signature, an equality
+    // both ways: S's r, a slot below a per-call layer (pc), meets on L, nested signatures, a conditional pair layer (one variance per
+    // declaration), a Closure's signature, a Type parameter as L (gen, c-u, ann), declared relations and equalities of an input's Type
+    // (dcl, eq) and a Reader instance written inside the input (r3) turn invariant (I rows, accepted before G2213); R, a meet on R, and a
+    // contravariant end stay contravariant (V). A premise a Type argument of the declaration guarantees at its instance's formation (an
+    // original pair's own layer, a premise inside an argument: rdx, r4, rd-dcl, sink-nest) and one proven from no premises (`a outlives a`,
+    // `static outlives o`) contribute none (O-797). A written Function Type fit keeps SPEC 3.8's comparison (cmp-v), a named function's own
+    // signature has no Function Type part (own-v), and a Reader instance's formation proves its argument's premise (rdx-wf-i, r4-wf-i). A
+    // Field condition (form) is no input premise until PLAN G2138 publishes it (form-i is accepted). A Closure Type's instantiation Origin
+    // (clo) and a held slot of a Type-held definition's Closure, an Origin (held) or a Type (heldg), take the same occurrences, in an owner
+    // instance of a conditional pair layer too (pairh: one variance per declaration). Further sources of a premise: a held Function Type's
+    // fixed Origin, its result's included (hfnr), a Slice layer (slice), the one direction of an equality with `static` that no rule proves
+    // (eq-static) and a clause of a Type declared later (dcl-order). A meet as L is one premise per operand (SPEC 15.3.6): `(r and q)
+    // outlives r` is `q outlives r`, so r stays contravariant and q is invariant, whether the input's layer (meet-self), a clause between
+    // the two (dcl-v, dcl-i: a is r, b is q) or an equality (meet-eq) states it, and in a Closure Type's signature (clo-meet).
+    // A chain of layers relates each stored Origin to the next layer's (chain), through a `static` layer too, and a pair's target to the
+    // layer above the pair's own (pown).
+    [Theory]
+    [InlineData(OwnerS + "    origin w.r == static\n    origin w.o == e.o\n    origin w.a == e.a\n    return s@move", "UnprovenOriginRelation_Kd 8:12")] // s-r-i
+    [InlineData(OwnerS + "    origin w.r == e.r\n    origin w.o == e.o\n    origin w.a == e.a\n    return s@move", "")] // s-r-v
+    [InlineData(OwnerS + "    origin w.r == e.r\n    origin w.o == e.o\n    origin w.a == static\n    return s@move", "")] // s-a-v
+    [InlineData(PremiseC + "func f<s/T>(t: ref/i32, b: ref/i32, h1: C<s/T>{e}, w: Option<(s/T during b) -> i32>) -> i32\n    s is owner or ref\n    origin b outlives e.r\n    origin t outlives b\n    var h: C<s/T>{x} = h1@move\n    let d = func [h@move] () -> i32\n        let q: Option<s/(ref/i32 during t) during x.r> = .None\n        return 0\n    return 0", "")] // c-line9-v
+    [InlineData(PremiseC + "func widen(p: ref/i32, s: C<ref/i32 during p>{e}) -> C<ref/i32 during static>{w}\n    origin w.r == e.r\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // c-u-i
+    [InlineData(PremiseC + "func widen(p: ref/i32, s: C<ref/i32 during p>{e}) -> C<ref/i32 during p>{w}\n    origin w.r == static\n    return s@move", "")] // c-u-v
+    [InlineData("struct V<T>\n    let call: (ref/T) -> i32\nfunc widen(p: ref/i32, s: V<ref/i32 during p>) -> V<ref/i32 during static>\n    return s@move", "UnprovenOriginRelation_Kd 4:12")] // gen-i
+    [InlineData("struct V<T>\n    let call: (ref/T) -> i32\nfunc keep(p: ref/i32, s: V<ref/i32 during p>) -> V<ref/i32 during p>\n    return s@move", "")] // gen-v
+    [InlineData("struct V2 {a}\n    let call: (ref/(ref/i32 during a)) -> i32\nfunc widen(s: V2{e}) -> V2{w}\n    origin w.a == static\n    return s@move", "UnprovenOriginRelation_Kd 5:12")] // pc-i
+    [InlineData("struct M {r, q, o}\n    let call: (ref/(ref/i32 during (r and q)) during o) -> i32\nfunc widen(s: M{e}) -> M{w}\n    origin w.r == e.r\n    origin w.q == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // meet-i
+    [InlineData("struct M2 {r, o, p}\n    let call: (ref/(ref/i32 during r) during (o and p)) -> i32\nfunc widen(s: M2{e}) -> M2{w}\n    origin w.r == e.r\n    origin w.o == e.o\n    origin w.p == static\n    return s@move", "")] // meet-v
+    [InlineData(PremiseMS + "    origin w.r == static\n    origin w.q == e.q\n    return s@move", "")] // meet-self
+    [InlineData(PremiseMS + "    origin w.r == e.r\n    origin w.q == static\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // meet-self-i
+    [InlineData(PremiseD2 + PremiseME + "    origin w.r == static\n    origin w.q == e.q\n    return s@move", "")] // meet-eq-v
+    [InlineData(PremiseD2 + PremiseME + "    origin w.r == e.r\n    origin w.q == static\n    return s@move", "UnprovenOriginRelation_Kd 12:12")] // meet-eq-i
+    [InlineData(PremiseN + "func widen(s: N{e}, q: ref/i32) -> N{w}\n    origin e.r outlives q\n    origin w.r == q\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // nest-i
+    [InlineData(PremiseN + "func widen(s: N{e}, q: ref/i32) -> N{w}\n    origin e.o outlives q\n    origin w.r == e.r\n    origin w.o == q\n    return s@move", "")] // nest-v
+    [InlineData(PremiseP + "    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // pair-i
+    [InlineData(PremiseP + "    origin w.r == e.r\n    origin w.o == static\n    return s@move", "")] // pair-v
+    [InlineData("struct HookP {r, o}\n    let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc widen(s: HookP{e}) -> HookP{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // hookp-i
+    [InlineData("struct Hook {input}\n    let call = func [] (y: ref/i32 during input) -> i32 => 0\nfunc widen(s: Hook{e}) -> Hook{w}\n    origin w.input == static\n    return s@move", "")] // hook-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc widen(s: Callback{e}) -> Callback{w}\n    origin w.input == static\n    return s@move", "")] // cb-v
+    [InlineData(PremiseD + PremiseE + PremiseEFit + "    origin w.a == e.a\n    origin w.b == static\n    return s@move", "UnprovenOriginRelation_Kd 12:12")] // dcl-i
+    [InlineData(PremiseD + PremiseE + PremiseEFit + "    origin w.a == static\n    origin w.b == e.b\n    return s@move", "")] // dcl-v
+    [InlineData(PremiseE + PremiseD + PremiseEFit + "    origin w.a == e.a\n    origin w.b == static\n    return s@move", "UnprovenOriginRelation_Kd 12:12")] // dcl-order-i
+    [InlineData(PremiseD2 + "struct E2 {a, b}\n    let call: (D2{z}) -> i32\n        origin z.x == a\n        origin z.y == b\nfunc widen(s: E2{e}) -> E2{w}\n    origin w.a == static\n    origin w.b == e.b\n    return s@move", "UnprovenOriginRelation_Kd 12:12")] // eq-i
+    [InlineData(PremiseD2 + "struct ES {a}\n    let call: (D2{z}) -> i32\n        origin z.x == a\n        origin z.y == static\nfunc widen(s: ES{e}) -> ES{w}\n    origin w.a == static\n    return s@move", "UnprovenOriginRelation_Kd 11:12")] // eq-static-i
+    [InlineData(DeclaredOriginSlotTest.Reader + PremiseR3 + "func widen(s: R3{e}, q: ref/i32) -> R3{w}\n    origin e.o outlives q\n    origin w.r == e.r\n    origin w.o == q\n    return s@move", "UnprovenOriginRelation_Kd 9:12")] // r3-i
+    [InlineData(DeclaredOriginSlotTest.Reader + PremiseR3 + "func widen(s: R3{e}, q: ref/i32) -> R3{w}\n    origin e.r outlives q\n    origin w.r == q\n    origin w.o == e.o\n    return s@move", "")] // r3-v
+    [InlineData(PremiseAN + "func widen(p: ref/i32, q: ref/i32, s: AN<ref/(ref/i32 during p) during q>{e}) -> AN<ref/(ref/i32 during static) during q>{w}\n    origin w.b == e.b\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // ann-i
+    [InlineData(PremiseAN + "func widen(p: ref/i32, s: AN<ref/i32 during p>{e}) -> AN<ref/i32 during p>{w}\n    origin w.b == static\n    return s@move", "")] // ann-v
+    [InlineData(PremiseOF + "    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // opt-i
+    [InlineData(PremiseOF + "    origin w.r == e.r\n    origin w.o == static\n    return s@move", "")] // opt-v
+    [InlineData(PremiseHF + "func widen(s: HF{e}) -> HF{w}\n    origin w.x == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // hfn-i
+    [InlineData(PremiseHF + "func shorten(s: HF{e}, q: ref/i32) -> HF{w}\n    origin e.x outlives q\n    origin w.x == q\n    origin w.o == e.o\n    return s@move", "")] // hfn-v
+    [InlineData("struct HR {x, o}\n    let call: (ref/((ref/i32) -> ref/i32 during x) during o) -> ()\nfunc widen(s: HR{e}) -> HR{w}\n    origin w.x == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // hfnr-i
+    [InlineData("struct SLI {r, o}\n    let call: (Slice<ref/i32 during r> during o) -> i32\nfunc widen(s: SLI{e}) -> SLI{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // slice-i
+    [InlineData("struct SL {o}\n    let call: (ref/(ref/i32 during static) during o) -> i32\nfunc widen(s: SL{e}) -> SL{w}\n    origin w.o == static\n    return s@move", "")] // stat-v
+    [InlineData("struct SA {a}\n    let call: (ref/(ref/i32 during a) during a) -> i32\nfunc widen(s: SA{e}) -> SA{w}\n    origin w.a == static\n    return s@move", "")] // self-a
+    [InlineData(DeclaredOriginSlotTest.Reader + "func widen(r: ref/i32, o: ref/i32, s: Reader<ref/(ref/i32 during r) during o>) -> Reader<ref/(ref/i32 during static) during o>\n    return s@move", "")] // rdx-v
+    [InlineData(DeclaredOriginSlotTest.Reader + "func make(p: ref/i32, q: ref/i32) -> i32\n    let z: Option<Reader<ref/(ref/i32 during p) during q>> = .None\n    return 0", "UnprovenOriginRelation_Kd 4:26")] // rdx-wf-i
+    [InlineData(DeclaredOriginSlotTest.Reader + "struct R4<U>\n    let call: (Reader<U>) -> i32\nfunc shorten(r: ref/i32, o: ref/i32, q: ref/i32, s: R4<ref/(ref/i32 during r) during o>) -> R4<ref/(ref/i32 during r) during q>\n    origin o outlives q\n    return s@move", "")] // r4-v
+    [InlineData(DeclaredOriginSlotTest.Reader + "struct R4<U>\n    let call: (Reader<U>) -> i32\nfunc make(p: ref/i32, q: ref/i32) -> i32\n    let z: Option<R4<ref/(ref/i32 during p) during q>> = .None\n    return 0", "UnprovenOriginRelation_Kd 6:22")] // r4-wf-i
+    [InlineData(DeclaredOriginSlotTest.Reader + PremiseD + "func widen(s: Reader<D{k}>) -> Reader<D{m}>\n    origin m.x == k.x\n    origin m.y == static\n    return s@move", "")] // rd-dcl
+    [InlineData("struct Sink<s/T>\n    s is ref\n    let call: (s/T) -> i32\nstruct F4 {r, o}\n    origin r outlives o\n    let sink: Sink<ref/(ref/i32 during r) during o>\nfunc widen(s: F4{e}) -> F4{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "")] // sink-nest-v
+    [InlineData(PremiseR + "    origin w.a == static\n    origin w.c == e.c\n    return s@move", "")] // form-i
+    [InlineData(PremiseR + "    origin w.a == e.a\n    origin w.c == static\n    return s@move", "")] // form-v
+    [InlineData("func f(r: ref/i32, o: ref/i32, g: (ref/(ref/i32 during r) during o) -> i32) -> i32\n    origin r outlives o\n    let h: (ref/(ref/i32 during static) during o) -> i32 = g@move\n    return 0", "")] // cmp-v
+    [InlineData("func g(x: ref/(ref/i32 during r) during o) -> ref/i32 during o\n    return x@follow\nfunc use(p: ref/i32) -> i32\n    let pp = p@ref\n    let y = g(pp)\n    return y@follow", "")] // own-v
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(q)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(p)\n    return 0", "")] // clo-v
+    [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(s, q)\n    return 0", "")] // clo-meet-v
+    [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(p, s)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo-meet-i
+    [InlineData("struct HookP {r, o}\n    public let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 6:9")] // held-i
+    [InlineData("struct HookP {r, o}\n    public let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // held-v
+    [InlineData("struct HG<T> {r}\n    public let call = func [] (x: ref/(ref/T during r)) -> i32 => 0\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 6:9")] // heldg-i
+    [InlineData("struct HG<T> {r}\n    public let call = func [] (x: ref/(ref/T during r)) -> i32 => 0\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    origin p == q\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // heldg-v
+    [InlineData("struct PH<s/T> {r, o}\n    s is owner or ref\n    public let call = func [] (x: ref/(s/T during r) during o) -> i32 => 0\nfunc pick(s: ref/(PH<i32>{e}), t: ref/(PH<i32>{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 6:13 | UnprovenOriginRelation_Kd 7:9")] // pairh-i
+    [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == static\n    origin w.q == e.q\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // chain-r-i
+    [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == e.r\n    origin w.q == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // chain-q-i
+    [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == e.r\n    origin w.q == e.q\n    origin w.o == static\n    return s@move", "")] // chain-o-v
+    [InlineData("struct LS {r, o}\n    let call: (ref/(ref/(ref/i32 during r) during static) during o) -> i32\nfunc widen(s: LS{e}) -> LS{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // chain-static-i
+    [InlineData("struct L<s/T> {o}\n    s is ref\n    let call: (ref/(s/T) during o) -> i32\nfunc keep(p: ref/i32, s1: L<ref/(ref/i32 during p) during p>{e}) -> L<ref/(ref/i32 during static) during p>{w}\n    origin w.o == e.o\n    return s1@move", "UnprovenOriginRelation_Kd 6:12")] // pown-i
+    [InlineData("struct L<s/T> {o}\n    s is ref\n    let call: (ref/(s/T) during o) -> i32\nfunc keep(p: ref/i32, s1: L<ref/(ref/i32 during p) during p>{e}) -> L<ref/(ref/i32 during p) during p>{w}\n    origin w.o == e.o\n    return s1@move", "")] // pown-v
+    public void AnInputPremiseIsAnOccurrenceOfItsEnds(string declarations, string records)
+        => Assert.Equal(
+            records,
+            string.Join(" | ", DiagnosticCorpus.LocatedRecords(declarations + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
     private static List<(string Relation, string Longer, string Shorter)> Relations(CheckOutput output)
     {
