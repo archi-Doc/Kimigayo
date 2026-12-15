@@ -9,7 +9,9 @@ namespace Kimi.Compiler;
 // (NextClause; an equality one item), and each Origin stored below a well-formedness layer (WellFormedLayer: a borrow or Slice layer in
 // every case, a pair layer in its binder's borrow cases, SPEC 15.6.5; StoredOrigins) outliving that layer's Origin; each Type slot stored
 // there is one item, `OwnedOrigins(T)` outliving the layer's Origin. A nested Function Type adds none: its inputs' well-formedness is that
-// signature's premise and its result is judged where it is written (SPEC 15.3.4; DECISIONS R4-M137, R4-M162).
+// signature's premise and its result is judged where it is written (SPEC 15.3.4; DECISIONS R4-M137, R4-M162). An input's owner case
+// (AddOwnerCase) is no item: its longer end is a Type argument's own `o` or a per-call Origin and its shorter one `static`, so it is no
+// occurrence of a slot (SPEC 15.3.5, Input premises).
 // Inputs: the input Type; the Types already entered, under the instance the walk is read in (each entered once); the use whose
 // constraint scope gives a pair layer's cases (UseScope) and the comparison the walk belongs to (RelationScope).
 // Outputs: InputPremise items in the order the walk meets them: a relation (Longer, Shorter, Equality) or a slot (Slot, Shorter), with

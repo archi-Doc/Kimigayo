@@ -4,8 +4,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// The premise scan: the occurrences a declaration's input premises add to its variance (SPEC 15.3.5, Input premises; DECISIONS
-// R7-M3xx; G2213).
+// The premise scan: the occurrences a declaration's input premises add to its variance (SPEC 15.3.5, Input premises; G2213).
 // Responsibility: for a Type met at polarity `p` in a declaration's frame, each common Function Type part and each concrete Closure
 // part's call signature F, at its polarity q, joins every premise that F's inputs supply to its body (InputPremises: L at q, R at -q, an
 // equality's ends both ways; a Type slot as L). A nested Function Type contributes at its own polarity, never at F's; a result supplies
