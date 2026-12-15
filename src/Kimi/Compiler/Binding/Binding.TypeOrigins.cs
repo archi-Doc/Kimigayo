@@ -412,9 +412,9 @@ public sealed partial class Binding
         {
             var row = discharge == OriginDischarge.AssumedResult ? stored.Held ? OriginDischarge.HeldResult : OriginDischarge.Judgment
                 : stored.Direct ? discharge : OriginDischarge.Judgment;
-            if (!HeldAlone(stored.Origin, outer))
+            if (stored.Origin is { } longer && !HeldAlone(longer, outer))
             {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, stored.Origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
+                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
             }
         }
     }

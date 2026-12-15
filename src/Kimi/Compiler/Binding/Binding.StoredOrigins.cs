@@ -5,17 +5,19 @@ namespace Kimi.Compiler;
 // The one walk of the Origins a Type stores (StoredOrigins; SPEC 15.2.3's OwnedOrigins, 15.6.1, 15.6.5, 8.1.1; DECISIONS BU-73, BU-19;
 // G2221, M ruling 43).
 // Responsibility: each Origin a Type stores, in the order the walk meets them: its stored slot (StoredSlot: a pair layer's slot, the
-// implicit `o` of an original `s/T` included, with its binder's raw case), its Origin arguments, then its parts (PartCount, Part). A held
-// Function Type is entered as its closed signature (StoredSignature, BU-73's one owner): its fixed Origins are stored, its per-call
-// Origins never are (SPEC 15.2.3, 15.3.4).
+// implicit `o` of an original `s/T` included, with its binder's raw case), the Type slot it is (a Type parameter or a pair's target, whose
+// argument's Origins are stored there: `OwnedOrigins(T)`), its Origin arguments, then its parts (PartCount, Part). A held Function Type
+// is entered as its closed signature (StoredSignature, BU-73's one owner): its fixed Origins are stored, its per-call Origins never are
+// (SPEC 15.2.3, 15.3.4).
 // Input: the Type, the use whose binders give a pair slot's case (UseScope) and the Callable comparison the walk belongs to
 // (RelationScope; default outside one).
-// Output: StoredOrigin items: the stored Type the Origin was met in (the closed signature for a held Function Type), the Origin, the raw
-// case of a stored slot (None for an Origin argument: each consumer applies its own contract to BorrowPattern.All), whether it was reached
-// through a held Function Type (Held) and whether it is stored in the walked Type itself rather than in a part (Direct).
-// Consumers: the premise edges (AddStoredPremises) and the judged layer rows (RetainInnerOutlives); next, a use's walk
-// (WellFormedPremises.EnterStored, G269 (C)), the formation meet (StoredMeet) and an associated formation outside a body
-// (AssociatedOriginsOutlive), O-757 C1's fold c2.
+// Output: StoredOrigin items: the stored Type the Origin was met in (the closed signature for a held Function Type), the Origin (null: that
+// Type is the Type slot stored there), the raw case of a stored slot (None for an Origin argument and a Type slot: each consumer applies
+// its own contract to BorrowPattern.All), whether it was reached through a held Function Type (Held) and whether it is stored in the walked
+// Type itself rather than in a part (Direct).
+// Consumers: an input's premises (InputPremises, which reads the Type slots too), every other premise's edges (AddStoredPremises) and the
+// judged layer rows (RetainInnerOutlives), which relate Origins alone and skip a Type slot; next, the formation meet (StoredMeet) and an
+// associated formation outside a body (AssociatedOriginsOutlive), O-757 C1's fold c2.
 // Invariants: lazy: an item is formed when MoveNext reaches it, so a consumer's work between items is done before the next one. One
 // visitedParts query per walk, begun at construction and ended at Dispose; a consumer's queries end between items, so the table's
 // queries stay LIFO. Each distinct part is entered once per (part, Held) (BU-19): a part met inside and outside a held Function Type
@@ -28,9 +30,10 @@ public sealed partial class Binding
     // The walks' frame stacks: a consumer may begin another walk between the items of one.
     private readonly ScratchBuffers<StoredFrame> storedFrames = new();
 
-    // An Origin `Type` stores: its stored slot (Case its binder's raw case) or an Origin argument (Case None); Held where the walk reached it
-    // through a held Function Type, Direct where `Type` is the walked Type itself.
-    private readonly record struct StoredOrigin(BoundType Type, BoundOrigin Origin, BorrowPattern Case, bool Held, bool Direct);
+    // An Origin `Type` stores: its stored slot (Case its binder's raw case) or an Origin argument (Case None); or, with no Origin, the Type
+    // slot `Type` itself, stored here. Held where the walk reached it through a held Function Type, Direct where `Type` is the walked Type
+    // itself.
+    private readonly record struct StoredOrigin(BoundType Type, BoundOrigin? Origin, BorrowPattern Case, bool Held, bool Direct);
 
     // A stored part of the walk, a held Function Type as its closed signature, and the step it resumes at.
     private record struct StoredFrame(BoundType Type, bool Held)
@@ -79,7 +82,18 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var i = step - 1;
+                if (step == 1)
+                {
+                    if (IsTypeSlot(type))
+                    {
+                        this.Current = new(type, null, BorrowPattern.None, held, this.depth == 1);
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                var i = step - 2;
                 if (i < type.OriginArguments.Count)
                 {
                     this.Current = new(type, type.OriginArguments[i], BorrowPattern.None, held, this.depth == 1);
@@ -110,12 +124,15 @@ public sealed partial class Binding
             this.binding.storedFrames.Return(this.frames, clearArray: true);
         }
 
-        // A stored part, a held Function Type as its closed signature (BU-73); one that stores no Origin adds none.
+        // A Type slot as a stored part: a Type parameter or a pair's target (an original pair is a layer, its target a part).
+        private static bool IsTypeSlot(BoundType type) => type.Kind == BoundTypeKind.TargetProjection || (type.Kind == BoundTypeKind.Parameter && !TryPairLayer(type, out _, out _));
+
+        // A stored part, a held Function Type as its closed signature (BU-73); one that carries no Origin and no Type slot adds none.
         private void Enter(BoundType type, bool held)
         {
             held |= type.Kind == BoundTypeKind.Function;
             type = this.binding.StoredSignature(type);
-            if (!type.StoresOrigin)
+            if (!type.CarriesOriginOrSlot)
             {
                 return;
             }

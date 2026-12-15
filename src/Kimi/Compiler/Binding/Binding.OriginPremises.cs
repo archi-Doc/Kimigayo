@@ -793,8 +793,11 @@ public sealed partial class Binding
     {
         foreach (var stored in new StoredOrigins(this, type, ref environment.At, environment.Comparison))
         {
-            var edgeRule = rule == OriginPremiseRule.Result && stored.Held ? OriginPremiseRule.HeldResult : rule;
-            AddPremiseEdge(environment, this.PremiseNode(environment, stored.Origin), shorter, edgeRule, CaseSet(condition | stored.Case, BorrowPattern.None));
+            if (stored.Origin is { } longer)
+            {
+                var edgeRule = rule == OriginPremiseRule.Result && stored.Held ? OriginPremiseRule.HeldResult : rule;
+                AddPremiseEdge(environment, this.PremiseNode(environment, longer), shorter, edgeRule, CaseSet(condition | stored.Case, BorrowPattern.None));
+            }
         }
     }
 
