@@ -441,6 +441,7 @@ public sealed class CallPlan
         this.Signature = signature;
         this.DeclaredSignature = declaredSignature;
         this.ReturnType = signature.Components[1];
+        this.ConformingType = null;
         this.ReceiverKind = receiverKind;
         this.SetCaseReceiver(null, default);
         this.SetOperations(arguments);

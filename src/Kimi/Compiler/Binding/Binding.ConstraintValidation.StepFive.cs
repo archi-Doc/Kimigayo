@@ -83,9 +83,9 @@ public sealed partial class Binding
         return this.EndCallProof(proof);
     }
 
-    // SPEC 10.1, 8.3: the selected call's own Types, its result and conforming Type (no instantiated input: the header, PLAN G464): one
-    // proof, judged after the obligation in the use's frame (Binding.Check), so a Type naming a failed declaration rests on that
-    // declaration's record (RestsOnRecoveryOrLimit) where it is a limit's or a recovery's.
+    // SPEC 10.1, 8.3: the selected call's own Types, its result and conforming Type (no instantiated input: the header, PLAN G464), or the
+    // result of an Item's value call: one proof, judged after the obligation in the use's frame (Binding.Check), so a Type naming a failed
+    // declaration rests on that declaration's record (RestsOnRecoveryOrLimit) where it is a limit's or a recovery's.
     private ConstraintProof CheckCallTypes(CallPlan call, BindingScope scope, QuerySite site)
     {
         this.BeginProof(site);

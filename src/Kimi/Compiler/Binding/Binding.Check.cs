@@ -127,6 +127,10 @@ public sealed partial class Binding
                     this.CompleteDependent(node, consumer);
                 }
             }
+            else if (node is InvocationKoto value && this.ValueCallOf(value) is { } itemCall && CallableCore(itemCall.CalleeType) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item })
+            {
+                this.RequireCallTypes(node, itemCall, mode, item); // SPEC 7.7.4, 15.6.4 step 3 (PLAN G2226): its result Type, as a named call's.
+            }
             else if (node is IsKoto test && HirTables.RuntimeTest(test) is { } runtimeTest)
             {
                 var proof = this.CheckRuntimeTestTypeConstraints(runtimeTest, this.ConstraintScope(test), test);
@@ -178,8 +182,17 @@ public sealed partial class Binding
         var use = this.VerdictUse(node);
         var target = this.Library.PresentedTarget(call.Target);
         this.RequireClauses(use, this.CheckCallObligation(node, call, this.ConstraintScope(node), use), mode, target);
+        this.RequireCallTypes(node, call, mode, call.Target);
+    }
+
+    // The second verdict, a call's own Types at its use, which a value call of a Function Item has too: its callee's result clauses between
+    // two fixed Origins are no rows of the call (RequireClause) and are judged here. A Closure's or a Function Type's result is judged where
+    // it is written (DECISIONS R4-M162). `target`, the function called, is named in the record as the library presents it.
+    private void RequireCallTypes(Koto node, CallPlan call, BindingMode mode, BindingSymbol target)
+    {
+        var use = this.VerdictUse(node);
         var frame = this.BeginJudgment(use);
-        this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, target);
+        this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, this.Library.PresentedTarget(target));
         this.EndConsultation(use, frame);
     }
 
