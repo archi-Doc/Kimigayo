@@ -732,20 +732,22 @@ public sealed partial class Binding
 
     // What a run's layer refers to, through which a borrow of it is formed (SPEC 15.6.3; a raw layer stating an Origin retains as the borrow
     // that Origin belongs to would, SPEC 5.7), and whether it is exclusive (invariant in its referent, SPEC 15.3.5: a pair layer by any
-    // admitted case); null for any other. The entry, which Holds reads as its question.
+    // admitted case); null for any other. The entry, which Holds reads as its question; a pair layer's is its first, Owned where the object
+    // of any admitted case may be a derived one (HoldContent.Owned).
     private Hold? Referent(HeldRange run, out bool exclusive)
     {
         Hold? referent = null;
-        var invariant = false;
+        var (invariant, derived) = (false, false);
         for (var i = run.Start; i < run.End; i++)
         {
             var entry = this.retentionHeld[i];
             referent ??= Dereference(entry) && entry.Part is not null ? entry : null;
+            derived |= Dereference(entry) && entry.Holds == HoldContent.Owned;
             invariant |= entry.Step == HoldStep.Exclusive || (entry.Flags & HoldFlags.Raw) != 0 || entry is { Step: HoldStep.Own, Flags: HoldFlags.None };
         }
 
         exclusive = referent is not null && invariant;
-        return referent;
+        return derived && referent is { } first ? first with { Holds = HoldContent.Owned } : referent;
     }
 
     // The storage past an exclusive layer whose contract Type is `referent`, one per Type.
