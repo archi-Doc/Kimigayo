@@ -579,17 +579,8 @@ public sealed partial class Binding
             // its source's Type, Capture's `source.Type is { } type`), so the test above has left that case and `held.Type` is set.
             var held = HirTables.ClosureStorage(function)!.Storage[environment.Slot].Source;
             environment.MutableCapture = capture.IsMutable;
-            if (this.CaptureEntry(function, capture, held, environment) is { } failure)
+            if (!this.JudgeEntry(function, i, held, environment))
             {
-                // SPEC 7.7.2, 8.14: a bare entry's Type and the cases its bare acquisition moves in, judged here for its Note.
-                var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, held);
-                facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(held.Type!)));
-                if (this.BareAcquisition(held.Type!, function, out _) is not SemanticsMask.None and var moving)
-                {
-                    facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(capture), (long)moving));
-                }
-
-                this.RecordCapture(capture, failure);
                 failed ??= capture;
                 continue;
             }

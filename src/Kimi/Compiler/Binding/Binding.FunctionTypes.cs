@@ -211,6 +211,8 @@ public sealed partial class Binding
     // comparison's region conjuncts: it forms them as the body's rows when the signature fits (FormComparisonRows). An Owned part whose
     // proof read a region with no answer yet (ValueIn's deferral fact, while a body is bound) is no verdict: the erasure's obligation
     // (BindingObligationKind.Owned), judged once the body is bound (JudgeErasedOwned; the owner's O-471 (a)), its other parts judged here.
+    // A proof given while the body is bound decides here, over the bounds recorded so far, and is judged again there wherever the environment
+    // names an Origin: a later line can still bound a `var` whose region a call's region has for a source (SPEC 15.3.6, 8.3.3; PLAN G2297).
     // `failure` is the failed erasure's for its consumer's record (DecideErasure; OE-417).
     private bool ErasesToFunction(Koto node, BoundType actual, BoundType expected, out ComparisonFailure failure)
     {
@@ -286,7 +288,7 @@ public sealed partial class Binding
 
         if (part == ErasurePart.Condition && fits)
         {
-            if (deferred)
+            if (deferred || (this.formingBody.IsBody && this.ErasureSubject(actual).CarriesAnyOrigin))
             {
                 this.AddObligation(new(BindingObligationKind.Owned, node, BindingDeadline.BodyOrigins, actual));
             }

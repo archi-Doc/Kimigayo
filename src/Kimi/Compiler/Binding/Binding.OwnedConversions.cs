@@ -222,6 +222,13 @@ public sealed partial class Binding
             return;
         }
 
+        if (actual.Symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { IsRequirement: false, IsAnonymous: false } } item && ReferenceEquals(HirTables.Symbol(node), item) &&
+            this.ProveItemArguments(actual, node) is not ConstraintProof.Proven and var unproven)
+        {
+            this.RequireConstraint(node, unproven, this.capabilityMode);
+            return;
+        }
+
         if (ErasingFailurePath(node) is { FailureType: { } result } plan)
         {
             plan.FailureType = null; // Under the failure path's own check, as CheckErrorFit judged the rest: its records beside the try.
