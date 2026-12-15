@@ -701,6 +701,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool containsOpenSlot;
     private readonly bool containsRested;
     private readonly bool hasAbstractPart;
+    private readonly BoundType? atomRoot;
     private readonly ConstraintDependence namedInputs;
     private readonly bool namesAssociatedProjection;
     private readonly int height;
@@ -742,6 +743,8 @@ public sealed class BoundType : IEquatable<BoundType?>
         var layer = (origin is not null && !raw) || original || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
         var relation = originArguments is { Length: > 0 };
         var abstractPart = this.IsAbstract;
+        var subjectOnly = kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
+        var root = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection ? this : null;
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
         var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
@@ -762,6 +765,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             openSlot |= components[i].containsOpenSlot;
             rested |= components[i].containsRested;
             abstractPart |= components[i].hasAbstractPart;
+            root ??= subjectOnly && i > 0 ? null : components[i].atomRoot;
             height = Math.Max(height, components[i].height + 1);
         }
 
@@ -828,6 +832,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.containsOpenSlot = openSlot;
         this.containsRested = rested;
         this.hasAbstractPart = abstractPart;
+        this.atomRoot = root;
         this.namedInputs = inputs;
         this.namesAssociatedProjection = projection;
         this.height = height;
@@ -1063,6 +1068,12 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     /// <summary>Gets a value indicating whether this Type is abstract or has an abstract part, whose Loans its Origins do not show.</summary>
     internal bool HasAbstractPart => this.hasAbstractPart;
+
+    /// <summary>Gets the root of this Type's owned atom (Binding.OwnedOrigin; SPEC 15.2.3; DECISIONS R7-M&lt;r&gt;): this Type for a Type
+    /// parameter, a pair target or a Contract's Self; a projection's subject's root (never its Contract reference's); else the first root
+    /// among the Components in order; null where none is. Computed once at construction from the Components' roots, so a chain or a
+    /// shared part is walked once per interned Type, never per reader.</summary>
+    internal BoundType? AtomRoot => this.atomRoot;
 
     /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-&lt;n&gt;) over its parts as Binding.PartsOf reads them, its held
     /// row's included: <see cref="ConstraintDependence.ContractSelf"/> for a Contract's Self; <see cref="ConstraintDependence.Inputs"/> for
