@@ -516,6 +516,10 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2235 (Back, tooling):** closed by 5ce28a16e (Q-1270; DECISIONS R7-M378): the poison switch: a checking build overwrites dead storage (study (3), step 1).
 - **G2213 (Middle, class 1):** closed by d1d912f3a (Q-1271): a declared Type's variance takes the premises that its signatures' inputs supply (SPEC 15.3.5, Input premises; R7-M379).
 - **G2240 (Front, class 3):** `CheckFaulted_Kd`: a constructor's owner slot took the per-call Origin of its argument's Function Type, so the constructed value's Type named an Origin outside its binder; closed by cbbbac847 (Q-1273, DECISIONS BU-221's amendment D-1923). Witnesses ctorpc-v and ctor-root-v, with their invalid twins ctorpc-i and ctor-root-i (`artifacts/units/g269c/ca/b1/p/`).
+- **G2224 (Front, class 1):** a comparison read an anonymous function's own contract as evidence for its conversion, so a requirement proved itself; closed by <RR1C1> (Q-1272, DECISIONS R7-M380 D2). Witnesses `artifacts/units/g269c/o802/p/lk-i`, `lk-arg-i`, `lk-ret-i`.
+- **G2229 (Middle, class 1):** a getter that implements a property requirement never proved its result Type's well-formedness; closed by <RR1C1> (Q-1272, DECISIONS R7-M380 D3). Witness `artifacts/units/root-relations/p/b-get-conf-i`.
+- **G2249 (Front, class 1):** a named function's result layer that a pair binder names was not owed when the function was converted to a Function Type; closed by <RR1C1> (Q-1272, DECISIONS R7-M380, the pair binder's layer). Witnesses `artifacts/units/mech-finding/step2/proto/p/extra/0000o`, `0015o`.
+- **G2107 (Front, class 4):** its value-call half was closed by R7-M354; its comparison half by <RR1C1> (Q-1272, DECISIONS R7-M380, the pair binder's layer).
 
 ## Retired audit records
 
