@@ -16,9 +16,10 @@ namespace Kimi.Compiler;
 //   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
 //   supplies to the callee (ContractSupply: `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an atom of its own. No pass
 //   that publishes no condition walks anything (publishesConditions).
-// - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes publishes nothing, its rows being judged
-//   there; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation, a family's clause, a
-//   signature's projection and what another conformance's bindings and bodies use, beside what its Contract supplies, owe nothing.
+// - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes without a projection publishes nothing,
+//   its rows being judged there; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation,
+//   a family's clause, a signature's projection and what another conformance's bindings and bodies use, beside what its Contract supplies,
+//   owe nothing.
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
@@ -64,7 +65,9 @@ public sealed partial class Binding
 
             foreach (var associated in path.Contract.Contract!.AssociatedStorage)
             {
-                if (path.AssociatedStorage.TryGetValue(associated, out var type) && type.StoresOrigin && this.SpecificationPart(path, associated) is null)
+                // The binding as formed, so that one fixed to a projection (`associate P.V is I`, a Contract's or a specification's) is the Type it stands for.
+                if (path.AssociatedStorage.TryGetValue(associated, out var stored) && this.FormedBinding(path, associated) is { StoresOrigin: true } type &&
+                    (stored.NamesAssociatedProjection || this.SpecificationPart(path, associated) is null))
                 {
                     foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, path.Declaration, default))
                     {
