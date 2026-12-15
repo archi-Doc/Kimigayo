@@ -381,7 +381,8 @@ public sealed partial class Binding
 
     // SPEC 7.7.2, 3.5.2, 8.3.3, 15.3.6 (PLAN G2297): each capture that the creation of `function`, judged once (`plan` is published), Copies is
     // judged again once every body is bound (ProduceFailures), where its Type names an Origin: a conditional Copy may rest on Owned over a
-    // region that a later line bounds. Its record is the creation's own (JudgeEntry, JudgeOmittedCaptures), on which the literal rests.
+    // region that a later line bounds. Its record is the creation's own: the literal's, or the entry's, of which the
+    // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
     private void JudgeCopiedCaptures(FunctionKoto function, BoundClosure plan)
     {
         for (var i = 0; function.BindingFailure == BindingFailure.None && i < plan.Storage.Count; i++)
@@ -400,7 +401,7 @@ public sealed partial class Binding
 
             if (CaptureEntryIndex(function, environment.Name) is { } entry && !this.JudgeEntry(function, entry, source, environment))
             {
-                this.CompleteDependent(function, function.Captures[entry]);
+                this.FailDerived(function, function.Captures[entry]);
             }
         }
     }
