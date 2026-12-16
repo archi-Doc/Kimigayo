@@ -510,6 +510,11 @@ public sealed partial class Binding
             // misfit is blamed on the bindings its own Type reads, with those the required signature read before (CarrySplitPart), and
             // any other failure (an Origin, a premise, a clause) on the whole run: the solve joins every part.
             this.CarrySplitPart(this.splitPartStamp);
+
+            // SPEC 8.1.2 (PLAN G2249, G2227): the result premises are read under the binding that Bound reads the implementation's Types under,
+            // as bounds of the solve and as rows after it.
+            var pairs = item is not null ? (this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default)
+                : frame is { } slots ? SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]) : SubstitutionOf(function, container, default, default);
             var inference = this.BeginOriginInference(this.RentInference(use, function));
             try
             {
@@ -529,7 +534,8 @@ public sealed partial class Binding
                     this.CollectOriginInference(parameter, parameters.Components[i], inference, use);
                 }
 
-                if (Read(Declared(function.Parameters.Count)) is { } produced)
+                var produced = Read(Declared(function.Parameters.Count));
+                if (produced is not null)
                 {
                     inference.Source = (ComparisonFailure.ResultStep, null, false);
                     this.CollectOriginInference(produced, required.Components[1], inference, use, result: true);
@@ -538,7 +544,7 @@ public sealed partial class Binding
                 // The solver's own failure: the first bound, a member's position or a declared clause, that no solution satisfies.
                 inference.Source = default;
                 this.CollectDeclaredRelations(inference, null);
-                if (!this.SolveCallOriginInference(inference, origins, inputs, [], null, default, null))
+                if (!this.SolveCallOriginInference(inference, origins, inputs, [], null, pairs, produced))
                 {
                     // SPEC 15.3.6: no solution may rest on a held pair it read (CallableContracts' reading): then Unknown, failure none.
                     this.contractFailure = this.RestsOnHeld(heldMark, ConstraintProof.Refuted) == ConstraintProof.Refuted ? inference.Failure : default;
@@ -633,9 +639,6 @@ public sealed partial class Binding
             {
                 this.EnterJointSplitPart();
 
-                // SPEC 8.1.2 (PLAN G2249): the result premises are read under the binding that Bound reads the implementation's Types under.
-                var pairs = item is not null ? (this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default)
-                    : frame is { } slots ? SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]) : SubstitutionOf(function, container, default, default);
                 this.failedResultPremise = null;
                 if (!this.ProvesResultPremises(function, pairs, result, use, comparison))
                 {

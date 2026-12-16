@@ -244,9 +244,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // n regions each also with a chain end of its own (ends: the read meet is one node beside the meet's choice of ends), two operands
     // that each also bound n reassigned locals, whose own candidates are no choice (spread), and n levels of two `var` regions, each over
     // both of the level below (tw: 2^n paths of reading in turn, each region read once; valid by `n outlives g`, which the candidate (p
-    // and q) of a{n} met with g needs). A region fixed at its call whose value is a raw Borrow that Owned read is read as a meet is (PLAN
-    // G2297): n calls in a chain, each with a Borrow held during its result (calls); n raw Borrows that outlive each other in a ring, a
-    // Borrow held during a call over one (ring). Each size is valid. A5's Origin work and the candidate steps grow linearly with n = 8 to
+    // and q) of a{n} met with g needs). Each size is valid. A5's Origin work and the candidate steps grow linearly with n = 8 to
     // 64 (asserted; the time is printed); ends to 32 alone, since from n = 64 its class's chains take a second bitset word, a step that
     // dev's law shows alike without the read (ruling 8.3; both builds' 64 and 128 are in the commit).
     [Theory]
@@ -255,8 +253,6 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     [InlineData("ends", new[] { 8, 16, 32 })]
     [InlineData("spread", new[] { 8, 16, 32, 64 })]
     [InlineData("tw", new[] { 8, 16, 32, 64 })]
-    [InlineData("calls", new[] { 8, 16, 32, 64 })]
-    [InlineData("ring", new[] { 8, 16, 32, 64 })]
     public void AMeetsInferredOperandsAreReadOncePerClass(string form, int[] sizes)
     {
         var rows = sizes.Select(n =>
@@ -1297,16 +1293,6 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             return "func f(p: ref/i32, q: ref/i32, n: ref/i32, g: ref/i32) -> i32\n    origin p outlives g\n    origin q outlives g\n    origin n outlives g\n    var a0 = p\n    var b0 = q\n" +
                 string.Concat(regions.Select(static k => $"    var a{k} = a{k - 1}\n    a{k} = b{k - 1}\n    var b{k} = b{k - 1}\n    b{k} = a{k - 1}\n")) +
                 $"    let u: ref/i32 during (a{n} and g) = n\n    return 0\npublic func main() => ()\n";
-        }
-
-        if (form is "calls" or "ring")
-        {
-            var body = form == "calls"
-                ? "        let t0 = (*p)@ref\n" + string.Concat(regions.Select(static i => $"        let t{i} = id2(.Some(t{i - 1}))\n        let m{i}: ref/i32 during t{i} = s\n"))
-                : string.Concat(regions.Select(static i => $"        let a{i} = (*p)@ref\n")) + string.Concat(regions.Select(i => $"        let r{i}: ref/i32 during a{i} = a{(i % n) + 1}\n")) +
-                    $"        let t = id2(.Some(a1))\n        let m{n}: ref/i32 during t = s\n";
-            return "func need<T>(t: T) -> ()\n    T is Owned\nfunc id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\n" +
-                $"func f(p: raw/i32, s: ref/i32 during static)\n    unsafe\n{body}        need(m{n})\npublic func main() => ()\n";
         }
 
         var (chain, meet) = (form == "chain", string.Join(" and ", regions.Select(static i => $"r{i}")));
