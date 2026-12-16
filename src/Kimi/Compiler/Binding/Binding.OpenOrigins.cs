@@ -568,6 +568,20 @@ public sealed partial class Binding
         return this.SlotVariable(call, index);
     }
 
+    // Whether `type` names one of the slot variables `inference` values (an evidence variable among them).
+    private bool NamesSlotVariable(BoundType type, OriginInference inference)
+    {
+        foreach (var node in this.SummaryOf(type).Nodes)
+        {
+            if (inference.SolvesSlotVariable(node))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Enters an Infer walk's Function Type pair (inferPairs) at `polarity` and returns the depth to leave it at. Only a pair at a covariant
     // position is entered: there the fit instantiates the actual Type's per-call inputs; at any other the callee supplies them, so they are
     // rigid and propose nothing (DECISIONS BU-221; SPEC 10.7, 15.3.7).
