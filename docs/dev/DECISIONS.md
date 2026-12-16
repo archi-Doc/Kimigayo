@@ -33292,6 +33292,18 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Judged by the compiler's acceptance**, confirmed by the native run under `PoisonsDeadStorage` (R7-M378). `known.tsv` holds what PLAN owns.
   - **Rejected:** a class of xUnitTest (arguments, an exit code and files; a minute in every suite); a file per program and the `check` command (the prototype: 108 s for the checks alone); a list of known
     programs instead of patterns (a family's next member would be new); one list of exclusions with one reason each (four of ten hid leaks, the review of 12-15).
+- **R7-M396 An exclusive position keeps no borrow formed through a shared layer** (Back, 2026-12-16; class 3, valid programs accepted, the condition of PLAN G2295's fix by the Middle's ruling
+  1.3, `artifacts/units/ret-hold/m-ruling.md`; Major, an acceptance mover, rejected to accepted; Q-1291, D-1941; <H1291>; the owner's O-843 (A), 2026-12-16) SPEC 15.6.2, 15.6.3, 15.6.4, 5.2.1.
+  - **Rule.** Past a shared layer only shared borrows are formed, so a result or a written storage that is an exclusive borrow in every admitted case asks an input reached through one for no
+    part that its Type shows (`Borrows`: the ask has no Part). What may lend by an authority of its own (5.2.1 condition 3, a foreign import's pointer) still answers: raw storage the referent
+    owns, an abstract part, an unbound part, and the object behind a view of an open struct (`HoldContent.Owned`, R7-M397). The input fold's state says whether the layer or one above it is
+    shared in every admitted case (`SourceAt.Shared`, a part of the state's key).
+  - **Reason.** The fit compared parts alone: `at(m: uniq/Bx, k: ref/Bx) -> uniq/i32` kept k by Value, so a valid write of k under the result was `ComparisonLoanConflict_Kd`.
+  - **Moves (Q13), with R7-M397 against 429ace819:** 46 of 30,470 listed programs and 498 of a grid of 2,628, rejected to accepted, each valid by SPEC's letter; no invalid one is accepted anew. The first
+    form (f6449c22d) without R7-M397 opened 14 invalid programs, three of them natively.
+  - **Rows.** `RetentionTest.AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer` (23; 10 fail before), `AnUnboundPartMayLendToAnExclusivePosition`.
+  - **Supersedes BU-44 in part:** its two rows `LoanFieldTest.AUniqFieldKeepsOnlyItsOwnArgumentsLoan` and the conditional twin expected the write of k to be refused where the result names k's Origin; by O-843 (A) an
+    Origin alone keeps no Loan, so both are accepted. Guard rows: an argument that owns or may own raw storage (`ref/Arena -> uniq/T`) keeps its Loan.
 
 - **R7-M397 An object behind a view of an open struct may hold any part, for a borrow formed within it (PLAN G2337)** (Back, 2026-12-16; class 1, a leak in safe code; Major, an
   acceptance mover, invalid accepted to rejected; Q-1292, D-1942; `artifacts/units/view-rest/`: gen.py, gen2.py, state.md; 6c30c1312) SPEC 15.6.4, 6.4.5, 3.3.1, 15.8.1, 15.2.3.
