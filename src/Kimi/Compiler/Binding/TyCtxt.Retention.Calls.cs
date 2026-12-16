@@ -105,7 +105,10 @@ internal sealed partial class TyCtxt
     // the shape of a bound one without a receiver, which is complete: a definition's bound state is fixed for one Binding result, whose
     // edit discards the memo. `cases`: the view the call reads the signature in (SPEC 8.15.2); both keys hold its cases of the binders
     // the callee and the signature read (CasesOf's rule: a Closure's or nested Item's callee, the whole view), so one case's answer
-    // never serves another.
+    // never serves another. An Item whose function is erased under its own substitution (ErasedCallee over SubstOfItem: an open key that
+    // may select a specialization, a virtual on a varying Declaring, a requirement on an abstract Self) runs what a call of the function by
+    // name runs, so it is read as InstanceRetention reads that call: erased, by that answer's Binder, Declaring and Relates, in the calling
+    // definition's view, keyed by its function, substitution and that view (SPEC 8.13.3, 6.4.1, 15.6.4; PLAN G2295).
     internal CallRetention Retains(BoundType callee, BoundType signature, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
     {
         var closure = Closure(callee);
@@ -115,7 +118,10 @@ internal sealed partial class TyCtxt
         Debug.Assert(owner is null || ReferenceEquals(core?.Symbol?.Declaration, owner), "A Value callee's owner key is its owner's symbol: the callee's symbol declares the owner SignatureOwner or Closure reads.");
         var use = binding.DefinitionUse(definition);
         var held = this.CasesOf(callee, signature, cases);
+        var item = closure is null && core is { Kind: BoundTypeKind.FunctionItem, Symbol: not null } ? this.SubstOfItem(core) : null;
+        var erased = item is not null ? this.ErasedCallee(core!.Symbol!, item) : null;
         var key = owner is null ? new RetentionKey(null, signature, null, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null)
+            : erased is not null ? new RetentionKey(core!.Symbol, signature, item, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null)
             : new RetentionKey(null, signature, core!.InstanceContext, new(null, held), core.Symbol, binding.RetentionState, receiver);
         if (this.retentions.TryGetValue(key, out var known))
         {
@@ -124,7 +130,7 @@ internal sealed partial class TyCtxt
 
         BoundType[] inputs = ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
         CallRetention retention;
-        if (owner is null)
+        if (owner is null || erased is not null)
         {
             // The erased callable's signature in the calling definition's view, as a requirement's or a virtual's instance is read
             // (Instance; SPEC 8.2.3): under `E is Node` its `ref/E` is a `ref/Node`, which an i32 never fits (PLAN G2295). Premises change
@@ -137,7 +143,7 @@ internal sealed partial class TyCtxt
             }
 
             var output = signature.Components[1].HasAbstractPart ? this.Instance(signature.Components[1], null, premises)! : signature.Components[1];
-            retention = binding.RetainsErased(use, read, output, new(signature.Binder, null, Relates: true), held);
+            retention = binding.RetainsErased(use, read, output, erased ?? new(signature.Binder, null, Relates: true), held);
         }
         else
         {
