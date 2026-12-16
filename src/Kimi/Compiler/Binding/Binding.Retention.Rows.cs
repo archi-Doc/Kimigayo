@@ -40,7 +40,7 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionHandedTypes = new(); // HandedTypes' answer for the output being written, reused.
     private readonly List<(int Storage, int Input, int Start, int Count)> retentionPairs = new(); // Each a run of retentionConjuncts.
     private readonly List<(BoundOrigin Longer, BoundOrigin Shorter)> retentionConjuncts = new();
-    private readonly List<(int Output, BoundType Layer, BoundType Referent, int Input)> retentionSharedLent = new(); // CallRetention.SharedLent, per computation (SharedLending).
+    private readonly List<(int Output, BoundType Layer, BoundType Referent, int Input, bool Punned)> retentionSharedLent = new(); // CallRetention.SharedLent, per computation (SharedLending).
     private int[] retentionFirst = []; // The links of RetentionRows by node and by atom or source, and the closure marks by node, reused.
     private int[] retentionNext = [];
     private int[] retentionSourceFirst = [];
@@ -439,15 +439,19 @@ public sealed partial class Binding
     // (`layer`, of output `output`'s storage or the result's) on one path of its Lent walk that gives access, Type and lifetime together.
     // Lifetime: the path's bounding layer (Lender.Life) lasts the position's own Origin, every node of it in the position's closure (marked
     // `stamp`); never an Origin the input only shares. Access and Type: an own-authority lender met with write authority, or an exclusive
-    // layer met with it (the input's own one included) whose referent can hold the position's (LayerHolds, or a punned Place: P2, as
-    // KeepsRead's Lends), lends it through no shared layer, as does an undecided part (it rests on its failure, or Binding's Limit); an
-    // own-authority lender met only without write authority lends it past a shared layer. Nothing met past a Type argument counts (C-b).
+    // layer met with it (the input's own one included) whose referent can hold the position's by the shown fit alone (LayerHolds: a must
+    // fact, which hides a row, reads no Punnable May), lends it through no shared layer, as does an undecided part (it rests on its
+    // failure, or Binding's Limit); an own-authority lender met only without write authority lends it past a shared layer. Nothing met past
+    // a Type argument counts (C-b).
     // The output whose storage holds the position never lends it past a shared layer: what it holds there it holds already. Through no
     // shared layer it lends as any input does, each path bounded by its own layer's Life (Lasts): SPEC 15.5's letter, O-861 (B). Until the
     // owner's O-861 decides whether it lends the position's own pointee (C-c, B's ruling 1, (A)), this is the interim that refuses no
     // program either answer accepts; removal condition: O-861's answer ((A) adds the written graph held in restart/commits/; under (B)
-    // this rule is final). A row (output, layer, referent, input) forms for each input that lends the position past a shared layer where
-    // no input lends it through no shared layer.
+    // this rule is final). A row (output, layer, referent, input, Punned) forms for each input that lends the position past a shared layer
+    // where no input lends it through no shared layer. Punned where the referent is punnable for every binding (TyCtxt.Punnable Every) and
+    // an exclusive layer some input met with write authority, outside a Type argument, on a path that lasts the position, could hold it as
+    // a punned Place (SPEC 5.2), which only G562's sized fit decides: the position keeps its first row alone, which the declaration check
+    // records as the located Unsupported_Kd.
     private void SharedLending(OriginPremiseEnvironment environment, int output, BoundType layer, BoundType? signature, int[] marks, int stamp)
     {
         if (this.PositionReferent(layer) is not { Part: { } referent } target)
@@ -455,7 +459,7 @@ public sealed partial class Binding
             return; // A referent Binding did not bind rests on its failure.
         }
 
-        var rows = this.retentionSharedLent.Count;
+        var (rows, punned) = (this.retentionSharedLent.Count, false);
         for (var input = 0; input < this.retentionArguments.Count; input++)
         {
             if (!this.Admits(signature, input))
@@ -474,9 +478,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                through = lender.Kind is LenderKind.Authority or LenderKind.Undecided ||
-                    (lender.Kind is LenderKind.Exclusive or LenderKind.Own && (this.LayerHolds(target, lender.Layer) || this.types.Punnable(referent)));
+                var layered = lender.Kind is LenderKind.Exclusive or LenderKind.Own;
+                through = lender.Kind is LenderKind.Authority or LenderKind.Undecided || (layered && this.LayerHolds(target, lender.Layer));
                 shared |= lender.Kind == LenderKind.Shared;
+                punned |= layered;
             }
 
             if (through)
@@ -487,8 +492,15 @@ public sealed partial class Binding
 
             if (shared && !own)
             {
-                this.retentionSharedLent.Add((output, layer, referent, input));
+                this.retentionSharedLent.Add((output, layer, referent, input, false));
             }
+        }
+
+        if (punned && this.retentionSharedLent.Count > rows && this.types.Punnable(referent) == Punning.Every)
+        {
+            var (_, _, _, first, _) = this.retentionSharedLent[rows];
+            this.retentionSharedLent[rows] = (output, layer, referent, first, true);
+            this.retentionSharedLent.RemoveRange(rows + 1, this.retentionSharedLent.Count - rows - 1);
         }
     }
 

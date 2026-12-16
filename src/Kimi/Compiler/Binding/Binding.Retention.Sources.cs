@@ -339,7 +339,7 @@ public sealed partial class Binding
             {
                 // A referent Binding did not bind holds any (DECISIONS BU-36).
                 lends = this.retentionLentLayers[i] is { Kind: LenderKind.Exclusive } lender &&
-                    (target is not { } referent || this.LayerHolds(referent, lender.Layer) || this.types.Punnable(referent.Part!));
+                    (target is not { } referent || this.LayerHolds(referent, lender.Layer) || this.types.Punnable(referent.Part!) != Punning.No);
             }
 
             this.retentionLendAnswers.Add((input, position, cases), lends);

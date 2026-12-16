@@ -13,7 +13,9 @@ namespace Kimi.Compiler;
 // (CallRetention.SharedLent) needs the position's referent Type proven Owned (15.2.3) under the declaration's premises.
 // Input: the declaration's own call retention, from TyCtxt's one memo (Retains with no Subst; RetainsRequirementAccessor), its
 // SharedLent rows; the Owned proof the erasure uses (ProveOwned, OwnedOrigins).
-// Output: per row not proven, the Owned record (RecordOwned, through the constraint family's recorder: Refuted is
+// Output: per row not proven, at a Punned position (the referent punnable for every binding, which only PLAN G562's sized punned fit
+// decides, SPEC 5.2) one location-only Unsupported_Kd at the site; otherwise the Owned record (RecordOwned, through the constraint
+// family's recorder: Refuted is
 // UnsatisfiedConstraint_Kd, Unknown UnprovenConstraint_Kd) at the output's declared Type as written (SharedLendingSite):
 // the kept `R is Owned`, the reason row "exclusive lending through shared access" with the input's ordinal (OwnedMemberKind.SharedLending),
 // the Origin through which R's OwnedOrigins member is not static, from the proof's own work (OwnedMember), and the lending input's
@@ -87,7 +89,7 @@ public sealed partial class Binding
         }
     }
 
-    // Each SharedLent row of one contract not proven Owned: its record.
+    // Each SharedLent row of one contract not proven Owned: its record; a Punned position's (its one row) the location-only Unsupported_Kd.
     private void JudgeLending(Koto owner, CallRetention? retention, int shift)
     {
         if (retention is not { IsLimit: false, IsDeep: false })
@@ -95,13 +97,19 @@ public sealed partial class Binding
             return;
         }
 
-        foreach (var (output, _, referent, input) in retention.SharedLent)
+        foreach (var (output, _, referent, input, punned) in retention.SharedLent)
         {
             var site = SharedLendingSite(owner, output, shift);
             this.failedCause = null;
             var proof = this.ProveOwned(referent, site, out var rest);
             if (proof is ConstraintProof.Proven or ConstraintProof.Error)
             {
+                continue;
+            }
+
+            if (punned)
+            {
+                _ = this.RecordErasure(site, BindingFailure.Unsupported, []); // SPEC 5.2's punned Place: G562's sized fit decides it.
                 continue;
             }
 

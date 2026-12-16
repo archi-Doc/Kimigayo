@@ -223,7 +223,7 @@ internal sealed class OutputRetention(int output, StorageRetention own, (BoundTy
 /// a reader that a present row moves (a record, a Loan or a plan entry) follows them, and A5 records the Deep part at the call
 /// (R4-M153's Join: a decided part ranks over Deep); every answer from a row's absence (<see cref="Keeps"/>, a Closure's receiver
 /// independence) is conservative: it reads a Deep contract as the Limit. Immutable.</summary>
-internal sealed class CallRetention(StorageRetention? result, OutputRetention[] writes, int[] referentStores, bool composes, bool deep, (int Output, BoundType Layer, BoundType Referent, int Input)[] sharedLent)
+internal sealed class CallRetention(StorageRetention? result, OutputRetention[] writes, int[] referentStores, bool composes, bool deep, (int Output, BoundType Layer, BoundType Referent, int Input, bool Punned)[] sharedLent)
 {
     /// <summary>The output slot of a call's result, beside its inputs' slots (0 and up).</summary>
     internal const int ResultOutput = -1;
@@ -242,7 +242,7 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     private readonly StorageRetention? result = result;
     private readonly OutputRetention[] writes = writes;
     private readonly int[] referentStores = referentStores;
-    private readonly (int Output, BoundType Layer, BoundType Referent, int Input)[] sharedLent = sharedLent;
+    private readonly (int Output, BoundType Layer, BoundType Referent, int Input, bool Punned)[] sharedLent = sharedLent;
 
     internal bool IsLimit => this.result is null;
 
@@ -311,11 +311,13 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// the input, once per (output, layer, input). An input lends a position on a path of its lender walk (Binding.Retention.Sources.cs,
     /// Lent) that gives access, Type and lifetime together (Binding.Retention.Rows.cs, SharedLending): past a shared layer where it meets an
     /// own-authority lender only without write authority, through no shared layer where it meets one with write authority or an exclusive
-    /// layer that can hold the referent, on one path that also lasts the position; the output itself never lends it past a shared layer, and
-    /// otherwise lends as any input does (until the owner's O-861: Binding.SharedLending's interim); a row forms only where no input lends
-    /// the position through no shared layer and none is undecided.
+    /// layer that can hold the referent by the shown fit, on one path that also lasts the position; the output itself never lends it past a
+    /// shared layer, and otherwise lends as any input does (until the owner's O-861: Binding.SharedLending's interim); a row forms only where
+    /// no input lends the position through no shared layer and none is undecided. Punned: the referent is punnable for every binding and an
+    /// exclusive layer met with write authority could hold it as a punned Place (SPEC 5.2), which the declaration check records as the
+    /// located Unsupported_Kd until PLAN G562's sized fit; a Punned position has one row.
     /// Computed in the walk that gives the Value rows (Storages), no row of which it changes; empty for every contract without such a position.
     /// Its one reader is the declaration check of SPEC 15.5 (Binding.Origins.SharedLending.cs).</summary>
-    internal ReadOnlySpan<(int Output, BoundType Layer, BoundType Referent, int Input)> SharedLent
+    internal ReadOnlySpan<(int Output, BoundType Layer, BoundType Referent, int Input, bool Punned)> SharedLent
         => this.result is null ? throw new InvalidOperationException("The Limit retention has no SharedLent.") : this.sharedLent;
 }
