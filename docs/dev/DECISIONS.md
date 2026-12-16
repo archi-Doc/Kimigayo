@@ -33459,6 +33459,39 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `Within` until G2170's one-owner move (no writer gives it a value any more).
   - Amends BU-166 (`IsRawRooted`'s contract), BU-303 (`Within` superseded), R7-M361 (R) (its Open line).
 
+- **R7-M404 A Callable-bounded value's call has its call receiver at input 0 (PLAN G2296)** (Back, 2026-12-16; class 1, native use after free on dev; Major, an
+  acceptance mover, invalid accepted to rejected; M's `ret-hold/m-ruling.md` ruling 1, point 5; design `ret-hold/design.md` section 3.3; Q-1301, D-1950; a63118568 on `claude/b-retholdb`, 86446af88;
+  `artifacts/units/ret-hold/`) SPEC 15.6.4, 8.10, 7.7.3, 15.8.2. **Supersedes in part R4-M148** (its Rule's "a Function value, a function item and a
+  Callable-bounded value do not, C8 unchanged": a Callable-bounded value now has the input) **and R4-M126 D-6** (the same sentence of the package): the reason
+  that no longer holds is that a bounded value's erased contract could do without its receiver; SPEC 15.6.4 lets "storage reached through a Closure's
+  captures" retain an argument "by the signature of the Callable bound" where the call does not fix the function, and a bound's F may be a Closure.
+  - **Defect.** `f@follow(Ca.init(y@follow[0]@ref))` through `f: uniq/F`, `F is Callable<uniq, (Ca{j}) -> ()>`: the erased contract had no input for f, so
+    nothing recorded that f's environment may keep the argument, and y stayed writable while the Closure held its borrow (`g2278/review-a/p/n-x`: 91 for 7).
+  - **Rule.** `TyCtxt.HasReceiverInput` is true also where the Value callee's core (`Binding.CallableCore`) is an abstract Type, whose Callable bound acquires
+    it; `TyCtxt.Retains` gives that erased contract input 0 `R/F` (`BoundedReceiver`: R the layer the call acquires the value in, F itself where it is
+    consumed), without an Origin, as a destruction receiver; F is written and read as a requirement's Self (`ReceiverKey` is the root key of that input, as
+    InputKey's for a requirement's `self`). `RetainsErased` and A5 are unchanged: A5 maps slot 0 to the callee operand by the one predicate (R4-M148's
+    Position). With b1 (R7-M389): F's carrier is one of the fixed Origins that `JoinLent` joins, as a Self's is. No pair. The retention memo's erased key holds
+    the receiver input (`RetentionKey.Bounded`). `MirValidator.Types`' case row asks its Closure question of Closure Types only.
+  - **The receiver states no Origin, so it is an Origin-free source (rule R, O-359 (a), O-364 (a)):** matched by CanHold wherever an abstract position can hold
+    it. Its records therefore show `0 Value` at abstract positions (`store 1: own {0 Value, 1 Content}` for `uniq/T`) and, for `ref/F` beside an abstract
+    position, a store into F's abstract referent (`store 0: own {}, reached {0 Value}`), where a requirement's `self`, which has a per-call Origin, shows
+    `0 Content` and no such store; in `ref` and `owner` mode with concrete arguments the record is its requirement twin's exactly. No program found loses by
+    it (`ret-hold/b/p`: b-wtwice, b-wasg, b-wret, b-wopt, b-wcapk, -kl, -kr valid and accepted). [The attacker's finding.]
+  - **Moves (Q13), against dev ff7caa359:** `ret-hold/p` (290): 12 invalid refused (e-cons, e-drop, e-field, e-late, e-late2, e-moved, e-own, e-pair,
+    e-pairs, e-par, e-proj, h-late), none lost; the family list (2,681): 20 more refused (n-x, n-x2, u-dir-i, x-drop, x-own, x-par, ne-cons-i, ne-val-i);
+    frame L (11,094): 2 open twins refused; B's twins `ret-hold/b/p` (29): 5 refused, 16 valid kept; 201 respelled and reordered forms: 35 refused, none
+    lost; call_sets: ret 5 refused; the generator: 0 findings. **One program labelled valid is refused:** `g2278/review-a/p/u-dir-v`, invalid by SPEC
+    (y lent to an Exclusive f that is destroyed after the write, 16.3.3, and whose reach may keep y past g, 15.6.4), as dev says for its requirement
+    twin (`ret-hold/b/p/b-udir-r-i`): its label is corrected, not a loss. [The attacker's numbers.]
+  - **Rows.** `RetentionTest`: AClosureCalleeHasTheReceiverInputAndItsCaseReceiver (the bounded value has the input), CallableBoundsRelateTheirFixedOrigins
+    and ErasedCarriersAreFixedOrigins (slots shift by one; the result may hold the receiver's Content), AnErasedDestructionRetainsAsTheErasedCall (the
+    bounded twin's part is input 1; the destruction's rows unchanged), ALendingErasedCallableKeepsEachFixedInput's G2296 row (from "" to the store past
+    the receiver), and ABoundedCallWritesWhatItsReceiverHoldsIntoItsArgument (M's row: a bounded call writes what it captured into its argument, in
+    `uniq`, `ref` and `owner` mode, and the Function value without a receiver).
+  - **Not taken:** a receiver with a per-call Origin of its own, as a requirement's `self` has (by reading, it would give the requirement's records in
+    `uniq` mode too; not built). It is the form to take if the attacker finds a loss by the Origin-free rows.
+
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
