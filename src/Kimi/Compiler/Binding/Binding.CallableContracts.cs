@@ -65,28 +65,14 @@ public sealed partial class Binding
             var comparison = this.RequirementComparison(demanded.AsSpan(0, count), expected, requirement.Binder, scope);
             inference.Comparison = comparison;
 
-            // The comparison is formed before any of its judgments, the bounds its solve collects included (PLAN G801).
-            for (var i = 0; i < count; i++)
-            {
-                this.MatchInputOrigins(written[i], demanded[i], implementation.Binder, origins, inputs);
-                this.CollectOriginInference(written[i], demanded[i], inference, conformance.Use);
-                this.CollectInputPremises(written[i], written[i], null, inference, requirement.Binder, default);
-            }
-
-            var produced = this.WrittenSignaturePart(implementation, implementation.InputCount);
-            if (produced is not null && expected is not null && this.ProjectCallableType(produced, declaringType) is { } projected)
-            {
-                this.CollectOriginInference(this.ContractType(projected, scope), expected, inference, conformance.Use, result: true);
-            }
-
-            // SPEC 15.3.7: only the implementation's call Origins are solved, also under its result premises, read under Corresponding's binding
+            // The comparison is formed before any of its judgments, the bounds its solve collects included (PLAN G801). SPEC 15.3.7: only
+            // the implementation's call Origins are solved (Bound), also under its result premises, read under Corresponding's binding
             // (SPEC 8.1.2) as the rows after the solve are, and its declared relations.
+            var produced = this.WrittenSignaturePart(implementation, implementation.InputCount);
+            var projected = produced is not null && expected is not null && this.ProjectCallableType(produced, declaringType) is { } part ? this.ContractType(part, scope) : null;
             var pairs = SubstitutionOf(implementation.Binder, declaringType, arguments.AsSpan(0, requirement.GenericCount), default);
             var bound = produced is not null && Corresponding(produced) is { } corresponding ? this.ContractType(corresponding, scope, self) : null;
-            this.CollectDeclaredRelations(inference, declaringType);
-            if (!(implementation.Binder is FunctionKoto
-                ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType, pairs, bound)
-                : this.SolveOriginInference(inference, origins, inputs, [])))
+            if (!this.Bound(inference, written.AsSpan(0, count), demanded.AsSpan(0, count), projected, expected, origins, inputs, declaringType, pairs, bound, conformance.Use, requirement.Binder))
             {
                 // SPEC 15.3.6: no candidate or a conflict may rest on a skipped held pair. An early verdict (R7-C2e2 e2-5b R2.1): every
                 // later part reads the solution (the Origins bound here).

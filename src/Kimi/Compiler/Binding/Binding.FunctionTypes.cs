@@ -519,6 +519,8 @@ public sealed partial class Binding
             var pairs = item is not null ? (this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default)
                 : frame is { } slots ? SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]) : SubstitutionOf(function, container, default, default);
             var inference = this.BeginOriginInference(this.RentInference(use, function));
+            var members = this.RentTypes(function.Parameters.Count);
+            var requiredMembers = this.RentTypes(function.Parameters.Count);
             try
             {
                 inference.Comparison = comparison;
@@ -530,25 +532,13 @@ public sealed partial class Binding
                         return false;
                     }
 
-                    // Only the implementation's per-call binders are inferred; the
-                    // required signature's quantifiers and fixed Origins remain rigid.
-                    this.MatchInputOrigins(parameter, parameters.Components[i], function, origins, inputs);
-                    inference.Source = ((byte)(i + 1), null, false);
-                    this.CollectOriginInference(parameter, parameters.Components[i], inference, use);
-                    this.CollectInputPremises(parameter, parameter, null, inference, use, default);
-                }
-
-                var produced = Read(Declared(function.Parameters.Count));
-                if (produced is not null)
-                {
-                    inference.Source = (ComparisonFailure.ResultStep, null, false);
-                    this.CollectOriginInference(produced, required.Components[1], inference, use, result: true);
+                    (members[i], requiredMembers[i]) = (parameter, parameters.Components[i]);
                 }
 
                 // The solver's own failure: the first bound, a member's position or a declared clause, that no solution satisfies.
-                inference.Source = default;
-                this.CollectDeclaredRelations(inference, null);
-                if (!this.SolveCallOriginInference(inference, origins, inputs, [], null, pairs, produced))
+                var produced = Read(Declared(function.Parameters.Count));
+                var memberCount = function.Parameters.Count;
+                if (!this.Bound(inference, members.AsSpan(0, memberCount), requiredMembers.AsSpan(0, memberCount), produced, required.Components[1], origins, inputs, null, pairs, produced, use, use))
                 {
                     // SPEC 15.3.6: no solution may rest on a held pair it read (CallableContracts' reading): then Unknown, failure none.
                     this.contractFailure = this.RestsOnHeld(heldMark, ConstraintProof.Refuted) == ConstraintProof.Refuted ? inference.Failure : default;
@@ -557,6 +547,8 @@ public sealed partial class Binding
             }
             finally
             {
+                this.typeScratch.Return(requiredMembers, clearArray: true);
+                this.typeScratch.Return(members, clearArray: true);
                 this.ReturnInference(inference); // Nothing reads the state after its solve.
             }
 

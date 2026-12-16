@@ -102,6 +102,48 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.6, 15.3.7, 15.6.4 step 3 (RR-1 c2 design 3.1; the owner's O-802 (A)): the comparison's one solve, over `inference`, whose
+    // binder is the implementation's and whose comparison is the query. The implementation's per-call Origins, and a definition's Origin
+    // parameters, are solved against the required parts, whose atoms stay rigid: per input `written[i]` its positional proposal
+    // (MatchInputOrigins), its fit to `demanded[i]` and its own well-formedness, read in the comparison; the result `produced`'s fit to
+    // `expected`; the binder's declared relations under `declaringType`; and a definition's result premises under `pairs` and `bound`
+    // (SolveCallOriginInference). `site` is the comparison's judgment, `use` the node its input premises are read at. The solution is in
+    // `origins` and `inputs`; false: no solution, the first bound that none satisfies in the inference's failure.
+    private bool Bound(
+        OriginInference inference,
+        ReadOnlySpan<BoundType> written,
+        ReadOnlySpan<BoundType> demanded,
+        BoundType? produced,
+        BoundType? expected,
+        Span<BoundOrigin> origins,
+        Span<BoundOrigin> inputs,
+        BoundType? declaringType,
+        in CallSubstitution pairs,
+        BoundType? bound,
+        QuerySite site,
+        Koto use)
+    {
+        for (var i = 0; i < written.Length; i++)
+        {
+            this.MatchInputOrigins(written[i], demanded[i], inference.Binder, origins, inputs);
+            inference.Source = ((byte)(i + 1), null, false);
+            this.CollectOriginInference(written[i], demanded[i], inference, site);
+            this.CollectInputPremises(written[i], written[i], null, inference, use, default);
+        }
+
+        if (produced is not null && expected is not null)
+        {
+            inference.Source = (ComparisonFailure.ResultStep, null, false);
+            this.CollectOriginInference(produced, expected, inference, site, result: true);
+        }
+
+        inference.Source = default;
+        this.CollectDeclaredRelations(inference, declaringType);
+        return inference.Binder is FunctionKoto
+            ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType, pairs, bound)
+            : this.SolveOriginInference(inference, origins, inputs, []);
+    }
+
     // SPEC 15.3.7: a whole-contract comparison owes the implementation's instantiated input `implementation` (its `part`-th) well formed
     // from the premises at `use` wherever its solve replaced an Origin of the required input, whose own well-formedness covers every
     // position it kept. A failed clause of the input is a failure too (PLAN G1084's input half).
