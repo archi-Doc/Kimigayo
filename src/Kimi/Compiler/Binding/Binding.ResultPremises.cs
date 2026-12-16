@@ -15,9 +15,6 @@ namespace Kimi.Compiler;
 // replaced a required Origin. One enumeration serves both (WellFormedPremises); each entry here consumes it.
 public sealed partial class Binding
 {
-    // The failure of the last definition's solve that did not hold (ContractFits; DefinitionContractFits reads it).
-    private ComparisonFailure contractFailure;
-
     // SPEC 15.3.7, 10.7, 15.3.6: the contract comparison of a callable definition, a Function Item's or an anonymous function's (a
     // Closure Type's, board D-822): only the implementation's instantiable call Origins are solved, all together, including an Item's
     // named and result-only universals and every per-call Origin of a direct borrowed input, against the required contract, under the
@@ -26,18 +23,17 @@ public sealed partial class Binding
     // over an open evidence region (SPEC 10.8) is compared the same way, under the same premises, row sink and well-formedness proof, for
     // both definitions (board D-822's B1: no premise-free known-signature comparison beside it). None of its readers reads the definition's
     // signature verdict, so every part is compared, one that failed where written too (no wildcard; DECISIONS Q13 rule W, ContractFits).
-    internal bool DefinitionContractFits(BoundType item, BoundType required, Koto use, List<BindingObligation>? rows, out ComparisonFailure failure)
+    internal OwedContract DefinitionContractFits(BoundType item, BoundType required, Koto use, List<BindingObligation>? rows)
     {
-        failure = ComparisonFailure.Shape; // A shape no walk decided fails on its own (FitProof; OE-419).
         if (item.Kind is not (BoundTypeKind.FunctionItem or BoundTypeKind.Closure) || item.Symbol is not { Declaration: FunctionKoto function } symbol)
         {
-            return false;
+            return OwedContract.Refused; // A shape no walk decided fails on its own (OE-419).
         }
 
         if (required is not { Kind: BoundTypeKind.Function, Components.Count: 2 } ||
             (ReferenceEquals(required.Components[0], BoundType.Unit) ? 0 : required.Components[0].Components.Count) != function.Parameters.Count)
         {
-            return false;
+            return OwedContract.Refused;
         }
 
         var origins = this.originScratch.Rent(function.Origins.Count);
@@ -47,9 +43,7 @@ public sealed partial class Binding
         Array.Clear(inputs, 0, inputCount);
         try
         {
-            var fits = this.ContractFits(use, symbol, this.ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
-            failure = fits ? default : this.contractFailure;
-            return fits;
+            return this.ContractFits(use, symbol, this.ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
         }
         finally
         {

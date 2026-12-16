@@ -868,9 +868,9 @@ public sealed partial class Binding
             // comparison rests on that identity, whose verdict is the conformance's own (TypeHole, as CandidateHole's reads a candidate).
             var demanded = new FnSig(requirement);
             var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.ContractType(result, premises, self)) is not null
-                ? ConstraintProof.Unknown
+                ? OwedContract.Rests
                 : this.CompareCallableContracts(demanded, new(implementation), premises, conformance, self, selection.DeclaringType, arguments, origins, inputs, selection.Path);
-            proof = CombineProof(proof, compared, true);
+            proof = CombineProof(proof, compared.Proof, true);
             var substitution = SubstitutionOf(implementation, selection.DeclaringType, arguments.AsSpan(0, requirement.GenericArguments.Count), default, origins, inputs);
             for (var i = 0; i < implementation.TypeConstraints.Count; i++)
             {

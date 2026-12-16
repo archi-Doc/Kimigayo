@@ -218,7 +218,7 @@ public sealed partial class Binding
     {
         var unformedMark = this.unformedWrites;
         var rows = this.comparisonRows.Count;
-        var fits = this.ErasureFits(actual, expected, node, this.comparisonRows, out var signature);
+        var contract = this.ErasureFits(actual, expected, node, this.comparisonRows);
         if (this.UnformedSince(unformedMark))
         {
             // DECISIONS BU-240 (temporary, PLAN G886): the Item's signature rests on a Type no binding represents (ItemSignatureFits), so the
@@ -234,7 +234,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (fits)
+        if (contract.Proof == ConstraintProof.Proven)
         {
             this.FormComparisonRows(rows);
         }
@@ -243,10 +243,10 @@ public sealed partial class Binding
             this.DropComparisonRows(rows); // A Function Item's contract (ContractFits) fails after the rows its earlier conditions left.
         }
 
-        return this.DecideErasure(node, actual, expected, fits, signature, out failure);
+        return this.DecideErasure(node, actual, expected, contract, out failure);
     }
 
-    // SPEC 7.7.4: an erasure's decision from the verdict of its receiver and signature part (`fits`, with the `failure` of a
+    // SPEC 7.7.4: an erasure's decision from the verdict of its receiver and signature part (`contract`, with the failure of a
     // signature that does not fit), and its published outcome. The verdict is ErasesToFunction's own (ErasureFits), or a Function
     // reference's, whose candidate search decided that its bound Item's signature meets the required Type in no case of its split
     // (BindFunctionReference; DECISIONS BU-240, temporary, PLAN G886), so that decision is not searched a second time. SPEC 8.3.2
@@ -255,16 +255,17 @@ public sealed partial class Binding
     // Shape part, held. `published` is the join's failure, which a consumer's record passes on (FailMismatch, RestedFit; OE-417): the
     // signature walk's where the erasure failed at its signature (the Condition part, or the Shape part at its failing pair), none where
     // the signature is held, a Shape at every other part.
-    private bool DecideErasure(Koto node, BoundType actual, BoundType expected, bool fits, in ComparisonFailure failure, out ComparisonFailure published)
+    private bool DecideErasure(Koto node, BoundType actual, BoundType expected, in OwedContract contract, out ComparisonFailure published)
     {
         published = default;
+        var (fits, failure) = (contract.Proof == ConstraintProof.Proven, contract.Failure);
         var unformedMark = this.unformedWrites;
         var signature = this.ClosureSignature(actual) ?? this.FunctionItemSignature(actual);
         this.unformedWrites = unformedMark; // An Item that no case of its split fits fails by itself (ItemSignatureFits).
         OwnedFact owned = default;
         var independence = ConstraintProof.Proven;
         var shape = signature is null || !TyCtxt.StorageMatches(expected, signature); // A fit may adapt past a storage difference.
-        var proof = signature is null ? ConstraintProof.Refuted : FitProof(fits, failure);
+        var proof = signature is null ? ConstraintProof.Refuted : contract.Proof;
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var part = !SharedReceiver(actual) ? ErasurePart.Receiver
@@ -372,15 +373,11 @@ public sealed partial class Binding
     // of `use`: a Closure's Shared receiver and its contract (DefinitionContractFits), a Function Item's contract (ItemSignatureFits).
     // ErasesToFunction's alone: every fit before it, a join source's late Type included (LateAdaptation), reads the structural part
     // (ErasureSignatureFits; ArgFlow ruling 184). `rows` takes the comparison's region conjuncts (CallableInstance.Rows).
-    private bool ErasureFits(BoundType actual, BoundType expected, Koto use, List<BindingObligation>? rows, out ComparisonFailure failure)
-    {
-        failure = ComparisonFailure.Shape; // A part no walk decided fails on its own (FitProof; OE-419).
-        return actual.Kind == BoundTypeKind.Closure
-            ? expected.Kind == BoundTypeKind.Function && SharedReceiver(actual) &&
-                this.ClosureSignature(actual) is not null && this.DefinitionContractFits(actual, expected, use, rows, out failure)
-            : expected.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.FunctionItem &&
-                this.ItemSignatureFits(actual, expected, use, rows, out failure);
-    }
+    private OwedContract ErasureFits(BoundType actual, BoundType expected, Koto use, List<BindingObligation>? rows)
+        => actual.Kind == BoundTypeKind.Closure
+            ? expected.Kind == BoundTypeKind.Function && SharedReceiver(actual) && this.ClosureSignature(actual) is not null
+                ? this.DefinitionContractFits(actual, expected, use, rows) : OwedContract.Refused // A part no walk decided fails on its own (OE-419).
+            : expected.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.FunctionItem ? this.ItemSignatureFits(actual, expected, use, rows) : OwedContract.Refused;
 
     // SPEC 10.7, 15.3.7: a Function value converts to an expected Function Type of its storage where it meets it, as a Closure or a
     // Function Item erases (ErasesToFunction), also as a Tuple or array literal's element: a contract whose condition fails fails the
@@ -454,19 +451,18 @@ public sealed partial class Binding
     // one that some combination fits rests on the split: it fits here, and its writes stay, so its reader rests on it too (the
     // conversion's decision, ErasesToFunction). `rows` takes the contract's region conjuncts in every combination
     // (CallableInstance.Rows), which its reader forms or drops.
-    private bool ItemSignatureFits(BoundType item, BoundType expected, Koto use, List<BindingObligation>? rows, out ComparisonFailure failure)
+    private OwedContract ItemSignatureFits(BoundType item, BoundType expected, Koto use, List<BindingObligation>? rows)
     {
-        failure = default;
         var mark = this.unformedWrites;
         this.CarrySplitPart(this.splitPartStamp); // In a split search: what the enclosing part read before (the required Type) is handed on.
         if (this.FunctionItemSignature(item) is not null)
         {
             this.EnterSplitPart(); // The contract's inputs and result are parts of their own, each forming its own Type again.
-            return this.DefinitionContractFits(item, expected, use, rows, out failure);
+            return this.DefinitionContractFits(item, expected, use, rows);
         }
 
-        return this.UnformedSince(mark) && this.RestsOnSplitCases(
-            mark, (item, expected, use, rows), static (binding, check) => !binding.ItemSignatureFits(check.item, check.expected, check.use, check.rows, out _));
+        return RestsOnSplit(this.UnformedSince(mark) && this.RestsOnSplitCases(
+            mark, (item, expected, use, rows), static (binding, check) => binding.ItemSignatureFits(check.item, check.expected, check.use, check.rows).Proof != ConstraintProof.Proven));
     }
 
     // SPEC 10.7, 15.3.7: the implementation's per-call Origins are solved against the required signature, whose quantifiers and fixed
@@ -476,7 +472,8 @@ public sealed partial class Binding
     // (ContractComparison): the required signature and the row sink that takes the region conjuncts its premises leave unproven.
     // `wildcards` (SPEC 23.1.2, DECISIONS Q13 rule W) are the implementation's parts its caller does not compare: those that failed where
     // written (RefutedSignatureParts), given only by a reader that reads the signature's verdict itself; every other caller gives none.
-    private bool ContractFits(
+    // The verdict is the comparison's token (ContractRelations.CompareContracts, Unsolved).
+    private OwedContract ContractFits(
         Koto use,
         BindingSymbol symbol,
         CallableInstance comparison,
@@ -523,12 +520,11 @@ public sealed partial class Binding
             try
             {
                 inference.Comparison = comparison;
-                this.contractFailure = default;
                 for (var i = 0; i < function.Parameters.Count; i++)
                 {
                     if (Read(Declared(i)) is not { } parameter)
                     {
-                        return false;
+                        return OwedContract.Rests;
                     }
 
                     (members[i], requiredMembers[i]) = (parameter, parameters.Components[i]);
@@ -539,9 +535,7 @@ public sealed partial class Binding
                 var memberCount = function.Parameters.Count;
                 if (!this.Bound(inference, members.AsSpan(0, memberCount), requiredMembers.AsSpan(0, memberCount), produced, required.Components[1], origins, inputs, null, pairs, produced, use, use))
                 {
-                    // SPEC 15.3.6: no solution may rest on a held pair it read (CallableContracts' reading): then Unknown, failure none.
-                    this.contractFailure = this.RestsOnHeld(heldMark, ConstraintProof.Refuted) == ConstraintProof.Refuted ? inference.Failure : default;
-                    return false;
+                    return this.Unsolved(heldMark, inference.Failure); // SPEC 15.3.6: no solution rests on a held pair it read.
                 }
             }
             finally
@@ -565,7 +559,7 @@ public sealed partial class Binding
                     this.EnterSplitPart();
                     if (Read(Declared(i)) is not { } written || Substitute(written) is not { } image)
                     {
-                        return false;
+                        return OwedContract.Rests;
                     }
 
                     var place = i < count ? parameters.Components[i] : required.Components[1];
@@ -582,13 +576,11 @@ public sealed partial class Binding
 
                 this.EnterJointSplitPart();
                 var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(images.AsSpan(0, count)), result]);
-                var walk = new RelationWalk(this, this, use, OriginPart.Contract);
-                if (!walk.Compare(new(signature, function, null, pairs, origins, inputs), comparison))
+                var owed = this.CompareContracts(new(signature, function, null, pairs, origins, inputs), comparison, use, OriginPart.Contract, heldMark);
+                if (owed.Proof != ConstraintProof.Proven)
                 {
-                    // A held part (Held) leaves no failure: Unknown. A clause check after a held part may rest on it (RestsOnHeld): Unknown too.
-                    this.contractFailure = walk.Failure.Clause is not null && this.RestsOnHeld(heldMark, ConstraintProof.Refuted) != ConstraintProof.Refuted ? default : walk.Failure;
-                    BlameMisfit(this.contractFailure);
-                    return false;
+                    BlameMisfit(owed.Failure);
+                    return owed;
                 }
 
                 for (var i = 0; !operations.IsEmpty && i < count; i++)
@@ -598,14 +590,13 @@ public sealed partial class Binding
                     // results never rank candidates. A wildcard has none.
                     operations[i] = RefutedPart(wildcards, i) ? default : new(null, null, images[i], ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                 }
+
+                return owed;
             }
             finally
             {
                 this.typeScratch.Return(images, clearArray: true);
             }
-
-            this.contractFailure = default;
-            return true;
 
             // DECISIONS BU-240 (G812 rulings 103 D1, 105; temporary, removed with (R)): in a split search, what a failed part of the contract is
             // blamed on. Any failure but a structural one joins every part (an Origin, a premise, a clause: the solve; the joint part the

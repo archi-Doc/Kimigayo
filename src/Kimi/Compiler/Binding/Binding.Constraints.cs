@@ -296,9 +296,18 @@ public sealed partial class Binding
             // stand-in instead (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
             // proven from the required contract and belong to that Origin part (SPEC 15.3.7).
             // The Unknown's comparison failure joins the proof as its U fact (design-r2 Amendment 4).
-            var failure = default(ComparisonFailure);
-            if (subject.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Closure ? this.DefinitionContractFits(subject, proposition.RequiredType!, scope.Owner, null, out failure)
-                : this.CallableSignatureFits(signature, proposition.RequiredType!, scope.Owner, out failure))
+            ComparisonFailure failure;
+            if (subject.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Closure)
+            {
+                var owed = this.DefinitionContractFits(subject, proposition.RequiredType!, scope.Owner, null);
+                if (owed.Proof == ConstraintProof.Proven)
+                {
+                    return ConstraintProof.Proven;
+                }
+
+                failure = owed.Failure;
+            }
+            else if (this.CallableSignatureFits(signature, proposition.RequiredType!, scope.Owner, out failure))
             {
                 return ConstraintProof.Proven;
             }

@@ -25,9 +25,15 @@ namespace Kimi.Compiler;
 // asked before RR-1 read them (ReadsConformingType). They become premises of every row of a conformance, and the choice of rows goes (C7),
 // when every use of a conformance as evidence owes its conditions (PLAN G2242) and every occurrence of a Type owes its clauses (PLAN
 // G2225). A root comparison (ContractFits, CompareCallableContracts) forms the implementation's signature (ComparedContract) and starts
-// the walk at its Function arm, which fits the members and owes the rows (Owe).
+// the walk at its Function arm, which fits the members and owes the rows (Owe); its verdict is one OwedContract, which only this
+// component's files make (CompareContracts, Unsolved, RestsOnSplit and the named values; ArchitectureRulesTest).
 public sealed partial class Binding
 {
+    // DECISIONS BU-240 (temporary, PLAN G886; removed with (R)): an Item whose signature formed a Type no binding represents rests on its
+    // split (RestsOnSplitCases, ItemSignatureFits): one that some combination of its cases fits fits here, its writes kept; one that none
+    // fits fails by itself, with no failure of the comparison's own.
+    private static OwedContract RestsOnSplit(bool fitsSomeCase) => fitsSomeCase ? new OwedContract(ConstraintProof.Proven, default) : OwedContract.Rests;
+
     // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
     // well-formedness of the comparison's required signature and (2) of each enclosing comparison's; (3) where the request carries the
     // conformance it judges (CallableInstance.Conforming), what that conformance's comparisons rest on (AddConformingPremises). No other
@@ -395,6 +401,55 @@ public sealed partial class Binding
         }
 
         return this.OweResult(function, implementation.Pairs, actual.Components[1], use, implementation.Conforming is { } conforming ? comparison with { Conforming = conforming } : comparison);
+    }
+
+    // RR-1 c2 design 1.2, 2.3: a root comparison after its solve (ContractFits, CompareCallableContracts): the walk's Function arm fits the
+    // members and owes the rows (RelationWalk.Compare), and its verdict is the comparison's token. SPEC 15.3.6, 8.3.3: a verdict that may
+    // rest on a held pair read since the root's `heldMark` (RestsOnHeld) is Unknown with no failure of its own (Rests): a pass, and a
+    // clause's failure (a clause reads the solution); a held part leaves no failure and is Unknown too; any other failure refutes.
+    private OwedContract CompareContracts(in ComparedContract implementation, in CallableInstance comparison, Koto use, OriginPart part, int heldMark)
+    {
+        var walk = new RelationWalk(this, this, use, part);
+        if (walk.Compare(implementation, comparison))
+        {
+            return this.heldPairs != heldMark ? OwedContract.Rests : new OwedContract(ConstraintProof.Proven, default);
+        }
+
+        var failure = walk.Failure;
+        return failure.Kind == ComparisonFailureKind.None || (failure.Clause is not null && this.heldPairs != heldMark) ? OwedContract.Rests : new OwedContract(ConstraintProof.Refuted, failure);
+    }
+
+    // SPEC 15.3.6: a root comparison whose solve found no solution (Bound): Unknown with no failure where the solve read a held pair since
+    // `heldMark` (no candidate and no conflict rests on one), else refuted at its first unsatisfied bound (OriginInference.Failure).
+    private OwedContract Unsolved(int heldMark, in ComparisonFailure failure)
+        => this.heldPairs != heldMark || failure.Kind == ComparisonFailureKind.None ? OwedContract.Rests : new OwedContract(ConstraintProof.Refuted, failure);
+
+    // RR-1 c2 design 1.2: a root comparison's verdict (CompareContracts, Unsolved, RestsOnSplit), which its publisher reads in place of a
+    // flag and a failure: an erasure's outcome (DecideErasure), a function reference's row, a requirement Item, a Callable proof, a
+    // requirement's witness. Only this component's files name its constructor (ArchitectureRulesTest), so no reader makes or changes one.
+    // `default` is no verdict: reading its Proof is an internal invariant's violation.
+    internal readonly struct OwedContract
+    {
+        // The comparison rests on a failure reported elsewhere (a held pair, a part that formed no Type, a result one side lacks, a
+        // result naming an identity no Type fills): Unknown, with no failure of its own.
+        internal static readonly OwedContract Rests = new OwedContract(ConstraintProof.Unknown, default);
+
+        // Refuted before any comparison: an arity, a kind, a Shared receiver, an identification, a part without its counterpart.
+        internal static readonly OwedContract Refused = new OwedContract(ConstraintProof.Refuted, ComparisonFailure.Shape);
+
+        private readonly ConstraintProof proof;
+        private readonly bool owed;
+
+        internal OwedContract(ConstraintProof proof, in ComparisonFailure failure)
+        {
+            (this.proof, this.Failure, this.owed) = (proof, failure, true);
+        }
+
+        // Proven, Unknown or Refuted.
+        internal ConstraintProof Proof => this.owed ? this.proof : throw new InvalidOperationException("A contract comparison's verdict is read only once given (InternalInvariant).");
+
+        // The failure a Refuted verdict publishes for its record (the solve's first unsatisfied bound, the walk's failure, Shape); none otherwise.
+        internal ComparisonFailure Failure { get; }
     }
 
     // RR-1 c2 design 1.2: the implementation of one comparison, the walk's Function arm's operand (RelationWalk.FunctionFits): its signature,

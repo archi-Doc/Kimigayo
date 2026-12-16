@@ -6,11 +6,11 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private ConstraintProof CompareCallableContracts(FnSig requirement, FnSig implementation, BindingScope scope, BoundConformancePath conformance, BoundType self, BoundType? declaringType, BoundType?[] arguments, BoundOrigin[] origins, BoundOrigin[] inputs, BoundMemberPath? path = null)
+    private OwedContract CompareCallableContracts(FnSig requirement, FnSig implementation, BindingScope scope, BoundConformancePath conformance, BoundType self, BoundType? declaringType, BoundType?[] arguments, BoundOrigin[] origins, BoundOrigin[] inputs, BoundMemberPath? path = null)
     {
         if (requirement.InputCount != implementation.InputCount)
         {
-            return ConstraintProof.Refuted;
+            return OwedContract.Refused;
         }
 
         var held = this.heldPairs; // The held sink's mark (RestsOnHeld): a judgment of the comparison that read a held pair is Unknown.
@@ -29,7 +29,7 @@ public sealed partial class Binding
                 {
                     if (required != actual)
                     {
-                        return ConstraintProof.Refuted;
+                        return OwedContract.Refused;
                     }
 
                     continue;
@@ -41,7 +41,7 @@ public sealed partial class Binding
                     required = this.ProjectRequirementReceiver(required, self, declaringType)!;
                     if (required is null)
                     {
-                        return ConstraintProof.Refuted;
+                        return OwedContract.Refused;
                     }
                 }
 
@@ -51,7 +51,7 @@ public sealed partial class Binding
                 if (actual is null || corresponded is null ||
                     !SignatureEquals(required, this.ContractType(corresponded, scope), requirement.Binder, implementation.Binder))
                 {
-                    return ConstraintProof.Refuted;
+                    return OwedContract.Refused;
                 }
 
                 written[count] = this.ContractType(actual, scope);
@@ -76,7 +76,7 @@ public sealed partial class Binding
             {
                 // SPEC 15.3.6: no candidate or a conflict may rest on a skipped held pair. An early verdict (R7-C2e2 e2-5b R2.1): every
                 // later part reads the solution (the Origins bound here).
-                return this.RestsOnHeld(held, ConstraintProof.Refuted);
+                return this.Unsolved(held, inference.Failure);
             }
 
             // SPEC 10.7, 15.6.1 (RR-1 c2 design 0.1, 2.1, 2.3): the implementation's signature under the solution, the solve having read
@@ -95,7 +95,7 @@ public sealed partial class Binding
 
                 if (Translate(this.WrittenSignaturePart(implementation, i)!) is not { } actual)
                 {
-                    return ConstraintProof.Refuted;
+                    return OwedContract.Refused;
                 }
 
                 (written[j], demanded[j]) = (this.ClassForm(actual, scope, out _), this.ClassForm(demanded[j], scope, out _));
@@ -106,13 +106,8 @@ public sealed partial class Binding
             var place = formed.Expected!.Components[1];
             var result = produced is not null && expected is not null && Translate(produced) is { } translated ? this.ClassForm(translated, scope, out _) : null;
             var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(written.AsSpan(0, count)), result is null ? place : CompatibleResult(result, place)]);
-            var walk = new RelationWalk(this, this, requirement.Binder, OriginPart.Judged);
-            if (!walk.Compare(new(signature, implementation.Binder, declaringType, pairs, origins, inputs) { Conforming = conformance }, formed))
-            {
-                return walk.Failure.Clause is not null ? this.RestsOnHeld(held, ConstraintProof.Refuted) : ConstraintProof.Refuted; // A clause reads the solution above.
-            }
-
-            return result is null ? ConstraintProof.Unknown : this.RestsOnHeld(held, ConstraintProof.Proven);
+            var owed = this.CompareContracts(new(signature, implementation.Binder, declaringType, pairs, origins, inputs) { Conforming = conformance }, formed, requirement.Binder, OriginPart.Judged, held);
+            return result is null && owed.Proof == ConstraintProof.Proven ? OwedContract.Rests : owed;
         }
         finally
         {
