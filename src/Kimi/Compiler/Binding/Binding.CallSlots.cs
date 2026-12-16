@@ -659,12 +659,14 @@ public sealed partial class Binding
                 return true;
             }
 
-            actual = this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
-
             // G1128 R1.3 (h): S's position at a function reference (structural, neither a value's Type nor a known signature) is a
             // binding too: its first and every later one that differs in its Origins (the met branch below), so the reference's limit
             // reads its distinct bindings (VariableReferenceSlot). A later one of the same normalized Type is that binding (SPEC 10.8).
             var reference = structural && !relateLater && evidence is null;
+
+            // SPEC 10.8, 15.3.4 (PLAN G2342): a call's evidence opens the per-call Origins it would lend a slot (OpenKnownOrigins). S's at a
+            // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
+            actual = reference ? actual : this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
             if (arguments[slot] is { } previous)
             {
                 // R7-C2c2 c2-4b (design R4.12c, J4): a slot's bindings agree (SPEC 10.8 Solving: an explicit Type argument is kept; the
@@ -675,9 +677,11 @@ public sealed partial class Binding
                 if (!ReferenceEquals(previous, actual) && (this.HasOpenOrigin(previous) || this.HasOpenOrigin(actual)))
                 {
                     // SPEC 10.8: no argument fixes a slot first by traversal order. Another argument's Origin at an open position
-                    // solves it, whichever comes first; two open positions keep the earlier region.
-                    previous = this.FillOpenOrigins(previous, actual, FillEarlier);
-                    actual = this.FillOpenOrigins(actual, previous, FillLater);
+                    // solves it, whichever comes first; two open positions keep the earlier region. A written binding (an explicit Type
+                    // argument or the expected result: no evidence binding before it, or none recorded for it) fills a NestedInputRegion.
+                    var written = frame.Bindings(slot) is null || !((relateLater && !structural) || evidence is not null || reference);
+                    previous = this.FillOpenOrigins(previous, actual, written ? FillWrittenEarlier : FillEarlier);
+                    actual = this.FillOpenOrigins(actual, previous, written ? FillWrittenLater : FillLater);
                 }
 
                 var held = false;
@@ -811,23 +815,32 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < patternParts.Types.Count; i++)
+        // PLAN G2342: a Function Type pair's parts are read across its per-call quantifier (inferPairs, read by OpenKnownOrigins).
+        var enclosing = this.EnterInferPair(pattern, actual);
+        try
         {
-            if (!this.Infer(
-                patternParts.Types[i],
-                actualParts.Types[i],
-                binder,
-                frame,
-                inferOrigins,
-                lengths,
-                commonOrigins,
-                structural,
-                evidence,
-                relateLater,
-                this.ComponentPolarity(pattern, i, polarity, default)))
+            for (var i = 0; i < patternParts.Types.Count; i++)
             {
-                return false;
+                if (!this.Infer(
+                    patternParts.Types[i],
+                    actualParts.Types[i],
+                    binder,
+                    frame,
+                    inferOrigins,
+                    lengths,
+                    commonOrigins,
+                    structural,
+                    evidence,
+                    relateLater,
+                    this.ComponentPolarity(pattern, i, polarity, default)))
+                {
+                    return false;
+                }
             }
+        }
+        finally
+        {
+            this.LeaveInferPair(enclosing);
         }
 
         return true;
