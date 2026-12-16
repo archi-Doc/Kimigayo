@@ -251,7 +251,7 @@ public sealed partial class Binding
                     comparison);
         }
 
-        return result.StoresOrigin ? this.Owed(ComparisonFailureKind.ResultPremise, this.FirstUnfit(result, comparison, use), use, comparison) : default;
+        return result.StoresOrigin ? this.Owed(ComparisonFailureKind.ResultPremise, this.FirstUnproven(new(this, result, default, result, null, WellFormedSubject.Input, null, use, comparison), use, comparison), use, comparison) : default;
     }
 
     // SPEC 15.3.7, the owner's (a): a nested comparison owes the implementation's own well-formedness, the first part of it, its n-th
@@ -262,7 +262,8 @@ public sealed partial class Binding
         var inputs = actual.Components[0];
         for (var i = 0; i <= inputs.Components.Count; i++)
         {
-            if (this.FirstUnfit(i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1], instance, use) is { } failed)
+            var part = i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1];
+            if (this.FirstUnproven(new(this, part, default, part, null, WellFormedSubject.Input, null, use, instance), use, instance) is { } failed)
             {
                 return this.Owed(ComparisonFailureKind.WellFormedness, failed, use, instance) with { Part = i < inputs.Components.Count ? i : -1 };
             }
@@ -271,16 +272,18 @@ public sealed partial class Binding
         return default;
     }
 
-    // The first relation of `premises` that the premises at `use` do not prove under `comparison`, an equality's failed direction, or null
-    // when each holds; it consumes the enumeration. A row the conforming Type's well-formedness may prove (ReadsConformingType) is asked with
-    // the comparison's conformance, any other without it.
+    // The first relation of `premises` that the premises at `use` do not prove under `comparison` (ComparedFit, or left to the body's rows),
+    // an equality's failed direction, or null when each holds; it consumes the enumeration. A row the conforming Type's well-formedness may
+    // prove (ReadsConformingType) is asked with the comparison's conformance, any other without it. Every row a comparison owes is read
+    // here: a definition's inputs and named result, an anonymous implementation's result and a nested comparison's parts (an image part's
+    // own well-formedness: its stored relations and its Types' clauses).
     private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FirstUnproven(WellFormedPremises premises, Koto use, in CallableInstance comparison)
     {
         foreach (var premise in premises)
         {
             var row = ReadsConformingType(premise, premises.Definition) ? comparison : comparison with { Conforming = null };
-            var forward = this.Proves(premise.Value, premise.Substituted, use, row, premise.Condition, premise.Clause);
-            if (!forward || (premise.Equality && !this.Proves(premise.Substituted, premise.Value, use, row, premise.Condition, premise.Clause)))
+            var forward = this.ComparedFit(premise.Value, premise.Substituted, use, row, premise.Condition, premise.Clause);
+            if (!forward || (premise.Equality && !this.ComparedFit(premise.Substituted, premise.Value, use, row, premise.Condition, premise.Clause)))
             {
                 return forward ? (premise.Substituted, premise.Value, premise.Condition) : (premise.Value, premise.Substituted, premise.Condition);
             }
@@ -289,29 +292,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // One direction of a row: proven at `use`, or left to the body's rows.
-    private bool Proves(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
-        => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition) || this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause);
-
-    // The first relation of an image part's own well-formedness (its stored relations and its Types' clauses) that the instance's premises
-    // and those at `use` do not prove (ComparedFit), null when each holds: an anonymous implementation's result and a nested comparison's
-    // parts. Temporary: it joins FirstUnproven when Owe reads one ComparedContract (RR-1 c2's next part of the restructure, the root
-    // comparisons as the walk's Function arm), once their leaves are shown to agree.
-    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FirstUnfit(BoundType part, in CallableInstance instance, Koto use)
-    {
-        foreach (var premise in new WellFormedPremises(this, part, default, part, null, WellFormedSubject.Input, null, use, instance))
-        {
-            if (!this.ComparedFit(premise.Value, premise.Substituted, use, instance, premise.Condition) ||
-                (premise.Equality && !this.ComparedFit(premise.Substituted, premise.Value, use, instance, default)))
-            {
-                return (premise.Value, premise.Substituted, premise.Condition);
-            }
-        }
-
-        return null;
-    }
-
-    // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnfit, the record's operand): `longer` outlives
+    // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnproven, the record's operand): `longer` outlives
     // `shorter` in a comparison where the fit says so (FitOrigin), but for the comparison's own readings (F's ruling of 12-17 02:1x, (b)):
     // - SPEC 15.3.6 ("a meet on the right is never split into separate requirements"; `x outlives a` proves `x outlives (a and b)`): a meet
     //   at the shorter end is proven operand by operand by the premises alone (the comparison without its row sink), the longer end operand
@@ -323,7 +304,7 @@ public sealed partial class Binding
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the rows'
     // leaf accepts rr1c1/p-er/er-inner-v (V, class 3), and as the members' leaf it moves OriginRelationDiagnosticTest's def, eq and con
     // (a deferred pair layer's per-call Origin in a result's meet) from UnprovenOriginContract_Kd to a fit that bounds an open initializer.
-    private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
     {
         if (ReferenceEquals(longer, shorter) || longer.Kind == OriginKind.Static)
         {
@@ -333,7 +314,7 @@ public sealed partial class Binding
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
             return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
-                ? this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition) || this.LeavesBodyRows(longer, shorter, use, comparison, condition, null)
+                ? this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition) || this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause)
                 : this.FitOrigin(longer, shorter, use, comparison, condition);
         }
 
@@ -341,7 +322,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
-                if (!this.ComparedFit(longer.Operands[i], shorter, use, comparison, condition))
+                if (!this.ComparedFit(longer.Operands[i], shorter, use, comparison, condition, clause))
                 {
                     return false;
                 }
@@ -353,13 +334,13 @@ public sealed partial class Binding
         var premises = comparison with { Rows = null };
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
-            if (this.ComparedFit(longer, shorter.Operands[i], use, premises, condition))
+            if (this.ComparedFit(longer, shorter.Operands[i], use, premises, condition, clause))
             {
                 return true;
             }
         }
 
-        return this.LeavesBodyRows(longer, shorter, use, comparison, condition, null);
+        return this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause);
     }
 
     // The comparison's failure for the relation `failed` that it owes and did not prove, classed as every failed condition of the comparison

@@ -735,7 +735,7 @@ public sealed partial class Binding
 
         private readonly bool OriginFits(BoundOrigin a, BoundOrigin b, in CallableInstance instance, BorrowPattern condition = default)
             => this.binding is null ? OriginOutlives(a, b)
-                : instance.Expected is not null ? this.binding.ComparedFit(a, b, this.use!, instance, condition) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
+                : instance.Expected is not null ? this.binding.ComparedFit(a, b, this.use!, instance, condition, null) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
 
         // The comparison with `required`, opened (OpenedSignature; as written where the walk compares no Origins), nested in the comparisons
         // `outer` names and judged in the scope of `around`, the instance it is met in, whose literal it carries (CallableInstance.Literal),

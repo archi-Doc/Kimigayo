@@ -82,7 +82,7 @@ public sealed partial class Binding
             var rows = this.comparisonRows.Count;
             for (var i = 0; i < longer.Operands.Count; i++)
             {
-                if (!this.ComparedFit(longer.Operands[i], shorter, use, instance, default))
+                if (!this.ComparedFit(longer.Operands[i], shorter, use, instance, default, null))
                 {
                     longer = longer.Operands[i];
                     break;
