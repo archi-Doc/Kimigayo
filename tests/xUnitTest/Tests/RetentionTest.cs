@@ -52,6 +52,9 @@ public sealed partial class RetentionTest
     internal const string SharedLayer = "struct Bx\n    public var x: i32\n    public init(x: i32) => self.x = x\n" +
         "struct Ar\n    let h: raw/u8 during self\n    public init() => self.h = null\nopen struct Shape\n";
 
+    // A holder of an exclusive borrow by its Origin argument, for a counted handle's payload (PLAN G2376).
+    internal const string Bu = "struct Bu {b}\n    public let e: uniq/i32 during b\n    public init(e: uniq/i32 during b) => self.e = e@move\n";
+
     // A holder of a borrow by its Origin argument (C-352's C9 rows: a chain of reads through a struct Field).
     internal const string ChainHolder = "struct Hd {s}\n    public var r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
 
@@ -353,8 +356,9 @@ public sealed partial class RetentionTest
     // reaches lends (the owner's O-843 (A): "A result's Origin alone makes it retain neither an argument's Loan nor a Loan that a read
     // through the argument carries"; PLAN G2347): raw storage it owns and what an abstract part or a view of an open struct hides may still
     // lend there, by the authority of their own pointers (5.2.1, 5.2.2), the input by Value or, past a second layer, its read (`ref/(ref/Ar)`).
-    // A layer is shared or exclusive only where it is so in every admitted case. Fail-before on 429ace819: each shared input beside an
-    // exclusive position was Value; on ff7caa359 the non-lending ones were Content.
+    // A layer is shared or exclusive only where it is so in every admitted case; an rc or arc handle is a shared one (PLAN G2376), while by
+    // value it still holds its payload's parts (`k: rc/(Bu during a)`). Fail-before on 429ace819: each shared input beside an exclusive
+    // position was Value; on ff7caa359 the non-lending ones were Content; on 659806fc4 each exclusive layer past a counted handle was Value.
     [Theory]
     [InlineData("func f(m: uniq/Bx, k: ref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")]
     [InlineData("func f(k: ref/Bx, m: uniq/Bx) -> uniq/i32 => $abort(\"x\")", "result {1 Value}")] // one Type at both layers, the shared one asked first
@@ -388,8 +392,24 @@ public sealed partial class RetentionTest
     [InlineData("func f<T>(m: uniq/i32, k: ref/(rc/T)) -> uniq/i32\n    T is ObjectPayload\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
     [InlineData("func f(m: uniq/i32, k: ref/(rc/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")] // and no part that a Type shows
     [InlineData("func f(m: uniq/i32, k: uniq/(rc/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")]
+    [InlineData(Bu + "func f(m: uniq/i32 during a, k: uniq/(rc/(Bu during a)) during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value}, store 1: own {0 Value, 1 Content}, reached {}")] // an exclusive layer past a counted handle (PLAN G2376)
+    [InlineData(Bu + "func f(m: uniq/i32 during a, k: uniq/(arc/(Bu during a)) during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value}, store 1: own {0 Value, 1 Content}, reached {}")]
+    [InlineData(Bu + "struct Hr {b}\n    public let p: rc/(Bu during b)\n    public init(p: rc/(Bu during b)) => self.p = p@move\nfunc f(m: uniq/i32 during a, k: uniq/(Hr during a) during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value}, store 1: own {0 Value, 1 Content}, reached {}")]
+    [InlineData(Bu + "func f<s/T>(m: uniq/i32 during a, k: s/(Bu during a) during a) -> uniq/i32 during a\n    s is objref or rc\n    return $abort(\"x\")", "result {0 Value}")] // shared in every case
+    [InlineData(Bu + "func f(m: uniq/i32 during a, k: uniq/(Bu during a) during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value, 1 Value}, store 1: own {0 Value, 1 Value}, reached {}")] // no handle
+    [InlineData(Bu + "func f(m: uniq/i32 during a, k: rc/(Bu during a)) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value, 1 Value}")] // the payload's parts, by value
+    [InlineData(Bu + "func f(s: uniq/(uniq/i32 during a), k: uniq/(rc/(Bu during a)) during a) => $abort(\"x\")", "store 0: own {0 Content}, reached {}, store 1: own {0 Content, 1 Content}, reached {}")]
+    [InlineData(Bu + "func f(w: uniq/(rc/(Bu during a)) during u) -> rc/(Bu during u) => $abort(\"x\")", "result {0 Content}, store 0: own {0 Content}, reached {}")] // inside a fresh handle's payload
     public void AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + function + "\n"), "f"));
+
+    // The same rule at a conjunction pair (DECISIONS R4-M154 Revision 10): every Origin of `f`'s positions a Subst one, `w`'s exclusive
+    // layer past a counted handle fits no exclusive position (PLAN G2376), so the call relates no `p > a`; without the handle it does.
+    [Theory]
+    [InlineData("uniq/(rc/(Bu during a)) during p", "store 0: own {0 Content}, reached {}, store 1: own {1 Content}, reached {}")]
+    [InlineData("uniq/(Bu during a) during p", "store 0: own {0 Content} if {0 Value: p > a}, reached {}, store 1: own {1 Content}, reached {}")]
+    public void AConjunctionPairKeepsNoBorrowFormedThroughASharedLayer(string w, string expected)
+        => Assert.Equal([expected], Calls(Bind(Bu + $"func f<W, X>(w: W, o: uniq/X) => ()\nfunc g(w: {w}, o: uniq/(uniq/i32 during q)) => f(w, o)\n"), "f"));
 
     // A part Binding did not bind holds any (DECISIONS BU-36), past a shared layer too.
     [Fact]
