@@ -766,6 +766,10 @@ public partial class KimiLibraryShapeTest
         var paths = StoredPaths(library.Layer.Impls).Where(static x => x.Current).ToArray();
         Assert.NotEmpty(paths);
         Assert.Empty(paths.Where(static x => !x.IsVerified || x.Unsupported).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
+
+        // SPEC 8.6.1 (PLAN G2242): no library conformance has an Origin condition, so a use of one owes nothing and a program that
+        // declares none pays one test a use (Binding.ConformanceConditions: publishesConditions reads the pass's own paths).
+        Assert.Empty(paths.Where(static x => x.OriginConditions.Count != 0).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
     }
 
     // c1's twin (invalid use: an internal contract; SPEC 12.7, OCC-X): a library whose inherited conformance (an exclusive witness reached

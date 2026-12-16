@@ -3,4 +3,5 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Benchmark")]
+[assembly: InternalsVisibleTo("Soundness")]
 [assembly: InternalsVisibleTo("xUnitTest")]

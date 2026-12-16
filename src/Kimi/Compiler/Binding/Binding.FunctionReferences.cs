@@ -64,7 +64,7 @@ public sealed partial class Binding
     // but S's result bounds the other end: the gap of the design's R1.6), so such a slot is the located Unsupported_Kd at the reference
     // (PLAN). One binding, or bindings of one Type, at any polarity give that binding (R1.3 (e)'s shortcut theorem), as dev binds it.
     // Written Type arguments fix every slot, as at a call (FixCallSlots).
-    private static int VariableReferenceSlot(int count, SlotFrame frame, GenericsKoto? explicitReference, BoundType required, Koto use)
+    private static int VariableReferenceSlot(int count, SlotFrame frame, GenericsKoto? explicitReference, BoundType opened, Koto use)
     {
         for (var i = 0; explicitReference is null && i < count; i++)
         {
@@ -72,7 +72,7 @@ public sealed partial class Binding
             var foreign = false;
             if (frame.BindsDistinctTypes(i))
             {
-                InputOrigins(frame.Types[i]!, required.Components[0], required.Binder, use, false, ref perCall, ref foreign);
+                InputOrigins(frame.Types[i]!, opened.Components[0], use, false, ref perCall, ref foreign);
                 if (perCall == 0 && !foreign)
                 {
                     return i;
@@ -414,7 +414,8 @@ public sealed partial class Binding
     {
         proof = ConstraintProof.Proven;
         var count = function.GenericArguments.Count;
-        if (!this.InferReferenceSlots(row.Signature, function, required, frame, container, false, true, explicitReference) ||
+        var opened = this.OpenedSignature(required, null); // The comparison's S (ContractComparison).
+        if (!this.InferReferenceSlots(row.Signature, function, opened, frame, container, false, true, explicitReference) ||
             (explicitReference is not null && !this.ExplicitReferenceAgrees(explicitReference, frame, count, false, function, scope)))
         {
             // SPEC 10.8, 15.3.6: bindings of one slot that differ only in their Origins are an Origin failure, not a structural one;
@@ -423,11 +424,11 @@ public sealed partial class Binding
             // of the slot nor a wrapper would repair it.
             var slots = ReferenceSlotFailure.Unbound;
             (int Slot, ulong Parameters)? perCallSlot = null;
-            if (this.InferReferenceSlots(row.Signature, function, required, frame, container, true, true, explicitReference) &&
+            if (this.InferReferenceSlots(row.Signature, function, opened, frame, container, true, true, explicitReference) &&
                 (explicitReference is null || this.ExplicitReferenceAgrees(explicitReference, frame, count, true, function, scope)) &&
                 !(ReferenceSlotsComplete(function, frame.Types, frame.Lengths) && (proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, use, frame.Lengths)) != ConstraintProof.Proven) &&
                 (perCallSlot = this.PerCallReferenceSlot(use, row.Symbol!, function, required, scope, explicitReference, container)) is null &&
-                VariableReferenceSlot(count, frame, explicitReference, required, use) >= 0)
+                VariableReferenceSlot(count, frame, explicitReference, opened, use) >= 0)
             {
                 // G1128 R1.3 (h): after dev's Constraint and SPEC 10.6's per-call rule, a slot whose distinct bindings would take slot
                 // variables is the located limit, not an Origin conflict.
@@ -448,8 +449,6 @@ public sealed partial class Binding
         }
 
         proof = this.ReferenceArgumentProof(function, frame.Types, scope, container, use, frame.Lengths);
-        var parameters = required.Components[0];
-        var binder = required.Binder;
         for (var i = 0; i < count; i++)
         {
             if (function.GenericArguments[i] is LengthParameterKoto)
@@ -459,7 +458,7 @@ public sealed partial class Binding
 
             var perCall = 0UL;
             var foreign = false;
-            InputOrigins(frame.Types[i]!, parameters, binder, use, false, ref perCall, ref foreign);
+            InputOrigins(frame.Types[i]!, opened.Components[0], use, false, ref perCall, ref foreign);
             if (perCall != 0 || foreign)
             {
                 // SPEC 10.6, 15.3.6: when the binding fits and its Constraints hold, a bound argument would hold an input Origin bound at
@@ -660,18 +659,18 @@ public sealed partial class Binding
     private (int Slot, ulong Parameters)? PerCallReferenceSlot(Koto use, BindingSymbol symbol, FunctionKoto function, BoundType required, BindingScope scope, GenericsKoto? explicitReference, BoundType? container)
     {
         var count = function.GenericArguments.Count;
-        var binder = required.Binder;
-        if (binder is null)
+        if (required.Binder is null)
         {
             return null;
         }
 
+        var opened = this.OpenedSignature(required, null);
         var signature = new FnSig(function);
         var frame = this.infer.Rent(CallSlotCount(function), use, scope);
         var fromResult = this.infer.Rent(CallSlotCount(function), use, scope);
         try
         {
-            if (!this.InferReferenceSlots(signature, function, required, frame, container, true, false, explicitReference))
+            if (!this.InferReferenceSlots(signature, function, opened, frame, container, true, false, explicitReference))
             {
                 return null;
             }
@@ -680,13 +679,12 @@ public sealed partial class Binding
             fromResult.ClearLengths(CallSlotCount(function));
             this.SeedReferenceContainer(function, container, fromResult);
             if (signature.Result is not { } writtenResult ||
-                !this.Infer(this.CallMemberPattern(writtenResult, container), required.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
+                !this.Infer(this.CallMemberPattern(writtenResult, container), opened.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
             {
                 return null;
             }
 
             (int Slot, ulong Parameters)? slot = null;
-            var parameters = required.Components[0];
             for (var i = 0; i < count; i++)
             {
                 if (function.GenericArguments[i] is LengthParameterKoto)
@@ -720,7 +718,7 @@ public sealed partial class Binding
 
                 var perCall = 0UL;
                 var foreign = false;
-                InputOrigins(argument, parameters, binder, use, false, ref perCall, ref foreign);
+                InputOrigins(argument, opened.Components[0], use, false, ref perCall, ref foreign);
                 if (foreign)
                 {
                     return null;
@@ -837,7 +835,7 @@ public sealed partial class Binding
                 // region conjuncts and drops them; the erasure at the value forms them (ErasesToFunction). The candidate reads its
                 // signature's verdict below, so its parts that failed where written are wildcards of the comparison (rule W).
                 var rows = this.comparisonRows.Count;
-                var fits = this.ContractFits(use, symbol, ContractComparison(required, this.comparisonRows), container, null, frame, operations, origins, inputs, this.RefutedSignatureParts(function));
+                var fits = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame, operations, origins, inputs, this.RefutedSignatureParts(function));
                 this.DropComparisonRows(rows);
                 if (!fits)
                 {

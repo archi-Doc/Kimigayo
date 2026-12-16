@@ -316,10 +316,10 @@ public sealed partial class Binding
 
         // SPEC 3.8: the relation; Never relates only to itself. A Function Type's own syntax binds its per-call inputs (SPEC 8.10).
         // The pair is in its fit's orientation and `variance` is its position's, composed down to it (SPEC 15.3.5): Covariant relates
-        // `actual` to `expected`, Contravariant the reverse, Invariant both ways. `skipOrigin` leaves the outer Origin to an
-        // instantiation that already fixed it; `instance` is the Callable comparison whose per-call Origins the parts are compared under.
+        // `actual` to `expected`, Contravariant the reverse, Invariant both ways. `instance` is the Callable comparison whose per-call
+        // Origins the parts are compared under.
         internal bool Fits(
-            BoundType actual, BoundType expected, OriginVariance variance = OriginVariance.Covariant, bool skipOrigin = false, CallableInstance instance = default)
+            BoundType actual, BoundType expected, OriginVariance variance = OriginVariance.Covariant, CallableInstance instance = default)
         {
             if (!this.formed)
             {
@@ -328,7 +328,7 @@ public sealed partial class Binding
                 (this.scoped, this.heldMark) = (instance.Scope is not null, this.owner.heldPairs);
                 try
                 {
-                    return this.Fits(actual, expected, variance, skipOrigin, instance) && !this.Held;
+                    return this.Fits(actual, expected, variance, instance) && !this.Held;
                 }
                 finally
                 {
@@ -342,15 +342,14 @@ public sealed partial class Binding
 
             if (this.parts is not { } parts || instance.Expected is not null || this.Discharged(actual, expected))
             {
-                return this.RelateOnce(actual, expected, variance, skipOrigin, instance);
+                return this.RelateOnce(actual, expected, variance, instance);
             }
 
             // A relation of composite parts entered before in this invariance answers as it did there (RelationPart.Same), a part of this
-            // meeting's own pair and variance; the comparison of a Function part, an instantiated outer Origin and a root's own inputs are
-            // walked where they occur.
+            // meeting's own pair and variance; the comparison of a Function part and a root's own inputs are walked where they occur.
             var (sub, sup) = Oriented(actual, expected, variance);
             var key = (sub, sup, variance == OriginVariance.Invariant);
-            var once = !skipOrigin && sub.Components.Count != 0 && sub.Kind is not (BoundTypeKind.Function or BoundTypeKind.FunctionItem);
+            var once = sub.Components.Count != 0 && sub.Kind is not (BoundTypeKind.Function or BoundTypeKind.FunctionItem);
             if (once && this.binding!.enteredParts.TryGet(key, this.partQuery, out var earlier))
             {
                 var first = parts[earlier];
@@ -368,7 +367,7 @@ public sealed partial class Binding
             var outerLeavesRows = this.binding!.fitLeavesRows;
             parts.Add(default(RelationPart) with { PositionEnd = positionStart });
             this.binding.fitLeavesRows = false;
-            var holds = this.Relate(actual, expected, variance, skipOrigin, instance);
+            var holds = this.Relate(actual, expected, variance, instance);
             var failed = holds ? default : this.facts.Count > factStart ? this.facts[factStart] : this.failure;
             parts[entry] = new(
                 actual, expected, variance, holds, this.binding.fitLeavesRows, failed, factStart, this.facts.Count, positionStart, parts[entry].PositionEnd, parts.Count);
@@ -402,7 +401,7 @@ public sealed partial class Binding
 
         // DECISIONS BU-19 (fittingParts): a composite pair of two distinct Origin-free Types this walk found holding under `instance`
         // holds again without a visit; any other pair is related.
-        private bool RelateOnce(BoundType actual, BoundType expected, OriginVariance variance, bool skipOrigin, in CallableInstance instance)
+        private bool RelateOnce(BoundType actual, BoundType expected, OriginVariance variance, in CallableInstance instance)
         {
             var (sub, sup) = Oriented(actual, expected, variance);
             var key = (sub, sup, variance == OriginVariance.Invariant);
@@ -412,7 +411,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            var holds = this.Relate(actual, expected, variance, skipOrigin, instance);
+            var holds = this.Relate(actual, expected, variance, instance);
             if (once && holds)
             {
                 this.owner.fittingParts.Set(key, this.fitQuery, instance);
@@ -466,7 +465,7 @@ public sealed partial class Binding
 
         // The relation of a pair in its fit's orientation: its head orients it once, every asymmetric step reads `sub` and `sup`, and
         // each component goes on in the fit's orientation with its variance composed (ComposeVariance).
-        private bool Relate(BoundType actual, BoundType expected, OriginVariance variance, bool skipOrigin, in CallableInstance instance)
+        private bool Relate(BoundType actual, BoundType expected, OriginVariance variance, in CallableInstance instance)
         {
             this.owner.relationVisits++;
             var (sub, sup) = Oriented(actual, expected, variance);
@@ -493,7 +492,7 @@ public sealed partial class Binding
             {
                 // A determined side is its image, related in the fit's orientation.
                 var (actualImage, expectedImage) = Oriented(subImage ?? sub, supImage ?? sup, variance);
-                return this.Relate(actualImage, expectedImage, variance, skipOrigin, instance);
+                return this.Relate(actualImage, expectedImage, variance, instance);
             }
 
             if (sub.Kind == BoundTypeKind.Primitive || sup.Kind == BoundTypeKind.Primitive || !this.SameShape(sub, sup))
@@ -504,12 +503,7 @@ public sealed partial class Binding
             }
 
             var structural = this.part is OriginPart.Structural or OriginPart.Everywhere;
-            var (outer, longer, shorter) = (OuterOriginFit.None, BoundOrigin.Static, BoundOrigin.Static);
-            if (!skipOrigin)
-            {
-                (outer, longer, shorter) = this.owner.FitOuterOrigins(sub, sup, this.use, this.Site, instance);
-            }
-
+            var (outer, longer, shorter) = this.owner.FitOuterOrigins(sub, sup, this.use, this.Site, instance);
             if (outer == OuterOriginFit.Mismatch)
             {
                 return this.End(instance, actual, expected);
@@ -580,13 +574,15 @@ public sealed partial class Binding
                 // neither the verdict nor the failure's kind depends on the side written first. A comparison that fails keeps none of the
                 // region conjuncts it left as rows: its failure is its one fact (SPEC 15.6.1, 23.1.2); one that holds keeps them for the
                 // reader, also when another part of the walk fails.
-                var comparison = Comparison(sub, sup, instance, InComparison(instance) ? instance.Rows : this.Rows);
+                // Each comparison opens its own required side, at one level of the chain.
+                var enclosing = instance.Enclosing;
+                var comparison = this.Comparison(sub, sup, enclosing, instance.Scope, InComparison(instance) ? instance.Rows : this.Rows);
                 var rows = comparison.Rows?.Count ?? 0;
-                var fits = this.FunctionFits(sub, sup, invariant, comparison);
+                var fits = this.FunctionFits(invariant, comparison);
                 if (invariant && !ReferenceEquals(sub, sup) && !this.ended)
                 {
                     var first = this.failure;
-                    var exchanged = this.FunctionFits(sup, sub, invariant, comparison.Exchanged);
+                    var exchanged = this.FunctionFits(invariant, this.Comparison(sup, sub, enclosing, instance.Scope, comparison.Rows));
                     this.failure = fits || (!exchanged && first.Kind == ComparisonFailureKind.Limit && this.failure.Kind != ComparisonFailureKind.Limit) ? this.failure : first;
                     fits &= exchanged;
                 }
@@ -709,15 +705,22 @@ public sealed partial class Binding
             => instance.Actual is not null ? InstanceOutlives(a, b, instance, this.owner, this.binding, this.use, condition) :
                 this.binding is null ? OriginOutlives(a, b) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
 
+        // The comparison of `implementation`, whose per-call inputs its own syntax binds, with `required`, opened (OpenedSignature; as written
+        // where the walk compares no Origins), nested in the comparisons `outer` names and judged in `scope`, its region conjuncts taken by
+        // `rows` (CallableInstance.Rows).
+        private readonly CallableInstance Comparison(BoundType implementation, BoundType required, ComparisonPremises? outer, BindingScope? scope, List<BindingObligation>? rows)
+            => new(implementation, implementation.Binder, this.part == OriginPart.Everywhere ? required : this.owner.OpenedSignature(required, outer), required.Binder, outer) { Scope = scope, Rows = rows };
+
         // SPEC 10.7, 15.3.7: an implementation fits a required signature when its inputs accept the required inputs and its result fits
         // the required result. Each input the implementation binds per call is instantiated at the required input in the same position,
-        // per call or fixed, so only its referent is compared; every other input is compared as written, contravariantly. Inside a Function
+        // per call or fixed (CallableInstance.Instantiate); every other input is compared as written, contravariantly. Inside a Function
         // Type only `Everywhere` treats Origin bindings as equal, and `Contract` stays a whole-contract comparison. Under the owner's (a),
         // the implementation's own well-formedness, its inputs' and result's, is one of its conditions, proven from the required
         // signatures' own well-formedness (the instance's premises) and the premises at the use (FailedSignatureWellFormedness), a
         // failure classed as every failed condition of a comparison is (ComparedRegionLimit); without a Binding no premise is visible.
-        private bool FunctionFits(BoundType actual, BoundType expected, bool invariant, in CallableInstance instance)
+        private bool FunctionFits(bool invariant, in CallableInstance instance)
         {
+            var (actual, expected) = (instance.Actual!, instance.Expected!);
             var actualInputs = actual.Components[0];
             var expectedInputs = expected.Components[0];
             if (!ReferenceEquals(actualInputs, expectedInputs) &&
@@ -729,7 +732,7 @@ public sealed partial class Binding
             var outer = this.part;
             var everywhere = outer == OriginPart.Everywhere;
             this.part = outer is OriginPart.Everywhere or OriginPart.Contract ? outer : OriginPart.Judged;
-            var fits = this.MembersFit(actual, expected, invariant, instance);
+            var fits = this.MembersFit(invariant, instance);
             this.part = outer;
             if (!fits || this.binding is null || everywhere || this.binding.FailedSignatureWellFormedness(actual, instance, this.use!) is not { } formed)
             {
@@ -744,21 +747,21 @@ public sealed partial class Binding
 
         // The members in the comparison's orientation: each input at a contravariant position and the result at a covariant one, both
         // `==` where the Function part is invariant (SPEC 15.3.5).
-        private bool MembersFit(BoundType actual, BoundType expected, bool invariant, in CallableInstance instance)
+        private bool MembersFit(bool invariant, in CallableInstance instance)
         {
+            var (actual, expected) = (instance.Actual!, instance.Expected!);
             var actualInputs = actual.Components[0];
             var expectedInputs = expected.Components[0];
             var (inputs, result) = invariant ? (OriginVariance.Invariant, OriginVariance.Invariant) : (OriginVariance.Contravariant, OriginVariance.Covariant);
             for (var i = 0; !this.Discharged(actualInputs, expectedInputs) && i < actualInputs.Components.Count; i++)
             {
-                var input = actualInputs.Components[i];
-                if (!this.Fits(input, expectedInputs.Components[i], inputs, skipOrigin: instance.IsQuantifiedInput(input, i), instance: instance))
+                if (!this.Fits(actualInputs.Components[i], expectedInputs.Components[i], inputs, instance))
                 {
                     return this.Fail(this.failure.Within((byte)(i + 1)));
                 }
             }
 
-            return this.Fits(actual.Components[1], expected.Components[1], result, instance: instance) ||
+            return this.Fits(actual.Components[1], expected.Components[1], result, instance) ||
                 this.Fail(this.failure.Within(ComparisonFailure.ResultStep));
         }
     }

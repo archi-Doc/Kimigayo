@@ -244,15 +244,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // n regions each also with a chain end of its own (ends: the read meet is one node beside the meet's choice of ends), two operands
     // that each also bound n reassigned locals, whose own candidates are no choice (spread), and n levels of two `var` regions, each over
     // both of the level below (tw: 2^n paths of reading in turn, each region read once; valid by `n outlives g`, which the candidate (p
-    // and q) of a{n} met with g needs). Each size is valid. A5's Origin work and the candidate steps grow linearly with n = 8 to 64
-    // (asserted; the time is printed); ends to 32 alone, since from n = 64 its class's chains take a second bitset word, a step that dev's
-    // law shows alike without the read (ruling 8.3; both builds' 64 and 128 are in the commit).
+    // and q) of a{n} met with g needs). A region fixed at its call whose value is a raw Borrow that Owned read is read as a meet is (PLAN
+    // G2297): n calls in a chain, each with a Borrow held during its result (calls); n raw Borrows that outlive each other in a ring, a
+    // Borrow held during a call over one (ring). Each size is valid. A5's Origin work and the candidate steps grow linearly with n = 8 to
+    // 64 (asserted; the time is printed); ends to 32 alone, since from n = 64 its class's chains take a second bitset word, a step that
+    // dev's law shows alike without the read (ruling 8.3; both builds' 64 and 128 are in the commit).
     [Theory]
     [InlineData("chain", new[] { 8, 16, 32, 64 })]
     [InlineData("fan", new[] { 8, 16, 32, 64 })]
     [InlineData("ends", new[] { 8, 16, 32 })]
     [InlineData("spread", new[] { 8, 16, 32, 64 })]
     [InlineData("tw", new[] { 8, 16, 32, 64 })]
+    [InlineData("calls", new[] { 8, 16, 32, 64 })]
+    [InlineData("ring", new[] { 8, 16, 32, 64 })]
     public void AMeetsInferredOperandsAreReadOncePerClass(string form, int[] sizes)
     {
         var rows = sizes.Select(n =>
@@ -343,12 +347,14 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G1961 (SPEC 15.3.6, 15.6.5): z.s reads hz.s, and d, which carries it, reads its upper end against its chain ends (ChainsOf):
-    // hops, n `var` regions from z.s to the one end t, and ends, n ends t{i} behind one. A request reads each region from z.s
+    // hops, n `var` regions from z.s to the one end t, ends, n ends t{i} behind one, and lets (PLAN G2255), n unannotated Closures over z.s,
+    // each compared with a Function Type whose result is a region of its own. A request reads each region from z.s
     // once (CandidateSteps) and proves each end once, so the steps and the proofs' requests grow linearly with n = 8 to 64 (asserted; the
     // counts and time are printed). Each size is valid.
     [Theory]
     [InlineData("hops")]
     [InlineData("ends")]
+    [InlineData("lets")]
     public void ARegionsChainEndsAreReadOncePerRequest(string form)
     {
         int[] sizes = [8, 16, 32, 64];
@@ -1256,6 +1262,16 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 $"    let u: ref/i32 during (a{n} and g) = n\n    return 0\npublic func main() => ()\n";
         }
 
+        if (form is "calls" or "ring")
+        {
+            var body = form == "calls"
+                ? "        let t0 = (*p)@ref\n" + string.Concat(regions.Select(static i => $"        let t{i} = id2(.Some(t{i - 1}))\n        let m{i}: ref/i32 during t{i} = s\n"))
+                : string.Concat(regions.Select(static i => $"        let a{i} = (*p)@ref\n")) + string.Concat(regions.Select(i => $"        let r{i}: ref/i32 during a{i} = a{(i % n) + 1}\n")) +
+                    $"        let t = id2(.Some(a1))\n        let m{n}: ref/i32 during t = s\n";
+            return "func need<T>(t: T) -> ()\n    T is Owned\nfunc id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\n" +
+                $"func f(p: raw/i32, s: ref/i32 during static)\n    unsafe\n{body}        need(m{n})\npublic func main() => ()\n";
+        }
+
         var (chain, meet) = (form == "chain", string.Join(" and ", regions.Select(static i => $"r{i}")));
         var ends = form == "ends" ? string.Concat(regions.Select(static i => $", g{i}: ref/i32")) : string.Empty;
         return $"func f(q: ref/i32, a: ref/i32, {string.Join(", ", regions.Select(static i => $"p{i}: ref/i32"))}{ends}) -> ref/i32 during q\n" +
@@ -1913,13 +1929,18 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // ARegionsChainEndsAreReadOncePerRequest's program at n.
     private static string ChainEnds(string form, int n)
     {
-        var (hops, all) = (form == "hops", Enumerable.Range(0, n));
+        var ends = Enumerable.Range(0, form == "ends" ? n : 1);
         var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-            "func f(x: ref/i32, hz: C").AppendJoin(string.Empty, all.Take(hops ? 1 : n).Select(static i => $", t{i}: ref/i32")).Append(") -> ref/i32 during t0\n    origin x outlives hz.s\n")
-            .AppendJoin(string.Empty, all.Take(hops ? 1 : n).Select(static i => $"    origin hz.s outlives t{i}\n"))
+            "func f(x: ref/i32, hz: C").AppendJoin(string.Empty, ends.Select(static i => $", t{i}: ref/i32")).Append(") -> ref/i32 during t0\n    origin x outlives hz.s\n")
+            .AppendJoin(string.Empty, ends.Select(static i => $"    origin hz.s outlives t{i}\n"))
             .Append("    var zk: C{z} = hz@move\n    let d = func [zk@move] (y: ref/i32 during x) -> ref/i32 during z.s => y\n    var r0 = d(x)\n")
-            .AppendJoin(string.Empty, all.Skip(1).Select(i => hops ? $"    var r{i} = r{i - 1}\n" : $"    let e{i}: Option<ref/(ref/i32 during r0) during t{i}> = .None\n"));
-        return source.Append(CultureInfo.InvariantCulture, $"    return r{(hops ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
+            .AppendJoin(string.Empty, Enumerable.Range(1, n - 1).Select(i => form switch
+            {
+                "hops" => $"    var r{i} = r{i - 1}\n",
+                "ends" => $"    let e{i}: Option<ref/(ref/i32 during r0) during t{i}> = .None\n",
+                _ => $"    var r{i} = r0\n    let c{i} = func [] (w: ref/i32 during z.s) -> ref/i32 during z.s => w\n    let p{i}: (ref/i32 during z.s) -> ref/i32 during r{i} = c{i}@move\n",
+            }));
+        return source.Append(CultureInfo.InvariantCulture, $"    return r{(form == "hops" ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
     }
 
     // APublishedDiamondOfRegionsIsReadOnce's program at n.

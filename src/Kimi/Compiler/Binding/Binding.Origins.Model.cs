@@ -363,11 +363,13 @@ public sealed class BoundOrigin
         this.Slot = slot;
         this.Name = name ?? kind.ToString();
         this.Operands = operands ?? [];
-        this.InputIndex = slot;
+        this.InputIndex = this.IsRigid ? slot % RigidLevel : slot;
     }
 
     /// <summary>The slot of a raw anchor whose borrow is exclusive (Exclusive); a shared one's is 0.</summary>
     internal const int ExclusiveAnchorSlot = 1;
+
+    private const int RigidLevel = 1 << 16; // The slots of one level (InputSlot).
 
     public static BoundOrigin Static { get; } = new(OriginKind.Static, name: "static");
 
@@ -396,6 +398,9 @@ public sealed class BoundOrigin
     // SPEC 15.6.5: the root occurrence of the one Borrow a Place atom names (Binding.PlaceAtom), its identity beside its binder, which
     // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. Null for every other atom.
     internal Koto? BorrowRoot { get; init; }
+
+    // SPEC 15.3.4, 15.3.7: whether this is a comparison's rigid Origin (InputSlot), not an input's declared one.
+    internal bool IsRigid => this.Kind == OriginKind.Input && this.Slot >= RigidLevel;
 
     internal int TargetSlot { get; init; }
 
@@ -428,6 +433,15 @@ public sealed class BoundOrigin
     // Whether a raw anchor's borrow is exclusive (SPEC 5.2.2, 15.2.3), part of its identity as its slot: a raw Place lent in both modes has
     // two atoms. Binding.LentOrigin alone forms the exclusive one.
     internal bool Exclusive => this is { Kind: OriginKind.Anchor, Slot: ExclusiveAnchorSlot };
+
+    // SPEC 15.3.4, 15.3.7: the slot of input `input`'s atom at `level`, the one owner of the levels. Level 0 is the per-call Origin that a
+    // signature's syntax declares. A comparison nested in n others (ComparisonPremises) reads its required signature's as the atom at level
+    // n + 1: one Origin for one comparison and slot, another at every other level of its chain. The level is part of the identity as the
+    // slot (as ExclusiveAnchorSlot is); Binder, Declaration and InputIndex are the declared atom's, so a record shows it as that input's
+    // omitted Origin. Nothing limits a signature's inputs, so one with RigidLevel of them is refused here, before two levels share a slot.
+    internal static int InputSlot(int level, int input)
+        => input < RigidLevel ? checked((level * RigidLevel) + input)
+            : throw new InvalidOperationException($"A compared signature has {RigidLevel} inputs or more (InternalInvariant; PLAN G2248).");
 }
 
 /// <summary>A retained semantic requirement, independent of successful name resolution. An <see cref="BindingObligationKind.OriginOutlives"/>
@@ -475,10 +489,13 @@ internal sealed class ComparisonPremises(BoundType required, ComparisonPremises?
     internal ComparisonPremises? Outer { get; } = outer;
 }
 
-// SPEC 10.7, 15.3.7: one Callable comparison of an implementation signature (Actual) with a required one (Expected), nested in the
-// comparisons Outer names. The Origins that the implementation binds per call are instantiated at the required inputs in the same
-// positions; the required per-call Origins are rigid symbols of the comparison, related only through the required signatures' own
-// well-formedness, and every other Origin is compared as written. A comparison without an implementation signature (ContractFits
+// SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation signature (Actual) with a required one (Expected), nested in the
+// comparisons Outer names. Expected is the required signature opened (Binding.OpenedSignature): its own per-call Origins are this
+// comparison's rigid ones (BoundOrigin.InputSlot), which no other comparison of the chain names, whatever syntax formed its signatures; a
+// requirement's are its declaration's. They are related only by the required signatures' own well-formedness. The implementation's own
+// per-call Origins are the ones its syntax declares; each is read as the required input's outer Origin at its position, of a borrow or a
+// pair layer (Instantiate). So no Origin that a Function Type's syntax declares is an end of a relation, and every other Origin is compared
+// as written. A comparison without an implementation signature (ContractFits
 // solves the implementation's Origins itself) only carries the premises. Rows is the comparison's row sink (DECISIONS <G492-a (iii)>,
 // SPEC 15.6.1 under the owner's O-261 Q2 (a)): the reader that built the query takes the region conjuncts its premises leave unproven
 // (Binding.LeavesBodyRows) and forms or drops them; null: no reader, so such a conjunct is not proven. A nested comparison inherits it.
@@ -516,19 +533,16 @@ internal readonly struct CallableInstance
     internal BindingScope? Scope { get; init; }
 
     // SPEC 8.6.1, 8.6.3: the conformance whose Type's clauses and own bindings' conditions a request assumes too, beside the required
-    // signature's well-formedness (AddConformingPremises); null but for the result premises that ReadsConformingType names.
+    // signature's well-formedness (AddConformingPremises); null but for the result premises that ReadsConformingType names: one row's of a
+    // root comparison, which no comparison nested in it, exchanged or not, carries.
     internal BoundConformancePath? Conforming { get; init; }
 
-    // The row sink of the reader that built the query (see the type's contract); a nested comparison and an exchanged one carry it.
+    // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
 
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
-
-    // The comparison with its sides exchanged, nested in the same comparisons and judged in the same scope: the second half of an
-    // invariant position's two-way relation (SPEC 3.8, 15.3.5; RelationWalk.Fits).
-    internal CallableInstance Exchanged => new(this.expected, this.expectedBinder, this.actual, this.actualBinder, this.outer) { Scope = this.Scope, Rows = this.Rows };
 
     // Whether `other` is this comparison: the same signatures, binders, enclosing comparisons, scope, conformance and row sink (without a
     // boxing Equals).
@@ -537,11 +551,8 @@ internal readonly struct CallableInstance
             ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
             ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Rows, other.Rows);
 
-    // A direct input whose outer Origin the implementation binds at that input's own position.
-    internal bool IsQuantifiedInput(BoundType input, int position)
-        => this.actualBinder is not null && Binding.IsBorrow(input.Semantics) && input is { Kind: BoundTypeKind.Semantics, Components.Count: 1, OriginArguments.Count: 0, Origin: { Kind: OriginKind.Input, Occurrence: null } origin } &&
-            ReferenceEquals(origin.Binder, this.actualBinder) && origin.Slot == position;
-
+    // The implementation's own per-call Origin of input i, the outer Origin its syntax declares there, as the required input i's; any other
+    // Origin is itself.
     internal BoundOrigin Instantiate(BoundOrigin origin)
     {
         if (this.actual is null || this.actualBinder is null || origin is not { Kind: OriginKind.Input, Occurrence: null } || !ReferenceEquals(origin.Binder, this.actualBinder) ||
@@ -551,14 +562,14 @@ internal readonly struct CallableInstance
             return origin;
         }
 
-        var input = this.actual.Components[0].Components[origin.Slot];
-        return ReferenceEquals(input.Origin, origin) && this.IsQuantifiedInput(input, origin.Slot) && this.expected.Components[0].Components[origin.Slot].Origin is { } required ? required : origin;
+        return ReferenceEquals(this.actual.Components[0].Components[origin.Slot].Origin, origin) && this.expected.Components[0].Components[origin.Slot].Origin is { } required ? required : origin;
     }
 
-    // A per-call Origin of the required signature: the outer Origin of a direct required input, bound by that signature at its slot.
+    // A per-call Origin of the required signature: the outer Origin of a direct required input, bound by that signature at its slot; an
+    // enclosing comparison's is not this one's.
     internal bool IsRequiredSlot(BoundOrigin origin)
         => this.expected is not null && this.expectedBinder is not null && origin is { Kind: OriginKind.Input, Occurrence: null } && ReferenceEquals(origin.Binder, this.expectedBinder) &&
-            (uint)origin.Slot < (uint)this.expected.Components[0].Components.Count && ReferenceEquals(this.expected.Components[0].Components[origin.Slot].Origin, origin);
+            (uint)origin.InputIndex < (uint)this.expected.Components[0].Components.Count && ReferenceEquals(this.expected.Components[0].Components[origin.InputIndex].Origin, origin);
 
     // SPEC 10.7, 15.3.6: a universal Origin of the implementation that none of its inputs mentions, such as the result-only `s` of
     // `constant() -> ref/i32 during s`, is a call-time Origin that each call instantiates; it is instantiated to an open region of the

@@ -200,7 +200,8 @@ public sealed partial class Binding
         this.originRowsVersion = this.storageVersion; // Once the walk passed its checks (BU-102).
     }
 
-    // PLAN G492-a (ii), the owner's O-363 (a): a row that names a `let` region of its own body as the region (a comparison's row; the
+    // PLAN G492-a (ii), the owner's O-363 (a): a row that names a region of its own body that has a value as the region (a comparison's row
+    // over one published as an inclusion, EqualValue; the
     // owner's O-397 (A): a nested signature's written result formed where written, whose occurrence lies in the nested signature, so
     // its clause names the region, PLAN G962) names an inference variable no other row of the body names (they read its value). Its
     // value, which the declaration fixes, is its bound: the row `value outlives region` beside it, under its condition, so A5 solves
