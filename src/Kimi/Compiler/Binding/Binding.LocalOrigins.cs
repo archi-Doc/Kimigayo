@@ -29,11 +29,11 @@ public sealed partial class Binding
     // are kept apart from declared Origin contracts, which are completed before bodies bind; entries are reused across binds.
     private readonly InitializerOriginRows initializerOrigins;
 
-    // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds.
+    // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds that take part (CandidateMeet).
     private void MeetInitializerBound(OriginDeclaration pending, BoundOrigin variable, BoundOrigin bound)
     {
         var replacements = pending.Forming.Replacements;
-        replacements[variable] = replacements.TryGetValue(variable, out var previous) ? this.Meet(previous, bound) : bound;
+        replacements[variable] = replacements.TryGetValue(variable, out var previous) ? this.CandidateMeet(previous, bound, variable.Binder!) : bound;
         this.originStateVersion++;
     }
 
