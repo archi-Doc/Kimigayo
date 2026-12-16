@@ -79,7 +79,13 @@ public sealed partial class Binding
                 return this.RestsOnHeld(held, ConstraintProof.Refuted);
             }
 
-            // SPEC 15.6.1 (RR-1 c2 design 2.2, 2.3): the members first, then what the implementation owes (ContractFits' order).
+            // SPEC 10.7, 15.6.1 (RR-1 c2 design 0.1, 2.1, 2.3): the implementation's signature under the solution, the solve having read
+            // the written parts; a result that one side lacks takes the required part's place (the verdict is Unknown), a `Never` result is
+            // compared as the required result (CompatibleResult); then the walk's Function arm fits the members and owes the rows
+            // (ContractRelations.Owe), the result premises, a getter's too, under the conformance (SPEC 15.3.7, 11.9.1). R7-C3 (C-f4;
+            // design §3, J3; SPEC 8.2.3, 8.6.3): the walk reads each pair in the comparison's one view, the requirement's premises at this
+            // conformance (`scope`), both sides in their form there (`formed`); the slots' correspondence above and the solve read the
+            // Types as given.
             for (int i = 0, j = 0; i < requirement.InputCount; i++)
             {
                 if (requirement.Input(i) is null)
@@ -87,48 +93,26 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var required = demanded[j];
-                var actual = Translate(this.WrittenSignaturePart(implementation, i)!);
-                if (actual is null || !this.IsSubtypeAt(this.ClassForm(required, scope, out _), this.ClassForm(actual, scope, out _), requirement.Binder, comparison))
+                if (Translate(this.WrittenSignaturePart(implementation, i)!) is not { } actual)
                 {
                     return ConstraintProof.Refuted;
                 }
 
-                written[j++] = actual; // The solve has read the written part; the input under the solution takes its place.
+                (written[j], demanded[j]) = (this.ClassForm(actual, scope, out _), this.ClassForm(demanded[j], scope, out _));
+                j++;
             }
 
-            // R7-C3 (C-f4; design §3, J3; SPEC 8.2.3, 8.6.3): each relation of the whole-contract comparison reads its pair in the comparison's
-            // one view, the requirement's premises at this conformance (`scope`), each side in its form there; the slots' correspondence
-            // above and the Origin inference read the Types as given.
-            var result = produced is not null ? Translate(produced) : null;
-            if (result is not null && expected is not null)
+            var formed = this.RequirementComparison(demanded.AsSpan(0, count), expected is null ? null : this.ClassForm(expected, scope, out _), requirement.Binder, scope);
+            var place = formed.Expected!.Components[1];
+            var result = produced is not null && expected is not null && Translate(produced) is { } translated ? this.ClassForm(translated, scope, out _) : null;
+            var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(written.AsSpan(0, count)), result is null ? place : CompatibleResult(result, place)]);
+            var walk = new RelationWalk(this, this, requirement.Binder, OriginPart.Judged);
+            if (!walk.Compare(new(signature, implementation.Binder, declaringType, pairs, origins, inputs) { Conforming = conformance }, formed))
             {
-                var (formedResult, formedExpected) = (this.ClassForm(result, scope, out _), this.ClassForm(expected, scope, out _));
-                if (!this.IsSubtypeAt(CompatibleResult(formedResult, formedExpected), formedExpected, requirement.Binder, comparison))
-                {
-                    return ConstraintProof.Refuted;
-                }
+                return walk.Failure.Clause is not null ? this.RestsOnHeld(held, ConstraintProof.Refuted) : ConstraintProof.Refuted; // A clause reads the solution above.
             }
 
-            for (var j = 0; j < count; j++)
-            {
-                if (this.OweInput(written[j], demanded[j], j, requirement.Binder, comparison).Kind != ComparisonFailureKind.None)
-                {
-                    return ConstraintProof.Refuted;
-                }
-            }
-
-            if (this.OweClauses(implementation.Binder, origins, inputs, requirement.Binder, declaringType, comparison) is not null)
-            {
-                return this.RestsOnHeld(held, ConstraintProof.Refuted); // It reads the solution above.
-            }
-
-            if (result is not null && this.OweResult(implementation.Binder, pairs, result, requirement.Binder, comparison with { Conforming = conformance }).Kind != ComparisonFailureKind.None)
-            {
-                return ConstraintProof.Refuted; // SPEC 15.3.7, 11.9.1: the implementation's result premises, a getter's too, follow from the requirement's.
-            }
-
-            return result is null || expected is null ? ConstraintProof.Unknown : this.RestsOnHeld(held, ConstraintProof.Proven);
+            return result is null ? ConstraintProof.Unknown : this.RestsOnHeld(held, ConstraintProof.Proven);
         }
         finally
         {

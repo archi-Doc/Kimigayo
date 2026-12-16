@@ -24,8 +24,8 @@ namespace Kimi.Compiler;
 // inherits, never a child's (8.6.1, O-820); another conformance of the Type gives nothing. Today only the result rows that no comparison
 // asked before RR-1 read them (ReadsConformingType). They become premises of every row of a conformance, and the choice of rows goes (C7),
 // when every use of a conformance as evidence owes its conditions (PLAN G2242) and every occurrence of a Type owes its clauses (PLAN
-// G2225). A definition's comparison starts the walk at its signature (ContractFits, ComparedContract), but CompareCallableContracts
-// still fits its members and owes the rows itself; it goes when it starts the walk with 0 moves (RR-1 c2, 2e's remainder).
+// G2225). A root comparison (ContractFits, CompareCallableContracts) forms the implementation's signature (ComparedContract) and starts
+// the walk at its Function arm, which fits the members and owes the rows (Owe).
 public sealed partial class Binding
 {
     // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
@@ -394,14 +394,14 @@ public sealed partial class Binding
                 comparison) { Clause = clause.Syntax };
         }
 
-        return this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison);
+        return this.OweResult(function, implementation.Pairs, actual.Components[1], use, implementation.Conforming is { } conforming ? comparison with { Conforming = conforming } : comparison);
     }
 
     // RR-1 c2 design 1.2: the implementation of one comparison, the walk's Function arm's operand (RelationWalk.FunctionFits): its signature,
-    // a Function Type, and for a definition's contract (a root comparison, ContractFits) what Owe reads beside it: the definition, the
-    // Type instance a member is reached through (Declaring, its clauses' container), the binding of its Type slots (Pairs) and the solution
-    // its reader solved before the walk (Origins, Inputs), of which Signature is the image. A nested comparison's is its Function Type
-    // alone, which the arm solves (Solved). A ref struct, as CallSubstitution is one.
+    // a Function Type, and for a definition's contract (a root comparison: ContractFits, CompareCallableContracts) what Owe reads beside
+    // it: the definition, the Type instance a member is reached through (Declaring, its clauses' container), the binding of its Type slots
+    // (Pairs) and the solution its reader solved before the walk (Origins, Inputs), of which Signature is the image. A nested comparison's
+    // is its Function Type alone, which the arm solves (Solved). A ref struct, as CallSubstitution is one.
     private readonly ref struct ComparedContract
     {
         internal ComparedContract(BoundType signature)
@@ -409,7 +409,7 @@ public sealed partial class Binding
             this.Signature = signature;
         }
 
-        internal ComparedContract(BoundType signature, FunctionKoto definition, BoundType? declaring, in CallSubstitution pairs, BoundOrigin[] origins, BoundOrigin[] inputs)
+        internal ComparedContract(BoundType signature, Koto definition, BoundType? declaring, in CallSubstitution pairs, BoundOrigin[] origins, BoundOrigin[] inputs)
         {
             this.Signature = signature;
             this.Definition = definition;
@@ -421,7 +421,7 @@ public sealed partial class Binding
 
         internal BoundType Signature { get; init; }
 
-        internal FunctionKoto? Definition { get; }
+        internal Koto? Definition { get; }
 
         internal BoundType? Declaring { get; }
 
@@ -430,5 +430,9 @@ public sealed partial class Binding
         internal BoundOrigin[]? Origins { get; }
 
         internal BoundOrigin[]? Inputs { get; }
+
+        // The conformance a requirement's witness is compared under (CompareCallableContracts), which its result premises read
+        // (CallableInstance.Conforming, ReadsConformingType); none for any other comparison.
+        internal BoundConformancePath? Conforming { get; init; }
     }
 }
