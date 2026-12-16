@@ -5,13 +5,22 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
+// The open regions of a solve's node and a call's evidence variables (SPEC 10.8, 15.3.6; PLAN G2342).
+// - Responsibility: one open region per (node, key) (openOrigins: a call's own regions, its slot regions and slot variables, a value
+//   call's result region, an annotated outer region); a call's evidence variables, one per evidence occurrence and per-call Origin, the
+//   call's first slot variables (EvidenceVariable, EvidenceOf, EvidenceVariablesOf: the Work family NodeColumns.EvidenceVariables over the
+//   pooled lists), and the instantiation of a known call signature with them (OpenKnownOrigins, with inferPairs and ownQuantifiers).
+// - Invariants: an evidence variable stands for no slot and only bounds it; a call's lists are reset at each run and released at the freeze.
+// - Prohibitions: no record; no node-keyed table of its own.
+
 // SPEC 10.8, 15.3.6: a known call signature as evidence for an outer candidate's slots. Binder quantifies the signature's own Origins
 // (the Function Item or closure declaration, or the Function Type's own syntax); Source is the argument that supplied it.
 internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source);
 
 public sealed partial class Binding
 {
-    // The key of a call's own open region for the callee's i-th Origin, apart from the keys of argument evidence.
+    // The key of a call's own open region for the callee's i-th Origin, the top of the call-region family (a known call signature's
+    // per-call Origins are the call's evidence variables, PLAN G2342).
     private const int UnsolvedKey = int.MinValue / 2;
 
     // The top of the keys of a call's regions for its Type slots' Origins (SlotRegion), below UnsolvedKey / 2.
@@ -38,7 +47,8 @@ public sealed partial class Binding
     // evidence's and a Constraint's (CollectPositionNames), beside 1, -1 and 0.
     private const int EveryPosition = 2;
 
-    // One open region per argument and per Origin the argument's known call signature quantifies (Input slot, or -1 - Parameter slot).
+    // One open region per (node, key): a call's own regions (OpenUnsolvedOrigins, SlotRegion, SlotVariable with the evidence variables,
+    // CallResultRegion) and an annotated outer region (AnnotatedOuterRegion).
     private readonly OpenOriginRows openOrigins;
 
     // The Function Types an OpenKnownOrigins walk is inside, whose own Origins stay their own (QuantifiesInputsOf; DECISIONS R7-M387).
@@ -654,7 +664,7 @@ public sealed partial class Binding
         return this.Record(call, BindingFailure.MissingOrigin, [new(ProblemFactKind.Related, this.FactSite(argument), 1)]);
     }
 
-    // SPEC 15.3.6, 10.8: `type` with each open region that the known call signature of `source` put in place of its k-th per-call input
+    // SPEC 15.3.6, 10.8: `type` with each evidence variable of `source` for its k-th per-call input (EvidenceOf; PLAN G2342)
     // replaced by the outer Origin of the k-th input of `signature`, the required call signature at that parameter: the per-call Origin
     // that alone would satisfy the slot. Null when `type` holds no such open region. With `fixedOnly`, only a required input over a
     // fixed Origin, such as the callee's `x` of `(ref/i32 during x) -> T`, replaces its open region: SPEC 10.7 instantiates the
