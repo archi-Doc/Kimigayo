@@ -1002,7 +1002,7 @@ public sealed partial class Binding
 
         foreach (var variable in inference.Variables)
         {
-            if (!inference.Openable(variable))
+            if (variable.Polarity != 1 || !inference.Openable(variable))
             {
                 continue;
             }
@@ -1494,10 +1494,11 @@ public sealed partial class Binding
             return false;
         }
 
-        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13)): whether `variable` is one the call may open as its region: a covariant Origin parameter
-        // or per-call input of the binder (SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.
+        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13), G441): whether `variable` is one the call may open as its region: an Origin parameter or
+        // per-call input of the binder that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
+        // the expected result alone, or 1; SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.
         internal bool Openable((BoundOrigin Origin, int Polarity) variable)
-            => variable is { Polarity: 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
+            => variable is { Polarity: 0 or 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
 
         // Whether `origin` is a variable of this solve: the binder's Origin parameter or per-call input, or a call's slot variable it
         // values (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.

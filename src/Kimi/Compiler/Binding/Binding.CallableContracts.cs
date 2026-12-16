@@ -72,15 +72,19 @@ public sealed partial class Binding
                 this.CollectOriginInference(written[i], demanded[i], inference, conformance.Use);
             }
 
-            if (this.WrittenSignaturePart(implementation, implementation.InputCount) is { } produced && expected is not null && this.ProjectCallableType(produced, declaringType) is { } projected)
+            var produced = this.WrittenSignaturePart(implementation, implementation.InputCount);
+            if (produced is not null && expected is not null && this.ProjectCallableType(produced, declaringType) is { } projected)
             {
                 this.CollectOriginInference(this.ContractType(projected, scope), expected, inference, conformance.Use, result: true);
             }
 
-            // SPEC 15.3.7: only the implementation's call Origins are solved, also under its result premises and its declared relations.
+            // SPEC 15.3.7: only the implementation's call Origins are solved, also under its result premises, read under Corresponding's binding
+            // (SPEC 8.1.2) as the rows after the solve are, and its declared relations.
+            var pairs = SubstitutionOf(implementation.Binder, declaringType, arguments.AsSpan(0, requirement.GenericCount), default);
+            var bound = produced is not null && Corresponding(produced) is { } corresponding ? this.ContractType(corresponding, scope, self) : null;
             this.CollectDeclaredRelations(inference, declaringType);
             if (!(implementation.Binder is FunctionKoto
-                ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType, default, null)
+                ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType, pairs, bound)
                 : this.SolveOriginInference(inference, origins, inputs, [])))
             {
                 // SPEC 15.3.6: no candidate or a conflict may rest on a skipped held pair. An early verdict (R7-C2e2 e2-5b R2.1): every
@@ -109,8 +113,7 @@ public sealed partial class Binding
                 return this.RestsOnHeld(held, ConstraintProof.Refuted); // It reads the solution above.
             }
 
-            var result = this.WrittenSignaturePart(implementation, implementation.InputCount) is { } output ? Translate(output) : null;
-            var pairs = SubstitutionOf(implementation.Binder, declaringType, arguments.AsSpan(0, requirement.GenericCount), default); // SPEC 8.1.2: Corresponding's binding.
+            var result = produced is not null ? Translate(produced) : null;
             if (result is not null && !this.ProvesResultPremises(implementation.Binder, pairs, result, requirement.Binder, comparison with { Conforming = conformance }))
             {
                 return ConstraintProof.Refuted; // SPEC 15.3.7, 11.9.1: the implementation's result premises, a getter's too, follow from the requirement's.
