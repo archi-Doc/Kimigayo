@@ -449,17 +449,19 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether the relation of the atom of `projection` (OwnedOrigin) to `outer` has only ends fixed in
-    // the forming body (FixedIn), `outer` and every Origin that the projection names, none of them one that `comparison` quantifies
+    // the forming body (FixedIn), `outer` and the projection's nodes (FixedNodes), none of them one that `comparison` quantifies
     // (CallableInstance.Quantifies; none outside a comparison). Only then do the body's premises state the atom's relation in the terms
     // of its ends: a written layer's row waits for them whole (RetainRow), and a comparison asks them (WellFormedPremises.StatedWhole).
     // Temporary, as both.
     private bool FixedRelation(BoundType projection, BoundOrigin outer, in CallableInstance comparison)
-    {
-        if (!FixedIn(outer, this.formingBody) || comparison.Quantifies(outer))
-        {
-            return false;
-        }
+        => FixedIn(outer, this.formingBody) && !comparison.Quantifies(outer) && this.FixedNodes(projection, comparison);
 
+    // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether every Origin that `projection` names is fixed in the forming body (FixedIn) and none is
+    // one that `comparison` quantifies. Only then is the projection's atom one end of a bound, which the instance images whole
+    // (Instantiate and AtCall image Origins at ends, never inside an atom); otherwise its relation is asked by its parts (RetainParts,
+    // WellFormedPremises.NextStored). Temporary, as FixedRelation.
+    private bool FixedNodes(BoundType projection, in CallableInstance comparison)
+    {
         foreach (var origin in this.SummaryOf(projection).Nodes)
         {
             if (!FixedIn(origin, this.formingBody) || comparison.Quantifies(origin))

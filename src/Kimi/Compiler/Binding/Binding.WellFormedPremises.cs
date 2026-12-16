@@ -36,9 +36,11 @@ namespace Kimi.Compiler;
 // it and change of its substituted part between consecutive meets of that pair, and whether that bounds a form whose argument parts
 // alternate beside a shared pattern part is unshown (PLAN G387). One premise session from construction to Dispose (PLAN G778). The
 // frames are Binding's scratch (wellFormedFrames), one stack per nesting level, returned at Dispose.
-// An unresolved projection below a layer is one question, the one atom for what it stores (OwnedOrigin; SPEC 15.2.3; PLAN G2264), never
-// its Origin arguments or its parts, and no item where the whole is held (StatedWhole). Beside the evidence of a call's bounds or of a
-// binding without a written Type, a projection there is the evidence's own, which is well formed: it fits only itself, its arguments invariant.
+// An unresolved projection below a layer is one question, the one atom for what it stores (OwnedOrigin; SPEC 15.2.3; PLAN G2264), and no
+// item where the whole is held (StatedWhole); but a solve's bound over one that names an unfixed or quantified Origin (FixedNodes) is asked by
+// its parts (SPEC 15.2.3's forward implication, RetainParts' list), since no instance images an Origin inside an atom. Beside the
+// evidence of a call's bounds or of a binding without a written Type, a projection there is the evidence's own, which is well formed: it
+// fits only itself, its arguments invariant.
 // Must not: judge, record, oblige or bound: a verdict and its consequence are the consumer's.
 public sealed partial class Binding
 {
@@ -241,6 +243,10 @@ public sealed partial class Binding
         // A Type slot that a substitution replaces: a Type parameter, an original `s/T` or a pair target `T`.
         private static bool IsSlot(BoundType? pattern)
             => pattern is { Kind: BoundTypeKind.TargetProjection } || (pattern is { Kind: BoundTypeKind.Parameter } && !OwnSlot(pattern));
+
+        // The parts a stored walk enters (PartCount), and those of an unresolved projection that NextStored asks by its parts: its subject
+        // and its Contract reference (SPEC 15.2.3).
+        private static int StoredParts(BoundType shape) => shape.Kind == BoundTypeKind.AssociatedProjection ? shape.Components.Count : PartCount(shape);
 
         // Whether only the binding gives a pattern part its shape at the use (SPEC 8.1.2; WellFormedPremise.ByBinding).
         private static bool FormedByBinding(BoundType? pattern, BoundType type) => pattern is not null && !IsSlot(pattern) && !Shaped(pattern, type);
@@ -466,11 +472,18 @@ public sealed partial class Binding
                 // a part read in a bound projection's binding (Projection; PLAN G2227): the binding is its subject's Type, the caller's,
                 // whose atoms the projection's own question stands for (one obligation, one record: M's joint triage J1). An
                 // unresolved projection is one question, its atom, asked where the whole is not held (StatedWhole, whose Premise formed
-                // the item then), never its Origin arguments or its subject's and its Contract reference's parts (SPEC 15.2.3: no
-                // stored Origins of it; PartCount).
+                // the item then); but a bound of a solve (Bounds) beside no evidence is formed of its parts where a node of it is not fixed
+                // or is quantified (FixedNodes: no instance images an Origin inside an atom), by SPEC 15.2.3's forward implication, as
+                // RetainParts gives them (atoms included): its Origin arguments and what its subject and its Contract reference store
+                // (StoredParts), each an end that CallBound images.
                 var asked = this.subject != WellFormedSubject.InferredType && !frame.Signature && frame.Projection is null;
                 if (type.Kind == BoundTypeKind.AssociatedProjection)
                 {
+                    if (asked && this.subject == WellFormedSubject.Bounds && argument is null && !this.binding.FixedNodes(type, this.comparison))
+                    {
+                        return false; // Its parts follow.
+                    }
+
                     this.depth--;
                     return asked && !this.StatedWhole(ref frame, pattern, type, argument);
                 }
@@ -485,7 +498,7 @@ public sealed partial class Binding
             }
 
             var i = step - arguments - 2;
-            if (i < PartCount(shape))
+            if (i < StoredParts(shape))
             {
                 var child = argument is null ? null : Part(argument, i);
                 var part = Part(type, i);
