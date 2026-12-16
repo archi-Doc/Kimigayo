@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
@@ -174,13 +173,14 @@ public sealed partial class Binding
     // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is. A
     // layer over the projection relates this atom, never the Origins that the projection names: their relations imply the atom's, and
     // neither implication holds in reverse. It has no binder, and its Type's Id as its slot, so no reader by binder and slot takes two for
-    // one. Temporary as an atom of its own table until O-757's 2c makes it a Fixed atom of A5's view.
+    // one. Any other Type is a broken contract. Temporary as an atom of its own table until O-757's 2c makes it a Fixed atom of A5's view.
     private BoundOrigin OwnedOrigin(BoundType type)
     {
-        Debug.Assert(type.Kind == BoundTypeKind.AssociatedProjection, "Only an unresolved projection has an atom for what it stores (InternalInvariant; PLAN G2264).");
         if (!this.ownedOrigins.TryGetValue(type, out var origin))
         {
-            this.ownedOrigins.Add(type, origin = new(OriginKind.Parameter, slot: type.Id, name: $"OwnedOrigins({type})") { OwnedType = type });
+            origin = type.Kind == BoundTypeKind.AssociatedProjection ? new(OriginKind.Parameter, slot: type.Id, name: $"OwnedOrigins({type})") { OwnedType = type }
+                : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");
+            this.ownedOrigins.Add(type, origin);
         }
 
         return origin;

@@ -17,7 +17,6 @@
 // resolves a table atom or a part of one again (PLAN G492-a (ii), the owner's O-385 (a)).
 // Must not: let a slot or binder leave the view (only ProjectionRole does, D7).
 
-using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -256,14 +255,14 @@ public sealed partial class Binding
     // An atom's index in the slice's table, classed and given its part on its first appearance, as the unit of part `unit` names it (a
     // row's, or for an atom MIR reads its own); a class no precedence row gives, or a Dependent one, is a broken contract (BrokenContract),
     // checked before the atom is stored; in an incomplete compilation an atom no row classes rests on a Binding failure and is Dependent.
+    // No row classes a projection's atom (OwnedOrigin), an end of no row of a view (RelateProjections; PLAN G2264).
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.
-        Debug.Assert(atom.OwnedType is null, "A projection's atom is an end of no row of a view (InternalInvariant; RelateProjections, PLAN G2264).");
         IOriginRowSetBuilder builder = slice;
         if (!builder.Index.TryGetValue(atom, out var index))
         {
-            var entry = this.ClassifyAtom(atom, slice);
+            var entry = atom.OwnedType is null ? this.ClassifyAtom(atom, slice) : null;
             if (entry is null or { Kind: OriginAtomKind.Dependent })
             {
                 this.BrokenContract(site);
