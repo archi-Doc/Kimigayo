@@ -621,7 +621,7 @@ public sealed partial class Binding
             var binding = this.Binding;
             var place = binding.PlaceOrigin(part);
             binding.MatchInputOrigin(origin, place, this.Binder, this.Origins, this.Inputs);
-            AddInputBound(this.BeginInference(), origin, place);
+            this.Binding.AddInputBound(this.BeginInference(), origin, place);
         }
 
         // SPEC 10.8, 4.3.1, 4.6.2: a Tuple or array literal or a mixed range, part by part at their places (EvidencePlaces: an array's

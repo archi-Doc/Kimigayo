@@ -40,9 +40,9 @@ public sealed partial class Binding
     // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
     // the cases `condition` names (OriginInference.Bounds).
     // A value that is one of the call's slot variables (an evidence Function Type's per-call Origin, PLAN G2342) is bounded as a variable.
-    private static void AddInputBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, BorrowPattern condition = default)
+    private void AddInputBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, BorrowPattern condition = default)
     {
-        inference.Discover(parameter, 1);
+        inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : 1);
         var variable = inference.SolvesSlotVariable(value);
         if (variable)
         {
@@ -51,6 +51,14 @@ public sealed partial class Binding
 
         inference.Add(value, parameter, variable, true, condition);
     }
+
+    // PLAN G2342 (SPEC 10.8 sentence 2, 15.3.6; PLAN G942's per-case reading): whether a bound of `parameter` whose other end is `value`
+    // gives `parameter` no polarity: `value` is an evidence variable (a known signature's per-call Origin as the call instantiates it) and
+    // `parameter` no slot variable, so the bound relates two variables, as a clause does, and its direction is read through the evidence
+    // variable's own bounds in the solve; the opening's shape test (Openable, CollectCaseLimits) then reads `parameter` as before the
+    // instantiation. The one test of both bound sites: CollectOriginInference's Add and AddInputBound.
+    private bool GivesNoPolarity(OriginInference inference, BoundOrigin parameter, BoundOrigin value)
+        => inference.SolvesSlotVariable(value) && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
 
     // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
     // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
@@ -275,13 +283,9 @@ public sealed partial class Binding
             // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
             // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
             // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
-            // reverse of each bound. A callee variable bounded by an evidence variable (a known signature's per-call Origin as the call
-            // instantiates it, SPEC 10.8 sentence 2) is bounded by a variable, as by a clause, so that bound gives it no polarity: its
-            // direction is read through the evidence variable's own bounds in the solve (15.3.6), and the opening's shape test (Openable,
-            // CollectCaseLimits) reads the callee variable as before the instantiation (PLAN G942's per-case reading; tw-call-fn).
+            // reverse of each bound; a callee variable bounded by an evidence variable takes no polarity from that bound (GivesNoPolarity).
             var variable = inference.SolvesSlotVariable(value);
-            var bounded = variable && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
-            inference.Discover(parameter, bounded ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+            inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
             if ((sign >= 0) != result || sign == 0)
             {
                 inference.Add(value, parameter, variable, true, condition);
