@@ -622,8 +622,8 @@ public class ClosureEnvironmentOriginTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // SPEC 15:914, 05:96, 15:913 (PLAN G1526 P2a; labels from SPEC b3ed3d884 before the runs, temp\g1526): a raw Borrow's anchor
-    // outlives every Origin only in the body that forms it. A Closure body that carries it reads it as a fixed Origin equal to its
-    // pointer's stated Origin, with no premise when the pointer states none, so the carried relation is Unknown (class 1, accepted
+    // outlives every Origin only in the body that forms it. A Closure body that carries it reads it as a fixed Origin with no premise
+    // (no pointer on its path states an Origin), so the carried relation is Unknown (class 1, accepted
     // before): the anchor beside a later `static` bound (pd2), alone (rws), and a `var` an assignment bounds by an anchor beside `a` (rwm),
     // beside `static` (rwm-s) or by `a` beside a parameter's Origin (rwm-q; G1526-20: an assignment's fit is the row). Valid: the anchor's
     // own body (ow1), no anchor (t5; t10 keeps the located Unsupported_Kd of a group Field's Borrow, on which the Closure header's
@@ -684,7 +684,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData("wfraw", "func declBound(w: ref/i32, u1: ref/i32, p: raw/(ref/i32 during u1)) -> i32\n    origin u1 outlives w\n    unsafe\n        let u = (*p)@ref\n        let g = func [u] () -> ref/(ref/i32 during u1) during w\n            return u\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: return u")]
     [InlineData("wfraw-later", "func declLater(w: ref/i32, u1: ref/i32, u2: ref/i32, p: raw/(ref/i32 during u1)) -> i32\n    origin u1 outlives w\n    unsafe\n        let u = (*p)@ref\n        let b: Option<ref/(ref/i32 during u2) during u> = .None\n        let g = func [u] () -> ref/(ref/i32 during u1) during w\n            return u\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: return u")]
     [InlineData("wfraw-ow-v", "func declBoundW(w: ref/i32, u1: ref/i32, p: raw/(ref/i32 during u1)) -> i32\n    origin u1 outlives w\n    unsafe\n        let u: ref/(ref/i32 during u1) during w = (*p)@ref\n        let g = func [u] () -> ref/(ref/i32 during u1) during w\n            return u\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
-    public void ACarriedRawBorrowsAnchorIsItsStatedOrigin(string form, string program, string records)
+    public void ACarriedRawBorrowIsAFixedAnchorOrAStoredBorrowsOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // SPEC 15:442, 15:913-914, 23.1 (PLAN G1526 P2a, ruling G1526-20; label from SPEC b3ed3d884 before the runs, temp\g1526\rwm-st):

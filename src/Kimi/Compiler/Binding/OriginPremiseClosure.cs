@@ -9,7 +9,7 @@ internal enum OriginPremiseRule : byte
     Target,
 
     /// <summary>I2/I3: `static`, and a raw-borrow anchor in its own body, outlive every target, an exclusive borrow's every one not at
-    /// `static` (AtStatic); in another body an anchor equals its stated Origin (two edges, Node).</summary>
+    /// `static` (AtStatic); in another body an anchor is a fixed Origin with no premise (Node).</summary>
     Top,
 
     /// <summary>I4: an operand outlives its meet.</summary>
@@ -217,17 +217,6 @@ internal sealed class OriginPremiseClosure
             if (origin.Exclusive)
             {
                 this.Node(BoundOrigin.Static, out _); // AtStatic's target, so a closure adds no node.
-            }
-        }
-        else if (origin.Kind == OriginKind.Anchor)
-        {
-            // SPEC 15.6.5's raw sentence: in a body that carries it, an anchor equals the Origin its pointer states (I3), and has no
-            // premise where the pointer states none.
-            if (origin.Within is { } within)
-            {
-                var stated = this.Node(within, out _);
-                this.AddEdge(node, stated, OriginPremiseRule.Top, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
-                this.AddEdge(stated, node, OriginPremiseRule.Top, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
         }
         else if (origin.Kind == OriginKind.Intersection)

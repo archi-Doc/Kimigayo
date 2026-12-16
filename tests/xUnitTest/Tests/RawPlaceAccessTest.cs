@@ -33,6 +33,9 @@ public class RawPlaceAccessTest
     private const string Part = "struct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\n" +
         "struct W {s}\n    public var w: uniq/(i32, i32) during s\n    public init(w: uniq/(i32, i32) during s) => self.w = w@move\n";
 
+    // A struct storing a value and a reference to an array side by side in one Tuple.
+    private const string Beside = "struct T2 {s}\n    public let t: (i32, ref/[2 of i32] during s)\n    public init(t: (i32, ref/[2 of i32] during s)) => self.t = t\n";
+
     private const string Read = "func read(x: ref/i32) -> i32 => x@follow\n";
     private const string Cell = "struct Cell {o}\n    public var v: Option<uniq/i32 during o>\n    public init() => self.v = .None\n";
     private const string Run = "func run(f: () -> i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n";
@@ -409,7 +412,9 @@ public class RawPlaceAccessTest
     // SPEC 15.6.3, 15.6.5 (PLAN G672): a borrow of a part past a Slice or a reference stored in raw storage, however its step is
     // written, is a borrow reached through that one, contained in its Origin, and no raw Place's: `static` where that is (Owned, and what is
     // held during it outlives `static`), y where it is y, whose u1 must outlive it, and an exclusive one's result within y alone; so past a
-    // pair layer that admits borrows alone, and past a reference or a Slice below a pair layer that does not.
+    // pair layer that admits borrows alone, and past a reference or a Slice below a pair layer that does not. A part of a part past one is
+    // too (`(*p).r.0.1`), and so is an element past a reference a Tuple stores beside a value (`(*p).t.1[0]`), while the value beside it
+    // (`(*p).t.0`) is the raw Place's part, a fresh anchor: the rule reads the stored Type.
     [Theory]
     [InlineData(Hold + Part + "func f(p: raw/(X during static))\n    unsafe\n        let b = (*p).r.0@ref\n        hold(b)", "")]
     [InlineData(Hold + "func f(p: raw/(Slice<i32> during static))\n    unsafe\n        let b = (*p)[0]@ref\n        hold(b)", "")]
@@ -427,6 +432,9 @@ public class RawPlaceAccessTest
     [InlineData("func f<s/T>(p: raw/(s/(ref/[4 of i32] during static) during y), q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
     [InlineData(Hold + "func f<s/T>(p: raw/(s/(Slice<i32> during static) during y), q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "")]
     [InlineData("func f<s/T>(p: raw/(s/(Slice<i32> during static) during y), q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
+    [InlineData("struct N {s}\n    public let r: ref/((i32, i32), i32) during s\n    public init(r: ref/((i32, i32), i32) during s) => self.r = r\nfunc f(p: raw/(N during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).r.0.1@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
+    [InlineData(Beside + "func f(p: raw/(T2 during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).t.1[0]@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
+    [InlineData(Beside + "func f(p: raw/(T2 during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).t.0@ref\n        let m: ref/i32 during u = x", "")]
     public void ABorrowPastAStoredBorrowIsWithinIt(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
 

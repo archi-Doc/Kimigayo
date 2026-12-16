@@ -95,7 +95,10 @@ public sealed partial class Binding
     // SPEC 15.6.3, 15.6.5: whether a part selected from a value of the stored Type `owner` is reached through a borrow in every case, so
     // that its own borrow is contained in that one's Origin: `owner`, or a Type below its own layers (BelowLayer), is a Slice or has borrow
     // Semantics (HasBorrowSemantics). It reads the stored Type, not the AccessType: an in-place read of an owned element is no borrow on the
-    // path.
+    // path. ElementAccess's BorrowsAt (ReachesThroughBorrow's step) answers another question, whether an owned root holds a selected Place
+    // (SPEC 4.7.1, 4.8.2): it reads the receiver's AccessType, a recorded shared access included, by its outer layer alone
+    // (TyCtxt.IsStoredReference, object cases). A pair layer that admits an owner and a borrow reaches by a borrow in some case only;
+    // its per-case reading is open (PLAN G672).
     private bool ReachesByBorrow(BoundType? owner)
         => owner is not null && (owner.Kind == BoundTypeKind.Slice || this.HasBorrowSemantics(owner) || this.ReachesByBorrow(BelowLayer(owner)));
 
