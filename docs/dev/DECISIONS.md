@@ -13653,6 +13653,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     "else the two edges anchor ⇄ Within (rule Top)", and the Invariants' "Within is set only on an Anchor. The own-body value stays
     Meet(anchor, Within)" no longer hold: no Place rooted at a raw Place is reached through a stated Origin, so `BoundOrigin.Within` is gone,
     and in a body that carries it an anchor is a fixed Origin with no premise (Node adds no edge). rwsb-t forms no anchor.
+  - Amended by R7-M413 (PLAN G2377): the anchor rule's top seed is its own rule, I3 (`OriginPremiseRule.Anchor`), which a request that records no relation (Type identity's Origin attribute) excludes; `Top` is `static`'s alone.
 - **BU-304 A value join argument ranks as one value at every Type (PLAN G814-V)** (Front, 2026-12-03; Binding; Major, an
   acceptance mover both ways (Q17 class 1 and class 3); R7 plan revision 69 class 1; design `artifacts\units\g814v\design.md`, F's
   ruling G814V-1 (`artifacts\units\g814v\f-ruling.md`); commit 5ee80cafd7; closes PLAN G814-V and G814-J) SPEC 10.4 step 1, 14.9.2
@@ -31509,6 +31510,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     Type interner would also change substituted and written Types); the question under the intersection of a class's borrows (an Origin
     that is `static` in one case would be missed) or under their union (a case no view has).
   - Amended by R7-M319 (2026-12-12): a refusal's view is one case for the oracle's reading of a carried region too ("asks the same cases view by view").
+  - Amended by R7-M413 (PLAN G2377): `Origins.OriginOutlives` is the own-body fact of no anchor, shared or exclusive; I3 is the premise closure's alone (`OriginPremiseRule.Anchor`, `OriginPremiseClosure.TopOutlives`).
 - **R7-M301 Two Types of no identity class are one exactly by replacement: `IdentityClasses.Same`** (Front, 2026-12-12; R7-E5 `same`, c2-ard's
   prerequisite; PLAN G1976; Q-1174, D-1819; an acceptance mover with M's RP17 consent; F's E5-84 and E5-85, design `artifacts/units/r7-e5/read-same.md`)
   SPEC 8.2.3 ("closed under replacing a Type by an identical one inside any Type"; equal projections of identical subjects, Contract
@@ -33942,6 +33944,35 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     HeldByValue's `Loan<T>` pass until U3a, outside Lends), `kr-pun-{ref,uniq}-d1-i` and `kr-spec-stored-i` (accepted invalid: G562),
     `kr2-ownl-v` and `kr3-ownl-v` (invalid: the result's referent can hold w's `ref/i32 during a`, 15.6.4).
   - **Rows.** `RetentionTest.AnExclusivePositionKeepsAReadOnlyWhereALayerCanHoldIt` (new, 17; 7 fail before). No existing row moves.
+- **R7-M413 A raw anchor's top reading is the premise closure's rule I3 alone, and Type identity's Origin attribute excludes it**
+  (Front, 2026-12-16; PLAN G2377, G2378, class 1, native leaks; Major, an acceptance mover; Q-1309, D-1959; commit 8a7abea42;
+  `artifacts/units/g2377/`: design.md, review/review.md; routes `ret-hold/g2373/anchors/routes.md`) SPEC 8.2.3, 15.2.3, 15.3.6, 15.6.1,
+  15.6.5, 5.2.2; the owner's O-851 (B).
+  - **Rule.** A raw anchor's top reading (an anchor of a body outlives every Origin of that body, an exclusive one every one not at
+    `static`) is one rule of the premise closure, I3 (`OriginPremiseRule.Anchor`), and no context-free fact: `OriginOutlives` gives an
+    anchor nothing but its identity. No solver rule of SPEC 15.3.6 gives the reading: the anchor's Origin is an inferred region (15.6.5,
+    5.2.2), above its body's Origins only as a relation of that body, which a fit or a local's clause records as its row (R7-M312,
+    R7-M318). A request that records no relation excludes it: Type identity's Origin attribute (`OriginOutlivesAt`, both halves of
+    `OriginsAgree` and a path head's `origin` relation) agrees from the declaration's premises alone (8.2.3: decomposition creates no Origin
+    relation; 15.6.1: identity takes part in applicability; O-851 (B)). So two distinct raw Borrows never agree by being anchors, and a raw
+    Borrow is never `static` by identity (15.2.3's example: "its equality with static is not proven").
+  - **New representation: `OriginPremiseRule.Anchor`** (I3), split from `Top`, which keeps I2 (`static`, a 15.3.6 solver rule). `Close`
+    seeds each top node under its own rule and reaches no node by the request's `excluded` rule, as an edge or as a top seed (the existing
+    parameter, as `HeldResult`'s); with `Anchor` excluded it asks no `AtStatic`. I3's at-static predicate is stated once,
+    `OriginPremiseClosure.TopOutlives`, which `Close`'s seeds and the body oracle's unnamed-anchor reading (both modes) call.
+  - **Removes:** `OriginOutlives`' shared-anchor clause, the second representation of the reading (read without a body by `RelationWalk`'s
+    sameness tests, and as a fast path by `EntailsOrigin`'s first test and the oracle, which the closure's I3 now answers); the accepted
+    routes 1 to 4 of G2377 and G2378's internal fault (`store` instantiated at two Origins the false agreement made one).
+  - **Moves (accepted -> UnprovenConstraint_Kd at the call, 46 programs of 18,220 cells; nothing else moves):** the 22 invalid forms of
+    routes 1 to 4 in the class domain (`T is U` at a call: idc, idc2, idcl, idcr; Function values: idm, the pair layer included; Contract
+    evidence: ev; an associated projection: evp; in r, u, o), their 22 twins labelled V before O-851 was answered, invalid under O-851 (B)
+    (M's / K's consent; the reviewer's four blind labels I), and `g2377/p/ids-d-i`, `g2377/review/p/ids-rev-d-i` (a raw Borrow is `static`
+    by identity). Kept: 15.2.3's example, every fit of a raw Borrow to a written Type, O-848 (V)'s joins, routes 8 to 10.
+  - **Rejected:** identity recording `a1 == a2` as body rows (8.2.3; O-851 (A)'s reading, which the owner declined); a `HasAnchor` test in
+    each consumer (a consumer deciding by syntax); excluding all of `Top` (static's seed carries `origin x outlives static` premises);
+    asking identity in the declaration frame (`AnchorsTopIn` reads every anchor top where no body is named, and the frame drops R5).
+  - **Amends** BU-303 (its "rule Top" for an anchor is I3, `Anchor`) and R7-M300 ("`Origins.OriginOutlives` stays the own-body fact" now
+    holds for no anchor).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
