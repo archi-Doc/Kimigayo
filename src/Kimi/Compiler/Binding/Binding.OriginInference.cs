@@ -785,11 +785,14 @@ public sealed partial class Binding
 
         // Whether the representative of `variable` (Representative: an invariant one's fixed equality partner, else its upper bounds, else
         // its lower bounds) would read one of the call's slot variables without a value (the slot solve's own, PLAN G2342; a bound between
-        // two of the callee's variables is read as before, PLAN: two variables without a principal solution related by a clause).
+        // two of the callee's variables is read as before, PLAN: two variables without a principal solution related by a clause). Its upper
+        // bounds are those Limits reads: a limit only some Semantics cases require (a pair layer's outer Origin, an evidence variable's in
+        // those cases) is one where the solve folds it (Conditional), so such a slot variable takes it and never waits on its lower bound
+        // (PLAN G2342; SPEC 10.8, 15.3.6 per case).
         bool Waits((BoundOrigin Origin, int Polarity) row, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
             var variable = row.Origin;
-            var (upper, waits) = (false, false);
+            var (upper, waits, folds) = (false, false, inference.Conditional && !CaseOpened(variable));
             foreach (var bound in inference.Bounds)
             {
                 if (row.Polarity == 3 && bound.LongerVariable && !bound.ShorterVariable && ReferenceEquals(bound.Longer, variable) &&
@@ -798,7 +801,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                if (bound is { Condition.IsNone: true, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable))
+                if (bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && (bound.Condition.IsNone || folds))
                 {
                     waits = (upper ? waits : false) | (bound.LongerVariable && inference.NamesSlotVariable(bound.Longer) && Resolve(bound.Longer, true, origins, inputs, slotValues) is null);
                     upper = true;

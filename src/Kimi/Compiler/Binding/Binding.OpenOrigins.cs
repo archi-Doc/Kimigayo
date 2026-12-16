@@ -574,6 +574,11 @@ public sealed partial class Binding
         => IsSlotVariable(origin) && origin.Binder is { } call && this.EvidenceVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count
             ? minted[SlotVariableIndex(origin)] : null;
 
+    // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
+    // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.
+    private Koto? StandInNode(BoundOrigin origin)
+        => origin is { Kind: OriginKind.Inference, IsOpenStandIn: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Occurrence ?? binder : null;
+
     // The count of a call's evidence variables (EvidenceVariable), its first slot variables.
     private int EvidenceVariableCount(Koto call) => this.EvidenceVariablesOf(call)?.Count ?? 0;
 

@@ -68,10 +68,10 @@ public sealed partial class Binding
         // A clause of a Field or Case names its Type's own slots as written there, without `self.`; a Type's clause substituted at
         // a use in a body names the substituted Origins as that body does.
         var typeLevel = relation.Clause is not null && !relation.Substituted && TypeLevelClause(relation.At);
-        var longer = OriginDisplay(relation.Longer, borrow, typeLevel);
+        var longer = OriginDisplay(relation.Longer, borrow, typeLevel, relation.LongerNode);
         // SPEC 15.6.1, 23.1: a shorter end that an equality fixed to another argument's Borrow shows that Borrow too.
         var shorterBorrow = relation.FixedBy is { } fixedBy && relation.Shorter.Kind is OriginKind.Projection or OriginKind.Anchor ? this.BorrowSource(fixedBy, relation.Shorter) : null;
-        var shorter = OriginDisplay(relation.Shorter, shorterBorrow, typeLevel);
+        var shorter = OriginDisplay(relation.Shorter, shorterBorrow, typeLevel, relation.ShorterNode);
         var operation = relation.Equality ? "==" : "outlives";
         // SPEC 23.1: a borrow or omitted end is also related at its syntax.
         var longerAt = longer.Kind == "borrow" ? borrow ?? SubjectOf(relation.Longer) ?? relation.At : longer.Kind == "omitted" ? OmittedAt(relation.Longer)
@@ -193,7 +193,7 @@ public sealed partial class Binding
                 store,
                 problem.Requirement,
                 problem.Code,
-                evidence: ["implementation", contract.Member, relation, OriginDisplay(contract.Longer, null), OriginDisplay(contract.Shorter, null)],
+                evidence: ["implementation", contract.Member, relation, OriginDisplay(contract.Longer, null, node: contract.LongerNode), OriginDisplay(contract.Shorter, null, node: contract.ShorterNode)],
                 related: [("requirement", original, "the original implementation contract")],
                 at: contract.At,
                 condition: problem.Condition);
@@ -201,8 +201,8 @@ public sealed partial class Binding
         }
 
         // An erased closure's environment binding lies within its call receiver, which no Origin expression names (SPEC 15.8.2).
-        var longer = ReceiverAtom(contract.Longer) ? new DiagnosticOrigin("closure", "call receiver") : OriginDisplay(contract.Longer, null);
-        var shorter = OriginDisplay(contract.Shorter, null);
+        var longer = ReceiverAtom(contract.Longer) ? new DiagnosticOrigin("closure", "call receiver") : OriginDisplay(contract.Longer, null, node: contract.LongerNode);
+        var shorter = OriginDisplay(contract.Shorter, null, node: contract.ShorterNode);
         var longerAt = longer.Kind == "omitted" ? OmittedAt(contract.Longer) : null;
         var shorterAt = shorter.Kind == "omitted" ? OmittedAt(contract.Shorter) : null;
         (string Role, Koto At, string? Label)[]? related = longerAt is not null && shorterAt is not null ? [("origin", longerAt, null), ("origin", shorterAt, null)]
