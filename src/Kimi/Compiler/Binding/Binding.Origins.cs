@@ -22,6 +22,10 @@ public sealed partial class Binding
     private static readonly Func<BoundOrigin, AtomRowKey> AtomKey = static x => new(x.Kind, x.Slot, x.BorrowRoot is not null, x.Binder);
 
     private readonly OriginAtomRows originAtoms;
+
+    // OwnedOrigin's atoms by projection: a function of the interned Type alone, so an entry never goes stale and the table is never
+    // cleared, as originSummaries.
+    private readonly Dictionary<BoundType, BoundOrigin> ownedOrigins = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, List<BoundOrigin>> originExpressions = new();
     private long originRowProbes;
 
@@ -166,16 +170,31 @@ public sealed partial class Binding
         => ReferenceEquals(atom.BorrowRoot ?? atom.Binder, owner) && AtomKey(atom) == key ? atom
             : throw new InvalidOperationException($"{atom} was interned at ({owner}, {key}) (InternalInvariant; DECISIONS BU-220).");
 
+    // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is. A
+    // layer over the projection relates this atom, never the Origins that the projection names: their relations imply the atom's, and
+    // neither implication holds in reverse. It has no binder, and its Type's Id as its slot, so no reader by binder and slot takes two for
+    // one. Any other Type is a broken contract. Temporary as an atom of its own table until O-757's 2c makes it a Fixed atom of A5's view.
+    private BoundOrigin OwnedOrigin(BoundType type)
+    {
+        if (!this.ownedOrigins.TryGetValue(type, out var origin))
+        {
+            origin = type.Kind == BoundTypeKind.AssociatedProjection ? new(OriginKind.Parameter, slot: type.Id, name: $"OwnedOrigins({type})") { OwnedType = type }
+                : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");
+            this.ownedOrigins.Add(type, origin);
+        }
+
+        return origin;
+    }
+
     // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
-    private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null, BoundOrigin? within = null)
+    private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
     {
         var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
-        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name) || !ReferenceEquals(origin.Within, within))
+        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
         {
-            // An edited declaration may reuse a slot with a different name, and a raw anchor's place a different stated Origin (by
-            // reference, none included). Keep old expressions immutable while rebuilding the current signature; unchanged passes
-            // retain the same interned atom.
-            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot, Within = within };
+            // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while rebuilding the current
+            // signature; unchanged passes retain the same interned atom.
+            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
         }
 
         return origin;
@@ -197,7 +216,7 @@ public sealed partial class Binding
         if (origin.Kind == OriginKind.Anchor)
         {
             return origin.Exclusive || origin.Body != this.formingBody ? origin
-                : this.OriginAtom(origin.Binder!, OriginKind.Anchor, BoundOrigin.ExclusiveAnchorSlot, origin.Name, within: origin.Within);
+                : this.OriginAtom(origin.Binder!, OriginKind.Anchor, BoundOrigin.ExclusiveAnchorSlot, origin.Name);
         }
 
         var met = this.LentOrigin(origin.Operands[0], exclusive);

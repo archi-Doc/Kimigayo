@@ -58,11 +58,11 @@ public sealed partial class Binding
     private readonly List<BoundType?> storageTypes = new();
     private readonly Dictionary<BoundType, int> storageOf = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(int Storage, bool Writable, bool Captured, RetentionUntie Untie, SourceAt Source, BoundType Type, BoundType? Signature), (int Depth, int Layer)> storageSeen = new();
-    private readonly HashSet<(int Storage, BoundType Type, BoundType? Signature)> storageTargeted = new();
-    private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, RetentionUntie Untie)> storagePositions = new(); // Untie: the position's (Position), which only the result's walk reads (ResultStorage, RetentionRows); None at every other emit site.
+    private readonly HashSet<(int Storage, BoundType Type, BoundType? Signature, PositionReads Reads)> storageTargeted = new();
+    private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, RetentionUntie Untie, PositionReads Reads)> storagePositions = new(); // Untie: the position's (Position), which only the result's walk reads (ResultStorage, RetentionRows); None at every other emit site.
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
-    private readonly List<(int Storage, int Node, BoundType? Signature)> storageTargets = new(); // With the walked signature there (Admits).
+    private readonly List<(int Storage, int Node, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the walked signature there (Admits).
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly Dictionary<BoundType, int> storageResultSeen = new(ReferenceEqualityComparer.Instance); // ResultLeaves' walk: the Types met, once each (value 0).
@@ -185,9 +185,10 @@ public sealed partial class Binding
         var run = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated.Cases, out var complete);
         this.retentionLimit |= !complete && at.Storage != NoStorage;
         var step = this.VisitStep(type, run); // Once per visit, before the position: Position, Reach and RawReach read it.
+        var reads = at.Targets >= 0 ? this.Reads(type, run) : PositionReads.Any;
         if (at.Targets >= 0)
         {
-            named = this.Position(environment, type, at, step);
+            named = this.Position(environment, type, at, step, reads);
             if (at.Storage != ResultStorage && !bound)
             {
                 this.storageHolds.Add((new(type, at.Written, at.Holder, at.Signature), at.Storage)); // A hidden binding's layers add no reach (SPEC 15.6.4).
@@ -226,7 +227,7 @@ public sealed partial class Binding
 
         if (at.Targets >= 0 && !named && this.Leaf(type, run) && (at.Storage != ResultStorage || this.storageResultLeaves.Contains(type)))
         {
-            this.storagePositions.Add((at.Storage, -1, type, at.Signature, RetentionUntie.None)); // A part that names no Origin (PLAN G935 R1.2).
+            this.storagePositions.Add((at.Storage, -1, type, at.Signature, RetentionUntie.None, reads)); // A part that names no Origin (PLAN G935 R1.2).
         }
 
         if (source && !met)
@@ -350,12 +351,12 @@ public sealed partial class Binding
             for (var j = 0; j < arguments.Count; j++)
             {
                 var node = this.PremiseNode(environment, arguments[j]);
-                this.storagePositions.Add((AbstractStorage, node, null, null, RetentionUntie.None));
-                this.storageTargets.Add((AbstractStorage, node, null));
+                this.storagePositions.Add((AbstractStorage, node, null, null, RetentionUntie.None, PositionReads.Any));
+                this.storageTargets.Add((AbstractStorage, node, null, PositionReads.Any));
                 if (at.Targets >= 0)
                 {
-                    this.storagePositions.Add((at.Storage, node, null, null, RetentionUntie.None)); // The holder's own content: the callee's own where it is (PLAN G963).
-                    this.storageTargets.Add((at.Storage, node, at.Signature));
+                    this.storagePositions.Add((at.Storage, node, null, null, RetentionUntie.None, PositionReads.Any)); // The holder's own content: the callee's own where it is (PLAN G963).
+                    this.storageTargets.Add((at.Storage, node, at.Signature, PositionReads.Any));
                 }
             }
         }
@@ -385,7 +386,7 @@ public sealed partial class Binding
         }
         else if (targets >= 0)
         {
-            this.Targets(environment, referent, targets, at.Signature);
+            this.Targets(environment, referent, targets, at.Signature, PositionReads.Any);
         }
 
         this.Through(environment, referent, layer, at);
@@ -415,9 +416,12 @@ public sealed partial class Binding
 
                 this.StorageWalk(environment, part.Part, below);
             }
-            else if (part.Step == HoldStep.Loan)
+            else if (part.Step == HoldStep.Loan && part.Part is { } argument)
             {
-                this.Targets(environment, part.Part, at.Targets, at.Signature);
+                var held = this.HeldRun(argument, null, null, this.retentionViews.Instantiated.Cases, out _);
+                var reads = this.LayerReads(held);
+                this.retentionHeld.RemoveRange(held.Start, held.End - held.Start);
+                this.Targets(environment, argument, at.Targets, at.Signature, reads);
             }
         }
 
@@ -449,8 +453,8 @@ public sealed partial class Binding
     // and the walked signature's declared Type there, and its own Origins as targets; whether a node names it. The storage an abstract part hides is the visit's (StorageWalk). A position in the binding of the callee's kept abstract
     // Type (Hides) is tested in the callee's terms (Binding.Retention.Rows.cs, Storages), so it has no target: the binding's Origins are
     // the caller's. Each test is with its untie (the visit's state lowered by the layer's step, where OwnNodes says the node's value states
-    // a non-static Origin that is bound; DECISIONS BU-278).
-    private bool Position(OriginPremiseEnvironment environment, BoundType type, in StorageAt at, HoldStep step)
+    // a non-static Origin that is bound; DECISIONS BU-278), and with what it holds of a read (`reads`, Reads), which its targets carry.
+    private bool Position(OriginPremiseEnvironment environment, BoundType type, in StorageAt at, HoldStep step, PositionReads reads)
     {
         var named = false;
         var untie = UntieBelow(at.Untie, StepWrites(step));
@@ -460,14 +464,28 @@ public sealed partial class Binding
             // Origin, so it has no untie (DECISIONS BU-36), and a deferred result-default slot's that Final proved (R7-M92), which SPEC
             // 15.4.3 rule 3 completes to `static`, so it unties nothing either.
             var position = states && environment.Closure.Origin(node) is not { Kind: OriginKind.Static or OriginKind.Unbound } ? untie : RetentionUntie.None;
-            this.storagePositions.Add((at.Storage, node, type, at.Signature, position));
+            this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads));
             named = true;
-            this.storageTargets.Add((at.Storage, node, at.Signature));
+            this.storageTargets.Add((at.Storage, node, at.Signature, reads));
         }
 
-        this.Targets(environment, type, at.Storage, at.Signature);
+        this.Targets(environment, type, at.Storage, at.Signature, reads);
         return named;
     }
+
+    // What a position holds of what a read through an input carries (Content; SPEC 15.6.4: "A result's Origin alone makes it retain
+    // neither an argument's Loan nor a Loan that a read through the argument carries", the owner's O-843 (A); PLAN G2347): a part that
+    // holds parts by value, no layer, holds by them alone (Parts: what its Origins name lies in its parts, and an Origin no part states
+    // holds nothing), its targets naming its Origins for R's Origin test alone (MayRetain); a borrow layer exclusive in every admitted
+    // case (Steps) what an exclusive borrow can be (Exclusive: Binding.Lends); any other position, a layer, a leaf or what no Type states,
+    // what any read gives (Any).
+    private PositionReads Reads(BoundType type, HeldRange run)
+        => !TryPairLayer(type, out _, out _) && !this.Leaf(type, run) ? PositionReads.Parts : this.LayerReads(run);
+
+    // A Type's class by its own layer alone (`run`, its entries), where no walk enters its parts as positions of the storage: a Type argument,
+    // which has no address (Parts), and the root of a kept abstract Type's binding read in the callee's terms (HiddenKinds); Parts there
+    // would leave its Origins to parts that nothing decides (Weak<S>'s S, a Contract's Type arguments).
+    private PositionReads LayerReads(HeldRange run) => this.Steps(run, HoldStep.Exclusive) ? PositionReads.Exclusive : PositionReads.Any;
 
     // Whether a Type holds no part by value (ByValue), so a position of it names no Origin of a part below (PLAN G935 R1.2: an aggregate
     // held by value is its parts' positions).
@@ -541,8 +559,8 @@ public sealed partial class Binding
         if (IsCarrier(type))
         {
             var node = this.ReachedNode(environment, type);
-            this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None));
-            this.storageTargets.Add((AbstractStorage, node, null));
+            this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any));
+            this.storageTargets.Add((AbstractStorage, node, null, PositionReads.Any));
             return;
         }
 
@@ -613,10 +631,10 @@ public sealed partial class Binding
     }
 
     // What a value stored at a position brings past a layer it does not write through: every Origin occurrence's node (Occurrences), each
-    // Type once per storage.
-    private void Targets(OriginPremiseEnvironment environment, BoundType? type, int storage, BoundType? signature)
+    // Type once per storage and `reads`, the position's (Reads; a Type argument's by its layer, LayerReads; Any past a layer).
+    private void Targets(OriginPremiseEnvironment environment, BoundType? type, int storage, BoundType? signature, PositionReads reads)
     {
-        if (type is null || storage < 0 || !this.storageTargeted.Add((storage, type, signature)))
+        if (type is null || storage < 0 || !this.storageTargeted.Add((storage, type, signature, reads)))
         {
             return;
         }
@@ -627,7 +645,7 @@ public sealed partial class Binding
         this.Occurrences(environment, type, nodes, callable: false);
         foreach (var node in nodes)
         {
-            this.storageTargets.Add((storage, node, signature));
+            this.storageTargets.Add((storage, node, signature, reads));
         }
     }
 
@@ -854,6 +872,15 @@ public sealed partial class Binding
 
     // A run of retentionHeld (HeldRun).
     private record struct HeldRange(int Start, int End);
+
+    // What a position holds of what a read through an input carries (Reads; KeepsRead): Content as the premise closure reaches it (Any), only
+    // where a read may give an exclusive borrow (Exclusive, Lends), or nothing of its own (Parts).
+    private enum PositionReads : byte
+    {
+        Any,
+        Exclusive,
+        Parts,
+    }
 
     // The walk's state at a Type (StorageWalk; DECISIONS R4-M154, r2.3). For the output fold: the storage (-1 before the root, NoStorage
     // in an input fold's walk) and whether the call writes there; the Type the stored part's declaration writes there and the instance

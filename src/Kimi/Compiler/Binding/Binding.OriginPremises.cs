@@ -53,8 +53,7 @@ public sealed partial class Binding
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
     // erased-callable relations, one case-free family until PLAN G1801's fix, and AddRegionMeet's, each pattern of the view in one graph
     // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose cases are CaseSet(None, j),
-    // those where its binder j is no borrow) and retention's relations all write through it; the closure's own I3 edges, an anchor's
-    // and its stated Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
+    // those where its binder j is no borrow) and retention's relations all write through it.
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, (BorrowPattern Fixed, BorrowPattern Free) cases)
         => environment.Closure.AddEdge(longer, shorter, rule, cases);
 
@@ -389,13 +388,15 @@ public sealed partial class Binding
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
     // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint; in a
-    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first; in a Callable comparison as its
-    // ends are read (EqualValue), so a premise and a request that name one slot name one node.
+    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom
+    // (OwnedOrigin) that of its Type's image, or `static`, a premise without content, where the Type has none; in a Callable comparison as
+    // its ends are read (EqualValue), so a premise and a request that name one slot name one node.
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
         if (environment.Instance is { Symbol: { } held } instance)
         {
-            origin = this.SubstituteStoredOrigin(origin, held.Declaration, (BoundOrigin[])instance.OriginArguments);
+            origin = origin.OwnedType is { } owned ? this.StoredType(owned, instance) is { } image ? this.OwnedOrigin(image) : BoundOrigin.Static
+                : this.SubstituteStoredOrigin(origin, held.Declaration, (BoundOrigin[])instance.OriginArguments);
         }
 
         if (!environment.Resolved.TryGetValue(origin, out var resolved))

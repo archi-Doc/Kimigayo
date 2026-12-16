@@ -10,7 +10,6 @@ G2228 (cf-i)	source:abstractT,abstractPair,abstractPairLayer position:result,res
 G2228 (cp-i)	source:abstractT,abstractPair,abstractPairLayer parts:contraArgument use:conformance,conformanceGeneric	O-757 C1 with D4
 G2138	source:fieldConditionAbstract,baseConditionAbstract	O-757 C1
 G2238	excluded source:fieldCondition,baseCondition,payloadCondition position:field parts:functionResult	O-757 C1
-G2264	source:projectionArgument parts:!#noPremise	O-757 C1, 2c
 G2227	source:abstractProjection	RR-2 c1
 G2227 (B2)	source:projectionOfPair	RR-2 c1 (B2 of its review)
 G2225	evidence:slotOfClosureInput,slotOfBoundInput,slotOfConstructor,slotOfParameterInput,slotOfArrayElement,slotOfResult source:!typeClause,containerClause,fieldCondition,baseCondition,payloadCondition	RR-2 c1 (the last two: B1 and B3 of its review)
