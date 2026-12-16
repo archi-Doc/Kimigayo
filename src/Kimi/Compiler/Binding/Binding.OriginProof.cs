@@ -693,7 +693,8 @@ public sealed partial class Binding
     }
 
     // The L1 lift's bound: the meet of the Origins of the body that the comparison's premises entail to outlive the required per-call
-    // Origin `slot` (the closure from it; a per-call Origin of a Function Type, a top-like node or an unnamed node is no bound), `static`
+    // Origin `slot` (the closure from it; a per-call Origin of a Function Type, a top-like node, a projection's atom (OwnedOrigin), which no
+    // row names, or an unnamed node is no bound), `static`
     // when none; `slot` itself where the premises cannot be read (MaxOriginPremiseDepth); a row naming it is that signature's declaration
     // row (Stamped), judged by the declaration judge.
     private BoundOrigin RequiredSlotBound(BoundOrigin slot, Koto use, in CallableInstance comparison, BorrowPattern condition)
@@ -712,7 +713,7 @@ public sealed partial class Binding
             var first = true;
             for (var node = 0; node < closure.NodeCount; node++)
             {
-                if (node != target && closure.Reached(node) && closure.Origin(node) is { Kind: not (OriginKind.Static or OriginKind.Anchor or OriginKind.Intersection) } origin &&
+                if (node != target && closure.Reached(node) && closure.Origin(node) is { Kind: not (OriginKind.Static or OriginKind.Anchor or OriginKind.Intersection), OwnedType: null } origin &&
                     origin.Binder is not FunctionTypeKoto)
                 {
                     bound = first ? origin : this.Meet(bound, origin);

@@ -170,6 +170,7 @@ public sealed partial class Binding
 
             var nodes = this.RetentionNodes(environment);
             this.ExtractHeldPremises(environment, use.Parent, held);
+            this.AddOwnedParts(environment);
             for (var node = 0; node < environment.Closure.NodeCount; node++)
             {
                 // Each local region the premises name, below a raw layer or under a held instance included, is read at its value or
@@ -223,6 +224,7 @@ public sealed partial class Binding
                 this.JoinLent(environment, 0, callee.Binder, callee.Binder);
             }
 
+            this.AddOwnedParts(environment);
             this.retentionErased = true;
             return this.RetentionRows(environment, nodes, inputs, result, null);
         }
@@ -959,6 +961,34 @@ public sealed partial class Binding
         }
 
         return true;
+    }
+
+    // SPEC 15.6.4, 15.2.3 (PLAN G2264): in a retention's graph each Origin that a projection names, its Origin arguments and what its subject
+    // and its Contract reference store, outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which
+    // Loans a value may carry, and what the projection stores may be a Borrow at any of them, so the relation is followed here although no
+    // premise states it, and the layers of a source's path read direct edges (Related). No proof reads these edges. Over the edges it adds
+    // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read
+    // (AddRegionMeet). An atom is the longer end of premises alone.
+    private void AddOwnedParts(OriginPremiseEnvironment environment)
+    {
+        for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
+        {
+            var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
+            if (environment.Closure.Origin(longer)?.OwnedType is not { } projection || environment.Closure.Repeats(edge))
+            {
+                continue;
+            }
+
+            for (var i = 0; i < projection.OriginArguments.Count; i++)
+            {
+                AddPremiseEdge(environment, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
+            }
+
+            for (var i = 0; i < projection.Components.Count; i++)
+            {
+                this.AddStoredPremises(environment, projection.Components[i], shorter, rule, cases.Fixed);
+            }
+        }
     }
 
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,

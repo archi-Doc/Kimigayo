@@ -344,27 +344,29 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, Declared(Bind("open struct Shape\nstruct Plain\n    public var w: i64\n" + function + "\n"), "f"));
 
     // SPEC 15.6.2, 15.6.3, 15.6.4: past a shared layer no exclusive borrow is formed, so a position that is exclusive in every admitted case
-    // keeps an input reached through one only as a read (Content), not for a part that its Type shows; raw storage it owns and what an
-    // abstract part or a view of an open struct hides may still lend there, by the authority of their own pointers (5.2.1, 5.2.2). A layer
-    // is shared or exclusive only where it is so in every admitted case. Fail-before on 429ace819: each `Content` of a shared input beside
-    // an exclusive position was Value.
+    // keeps an input reached through one for no part that its Type shows, and not even a read (Content) where nothing a read through it
+    // reaches lends (the owner's O-843 (A): "A result's Origin alone makes it retain neither an argument's Loan nor a Loan that a read
+    // through the argument carries"; PLAN G2347): raw storage it owns and what an abstract part or a view of an open struct hides may still
+    // lend there, by the authority of their own pointers (5.2.1, 5.2.2), the input by Value or, past a second layer, its read (`ref/(ref/Ar)`).
+    // A layer is shared or exclusive only where it is so in every admitted case. Fail-before on 429ace819: each shared input beside an
+    // exclusive position was Value; on ff7caa359 the non-lending ones were Content.
     [Theory]
-    [InlineData("func f(m: uniq/Bx, k: ref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")]
-    [InlineData("func f(k: ref/Bx, m: uniq/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Content, 1 Value}")] // one Type at both layers, the shared one asked first
+    [InlineData("func f(m: uniq/Bx, k: ref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(k: ref/Bx, m: uniq/Bx) -> uniq/i32 => $abort(\"x\")", "result {1 Value}")] // one Type at both layers, the shared one asked first
     [InlineData("func f(m: uniq/Bx, k: ref/Bx) -> ref/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
     [InlineData("func f(m: uniq/Bx during a, k: ref/Bx during a) -> (uniq/i32 during a, ref/i32 during a) => $abort(\"x\")", "result {0 Value, 1 Value}")]
-    [InlineData("func f(m: uniq/Bx, k: ref/(uniq/Bx during c)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")] // a uniq layer behind a ref
+    [InlineData("func f(m: uniq/Bx, k: ref/(uniq/Bx during c)) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")] // a uniq layer behind a ref
     [InlineData("func f(k: (ref/(uniq/Bx during c) during a, uniq/(uniq/Bx during c) during a)) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value}, store 0: own {0 Content}, reached {}")] // one path by a shared and by an exclusive layer
-    [InlineData("func f(m: objuniq/Bx during a, k: objref/Bx during a) -> objuniq/Bx during a => $abort(\"x\")", "result {0 Value, 1 Content}")]
-    [InlineData("func f(m: uniq/Bx, k: ref/(obj/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")]
-    [InlineData("func f(m: uniq/i32 during a, k: Slice<i32> during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value, 1 Content}")]
-    [InlineData("func f(s: uniq/(uniq/i32 during a), k: ref/Bx during a) => $abort(\"x\")", "store 0: own {0 Content, 1 Content}, reached {}")] // a written slot
+    [InlineData("func f(m: objuniq/Bx during a, k: objref/Bx during a) -> objuniq/Bx during a => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(m: uniq/Bx, k: ref/(obj/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(m: uniq/i32 during a, k: Slice<i32> during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(s: uniq/(uniq/i32 during a), k: ref/Bx during a) => $abort(\"x\")", "store 0: own {0 Content}, reached {}")] // a written slot
     [InlineData("func f(s: uniq/(ref/i32 during a), k: ref/Bx during a) => $abort(\"x\")", "store 0: own {0 Content, 1 Value}, reached {}")]
-    [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref\n    return $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref\n    return $abort(\"x\")", "result {0 Value}")]
     [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref or uniq\n    return $abort(\"x\")", "result {0 Value, 1 Value}")] // exclusive in one case of the source
     [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref or owner\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
     [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref or raw\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
-    [InlineData("func f<s/T>(m: s/Bx during a, k: ref/Bx during a) -> s/Bx during a\n    s is uniq\n    return $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f<s/T>(m: s/Bx during a, k: ref/Bx during a) -> s/Bx during a\n    s is uniq\n    return $abort(\"x\")", "result {0 Value}")]
     [InlineData("func f<s/T>(m: s/Bx during a, k: ref/Bx during a) -> s/Bx during a\n    s is ref or uniq\n    return $abort(\"x\")", "result {0 Value, 1 Value}")] // shared in one case of the position
     [InlineData("func f<s/T>(m: s/Bx during a, k: ref/Bx during a) -> s/Bx during a\n    s is uniq or owner\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
     [InlineData("func f<T>(m: uniq/i32, k: ref/T) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // what T hides may lend by an authority of its own
@@ -374,13 +376,13 @@ public sealed partial class RetentionTest
     [InlineData("func f(m: uniq/i32 during a, k: ref/(ref/Ar during c) during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value, 1 Content}")]
     [InlineData("func f(m: uniq/i32, k: objref/Shape) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // and what a derived object owns
     [InlineData("func f(m: uniq/i32, k: ref/(obj/Shape)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
-    [InlineData("func f(m: uniq/i32, k: objref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")] // a Sealed Target shows its object whole
+    [InlineData("func f(m: uniq/i32, k: objref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")] // a Sealed Target shows its object whole
     [InlineData("func f(m: uniq/i32, k: ref/(rc/Ar)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // past a counted handle the same lenders (PLAN G2341; Content on d05c84789)
     [InlineData("func f(m: uniq/i32, k: uniq/(arc/Ar)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
     [InlineData("func f(m: uniq/i32, k: ref/Array<(rc/Ar, bool)>) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
     [InlineData("func f<T>(m: uniq/i32, k: ref/(rc/T)) -> uniq/i32\n    T is ObjectPayload\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
-    [InlineData("func f(m: uniq/i32, k: ref/(rc/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")] // and no part that a Type shows
-    [InlineData("func f(m: uniq/i32, k: uniq/(rc/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f(m: uniq/i32, k: ref/(rc/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")] // and no part that a Type shows
+    [InlineData("func f(m: uniq/i32, k: uniq/(rc/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")]
     public void AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + function + "\n"), "f"));
 
@@ -388,6 +390,20 @@ public sealed partial class RetentionTest
     [Fact]
     public void AnUnboundPartMayLendToAnExclusivePosition()
         => Assert.Equal("result {0 Value, 1 Value}", Declared(MinimalEmissionTest.Analyze("struct Un\n    public var u: Missing\nfunc f(m: uniq/i32, k: ref/Un) -> uniq/i32 => $abort(\"x\")\n"), "f"));
+
+    // SPEC 15.6.4 ("determined at the call by the callable's instantiated signature"; O-843 (A), PLAN G2347): a callee's own Type bound to
+    // an exclusive borrow keeps a read through an input, as the concrete callee's position does, only where the input lends one (the attack's
+    // `h4/hk-uniq-v`, `hk-opt-v`, `hk-conc-v`, refused before): `x: uniq/T` lends by its write authority and `T = ref/i32` is a read
+    // (`hk-gen-u-i`, `hk-ref-i`, refused). The result's row (a call through `x: uniq/T` also writes). Fail-before on ff7caa359: the two
+    // generic rows kept `1 Content`.
+    [Theory]
+    [InlineData("func pl<T>(t: T, x: ref/T) -> T => t@move", "var u = c@uniq\nlet p = pl(a@uniq, u@ref)", "result {0 Value}")]
+    [InlineData("func pl<T>(t: T, x: ref/T) -> Option<T> => .Some(t@move)", "var u = c@uniq\nlet p = pl(a@uniq, u@ref)", "result {0 Value}")]
+    [InlineData("func pl(t: uniq/i32 during g, x: ref/(uniq/i32 during g)) -> uniq/i32 during g => t", "var u = c@uniq\nlet p = pl(a@uniq, u@ref)", "result {0 Value}")]
+    [InlineData("func pl<T>(t: T, x: uniq/T) -> T => t@move", "var u = c@uniq\nlet p = pl(a@uniq, u@uniq)", "result {0 Value, 1 Content}")]
+    [InlineData("func pl<T>(t: T, x: ref/T) -> T\n    T is Copy\n    return x@follow", "let u = c@ref\nlet p = pl(a@ref, u@ref)", "result {0 Value, 1 Content}")]
+    public void AKeptTypeBoundToAnExclusiveBorrowKeepsAReadOnlyWhereItLends(string callee, string call, string expected)
+        => Assert.Equal(expected, Calls(Bind(callee + "\nvar a: i32 = 1\nvar c: i32 = 2\n" + call + "\n"), "pl").Single().Split(", store")[0]);
 
     // The same rule at a position (SPEC 5.7 Calls: through `during self` a call may store what the holder's Type admits, an Origin bound):
     // a result whose `during self` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
@@ -1938,7 +1954,8 @@ public sealed partial class RetentionTest
     // calls of the Middle's pins rvResPartMixedBad, rvResTupMixedBad and rvwPartBuiltBad (MirBorrowsTest.Exposed on the one tree, I by
     // O-364 (a)). The test is the storage's whatever the order its positions are walked in (mk2o's result and putSo's `*dst` have the u64
     // before the Origin's element; F's G935 ruling 83, labels first in `...\front\notes\G935\r83\labels.md`) and reaches a nested position
-    // (mk5's u64 in a Tuple in Option's payload). With no position for a part of v, v is Content only (mk2i); an Origin-free v keeps
+    // (mk5's u64 in a Tuple in Option's payload). With no position for a part of v nothing is kept of it (mk2i: the exclusive Ok payload holds
+    // nothing a read through v.r gives, O-843 (A), PLAN G2347); an Origin-free v keeps
     // CanHold alone (mk2f, O-364 (a) (2)); a result stating only an Origin the contract does not relate to p's keeps nothing of p (prb), and
     // pr's call in F's twin keeps nothing (O-435 (a)). Fails on ddfe08f7c: the three pins' calls keep v by Content only.
     [Theory]
@@ -1983,7 +2000,7 @@ public sealed partial class RetentionTest
         MixedHolder + "func mk2i(x: uniq/i32 during s, v: RS during s) -> Result<uniq/i32 during s, i8> => .Err(1)\n" +
             "func g() -> ()\n    var kk: u8 = 1\n    let s = RS.init(r: kk@ref, n: 3)\n    var a: i32 = 0\n    let res = mk2i(a@uniq, s@move)\n",
         "mk2i",
-        "result {0 Value, 1 Content}")]
+        "result {0 Value}")]
     [InlineData(
         "func mk2f(x: uniq/i32 during s, v: (u8, u64)) -> Result<uniq/i32 during s, u64> => .Err(v.1)\n" +
             "func g() -> ()\n    var a: i32 = 0\n    let res = mk2f(a@uniq, (1, 3))\n",
@@ -2753,6 +2770,24 @@ public sealed partial class RetentionTest
             Assert.True(metrics.Insertions + metrics.Activations <= (2 * rows) + (4 * size), $"{metrics.Insertions + metrics.Activations} for {rows} rows at {size}");
         }
     }
+
+    // SPEC 15.6.4 (PLAN G2264): what a projection stores may be a Borrow at any Origin that the projection names, so a call that may store
+    // or return it carries the Loan, through one and two exclusive layers, an Option and a projection of a projection, although no premise relates those Origins to the layers.
+    [Theory]
+    [InlineData("u1-put-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc put<T>(slot: uniq/T.(K).X(s) during b, v: T.(K).X(s), z: ref/i32 during s) -> ()\n    T is K\n    slot@follow = v@move\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        put<V>(x@uniq, t.lend(m@ref), n@ref)\n        m = 5\n        k = x.get()\n    return k\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("u1-put-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc put<T>(slot: uniq/T.(K).X(s) during b, v: T.(K).X(s), z: ref/i32 during s) -> ()\n    T is K\n    slot@follow = v@move\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        put<V>(x@uniq, t.lend(m@ref), n@ref)\n        k = x.get()\n    m = 5\n    return k\n", "")]
+    [InlineData("uo-put-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc put<T>(slot: uniq/Option<T.(K).X(s)> during b, v: T.(K).X(s), z: ref/i32 during s) -> ()\n    T is K\n    slot@follow = .Some(v@move)\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        var o = Option.Some(x@move)\n        put<V>(o@uniq, t.lend(m@ref), n@ref)\n        m = 5\n        k = 1\n    return k\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("uo-put-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc put<T>(slot: uniq/Option<T.(K).X(s)> during b, v: T.(K).X(s), z: ref/i32 during s) -> ()\n    T is K\n    slot@follow = .Some(v@move)\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        var o = Option.Some(x@move)\n        put<V>(o@uniq, t.lend(m@ref), n@ref)\n        k = 1\n    m = 5\n    return k\n", "")]
+    [InlineData("u1-pick-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc pick<T>(slot: uniq/T.(K).X(s) during b, u: ref/i32 during s) -> ref/i32 during b\n    T is K\n    origin s outlives b\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        let r = pick<V>(x@uniq, m@ref)\n        m = 5\n        k = r@follow\n    return k\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("u1-pick-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc pick<T>(slot: uniq/T.(K).X(s) during b, u: ref/i32 during s) -> ref/i32 during b\n    T is K\n    origin s outlives b\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        let r = pick<V>(x@uniq, m@ref)\n        k = r@follow\n    m = 5\n    return k\n", "")]
+    [InlineData("nestp-pick-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\ncontract C\n    associate N is K\n    func sub(self: ref/Self) -> Self.(C).N\nfunc pick<T>(v: ref/(T.(C).N.(K).X(s)) during q, u: ref/i32 during s) -> ref/i32 during q\n    T is C\n    origin s outlives q\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is C\n    let n: i32 = 1\n    var m: i32 = 7\n    let w = t.sub()\n    let x = w.lend(n@ref)\n    let r = pick<V>(x@ref, m@ref)\n    m = 5\n    return r@follow\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("nestp-pick-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\ncontract C\n    associate N is K\n    func sub(self: ref/Self) -> Self.(C).N\nfunc pick<T>(v: ref/(T.(C).N.(K).X(s)) during q, u: ref/i32 during s) -> ref/i32 during q\n    T is C\n    origin s outlives q\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is C\n    let n: i32 = 1\n    var m: i32 = 7\n    let w = t.sub()\n    let x = w.lend(n@ref)\n    let r = pick<V>(x@ref, m@ref)\n    let k = r@follow\n    m = 5\n    return k\n", "")]
+    [InlineData("u2p-put-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc put<T>(slot: uniq/(uniq/T.(K).X(s) during c) during b, v: T.(K).X(s), z: ref/i32 during s) -> ()\n    T is K\n    slot@follow@follow = v@move\nfunc g<V>(t: ref/V, h: uniq/(uniq/V.(K).X(w) during c) during d, m: uniq/i32 during w) -> i32\n    V is K\n    put<V>(h, t.lend(m@follow@ref), m@follow@ref)\n    m@follow = 5\n    return h@follow@follow.get()\n", "ComparisonLoanConflict_Kd: m@follow = 5")]
+    [InlineData("u2p-put-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc put<T>(slot: uniq/(uniq/T.(K).X(s) during c) during b, v: T.(K).X(s), z: ref/i32 during s) -> ()\n    T is K\n    slot@follow@follow = v@move\nfunc g<V>(t: ref/V, h: uniq/(uniq/V.(K).X(w) during c) during d, m: uniq/i32 during w) -> i32\n    V is K\n    put<V>(h, t.lend(m@follow@ref), m@follow@ref)\n    return h@follow@follow.get()\n", "")]
+    [InlineData("u2p-out-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc out<T>(slot: uniq/(uniq/T.(K).X(s) during c) during b, z: ref/i32 during s) -> uniq/T.(K).X(s) during b\n    T is K\n    return slot@follow@follow@uniq\nfunc g<V>(t: ref/V, h: uniq/(uniq/V.(K).X(w) during c) during d, m: uniq/i32 during w) -> i32\n    V is K\n    let z: i32 = 1\n    let r = out<V>(h, m@follow@ref)\n    h@follow@follow = t.lend(m@follow@ref)\n    return r@follow.get()\n", "ComparisonLoanConflict_Kd: h@follow@follow = t.lend(m@follow@ref)")]
+    [InlineData("u2p-out-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X(a) is R\n    func lend(self: ref/Self, u: ref/i32 during a) -> Self.(K).X(a)\nfunc out<T>(slot: uniq/(uniq/T.(K).X(s) during c) during b, z: ref/i32 during s) -> uniq/T.(K).X(s) during b\n    T is K\n    return slot@follow@follow@uniq\nfunc g<V>(t: ref/V, h: uniq/(uniq/V.(K).X(w) during c) during d, m: uniq/i32 during w) -> i32\n    V is K\n    let z: i32 = 1\n    let r = out<V>(h, m@follow@ref)\n    let k = r@follow.get()\n    h@follow@follow = t.lend(m@follow@ref)\n    return k\n", "")]
+    public void AProjectionCarriesALoanOfEachOriginItNames(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
     // A function's own contract, with no call substitution.
     internal static string Declared(Compilation c, string name) => Show(c.Types.Retains(Function(c, name).SymbolOf()!, null, null, []));

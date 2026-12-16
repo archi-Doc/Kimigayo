@@ -7,7 +7,7 @@
 // an Origin the view of B classes (ClassedIn), a local region the view classes in B, B's own or an enclosing body's (HasLocalRegionIn),
 // an atom B formed (FormedIn), which a Closure's
 // inferred result leaves out (SPEC 15.8.2), whether an Origin's anchors outlive every Origin in B (AnchorsTopIn: an anchor of B does,
-// and elsewhere it equals the Origin its pointer states, BoundOrigin.Within, with no premise without one; SPEC 15.6.5's raw sentence,
+// and elsewhere it is a fixed Origin with no premise; SPEC 15.6.5's raw sentence,
 // 5.2.2), a relation that takes part in region inference
 // (ConstrainsRegions, RegionChain), a Refuted relation (RefutesOriginRelation), a pending atom (PendingAtom) and a call's region still
 // forming (FormingCallRegion: the view's row 6 marks it for the nested-body limit). They share one rule, the
@@ -29,7 +29,7 @@
 //   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
 //   A raw anchor's modes (AnchorModes) are read by an adaptation's fit (FitsResult) and MirValidator's check of them (LendsRawShared).
 //   The walk's regions (CarriedWalk) are read by the view's ValueBinders (Binding.OriginRows.cs; RS-6b).
-// - Invariants: AnchorsTopIn reads only the atom's Body, and the premise graph is Within's one reader (OriginPremiseClosure.Node).
+// - Invariants: AnchorsTopIn reads only the atom's Body.
 //   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedIn, CarriedWalk and
 //   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark, LocalRegion.FixedBy, read once no
 //   body is being bound), and the capture formation's with the regions' values (RegionValue),
@@ -132,11 +132,6 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5: a local region that `body` judges through its sources; an enclosing body's region is fixed in it.
     internal static bool RegionIn(BoundOrigin origin, ExecutableBody body) => IsLocalRegion(origin) && !EnclosingAtom(origin, body);
 
-    // SPEC 15.6.5: an Origin a relation formed in `body` may bound in the region graph: a local region, a Borrow's Origin or a meet, unless
-    // it is an enclosing body's atom, fixed in `body`.
-    internal static bool BoundableIn(BoundOrigin origin, ExecutableBody body)
-        => (IsLocalRegion(origin) || origin.Kind is OriginKind.Projection or OriginKind.Anchor or OriginKind.Intersection) && !EnclosingAtom(origin, body);
-
     // SPEC 15.6.5: whether a relation in `body` takes part in region inference: an end, as the caller has it, not fixed in `body` (finite,
     // an inferred region, a pending atom, or Unbound, whose chains A5 judges through it, R4-M118) or a region at either end (RegionChain);
     // it is a row whatever the premises answer, and any other relation is between fixed Origins, decided by the premises alone (SPEC
@@ -158,7 +153,7 @@ public sealed partial class Binding
     // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
     // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
     // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin
-    // equal to the Origin its pointer states (BoundOrigin.Within, the premise graph's two edges), with no premise without one.
+    // with no premise (no pointer on its path states an Origin, RawAnchor).
     internal static bool AnchorsTopIn(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Anchor)
@@ -193,6 +188,42 @@ public sealed partial class Binding
         }
 
         return modes;
+    }
+
+    // SPEC 15.6.5, 10.8 (Solving), 15.3.4: whether a relation formed in `body`, `source outlives target`, bounds `target` in the region
+    // graph: a local region or a Borrow's Origin of `body`, unless it is an enclosing body's atom, fixed in `body`, and a meet. A meet
+    // holding an enclosing body's atom and no operand that `body` may bound, such as an enclosing call's solution `(E and region)`,
+    // belongs to the body whose call owns the meet, the innermost that roots an operand: a fit formed in `body` bounds it as a binding
+    // does where that body classes the longer end (ClassedIn; the waiting part's fit, DECISIONS BU-223 D1c), and a longer end naming
+    // `body`'s own atoms, its per-call Origin or a region of it, is `body`'s row (15.3.4: inner per-call Origins cannot escape their
+    // binder; DECISIONS BU-28; PLAN G2352). An operand rooted further out is fixed there and takes no bound.
+    internal bool BoundableIn(BoundOrigin source, BoundOrigin target, ExecutableBody body)
+    {
+        if (target.Kind != OriginKind.Intersection)
+        {
+            return (IsLocalRegion(target) || target.Kind is OriginKind.Projection or OriginKind.Anchor) && !EnclosingAtom(target, body);
+        }
+
+        for (var i = 0; i < target.Operands.Count; i++)
+        {
+            if (this.BoundableIn(source, target.Operands[i], body))
+            {
+                return true;
+            }
+        }
+
+        for (var outer = EvaluatingBody(body); outer.IsBody; outer = EvaluatingBody(outer))
+        {
+            for (var i = 0; i < target.Operands.Count; i++)
+            {
+                if (RootOf(target.Operands[i], RoleOf(target.Operands[i]), outer))
+                {
+                    return this.ClassedIn(source, outer);
+                }
+            }
+        }
+
+        return true;
     }
 
     // SPEC 15.6.5: an Origin that `body` judges through the sources the region graph records for it; an enclosing body's atom, fixed in

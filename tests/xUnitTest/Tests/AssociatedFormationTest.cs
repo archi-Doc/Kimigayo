@@ -75,6 +75,13 @@ public class AssociatedFormationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 15.2.3, 8.5.4 (PLAN G2264): a borrow of `T.(J).X` says nothing of OwnedOrigins(T), which `T.(It).Y(b)` needs; one of T does.
+    [Theory]
+    [InlineData("tslot-form-i", "contract J\n    associate X\ncontract It\n    associate Y(source) for ref/Self during source\nfunc f<T>(t: ref/T.(J).X during b, z: ref/i32 during b) -> i32\n    T is J\n    T is It\n    let w: Option<T.(It).Y(b)> = .None\n    return 0\n", "InvalidOriginBinding_Kd: let w: Option<T.(It).Y(b)> = .None")]
+    [InlineData("tslot-form-c-v", "contract It\n    associate Y(source) for ref/Self during source\nfunc f<T>(t: ref/T during b, z: ref/i32 during b) -> i32\n    T is It\n    let w: Option<T.(It).Y(b)> = .None\n    return 0\n", "")]
+    public void ABorrowOfAProjectionFormsNothingOfItsSubject(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+
     [Theory]
     [InlineData("origin a outlives b", true)]
     [InlineData("", false)]
