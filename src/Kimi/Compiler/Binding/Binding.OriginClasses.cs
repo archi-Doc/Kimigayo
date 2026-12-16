@@ -132,11 +132,6 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5: a local region that `body` judges through its sources; an enclosing body's region is fixed in it.
     internal static bool RegionIn(BoundOrigin origin, ExecutableBody body) => IsLocalRegion(origin) && !EnclosingAtom(origin, body);
 
-    // SPEC 15.6.5: an Origin a relation formed in `body` may bound in the region graph: a local region, a Borrow's Origin or a meet, unless
-    // it is an enclosing body's atom, fixed in `body`.
-    internal static bool BoundableIn(BoundOrigin origin, ExecutableBody body)
-        => (IsLocalRegion(origin) || origin.Kind is OriginKind.Projection or OriginKind.Anchor or OriginKind.Intersection) && !EnclosingAtom(origin, body);
-
     // SPEC 15.6.5: whether a relation in `body` takes part in region inference: an end, as the caller has it, not fixed in `body` (finite,
     // an inferred region, a pending atom, or Unbound, whose chains A5 judges through it, R4-M118) or a region at either end (RegionChain);
     // it is a row whatever the premises answer, and any other relation is between fixed Origins, decided by the premises alone (SPEC
@@ -193,6 +188,42 @@ public sealed partial class Binding
         }
 
         return modes;
+    }
+
+    // SPEC 15.6.5, 10.8 (Solving), 15.3.4: whether a relation formed in `body`, `source outlives target`, bounds `target` in the region
+    // graph: a local region or a Borrow's Origin of `body`, unless it is an enclosing body's atom, fixed in `body`, and a meet. A meet
+    // holding an enclosing body's atom and no operand that `body` may bound, such as an enclosing call's solution `(E and region)`,
+    // belongs to the body whose call owns the meet, the innermost that roots an operand: a fit formed in `body` bounds it as a binding
+    // does where that body classes the longer end (ClassedIn; the waiting part's fit, DECISIONS BU-223 D1c), and a longer end naming
+    // `body`'s own atoms, its per-call Origin or a region of it, is `body`'s row (15.3.4: inner per-call Origins cannot escape their
+    // binder; DECISIONS BU-28; PLAN G2352). An operand rooted further out is fixed there and takes no bound.
+    internal bool BoundableIn(BoundOrigin source, BoundOrigin target, ExecutableBody body)
+    {
+        if (target.Kind != OriginKind.Intersection)
+        {
+            return (IsLocalRegion(target) || target.Kind is OriginKind.Projection or OriginKind.Anchor) && !EnclosingAtom(target, body);
+        }
+
+        for (var i = 0; i < target.Operands.Count; i++)
+        {
+            if (this.BoundableIn(source, target.Operands[i], body))
+            {
+                return true;
+            }
+        }
+
+        for (var outer = EvaluatingBody(body); outer.IsBody; outer = EvaluatingBody(outer))
+        {
+            for (var i = 0; i < target.Operands.Count; i++)
+            {
+                if (RootOf(target.Operands[i], RoleOf(target.Operands[i]), outer))
+                {
+                    return this.ClassedIn(source, outer);
+                }
+            }
+        }
+
+        return true;
     }
 
     // SPEC 15.6.5: an Origin that `body` judges through the sources the region graph records for it; an enclosing body's atom, fixed in
