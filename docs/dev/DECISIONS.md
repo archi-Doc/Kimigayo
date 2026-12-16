@@ -22521,6 +22521,20 @@ Closure row of `MirCases.Branch`).
     (`DecidedLater`), its default step is deleted, and `AtClassifiedPosition` takes one argument. The literal-first order (DefaultsType)
     holds at every place, a whole's included: a place's literal defaults reach its nested calls (`let a = [1, mkZero()]` is `Array<i32>`),
     and its calls take their own Types only where no default exists.
+  - Amended by PLAN G2353 (2026-12-16, <commit>): `DeferNestedCall` also takes a call whose call contract (SPEC 7.4.4) is unproven
+    only for want of the call's expected result: at a slot that no argument evidence reaches in either candidate and that stands in both
+    candidates' results along the same structural path (a constructor's construction-target slot always), where the deferral applies
+    (a classified position or an operator's operand, no expectation), judged over every failing pair of its candidates: a pair that
+    cannot wait decides the call, which records at once at its first failing pair. There the call is not independently typable (SPEC 10.5.1): it
+    waits for its call and records nothing; the completion that binds it at its Type (CompleteWaitingPart, CompletePayloads, a join's
+    step 3) judges the contract with its expected result and records there if it still fails. A waiting call that nothing completes
+    (its outer call failed) rests on the outer call's record, as the other deferrals do. Every other failing contract (an extra or
+    differing argument source, a slot no result holds) records at once (`RecordCorrelation`), as before. `SameArgumentEvidence`
+    publishes the path fact beside its answer (`resultPath`). Removed: the argument probe's pending record that a Case payload's
+    completion then resolved (check silent, InternalInvariant_Kd at build) and the refusal of the direct and Tuple-literal forms.
+    Rejected: deferring every failing contract (rev 0: 7 independent records lost where the outer call failed, `w3` whose result holds
+    no T, `ad` with an extra source); stopping at the first failing pair (rev 1: with three candidates a later pair that cannot wait went unjudged, `h3`); binding a deferred call alone in CompleteUnselectedPart (it changes the other deferrals' records
+    under a failed outer call); a new mechanism or parameter beside the deferral.
 - **R7-M224 R7-C6 b c2b: Owned's option 2 reads the owner-unknown argument; an abstract Type's capability is a leaf answer (PLAN
   G369's c2a-limit part).** Decision: (1) The component summaries' option-2 test reads OuterSemanticsUnknown
   (Binding.ComponentSummaries): SPEC 8.2.3's abstract Type that no premise proves owner (IsAbstractBinding: ObjectPayload, Sealed,
