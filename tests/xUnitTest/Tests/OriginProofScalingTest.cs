@@ -937,20 +937,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(moves[0] == moves[2], series);
     }
 
-    // SPEC 15.6.5's raw sentence, 5.2.2 (PLAN G1526 P2a, G1526-27; RC-F76 2): n nested Closures, each capturing in turn a raw Borrow past
-    // a stored borrow, `(*p).r.x@ref` with `p: raw/(X during a)` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: in each
-    // body that carries it the anchor is no top node but one node with two edges to the stored borrow's Origin (BoundOrigin.Within; the
-    // pointer states none, S1-h44), so the premise closures' work grows linearly with n = 15, 30, 60 (asserted; the time is printed). Each
-    // is valid.
+    // SPEC 15.6.3, 15.6.5 (PLAN G1526 P2a, G1526-27, G672; RC-F76 2): n nested Closures, each capturing in turn a raw Borrow past a stored
+    // borrow, `(*p).r.x@ref` with `p: raw/(X during a)` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: the borrow takes the
+    // stored borrow's Origin `a`, no anchor, which each body that carries it reads as a fixed Origin, so the premise closures' work grows
+    // linearly with n = 15, 30, 60 (asserted; the time is printed). Each is valid.
     [Fact]
-    public void ACarriedAnchorAddsItsStatedOriginOncePerEnvironment()
+    public void ACarriedBorrowPastAStoredBorrowIsReadOncePerEnvironment()
     {
         var (work, times) = (new long[3], new long[3]);
         int[] depths = [15, 30, 60];
         for (var i = 0; i < depths.Length; i++)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var metrics = CarriedMetrics(CarriedAnchor(depths[i]));
+            var metrics = CarriedMetrics(CarriedPastStoredBorrow(depths[i]));
             (work[i], times[i]) = (metrics.Insertions + metrics.Activations + metrics.Decrements, watch.ElapsedMilliseconds);
             Assert.NotEqual(0, work[i]);
         }
@@ -1677,9 +1676,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("public func main() => ()\n").ToString();
     }
 
-    // ACarriedAnchorAddsItsStatedOriginOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow past the
+    // ACarriedBorrowPastAStoredBorrowIsReadOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow past the
     // stored borrow `r` of the X a pointer addresses, and relating it to `a`, r's Origin.
-    private static string CarriedAnchor(int depth)
+    private static string CarriedPastStoredBorrow(int depth)
     {
         var source = new StringBuilder("struct Y\n    public let x: i32\n    public init(x: i32) => self.x = x\nstruct X {s}\n" +
             "    public let r: ref/Y during s\n    public init(r: ref/Y during s) => self.r = r\nfunc see(p: ref/i32) => ()\n" +
