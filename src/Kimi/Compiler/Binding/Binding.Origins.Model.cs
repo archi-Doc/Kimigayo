@@ -501,38 +501,29 @@ internal sealed class ComparisonPremises(BoundType required, ComparisonPremises?
     internal ComparisonPremises? Outer { get; } = outer;
 }
 
-// SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation signature (Actual) with a required one (Expected), nested in the
+// SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the
 // comparisons Outer names. Expected is the required signature opened (Binding.OpenedSignature): its own per-call Origins are this
 // comparison's rigid ones (BoundOrigin.InputSlot), which no other comparison of the chain names, whatever syntax formed its signatures; a
-// requirement's are its declaration's. They are related only by the required signatures' own well-formedness. The implementation's own
-// per-call Origins are the ones its syntax declares; each is read as the required input's outer Origin at its position, of a borrow or a
-// pair layer (Instantiate). So no Origin that a Function Type's syntax declares is an end of a relation, and every other Origin is compared
-// as written. A comparison without an implementation signature (ContractFits
-// solves the implementation's Origins itself) only carries the premises. Rows is the comparison's row sink (DECISIONS <G492-a (iii)>,
+// requirement's are its declaration's. They are related only by the required signatures' own well-formedness. The implementation is
+// compared as its solution's image: a nested Function Type's own per-call Origins replaced by the required inputs' outer Origins at their
+// positions (RelationWalk.FunctionFits), a definition's by its solve (ContractFits, CompareCallableContracts), so every Origin of a
+// compared part is compared as written. Rows is the comparison's row sink (DECISIONS <G492-a (iii)>,
 // SPEC 15.6.1 under the owner's O-261 Q2 (a)): the reader that built the query takes the region conjuncts its premises leave unproven
 // (Binding.LeavesBodyRows) and forms or drops them; null: no reader, so such a conjunct is not proven. A nested comparison inherits it.
 internal readonly struct CallableInstance
 {
-    private readonly BoundType? actual;
-    private readonly Koto? actualBinder;
     private readonly BoundType? expected;
     private readonly Koto? expectedBinder;
     private readonly ComparisonPremises? outer;
 
-    internal CallableInstance(BoundType? actual, Koto? actualBinder, BoundType? expected, Koto? expectedBinder, ComparisonPremises? outer)
+    internal CallableInstance(BoundType? expected, Koto? expectedBinder, ComparisonPremises? outer)
     {
-        this.actual = actual;
-        this.actualBinder = actualBinder;
         this.expected = expected;
         this.expectedBinder = expectedBinder;
         this.outer = outer;
     }
 
-    internal BoundType? Actual => this.actual;
-
-    // The binders of the two signatures' generic parameters (SignatureEquals' slots); null where the comparison has no such signature.
-    internal Koto? ActualBinder => this.actualBinder;
-
+    // The binder of the required signature's generic parameters (SignatureEquals' slots); null where the comparison has no such signature.
     internal Koto? ExpectedBinder => this.expectedBinder;
 
     // The required signature whose own well-formedness the comparison's proofs assume; null outside a comparison.
@@ -566,34 +557,19 @@ internal readonly struct CallableInstance
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
 
-    // Whether `other` is this comparison: the same signatures, binders, enclosing comparisons, scope, conformance, literal and row sink
-    // (without a boxing Equals).
+    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, scope, conformance, literal and row
+    // sink (without a boxing Equals).
     internal bool Same(in CallableInstance other)
-        => ReferenceEquals(this.actual, other.actual) && ReferenceEquals(this.actualBinder, other.actualBinder) && ReferenceEquals(this.expected, other.expected) &&
+        => ReferenceEquals(this.expected, other.expected) &&
             ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
             ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
 
-    // The implementation's own per-call Origin of input i, the outer Origin its syntax declares there, as the required input i's; any other
-    // Origin is itself.
-    internal BoundOrigin Instantiate(BoundOrigin origin)
-    {
-        if (this.actual is null || this.actualBinder is null || origin is not { Kind: OriginKind.Input, Occurrence: null } || !ReferenceEquals(origin.Binder, this.actualBinder) ||
-            (uint)origin.Slot >= (uint)this.actual.Components[0].Components.Count || this.expected is null ||
-            (uint)origin.Slot >= (uint)this.expected.Components[0].Components.Count)
-        {
-            return origin;
-        }
-
-        return ReferenceEquals(this.actual.Components[0].Components[origin.Slot].Origin, origin) && this.expected.Components[0].Components[origin.Slot].Origin is { } required ? required : origin;
-    }
-
-    // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that one of its two signatures declares, the
-    // implementation's being read as the required one at its position (Instantiate), or a required per-call Origin, this comparison's or an
-    // enclosing one's (BoundOrigin.IsRigid). Every other Origin is compared as written, as at the use.
+    // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that its required signature declares, or a
+    // required per-call Origin, this comparison's or an enclosing one's (BoundOrigin.IsRigid); the implementation's own are replaced by
+    // their images before it is compared. Every other Origin is compared as written, as at the use.
     internal bool Quantifies(BoundOrigin origin)
     {
-        if (origin.IsRigid || (origin is { Kind: OriginKind.Parameter or OriginKind.Input, Binder: { } binder } &&
-            (ReferenceEquals(binder, this.actualBinder) || ReferenceEquals(binder, this.expectedBinder))))
+        if (origin.IsRigid || (origin is { Kind: OriginKind.Parameter or OriginKind.Input, Binder: { } binder } && ReferenceEquals(binder, this.expectedBinder)))
         {
             return true;
         }
@@ -614,68 +590,6 @@ internal readonly struct CallableInstance
     internal bool IsRequiredSlot(BoundOrigin origin)
         => this.expected is not null && this.expectedBinder is not null && origin is { Kind: OriginKind.Input, Occurrence: null } && ReferenceEquals(origin.Binder, this.expectedBinder) &&
             (uint)origin.InputIndex < (uint)this.expected.Components[0].Components.Count && ReferenceEquals(this.expected.Components[0].Components[origin.InputIndex].Origin, origin);
-
-    // SPEC 10.7, 15.3.6: a universal Origin of the implementation that none of its inputs mentions, such as the result-only `s` of
-    // `constant() -> ref/i32 during s`, is a call-time Origin that each call instantiates; it is instantiated to an open region of the
-    // call, a local region that holds no Loans and is solved by its uses.
-    internal bool IsResultOnlyOrigin(BoundOrigin origin, Binding owner)
-        => this.actual is not null && this.actualBinder is FunctionKoto && origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, this.actualBinder) &&
-            !Mentions(owner, this.actual.Components[0], origin);
-
-    private static bool Mentions(Binding owner, BoundType type, BoundOrigin origin)
-    {
-        if (!type.CarriesOrigin)
-        {
-            return false;
-        }
-
-        if (Names(type.Origin, origin))
-        {
-            return true;
-        }
-
-        var parts = owner.PartsOf(type);
-        for (var i = 0; i < parts.Origins.Count; i++)
-        {
-            if (Names(parts.Origins[i], origin))
-            {
-                return true;
-            }
-        }
-
-        for (var i = 0; i < parts.Types.Count; i++)
-        {
-            if (Mentions(owner, parts.Types[i], origin))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        static bool Names(BoundOrigin? candidate, BoundOrigin origin)
-        {
-            if (candidate is null)
-            {
-                return false;
-            }
-
-            if (ReferenceEquals(candidate, origin) || (candidate.Kind == OriginKind.Parameter && ReferenceEquals(candidate.Binder, origin.Binder) && candidate.Slot == origin.Slot))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < candidate.Operands.Count; i++)
-            {
-                if (Names(candidate.Operands[i], origin))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
 }
 
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call

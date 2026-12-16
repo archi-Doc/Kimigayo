@@ -210,11 +210,11 @@ public sealed partial class Binding
     // A cursor before the first of a Type's clauses (NextClause).
     private static (Koto? Declaration, int Next) ClausesOf(BoundType type) => (type.Symbol?.Declaration, 0);
 
-    // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
-    // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a region that its declaration published as an
-    // inclusion kept as the slot (OriginAtUse with the comparison, O-363 (a)). The one reading of LeavesBodyRows and ComparedRegionLimit.
+    // An end of a Callable comparison's condition, as the comparison reads it: resolved at the use with a region that its declaration
+    // published as an inclusion kept as the slot (OriginAtUse with the comparison, O-363 (a)); the implementation's per-call inputs are its
+    // image's already. The one reading of LeavesBodyRows and ComparedRegionLimit.
     private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison, BorrowPattern least)
-        => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison, least);
+        => this.OriginAtUse(end, use, comparison, least);
 
     // SPEC 15.6.1: the judge reads premises alone, so a relation between two fixed Origins it does not prove is Unknown, a region at a fixed
     // end included, whose value is no premise: no reader takes it as holding. A caller that leaves a row asks ConstrainsRegions first.
@@ -521,9 +521,9 @@ public sealed partial class Binding
 
     // SPEC 10.1: the Origin part of a fit (RelationWalk). During candidate evaluation and while a selected call's fits are collected
     // it is the pure answer; any other fit records its bounds at once (FitOriginOutlives). `comparison` is the Callable comparison the
-    // fit is part of, whose premises its proof assumes. Its ends arrive as written: they are instantiated (CallableInstance.Instantiate)
-    // and resolved here, once (OriginAtUse, as the comparison reads them), and the comparison's one decision for a region conjunct reads
-    // them as written (LeavesBodyRows).
+    // fit is part of, whose premises its proof assumes; a comparison reaches it through its own leaf (ContractRelations' ComparedFit) for
+    // every end that leaf does not read itself. Its ends arrive as written: they are resolved here, once (OriginAtUse, as the comparison
+    // reads them), and the comparison's one decision for a region conjunct reads them as written (LeavesBodyRows).
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): a conjunct one of whose ends rests on a failed part holds and gives no evidence
     // (HoldsResting, after the ordinary answer). A recording fit that held so publishes it (fitLeavesRows): its entry leaves the fit's
     // positions as rows of its body (CheckTypeUse), which A5 judges with the atom Dependent (a chain through it between its ends;
@@ -531,9 +531,8 @@ public sealed partial class Binding
     // contract) and CallableSignatureFits set it too and form no row: no entry reads it there, and the next fit's entry clears it.
     private bool FitOrigin(BoundOrigin writtenLonger, BoundOrigin writtenShorter, Koto use, in CallableInstance comparison, BorrowPattern condition = default)
     {
-        var (rowLonger, rowShorter) = (comparison.Instantiate(writtenLonger), comparison.Instantiate(writtenShorter));
-        var longer = this.OriginAtUse(rowLonger, use, comparison, condition);
-        var shorter = this.OriginAtUse(rowShorter, use, comparison, condition);
+        var longer = this.OriginAtUse(writtenLonger, use, comparison, condition);
+        var shorter = this.OriginAtUse(writtenShorter, use, comparison, condition);
         if (this.FitConjunct(longer, shorter, use, comparison, condition))
         {
             // SPEC 15.3.6, 8.15.2 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain
@@ -549,10 +548,10 @@ public sealed partial class Binding
             // anchor, which only A5's chains read (SPEC 15.6.5; PLAN G1997).
             if (this.RecordsFacts && !InComparison(comparison))
             {
-                var (from, to) = (this.RegionValueAtUse(rowLonger, use, condition), this.RegionValueAtUse(rowShorter, use, condition));
+                var (from, to) = (this.RegionValueAtUse(writtenLonger, use, condition), this.RegionValueAtUse(writtenShorter, use, condition));
                 if (ConstrainsRegions(from, to, this.formingBody))
                 {
-                    this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, rowLonger, rowShorter, Condition: condition)));
+                    this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, writtenLonger, writtenShorter, Condition: condition)));
                     this.fitLeavesRows |= !FixedIn(from, this.formingBody) || !FixedIn(to, this.formingBody);
                 }
             }
@@ -582,7 +581,7 @@ public sealed partial class Binding
     // stands for such a region at the longer end against a fixed shorter end, which SPEC 15.6.1 leaves to premises alone (PLAN G1100,
     // G1815). The other regions published so (a `let` Pattern binding's or a `for` slot's layer, a Subject borrowed in place, a slot an
     // equality fixes to such a region) keep that path too: the located limit. A slot equal to its value arrives as it (EqualValue). A meet at the
-    // shorter end arrives whole from every caller (InstanceOutlives tries its operands by the premises alone first) and is never split
+    // shorter end arrives whole from every caller (FitOrigin hands it whole) and is never split
     // (15.3.6): A5's meet law judges its row. The row bounds the body's own region (15.3.6), and A5 reads an enclosing body's as SPEC
     // 15.6.5 does. A nested body's region is none (no relation of the body names it), and every other conjunct keeps the premises alone;
     // the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252, R7-M257).

@@ -9,8 +9,9 @@ namespace Kimi.Compiler;
 // of two contracts assumes the required one and owes every row of the implementation.
 // Inputs: the required signature, opened (OpenedSignature), and those of the comparisons around it (CallableInstance); the
 // implementation's parts as the comparison's solution instantiated them; the place whose premises are visible.
-// Outputs: premise edges (Assume, AssumeOwed); the first row not proven, as the comparison's failure, or none (Owe: default where every
-// row is proven).
+// Outputs: premise edges (Assume, AssumeOwed); whether an Origin of a compared part fits (ComparedFit, the leaf of every comparison, its
+// members and its rows, at any depth); the first row not proven, as the comparison's failure, or none (Owe: default where every row is
+// proven).
 // Invariants: a bound is never evidence: Owe asks the premises again. An implementation's row is proven from the place's premises, the
 // required sides, per level, and what the same comparison already owes on a region of a call; never from the implementation's own
 // contract: an anonymous implementation's frame is no premise of its own comparison, at any level (CallableInstance.Literal), and a named
@@ -24,7 +25,7 @@ namespace Kimi.Compiler;
 // asked before RR-1 read them (ReadsConformingType). They become premises of every row of a conformance, and the choice of rows goes (C7),
 // when every use of a conformance as evidence owes its conditions (PLAN G2242) and every occurrence of a Type owes its clauses (PLAN
 // G2225). The comparison's solve and its rows over the implementation's parts move here in RR-1 c2's next commits (ContractFits,
-// CompareCallableContracts, InstanceOutlives).
+// CompareCallableContracts as the walk's Function arm, ComparedContract).
 public sealed partial class Binding
 {
     // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
@@ -50,7 +51,7 @@ public sealed partial class Binding
     // the body to judge (LeavesBodyRows) is a premise of its later conditions. A region of a local is none (SPEC 15.6.1: no chain
     // through it proves a relation between fixed Origins). The rows are read at each request (the rows grow while the comparison runs),
     // never in the base (a failed comparison drops its own), and from the environment's comparison: a request that sets the sink aside, so
-    // as to leave no row for one operand of a meet (InstanceOutlives), reads them too. They add no column to the environment's key.
+    // as to leave no row for one operand of a meet, reads them too. They add no column to the environment's key.
     private void AssumeOwed(OriginPremiseEnvironment environment)
     {
         if (environment.Shorter is null || environment.Comparison.Rows is not { } rows)
@@ -129,7 +130,7 @@ public sealed partial class Binding
                     comparison);
         }
 
-        return result.StoresOrigin ? this.Owed(ComparisonFailureKind.ResultPremise, this.FirstUninstantiated(result, comparison, use), use, comparison) : default;
+        return result.StoresOrigin ? this.Owed(ComparisonFailureKind.ResultPremise, this.FirstUnfit(result, comparison, use), use, comparison) : default;
     }
 
     // SPEC 15.3.7, the owner's (a): a nested comparison owes the implementation's own well-formedness, the first part of it, its n-th
@@ -140,7 +141,7 @@ public sealed partial class Binding
         var inputs = actual.Components[0];
         for (var i = 0; i <= inputs.Components.Count; i++)
         {
-            if (this.FirstUninstantiated(i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1], instance, use) is { } failed)
+            if (this.FirstUnfit(i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1], instance, use) is { } failed)
             {
                 return this.Owed(ComparisonFailureKind.WellFormedness, failed, use, instance) with { Part = i < inputs.Components.Count ? i : -1 };
             }
@@ -171,21 +172,73 @@ public sealed partial class Binding
     private bool Proves(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
         => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition) || this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause);
 
-    // The first relation of a signature part's own well-formedness (its stored relations and its Types' clauses) that the instance's
-    // premises and those at `use` do not prove under the instantiation, null when each holds. Temporary: it goes with InstanceOutlives
-    // (RR-1 c2's second commit), when the implementation's parts are compared after their solution.
-    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FirstUninstantiated(BoundType part, in CallableInstance instance, Koto use)
+    // The first relation of an image part's own well-formedness (its stored relations and its Types' clauses) that the instance's premises
+    // and those at `use` do not prove (ComparedFit), null when each holds: an anonymous implementation's result and a nested comparison's
+    // parts. Temporary: it joins FirstUnproven when Owe reads one ComparedContract (RR-1 c2's next part of the restructure, the root
+    // comparisons as the walk's Function arm), once their leaves are shown to agree.
+    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FirstUnfit(BoundType part, in CallableInstance instance, Koto use)
     {
         foreach (var premise in new WellFormedPremises(this, part, default, part, null, WellFormedSubject.Input, null, use, instance))
         {
-            if (!InstanceOutlives(premise.Value, premise.Substituted, instance, this, this, use, premise.Condition) ||
-                (premise.Equality && !InstanceOutlives(premise.Substituted, premise.Value, instance, this, this, use)))
+            if (!this.ComparedFit(premise.Value, premise.Substituted, use, instance, premise.Condition) ||
+                (premise.Equality && !this.ComparedFit(premise.Substituted, premise.Value, use, instance, default)))
             {
                 return (premise.Value, premise.Substituted, premise.Condition);
             }
         }
 
         return null;
+    }
+
+    // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnfit, the record's operand): `longer` outlives
+    // `shorter` in a comparison where the fit says so (FitOrigin), but for the comparison's own readings (F's ruling of 12-17 02:1x, (b)):
+    // - SPEC 15.3.6 ("a meet on the right is never split into separate requirements"; `x outlives a` proves `x outlives (a and b)`): a meet
+    //   at the shorter end is proven operand by operand by the premises alone (the comparison without its row sink), the longer end operand
+    //   by operand, else the meet whole is the body's row (LeavesBodyRows), never proven whole by a premise that names the meet;
+    // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the required signatures' own well-formedness
+    //   (ProvesOriginOutlives) or the comparison's row (LeavesBodyRows), so no fit bounds an open initializer with it (FitOrigin's
+    //   BoundedInitializer).
+    // - a meet at the longer end is read operand by operand, so each operand meets the two readings above.
+    // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the rows'
+    // leaf accepts rr1c1/p-er/er-inner-v (V, class 3), and as the members' leaf it moves OriginRelationDiagnosticTest's def, eq and con
+    // (a deferred pair layer's per-call Origin in a result's meet) from UnprovenOriginContract_Kd to a fit that bounds an open initializer.
+    private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    {
+        if (ReferenceEquals(longer, shorter) || longer.Kind == OriginKind.Static)
+        {
+            return true;
+        }
+
+        if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
+        {
+            return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
+                ? this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition) || this.LeavesBodyRows(longer, shorter, use, comparison, condition, null)
+                : this.FitOrigin(longer, shorter, use, comparison, condition);
+        }
+
+        if (longer.Kind == OriginKind.Intersection)
+        {
+            for (var i = 0; i < longer.Operands.Count; i++)
+            {
+                if (!this.ComparedFit(longer.Operands[i], shorter, use, comparison, condition))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        var premises = comparison with { Rows = null };
+        for (var i = 0; i < shorter.Operands.Count; i++)
+        {
+            if (this.ComparedFit(longer, shorter.Operands[i], use, premises, condition))
+            {
+                return true;
+            }
+        }
+
+        return this.LeavesBodyRows(longer, shorter, use, comparison, condition, null);
     }
 
     // The comparison's failure for the relation `failed` that it owes and did not prove, classed as every failed condition of the comparison

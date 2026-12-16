@@ -55,8 +55,8 @@ public sealed partial class Binding
         => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue((actual, expected), out var outcome) ? outcome : null;
 
     // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
-    // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends instantiated under the
-    // comparison, for every kind without an Unbound operand (ContractEnd), which no record can show. A clause's or a result premise's meet
+    // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends as the compared image
+    // names them, for every kind without an Unbound operand (ContractEnd), which no record can show. A clause's or a result premise's meet
     // is named by its first operand that does not outlive the other end (SPEC 15.3.6), and naming it leaves the body no row; a member's and
     // a well-formedness' is named whole, as the compared Types write it.
     private OriginContractFact ContractFact(Koto at, in ComparisonFailure failure, Koto use)
@@ -82,7 +82,7 @@ public sealed partial class Binding
             var rows = this.comparisonRows.Count;
             for (var i = 0; i < longer.Operands.Count; i++)
             {
-                if (!InstanceOutlives(longer.Operands[i], shorter, instance, this, this, use))
+                if (!this.ComparedFit(longer.Operands[i], shorter, use, instance, default))
                 {
                     longer = longer.Operands[i];
                     break;
@@ -92,7 +92,7 @@ public sealed partial class Binding
             this.DropComparisonRows(rows);
         }
 
-        var (longerEnd, shorterEnd) = (this.ContractEnd(this.Instantiated(longer, instance)), this.ContractEnd(this.Instantiated(shorter, instance)));
+        var (longerEnd, shorterEnd) = (this.ContractEnd(longer), this.ContractEnd(shorter));
         return new(at, member, longerEnd, shorterEnd, failure.Equality, LongerNode: this.StandInNode(longerEnd), ShorterNode: this.StandInNode(shorterEnd));
     }
 

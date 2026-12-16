@@ -165,7 +165,7 @@ public sealed partial class Binding
     {
         var demanded = inputs.Length == 0 ? BoundType.Unit : this.types.Tuple(inputs);
         var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [demanded, result ?? BoundType.Unit]);
-        return new(null, null, signature, binder, null) { Scope = scope };
+        return new(signature, binder, null) { Scope = scope };
     }
 
     private BoundType? ProjectCallableType(BoundType type, BoundType? declaringType)

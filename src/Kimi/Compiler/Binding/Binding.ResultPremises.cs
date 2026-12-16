@@ -664,23 +664,6 @@ public sealed partial class Binding
     // is a row where none does. Removed with both readers and Held's test when a raw Borrow is a region with a source (RegionSolution).
     private bool EndsAtAnchor(BoundOrigin end, Koto use) => this.RegionValueAtUse(end, use, BorrowPattern.None) is var read && HasAnchor(read) && !FixedIn(read, this.formingBody);
 
-    // An Origin as the comparison sees it: every per-call input of the implementation replaced by the required input at its position.
-    private BoundOrigin Instantiated(BoundOrigin origin, in CallableInstance instance)
-    {
-        if (origin.Kind != OriginKind.Intersection)
-        {
-            return instance.Instantiate(origin);
-        }
-
-        var meet = BoundOrigin.Static;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            meet = this.Meet(meet, this.Instantiated(origin.Operands[i], instance));
-        }
-
-        return meet;
-    }
-
     // SPEC 10.2 row 2, 15.3.6 (PLAN G585): a part that waits at `ref/U during a` for a value call's solve is a borrowed owner temporary,
     // of U (Materialization) or of its own Type (a fill, a mixed range), at a root or nested row: its Place Origin is an input bound of
     // `a`, by the key of a named call's evidence walk (InferComposite's Aggregate part, InferLiteral: InferTemporary). A part of Join
