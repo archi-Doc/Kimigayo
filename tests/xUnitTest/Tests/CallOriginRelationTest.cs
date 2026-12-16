@@ -838,18 +838,34 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     public void FunctionTypedParametersRankByStructure()
         => ScalarEmissionTest.EmitFixture("CallOriginRelationFunctionRank", "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make(action: (ref/i32) -> ref/i32) -> i32 => 2\nfunc pickStatic(n: ref/i32) -> ref/i32 during static => $abort(\"never\")\nrequire make(pickStatic) == 2 else => $abort(\"ranked\")", string.Empty);
 
+    // SPEC 23.1: a declared relation relates its clause. The owner's O-835 (A) (SPEC 15.3.6): needs' clause makes the call's `a`
+    // `static`, so the one record is p's fit to it, which names its destination and relates the clause that fixed it.
     [Fact]
     public void ADeclaredRelationRelatesItsClause()
     {
         var source = Clause + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires p outlives static, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
-        Assert.Equal("declared", error.Reason![3].Value);
-
-        // SPEC 23.1: `destination` is a fact of `fit` only; a declared relation relates its clause instead.
-        Assert.Equal(["relation", "longer", "shorter", "source"], error.Reason.Select(static x => x.Name));
+        Assert.Equal("fit", error.Reason![3].Value);
+        Assert.Equal(["relation", "longer", "shorter", "source", "destination"], error.Reason.Select(static x => x.Name));
         var related = Assert.Single(error.Related!);
         Assert.Equal(("relation", "origin a outlives static"), (related.Role, Text(source, related.Span)));
+    }
+
+    // SPEC 23.1, 15.3.6 (the owner's O-835 (A)): a construction's fit to a slot that its Type's clause made `static` relates that clause,
+    // as a call's does (ADeclaredRelationRelatesItsClause): a struct's constructor, positional and named, and its own clause (Pl). An enum
+    // Case's payload fit relates none yet (null: class 4, PLAN row pending).
+    [Theory]
+    [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nfunc f(r: ref/i32) -> ()\n    let h = Hold.init(r)\n", "r", "origin s outlives static")]
+    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc f(p: ref/i32) -> ()\n    let t = T.init(x: p)\n", "p", "origin a outlives static")]
+    [InlineData("struct Pl {s}\n    public let p: ref/i32 during s\n    public init(p: ref/i32 during s)\n        origin s outlives static\n        self.p = p\nfunc f(r: ref/i32) -> ()\n    let h = Pl.init(r)\n", "r", "origin s outlives static")]
+    [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc f(r: ref/i32) -> ()\n    let e = E.One(r)\n", "r", null)]
+    public void AConstructionsFitRelatesTheClauseThatFixedItsSlot(string body, string at, string? clause)
+    {
+        var source = body + Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at), (error.Code, Text(source, error.Span)));
+        Assert.Equal(clause is null ? [] : [("relation", clause)], (error.Related ?? []).Select(x => (x.Role, Text(source, x.Span))));
     }
 
     // SPEC 15.6.1, 15.6.4 step 3, 23.1.2 (R7-O1 b1; G1128 R1.3 (i), G147 rulings 22 and 23 with the Middle's word of 2026-11-21): the

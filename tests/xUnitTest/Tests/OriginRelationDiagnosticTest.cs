@@ -561,14 +561,17 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<() -> Hold during a>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
     // X5b: a signature's nested result.
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nfunc take(r: ref/i32 during a, make: () -> Hold during a) -> () => ()\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
-    // H22: one Type formed as a Field and as a local: the Field's clause is Host's published formation (O-757 (A)), the local's is its own.
-    [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    public var item: Hold during a\n        get\n        set\n    public init(item: Hold during a) => self.item = item@move\nfunc f(r: ref/i32 during a) -> ()\n    let h: Hold during a = Hold.init(r)\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static | UnprovenConstraint_Kd Hold.init(r)")]
+    // H22: one Type formed as a Field and as a local: the Field's clause is Host's published formation (O-757 (A)), the local's is its own;
+    // the owner's O-835 (A) (SPEC 15.3.6): Hold's clause makes the construction's slot `static`, so its one failure is the argument's
+    // record, relating that clause (UnprovenConstraint_Kd at Hold.init(r) before; H24 and H24b's at E.One(r) relate none yet).
+    [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    public var item: Hold during a\n        get\n        set\n    public init(item: Hold during a) => self.item = item@move\nfunc f(r: ref/i32 during a) -> ()\n    let h: Hold during a = Hold.init(r)\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static | UnprovenOriginRelation_Kd r / relation origin s outlives static")]
     // H23: a Closure's nested result, its body's (A5).
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc k(q: ref/i32) -> i32\n    let c = func [] (g: () -> T during q) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T during q / relation origin a outlives static")]
-    // H24: a body use; the row pins G491 D1's code (UnprovenConstraint_Kd), not SPEC 15.6.1's.
-    [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenConstraint_Kd E.One(r)")]
-    // H24b: a body use in a local's initializer; the row pins G491 D1's code, not SPEC 15.6.1's.
-    [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenConstraint_Kd E.One(r)")]
+    // H24: a body use: the argument's fit since the owner's O-835 (A) (G491 D1's UnprovenConstraint_Kd at E.One(r) before); a Case
+    // payload's fit relates no clause yet (class 4, PLAN row pending).
+    [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenOriginRelation_Kd r")]
+    // H24b: a body use in a local's initializer: the same.
+    [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenOriginRelation_Kd r")]
     // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M<m> L1; PLAN G2182): a formation root held back before PublishFormations (the
     // projection normalizes only under Host's published formation) is the located limit at the root, and its declaration rests on it.
     // A1: an enum Case's projection.

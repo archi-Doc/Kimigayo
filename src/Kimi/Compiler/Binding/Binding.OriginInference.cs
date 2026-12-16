@@ -4,13 +4,15 @@
 // - Responsibility: the solve's bounds and variables (OriginInference: CollectOriginInference, CollectDeclaredRelations), their
 //   candidates in a fixpoint by the solve's reading of SPEC 15.3.6's table (RowCandidate, with its two departures until PLAN G1208)
 //   with the strongest lower bound (StrongestLowerBound, which a local region's candidate shares), the representatives of variables
-//   without a principal solution, J2's waited variables, a call's case-limited variables (CollectCaseLimits, R7-M256), and, outside a
-//   selection, the judgment of each bound.
+//   without a principal solution, J2's waited variables, a call's case-limited variables (CollectCaseLimits, R7-M256), the variables
+//   that the callee's relations and its declared Types' clauses make `static` (SPEC 15.3.6, the owner's O-835 (A): CloseStatics, which a
+//   construction and a local declaration share), and, outside a selection, the judgment of each bound.
 // - Inputs: the callee's or the required signature, the actual Types, the use's premises (ProvesOriginOutlives at the use).
 // - Outputs: the solution (`origins`, `inputs`), the solve's failure (OriginInference.Failure), at a call's opening its
 //   case-limited variables (OriginInference.CaseLimited, which the opening rule reads through CollectPositionNames), and the
 //   variables whose value is no Semantics case's own, the fold's or the departure's (OriginInference.Folded, which step five's
-//   per-case read reads).
+//   per-case read reads), and the variables made `static` with the clause that fixed each (OriginInference.Statics, which
+//   RecordOpenings publishes as LocalRegion.StaticClause).
 // - Invariants: a candidate depends neither on the order of the bounds nor on that of the variables, except through RowCandidate's
 //   departure (PLAN G1208), which a reading takes before a variable read later has a value, and so Folded's departure entries, whose
 //   readings G944's mark records (tw-g944-dep-order-i and -dep-order2-i, tw-g944-fold-order-v and -fold-order2-v); a selection
@@ -30,12 +32,64 @@ public sealed partial class Binding
     private readonly Stack<OriginInference> inferencePool = new();
     private readonly ScratchBuffers<OriginInference?> inferenceScratch = new();
 
+    // CloseStatics' clauses of a construction (JoinOwnerBounds) or a local declaration (SubstituteOriginEqualities), a nested one's above
+    // them, and the ends they make `static` (as OriginInference.StaticClauses and Statics are a call's), read at once.
+    private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> staticClauses = new();
+    private readonly Dictionary<BoundOrigin, Koto?> statics = new(ReferenceEqualityComparer.Instance);
+
     // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
     // the cases `condition` names (OriginInference.Bounds).
     private static void AddInputBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, BorrowPattern condition = default)
     {
         inference.Discover(parameter, 1);
         inference.Add(value, parameter, false, true, condition);
+    }
+
+    // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
+    // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
+    // declared Types publish, from `start` on) put above it, directly or through one another: each is equal to `static`, as by a written
+    // equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations. Each end keeps the clause that put
+    // it there, which a fit to it relates (LocalRegion.StaticClause; SPEC 23.1).
+    private static void CloseStatics(Dictionary<BoundOrigin, Koto?> statics, List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start)
+    {
+        statics.Clear();
+        for (var grown = statics.TryAdd(BoundOrigin.Static, null) && clauses.Count > start; grown;)
+        {
+            grown = false;
+            for (var i = start; i < clauses.Count; i++)
+            {
+                grown |= statics.ContainsKey(clauses[i].Shorter) && statics.TryAdd(clauses[i].Longer, clauses[i].Clause);
+            }
+        }
+    }
+
+    // A relation for CloseStatics, `longer outlives shorter` stated by `clause`, both ways for an equality; a meet at the longer end is
+    // its operands, each of which outlives the shorter end exactly when the meet does (SPEC 15.3.6).
+    private static void AddStaticClause(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto? clause)
+    {
+        Add(clauses, longer, shorter, clause);
+        if (equality)
+        {
+            Add(clauses, shorter, longer, clause);
+        }
+
+        static void Add(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, BoundOrigin longer, BoundOrigin shorter, Koto? clause)
+        {
+            for (var i = 0; i < (longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1); i++)
+            {
+                clauses.Add((longer.Kind == OriginKind.Intersection ? longer.Operands[i] : longer, shorter, clause));
+            }
+        }
+    }
+
+    // SPEC 15.3.6 (the owner's O-835 (A)): the clause of a premise that a declared Type publishes at a call, `bound` (CallBound), in every
+    // case, for the solve's CloseStatics (OriginInference.StaticClauses); an own end is none but `static` or a slot variable.
+    private static void AddPremiseClause(OriginInference inference, in WellFormedPremise premise, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound)
+    {
+        if (premise.Clause is not null && premise.Condition.IsNone && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static))
+        {
+            AddStaticClause(inference.StaticClauses, bound.Longer, bound.Shorter, premise.Equality, premise.Clause);
+        }
     }
 
     // The failure of a solve's bound under its source (OriginInference.Bounds): a declared clause, else a member's position, else a result
@@ -131,6 +185,7 @@ public sealed partial class Binding
         inference.Marked.Clear();
         inference.Folded.Clear();
         inference.SlotVariableCount = 0;
+        inference.StaticClauses.Clear();
         return inference;
     }
 
@@ -237,7 +292,7 @@ public sealed partial class Binding
     // projected onto `declaringType`. The one reader of the declarations for a solve; each producer collects them after its other bounds
     // but a call's result premises (AddResultBounds) and before its solve, a call before its opening too, which reads them
     // (SlotSolution.OpenWaited: CollectCaseLimits). A run's bounds are cleared at its begin (BeginOriginInference), so a run collects them
-    // once; a second collection in a run adds nothing (Add).
+    // once; a second collection in a run adds no bound (Add), and its clauses close the same (StaticClauses, CloseStatics).
     private void CollectDeclaredRelations(OriginInference inference, BoundType? declaringType)
     {
         if (!this.originDeclarations.TryGetValue(inference.Binder, out var declaration))
@@ -253,6 +308,7 @@ public sealed partial class Binding
             inference.Discover(longer, 0);
             inference.Discover(shorter, 0);
             inference.Add(longer, shorter);
+            AddStaticClause(inference.StaticClauses, longer, shorter, relation.Equality, relation.Syntax);
             if (relation.Equality)
             {
                 inference.Add(shorter, longer);
@@ -292,6 +348,7 @@ public sealed partial class Binding
     {
         var use = inference.Use;
         inference.Failure = default;
+        CloseStatics(inference.Statics, inference.StaticClauses, InComparison(inference.Comparison) ? inference.StaticClauses.Count : 0); // A call's alone (SPEC 15.3.6).
 
         // Preliminary Type inference may have proposed values. Recompute every mentioned
         // Origin from its bounds, keeping contextual inputs that have no Origin equation.
@@ -418,6 +475,11 @@ public sealed partial class Binding
         // outlives the other. `shortens`: an input's well-formedness may shorten the meet (not for an invariant variable).
         (BoundOrigin? Upper, BoundOrigin? Lower, ComparisonFailure Conflict) Limits(BoundOrigin variable, bool shortens, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
+            if (inference.Statics.ContainsKey(variable))
+            {
+                return (BoundOrigin.Static, BoundOrigin.Static, default); // SPEC 15.3.6: fixed as by a written equality; every bound is judged at it.
+            }
+
             BoundOrigin? upper = null;
             var floors = this.originScratch.Rent(inference.Bounds.Count);
             try
@@ -643,7 +705,7 @@ public sealed partial class Binding
                     var region = this.CallRegion(use, variable);
                     var (upper, lower, _) = Limits(variable, true, origins, inputs, slotValues);
                     departed[v] = upper is null && lower is not null ? lower : departed[v];
-                    solutions[v] = upper is not null ? this.Meet(inference.Open(this, region, upper), region) : region;
+                    solutions[v] = inference.Statics.ContainsKey(variable) ? BoundOrigin.Static : upper is not null ? this.Meet(inference.Open(this, region, upper), region) : region;
                 }
 
                 for (var v = 0; v < count; v++)
@@ -1138,6 +1200,14 @@ public sealed partial class Binding
         // premises solve (DiscoverPremiseOrigins, the one writer); empty for a solve without such positions. The first published "which
         // position fixes this Origin" fact: U4's Decided column takes it over (its removal condition).
         internal List<BoundOrigin> PremiseSolved { get; } = new();
+
+        // SPEC 15.3.6 (the owner's O-835 (A)): the callee's declared relations (CollectDeclaredRelations) and the clauses that the declared
+        // Types in its instantiated inputs and result publish (Binding.AddPremiseClause), `Longer outlives Shorter` (AddStaticClause), and the variables they make
+        // `static`, closed once at each solve's start (CloseStatics): each has that value (Limits, WriteOpenings), every bound judged at it,
+        // and keeps the clause that fixed it, which RecordOpenings publishes for a fit to it to relate (LocalRegion.StaticClause).
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> StaticClauses { get; } = new();
+
+        internal Dictionary<BoundOrigin, Koto?> Statics { get; } = new(ReferenceEqualityComparer.Instance);
 
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
         // equality failed (two fixed equality partners not proven equal; its record is the partners' `==`, formed by the fits) and every

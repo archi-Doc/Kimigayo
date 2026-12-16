@@ -3359,7 +3359,7 @@ public sealed partial class Binding
             region.Publish(null);
             (region.Equality, region.Merged, region.FixedBy) = (false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.Unevidenced) = (null, false);
+            (region.Solved, region.Unevidenced, region.StaticClause) = (null, false, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -4021,6 +4021,11 @@ public sealed partial class Binding
         // FixCallRegions, the one reader, fixes only where each recorded bound is fixed. Reset with Solved. Removed with RegionSolution's
         // class of a region's value (RS-6b, owner approval O-760).
         internal bool Unevidenced { get; set; }
+
+        // SPEC 15.3.6, 23.1 (the owner's O-835 (A)): for a call's region whose variable a clause made `static` (CloseStatics), that clause,
+        // published with the call's openings (RecordOpenings) or by its construction (JoinOwnerBounds); a fit to it relates it (CallFitRow).
+        // Reset with Solved.
+        internal Koto? StaticClause { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none.
         internal void Publish(BoundOrigin? value) => this.published = value is null ? default : new(value, BorrowPattern.None);

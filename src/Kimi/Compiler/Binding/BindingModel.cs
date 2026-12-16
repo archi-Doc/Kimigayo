@@ -705,6 +705,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool containsRested;
     private readonly bool hasAbstractPart;
     private readonly BoundType? atomRoot;
+    private readonly bool variesByInstance;
     private readonly ConstraintDependence namedInputs;
     private readonly bool namesAssociatedProjection;
     private readonly int height;
@@ -748,6 +749,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var abstractPart = this.IsAbstract;
         var subjectOnly = kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var root = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection ? this : null;
+        var instance = lengthExpression is { IsConstant: false };
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
         var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
@@ -769,6 +771,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             rested |= components[i].containsRested;
             abstractPart |= components[i].hasAbstractPart;
             root ??= subjectOnly && i > 0 ? null : components[i].atomRoot;
+            instance |= components[i].variesByInstance;
             height = Math.Max(height, components[i].height + 1);
         }
 
@@ -786,6 +789,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             parameter |= held.containsParameter;
             pair = MergeBinders(pair, held.pairLayerBinders);
             abstractPart |= held.hasAbstractPart;
+            instance |= held.variesByInstance;
         }
 
         slot |= frame is { carriesOriginOrSlot: true };
@@ -819,6 +823,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             parameter |= argument is { IsConstant: false };
             inputs |= argument is { IsConstant: false } ? ConstraintDependence.Inputs : ConstraintDependence.None;
             openSlot |= argument is { ContainsOpenSlot: true };
+            instance |= argument is { IsConstant: false };
         }
 
         // R8-W2: a fixed array's interpolation-bound term over abstract value Types is an abstract part, open until its instance folds it.
@@ -836,6 +841,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.containsRested = rested;
         this.hasAbstractPart = abstractPart;
         this.atomRoot = root;
+        this.variesByInstance = instance || abstractPart;
         this.namedInputs = inputs;
         this.namesAssociatedProjection = projection;
         this.height = height;
@@ -1077,6 +1083,14 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// among the Components in order; null where none is. Computed once at construction from the Components' roots, so a chain or a
     /// shared part is walked once per interned Type, never per reader.</summary>
     internal BoundType? AtomRoot => this.atomRoot;
+
+    /// <summary>Gets a value indicating whether an instance may make this Type another (SPEC 8.15.1: a generic body holds for every Type,
+    /// length and Origin binding): it has an abstract part (<see cref="HasAbstractPart"/>) or a length that a length parameter names, an
+    /// array's or an Item's (SPEC 4.4), at any depth. Premises, projections and dispatch read HasAbstractPart: a premise changes only an
+    /// abstract Type (an identity premise may make one a length form, `T is [N of i32]`, but none rewrites a length), and a Type whose only
+    /// open term is a length is constructed, with its head's conformances (SPEC 4.4.1: only functions have length slots).
+    /// Read where an erased callee's implementation may know what the call does not (Binding.Fits, TyCtxt.ErasedCallee; PLAN G2295).</summary>
+    internal bool VariesByInstance => this.variesByInstance;
 
     /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-&lt;n&gt;) over its parts as Binding.PartsOf reads them, its held
     /// row's included: <see cref="ConstraintDependence.ContractSelf"/> for a Contract's Self; <see cref="ConstraintDependence.Inputs"/> for
