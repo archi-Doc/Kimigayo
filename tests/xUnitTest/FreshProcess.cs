@@ -53,8 +53,10 @@ internal static class FreshProcess
         var report = probe.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         if (!probe.WaitForExit(TimeSpan.FromMinutes(5)))
         {
+            // A child that cannot be ended (PLAN G2318: one stuck inside ExitProcess ignores TerminateProcess) fails by name, never
+            // waited for: its output stays open, so its report is not read either.
             probe.Kill(entireProcessTree: true);
-            probe.WaitForExit();
+            Assert.True(probe.WaitForExit(TimeSpan.FromSeconds(30)), $"The child {probe.Id} ran {method} for 5 minutes and did not end after Kill.");
         }
 
         var text = await report;

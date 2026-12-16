@@ -6,7 +6,9 @@ namespace Kimi.Compiler;
 // G2221, M ruling 43).
 // Responsibility: each Origin a Type stores, in the order the walk meets them: its stored slot (StoredSlot: a pair layer's slot, the
 // implicit `o` of an original `s/T` included, with its binder's raw case), the Type slot it is (a Type parameter or a pair's target, whose
-// argument's Origins are stored there: `OwnedOrigins(T)`), its Origin arguments, then its parts (PartCount, Part). A held Function Type
+// argument's Origins are stored there: `OwnedOrigins(T)`), its Origin arguments, then its parts (PartCount, Part). An unresolved projection
+// that names an Origin is one item, the atom for what it stores (OwnedOrigin; SPEC 15.2.3; PLAN G2264), never its Origin arguments or what
+// its subject and its Contract reference store. A held Function Type
 // is entered as its closed signature (StoredSignature, BU-73's one owner): its fixed Origins are stored, its per-call Origins never are
 // (SPEC 15.2.3, 15.3.4).
 // Input: the Type, the use whose binders give a pair slot's case (UseScope) and the Callable comparison the walk belongs to
@@ -84,6 +86,13 @@ public sealed partial class Binding
 
                 if (step == 1)
                 {
+                    if (type is { Kind: BoundTypeKind.AssociatedProjection, StoresOrigin: true })
+                    {
+                        this.Current = new(type, this.binding.OwnedOrigin(type), BorrowPattern.None, held, this.depth == 1);
+                        this.depth--; // The atom is the whole of it.
+                        return true;
+                    }
+
                     if (IsTypeSlot(type))
                     {
                         this.Current = new(type, null, BorrowPattern.None, held, this.depth == 1);

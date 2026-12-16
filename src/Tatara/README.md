@@ -38,11 +38,15 @@ the start check's bootstrap, and their shapes never change.
 
 At load, Tatara registers the X86 target, enables `CrashRecoveryContext` and installs a fatal-error handler that records the
 reason and leaves through the recovery context: its own process-wide LLVM state. Every operation runs inside
-`CrashRecoveryContext::RunSafelyOnThread` on a thread that reserves the tools' 10,000,000 bytes of stack. The other state kept
-across calls is LLD's parallel executor, created by the first link: its worker threads take the host's default stack and run
-outside the call's recovery context and reserve. After a crash, a fatal LLVM error or LLD's `canRunAgain` false the call returns
-2, and every later call returns 2 naming the first cause. `abort()`, a stack overflow beyond the reserve, and a fatal error or
-crash on LLD's worker threads still end the process.
+`CrashRecoveryContext::RunSafelyOnThread` on a thread that reserves the tools' 10,000,000 bytes of stack. LLD's thread setting is
+process-wide: a link that names a thread count sets it, and a link that names none keeps the last one (ld.lld only caps it at 16).
+A link that runs LLD's parallel loops on more than one thread creates LLD's parallel executor, which is then kept for the process:
+its worker threads take the host's default stack and run outside the call's recovery context and reserve, and its static
+destructor runs in `tatara.dll`'s detach. Every link of Kimi's native build passes one thread (`/threads:1`, `--threads=1`; PLAN
+G2318), so its loops run on the call's own thread and no executor is created; `tatara.h`'s comment, which predates this, still
+says "created by the first link". After a crash, a fatal LLVM error or LLD's `canRunAgain` false the call returns 2, and every
+later call returns 2 naming the first cause. `abort()`, a stack overflow beyond the reserve, and a fatal error or crash on LLD's
+worker threads, where an executor exists, still end the process.
 
 ## The archive
 
