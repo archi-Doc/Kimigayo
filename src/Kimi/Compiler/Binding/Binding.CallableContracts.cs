@@ -92,6 +92,7 @@ public sealed partial class Binding
                 return this.RestsOnHeld(held, ConstraintProof.Refuted);
             }
 
+            // SPEC 15.6.1 (RR-1 c2 design 2.2, 2.3): the members first, then what the implementation owes (ContractFits' order).
             for (int i = 0, j = 0; i < requirement.InputCount; i++)
             {
                 if (requirement.Input(i) is null)
@@ -99,10 +100,32 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var required = demanded[j++];
+                var required = demanded[j];
                 var actual = Translate(this.WrittenSignaturePart(implementation, i)!);
-                if (actual is null || !this.IsSubtypeAt(this.ClassForm(required, scope, out _), this.ClassForm(actual, scope, out _), requirement.Binder, comparison) ||
-                    this.OweInput(actual, required, j - 1, requirement.Binder, comparison).Kind != ComparisonFailureKind.None)
+                if (actual is null || !this.IsSubtypeAt(this.ClassForm(required, scope, out _), this.ClassForm(actual, scope, out _), requirement.Binder, comparison))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
+                written[j++] = actual; // The solve has read the written part; the input under the solution takes its place.
+            }
+
+            // R7-C3 (C-f4; design §3, J3; SPEC 8.2.3, 8.6.3): each relation of the whole-contract comparison reads its pair in the comparison's
+            // one view, the requirement's premises at this conformance (`scope`), each side in its form there; the slots' correspondence
+            // above and the Origin inference read the Types as given.
+            var result = produced is not null ? Translate(produced) : null;
+            if (result is not null && expected is not null)
+            {
+                var (formedResult, formedExpected) = (this.ClassForm(result, scope, out _), this.ClassForm(expected, scope, out _));
+                if (!this.IsSubtypeAt(formedResult, CompatibleResult(formedResult, formedExpected), requirement.Binder, comparison))
+                {
+                    return ConstraintProof.Refuted;
+                }
+            }
+
+            for (var j = 0; j < count; j++)
+            {
+                if (this.OweInput(written[j], demanded[j], j, requirement.Binder, comparison).Kind != ComparisonFailureKind.None)
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -113,23 +136,12 @@ public sealed partial class Binding
                 return this.RestsOnHeld(held, ConstraintProof.Refuted); // It reads the solution above.
             }
 
-            var result = produced is not null ? Translate(produced) : null;
             if (result is not null && this.OweResult(implementation.Binder, pairs, result, requirement.Binder, comparison with { Conforming = conformance }).Kind != ComparisonFailureKind.None)
             {
                 return ConstraintProof.Refuted; // SPEC 15.3.7, 11.9.1: the implementation's result premises, a getter's too, follow from the requirement's.
             }
 
-            if (result is null || expected is null)
-            {
-                return ConstraintProof.Unknown;
-            }
-
-            // R7-C3 (C-f4; design §3, J3; SPEC 8.2.3, 8.6.3): each relation of the whole-contract comparison reads its pair in the comparison's
-            // one view, the requirement's premises at this conformance (`scope`), each side in its form there; the slots' correspondence
-            // above and the Origin inference read the Types as given.
-            var (formedResult, formedExpected) = (this.ClassForm(result, scope, out _), this.ClassForm(expected, scope, out _));
-            var fits = this.IsSubtypeAt(formedResult, CompatibleResult(formedResult, formedExpected), requirement.Binder, comparison);
-            return fits ? this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
+            return result is null || expected is null ? ConstraintProof.Unknown : this.RestsOnHeld(held, ConstraintProof.Proven);
         }
         finally
         {
