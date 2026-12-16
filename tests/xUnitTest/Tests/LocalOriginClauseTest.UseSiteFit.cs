@@ -82,8 +82,8 @@ public partial class LocalOriginClauseTest
         { "e3fw", Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32 during a) -> i32) during p>) -> i32\n    origin q outlives p\n    origin a == b\n    origin b outlives q\n    let r: R<uniq/((ref/i32 during b) -> i32) during q> = r0@move\n    return 0\n", string.Empty },
         // invalid: e3f's comparison through a returned value (the relation's orientation, `a == b`).
         // F-H-11 (R7-O1 H): the contract record prints the use-site fit's orientation, as that row states it. The result Type's
-        // `b outlives q` is a held Function Type's fixed Origin no call carries yet: the located limit at the result's borrow layer
-        // (SPEC 15.6.1; R7-O3 O3-B2, F's ruling O3-24; UnprovenOriginRelation_Kd there before).
+        // `b outlives q` is a held Function Type's fixed Origin no whole-contract comparison proves yet: the located limit at the
+        // result's borrow layer (SPEC 15.6.1; R7-O3 O3-B2, F's ruling O3-24; UnprovenOriginRelation_Kd there before).
         { "e3fr", Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32 during a) -> i32) during p>) -> R<uniq/((ref/i32 during b) -> i32) during q>\n    origin q outlives p\n    return r0@move\n", "Unsupported_Kd@5:111|UnprovenOriginContract_Kd@7:12 the 1st parameter requires a == b, which is not proven" },
         // invalid: a per-call input against a fixed one: the Function Types do not relate both ways (PLAN G900), and the declared
         // Type needs `b outlives q`.

@@ -634,8 +634,8 @@ public sealed partial class Binding
     // under. An edge into the region is such a premise (AddRequiredPremises), which each caller of the function value proves for the same
     // Origins, such a row, or the law of the meet; an edge out of it is owed, and judged by the body. The comparison's answer is
     // conditional on that contract, and nothing else reads it. A call that owes such a premise and is not judged yet is that call's open
-    // issue, with or without a region: a layer over a held Function Type in an input (PLAN G269 (C)), over an abstract Type in the result
-    // (G2134), and a Type slot that a nested signature binds (G2225).
+    // issue, with or without a region: a layer over an abstract Type in the result (PLAN G2134), and a Type slot that a nested signature
+    // binds (G2225).
     private void AddComparisonPlaces(OriginPremiseEnvironment environment, int from)
     {
         var body = PremiseSignature(environment.Use);

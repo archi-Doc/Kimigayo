@@ -20,7 +20,9 @@ namespace Kimi.Compiler;
 // Type itself rather than in a part (Direct).
 // Consumers: an input's premises (InputPremises, which reads the Type slots too), every other premise's edges (AddStoredPremises) and the
 // judged layer rows (RetainInnerOutlives), which relate Origins alone and skip a Type slot; next, the formation meet (StoredMeet) and an
-// associated formation outside a body (AssociatedOriginsOutlive), O-757 C1's fold c2.
+// associated formation outside a body (AssociatedOriginsOutlive), O-757 C1's fold c2. A use's walk (WellFormedPremises.EnterStored) is
+// another walk, over a callee's pattern part, the Type at the use and the argument part together: it shares StoredSignature, not this one
+// (M ruling 44).
 // Invariants: lazy: an item is formed when MoveNext reaches it, so a consumer's work between items is done before the next one. One
 // visitedParts query per walk, begun at construction and ended at Dispose; a consumer's queries end between items, so the table's
 // queries stay LIFO. Each distinct part with components is entered once per (part, Held) (BU-19): a part met inside and outside a held

@@ -80,8 +80,9 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 10.2: completes the selected candidate's arguments at its operations: a part still unbound is bound at its parameter's
-    // Type, and a Closure or Function Item the candidate erases is converted to the common Function Type. Every part is completed; false
-    // when one fails. Every failing part is reported, since the call rests on it and another candidate is never selected.
+    // Type, and a Closure or Function Item the candidate erases is converted to the common Function Type (a join taken through its sources
+    // was erased at them, so its operation's source is a Function Type). Every part is completed; false when one fails. Every failing part
+    // is reported, since the call rests on it and another candidate is never selected.
     private bool CompleteArguments(InvocationKoto call, BindingScope scope, Span<BoundArgumentOperation> operations)
     {
         var completed = true;
@@ -99,15 +100,33 @@ public sealed partial class Binding
 
                 operations[i] = operations[i] with { SourceType = this.ArgumentTypeAt(argument) };
             }
-            else if (BoundTypeOf(argument) is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } closureType &&
-                operations[i].ParameterType is { Kind: BoundTypeKind.Function } erasedType && operations[i].Adaptation == ArgumentAdaptation.Erasure)
+            else if (operations[i] is { Adaptation: ArgumentAdaptation.Erasure, SourceType: not { Kind: BoundTypeKind.Function }, ParameterType: { Kind: BoundTypeKind.Function } erased })
             {
-                completed &= this.ErasePart(argument.Node!, closureType, erasedType);
-                operations[i] = operations[i] with { SourceType = erasedType };
+                completed &= this.EraseArgument(argument.Node!, erased);
+                operations[i] = operations[i] with { SourceType = erased };
             }
         }
 
         return completed;
+    }
+
+    // An argument that its selected operation erases, at that operation's Type and at the node that keeps the callable's own Type: the
+    // argument, else its core. The completion of a waiting core (CompleteWaitingPart) gave its groups the Function Type of its context,
+    // which a slot solved later may have changed in an Origin (KeepsWaitingContexts), so they take this one.
+    private bool EraseArgument(Koto argument, BoundType erased)
+    {
+        var node = HirTables.TypeOf(argument) is { Kind: BoundTypeKind.Function } ? KotoHelper.UnwrapParentheses(argument) : argument;
+        if (HirTables.TypeOf(node) is not { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } callable)
+        {
+            throw new InvalidOperationException("An erased argument is a Closure or a Function Item (InternalInvariant).");
+        }
+
+        for (var group = argument; !ReferenceEquals(group, node); group = ((ParenthesizedKoto)group).Operand)
+        {
+            Complete(group, erased);
+        }
+
+        return this.ErasePart(node, callable, erased);
     }
 
     // SPEC 7.7.4, 10.5: a Closure or Function Item part completed at a common Function Type is converted to it; its signature, Shared
