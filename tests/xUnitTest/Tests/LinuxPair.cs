@@ -108,13 +108,13 @@ internal static class LinuxPair
         return archive;
     }
 
-    // folder/<stem><extension>: the source's -fPIC object linked by Tatara's ld.lld -shared, its symbol table kept.
+    // folder/<stem><extension>: the source's -fPIC object linked by Tatara's ld.lld -shared on one thread (G2318), its symbol table kept.
     private static async Task<string> Image(string folder, string stem, string extension, string source)
     {
         File.WriteAllText(Path.Combine(folder, stem + ".c"), source);
         Assert.Equal(string.Empty, await TataraExecutorTest.Tool("clang", folder, [.. Flags, "-fPIC", stem + ".c", "-o", stem + ".o"]));
         var image = Path.Combine(folder, stem + extension);
-        Tatara.Instance.Link(TataraExecutorTest.LinuxContext, ["ld.lld", "-m", "elf_x86_64", "-shared", "-o", image, Path.Combine(folder, stem + ".o")]);
+        Tatara.Instance.Link(TataraExecutorTest.LinuxContext, ["ld.lld", "-m", "elf_x86_64", "-shared", "--threads=1", "-o", image, Path.Combine(folder, stem + ".o")]);
         return image;
     }
 

@@ -783,7 +783,7 @@ public sealed partial class Binding
             return result;
         }
 
-        return origin;
+        return origin.OwnedType is { } projection ? this.OwnedOrigin(this.RewriteOrigins(projection, declaration)) : origin; // SPEC 8.2.3: one projection.
     }
 
     // SPEC 15.3.3, 15.4.1: a declaration's completion binds its clauses, a failed one resting the slots it names
@@ -843,10 +843,10 @@ public sealed partial class Binding
     // clause is judged against the initializer (ValidateOriginRelations).
     private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
-        var regions = 0;
+        var (slots, regions, changed) = (declaration.Forming.Pending, 0, false);
         for (var pass = 0; pass <= declaration.Relations.Length; pass++)
         {
-            var changed = false;
+            changed = false;
             foreach (var relation in declaration.Relations)
             {
                 if (!relation.Equality)
@@ -870,9 +870,7 @@ public sealed partial class Binding
 
                 if (Flexibility(a) != 0 && !ContainsOrigin(b, a) && !(declaration.IsLocal && Flexibility(b) != 0))
                 {
-                    declaration.Forming.Replacements[a] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, a, b, -1 - regions++) : b;
-                    this.originStateVersion++;
-                    changed = true;
+                    Substitute(a, b);
                 }
             }
 
@@ -882,13 +880,58 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 15.3.6 (the owner's O-835 (A)): a local's relations and the clauses of the declared Types in which its slots stand
+        // (NextClause; a nested signature's input gives none), taken together, fix each slot they put above `static` to `static`, as a
+        // written equality does. They stay obligations (ValidateOriginRelations, AddTypeClauseObligations).
+        var start = this.staticClauses.Count;
+        for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
+        {
+            AddClause(declaration.Relations[i]);
+        }
+
+        foreach (var pending in slots)
+        {
+            if (Own(pending) is { } type)
+            {
+                var cursor = ClausesOf(type);
+                while (this.NextClause(type, ref cursor, out var clause))
+                {
+                    AddClause(clause);
+                }
+            }
+        }
+
+        CloseStatics(this.statics, this.staticClauses, start);
+        this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
+        foreach (var pending in slots)
+        {
+            if (Own(pending) is not null && this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
+            {
+                Substitute(slot, BoundOrigin.Static);
+            }
+        }
+
+        // An unfixed slot takes `value`: a local's its region, which has that value (FixedRegion).
+        void Substitute(BoundOrigin slot, BoundOrigin value)
+        {
+            declaration.Forming.Replacements[slot] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, slot, value, -1 - regions++) : value;
+            this.originStateVersion++;
+            changed = true;
+        }
+
+        void AddClause(OriginRelation relation)
+            => AddStaticClause(this.staticClauses, this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration), relation.Equality, relation.Syntax);
+
+        // The Type in which a pending slot of a local's own Type stands; none in a nested signature.
+        BoundType? Own(PendingOriginSlot pending) => declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) ? HirTables.TypeOf(pending.Use) : null;
+
         int Flexibility(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Unbound)
             {
                 // An enclosing input can complete an equality class containing a nested
                 // signature or result. Such dependent occurrences must not elide first.
-                foreach (var pending in declaration.Forming.Pending)
+                foreach (var pending in slots)
                 {
                     if (ReferenceEquals(pending.Origin, origin))
                     {

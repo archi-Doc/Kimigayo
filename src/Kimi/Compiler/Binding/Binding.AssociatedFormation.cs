@@ -28,7 +28,8 @@ public sealed partial class Binding
             _ => null,
         };
 
-    // Whether `type` is the stored Type or one of the Type arguments stored in it, through nested value layers.
+    // Whether `type` is the stored Type or one of the Type arguments stored in it, through nested value layers. A projection that is not
+    // `type` itself stores nothing that its subject's or Contract reference's Origins are known from (SPEC 15.2.3; PLAN G2264).
     private static bool StoresTypeArgument(BoundType stored, BoundType type)
     {
         // SPEC 8.1.1: a stored pair original `s/T` keeps every dependency of its whole Type, which includes those of its
@@ -39,7 +40,7 @@ public sealed partial class Binding
             return true;
         }
 
-        for (var i = 0; i < stored.Components.Count; i++)
+        for (var i = 0; stored.Kind != BoundTypeKind.AssociatedProjection && i < stored.Components.Count; i++)
         {
             if (StoresTypeArgument(stored.Components[i], type))
             {
