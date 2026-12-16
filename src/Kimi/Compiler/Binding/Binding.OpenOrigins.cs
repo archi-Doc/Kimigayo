@@ -314,7 +314,7 @@ public sealed partial class Binding
     // has every bound its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the
     // region is fixed at its call, which published its value (FixCallRegions, CompleteMeet). **No candidate** (true, no published value):
     // at covariant positions alone, the region is open with no recorded upper bound, or fixed at its call with bounds that reach nothing,
-    // each end a shared raw borrow's anchor of the body (CompleteMeet's second answer), so no later use bounds it (below). **None yet**
+    // each end a shared raw borrow's anchor its own declaration forms (CompleteMeet's second answer), so no later use bounds it (below). **None yet**
     // (false): an open region at an invariant or a contravariant position, which later uses bound, or with a recorded upper bound; and a
     // region fixed at its call whose bounds are not complete, a `let` region with no candidate among them (O-798 (1)): a reader takes the
     // safe answer, undecided. The answer is a function of final rows (no bound is recorded after the call), so it is read, not stored.

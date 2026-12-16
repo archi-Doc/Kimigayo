@@ -3775,19 +3775,21 @@ public sealed partial class Binding
     // - **Its value** (Complete, the meet): every end is complete: an Origin fixed in the body (FixedIn), or a region read as its published
     //   value (RegionValueIn: a `let` local's, an earlier call's) that is so fixed. A meet is read as its operands, and a region that a call
     //   has fixed (TakesNoLaterBound: this call or an earlier one) by its bounds in turn.
-    // - **No candidate** (Complete, null): every end is a shared raw borrow's anchor that the call's own expression forms (Within), which
-    //   "has no upper bound of its own" (15.6.5), so the bounds reach nothing (CallRegionComplete reads this answer).
+    // - **No candidate** (Complete, null): every end is a shared raw borrow's anchor that the region's own declaration forms (FormingPart,
+    //   the exclusion's owner: 15.3.6 (E), O-848 (V)), which "has no upper bound of its own" (15.6.5), so the bounds reach nothing
+    //   (CallRegionComplete reads this answer). Outside any `let` both parts are null and match, safely: an anchor formed in another
+    //   statement reaches a call's region only through a local's region (a `let` one's published value, a `var` one), where the walk stops.
     // - **None yet** (not Complete): any other end: a `var`'s region, whose bounds its body still gives; a bound of some Semantics cases
-    //   alone; a finite Origin of the body, whose Loan the region keeps; an exclusive anchor; an anchor an earlier declaration formed, or a
-    //   `let` region with no candidate or one whose published value is not fixed (O-798 (1): such a bound counts as reached, so it takes
-    //   part); a region its call has not fixed; also an anchor beside a complete end, as the value would drop the anchor's Loan; and a cycle
-    //   that reaches nothing else.
+    //   alone; a finite Origin of the body, whose Loan the region keeps; an exclusive anchor; an anchor another declaration formed, that
+    //   local's region, or a `let` region with no candidate or one whose published value is not fixed (O-798 (1): such a bound counts as
+    //   reached, so it takes part; O-822 (B)); a region its call has not fixed; also an anchor beside a complete end, as the value would
+    //   drop the anchor's Loan; and a cycle that reaches nothing else.
     // Invariant: the value names Origins fixed in the body alone, so no Loan of the body, and is the meet of the region's sources in every
     // case (SourcesValue). It is read off the recorded bounds, never the sources, whose walk passes through a `var`'s region. Its storage is
     // its own (meetWork): no query it reads asks it again.
     private (bool Complete, BoundOrigin? Value) CompleteMeet(BoundOrigin region)
     {
-        var (work, meet, anchored) = (this.meetWork, (BoundOrigin?)null, false);
+        var (work, meet, anchored, former) = (this.meetWork, (BoundOrigin?)null, false, FormingPart(region));
         work.Clear();
         this.meetVisited.Clear();
         work.Add(region);
@@ -3806,7 +3808,7 @@ public sealed partial class Binding
             {
                 return default;
             }
-            else if (origin is { Kind: OriginKind.Anchor, Exclusive: false } && FormedIn(origin, region.Body) && Within(origin.Binder, region.Binder!))
+            else if (origin is { Kind: OriginKind.Anchor, Exclusive: false } && FormedIn(origin, region.Body) && ReferenceEquals(FormingPart(origin), former))
             {
                 anchored = true;
             }
@@ -3829,17 +3831,6 @@ public sealed partial class Binding
         }
 
         return anchored ? (meet is null, null) : (meet is not null, meet);
-
-        // Whether `node` is `call` or lies in its arguments: an anchor the call's own expression forms, so the same initializer as the
-        // region (15.3.6 (E); O-848 (V)). One that an earlier declaration formed is that local's, which counts as reached (O-822 (B)).
-        static bool Within(Koto? node, Koto call)
-        {
-            for (; node is not null && !ReferenceEquals(node, call); node = node.Parent)
-            {
-            }
-
-            return node is not null;
-        }
     }
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"):
