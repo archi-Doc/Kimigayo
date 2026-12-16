@@ -809,11 +809,6 @@ public sealed partial class Binding
                 }
 
                 var read = this.ReadTarget(target.Origin, body, borrows);
-                if (this.LowerMeetTakesNoPart(read, asked.Body))
-                {
-                    continue;
-                }
-
                 var inner = read.Kind != OriginKind.Intersection && InnerNodeIn(read, asked.Body);
                 if (FixedIn(read, asked.Body) || (BodyLocalIn(read, asked.Body) && read.Kind != OriginKind.Anchor) || this.FixedAtCall(read) ||
                     !(inner || this.Rests(read)))

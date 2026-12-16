@@ -2602,7 +2602,7 @@ public sealed partial class Binding
                 }
             }
 
-            (bounded, always) = (true, always || (atoms[i].Condition.IsNone && !this.Candidateless(atom, region.Body)));
+            (bounded, always) = (true, always || (atoms[i].Condition.IsNone && this.TakesPart(region, atom)));
         }
 
         atoms.RemoveRange(start, end - start);

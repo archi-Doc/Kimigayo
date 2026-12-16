@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // - Responsibility: the one answer to whether a whole bound of a variable takes no part in that variable's candidate (TakesNoPart), and each
 //   former's use of it over the variable's upper bounds: the meet of two (CandidateMeet: a call's Origins, a construction's slots, an Origin
 //   an initializer omits) and a region's bounds (LeaveOut: a case variable's whole bounds, CaseAtoms; a call's region read by its sources,
-//   ValueSources); below, a meet that names a raw Borrow's Origin (LowerMeetTakesNoPart, ruling 9.7).
+//   ValueSources).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
 //   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf).
 // - Outputs: the bounds that take part; whether a region's reading may leave one out (ReadsShorter), a function of its rows.
@@ -51,13 +51,20 @@ public sealed partial class Binding
         return found;
     }
 
-    // SPEC 15.3.6: the declaration that `node` belongs to: itself where it declares a local (a local, a Pattern binding, a for slot), else the
-    // nearest one around it, within the innermost function: a local, whose initializer or Type holds it, or a Subject (a `match`'s
-    // Expression, a `for`'s Iterable); null where none does (an assignment, an expression statement).
+    // SPEC 15.3.6: the declaration that `node` belongs to: itself where it declares a local (a local, a Pattern binding), else the nearest
+    // one around it, within the innermost function: a local, whose initializer or Type holds it, or a Subject (a `match`'s Expression); null
+    // where none does (an assignment, an expression statement). A `for` construct is one declaration, as a local with its initializer
+    // (15.1.6: its Iterable is its Subject and its slots its locals; F's ruling R2), named by its Iterable: declarations are compared as
+    // declarations (ruling 5.2), never by where a slot is written.
     private static Koto? DeclarationOf(Koto? node)
     {
         for (; node is not (null or FunctionKoto); node = node.Parent)
         {
+            if (node.Parent is ForKoto loop && (ReferenceEquals(loop.Iterable, node) || ReferenceEquals(DeclaringPart(node), node)))
+            {
+                return loop.Iterable;
+            }
+
             if (ReferenceEquals(DeclaringPart(node), node) || (node.Parent is { } parent && ReferenceEquals(DeclaringPart(parent), node)))
             {
                 return node;
@@ -68,16 +75,29 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: the `let` declaration (or Subject) that forms `origin`, a variable of its body: a local's region its own one, any other
-    // Origin the nearest around its node, past a `var`'s; null where none does.
+    // Origin the nearest around its node, past a `var`'s (a `for` construct with a `var` slot is one); null where none does.
     private static Koto? FormingPart(BoundOrigin origin)
     {
-        var part = SlotRegion(origin) ? DeclaringPart(origin.Binder!) : DeclarationOf(origin.Binder);
-        while (part is not null && IsMutableDeclaration(part))
+        var part = SlotRegion(origin) ? DeclarationOf(DeclaringPart(origin.Binder!)) : DeclarationOf(origin.Binder);
+        while (part is not null && VarDeclaration(part))
         {
             part = SlotRegion(origin) ? null : DeclarationOf(part.Parent);
         }
 
         return part;
+    }
+
+    // Whether `part`, a declaration as DeclarationOf names it, is a `var`'s: a `var` local or Pattern binding, or a `for` construct with a
+    // `var` slot, whose Iterable is then a `var` local's initializer.
+    private static bool VarDeclaration(Koto part)
+    {
+        var mutable = IsMutableDeclaration(part);
+        for (var i = 0; !mutable && part.Parent is ForKoto loop && ReferenceEquals(loop.Iterable, part) && i < loop.Bindings.Count; i++)
+        {
+            mutable = loop.IsMutableSlot(i);
+        }
+
+        return mutable;
     }
 
     // SPEC 15.3.6: the meet of a variable's upper bounds read so far, `candidate`, and one more whole bound `bound`, for a variable formed at
@@ -91,8 +111,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.5: whether `origin`, or every operand of it, is an inferred region of `body` without a candidate: the Origin of a shared
     // Borrow of a raw Place, which has "no upper bound of its own", a `let` local's region whose declaration fixed none, or a call's region
-    // that has none (CallRegionComplete: complete, not fixed at its call, so with no bound at covariant positions alone) or whose bounds, not
-    // complete yet, lead to these alone by its own row.
+    // that has none by G2334's answer (CallRegionComplete: complete, not fixed at its call). A call's region with none yet takes the safe
+    // answer, undecided: it has a candidate (F's ruling R4).
     private bool Candidateless(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
@@ -105,8 +125,8 @@ public sealed partial class Binding
 
         return origin.Kind == OriginKind.Intersection || (origin.Kind == OriginKind.Anchor ? !origin.Exclusive && FormedIn(origin, body)
             : origin.Kind == OriginKind.Inference && RegionIn(origin, body) && (this.FixedWithNoCandidate(origin) ||
-                (origin.IsOpenStandIn && this.RecordedFailure(origin.Binder!) == BindingFailure.None && (this.CallRegionComplete(origin)
-                    ? !this.TakesNoLaterBound(origin) : this.HasRecordedBound(origin) && !this.LeadsToOrigin(origin, body, false)))));
+                (origin.IsOpenStandIn && this.RecordedFailure(origin.Binder!) == BindingFailure.None && this.CallRegionComplete(origin) &&
+                    !this.TakesNoLaterBound(origin))));
     }
 
     // SPEC 15.3.6: whether `bound`, one whole bound of a variable formed at `former` in `body`, takes no part in that variable's candidate:
@@ -133,21 +153,14 @@ public sealed partial class Binding
             ((declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body));
     }
 
-    // SPEC 15.3.6 ("it stays an operand of a meet that names it"), 15.6.5: whether `bound`, a meet that bounds a region of `body` from below,
-    // reaches no end of the lower walk (CloseChains): no longer than any operand, it reaches none where one operand without a candidate
-    // (Candidateless) has no lower bound to follow, as that operand alone reaches none (what is put above it constrains it, no end). The meet
-    // stays whole, never read as its other operands.
-    private bool LowerMeetTakesNoPart(BoundOrigin bound, ExecutableBody body)
+    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable (as LeavesOut
+    // asks): the outlives cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case.
+    private bool TakesPart(BoundOrigin region, BoundOrigin bound)
     {
-        for (var i = 0; bound.Kind == OriginKind.Intersection && i < bound.Operands.Count; i++)
-        {
-            if (bound.Operands[i].Kind == OriginKind.Anchor && this.Candidateless(bound.Operands[i], body))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        this.exclusionMembers.Add(region);
+        var part = !this.TakesNoPart(bound, DeclaringPart(region.Binder!) ?? region.Binder!, region.Body);
+        this.exclusionMembers.Clear();
+        return part;
     }
 
     // SPEC 15.3.6 ("or of an earlier one when ... its own bounds ... reach nothing"): whether every bound the body's relations give the `let`
@@ -177,27 +190,21 @@ public sealed partial class Binding
             }
         }
 
-        return starts.Count == 0 || !this.LeadsToOrigin(null, body, true);
+        return starts.Count == 0 || !this.LeadsToOrigin(body);
     }
 
-    // SPEC 15.3.6 ("followed without passing that other or the variable itself"): whether the bounds of a variable of `body` without a
-    // candidate, `origin`'s or those of the starts in exclusionWork (`origin` null), lead to a fixed or finite Origin or `static`: those of its
-    // own row or, with `every`, all of them, its lower ones and later uses' too; then each region met by its own row (an invariant one its
-    // upper bounds, else its lower ones, so both), a region with a published value as that value. An Origin without a candidate ends the way;
-    // a `var` region whose body still gives it bounds counts as reached; a member of the asking variable (exclusionMembers) is not passed. A
-    // bound of any Condition is followed, so one answer holds in every case ("excluded by this rule in no case").
-    private bool LeadsToOrigin(BoundOrigin? origin, ExecutableBody body, bool every)
+    // SPEC 15.3.6 ("followed without passing that other or the variable itself"): whether the bounds of the starts in exclusionWork, variables
+    // of `body` without a candidate, lead to a fixed or finite Origin or `static`: all of a start's, its lower ones and later uses' too; then
+    // each region met by its own row (an invariant one its upper bounds, else its lower ones, so both), a region with a published value as
+    // that value. An Origin without a candidate ends the way; a `var` region whose body still gives it bounds counts as reached; a member of
+    // the asking variable (exclusionMembers) is not passed. A bound of any Condition is followed, so one answer holds in every case
+    // ("excluded by this rule in no case").
+    private bool LeadsToOrigin(ExecutableBody body)
     {
         var (work, seen) = (this.exclusionWork, this.exclusionSeen);
-        if (origin is not null)
-        {
-            work.Clear();
-            work.Add(origin);
-        }
-
         var (count, owner) = (work.Count, this.RegionBody(work[0]));
         seen.Clear();
-        for (var i = 0; i < count + (every ? this.exclusionMembers.Count : 0); i++)
+        for (var i = 0; i < count + this.exclusionMembers.Count; i++)
         {
             seen.Add(i < count ? work[i] : this.exclusionMembers[i - count]);
         }
@@ -206,7 +213,7 @@ public sealed partial class Binding
         {
             var (at, row) = (work[w], this.Region(work[w]));
             this.OriginProofMetrics?.CandidateStep();
-            var (uppers, lowers) = w < count && every ? (true, true) : row is null ? (false, false)
+            var (uppers, lowers) = w < count ? (true, true) : row is null ? (false, false)
                 : (row.Row.Contravariant == default || row.Row.Covariant != default, row.Row.Contravariant != default || (row.Row.Covariant == default && RegionVariable(at)));
             for (var i = uppers ? 0 : row?.Parents.Count ?? 0; i < (row?.Parents.Count ?? 0) + (lowers ? row!.BelowCount : 0); i++)
             {
@@ -253,22 +260,25 @@ public sealed partial class Binding
             }
         }
 
-        // One that no other bound stays beside is kept, marked by its complement.
+        // One that no other bound stays beside is kept, marked by its complement; `left` ascends, so each pass reads it by one index (p).
         for (var l = 0; !vars && l < left.Count; l++)
         {
-            var stays = false;
+            var (stays, p) = (false, 0);
             for (var i = start; !stays && i < bounds.Count; i++)
             {
-                stays = !left.Contains(i) && !left.Contains(~i) && !members.Contains(bounds[i].Origin) && bounds[i].Condition.PresentIn(bounds[left[l]].Condition);
+                var isLeft = p < left.Count && (left[p] < 0 ? ~left[p] : left[p]) == i;
+                (p, stays) = (isLeft ? p + 1 : p, !isLeft && !members.Contains(bounds[i].Origin) && bounds[i].Condition.PresentIn(bounds[left[l]].Condition));
             }
 
             left[l] = stays ? left[l] : ~left[l];
         }
 
-        var to = start;
+        var (to, q) = (start, 0);
         for (var i = start; i < bounds.Count; i++)
         {
-            if (!left.Contains(i))
+            var leftOut = q < left.Count && left[q] == i;
+            q += q < left.Count && (left[q] < 0 ? ~left[q] : left[q]) == i ? 1 : 0;
+            if (!leftOut)
             {
                 bounds[to++] = bounds[i];
             }
@@ -299,7 +309,7 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4: the sources that a call's region's value is the meet of, the one list of them for every value reader (SourcesValue,
     // ReadEntries, CandidateEntries, step five's CaseValue): LocalRegionSources, those that take part (LeaveOut, into the row's own list,
     // Taking); from any other start (an anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. Must
-    // not: be read for what a value may hold.
+    // not: be read for what a value may hold. The span is valid until the next read of the same region, which refills Taking.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region)
     {
         var sources = this.LocalRegionSources(region);

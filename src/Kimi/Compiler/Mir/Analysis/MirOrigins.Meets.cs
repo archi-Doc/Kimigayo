@@ -68,7 +68,7 @@ internal sealed partial class MirOrigins
         MirDataflow.Grow(ref this.lawShorter, nodes);
         for (var v = 0; v < nodes; v++)
         {
-            this.lawShorter[v] = types.ReadsShorter(this.slice.Atoms[v].Atom, borrows) && this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed;
+            this.lawShorter[v] = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed && types.ReadsShorter(this.slice.Atoms[v].Atom, borrows);
             any |= this.lawShorter[v] || this.IsMeet(v);
         }
 
