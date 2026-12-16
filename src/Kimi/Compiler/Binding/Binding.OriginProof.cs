@@ -462,7 +462,7 @@ public sealed partial class Binding
 
     // The request made in the Callable comparison `comparison`, which assumes its required signatures' own well-formedness too (the
     // owner's (a)); outside a comparison it is the default instance. `excluded` is the premise rule the relation may not rest on
-    // (EntailsOrigin; a HeldResult row's, PublishedPremise).
+    // (EntailsOrigin; a definition's set-aside, WellFormedPremises.DefinitionProves).
     private bool ProvesOriginOutlives(
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {

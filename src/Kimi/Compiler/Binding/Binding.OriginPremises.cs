@@ -167,9 +167,8 @@ public sealed partial class Binding
 
         if (!this.staticPremises.Contains((key, BoundOrigin.Static)) && this.RentPremises(signature!, default) is { } environment)
         {
-            var (start, subject) = (this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp(), this.proofSubject);
+            var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
             this.staticPremises.Add((key, BoundOrigin.Static));
-            this.proofSubject = null;
             try
             {
                 var closure = environment.Closure;
@@ -194,7 +193,6 @@ public sealed partial class Binding
             }
             finally
             {
-                this.proofSubject = subject;
                 this.ReturnPremises(environment);
             }
         }
@@ -253,7 +251,7 @@ public sealed partial class Binding
         if (this.premiseSession.Open && this.originPremiseDepth == 0)
         {
             var at = InComparison(comparison) ? use : this.PremiseAnchor(use);
-            environment = this.premiseSession.Environment(at, this.proofSubject, comparison);
+            environment = this.premiseSession.Environment(at, comparison);
             this.originPremiseDepth++;
             built = environment.Use is null || environment.Version != this.originStateVersion || environment.Closure.Body != body;
             if (built)
@@ -427,7 +425,7 @@ public sealed partial class Binding
     }
 
     // The catalog's context-dependent premises from `from` outward (for a request, its use), but the contract the requests judge (the
-    // literal of the comparison, CallableInstance.Literal, and the result premise a definition's set-aside excludes, proofSubject):
+    // literal of the comparison, CallableInstance.Literal; a definition's set-aside excludes the rule Result, DefinitionProves):
     // associated formation and requirements (R4), the inputs (R2, a Closure's call receiver among them) and result (R3) of each enclosing
     // signature, a computed or requirement Property's header being its getter's result (SPEC 11.4), and the clauses of each established
     // enclosing declaration (R1). Then the premises of the comparisons the request is made in (ContractRelations' Assume), and every
@@ -470,7 +468,7 @@ public sealed partial class Binding
 
                 // SPEC 15.3.7, 15.6.1: the result Type's well-formedness, its Types' own clauses included, is a premise of the definition
                 // (Binding.ResultPremises.cs).
-                if (!ReferenceEquals(signature, this.proofSubject) && AssumedResult(signature) is { } result)
+                if (AssumedResult(signature) is { } result)
                 {
                     this.AddDefinitionResultPremises(environment, result);
                 }
@@ -748,7 +746,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.1 well-formedness as a premise: every Origin stored below a well-formedness layer of the result (WellFormedLayer, as an
     // input's: a pair layer in its binder's borrow cases, SPEC 15.6.5, 8.15.2; PLAN G1945) outlives that layer's Origin, a held Function
-    // Type's fixed Origins included (AddStoredPremises; R3's held part, OriginPremiseRule.HeldResult). A nested Function Type's own layers
+    // Type's fixed Origins included (AddStoredPremises), which each use proves. A nested Function Type's own layers
     // add none: its inputs' well-formedness is that signature's premise and its result is judged where it occurs (SPEC 15.3.4, 15.6.1), so
     // the well-formedness inside it stays an obligation of the definition.
     private void AddResultPremises(OriginPremiseEnvironment environment, BoundType type)
@@ -776,8 +774,7 @@ public sealed partial class Binding
     }
 
     // Every Origin stored in `type` (OwnedOrigins, SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives the
-    // node `shorter`: a result's, a local Place's and a Closure environment's walk (an input's is InputPremises'). On a result's walk a
-    // held one's edges are R3's held part (OriginPremiseRule.HeldResult, F's ruling O3-27).
+    // node `shorter`, under `rule`: a result's, a local Place's and a Closure environment's walk (an input's is InputPremises').
     // `condition` is the Semantics case of the storage itself; a stored slot holds only in its binder's borrow cases (its item's Case),
     // while every other stored Origin holds in every case (SPEC 15.6.5). A revisit would add the same edges, which the closure reaches
     // anyway (DECISIONS BU-19, PLAN G309).
@@ -787,8 +784,7 @@ public sealed partial class Binding
         {
             if (stored.Origin is { } longer)
             {
-                var edgeRule = rule == OriginPremiseRule.Result && stored.Held ? OriginPremiseRule.HeldResult : rule;
-                AddPremiseEdge(environment, this.PremiseNode(environment, longer), shorter, edgeRule, CaseSet(condition | stored.Case, BorrowPattern.None));
+                AddPremiseEdge(environment, this.PremiseNode(environment, longer), shorter, rule, CaseSet(condition | stored.Case, BorrowPattern.None));
             }
         }
     }
@@ -869,14 +865,14 @@ public sealed partial class Binding
     // rebuilt when the Origin state changed; a reuse checks the region graph (BeginRequest), which a Closure's classification moves
     // (Binding.Closures.cs). No opener's request writes the other premise inputs (scopes, bound input Types, a re-binding's reset of a
     // Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch
-    // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use), the definition set aside (proofSubject) and the
+    // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use) and the
     // comparison's required signature, enclosing comparisons' required signatures, scope, conformance and literal (identity keys, the enclosing
     // ones level by level, scanned from the latest), taken from Pool in order and emptied at Close, which ends the session; Pool holds at
     // most the distinct keys one session met. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
         // The key of each environment the session took from Pool, in Pool's order.
-        private readonly List<(Koto Anchor, Koto? Subject, BoundType? Expected, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal)> keys = new();
+        private readonly List<(Koto Anchor, BoundType? Expected, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal)> keys = new();
 
         internal List<OriginPremiseEnvironment> Pool { get; } = new();
 
@@ -885,13 +881,12 @@ public sealed partial class Binding
         // Whether the session holds an environment (OriginPremiseStorage's Retains: only while it is open).
         internal bool Holds => this.keys.Count != 0;
 
-        // The environment at `anchor` that sets `subject` aside (proofSubject) in `comparison`, taken from Pool at its first request in
-        // the session.
-        internal OriginPremiseEnvironment Environment(Koto anchor, Koto? subject, in CallableInstance comparison)
+        // The environment at `anchor` in `comparison`, taken from Pool at its first request in the session.
+        internal OriginPremiseEnvironment Environment(Koto anchor, in CallableInstance comparison)
         {
             for (var i = this.keys.Count - 1; i >= 0; i--)
             {
-                if (ReferenceEquals(this.keys[i].Anchor, anchor) && ReferenceEquals(this.keys[i].Subject, subject) &&
+                if (ReferenceEquals(this.keys[i].Anchor, anchor) &&
                     ReferenceEquals(this.keys[i].Expected, comparison.Expected) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
                     ReferenceEquals(this.keys[i].Scope, comparison.Scope) && ReferenceEquals(this.keys[i].Conforming, comparison.Conforming) &&
                     ReferenceEquals(this.keys[i].Literal, comparison.Literal))
@@ -905,7 +900,7 @@ public sealed partial class Binding
                 this.Pool.Add(new(shared: true));
             }
 
-            this.keys.Add((anchor, subject, comparison.Expected, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal));
+            this.keys.Add((anchor, comparison.Expected, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal));
             return this.Pool[this.keys.Count - 1];
 
             // Two enclosing chains are one key when their required signatures are, level by level: ExtractOriginPremises reads a chain
