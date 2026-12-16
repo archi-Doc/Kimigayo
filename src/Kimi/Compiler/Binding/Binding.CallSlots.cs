@@ -659,10 +659,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (evidence is { Binder: { } signatureBinder } known)
-            {
-                actual = this.OpenKnownOrigins(actual, signatureBinder, known.Source);
-            }
+            actual = this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
 
             // G1128 R1.3 (h): S's position at a function reference (structural, neither a value's Type nor a known signature) is a
             // binding too: its first and every later one that differs in its Origins (the met branch below), so the reference's limit

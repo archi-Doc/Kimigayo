@@ -30,6 +30,10 @@ public sealed partial class Binding
     // G1128 (C1): the count of a call's slot variables its key range holds (IsSlotVariable); past it the call is the located limit.
     private const int MaxSlotVariables = 1 << 26;
 
+    // PLAN G2342 (SPEC 10.8): the top of the keys of a solve's open regions for the per-call inputs of a Function Type nested in the
+    // evidence (NestedInputRegion), below AnnotatedOuterRegion's and above UnsolvedKey / 2, so no IsCallRegion holds.
+    private const int NestedInputKey = (UnsolvedKey / 4) - (1 << 26);
+
     // PLAN G1862 (SPEC 10.8.1): the top of the keys of a construction's regions for its declaring Type's own slots (ConstructionRegion), just
     // below SlotVariable's range (SlotVariableKey - MaxSlotVariables, SlotVariableKey], far above the CallRegion keys of any arity.
     private const int ConstructionSlotKey = SlotVariableKey - MaxSlotVariables;
@@ -40,6 +44,9 @@ public sealed partial class Binding
 
     // One open region per argument and per Origin the argument's known call signature quantifies (Input slot, or -1 - Parameter slot).
     private readonly OpenOriginRows openOrigins;
+
+    // The binders of the Function Types an OpenKnownOrigins walk is inside, whose own Origins stay their own.
+    private readonly List<Koto> ownQuantifiers = new();
 
     // SPEC 10.8: an Origin that the evidence's own binder quantifies, such as a per-call input, never becomes the solution of an Origin
     // inside a slot. The slot keeps the structure and Semantics, and each such Origin is replaced by an open region of the call (SPEC
@@ -417,16 +424,25 @@ public sealed partial class Binding
         return origin;
     }
 
-    // The evidence Type with each Origin that `binder` quantifies replaced by the open region of `source`; a signature that binds them
-    // itself keeps its own (QuantifiesInputsOf).
-    private BoundType OpenKnownOrigins(BoundType type, Koto binder, Koto source)
+    // SPEC 10.8 ("a per-call Origin never solves an Origin inside a slot"), 15.3.4: the evidence Type a slot takes, with each Origin
+    // that a Function Type around it quantifies replaced by an open region that other evidence fills: the known call signature's own
+    // (`binder`'s, an Item's or a Closure's or its Function Type's) by the open region of `source`, and the per-call input of a Function
+    // Type that the evidence nests (in a container, a Field's Type or a Function result; PLAN G2342) by the solve node's
+    // (NestedInputRegion). An Origin that a Function Type inside `type` quantifies stays its own: the slot then holds that whole Type.
+    private BoundType OpenKnownOrigins(BoundType type, Koto? binder, Koto? source, Koto call)
     {
-        if (!type.CarriesOrigin || QuantifiesInputsOf(type, binder))
+        if (!type.CarriesOrigin || !this.HoldsQuantified(type, binder))
         {
             return type;
         }
 
-        var origin = type.Origin is { } outer ? this.OpenKnownOrigin(outer, binder, source) : null;
+        var enclosing = this.ownQuantifiers.Count;
+        if (type.Kind == BoundTypeKind.Function && type.Binder is { } own)
+        {
+            this.ownQuantifiers.Add(own);
+        }
+
+        var origin = type.Origin is { } outer ? this.OpenKnownOrigin(outer, binder, source, call) : null;
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
         var origins = this.originScratch.Rent(parts.Origins.Count);
@@ -435,13 +451,13 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OpenKnownOrigins(parts.Types[i], binder, source);
+                components[i] = this.OpenKnownOrigins(parts.Types[i], binder, source, call);
                 changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.OpenKnownOrigin(parts.Origins[i], binder, source);
+                origins[i] = this.OpenKnownOrigin(parts.Origins[i], binder, source, call);
                 changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
@@ -449,24 +465,47 @@ public sealed partial class Binding
         }
         finally
         {
+            this.ownQuantifiers.RemoveRange(enclosing, this.ownQuantifiers.Count - enclosing);
             this.typeScratch.Return(components, clearArray: true);
             this.originScratch.Return(origins, clearArray: true);
         }
     }
 
-    private BoundOrigin OpenKnownOrigin(BoundOrigin origin, Koto binder, Koto source)
+    // Whether `type` names an Origin that OpenKnownOrigin would replace, before the walk rebuilds anything.
+    private bool HoldsQuantified(BoundType type, Koto? binder)
     {
-        if (origin.Kind is OriginKind.Input or OriginKind.Parameter && ReferenceEquals(origin.Binder, binder))
+        foreach (var node in this.SummaryOf(type).Nodes)
         {
-            return this.OpenOrigin(source, origin.Kind == OriginKind.Input ? origin.Slot : -1 - origin.Slot);
+            if (node.Kind is OriginKind.Input or OriginKind.Parameter && (ReferenceEquals(node.Binder, binder) || (node.Kind == OriginKind.Input && node.Binder is FunctionTypeKoto)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private BoundOrigin OpenKnownOrigin(BoundOrigin origin, Koto? binder, Koto? source, Koto call)
+    {
+        if (origin.Kind is OriginKind.Input or OriginKind.Parameter && origin.Binder is { } quantifier && !this.ownQuantifiers.Contains(quantifier))
+        {
+            if (ReferenceEquals(quantifier, binder))
+            {
+                return this.OpenOrigin(source!, origin.Kind == OriginKind.Input ? origin.Slot : -1 - origin.Slot);
+            }
+
+            if (origin.Kind == OriginKind.Input && quantifier is FunctionTypeKoto)
+            {
+                return this.NestedInputRegion(call, origin.Slot);
+            }
         }
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
         {
-            var result = this.OpenKnownOrigin(origin.Operands[0], binder, source);
+            var result = this.OpenKnownOrigin(origin.Operands[0], binder, source, call);
             for (var i = 1; i < origin.Operands.Count; i++)
             {
-                result = this.Meet(result, this.OpenKnownOrigin(origin.Operands[i], binder, source));
+                result = this.Meet(result, this.OpenKnownOrigin(origin.Operands[i], binder, source, call));
             }
 
             return result;
@@ -474,6 +513,11 @@ public sealed partial class Binding
 
         return origin;
     }
+
+    // PLAN G2342 (SPEC 10.8, 15.3.4): the open region of solve node `call` (a call, a function reference's use) for per-call input
+    // `slot` of a Function Type nested in its evidence, which a slot read across that Type's quantifier; keyed by the input, so that
+    // every slot naming that input (its input and its result, retfn-v) names one region, and apart from argument evidence and CallRegion.
+    private BoundOrigin NestedInputRegion(Koto call, int slot) => this.OpenOrigin(call, NestedInputKey - slot);
 
     // SPEC 15.3.6, 10.8: after selection, a slot that only the argument's own per-call Origin would satisfy is MissingOriginBinding_Kd
     // at the call (ReportPerCallOrigin), with the argument related (role 1) and, for the Type parameter that slot is, the selected
