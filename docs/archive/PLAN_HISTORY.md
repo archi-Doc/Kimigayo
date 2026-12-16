@@ -797,3 +797,4 @@ The following anchors preserve earlier links. Full records remain in the source 
 - **P27 completion** — archive L300.
 
 P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 condition 4 for the recorded gaps; it did not certify neighboring unsupported forms. G75 later closed its adopted U0–U6 scope, leaving the residual boundaries recorded in PLAN/STATUS.
+- **G2387 (Back; the owner's request of 12-17, O-859 (A)):** the platform layer gains the thread identity `__kimi_thread_id` (the TEB on windows-x64; 0 on linux-x64 and x86_64-unknown-none while only the program's one thread reaches the allocator; DECISIONS T-M71); landed by bd78569f0 (Q-1311, W-586). Its constants' replacement stays open as G2390.
