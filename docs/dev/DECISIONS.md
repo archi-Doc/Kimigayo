@@ -1,3 +1,61 @@
+- **T-M71 The platform layer's thread identity, `__kimi_thread_id`** (Back, 2026-12-17; PLAN G2387; Major, a Small diff; the owner's
+  request, K's OWNER line of 12-17 00:35, `artifacts/units/thread-id/owner-request.md`, which approves the routine ahead of its caller;
+  design `artifacts/units/thread-id/design.md`). Amends T-M30's routine set and T-M27's audit rows.
+  - **The routine:** `RuntimeAbi.ThreadId`, `__kimi_thread_id` `i64 ()`.
+    - It joins `PlatformRoutines` after `__kimi_release_pages`. That is the list's contract: every layer template defines the routine,
+      and the common allocator calls it. Here that is the allocator that replaces `HeapRuntime.ll.in`, which `RuntimeAbi.cs`'s
+      contract and the templates' headers name as the one the routine waits for.
+    - A routine some layer lacks stays that layer's own (T-M30).
+    - The contract (the owner's 1 to 6):
+      1. two threads that exist at once have different values;
+      2. a thread's value is fixed while it runs;
+      3. a value returns for a later thread only after the earlier thread's end happens before the later one's start;
+      4. the values are finitely many and not excessive against the peak of concurrent threads (a memory bound only);
+      5. no failure, OS call, allocation or lock;
+      6. O2 inlines it to a few instructions.
+
+      A value has no order or meaning, and 0 is allowed.
+  - **Per layer:** an internal `#0` definition, which default<O2> inlines as it inlines T-M61's idle test.
+    - windows-x64: the TEB's address at `gs:[0x30]`, one `load i64` from `addrspace(256)` and no kernel32 call.
+    - linux-x64 and x86_64-unknown-none: `ret i64 0`, with no system call, no segment read and no platform member call.
+  - **windows-x64, contracts 3 and 4:** not verified in this unit. The owner's KimiAlloc check is the only evidence: Windows' TEB
+    lifetime, and its reuse of TEB addresses, which bounds the number of values.
+  - **The premise (linux-x64, x86_64-unknown-none): only the program's one thread reaches the allocator**, the routine's only caller
+    (the owner's O-859 (A), 12-17 01:13).
+    - SPEC 22.3.6's offload is unimplemented (STATUS Async, PLAN §1; no `Kimi.Async` or `offload` in the library or the compiler).
+    - The layers start no thread: their system calls are 1, 9, 11, 13, 228 and 231, and the none layer makes no multiprocessor request.
+    - No foreign code runs Kimi code: SPEC 22.6 lets no callback or reentry cross Kimigayo frames, and D.6 defers export and callbacks.
+    - On x86_64-unknown-none a program can run Kimi code on a processor it starts itself, but only as an interrupt handler
+      (`X86.entry<H>`), which never allocates or releases on any processor (IMPL 21.6.9 rule 1).
+    - Remark, a SPEC clarification candidate (K): SPEC 22.3.6's "Computation runs on other threads only through these operations"
+      reads either as a program's obligation or as a description of the language's operations, and IMPL 21.6.9 rule 3 assumes one
+      processor. The premise does not depend on either reading.
+  - **Temporary: the two constants** (PLAN G2390).
+    - A target's constant is replaced, in the same unit, with a value meeting contracts 1 to 4 by the first unit that brings any of
+      these:
+      - SPEC 22.3.6's worker;
+      - a runtime start of another processor (x86_64-unknown-none);
+      - foreign callbacks or export, with concurrent foreign reentry (D.5, D.6);
+      - a relaxation of IMPL 21.6.9 rule 1;
+      - a new caller of `__kimi_thread_id` that an interrupt handler can reach (a handler may Abort).
+    - The replacement value is linux-x64's thread pointer, which that unit's start sets (the libc-free start sets no FS, so `fs:0` is
+      never read before it), or x86_64-unknown-none's per-CPU data address.
+  - **No caller yet:** the allocator that replaces `HeapRuntime.ll.in` (KimiAlloc) is the first caller. If that unit is withdrawn, the
+    routine goes with it.
+  - **Products:**
+    - O2 code is unchanged, because default<O2> deletes the unreferenced internal definition. Measured (`thread-id/o2-compare.txt`): the O2 IR of
+      192 modules is equal (windows-x64: 53 native fixtures, 40 milestones, 40 linux-elf script builds; linux-x64: 51; x86_64-unknown-none: 8),
+      and all 435 O2 executables, objects, ELF files and kernel images are byte-equal.
+    - Every module's checked IR and its O0 object gain the definition, so every `.ll`, every `irSha256` and every O0 executable
+      changes.
+  - **Rejected:**
+    - the routine in each layer's own list: one fact written three times, and a list that implies a layer may lack it;
+    - `alwaysinline`: `Abi.Flags.Inline` is a fact of `Abi.Of`'s input, and O2 inlines the internal routine without it;
+    - `memory(none)` or another per-routine attribute: `FunctionAbi` writes none, and the windows body reads memory;
+    - `fs:0` on linux-x64: there is no FS without the C library's start;
+    - a shared constant marker: each layer replaces its constant with its own value;
+    - reopening T-M61's rejected option is not needed: that routine did nothing on the hosted rows, for a need only the none row had,
+      while this one has a value on every row and the common allocator as its caller.
 # Compiler design decisions
 
 Decisions about the compiler's structure that SPEC/IMPL (language and implementation contracts) and
@@ -33973,6 +34031,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     asking identity in the declaration frame (`AnchorsTopIn` reads every anchor top where no body is named, and the frame drops R5).
   - **Amends** BU-303 (its "rule Top" for an anchor is I3, `Anchor`) and R7-M300 ("`Origins.OriginOutlives` stays the own-body fact" now
     holds for no anchor).
+- **R7-M414 A conformance path's Origin conditions at a Type are one member** (Back, 2026-12-17; PLAN G2389; owner O-860 (A); design `ret-hold/g2389/design.md` section 6, M's read r1 ACCEPT WITH CONDITIONS).
+  - **Decision.** A conformance path's Origin conditions at a Type are one member, `PathConditions` with `SupplyPremises`, in `Binding.ConformanceConditions.cs`. `PathConditions` reads the path at its declared path and Self (`DeclaredPathAt`, which Prove also reads), substitutes its column, and gives its `when` premises as atoms. `SupplyPremises` gives what the reference supplies, the family clause excluded.
+    - Neither member selects or proves anything; the scope given only forms Types.
+    - The evidence for an atom is each reader's judgment: a use's `SelectConformance` in its scope (8.2.3), or, for a record without a use, the Origin-free match, which 8.9.1 makes exact.
+  - **Its readers.** `OweEvidence`'s walk (8.9.2 at the use, unchanged) and a record's closure (T).
+  - **`DeclaredPathAt`** is the one walk from a path to the path that declares it. It counts `InheritedPremiseWork` once per step and is null where `StoredType` fails. `ProveConformanceConditions` reads it, and its own recursive chain is deleted.
+  - **Rejected.**
+    - (a) One row list filtered by the body: it loses 8.9.2 below a `when` premise (`b-nalt-v`).
+    - (b) A transitive fact selected in head scopes: it opens `m-ref2-i`.
+    - (c) A transitive fact shared by the body: it walks paths no use takes (`m-grow-v`'s chain), and its rests are not the use's.
+    - (d) r8's copy of the column: it opens `c11when-i`.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
@@ -35756,7 +35825,7 @@ current plan's prefix (R7-M* during R7).
     `kernel32.lib` unchanged until B7r3).
   - **The audit (C-468's N2):** `NativeAllocationAudit.AssertOsCallsInLayer` pins each layer routine's kernel32 calls (`__kimi_exit`:
     `ExitProcess`; `__kimi_write`: `GetStdHandle`, `WriteFile`, `GetLastError`; `__kimi_pages`: `VirtualAlloc`;
-    `__kimi_release_pages`: `VirtualFree`, `GetLastError`); a runtime declaration no routine names (the process heap's three until
+    `__kimi_release_pages`: `VirtualFree`, `GetLastError`) (amended by T-M71: `__kimi_thread_id`: none); a runtime declaration no routine names (the process heap's three until
     B7r3) may be called nowhere; the counts stay the allocator's block requests (B7r1's anchors). Each audit owns its OS-call rule: the
     allocation audit only the layer routines (C-478 B1: any other definition mentioning a runtime kernel32 function fails it, a
     program's own import included, as §3.3 states), the string lifetime audit the exit hook (`ExitProcess` only in `__kimi_exit`, so
@@ -35851,7 +35920,7 @@ current plan's prefix (R7-M* during R7).
     `RuntimeDeclarations`, `Supplies` and `ReservedSymbols` empty (B7b2b adds `c`; B7b5 replaces `ReservedSymbols`). `Rows` =
     `[Windows, Linux]`. The header writes the float marker's definition only where the row has one.
   - **The layer's routine set per row (N6):** every layer defines `PlatformRoutines` (`__kimi_exit`, `__kimi_write`, `__kimi_pages`,
-    `__kimi_release_pages`) and `@__kimi_os_prefix`; `__kimi_platform_start` (`RuntimeAbi.PlatformStart`, `void ()`) and
+    `__kimi_release_pages`) (amended by T-M71: `__kimi_thread_id` joins) and `@__kimi_os_prefix`; `__kimi_platform_start` (`RuntimeAbi.PlatformStart`, `void ()`) and
     `__kimi_clock` (`RuntimeAbi.Clock`, `i64 ()`) are the layers of linux-x64 and x86_64-unknown-none (T-M56) and never join `PlatformRoutines` (which
     `NativeAllocationAudit.AssertOsCallsInLayer` pins). The record's definition list states the set (Linux: `PlatformRoutines`,
     `PlatformStart`, `Clock`, then the allocator's and the common part's); no row column or `Supports*` gate. Its validator is LLVM's
