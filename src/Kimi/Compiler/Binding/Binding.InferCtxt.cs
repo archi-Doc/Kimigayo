@@ -15,8 +15,8 @@ namespace Kimi.Compiler;
 //   that solve's alone (R7-M40).
 // - Inputs: Rent, with the solve's node and the scope of the use the solve judges (no default: each Rent site gives its own), and
 //   Return from the solve that owns a frame; writes through a SlotFrame (SetType, SetLength, AddBinding, SetEnvironmentJudgment, SetOpen,
-//   SetFixedType, SetFixedLength, SetSelector, ClearTypes, ClearLengths, CopyTypes) from the unifier (Infer, InferLength,
-//   InferArrayLength), a solve's seeding and clearing, a trial's write-back and an open Origin's instantiation.
+//   SetFixedType, SetFixedLength, SetSelector, ClearTypes, ClearLengths) from the unifier (Infer, InferLength,
+//   InferArrayLength), a solve's seeding and clearing and a trial's write-back.
 // - Outputs: read-only views (SlotFrame.Types, SlotFrame.Lengths, SlotFrame.Bindings, SlotFrame.EnvironmentJudgment, SlotFrame.OpenMarks,
 //   SlotFrame.FixedTypes, SlotFrame.FixedLengths, SlotFrame.Selectors) and SlotFrame.Node, which SlotSolution and the
 //   other solves read; SlotFrame.View, the frame's scope as given, which only the unifier reads (R7-C2c2 c2-4b, design R4.12c: J4 forms
@@ -147,8 +147,6 @@ public sealed partial class Binding
         internal void ClearTypes(int count) => this.store.ClearTypes(this.id, count);
 
         internal void ClearLengths(int count) => this.store.ClearLengths(this.id, count);
-
-        internal void CopyTypes(ReadOnlySpan<BoundType?> source) => this.store.CopyTypes(this.id, source);
     }
 
     private sealed class InferCtxt
@@ -414,17 +412,6 @@ public sealed partial class Binding
         {
             this.Clear(this.lengths[id], count);
             this.fixedLengths[id].AsSpan(0, count).Clear();
-        }
-
-        internal void CopyTypes(int id, ReadOnlySpan<BoundType?> source)
-        {
-            var frame = this.types[id];
-            for (var i = 0; i < source.Length; i++)
-            {
-                this.Push(frame, i);
-            }
-
-            source.CopyTo(frame);
         }
 
         internal InferSnapshot Snapshot() => new(this.logCount, ++this.depth, this.poolCount);
