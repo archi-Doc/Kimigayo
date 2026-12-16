@@ -44,14 +44,16 @@ public sealed partial class Binding
     // as revised: each Origin of the solution is a variable bounded by every binding's Origin at its position): some binding has an
     // Origin the evidence fixed there (OpensAsSlotRegion at the position's `polarity`, 0 where a binding is not covariant), the caller's
     // pair outer Origin `o` included, which is fixed in its body (G147 ruling 43), other than a nested Function Type's per-call input,
-    // which that Type binds (SPEC 15.3.4) and which bounds no variable (CollectOriginInference's quantifiers). So no binding's order
-    // decides whether a position is solved.
+    // which that Type binds (SPEC 15.3.4) and which bounds no variable (CollectOriginInference's quantifiers); or the call's evidence
+    // variable (EvidenceVariable), which the slot variable values and never the other way (PLAN G2342: no binding's evidence variable
+    // stands for the slot). So no binding's order decides whether a position is solved, or by which variable.
     private bool BecomesSlotVariable(ReadOnlySpan<BoundType> parts, int index, int polarity, Koto call)
     {
         foreach (var part in parts)
         {
             if ((index < 0 ? part.Origin : this.PartsOf(part) is var row && index < row.Origins.Count ? row.Origins[index] : null) is { } origin &&
-                OpensAsSlotRegion(origin, polarity, call) && origin is not { Kind: OriginKind.Input, Binder: FunctionTypeKoto })
+                ((OpensAsSlotRegion(origin, polarity, call) && origin is not { Kind: OriginKind.Input, Binder: FunctionTypeKoto }) ||
+                (ReferenceEquals(origin.Binder, call) && this.EvidenceOf(origin) is not null)))
             {
                 return true;
             }

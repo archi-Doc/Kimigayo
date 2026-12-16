@@ -111,7 +111,7 @@ public sealed partial class Binding
 
         if (origin is not null)
         {
-            facts[count++] = new(ProblemFactKind.OriginRecord, site, this.report.Keep(new OriginRecord(new OriginRelationFact(at, origin, origin, BoundOrigin.Static, false, null, refuted), null)));
+            facts[count++] = new(ProblemFactKind.OriginRecord, site, this.report.Keep(new OriginRecord(new OriginRelationFact(at, origin, origin, BoundOrigin.Static, false, null, refuted, LongerNode: this.StandInNode(origin)), null)));
         }
 
         var captures = member.Kind == OwnedMemberKind.Capture ? BoundClosure.Of(subject)!.Captures : null;

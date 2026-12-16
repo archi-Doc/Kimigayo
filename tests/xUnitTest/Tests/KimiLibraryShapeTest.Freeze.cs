@@ -75,6 +75,7 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.EarlyReads"] = "never written: the library declares no struct with a base (TheLibraryDeclaresNoStructWithABase), so no library lookup sees a clause not ready",
         ["NodeColumns.RequirementGroups"] = "released at the freeze: the library pass's requirement groups, its member lookups' working state, no reader reads after it (R7-N5 B3-2, R7-P11d-1; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.PropertyUpdateInputs"] = "released at the freeze: the library pass's property updates' destination Types, read only by each update's fit in the same pass (R7-P11d-3a; TheFreezeReleasesTheLibrarysWorkingState)",
+        ["NodeColumns.EvidenceVariables"] = "released at the freeze: the library pass's calls' evidence variables, each a row of that run's pooled lists, read only inside each call's own solve in the same run (PLAN G2342; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.ResolvedSlices"] = "released at the freeze: the library pass's range-value slices, its working state; IsResolvedSlice refuses a library node (R7-N5 B2b-2; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.SynthesizedCalls"] = "released at the freeze: the library pass's synthesized calls and their consumers, its working state, read only by that pass's checks (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.ResolvingTypes"] = "released at the freeze: BindType's cycle guard, the library pass's working state, every row reset as its BindType returns (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
@@ -505,6 +506,7 @@ public partial class KimiLibraryShapeTest
         Released(families.ResolvingTypes);
         Released(families.SynthesizedCalls);
         Released(families.PropertyUpdateInputs);
+        Released(families.EvidenceVariables);
         var nodes = library.Kotonoha.Syntax.Nodes.ToArray().Where(static x => x is not null).Select(static x => x!).ToArray();
         Assert.Contains(nodes, static x => x is IfKoto or MatchKoto or DoKoto or LoopKoto);
         Assert.Contains(nodes, static x => x is IndexKoto { Right: RangeKoto });

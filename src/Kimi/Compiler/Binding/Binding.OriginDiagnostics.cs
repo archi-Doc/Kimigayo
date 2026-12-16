@@ -81,8 +81,9 @@ public sealed partial class Binding
     // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names and no default (PLAN G239): an
     // Origin expression for static, a parameter or receiver, a slot (a parameter's projection, SlotProjection) or a meet; the source
     // text of a Borrow, or of its Place, for a body-local finite Origin; the Type occurrence of an omitted slot, the local of a region
-    // and the node of an Open stand-in. Any other Origin is a broken contract.
-    private static DiagnosticOrigin OriginDisplay(BoundOrigin origin, Koto? value, bool typeLevel = false)
+    // and the node of an Open stand-in, the one its fact names where the check failed (`node`: an evidence variable's occurrence; PLAN
+    // G2342), else its Binder. Any other Origin is a broken contract.
+    private static DiagnosticOrigin OriginDisplay(BoundOrigin origin, Koto? value, bool typeLevel = false, Koto? node = null)
     {
         switch (origin.Kind)
         {
@@ -120,10 +121,11 @@ public sealed partial class Binding
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
                 return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
-            case OriginKind.Inference when origin is { IsOpenStandIn: true, Binder: { } node }:
-                // PLAN G239: an Open stand-in (a call's region, an argument's per-call stand-in) is an unnamed Origin that occurs at its
-                // Binder node, shown by that node's text as a local's region is by its local.
-                return new("omitted", node.ToString());
+            case OriginKind.Inference when origin is { IsOpenStandIn: true, Binder: { } binder }:
+                // PLAN G239: an Open stand-in (a call's region, a call's evidence variable) is an unnamed Origin that occurs at a node, shown
+                // by that node's text as a local's region is by its local: the one its fact names (an evidence variable's occurrence),
+                // else its Binder.
+                return new("omitted", (node ?? binder).ToString());
             case OriginKind.Holder:
                 return new("expression", "self"); // SPEC 5.7: `during self`.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
