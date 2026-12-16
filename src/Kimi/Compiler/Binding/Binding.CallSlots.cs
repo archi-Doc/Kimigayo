@@ -674,13 +674,6 @@ public sealed partial class Binding
                 // class's form in the solve's view (SlotFrame.View), once, before every comparison below; the Completion unthreaded
                 // (ClassForm's contract). The evidence is formed at Infer's head (R7-C3), so a first binding and a decomposition read it formed.
                 previous = this.ClassForm(previous, frame.View, out _); // the evidence is formed at Infer's head
-                if (!ReferenceEquals(previous, actual) && (this.HasOpenOrigin(previous) || this.HasOpenOrigin(actual)))
-                {
-                    // SPEC 10.8: no argument fixes a slot first by traversal order. Another argument's Origin at an open position
-                    // solves it, whichever comes first; two open positions keep the earlier region.
-                    previous = this.FillOpenOrigins(previous, actual, false);
-                    actual = this.FillOpenOrigins(actual, previous, true);
-                }
 
                 var held = false;
                 if (((relateLater && !structural) || evidence is not null) && (ReferenceEquals(previous, actual) ||

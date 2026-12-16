@@ -306,7 +306,7 @@ public sealed partial class Binding
             var binding = this.Binding;
 
             // PLAN G2342: the call's evidence variables (EvidenceVariable, minted by its evidence walk) are its first slot variables.
-            if (this.Call is { } call && binding.evidenceVariableCounts.GetValueOrDefault(call) is > 0 and var evidence)
+            if (this.Call is { } call && binding.EvidenceVariableCount(call) is > 0 and var evidence)
             {
                 var opening = this.BeginInference();
                 opening.SlotVariableCount = Math.Max(opening.SlotVariableCount, evidence);
@@ -322,7 +322,7 @@ public sealed partial class Binding
                 if (this.FixedSlot(g) || !this.Frame.BindsDistinctTypes(g) || this.Frame.Bindings(g) is not { } head || !CarriesOrigin(head))
                 {
                     // PLAN G2342 (SPEC 15.6.4 step 3): a slot whose one binding names an evidence variable is a solution of the same solve,
-                    // well formed as a skeleton is, so the solve values the variable under the pairs it owes (C1 ruling 48).
+                    // which values the variable under the pairs that solution owes (CollectOwedPremises; C1 ruling 48).
                     if (this.OriginInference is { SlotVariableCount: > 0 } solve && this.Types[g] is { } held && binding.NamesSlotVariable(held, solve))
                     {
                         binding.CollectInputPremises(held, held, null, solve, this.Call, default);

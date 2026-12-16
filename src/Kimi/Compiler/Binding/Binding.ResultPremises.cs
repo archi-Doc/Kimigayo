@@ -454,6 +454,47 @@ public sealed partial class Binding
             => inference.SolvesSlotVariable(end) && Array.IndexOf((BoundOrigin[])type.OriginArguments, end) < 0;
     }
 
+    // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2342, G2225; C1 ruling 48): the pairs a slot's solution owes where an end is one of the call's
+    // slot variables, bounds of the call's solve at that end's polarity (an upper bound of the shorter end, a lower bound of the longer), as
+    // a binding's are (CollectOriginInference): the solve values the variable so that its solution is well formed, and the fits that read
+    // the value judge what it costs. A pair between Origins the solve does not value bounds nothing.
+    private void CollectOwedPremises(BoundType solution, OriginInference inference, Koto use)
+    {
+        if (!solution.StoresOrigin)
+        {
+            return;
+        }
+
+        foreach (var premise in new WellFormedPremises(this, solution, default, solution, null, WellFormedSubject.Input, null, use, default))
+        {
+            var bound = this.CallBound(premise, null);
+            Owe(inference, bound.Longer, bound.Shorter, premise.Condition);
+            if (premise.Equality)
+            {
+                Owe(inference, bound.Shorter, bound.Longer, premise.Condition);
+            }
+        }
+
+        static void Owe(OriginInference inference, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+        {
+            var (longerVariable, shorterVariable) = (inference.NamesSlotVariable(longer), inference.NamesSlotVariable(shorter));
+            if (longerVariable)
+            {
+                inference.Discover(longer, 2);
+            }
+
+            if (shorterVariable)
+            {
+                inference.Discover(shorter, 1);
+            }
+
+            if (longerVariable || shorterVariable)
+            {
+                inference.Add(longer, shorter, longerVariable, shorterVariable, condition);
+            }
+        }
+    }
+
     // SPEC 15.3.7, 15.6.4 step 3: the selected call's obligations for the instantiated parameter Type of a slot it fills (SPEC 10.1 step 2),
     // judged at `at` by what the slot's position proves by its own Type (an argument part's OwnContribution, the receiver's Evidence, a
     // default's Signature). Evidence, a written argument's or the receiver's own Type
