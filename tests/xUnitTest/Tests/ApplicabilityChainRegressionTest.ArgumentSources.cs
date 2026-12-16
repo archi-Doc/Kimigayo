@@ -72,6 +72,8 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string HeldDeclarations = "func identity<T>(v: T) -> T => v@move\nfunc f(x: i64) -> i32 => 0\nfunc ft(x: (i64, i32)) -> i32 => 0\nfunc fa(x: Array<i64>) -> i32 => 0\nfunc fd(x: Dictionary<string, i64>) -> i32 => 0\nfunc k(c: bool, d: bool) -> i32\n";
 
+    private const string ContractWaits = "func ow<T>(a: T) -> Option<T> => .Some(a@move)\nfunc ow<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nfunc idt<X>(x: X) -> X => x@move\nfunc peek<X>(x: ref/X) -> i32 => 0\nfunc tk(a: Option<Option<Option<ref/i32 during k>>>) -> Option<Option<Option<ref/i32 during k>>> => a\nstruct Two<T>\n    public let a: T\n    public let b: i32\n    public init(a: T)\n        self.a = a@move\n        self.b = 0\n    public init(a: T, b: i32)\n        self.a = a@move\n        self.b = b\nlet n = w()\nfunc w() -> i32\n    var m: i32 = 3\n";
+
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
     // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
@@ -719,6 +721,26 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 d2 U4", "n1-ec", Sources + SourcesBody + "    r = fai(if c => xs@move else => [])\n    return r\n", "")]
     [InlineData("R7-I2 d2 U4", "n1-f", Sources + SourcesBody + "    let fx: [2 of i32] = [y, y]\n    let j = if c => fx else => [2 of 1]\n    return r\n", "")]
     public void ACommonTypeFormationHasItsVerdict(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 7.4.4, 10.5.1 (PLAN G2353, DeferNestedCall of R7-M221): a nested call to a correlated group (`ow`, `Two.init`) whose argument
+    // is a Case has one evidence for its contract, its expected result, so at a classified position with no expectation it is not
+    // independently typable: it waits for its call, which resolves it at its expected Type, where the contract holds. In a Case payload
+    // (dev-some) the probe's record stayed on the call that the payload then resolved: no record, and InternalInvariant_Kd at generation;
+    // a direct or Tuple-literal argument (call.*, call-tuple.*) was refused with UnprovenAcquisitionCorrelation_Kd. Each valid row
+    // generates (`w` is reached); each invalid twin writes `m` while `r`'s Loan of it is live: the Loan conflict at the write.
+    [Theory]
+    [InlineData("G2353", "dev-some-v", ContractWaits + "    let r: Option<Option<Option<ref/i32>>> = tk(.Some(ow(.Some(m@ref))))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "dev-some", ContractWaits + "    let r: Option<Option<Option<ref/i32>>> = tk(.Some(ow(.Some(m@ref))))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("G2353", "call.ow.case-v", ContractWaits + "    let r: Option<Option<ref/i32>> = idt(ow(.Some(m@ref)))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "call.ow.case-i", ContractWaits + "    let r: Option<Option<ref/i32>> = idt(ow(.Some(m@ref)))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("G2353", "call.two.case-v", ContractWaits + "    let r: Two<Option<ref/i32>> = idt(Two.init(.Some(m@ref)))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "call.two.case-i", ContractWaits + "    let r: Two<Option<ref/i32>> = idt(Two.init(.Some(m@ref)))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("G2353", "call-tuple.ow.case-v", ContractWaits + "    let r: (Option<Option<ref/i32>>, i32) = idt((ow(.Some(m@ref)), 1))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "call-tuple.ow.case-i", ContractWaits + "    let r: (Option<Option<ref/i32>>, i32) = idt((ow(.Some(m@ref)), 1))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("G2353", "call-tuple.two.case-v", ContractWaits + "    let r: (Two<Option<ref/i32>>, i32) = idt((Two.init(.Some(m@ref)), 1))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "call-tuple.two.case-i", ContractWaits + "    let r: (Two<Option<ref/i32>>, i32) = idt((Two.init(.Some(m@ref)), 1))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    public void ACallContractProvenByItsExpectedResultWaitsForItsCall(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
     // SPEC 10.5.1, 10.8 Solving, 4.3.1 Places (PLAN G924 AF-2, WholeEvidence; the owner's O-316 (a), O-341 (a), O-346 (a); F's rulings
