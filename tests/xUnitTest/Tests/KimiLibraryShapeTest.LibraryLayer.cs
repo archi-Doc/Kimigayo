@@ -484,6 +484,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionFills"] = Rule.Program, // Filled's answers, per computation.
             ["Binding.retentionHidden"] = Rule.Program, // HiddenKinds' answers per kept Type, per Storages.
             ["Binding.retentionHiddenSeen"] = Rule.Program, // HiddenKind's walk, per input.
+            ["Binding.retentionLent"] = Rule.Program, // Lent's walk (Lends), per input: the states met, cleared at each query's start (PLAN G2347).
             ["Binding.retentionReaches"] = Rule.Program, // Writes' walk (WrittenThrough), per handed callable.
             ["Binding.retentionHandedTypes"] = Rule.Program, // HandedTypes' answer for the output written last.
             ["Binding.retentionWrites"] = Rule.Program, // The computation's OutputRetentions (a kept one names its library callee: PLAN G935).
