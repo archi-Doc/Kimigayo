@@ -253,15 +253,16 @@ internal sealed partial class TyCtxt
 
     // SPEC 15.6.4 (β′, DECISIONS R4-M154 rule 3, Revision 9): what a call knows of a callee (Binding.ErasedCallee) whose implementation is
     // erased at the call, read as its own instantiated signature (Binding.RetainsErased), else null: a requirement on a Self with an
-    // abstract part, whose implementation is any conforming Type's (SPEC 8.15.1), or a virtual or overriding function on a declaring Type
-    // with one, whose implementation is any deriving Type's override, bounded by the original's declared contract (SPEC 6.4, 8.13.2); the
-    // callee's own declaration binds its per-call Origins, an accessor's Binder an accessor's (the `use` Binding.Retains takes). On a
-    // concrete Self the standard computation reads the contract.
+    // abstract part, whose implementation is any conforming Type's (SPEC 8.15.1; RequirementImplementation's complement), or a virtual or
+    // overriding function on a declaring Type that varies by instance, whose implementation is any deriving Type's override, bounded by the
+    // original's declared contract at that deriving Type's base (SPEC 6.4, 8.13.2: `objref/Base<[N of i32]>` may be a `Base<[2 of i32]>`;
+    // PLAN G2295); the callee's own declaration binds its per-call Origins, an accessor's Binder an accessor's (the `use` Binding.Retains
+    // takes). On a concrete Self the standard computation reads the contract.
     private static Binding.ErasedCallee? ErasedCallee(FunctionKoto callee, Subst? types)
         => callee switch
         {
             { IsRequirement: true } when types?.Self?.HasAbstractPart == true => new(Binding.OriginBinder(callee), types.Declaring, Relates: true),
-            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.HasAbstractPart == true => new(Binding.OriginBinder(callee), types.Declaring, Relates: false),
+            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.VariesByInstance == true => new(Binding.OriginBinder(callee), types.Declaring, Relates: false),
             _ => null,
         };
 
