@@ -361,8 +361,8 @@ public partial class OriginRelationDiagnosticTest
     // t7c (d3 §6; the planning session's decision, by D-3's reasoning): T's own clause in x's instantiated Type fails (`p outlives static`
     // is Unknown) and is required as an Origin relation record at the argument `.None` (DIAGNOSTICS: source `declared`); SPEC 23.1.2 leaves
     // grouping implementation-defined, so at most one further record is allowed and none beyond. Its twin is t7c_ok above. Since the
-    // owner's O-835 (A) (SPEC 15.3.6) the clause makes q `static`, so `.None` fits and the one failure is the argument p's fit to q (the
-    // clause is not related: a class 4 row, by name).
+    // owner's O-835 (A) (SPEC 15.3.6) the clause makes q `static`, so `.None` fits and the one failure is the argument p's fit to q,
+    // which relates the clause (CallFitRow).
     [Theory]
     [InlineData("t7c", ClauseCall + "    return g(.None, p)\n")]
     public void AnArgumentsTypeClauseIsRecordedAtTheArgument(string form, string body)

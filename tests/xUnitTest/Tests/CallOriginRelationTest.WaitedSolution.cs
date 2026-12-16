@@ -241,7 +241,8 @@ public partial class CallOriginRelationTest
     // (A) (SPEC 15.3.6): a clause `outlives static` of the callee or of a Type makes the call's region or the construction's slot
     // `static`, so the record is the fitted argument's (the call's or the construction's before, 30 rows; T.init(x: p) was
     // UnprovenConstraint_Kd). rt2i and rk1i: their two declared relations now fix q and do not fail, so their one failure is p's fit
-    // (-1 each, DECISIONS Q13). The clause is not related: class 4 rows, by name.
+    // (-1 each, DECISIONS Q13). A call's or a construction's fit relates the clause (CallFitRow); a Case payload's relates none yet
+    // (E2.One, the `.Some(..)` parts: class 4, PLAN row pending).
     [Theory]
     // A Type's declared relation over the variable (D3a): at a call's input, in a slot's solution, at a result, through a later use, a pattern, a function reference, a conformance or Constraint subject.
     // rt2i (two independent declared relations, the callee's clause and its result Type's, coincide after substitution: each its row; F's J2 ruling 27 (i))

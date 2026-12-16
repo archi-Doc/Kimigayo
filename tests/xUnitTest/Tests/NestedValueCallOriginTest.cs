@@ -23,7 +23,7 @@ public class NestedValueCallOriginTest
         Assert.Equal(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), error.Code);
         Assert.Equal("n@ref", source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
         // The owner's O-835 (A) (SPEC 15.3.6): pin's clause makes the call's p `static`, so the record at the supplying argument is its
-        // fit, which does not relate the clause (a class 4 row, by name: a fit does not know the clause that fixed its Origin).
+        // fit; a value call's fit relates no clause yet (class 4, PLAN row pending), so neither the console nor the LSP shows a relation.
         Assert.Equal("fit", error.Reason!.Single(x => x.Name == "source").Value);
         Assert.DoesNotContain(error.Related ?? [], x => x.Role == "relation");
         var console = new DiagnosticContractTest.DiagnosticConsole();

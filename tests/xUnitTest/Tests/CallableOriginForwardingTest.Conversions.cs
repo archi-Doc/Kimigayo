@@ -1338,11 +1338,13 @@ public partial class CallableOriginForwardingTest
     // its record, which restated the annotation's relation, goes (PLAN G1278, G1278-A, Q13; F's G1278-5 C3), and a Refuted
     // `X is Copy` is UnsatisfiedConstraint_Kd (c_constraint2). The construction still forms no result, so c_dep's TypeMismatch at `e`
     // stays lost (PLAN G495); a waiting callable's failure (r7) stops before the solution is fixed and judges no Constraint. The owner's
-    // O-835 (A) (SPEC 15.3.6): T's clause makes the call's or Case's q `static`, so in pk_noclause, pk_noclause_int, pk_nonid, pk_tm,
-    // pk_local, pk_first, s_first_q, t_none, r_case, r_two, c_closure, c_first, c_nested, c_constraint2, c_value and c_dep the Closure's or
-    // value's part fits it, its UnprovenOriginContract_Kd goes and the call's or Case's UnprovenConstraint_Kd moves to the argument's fit
-    // (s, t, a@ref): one record per failure (DECISIONS Q13; the clause is not related: class 4 rows, by name); c_dep's construction now
-    // forms its result, so its TypeMismatch at `e` is recorded (PLAN G495's loss gone).
+    // O-835 (A) (SPEC 15.3.6): the callee's or the enum's own `origin q outlives static` (k's, k2's, k4's, k7's, E's, W's; T stands only
+    // in a nested signature's input, which fixes nothing) makes the call's or Case's q `static`, so in pk_noclause, pk_noclause_int,
+    // pk_nonid, pk_tm, pk_local, pk_first, s_first_q, t_none, r_case, r_two, c_closure, c_first, c_nested, c_constraint2, c_value and c_dep
+    // the Closure's or value's part fits it, its UnprovenOriginContract_Kd goes and the call's or Case's UnprovenConstraint_Kd moves to the
+    // argument's fit (s, t, a@ref): one record per failure (DECISIONS Q13). A call's fit relates that clause (CallFitRow); a Case
+    // payload's relates none (class 4, PLAN row pending). c_dep's construction now forms its result, so its TypeMismatch at `e` is
+    // recorded (PLAN G495's loss gone).
     [Theory]
     [InlineData("pk_noclause", NestedClauseK + "    return k(s, func [] (g) => 5)\n", "UnprovenOriginRelation_Kd s")]
     [InlineData("g464", ClauseK + "func host(s: ref/i32, h: (() -> Option<T during s>) -> i32) -> i32\n    return k(s, h@move)\n", "UnprovenOriginRelation_Kd Option<T during s>; UnprovenOriginRelation_Kd s")]
@@ -1419,9 +1421,9 @@ public partial class CallableOriginForwardingTest
     // AddTemporaryBound): valid with its result read inside the statement, the direct twin's Loan conflict when kept past it, the
     // literal second (fixed) or first (fixed_first).
     // PLAN G942: a q only a waiting part names in its Function Type opens, so x04, x01, v8d, vc, gv and mv name its 15.3.6 value (s and the call).
-    // The owner's O-835 (A) (SPEC 15.3.6): T's clause makes q `static` in vc_closure, gv_bad, mv_bad and v_fi, so the waiting part fits
-    // it and their one failure is s's fit (the part's UnprovenOriginContract_Kd before: -1 each, DECISIONS Q13; the clause is not
-    // related: class 4 rows, by name).
+    // The owner's O-835 (A) (SPEC 15.3.6): k's, kk's and m's own `origin q outlives static` makes q `static` in vc_closure, gv_bad, mv_bad
+    // and v_fi, so the waiting part fits it and their one failure is s's fit (the part's UnprovenOriginContract_Kd before: -1 each,
+    // DECISIONS Q13); a value call's fit relates no clause (class 4, PLAN row pending).
     [Theory]
     [InlineData("v_ok", ClauseK + StaticHost + "    let g = k\n    return g(s, func [] (x) => 5)\n", "", null)]
     [InlineData("v_fi_ok", ClauseK + Hf + StaticHost + "    let g = k\n    return g(s, hf)\n", "", null)]

@@ -15,11 +15,6 @@ namespace Kimi.Compiler;
 // replaced a required Origin. One enumeration serves both (WellFormedPremises); each entry here consumes it.
 public sealed partial class Binding
 {
-    // CloseStatics' clauses of a construction (JoinOwnerBounds) or a local declaration (SubstituteOriginEqualities), a nested one's above
-    // them, and the ends they make `static`, read at once.
-    private readonly List<(BoundOrigin Longer, BoundOrigin Shorter)> staticClauses = new();
-    private readonly HashSet<BoundOrigin> staticEnds = new(ReferenceEqualityComparer.Instance);
-
     // The relation a whole-contract comparison's premises did not prove (ProvesPremises), with the Semantics cases it was required
     // in, kept for its failure (PremiseFailure); its readers clear it before the proof.
     private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? failedResultPremise;
@@ -187,43 +182,6 @@ public sealed partial class Binding
         inference.Add(longer, shorter, longerVariable, !bound.ShorterOwn || inference.NamesSlotVariable(shorter), condition);
     }
 
-    // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
-    // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
-    // declared Types publish, from `start` on) put above it, directly or through one another: each is equal to `static`, as by a written
-    // equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations.
-    private static void CloseStatics(HashSet<BoundOrigin> statics, List<(BoundOrigin Longer, BoundOrigin Shorter)> clauses, int start)
-    {
-        statics.Clear();
-        for (var grown = statics.Add(BoundOrigin.Static) && clauses.Count > start; grown;)
-        {
-            grown = false;
-            for (var i = start; i < clauses.Count; i++)
-            {
-                grown |= statics.Contains(clauses[i].Shorter) && statics.Add(clauses[i].Longer);
-            }
-        }
-    }
-
-    // A relation for CloseStatics, `longer outlives shorter`, both ways for an equality.
-    private static void AddStaticClause(List<(BoundOrigin Longer, BoundOrigin Shorter)> clauses, BoundOrigin longer, BoundOrigin shorter, bool equality)
-    {
-        clauses.Add((longer, shorter));
-        if (equality)
-        {
-            clauses.Add((shorter, longer));
-        }
-    }
-
-    // SPEC 15.3.6 (the owner's O-835 (A)): a clause that a declared Type publishes at a call, `bound` (CallBound), in every case, fixes the
-    // variables of its solve it puts above `static` (OriginInference.Clauses); an own end is none but `static` or a slot variable.
-    private static void FixStatics(OriginInference inference, in WellFormedPremise premise, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound)
-    {
-        if (premise.Clause is not null && premise.Condition.IsNone && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static))
-        {
-            AddStaticClause(inference.Clauses, bound.Longer, bound.Shorter, premise.Equality);
-        }
-    }
-
     // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
     // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition in the callee's terms, so there a
     // conditional premise bounds no solve, and the selected call's obligation (FormResultPremises) keeps it.
@@ -246,6 +204,8 @@ public sealed partial class Binding
     // Types' clauses, where a solution does, so a result over body-local borrows is bounded by every Origin it holds. Otherwise the call is
     // solved without them and the obligation at the selected call reports the relation; a premise never decides applicability (SPEC
     // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder, a function.
+    // Their clauses stay in OriginInference.StaticClauses (AddPremiseClause) without the bounds: a clause fixes its ends whether or not the
+    // premise bounds the solve (SPEC 15.3.6), and one added again closes the same.
     // A call's result premises are read under its binding (R7-M354): `pairs` beside `frame`, the callee's result under the call's Type slots
     // (a value call's, its Function Item's); a comparison, or a call whose frame a slot leaves unformed, passes none (the callee's own walk).
     private bool SolveCallOriginInference(
@@ -297,7 +257,7 @@ public sealed partial class Binding
             {
                 var bound = this.CallBound(premise, declaringType);
                 BoundOrigins(inference, bound, result: true, premise.Condition);
-                FixStatics(inference, premise, bound);
+                AddPremiseClause(inference, premise, bound);
             }
         }
     }
@@ -487,7 +447,7 @@ public sealed partial class Binding
             }
 
             BoundOrigins(inference, bound, result: false, premise.Condition);
-            FixStatics(inference, premise, bound);
+            AddPremiseClause(inference, premise, bound);
             if (premise.Equality)
             {
                 BoundOrigins(inference, (bound.Shorter, bound.ShorterOwn, bound.Longer, bound.LongerOwn), result: false, premise.Condition);

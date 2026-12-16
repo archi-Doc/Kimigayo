@@ -791,7 +791,7 @@ public sealed partial class Binding
     // rewritten to the completed Origins.
     private void CompleteOriginDeclaration(OriginDeclaration? declaration)
     {
-        if (declaration is null || declaration.Forming.State != 1)
+        if (declaration?.Forming is not { State: 1 } forming)
         {
             return;
         }
@@ -813,7 +813,7 @@ public sealed partial class Binding
             }
         }
 
-        this.SubstituteOriginEqualities(declaration);
+        this.SubstituteOriginEqualities(declaration, forming.Pending);
         this.CompletePendingOrigins(declaration);
         var visitor = this.originRewriteVisitor ??= new(this);
         visitor.Declaration = declaration;
@@ -841,7 +841,7 @@ public sealed partial class Binding
     // with no premise (SPEC 15.3.4, 15.6.1, 15.6.5); an equality of two unfixed slots substitutes nothing in a round, and once a later
     // round has fixed one of them, it fixes the other to that one's region; a slot no equality fixes completes as its own region. The
     // clause is judged against the initializer (ValidateOriginRelations).
-    private void SubstituteOriginEqualities(OriginDeclaration declaration)
+    private void SubstituteOriginEqualities(OriginDeclaration declaration, List<PendingOriginSlot> slots)
     {
         var (regions, changed) = (0, false);
         for (var pass = 0; pass <= declaration.Relations.Length; pass++)
@@ -889,7 +889,7 @@ public sealed partial class Binding
             AddClause(declaration.Relations[i]);
         }
 
-        foreach (var pending in declaration.Forming.Pending)
+        foreach (var pending in slots)
         {
             if (Own(pending) is { } type)
             {
@@ -901,11 +901,11 @@ public sealed partial class Binding
             }
         }
 
-        CloseStatics(this.staticEnds, this.staticClauses, start);
+        CloseStatics(this.statics, this.staticClauses, start);
         this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
-        foreach (var pending in declaration.Forming.Pending)
+        foreach (var pending in slots)
         {
-            if (Own(pending) is not null && this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.staticEnds.Contains(slot))
+            if (Own(pending) is not null && this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
             {
                 Substitute(slot, BoundOrigin.Static);
             }
@@ -920,7 +920,7 @@ public sealed partial class Binding
         }
 
         void AddClause(OriginRelation relation)
-            => AddStaticClause(this.staticClauses, this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration), relation.Equality);
+            => AddStaticClause(this.staticClauses, this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration), relation.Equality, relation.Syntax);
 
         // The Type in which a pending slot of a local's own Type stands; none in a nested signature.
         BoundType? Own(PendingOriginSlot pending) => declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) ? HirTables.TypeOf(pending.Use) : null;

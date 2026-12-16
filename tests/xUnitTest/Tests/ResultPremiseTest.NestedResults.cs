@@ -31,7 +31,7 @@ public partial class ResultPremiseTest
     // document-local) are Binding's record, and a relation of it with another enclosing Origin needs the declaration's clause, in either
     // direction (encloc, encloc_rev; dev accepted both, and gave rootloc UnsatisfiedOriginRelation_Kd). The owner's O-835 (A) (SPEC
     // 15.3.6): T's clause makes t7n's call region `static`, so its one failure, `q outlives static`, is the argument's record alone; the
-    // call's UnprovenConstraint_Kd restated it (-1, DECISIONS Q13; the clause is not related: a class 4 row, by name).
+    // call's UnprovenConstraint_Kd restated it (-1, DECISIONS Q13; the argument's fit relates the clause, CallFitRow).
     [Theory]
     [InlineData("t7", StaticClause + ResultCall + "    let o = f()\n    return 0\n", "UnprovenOriginRelation_Kd Option<T during q>")]
     [InlineData("t7_c", StaticClause + ResultCall + "    origin q outlives static\n    let o = f()\n    return 0\n", "")]
@@ -79,7 +79,7 @@ public partial class ResultPremiseTest
     // (kr1; generic, passed to a call, in a method: kr1g, kr1n, kr1m; beside a returned `.None`: kr1b), a local and a Function Type
     // annotation (kr1l, kr1f), the body's own fit and a call in it (kr1s, kr1q: PLAN G967's result half). A clause the result Type does
     // not give stays the literal's record (kr1x, kr1y), and a call proves the clause (kr1i: one record, at the argument since the owner's
-    // O-835 (A) makes the call's region `static` by T's clause; the clause is not related: a class 4 row, by name).
+    // O-835 (A) makes the call's region `static` by T's clause, which the argument's fit relates).
     [InlineData("kr1", StaticClause + "func k(p: ref/i32) -> T during p\n    let c = func [] () -> T during p => $abort(\"no\")\n    return $abort(\"no\")\n", "")]
     [InlineData("kr1g", StaticClause + "func k<U>(p: ref/U) -> T during p\n    let c = func [] () -> T during p => $abort(\"no\")\n    return $abort(\"no\")\n", "")]
     [InlineData("kr1n", StaticClause + "func keep<V>(v: V) -> i32 => 0\nfunc k(p: ref/i32) -> T during p\n    let n = keep(func [] () -> T during p => $abort(\"no\"))\n    return $abort(\"no\")\n", "")]

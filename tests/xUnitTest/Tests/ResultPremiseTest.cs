@@ -344,8 +344,8 @@ public partial class ResultPremiseTest
         var failure = Assert.Single(DiagnosticCorpus.Check(clause).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "local@ref"), (failure.Code, Text(clause, failure.Span)));
         Assert.Equal("requires the borrow local@ref outlives static, which is false", failure.Label);
-        // The owner's O-835 (A) (SPEC 15.3.6): pin's clause makes p `static`, so the record is the argument's fit to it; the clause is no
-        // longer related (a class 4 row, by name: the fit does not know the clause that fixed its Origin).
+        // The owner's O-835 (A) (SPEC 15.3.6): pin's clause makes p `static`, so the record is the argument's fit to it; a value call's fit
+        // relates no clause yet (class 4, PLAN row pending).
         Assert.Equal("fit", failure.Reason!.Single(x => x.Name == "source").Value);
         Assert.DoesNotContain(failure.Related ?? [], x => x.Role == "relation");
         Assert.True(DiagnosticCorpus.Check(written.Replace("func escape(x: ref/i32) -> ref/i32 during x", "func escape(x: ref/i32) -> i32", StringComparison.Ordinal)
