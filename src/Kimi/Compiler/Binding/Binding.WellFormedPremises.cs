@@ -9,10 +9,11 @@ namespace Kimi.Compiler;
 // Responsibility: each relation a well-formed part assumes and each use proves: every Origin a borrow layer stores below it outlives that
 // layer's Origin (a pair layer's slot in its binder's borrow cases: WellFormedLayer, StoredSlot), and each declared clause of its Types,
 // substituted with the Origins of its occurrence, in the order the walk meets them. A signature part is walked as the premise is formed:
-// never into a nested Function Type (AddResultPremises; below a borrow layer too, but for a body's inferred Type, EnterStored); beside an
-// Evidence position's own Type, which is well formed, only where the fit replaced an Origin, below a raw Borrow's own layer, which its
-// formation does not state (EndsAtAnchor), or below a layer whose Origin the fit replaced at a contravariant position, which that Type does
-// not bound (NextPart). Each part takes the call's binding first, then the structure (PatternPart): a pair occurrence with a slot of its
+// never into a nested Function Type above a borrow layer (AddResultPremises), and below one into a held Function Type's closed signature
+// (StoredSignature), but inside a whole-contract comparison, which does not discharge that part yet (EnterStored); beside an Evidence
+// position's own Type, which is well formed, only where the fit replaced an Origin, below a raw Borrow's own layer, which its formation does
+// not state (EndsAtAnchor), or below a layer whose Origin the fit replaced at a contravariant position, which that Type does not bound
+// (NextPart). Each part takes the call's binding first, then the structure (PatternPart): a pair occurrence with a slot of its
 // own (an application, an annotated original) is what the call's binding of its binder forms over its own target and slot; a slot, wherever
 // the binding leaves one, is its solution, above every layer walked only beside such a Type, whose solution its contributor proves
 // otherwise (R1, DECISIONS BU-99), and below a layer at every position; a projection over a constructed subject is its binding likewise
@@ -22,7 +23,7 @@ namespace Kimi.Compiler;
 // Input: the pattern part, the call's or the comparison's substitution (its binding of the pattern's pairs; default for a walk whose
 // pattern is the Type at the use, in one set of terms), the Type it stands for at the use (the pattern itself or its substitution), the
 // argument's own Type beside it, the subject (WellFormedSubject, with the definition for a result), the use, and the Callable comparison
-// whose scope gives a pair layer's cases (RelationScope; default outside one).
+// the walk is made in, its solve's bounds included, whose scope gives a pair layer's cases (RelationScope; default outside one).
 // Output: WellFormedPremise items, a stored relation or a clause; the entries consume them (Binding.ResultPremises.cs): a whole-contract
 // comparison proves each (Prove, Instance), a call's inference bounds by each or drops it again, and a selected call obliges each.
 // Invariants: lazy: an item is formed when MoveNext reaches it, so what a consumer adds between items (a bound, an obligation) is seen
@@ -57,10 +58,10 @@ public sealed partial class Binding
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own
     // clauses included); the result a definition assumes (AssumesResult) in a whole-contract comparison, whose definition may prove each
     // relation without the premise; a selected call's result, the same, but with every clause of its Types, which are the call's where
-    // they are relations of the body (RequireClause): the definition may prove one from a premise that no call proves yet (a held Function
-    // Type's, EnterStored; PLAN G269 (C)); the Type that a body's binding takes without a written one, or a Closure carries
-    // (FormInferredType, RelateCarriedAnchors), as pattern and Type alike; or a Type in its callee's own terms, whose relations bound that
-    // call's solve: in a recursive call those are the body's terms too, so a premise at the use says nothing of them (NextStored).
+    // they are relations of the body (RequireClause), whatever premise the definition proves one from; the Type that a body's binding
+    // takes without a written one, or a Closure carries (FormInferredType, RelateCarriedAnchors), as pattern and Type alike; or a Type in
+    // its callee's own terms, whose relations bound that call's solve: in a recursive call those are the body's terms too, so a premise at
+    // the use says nothing of them (NextStored).
     private enum WellFormedSubject : byte
     {
         Input,
@@ -303,33 +304,39 @@ public sealed partial class Binding
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
         // DECISIONS BU-99). A pair layer of the pattern stores what its formation stores (PatternPart), any other layer only beside the same
-        // shape. A held Function Type adds none here, although its fixed Origins are stored (SPEC 15.2.3; StoredSignature, which the
-        // definition's premises and the judged relations read): reading StoredSignature here forms a use's input well-formedness
-        // obligation over it inside a whole-contract comparison, which the comparison does not discharge over the implementation's
-        // solvable call Origins (SPEC 15.3.7), rejecting valid conversions (TypeBindingTest.PerCallBinders l1v, e1v, b1v; SPEC 10.7).
-        // Until the comparison solves such an obligation (PLAN's O3-B2 issue, F's rulings O3-15, O3-24), a call's instantiated result does
-        // not oblige a held Function Type's fixed Origins either (SPEC 15.6.4 step 3), so the definition proves them without that part of
-        // its result premise (OriginPremiseRule.HeldResult) or is the located limit (OriginDischarge.HeldResult; ResultPremiseTest call_bad).
-        // A body's inferred Type is in no comparison, so its held signature is read (StoredSignature), as a written Type's is.
+        // shape. A held Function Type stores its fixed Origins, never its per-call ones (SPEC 15.2.3, 15.3.4): its Type, its pattern part and
+        // the argument part beside them are read as StoredSignature gives them (DECISIONS BU-73's one reading, StoredOrigins' too), so each
+        // use outside a comparison proves the part its definition assumes (SPEC 15.6.1, 15.6.4 step 3; PLAN G269 (C)).
+        // Temporary: inside a whole-contract comparison, its solve's bounds included, a held Function Type adds no premise. The comparison
+        // would not discharge it over the implementation's solvable call Origins (SPEC 15.3.7), rejecting valid conversions
+        // (TypeBindingTest.PerCallBinders l1v, e1v, b1v; SPEC 10.7), so a definition proves such an Origin of its result without that part of
+        // its result premise (OriginPremiseRule.HeldResult) or is the located limit (OriginDischarge.HeldResult). It goes with both once the
+        // comparison solves those Origins for it (PLAN G1337, G269 (C)'s part C-b; the owner's O-802 (A)).
         private void EnterStored(BoundType? pattern, BoundType type, BoundType? argument, bool signature, BoundType? projection, bool byBinding)
         {
             this.binding.OriginProofMetrics?.WellFormedPart();
             byBinding |= FormedByBinding(pattern, type);
-            var inferred = this.subject == WellFormedSubject.InferredType;
-            type = inferred ? this.binding.StoredSignature(type) : type;
-            pattern = inferred ? type : this.PatternPart(pattern, type, ref projection, out _);
-            var shape = pattern ?? type;
-            if (!type.StoresOrigin || (shape.Kind == BoundTypeKind.Function && !inferred) || !Shaped(shape, type))
+            var held = type.Kind == BoundTypeKind.Function;
+            if (held && InComparison(this.comparison))
             {
                 return;
             }
 
+            type = this.binding.StoredSignature(type);
+            pattern = this.PatternPart(pattern, type, ref projection, out _) is { } part ? this.binding.StoredSignature(part) : null;
+            var shape = pattern ?? type;
+            if (!type.StoresOrigin || !Shaped(shape, type))
+            {
+                return;
+            }
+
+            argument = argument is null ? null : this.binding.StoredSignature(argument);
             if (argument is not null && !SameLayer(argument, type))
             {
                 argument = null;
             }
 
-            this.Push(new(pattern, type, argument, Stored: true) { Projection = projection, Signature = signature || type.Kind == BoundTypeKind.Function, ByBinding = byBinding });
+            this.Push(new(pattern, type, argument, Stored: true) { Projection = projection, Signature = signature || held, ByBinding = byBinding });
         }
 
         // The clauses a part's Type adds (SPEC 15.3.3; NextClause), with Origin arguments other than the argument's own Type's, whose
