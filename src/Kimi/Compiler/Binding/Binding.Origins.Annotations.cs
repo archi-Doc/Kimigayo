@@ -603,13 +603,23 @@ public sealed partial class Binding
             var inputCount = InputCount(context.Owner);
             for (var i = 0; i < inputCount; i++)
             {
-                if (this.BoundInputType(context.Owner, i) is not { } type || DirectBorrowSlot(type, out var condition) is not { } input)
+                if (this.BoundInputType(context.Owner, i) is not { } type)
                 {
                     continue;
                 }
 
-                meet = meet is null ? input : this.Meet(meet, input);
-                guaranteedBorrow |= condition.IsNone || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
+                if (DirectBorrowSlot(type, out var cases) is { } input)
+                {
+                    meet = meet is null ? input : this.Meet(meet, input);
+                    guaranteedBorrow |= cases == SlotPresence.Every || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
+                }
+                else if (cases == SlotPresence.Unsettled)
+                {
+                    // DECISIONS R7-M372 (removed at R7-D2 d3): an input whose cases clause binding has not settled (PairSlotCases) leaves
+                    // the default unknown: a located limit, as a specialization argument's below.
+                    this.Fail(use, BindingFailure.Unsupported);
+                    return null;
+                }
             }
 
             if (meet is not null)
@@ -680,14 +690,14 @@ public sealed partial class Binding
         // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
         BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { } row ? this.Meet(basis, row.Atom) : basis;
 
-        // SPEC 15.4.3 rule 1, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the case it is stored in, by PairCases.StoredSlot
-        // (a borrow's in every case, 0; a pair layer's, the original's o included, in its binder's borrow cases, a binder out of reach
-        // MaxValue), or null for any other input and a layer stored in no case.
-        BoundOrigin? DirectBorrowSlot(BoundType type, out BorrowPattern condition)
+        // SPEC 15.4.3 rule 1, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the cases it is stored in, by
+        // PairCases.PairSlotCases (a borrow's in every case; a pair layer's, the original's o included, in its binder's borrow cases, which
+        // needs no number), or null for any other input, a layer stored in no case and one whose cases are Unsettled.
+        BoundOrigin? DirectBorrowSlot(BoundType type, out SlotPresence cases)
         {
-            condition = BorrowPattern.None;
             var at = new UseScope(use);
-            return IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.StoredSlot(type, ref at, out condition, default) : null;
+            cases = IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.PairSlotCases(type, ref at, default) : SlotPresence.Never;
+            return cases is SlotPresence.Every or SlotPresence.Some ? this.OuterOrigin(type) : null;
         }
 
         // SPEC 15.4.3 rule 3: every input Owned, rule 1's pair operands at their target (their borrow cases are rule 1's) and every other

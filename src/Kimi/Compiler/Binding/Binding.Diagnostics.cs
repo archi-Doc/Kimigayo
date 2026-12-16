@@ -875,7 +875,7 @@ public sealed partial class Binding
     {
         if (fact.Kind == ConstraintKind.Error && owner is FunctionKoto function)
         {
-            // A function's environment that is invalid only through its one Callable clause rests on that clause's failed part.
+            // A function's failed Callable clause rests on its signature's failed part (JudgeFacts' resting premise, G2196).
             for (var i = 0; i < function.TypeConstraints.Count; i++)
             {
                 if (function.TypeConstraints[i] is IsKoto { Right: { } requirement } clause && ReferenceEquals(HirTables.Constraint(clause), fact) &&

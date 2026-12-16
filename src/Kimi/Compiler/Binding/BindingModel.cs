@@ -1242,6 +1242,7 @@ internal sealed class BindingScope(Koto owner)
     private ConstraintEnvironment? constraints;
     private BoundConformancePath? conformancePath;
     private BindingScope? evaluatedPremises;
+    private List<PremiseFailure>? failedCauses; // SPEC 23.1.2 (G2204): one cause per failed node read here (FailedCause)
 
     // A scope formed for `declaration`'s own premises (Declaration).
     internal BindingScope(Koto owner, Koto declaration)
@@ -1347,6 +1348,26 @@ internal sealed class BindingScope(Koto owner)
     }
 
     internal ScopeParameters AddParameters() => this.Parameters ??= new();
+
+    /// <summary>The cause a check reading the failed node `node` (a stored Type's syntax, or the failed operand context it names, in this
+    /// scope) rests on (PremiseFailure; SPEC 23.1.2, G2204): made at its first read and kept across passes and Binds (warm Bind allocates
+    /// nothing, BU-64), as ConstraintEnvironment.Cause and CauseOf; not state: no view-keyed table reads it.</summary>
+    /// <param name="node">The failed node (Binding.FailedStoredType's).</param>
+    /// <returns>The node's one cause.</returns>
+    internal PremiseFailure FailedCause(Koto node)
+    {
+        foreach (var cause in this.failedCauses ??= new())
+        {
+            if (ReferenceEquals(cause.Use, node))
+            {
+                return cause;
+            }
+        }
+
+        var made = new PremiseFailure(node, null);
+        this.failedCauses.Add(made);
+        return made;
+    }
 
     internal void Reset()
     {

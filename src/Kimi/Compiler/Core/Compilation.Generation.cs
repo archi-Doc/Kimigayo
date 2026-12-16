@@ -61,6 +61,12 @@ public partial class Compilation
     /// contract, never a stale or partial list).</exception>
     internal GeneratedModule Generated => this.generated ?? throw new InvalidOperationException("The latest generation request wrote no module.");
 
+    /// <summary>Gets or sets a value indicating whether <see cref="Generate"/> writes a checking build, whose code overwrites a local's
+    /// storage at its end and a heap block at its release (LlvmModuleText.Poison), so that a Borrow the analysis let outlive its storage
+    /// reads a fixed wrong value. Only the repository's own tools set it: no command, setting or public member does, and no phase before
+    /// code generation reads it.</summary>
+    internal bool PoisonsDeadStorage { get; set; }
+
     /// <summary>Generates the module of the latest analysis: the gate, then MIR code generation (R5 C0b1, K11; DECISIONS R5-M65, R5-M77)
     /// of an accepted program, ModuleCodegen over the Generated items of its checked set, which writes the complete module or records why
     /// not in the Emission partition.</summary>
@@ -107,6 +113,7 @@ public partial class Compilation
         var roots = CollectionsMarshal.AsSpan(this.outputRoots);
         collector.Set.Mark(roots);
         var generator = this.moduleCodegen ??= new(this.Layout, this.Locations, this.Types, this.Binding.LibraryImports, this.Tests, row);
+        generator.PoisonsDeadStorage = this.PoisonsDeadStorage;
         if (generator.Write(program, collector, this.Binding.Startup, roots, writer))
         {
             // The lists by reference.

@@ -110,6 +110,7 @@ public sealed partial class Binding
         var fitted = holder is null ? null : this.ReadHolder(holder);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
+        var begin = this.obligations.Count;
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
@@ -117,7 +118,7 @@ public sealed partial class Binding
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
                 // SPEC 15.4.4: finish all initializer acquisition bounds before checking the local's fixed Type.
-                inferred = this.ResolveInitializerOrigins(inferred, initializerOrigins, variable, scope, ref slot);
+                inferred = this.ResolveInitializerOrigins(inferred, initializerOrigins, variable, scope, begin, ref slot);
             }
 
             // PLAN G2166: with no Type from its initializer (it failed or rests), the local's omitted Origins rest on that initializer

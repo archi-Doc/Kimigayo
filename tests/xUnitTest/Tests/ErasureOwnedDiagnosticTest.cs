@@ -60,6 +60,11 @@ public class ErasureOwnedDiagnosticTest
 
     private const string Two = "UnsatisfiedConstraint_Kd func [r] () -> i32 => 0; UnsatisfiedConstraint_Kd func [r] () -> i32 => 1";
 
+    // An input that gives `a outlives static` to its signature alone, and a literal that states it over a capture of a (PLAN G2245).
+    private const string Told = "Option<ref/(ref/i32 during a) during static>";
+
+    private const string OwnInput = "func [x] (p: " + Told + ") -> i32 => x@follow";
+
     // SPEC 7.7.4, 15.2.3 (dev's records, pinned for PLAN G148 (1)): a capture over a body atom is not Owned, and the erasure's Owned part
     // decides before independence is read: Unknown in a nested body where the atom is the enclosing body's (s2r, a borrow of the enclosing
     // Closure's entry `h`: a Closure literal awaits its call (10.5.1) and is judged at its value after selection). Label: originpub
@@ -418,23 +423,74 @@ public class ErasureOwnedDiagnosticTest
 
     // R7-C3 (F's C2 ruling 304, the Middle's RP17 on Q-584: B1, C2; SPEC 6.2, 8.2.3, 15.6). y1: S2's storage `V.(Has2).Out` is S2<V>
     // under its premise, so it reaches S2 again: InvalidInlineLayout_Kd at S2 (dev's; the inline walk reads the projection through the
-    // one judge, and failed before the fix: accepted). y4: S2's record with a concrete Z; Z's binding's formation `S2<Z>` records over
-    // S2's failure (the cycle is S2's under the identity). Dev records the same plus dependents that rest here on S2's failed premise or
-    // on the failed formation `S2<Z>` (DECISIONS Q13, the Middle's RP17 re-check N1): PrerequisiteUnavailable_Kd at `let p`,
-    // InvalidConstraint_Kd at `p` and a second at its Type, and InvalidConstraint_Kd at Z's `Self is Has2`. z03 (the RP17 re-check's C3):
+    // one judge, and failed before the fix: accepted). y4: S2's record with a concrete Z. The formations `S2<Z>` at Z's binding and at
+    // `use`'s parameter read S2's failed premise `V.(Has2).Out is S2<V>` and nothing failed of their own: uses, which rest on S2's
+    // premise records (DECISIONS R7-M63 "its uses rest", SPEC 8.2.3; G2200f), so S2's records alone are reported. Dev's dependents (the
+    // Middle's RP17 re-check, finding 2: PrerequisiteUnavailable_Kd at `let p`, InvalidConstraint_Kd at `p` and a second at its Type, and
+    // InvalidConstraint_Kd at Z's `Self is Has2`) rest on the same records (DECISIONS Q13). z03 (the RP17 re-check's C3):
     // a chain whose premise is only at its root A stores A again through B and C (SPEC 6.2: in A's scope the stored projection is A<V>),
     // so InvalidInlineLayout_Kd is A's, beside the premise's and A's field's InvalidConstraint_Kd records, and B and C stay valid; dev
     // accepts it (a newly rejected invalid program). da1/da2: the identified `T.(K).X` local is an i32 to A5 (dv1's counterpart, newly
     // accepted da2). m4: mx2-identity's inspect reaches A5 (MovedPlace_Kd in place of the G369 Unsupported_Kd).
     [Theory]
     [InlineData("y1", "contract Has2\n    associate Out\nstruct S2<V>\n    V is Has2\n    V.(Has2).Out is S2<V>\n    let p: V.(Has2).Out\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd V.(Has2).Out | InvalidConstraint_Kd S2<V> | InvalidConstraint_Kd let p: V.(Has2).Out | InvalidConstraint_Kd V.(Has2).Out")]
-    [InlineData("y4", "contract Has2\n    associate Out\nstruct S2<V>\n    V is Has2\n    V.(Has2).Out is S2<V>\n    let p: V.(Has2).Out\nstruct Z\n    Self is Has2\n    associate Has2.Out is S2<Z>\nfunc use(s: ref/S2<Z>) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd V.(Has2).Out | InvalidConstraint_Kd S2<V> | InvalidConstraint_Kd let p: V.(Has2).Out | InvalidConstraint_Kd V.(Has2).Out | InvalidConstraint_Kd S2<Z> | InvalidConstraint_Kd S2<Z>")]
+    [InlineData("y4", "contract Has2\n    associate Out\nstruct S2<V>\n    V is Has2\n    V.(Has2).Out is S2<V>\n    let p: V.(Has2).Out\nstruct Z\n    Self is Has2\n    associate Has2.Out is S2<Z>\nfunc use(s: ref/S2<Z>) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd V.(Has2).Out | InvalidConstraint_Kd S2<V> | InvalidConstraint_Kd let p: V.(Has2).Out | InvalidConstraint_Kd V.(Has2).Out")]
     [InlineData("z03", "contract Has2\n    associate Out\nstruct C<V>\n    V is Has2\n    let c: V.(Has2).Out\nstruct B<V>\n    V is Has2\n    let b: C<V>\nstruct A<V>\n    V is Has2\n    V.(Has2).Out is A<V>\n    let a: B<V>\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd V.(Has2).Out | InvalidConstraint_Kd A<V> | InvalidConstraint_Kd let a: B<V> | InvalidConstraint_Kd B<V>")]
     [InlineData("da1", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc sink(v: ref/i32) -> i32 => 0\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    var c: T.(K).X = v\n    let r = c@ref\n    c = 5\n    return sink(r)\npublic func main() => ()\n", "ComparisonLoanConflict_Kd c = 5")]
     [InlineData("da2", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc sink(v: ref/i32) -> i32 => 0\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    var c: T.(K).X = v\n    let r = c@ref\n    let k = sink(r)\n    c = 5\n    return k\npublic func main() => ()\n", "")]
     [InlineData("m4", "contract Has2\n    associate Out\ncontract K\n    associate B\nstruct H<X>\n    let x: X\nstruct Q<X>\n    Self is K\n    associate K.B is H<X>\nstruct W<X>\n    X is Has2\n    Self is Has2\n    associate Has2.Out is X.(Has2).Out\n    let x: X\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S<Y, V>\n    Y is Has2\n    V is Has2\n    Y is Owned\n    V is Owned\n    Y.(Has2).Out is PH<W<W<V>>>\n    V.(Has2).Out is Owned\n    let p: PH<W<Y>>\n    func inspect(a: S<Y, V>) -> ()\n        let g: () -> () = func [a@move] () => ()\n        let b = a@move\n        return\n\npublic func main() -> ()\n    return\n", "MovedPlace_Kd a")]
     public void AnIdentifiedTypeIsOneTypeForStorageAndA5(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", Records(program))));
+
+    // SPEC 7.7.1, 7.7.4, 15.2.3, 15.6.1 (PLAN G2245): an erasure is the operation of the body that evaluates the literal, so its environment
+    // is Owned by that body's premises; what the literal's own input states is a premise of the literal's body alone. Each row fails at `at`
+    // where no premise of the evaluating body relates a to `static`, and is valid where one does (`premise`, at the mark).
+    [Theory]
+    // How the literal's input states the relation: a layer, a clause of its Type, an equality, a chain through a second Origin, a held Function Type, an omitted parameter Type.
+    [InlineData("layer", "func k(x: ref/i32 during a) -> (" + Told + ") -> i32\n§    return " + OwnInput + "\n", "    origin a outlives static\n", OwnInput)]
+    [InlineData("ref", "func k(x: ref/i32 during a) -> (ref/(ref/i32 during a) during static) -> i32\n§    return func [x] (p: ref/(ref/i32 during a) during static) -> i32 => x@follow\n", "    origin a outlives static\n", "func [x] (p: ref/(ref/i32 during a) during static) -> i32 => x@follow")]
+    [InlineData("clause", "struct E {e}\n    origin e outlives static\n    public let v: ref/i32 during e\n    public init(v: ref/i32 during e) => self.v = v\nfunc k(x: ref/i32 during a) -> (Option<E{d}>) -> i32\n§    origin d.e == a\n    return func [x] (p) => x@follow\n", "    origin a outlives static\n", "func [x] (p) => x@follow")]
+    [InlineData("equality", "struct E {e}\n    origin e == static\n    public let v: ref/i32 during e\n    public init(v: ref/i32 during e) => self.v = v\nfunc k(x: ref/i32 during a) -> (Option<E{d}>) -> i32\n§    origin d.e == a\n    return func [x] (p) => x@follow\n", "    origin a outlives static\n", "func [x] (p) => x@follow")]
+    [InlineData("through", "func k(x: ref/i32 during a, y: ref/i32 during b) -> (Option<ref/(ref/i32 during a) during b>, Option<ref/(ref/i32 during b) during static>) -> i32\n§    return func [x] (p, q) => x@follow\n", "    origin a outlives static\n", "func [x] (p, q) => x@follow")]
+    [InlineData("function", "func k(x: ref/i32 during a) -> (Option<ref/((ref/i32 during a) -> i32) during static>) -> i32\n§    return func [x] (p) => x@follow\n", "    origin a outlives static\n", "func [x] (p) => x@follow")]
+
+    // The position that erases it, a `var` local's region (judged once the body is bound) and a Move capture.
+    [InlineData("let", "func k(x: ref/i32 during a) -> i32\n§    let f: (" + Told + ") -> i32 = " + OwnInput + "\n    return 0\n", "    origin a outlives static\n", OwnInput)]
+    [InlineData("argument", "func take(f: (" + Told + ") -> i32, x: ref/i32 during a) -> i32 => 0\nfunc k(x: ref/i32 during a) -> i32\n§    return take(" + OwnInput + ", x)\n", "    origin a outlives static\n", OwnInput)]
+    [InlineData("generic", "func take<T>(t: T, f: (Option<ref/T during static>) -> i32) -> i32 => 0\nfunc k(x: ref/i32 during a) -> i32\n§    return take(x, " + OwnInput + ")\n", "    origin a outlives static\n", OwnInput)]
+    [InlineData("payload", "func k(x: ref/i32 during a) -> Option<(" + Told + ") -> i32>\n§    return .Some(" + OwnInput + ")\n", "    origin a outlives static\n", OwnInput)]
+    [InlineData("tuple", "func k(x: ref/i32 during a) -> i32\n§    let t: ((" + Told + ") -> i32, i32) = (" + OwnInput + ", 0)\n    return 0\n", "    origin a outlives static\n", OwnInput)]
+    [InlineData("arm", "func k(x: ref/i32 during a, b: bool) -> i32\n§    let f: (" + Told + ") -> i32 = if b => " + OwnInput + " else => func [] (p) => 0\n    return 0\n", "    origin a outlives static\n", OwnInput)]
+    [InlineData("omitted", "func k(x: ref/i32 during a) -> i32\n§    let f: (" + Told + ") -> i32 = func (p) => x@follow\n    return 0\n", "    origin a outlives static\n", "func (p) => x@follow")]
+    [InlineData("move", "struct G {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc k(x: ref/i32 during a) -> (" + Told + ") -> i32\n§    let g = G.init(x)\n    return func [g@move] (p) => 0\n", "    origin a outlives static\n", "func [g@move] (p) => 0")]
+    [InlineData("var", "func k(x: ref/i32 during a) -> i32\n§    var s = x\n    let f: (" + Told + ") -> i32 = func [s] (p) => s@follow\n    return 0\n", "    origin a outlives static\n", "func [s] (p) => s@follow")]
+    [InlineData("default", "func take(x: ref/i32 during a, f: (" + Told + ") -> i32 = " + OwnInput + ") -> i32\n§    return 0\n", "    origin a outlives static\n", OwnInput)]
+    [InlineData("getter", "struct S {a}\n§    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public computed f: (" + Told + ") -> i32\n        get() -> (" + Told + ") -> i32\n            let y = self.x\n            return func [y] (p) => y@follow\n", "    origin a outlives static\n", "func [y] (p) => y@follow")]
+    [InlineData("field", "struct S {a}\n§    public let x: ref/i32 during a\n    public let f: (" + Told + ") -> i32 = func [] (p) => 0\n    public init(x: ref/i32 during a) => self.x = x\n", "    origin a outlives static\n", "func [] (p) => 0")]
+
+    // The literal is the whole body of the function around it: that function's own input proves it, or a default argument and a written Type that only its signature's premises may prove.
+    [InlineData("expression", "func k(x: ref/i32 during a§) -> (" + Told + ") -> i32 => " + OwnInput, ", q: " + Told, OwnInput)]
+    [InlineData("default-need", "func need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc k(x: ref/i32 during a§, n: i32 = need(x)) -> (" + Told + ") -> i32 => func [] (p) => 0", ", q: " + Told, "need(x)")]
+    [InlineData("signature", "struct OB<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\nfunc k(x: ref/i32 during a§, c: OB<ref/i32 during a>) -> (" + Told + ") -> i32 => func [] (p) => 0", ", q: " + Told, "OB<ref/i32 during a>")]
+    [InlineData("meet", "func k(x: ref/i32 during a, m: ref/i32 during (a and b), o: ref/i32 during b, w: Option<ref/(ref/i32 during b) during static>§) -> (" + Told + ") -> i32 => func [m] (p) => m@follow", ", q: " + Told, "func [m] (p) => m@follow")]
+
+    // A literal inside another: the enclosing literal's body evaluates it, so that literal's input proves it and its own does not; one Type asked in both bodies has both answers.
+    [InlineData("outer", "func k(x: ref/i32 during a) -> i32\n    let h = func [x] (n: i32§) -> i32\n        let f: () -> i32 = func [x] () => x@follow\n        return f()\n    return 0\n", ", p: " + Told, "func [x] () => x@follow")]
+    [InlineData("outer-expression", "func k(x: ref/i32 during a) -> i32\n    let h = func [x] (n: i32§) -> (() -> i32) => func [x] () => x@follow\n    return 0\n", ", p: " + Told, "func [x] () => x@follow")]
+    [InlineData("inner", "func k(x: ref/i32 during a) -> i32\n    let h = func [x] (n: i32§) -> i32\n        let f: (" + Told + ") -> i32 = " + OwnInput + "\n        return 0\n    return 0\n", ", p: " + Told, OwnInput)]
+    [InlineData("inside", "func need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc k(x: ref/i32 during a) -> i32\n    let h = func [x] (n: i32§) -> i32 => need(x)\n    return 0\n", ", p: " + Told, "need(x)")]
+    [InlineData("both", "func need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc k(x: ref/i32 during a) -> i32\n§    let f: (" + Told + ") -> i32 = func [x] (p) => need(x)\n    return 0\n", "    origin a outlives static\n", "func [x] (p) => need(x)")]
+
+    // The literal captures a local whose region its call leaves to the body around the literal, which alone reads the region's sources.
+    [InlineData("call region", "func j(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc k(x: ref/i32 during a) -> () -> i32\n§    let t = j(x, .None)\n    return func [t] () => t@follow\n", "    origin a outlives static\n", "func [t] () => t@follow")]
+    [InlineData("call region, argument", "func j(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc take(f: () -> i32) -> i32 => 0\nfunc k(x: ref/i32 during a) -> i32\n§    let t = j(x, .None)\n    return take(func [t] () => t@follow)\n", "    origin a outlives static\n", "func [t] () => t@follow")]
+    [InlineData("call region, generic", "func j(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc app<T>(x: T, f: () -> T) -> T => f()\nfunc k(x: ref/i32 during a) -> i32\n§    let t = j(x, .None)\n    return app(t, func [t] () => t)@follow\n", "    origin a outlives static\n", "func [t] () => t")]
+    public void AnErasureReadsThePremisesOfTheBodyThatEvaluatesTheLiteral(string form, string program, string premise, string at)
+    {
+        string Shown(string premise) => $"{form}: {string.Join("; ", Records(program.Replace("§", premise, StringComparison.Ordinal) + "\npublic func main() => ()\n"))}";
+        Assert.Equal($"{form}: UnprovenConstraint_Kd {at}", Shown(string.Empty));
+        Assert.Equal($"{form}: ", Shown(premise));
+    }
 
     private static string[] Records(string source) => [.. DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")];
 

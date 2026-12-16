@@ -42,6 +42,7 @@ public sealed partial class Binding
     private void ResetPass(BindingMode mode)
     {
         this.clausesBindable = false;
+        this.semanticsBound = false;
         this.verifiedClause = null;
         this.earlyObjectForms?.Clear();
         this.earlyProjections.Clear();

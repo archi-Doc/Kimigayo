@@ -244,15 +244,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // n regions each also with a chain end of its own (ends: the read meet is one node beside the meet's choice of ends), two operands
     // that each also bound n reassigned locals, whose own candidates are no choice (spread), and n levels of two `var` regions, each over
     // both of the level below (tw: 2^n paths of reading in turn, each region read once; valid by `n outlives g`, which the candidate (p
-    // and q) of a{n} met with g needs). Each size is valid. A5's Origin work and the candidate steps grow linearly with n = 8 to 64
-    // (asserted; the time is printed); ends to 32 alone, since from n = 64 its class's chains take a second bitset word, a step that dev's
-    // law shows alike without the read (ruling 8.3; both builds' 64 and 128 are in the commit).
+    // and q) of a{n} met with g needs). A region fixed at its call whose value is a raw Borrow that Owned read is read as a meet is (PLAN
+    // G2297): n calls in a chain, each with a Borrow held during its result (calls); n raw Borrows that outlive each other in a ring, a
+    // Borrow held during a call over one (ring). Each size is valid. A5's Origin work and the candidate steps grow linearly with n = 8 to
+    // 64 (asserted; the time is printed); ends to 32 alone, since from n = 64 its class's chains take a second bitset word, a step that
+    // dev's law shows alike without the read (ruling 8.3; both builds' 64 and 128 are in the commit).
     [Theory]
     [InlineData("chain", new[] { 8, 16, 32, 64 })]
     [InlineData("fan", new[] { 8, 16, 32, 64 })]
     [InlineData("ends", new[] { 8, 16, 32 })]
     [InlineData("spread", new[] { 8, 16, 32, 64 })]
     [InlineData("tw", new[] { 8, 16, 32, 64 })]
+    [InlineData("calls", new[] { 8, 16, 32, 64 })]
+    [InlineData("ring", new[] { 8, 16, 32, 64 })]
     public void AMeetsInferredOperandsAreReadOncePerClass(string form, int[] sizes)
     {
         var rows = sizes.Select(n =>
@@ -343,12 +347,14 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G1961 (SPEC 15.3.6, 15.6.5): z.s reads hz.s, and d, which carries it, reads its upper end against its chain ends (ChainsOf):
-    // hops, n `var` regions from z.s to the one end t, and ends, n ends t{i} behind one. A request reads each region from z.s
+    // hops, n `var` regions from z.s to the one end t, ends, n ends t{i} behind one, and lets (PLAN G2255), n unannotated Closures over z.s,
+    // each compared with a Function Type whose result is a region of its own. A request reads each region from z.s
     // once (CandidateSteps) and proves each end once, so the steps and the proofs' requests grow linearly with n = 8 to 64 (asserted; the
     // counts and time are printed). Each size is valid.
     [Theory]
     [InlineData("hops")]
     [InlineData("ends")]
+    [InlineData("lets")]
     public void ARegionsChainEndsAreReadOncePerRequest(string form)
     {
         int[] sizes = [8, 16, 32, 64];
@@ -947,20 +953,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(moves[0] == moves[2], series);
     }
 
-    // SPEC 15.6.5's raw sentence, 5.2.2 (PLAN G1526 P2a, G1526-27; RC-F76 2): n nested Closures, each capturing in turn a raw Borrow past
-    // a stored borrow, `(*p).r.x@ref` with `p: raw/(X during a)` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: in each
-    // body that carries it the anchor is no top node but one node with two edges to the stored borrow's Origin (BoundOrigin.Within; the
-    // pointer states none, S1-h44), so the premise closures' work grows linearly with n = 15, 30, 60 (asserted; the time is printed). Each
-    // is valid.
+    // SPEC 15.6.3, 15.6.5 (PLAN G1526 P2a, G1526-27, G672; RC-F76 2): n nested Closures, each capturing in turn a raw Borrow past a stored
+    // borrow, `(*p).r.x@ref` with `p: raw/(X during a)` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: the borrow takes the
+    // stored borrow's Origin `a`, no anchor, which each body that carries it reads as a fixed Origin, so the premise closures' work grows
+    // linearly with n = 15, 30, 60 (asserted; the time is printed). Each is valid.
     [Fact]
-    public void ACarriedAnchorAddsItsStatedOriginOncePerEnvironment()
+    public void ACarriedBorrowPastAStoredBorrowIsReadOncePerEnvironment()
     {
         var (work, times) = (new long[3], new long[3]);
         int[] depths = [15, 30, 60];
         for (var i = 0; i < depths.Length; i++)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var metrics = CarriedMetrics(CarriedAnchor(depths[i]));
+            var metrics = CarriedMetrics(CarriedPastStoredBorrow(depths[i]));
             (work[i], times[i]) = (metrics.Insertions + metrics.Activations + metrics.Decrements, watch.ElapsedMilliseconds);
             Assert.NotEqual(0, work[i]);
         }
@@ -1082,6 +1087,32 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var visits = new[] { 32, 64, 128 }.Select(static n => WellFormedParts(n)).ToArray();
         output.WriteLine($"n 32, 64, 128: well-formed parts {string.Join(", ", visits)}");
         Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"well-formed parts {string.Join(", ", visits)}");
+    }
+
+    // SPEC 15.3.5, Input premises (PLAN G2213): a Field whose Function Type takes a chain of n borrow layers: the variance scan reads each
+    // layer's relation to the next layer, whose own walk reads the rest (RelatedBelow), so its premises grow linearly in n; a layer read
+    // against everything below it meets n of them per layer. The layers name one slot, two in turn, or end in a Type slot.
+    [Theory]
+    [InlineData("struct C {a, b}", "ref/i32 during a", "a", "a")]
+    [InlineData("struct C {a, b}", "ref/i32 during a", "b", "a")]
+    [InlineData("struct C<T> {a, b}", "ref/T during a", "b", "a")]
+    public void AnInputsChainOfLayersIsScannedOncePerLayer(string head, string inner, string odd, string even)
+    {
+        var premises = new[] { 32, 64, 128 }.Select(Scanned).ToArray();
+        output.WriteLine($"layers 32, 64, 128: scanned premises {string.Join(", ", premises)}");
+        Assert.True(premises[1] > premises[0] && MirBorrowsTest.Grows(premises, 2), $"scanned premises {string.Join(", ", premises)}");
+
+        long Scanned(int layers)
+        {
+            var type = new StringBuilder(inner);
+            for (var i = 1; i < layers; i++)
+            {
+                type.Insert(0, "ref/(").Append(") during ").Append(i % 2 == 1 ? odd : even);
+            }
+
+            var (c, _) = WellFormedParts($"{head}\n    let call: ({type}) -> i32\npublic func main() => ()\n");
+            return c.Binding.OriginProofMetrics!.ScannedPremises;
+        }
     }
 
     // SPEC 15.6.1 (PLAN G1995; DECISIONS R7-M310): what each of n unannotated locals adds to a body, the parts of its Type that are walked
@@ -1245,6 +1276,16 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             return "func f(p: ref/i32, q: ref/i32, n: ref/i32, g: ref/i32) -> i32\n    origin p outlives g\n    origin q outlives g\n    origin n outlives g\n    var a0 = p\n    var b0 = q\n" +
                 string.Concat(regions.Select(static k => $"    var a{k} = a{k - 1}\n    a{k} = b{k - 1}\n    var b{k} = b{k - 1}\n    b{k} = a{k - 1}\n")) +
                 $"    let u: ref/i32 during (a{n} and g) = n\n    return 0\npublic func main() => ()\n";
+        }
+
+        if (form is "calls" or "ring")
+        {
+            var body = form == "calls"
+                ? "        let t0 = (*p)@ref\n" + string.Concat(regions.Select(static i => $"        let t{i} = id2(.Some(t{i - 1}))\n        let m{i}: ref/i32 during t{i} = s\n"))
+                : string.Concat(regions.Select(static i => $"        let a{i} = (*p)@ref\n")) + string.Concat(regions.Select(i => $"        let r{i}: ref/i32 during a{i} = a{(i % n) + 1}\n")) +
+                    $"        let t = id2(.Some(a1))\n        let m{n}: ref/i32 during t = s\n";
+            return "func need<T>(t: T) -> ()\n    T is Owned\nfunc id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\n" +
+                $"func f(p: raw/i32, s: ref/i32 during static)\n    unsafe\n{body}        need(m{n})\npublic func main() => ()\n";
         }
 
         var (chain, meet) = (form == "chain", string.Join(" and ", regions.Select(static i => $"r{i}")));
@@ -1630,9 +1671,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("public func main() => ()\n").ToString();
     }
 
-    // ACarriedAnchorAddsItsStatedOriginOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow past the
+    // ACarriedBorrowPastAStoredBorrowIsReadOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow past the
     // stored borrow `r` of the X a pointer addresses, and relating it to `a`, r's Origin.
-    private static string CarriedAnchor(int depth)
+    private static string CarriedPastStoredBorrow(int depth)
     {
         var source = new StringBuilder("struct Y\n    public let x: i32\n    public init(x: i32) => self.x = x\nstruct X {s}\n" +
             "    public let r: ref/Y during s\n    public init(r: ref/Y during s) => self.r = r\nfunc see(p: ref/i32) => ()\n" +
@@ -1905,13 +1946,18 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // ARegionsChainEndsAreReadOncePerRequest's program at n.
     private static string ChainEnds(string form, int n)
     {
-        var (hops, all) = (form == "hops", Enumerable.Range(0, n));
+        var ends = Enumerable.Range(0, form == "ends" ? n : 1);
         var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-            "func f(x: ref/i32, hz: C").AppendJoin(string.Empty, all.Take(hops ? 1 : n).Select(static i => $", t{i}: ref/i32")).Append(") -> ref/i32 during t0\n    origin x outlives hz.s\n")
-            .AppendJoin(string.Empty, all.Take(hops ? 1 : n).Select(static i => $"    origin hz.s outlives t{i}\n"))
+            "func f(x: ref/i32, hz: C").AppendJoin(string.Empty, ends.Select(static i => $", t{i}: ref/i32")).Append(") -> ref/i32 during t0\n    origin x outlives hz.s\n")
+            .AppendJoin(string.Empty, ends.Select(static i => $"    origin hz.s outlives t{i}\n"))
             .Append("    var zk: C{z} = hz@move\n    let d = func [zk@move] (y: ref/i32 during x) -> ref/i32 during z.s => y\n    var r0 = d(x)\n")
-            .AppendJoin(string.Empty, all.Skip(1).Select(i => hops ? $"    var r{i} = r{i - 1}\n" : $"    let e{i}: Option<ref/(ref/i32 during r0) during t{i}> = .None\n"));
-        return source.Append(CultureInfo.InvariantCulture, $"    return r{(hops ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
+            .AppendJoin(string.Empty, Enumerable.Range(1, n - 1).Select(i => form switch
+            {
+                "hops" => $"    var r{i} = r{i - 1}\n",
+                "ends" => $"    let e{i}: Option<ref/(ref/i32 during r0) during t{i}> = .None\n",
+                _ => $"    var r{i} = r0\n    let c{i} = func [] (w: ref/i32 during z.s) -> ref/i32 during z.s => w\n    let p{i}: (ref/i32 during z.s) -> ref/i32 during r{i} = c{i}@move\n",
+            }));
+        return source.Append(CultureInfo.InvariantCulture, $"    return r{(form == "hops" ? n - 1 : 0)}\npublic func main() => ()\n").ToString();
     }
 
     // APublishedDiamondOfRegionsIsReadOnce's program at n.
@@ -2157,6 +2203,32 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 Assert.True(same[i] <= distinct[i], series);
                 Assert.True(i == 0 || (same[i] * distinct[i - 1] <= distinct[i] * same[i - 1] && same[i] <= 3 * same[i - 1]), series);
             }
+        }
+
+        // SPEC 15.3.6, 15.6.5 (PLAN G2214): A5 reads the Binders of the regions a body's view reads by value (Binding.ValueBinders: a call's
+        // region fixed at its call, a region a Closure carries); a rebind's new key empties the table's Binders rows, so its first read
+        // walks again, and the walk keeps its storage across walks, so a warm rebind, its MIR build and A5 allocate nothing (608 B per
+        // rebind before). Labels (V): call, T's region at `pickw(p, n, .None)` has the upper bounds p and n in every case (covariant, 15.3.6)
+        // and is fixed at its call (10.8, `.None` waiting), its value `(p and n)`, which outlives m by f's premises; carried, the Closure
+        // carries v's region, whose value is a, and `v@follow` reads it while g's call holds a.
+        [Theory]
+        [InlineData("func pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\nfunc f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin p outlives m\n    origin n outlives m\n    let k = pickw(p, n, .None)\n    return k\n")]
+        [InlineData("func g(a: ref/i32) -> i32\n    var v = a\n    let c = func [v] () -> i32 => v@follow\n    return c()\n")]
+        public void AWarmRebindReadsItsRegionsBindersWithoutAllocating(string program)
+        {
+            var c = Carried(program + "public func main() => ()\n");
+            _ = CarriedMetrics(c);
+            _ = c.BuildMir();
+            var metrics = c.Binding.OriginProofMetrics = new OriginProofMetrics();
+            c.Binding.Bind(BindingMode.Final);
+            _ = c.BuildMir();
+            Assert.NotEqual(0, metrics.BinderRows);
+            c.Binding.OriginProofMetrics = null;
+            Assert.Equal(0, AllocationMeasurement.Measure(() =>
+            {
+                c.Binding.Bind(BindingMode.Final);
+                _ = c.BuildMir();
+            }));
         }
 
         // A first Bind's allocation of BorrowMeet at n = 10, 20, 40, 80.

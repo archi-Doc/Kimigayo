@@ -345,16 +345,7 @@ public sealed partial class Binding
         {
             // A written Type's own layer at its use, in no comparison (default), as its retention below.
             var formation = new UseScope(use);
-            var condition = RequiredCondition(this.PairSlotCondition(type, ref formation, default));
-            var query = this.visitedParts.Begin(this.storageVersion);
-            try
-            {
-                this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, condition, query);
-            }
-            finally
-            {
-                this.visitedParts.End(query);
-            }
+            this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, RequiredCondition(this.PairSlotCondition(type, ref formation, default)));
         }
     }
 
@@ -408,55 +399,24 @@ public sealed partial class Binding
         => annotation.OriginExpression is { } expression ? this.BindOrigin(expression, scope) : this.BindOriginName(annotation.OriginName!, use, scope, out _);
 
     // SPEC 15.6.1: each relation is the well-formedness of the Type occurrence `use` (WellFormed), never a fit of a value: every Origin
-    // of OwnedOrigins(inner) (SPEC 15.2.3) outlives `outer`. A held Function Type's part is its call signature with its own per-call
-    // Origins closed (DECISIONS BU-73, StoredSignature): its fixed Origins relate, its per-call Origins never do, as they cannot escape
-    // their binder (SPEC 15.3.4). `discharge` applies to the Origins stored directly in `inner`; those of its components are judged,
-    // except below a definition's assumed result layer (AssumedResult, the walk's state, whose own rows are Judgment rows): there a held
-    // Function Type's Origins form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). `condition` is the Semantics case in
-    // which `outer` stores `inner`; a pair layer's own slot, the implicit `o` of an original `s/T` included, is stored only in its binder's
-    // borrow cases (SPEC 15.6.5). The layers below one written layer share its use's scope. Each distinct part is visited once per
-    // layer walk (`query`) and discharge, one bit each (DECISIONS BU-19): a revisit adds the same rows, which the obligation list keeps once.
-    private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge, BorrowPattern condition, uint query)
+    // of OwnedOrigins(inner) (SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives `outer`, its own
+    // stored Type the row's Type. `discharge` applies to the Origins stored directly in `inner`; those of its parts are judged, except
+    // below a definition's assumed result layer (AssumedResult, whose own rows are Judgment rows): there a held Function Type's Origins
+    // form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). An abstract Type's owned atom (PLAN G2134) forms no row in a
+    // held declaration site (StoredTypeSite) or as a HeldResult row (a held callable signature's part, SPEC 15.2.3). `condition` is the
+    // Semantics case in which `outer` stores `inner`; a stored slot is stored only in its binder's borrow cases (RequiredCondition of its
+    // item's Case, SPEC 15.6.5). The layers below one written layer share its use's scope; a written Type's retention is in no comparison
+    // (default). A revisit would form the same rows, which the obligation list keeps once (DECISIONS BU-19).
+    private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge = OriginDischarge.Judgment, BorrowPattern condition = default)
     {
-        if (!inner.StoresOrigin)
+        foreach (var stored in new StoredOrigins(this, inner, ref use, default))
         {
-            return;
-        }
-
-        var below = discharge is OriginDischarge.AssumedResult or OriginDischarge.HeldResult
-            ? inner.Kind == BoundTypeKind.Function ? OriginDischarge.HeldResult : discharge
-            : OriginDischarge.Judgment;
-        var row = discharge == OriginDischarge.AssumedResult ? below == OriginDischarge.HeldResult ? below : OriginDischarge.Judgment : discharge;
-        inner = this.StoredSignature(inner);
-
-        // A written Type's retention at its use, in no comparison (default).
-        if (this.StoredSlot(inner, ref use, out var slot, default) is { } origin && !HeldAlone(origin, outer))
-        {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(slot)));
-        }
-
-        // An abstract Type's owned atom, stored in every case (PLAN G2134); a held declaration site forms none (StoredTypeSite), nor does
-        // a held callable signature's part (SPEC 15.2.3).
-        if (discharge != OriginDischarge.HeldResult && this.OwnedOrigin(inner) is { } owned && !HeldAlone(owned, outer) && !this.StoredTypeSite(use.Use))
-        {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, owned, outer, WellFormed: true, Discharge: row, Condition: condition));
-        }
-
-        for (var i = 0; i < inner.OriginArguments.Count; i++)
-        {
-            var argument = inner.OriginArguments[i];
-            if (!HeldAlone(argument, outer))
+            var row = discharge == OriginDischarge.AssumedResult ? stored.Held ? OriginDischarge.HeldResult : OriginDischarge.Judgment
+                : stored.Direct ? discharge : OriginDischarge.Judgment;
+            if (stored.Origin is { } longer && !HeldAlone(longer, outer) &&
+                !(stored.IsOwnedAtom && (row == OriginDischarge.HeldResult || this.StoredTypeSite(use.Use))))
             {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, argument, outer, WellFormed: true, Discharge: row, Condition: condition));
-            }
-        }
-
-        for (var i = 0; i < PartCount(inner); i++)
-        {
-            var part = Part(inner, i);
-            if (this.FirstVisit(part, query, (byte)(1 << (int)below)))
-            {
-                this.RetainInnerOutlives(part, outer, ref use, below, condition, query);
+                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
             }
         }
     }
@@ -506,7 +466,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+                var variance = PolarityVariance(polarity);
                 var combined = slot.OriginVariance == OriginVariance.Unused ? variance : slot.OriginVariance == variance ? variance : OriginVariance.Invariant;
                 if (combined != slot.OriginVariance)
                 {
@@ -576,12 +536,13 @@ public sealed partial class Binding
 
         // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
         // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M265; no
-        // pair layer's slot); one it names is read through that signature (below).
+        // pair layer's slot); one it names is read through that signature (below). So is an Origin argument of a projection that the
+        // declaration's scope leaves one (StoredForm): no declaration states its variance (SPEC 15.3.5, 8.5.4; PLAN G2270).
         var parts = this.PartsOf(type);
         var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
-        for (var i = type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        for (var i = type.Kind == BoundTypeKind.AssociatedProjection ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
-            if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
+            if (i < type.OriginArguments.Count || this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
                 this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotCases(true, default), inSignature, ref changed);
             }
@@ -643,7 +604,7 @@ public sealed partial class Binding
 
         // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
         // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
-        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature)
+        if (this.StoredClosureSignature(type) is { } signature)
         {
             this.SlotLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
             if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
@@ -681,7 +642,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+            var variance = PolarityVariance(polarity);
             var combined = parameter.Variance == OriginVariance.Unused ? variance : parameter.Variance == variance ? variance : OriginVariance.Invariant;
             if (combined != parameter.Variance)
             {

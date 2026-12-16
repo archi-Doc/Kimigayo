@@ -32,14 +32,13 @@ public sealed partial class Binding
     /// <param name="type">The complete Type.</param>
     /// <param name="context">The use site providing assumptions.</param>
     /// <returns>The proof result, without choosing any acquisition operation.</returns>
-    public ConstraintProof ProveCopy(BoundType type, Koto context) => this.ProveCopy(type, this.ConstraintScope(context), context);
+    public ConstraintProof ProveCopy(BoundType type, Koto context) => this.ProveCopy(type, this.ConstraintScope(EvaluatedAt(context)), context);
 
     /// <summary>Queries the recursive Owned guarantee, independently of heap/global borrow restrictions.</summary>
     /// <param name="type">The complete Type.</param>
     /// <param name="context">The use site providing assumptions.</param>
     /// <returns>The proof result; unresolved Origins remain Unknown.</returns>
-    public ConstraintProof ProveOwned(BoundType type, Koto context)
-        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned)), this.ConstraintScope(context), context);
+    public ConstraintProof ProveOwned(BoundType type, Koto context) => this.ProveOwned(type, context, out _);
 
     /// <summary>Queries compiler-intrinsic PrimitiveInteger (SPEC 8.7.4) under lexical Constraints. Its reader, WrappingIntegerTest,
     /// observes through it that a wrapping integer Type satisfies no PrimitiveInteger (SPEC 3.1.1); no program of that class reaches
@@ -800,14 +799,13 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
+        // Temporary (DECISIONS R7-M233's G2204 line), removed by G1181's fix and A1's trace: a stored node with no Type of its own that
+        // FailedStoredType does not take is Unknown with no cause before the opt-in is read, as before: an inferred Property its cycle
+        // left Unresolved with a published Type (PLAN G1181), a Provisional unresolved node, or an Unvisited stored syntax (A1: an
+        // arity-failed generic Field Type, untraced). Every other stored read is the derivation's (StoredCapability).
         for (var i = 0; i < shape.Types.Count; i++)
         {
-            if (HirTables.State(shape.Types[i]) == BindingState.Invalid)
-            {
-                return ConstraintProof.Error;
-            }
-
-            if (HirTables.TypeOf(shape.Types[i]) is null)
+            if (HirTables.TypeOf(shape.Types[i]) is null && this.FailedStoredType(shape.Types[i], null) is null)
             {
                 return ConstraintProof.Unknown;
             }
@@ -823,7 +821,10 @@ public sealed partial class Binding
         {
             var declaration = declarations[i];
             var validation = this.RequestCapability(this.SelfType(HirTables.Symbol(container)!), this.Library.Copy, declaration.Scope, QuerySite.Nested, derivation: true);
-            if (HirTables.State(declaration.Clause) == BindingState.Invalid)
+            // An Error derivation (a failed stored Type, StoredCapability; G2204) is a conjunct beside the condition, which can still
+            // refute or leave unknown the use's own Copy (SPEC 8.8, 23.1.2); beside a Proven condition the use rests on the stored Type
+            // the derivation rests on (SettleCauses), not on the opt-in's record, which rests on it too.
+            if (validation != ConstraintProof.Error && HirTables.State(declaration.Clause) == BindingState.Invalid)
             {
                 // SPEC 23.1.2 (R7-C6 a, F's C8 rulings 25 and 29): the failed opt-in keeps its own record, on which this Error rests (the
                 // proof channel's cause): a judgment reading the Type's Copy rests on a limit's record (ProofRestsOnLimit); after a
@@ -831,7 +832,7 @@ public sealed partial class Binding
                 return this.ReadVerdict(ConstraintProof.Error, declaration.Failed, null);
             }
 
-            if (validation is ConstraintProof.Error or ConstraintProof.Refuted)
+            if (validation == ConstraintProof.Refuted)
             {
                 return ConstraintProof.Error;
             }
@@ -935,14 +936,16 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 15.6.1 (DECISIONS BU-73): a Type as a borrow layer stores it: a held Function Type is its closed call signature (its
     // fixed Origins are stored, its per-call Origins never are: SPEC 15.3.4), every other Type is itself. The one reading of a held Function
-    // Type for the well-formedness walks of stored Origins: the judged relations (RetainInnerOutlives) and the premises
-    // (StoredPremisePart); a use's walk (WellFormedPremises.EnterStored) enters one for a body's inferred Type alone yet (its contract says why).
+    // Type for the well-formedness walks of stored Origins: the stored walk (StoredOrigins), which the judged relations (RetainInnerOutlives)
+    // and the premises (InputPremises, AddStoredPremises) read; a use's walk (WellFormedPremises.EnterStored) enters one for a body's inferred Type alone
+    // yet (its contract says why).
     private BoundType StoredSignature(BoundType type)
         => type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder) : type;
 
     // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed to static: its
     // direct inputs, its receiver and its call result (PerCallImages); every other Origin it names is fixed. The closed signature is the
-    // part Owned judges, and a held Function Type's part of a borrow layer's well-formedness (StoredSignature, SPEC 15.6.1).
+    // part Owned judges, and a held Function Type's part of a borrow layer's well-formedness (StoredSignature, SPEC 15.6.1). A signature
+    // nested in it is closed where its reader visits it as a part.
     private BoundType ClosedSignature(BoundType signature, Koto binder)
     {
         var count = InputOriginCount(binder);
@@ -951,7 +954,7 @@ public sealed partial class Binding
         {
             inputs.AsSpan(0, count).Fill(BoundOrigin.Static);
             var images = new PerCallImages(inputs.AsSpan(0, count), BoundOrigin.Static, BoundOrigin.Static);
-            return this.SubstituteStoredOrigins(signature, binder, [], images);
+            return this.SubstituteSignature(signature, binder, images);
         }
         finally
         {
@@ -1022,14 +1025,28 @@ public sealed partial class Binding
         }
     }
 
-    // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned reads component summaries.
+    // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a capability walk's read of a stored Type rests on where that
+    // Type failed, the one test of Copy's derivation (StoredCapability) and Owned's summary walk (WalkStored): its syntax when Invalid,
+    // or when it is missing information (a missing name or Type, or Unsupported_Kd: IsMissingInformation, R7-M62's one test) the Final
+    // pass left Unresolved (an inferred Property its cycle left Unresolved holds none and is read as before); else the failed operand
+    // context its Type names (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass
+    // may still resolve it; a binding node's Type has no syntax.
+    private Koto? FailedStoredType(Koto? syntax, BoundType? type)
+        => syntax is not null && HirTables.State(syntax) is var state && (state == BindingState.Invalid ||
+            (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && IsMissingInformation(syntax))) ? syntax
+            : type is not null && this.OperandContexts(type).Invalid ? this.InvalidOperandContext(type) : null;
+
+    // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned reads component summaries. A stored Type that
+    // failed is Error resting on its node (FailedStoredType; its one cause, BindingScope.FailedCause), which the opt-in's record and a
+    // use's rest on (SPEC 23.1.2).
     private ConstraintProof StoredCapability(CapabilityWork work, AdtDef shape)
     {
         var result = ConstraintProof.Proven;
         for (var i = 0; i < shape.Types.Count; i++)
         {
             var type = this.StoredType(shape.Types[i], work.Type);
-            var proof = HirTables.State(shape.Types[i]) == BindingState.Invalid ? ConstraintProof.Error : type is null ? ConstraintProof.Unknown : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
+            var proof = this.FailedStoredType(shape.Types[i], type) is { } failed ? this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(failed).FailedCause(failed), null)
+                : type is null ? ConstraintProof.Unknown : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
             if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && this.HoldsHolder(type))
             {
                 proof = ConstraintProof.Refuted; // SPEC 5.7: a `during self` layer makes its Type non-Copy.

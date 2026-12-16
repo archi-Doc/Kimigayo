@@ -81,7 +81,7 @@ internal sealed class OriginProofMetrics
     internal long ClassifyMoves { get; private set; }
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
-    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseValue, Reaches follows, or whose Targets
+    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, Reaches follows, or whose Targets
     /// PublishRegionValue reads, one per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
@@ -101,6 +101,9 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the parts the well-formedness walks visited: a pattern part beside its Type at the use, above a borrow layer or
     /// below one (R7-O1 d).</summary>
     internal long WellFormedParts { get; private set; }
+
+    /// <summary>Gets the premises the premise scan of declaration variance read (<c>Binding.JoinInputPremises</c>, SPEC 15.3.5).</summary>
+    internal long ScannedPremises { get; private set; }
 
     /// <summary>Gets the premise closures the fixed-fixed oracle formed (<c>Binding.UniversalRelations</c>, A5's and the published
     /// readings'), which <see cref="Closures"/> does not count: one per target, condition and case while its graph stands.</summary>
@@ -151,6 +154,7 @@ internal sealed class OriginProofMetrics
         this.ClosureTicks = 0;
         this.ChainWork = 0;
         this.WellFormedParts = 0;
+        this.ScannedPremises = 0;
         this.CarriedWalks = 0;
         this.Unions = 0;
         this.CarriedAdmissions = 0;
@@ -203,6 +207,8 @@ internal sealed class OriginProofMetrics
     internal void Chained(long work) => this.ChainWork += work;
 
     internal void WellFormedPart() => this.WellFormedParts++;
+
+    internal void ScannedPremise() => this.ScannedPremises++;
 
     internal void Enter(int depth)
     {

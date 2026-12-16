@@ -8,13 +8,13 @@
 // form of an accepted program has its row; a form the backend does not generate is the capability table's gap at check (DECISIONS
 // R5-M146). Each concern file (Files) owns its rows, in its header or at its writer: the forms it writes and the DECISIONS entries behind
 // them. This file dispatches each statement, rvalue and terminator to its row, writes the unconditional branch (a CaseSwitch's: the side
-// the item's view selects) and the SwitchInt, and makes the records; StorageLive, StorageDead, FakeRead and EndBorrow generate nothing
-// (package C 3.9).
+// the item's view selects) and the SwitchInt, and makes the records; StorageLive, FakeRead and EndBorrow generate nothing (package C 3.9),
+// and StorageDead only in a checking build (.Frame.cs).
 // Inputs: the item and its body; its Types (InstanceCollector.TypeOf), its view (CheckedSet's View, selected once with its own MirCases,
 // X13), its records' location rule (InstanceCollector.Subject, K package 4.9) and targets; the program's drop table and each body's
 // exactness (A2, R4-M6a, R4-M102: an inexact body reaching Write is a broken contract); the compilation's Layout and runtime location texts;
-// ModuleCodegen's signatures (Signature and Import: Abi.Of under the internal and the C convention, IMPL 21.3.1), constant pool and
-// record list.
+// ModuleCodegen's signatures (Signature and Import: Abi.Of under the internal and the C convention, IMPL 21.3.1), constant pool, record
+// list and whether it writes a checking build (PoisonsDeadStorage).
 // Output: the definition text appended to the module's buffer; records through ModuleCodegen.Report.
 // Invariants (design 2 2.2): I1 deterministic: blocks b<index>, slots %l<local>, values %t<n> numbered per function; I2 one aligned alloca
 // per local of nonzero size in the entry block, bool stored as i8 (IMPL 21.1.3), none for a zero-sized local, a Value argument stored into
@@ -158,7 +158,10 @@ internal sealed partial class FunctionCodegen
                 this.Position(statement.Source);
                 this.Assign(statement);
                 return;
-            case MirStatementKind.StorageLive or MirStatementKind.StorageDead or MirStatementKind.FakeRead or MirStatementKind.EndBorrow:
+            case MirStatementKind.StorageDead:
+                this.EndStorage(statement.Place.Root);
+                return;
+            case MirStatementKind.StorageLive or MirStatementKind.FakeRead or MirStatementKind.EndBorrow:
                 return; // Nothing is generated (package C 3.9); A2's flag points at them follow them (Block).
             default:
                 throw new InvalidOperationException($"The MIR statement kind {statement.Kind} has no code generation row.");

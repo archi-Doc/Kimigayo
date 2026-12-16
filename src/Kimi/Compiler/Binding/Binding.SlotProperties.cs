@@ -9,6 +9,7 @@ public sealed partial class Binding
 {
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
+    private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
     private uint slotWorkPass;
     private uint slotWorkConsumer;
 
@@ -293,7 +294,7 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
-                    Visit(type, 1);
+                    Visit(this.StoredForm(type, this.scopes[container]), 1);
                 }
             }
         }
@@ -316,10 +317,77 @@ public sealed partial class Binding
             }
             else
             {
-                changed |= this.AccumulateSlots(type, work.Schema, polarity);
+                // SPEC 15.3.5, Input premises: the premises its Function Types' inputs supply join the same fields (the premise scan).
+                changed |= this.AccumulateSlots(type, work.Schema, polarity) | this.AccumulatePremises(type, work, polarity);
             }
         }
     }
+
+    // SPEC 15.3.5 (Fixed points), 8.2.3 (PLAN G2270): a stored Type as its declaration reads it, the one Type the slot walks read: each
+    // associated projection that a premise of `scope`, the declaration's own, identifies with another Type (a fixed right-hand side, a
+    // child Contract's `associate`, an identity Constraint; SPEC 8.5.3, 8.5.4) is that Type, its class's form there (ClassForm), and any
+    // other stays a projection. So a slot's properties are the declaration's, never an instance's. A Type parameter stays as written, an
+    // occurrence of its own slot. It is formed whole, not where a walk meets it, for the readers that ask a composite: the premise scan of a
+    // Function Type's input (InputPremises), and a nested slot's use by its pair binder's argument (NestedUse).
+    private BoundType StoredForm(BoundType type, BindingScope scope)
+    {
+        if (!type.NamesAssociatedProjection)
+        {
+            return type;
+        }
+
+        var query = this.storedForms.Begin(this.storageVersion);
+        try
+        {
+            return this.StoredForm(type, scope, query);
+        }
+        finally
+        {
+            this.storedForms.End(query);
+        }
+    }
+
+    // One answer per distinct part in a query, as every walk of the Type has (DECISIONS BU-19, BU-55).
+    private BoundType StoredForm(BoundType type, BindingScope scope, uint query)
+    {
+        if (!type.NamesAssociatedProjection)
+        {
+            return type;
+        }
+
+        if (type.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            return this.ClassForm(type, scope, out _);
+        }
+
+        if (this.storedForms.TryGet(type, query, out var formed))
+        {
+            return formed;
+        }
+
+        var count = type.Components.Count;
+        var components = this.RentTypes(count);
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                components[i] = this.StoredForm(type.Components[i], scope, query);
+            }
+
+            formed = this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments);
+        }
+        finally
+        {
+            this.typeScratch.Return(components, clearArray: true);
+        }
+
+        this.storedForms.Set(type, query, formed);
+        return formed;
+    }
+
+    // A stored Closure's call signature as its literal's scope reads it (StoredForm); null for any other Type.
+    private BoundType? StoredClosureSignature(BoundType type)
+        => type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature ? this.StoredForm(signature, this.ConstraintScope(type.Symbol!.Declaration)) : null;
 
     // The edges from the declarations a Type names to their consumer, each distinct part visited once per call: a part's edge is added
     // once per consumer (its Consumer mark), so a part met again adds nothing (DECISIONS BU-55, BU-58).
@@ -342,7 +410,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15:393 (R7-P7b-3): SlotPropertyPart walks a stored Closure's signature, so the declarations it names are sources too.
-        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature && this.FirstVisit(signature, query))
+        if (this.StoredClosureSignature(type) is { } signature && this.FirstVisit(signature, query))
         {
             this.CollectSlotEdges(signature, consumer, query);
         }

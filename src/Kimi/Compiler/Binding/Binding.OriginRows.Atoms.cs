@@ -79,6 +79,26 @@ public sealed partial class Binding
         return ReferenceEquals(read, held) ? meet : this.HeldAtomIn(slice, read, site);
     }
 
+    // SPEC 15.6.5 ("A region whose candidate a Closure body or a Constraint proof takes as its value outlives that candidate in its own
+    // body"; O-747 (A); PLAN G2297): whether `origin`, a region fixed at its call by its value in the case whose borrows are `borrows`, is
+    // or meets a raw anchor Owned read by its sources (anchorReadings): it outlives that reading, so A5 relates each of its in-edges to
+    // it (ReadMeetIn), as it does a meet's.
+    internal bool ReadsAnchor(BoundOrigin origin, BorrowPattern borrows)
+    {
+        if (this.anchorReadings.Count == 0 || (this.FixedAtCall(origin) ? this.SourcesValue(origin, borrows) : origin) is not { } value)
+        {
+            return false;
+        }
+
+        var found = this.anchorReadings.ContainsKey(value);
+        for (var i = 0; !found && i < value.Operands.Count; i++)
+        {
+            found = this.anchorReadings.ContainsKey(value.Operands[i]);
+        }
+
+        return found;
+    }
+
     // SPEC 15.3.6, 15.6.5 (RS-6b rule 7, M's ruling 3.1; PLAN G2146): an atom's kind in the class of `body`'s views whose least case is
     // `borrows` and which agree with it on `fixedBinders` (RS-6b's (B, F), Close's name), with the value of an atom read by value there
     // (OriginAtomEntry.ByValue). A region of row 5 or 6 reads its value over the class's case set, At(region, CaseSet(B, F)) (Table.At, RS-6b
@@ -183,10 +203,10 @@ public sealed partial class Binding
 
     // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), and each raw anchor that Owned read by its sources,
     // of whichever body, as that reading (anchorReadings), `origin` itself where nothing is read; each region
-    // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable, not ValueAt's ReadsSources: a `let`
+    // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable, not PublishesSources: a `let`
     // region fixed with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the
-    // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, ValueAt). A value names no
-    // region whose value names it back, so the reads end.
+    // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, PositionValue's
+    // PublishesSources). A value names no region whose value names it back, so the reads end.
     private BoundOrigin ReadAt(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Intersection)
@@ -400,6 +420,32 @@ public sealed partial class Binding
         }
 
         return role == ProjectionRole.Storage || this.ReadsReferent(atom.Binder!) ? OriginAtomKind.Inferred : OriginAtomKind.Finite;
+    }
+
+    // SPEC 15.6.5: whether an atom is a finite Origin whose bound is the body that formed it: a Borrow's that is rooted in a local, a
+    // parameter, a temporary or a constructor's or `drop`'s receiver of that body, in mutable static storage, or in an environment binding in
+    // a Consuming call. Read after the receiver resolution (ResolveReceiver), which gives an environment binding's Borrow ρ under a borrowed
+    // receiver: fixed in its Closure's body and no Borrow of the evaluating one's, whichever body formed its atom first. Never a raw anchor,
+    // whose bound excludes only `static`, nor an Origin that is fixed or pending there.
+    private bool BoundByItsBody(BoundOrigin atom)
+        => atom is { Kind: OriginKind.Projection, Body: { IsBody: true } body } && RoleOf(atom) is not ProjectionRole.ClosureValue and var role && RootOf(atom, role, body) &&
+            !FixedIn(atom, body) && !PendingAtom(atom) && this.RootKind(atom, role) == OriginAtomKind.Finite;
+
+    // SPEC 15.6.5 ("a fixed Origin contains every point of the body"): whether an Origin is fixed in `body` by a contract that encloses it or by
+    // an enclosing body, a meet when each operand is. Not an Origin of a declaration that does not enclose `body` (ForeignDeclarationAtom) or a set's
+    // that its Constraint names, for which a caller may choose an Origin of `body`.
+    private bool FixedAround(BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (!this.FixedAround(origin.Operands[i], body))
+            {
+                return false;
+            }
+        }
+
+        origin = this.ResolveReceiver(origin);
+        return FixedIn(origin, body) && origin.Kind != OriginKind.ConstraintSet && !this.ForeignDeclarationAtom(origin, body);
     }
 
     // Rows 2 and 2': a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS

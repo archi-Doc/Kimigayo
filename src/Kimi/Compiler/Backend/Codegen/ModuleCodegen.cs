@@ -33,7 +33,8 @@
 // numbers (Compilation.Tests, discovered for the version; DECISIONS R5-M136); Binding's validated #LibraryImport declarations
 // (Binding.LibraryImports), whose called ones it declares and whose libraries it requires; the compilation's target row (TargetProfile),
 // whose module frame (LlvmModuleText.Frame) every Write writes: a constructor input, as the Layout is the target's, since the generator
-// is made after the Binding and Prepare refuses after parsing and after the Binding, so one generator sees one triple.
+// is made after the Binding and Prepare refuses after parsing and after the Binding, so one generator sees one triple; whether the module
+// is a checking build, which overwrites dead storage (PoisonsDeadStorage), the compilation's, handed over before each Write.
 // Output: the complete module written to the caller's writer with what it states for its link (Externals, Libraries, RuntimeImports,
 // Entry; R9-B1), which are
 // the module's only after a Write that returned true, until the next Write: a failed Write leaves nothing readable (Externals holds its
@@ -110,6 +111,10 @@ internal sealed partial class ModuleCodegen
     /// <summary>Gets a value indicating whether the latest <see cref="Write"/> writes a test build, whose runtime is the test runtime and
     /// whose code reports its phases (FunctionCodegen.Phases).</summary>
     internal bool IsTestBuild { get; private set; }
+
+    /// <summary>Gets or sets a value indicating whether a <see cref="Write"/> writes a checking build, whose code overwrites storage when it
+    /// ends (FunctionCodegen.Frame, LlvmModuleText.Poison): the compilation's, which hands it over before each Write.</summary>
+    internal bool PoisonsDeadStorage { get; set; }
 
     /// <summary>Gets the module's private UTF-8 constants, which the header defines.</summary>
     internal LlvmConstantPool Constants => this.constants;

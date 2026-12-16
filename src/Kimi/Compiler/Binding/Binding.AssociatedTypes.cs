@@ -436,6 +436,11 @@ public sealed partial class Binding
         }
 
         this.FormWrittenClauses(type, receiver); // The subject, which the projection's Type does not hold.
+        if (this.formingBody.IsBody)
+        {
+            this.OweEvidence(type, evidence, scope, syntax); // SPEC 8.6.1: a projection uses the conformance.
+        }
+
         var projection = this.ProjectionIdentity(type, associated, search.Reference, qualifier);
         this.PublishProjectionMember(syntax, associated);
         Complete(syntax.Right, projection);
@@ -1452,7 +1457,8 @@ public sealed partial class Binding
     // the held value (ResolveAssociated's HeldValue), once published its representative (binding.Inferred); a binding held clauses name is
     // the held arm's atom as written; never a requirement's evidence image (InferredEvidence). Null while it has no Type. Readers: the
     // selection's grounds (SelectedBindings: a ground is formed once per binding, so an instance never forms again a projection its binding
-    // names, which a doubling binding would at every level) and HeadBinding's last arm.
+    // names, which a doubling binding would at every level), HeadBinding's last arm and a path's Origin conditions, published from what its
+    // bindings stand for (PublishConformanceConditions; SPEC 8.6.1).
     private BoundType? FormedBinding(BoundConformancePath path, BoundRequirement associated)
     {
         var formation = this.BeginFormation();

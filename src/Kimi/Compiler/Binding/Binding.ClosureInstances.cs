@@ -55,7 +55,7 @@ public sealed partial class Binding
         {
             if (!ReferenceEquals(from[i], to[i]))
             {
-                return this.SubstituteStoredOrigins(signature, definition.Symbol!.Declaration!, [], new PerCallImages([], null, null, from, to));
+                return this.SubstituteSignature(signature, definition.Symbol!.Declaration!, new PerCallImages([], null, null, from, to));
             }
         }
 
@@ -82,7 +82,9 @@ public sealed partial class Binding
             return new(OriginVariance.Invariant, new(true, null)); // a failed slot (BoundClosure.Of): judged in every case
         }
 
-        var position = this.OccurrenceOf(signature, definition.OriginArguments[index], null, binding);
+        // SPEC 15.3.5, Input premises: the premises the signature's inputs supply join the argument's occurrences (the premise scan).
+        var atom = definition.OriginArguments[index];
+        var position = this.OccurrenceOf(signature, atom, null, binding).Join(this.PremisePosition(signature, atom, null, definition.Symbol!.Declaration!));
         if (position.Every.At == OriginVariance.Unused)
         {
             return new(OriginVariance.Invariant, default);

@@ -42,9 +42,20 @@ public sealed partial class Binding
     // one fixed so here (PublishRegionValue); each
     // resolved Origin's inference obligation is discharged, and the resolutions are published as region bounds, kept as their producers
     // read them at their uses (a fit's bound, a reference's binding; the owner's O-385 (a): never read again here). `slot` is the local's
-    // next region slot (BindVariableCore).
-    private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, ref int slot)
+    // next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows over it, read first: each with what
+    // that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2; PLAN G2269). `begin` is the
+    // obligations' count before the initializer bound.
+    private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, int begin, ref int slot)
     {
+        for (var i = begin; i < this.obligations.Count; i++)
+        {
+            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { Kind: OriginKind.Inference, Open: false } omitted, Body.IsBody: true } row &&
+                row.Body != omitted.Body && ReferenceEquals(this.OpenInitializer(omitted, row.Use), local) && this.PublishedBound(longer, row.Body, omitted) is { } published)
+            {
+                this.MeetInitializerBound(declaration, omitted, published);
+            }
+        }
+
         for (var i = this.obligations.Count - 1; i >= 0; i--)
         {
             var obligation = this.obligations[i];
@@ -212,7 +223,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            for (var i = 0; i < record.Targets.Count + (record.MeetTargets?.Count ?? 0); i++)
+            for (var i = 0; i < record.BelowCount; i++)
             {
                 var (targets, at) = i < record.Targets.Count ? (record.Targets, i) : (record.MeetTargets!, i - record.Targets.Count);
                 targets[at] = targets[at] with { Origin = this.ResolveOrigin(targets[at].Origin, declaration) };

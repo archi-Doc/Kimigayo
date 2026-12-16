@@ -124,7 +124,7 @@ public sealed partial class Binding
         inference.PremiseSolved.Clear();
         inference.OpensRegion.Clear();
         inference.CaseLimited.Clear();
-        inference.Quantifiers.Clear();
+        inference.Quantifiers.Leave(0);
         inference.Comparison = default;
         inference.Conditional = false;
         inference.Source = default;
@@ -191,22 +191,13 @@ public sealed partial class Binding
             Add(patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), BorrowPattern.None);
         }
 
-        // SPEC 15.3.4, 10.7: inside a Function Type pair, each side's own per-call Origins (an Input Origin of its BoundType.Binder) are
-        // that Type's quantification, which the Type relation corresponds position by position; they are never bounds of this call's
-        // Origins, at any slot or depth.
-        var enclosing = inference.Quantifiers.Count;
-        if (pattern.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function)
-        {
-            inference.Enter(pattern.Binder);
-            inference.Enter(actual.Binder);
-        }
-
+        var enclosing = inference.Quantifiers.Enter(pattern, actual);
         for (var i = 0; i < Math.Min(patternParts.Types.Count, actualParts.Types.Count); i++)
         {
             this.CollectOriginInference(patternParts.Types[i], actualParts.Types[i], inference, site, this.ComponentPolarity(pattern, i, polarity, inference.Comparison), result, known);
         }
 
-        inference.Quantifiers.RemoveRange(enclosing, inference.Quantifiers.Count - enclosing);
+        inference.Quantifiers.Leave(enclosing);
 
         void Add(BoundOrigin parameter, BoundOrigin value, int sign, BorrowPattern condition)
         {
@@ -215,7 +206,7 @@ public sealed partial class Binding
                 return; // SPEC 10.8: a known call signature's own Origin is no bound for the callee's Origins.
             }
 
-            if (inference.Quantifies(parameter) || inference.Quantifies(value))
+            if (inference.Quantifiers.Quantifies(parameter) || inference.Quantifiers.Quantifies(value))
             {
                 return;
             }
@@ -1057,6 +1048,58 @@ public sealed partial class Binding
         return FixedIn(limit, this.formingBody) || this.FixedAtCall(limit);
     }
 
+    // SPEC 15.3.4, 10.7, 10.8 (DECISIONS BU-221): the Function Type pairs that a walk over a callee's Type and an actual one is inside, as the
+    // per-call binders (BoundType.Binder) of both sides. Each side's own per-call Origins there (an Input Origin of its binder) are that
+    // Type's quantification, which the Type relation corresponds position by position: at any slot or depth they are no bound of the
+    // call's Origins (CollectOriginInference) and no proposal for one (MatchInputOrigins, MatchResultOrigins). A rigid Origin
+    // (BoundOrigin.IsRigid) is none of them, whatever syntax it names: the pair's comparison quantifies it, around the pairs of its parts.
+    // Enter before a pair's parts and Leave with what it returned after them.
+    private readonly struct PairQuantifiers(List<Koto> binders)
+    {
+        internal int Enter(BoundType pattern, BoundType actual)
+        {
+            var enclosing = binders.Count;
+            if (pattern.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function)
+            {
+                if (pattern.Binder is { } own)
+                {
+                    binders.Add(own);
+                }
+
+                if (actual.Binder is { } other)
+                {
+                    binders.Add(other);
+                }
+            }
+
+            return enclosing;
+        }
+
+        internal void Leave(int enclosing) => binders.RemoveRange(enclosing, binders.Count - enclosing);
+
+        // An Origin that, or an operand of which, one of the pairs quantifies per call.
+        internal bool Quantifies(BoundOrigin origin)
+        {
+            for (var i = 0; origin.Kind == OriginKind.Input && !origin.IsRigid && i < binders.Count; i++)
+            {
+                if (ReferenceEquals(origin.Binder, binders[i]))
+                {
+                    return true;
+                }
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.Quantifies(origin.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     private sealed class OriginInference
     {
         // The use whose premises and pair binders the solve's proofs read, its one source of the use, and the function or enum whose
@@ -1148,9 +1191,8 @@ public sealed partial class Binding
         // the openings' reset (OpenWaited, the one writer).
         internal bool Reopens { get; set; }
 
-        // SPEC 15.3.4: the per-call binders (BoundType.Binder) of the Function Types the collection is inside, on either side
-        // (CollectOriginInference, the one writer); empty between collections.
-        internal List<Koto> Quantifiers { get; } = new();
+        // The Function Type pairs the collection is inside (CollectOriginInference, the one writer); empty between collections.
+        internal PairQuantifiers Quantifiers { get; } = new(new());
 
         // The Callable comparison whose implementation the solve instantiates (ContractFits), whose premises its proofs assume; default
         // for a call's solve.
@@ -1353,36 +1395,6 @@ public sealed partial class Binding
 
             this.Bounds.Add((longer, shorter, longerVariable, shorterVariable, this.Source.Member, this.Source.Clause, this.Source.Equality, condition));
             this.Conditional |= !condition.IsNone;
-        }
-
-        internal void Enter(Koto? binder)
-        {
-            if (binder is not null)
-            {
-                this.Quantifiers.Add(binder);
-            }
-        }
-
-        // An Origin that, or an operand of which, a Function Type the collection is inside quantifies per call (Quantifiers).
-        internal bool Quantifies(BoundOrigin origin)
-        {
-            for (var i = 0; origin.Kind == OriginKind.Input && i < this.Quantifiers.Count; i++)
-            {
-                if (ReferenceEquals(origin.Binder, this.Quantifiers[i]))
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (this.Quantifies(origin.Operands[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         // The index of the first bound from `start` with these ends (its source and Condition aside), or -1.

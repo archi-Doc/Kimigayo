@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 // The Origin proof and the relation judge (SPEC 15.3.3, 15.3.6, 15.4.4, 15.6.1, 15.6.5; PLAN G74; DECISIONS R7-M66, R7-M120).
 // - Responsibility: the pure proof (ProvesOriginOutlives; Final's IsVerifiedOriginObligation) and an Origin's one resolution at its
 //   use (OriginAtUse); a fit's Origin part (FitOrigin, FitConjunct) and the bounds it gives an open initializer's omitted Origins
-//   (FitOriginOutlives, CollectInitializerBound) and a proven body chain's bound in the region graph (FitOrigin); a Type's clauses,
+//   (FitOriginOutlives, BoundedInitializer) and a proven body chain's bound in the region graph (FitOrigin); a Type's clauses,
 //   its containers' included (NextClause), proven (CheckTypeOriginRelations) or obligations at an occurrence
 //   (AddTypeClauseObligations), a callee's in a comparison (CheckCallOriginRelations) and Type declarations' Origin contracts
 //   (BindTypeOriginContracts); a comparison's region rows (LeavesBodyRows, ComparedRegionLimit); and the relation judge
@@ -178,8 +178,9 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether `end` holds a region of the use's body with a published value, an inclusion or an equality, which a use reads as that value
-    // (RegionValueAtUse changes it): the comparison leaves a row over it only where the values prove it (LeavesBodyRows, O-400 (b)).
+    // Whether `end`, as a comparison reads it, holds a region of the use's body with a published value, an inclusion (EqualValue has read an
+    // equality), which any other use reads as that value (RegionValueAtUse changes it): the comparison leaves a row over it only where the
+    // values prove it (LeavesBodyRows, O-400 (b)).
     internal bool ReadsAsValue(BoundOrigin end, Koto use, BorrowPattern least) => !ReferenceEquals(this.RegionValueAtUse(end, use, least), end);
 
     // The order in which a judgment fails a relation: Refuted before Unknown before Unrepresentable.
@@ -215,8 +216,8 @@ public sealed partial class Binding
             (type.Symbol?.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && stated.FormationRows.Length != 0);
 
     // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
-    // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a `let` region kept as the slot (OriginAtUse
-    // with the comparison, O-363 (a)). The one reading of LeavesBodyRows and ComparedRegionLimit.
+    // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a region that its declaration published as an
+    // inclusion kept as the slot (OriginAtUse with the comparison, O-363 (a)). The one reading of LeavesBodyRows and ComparedRegionLimit.
     private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison, BorrowPattern least)
         => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison, least);
 
@@ -292,27 +293,75 @@ public sealed partial class Binding
     private BoundOrigin OriginAtUse(BoundOrigin origin, Koto use, BorrowPattern least) => this.ResolveReceiver(this.SuppliedAtUse(origin, use, least));
 
     // SPEC 15.3.7, 15.4.4 under the owner's O-363 (a): an end of a relation of the Callable comparison `comparison` (InComparison) at its
-    // use, in its walk and in its conditions alike. A comparison is a later use that constrains a `let` local's slot, so a `let` region of
-    // the use's own body stays the region, an inference variable, never its value: RegionValueAtUse's one exception. Outside a comparison
-    // it is OriginAtUse.
+    // use, in its walk and in its conditions alike. A comparison is a later use that constrains a `let` local's slot, so a region of the
+    // use's own body that may lie inside its value, one published as an inclusion, stays the region, an inference variable, never its
+    // value: RegionValueAtUse's one exception. A region equal to its value is read as it (EqualValue). Outside a comparison it is
+    // OriginAtUse.
     private BoundOrigin OriginAtUse(BoundOrigin origin, Koto use, in CallableInstance comparison, BorrowPattern least)
-        => InComparison(comparison) ? this.SlotAtUse(origin, use) : this.OriginAtUse(origin, use, least);
+        => InComparison(comparison) ? this.ResolveReceiver(this.EqualValue(this.DeclaredAtUse(origin, use), use, least)) : this.OriginAtUse(origin, use, least);
 
     // An end of a body row at its use, as the row's producer read it (the owner's O-385 (a): one reading per stored Origin): a Callable
-    // comparison's row (Compared) as the comparison does, the slot (DeclaredAtUse), every other row as its value at its Condition
-    // (SuppliedAtUse). The one
+    // comparison's row (Compared) as the comparison does, the slot unless it equals its value (EqualValue), every other row as its value
+    // at its Condition (SuppliedAtUse). A row of a nested function's written result, a Type of the body around the function (SPEC
+    // 15.3.4) at a node of the function's own, names that body's slot, read first as the row's body reads it (EqualValue at the function), so
+    // that a premise shortens the meet with the slot's value in it (PremiseMeet), as where the value is written in the slot's place. The one
     // reading of a row's ends and the one reader of Compared: every reader of a row (the C1-F4 view, the local-region graph, the pending
     // list) reads its ends so, and what it stores from them it keeps as read.
     private BoundOrigin SuppliedAtUse(BoundOrigin origin, in BindingObligation obligation)
-        => obligation.Compared ? this.DeclaredAtUse(origin, obligation.Use) : this.SuppliedAtUse(origin, obligation.Use, obligation.Condition);
+    {
+        if (BodyOwner(obligation.Use) is { } function && !ReferenceEquals(obligation.Body.Definition?.Declaration, function))
+        {
+            origin = this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), function, obligation.Condition);
+        }
+
+        return obligation.Compared ? this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), obligation.Use, obligation.Condition)
+            : this.SuppliedAtUse(origin, obligation.Use, obligation.Condition);
+    }
 
     // A row's end as its producer read it (SuppliedAtUse with the row), its receivers resolved: OriginAtUse's composition for a row.
     private BoundOrigin OriginAtUse(BoundOrigin origin, in BindingObligation obligation)
         => this.ResolveReceiver(this.SuppliedAtUse(origin, obligation));
 
-    // An Origin at its use as written: OriginAtUse with a `let` region kept as the slot, not its value (RegionValueAtUse). A written
-    // Origin binds so (BindOrigin), and a comparison's relation reads so (above); Binding.LocalRegions.cs's contract.
+    // An Origin at its use as written: OriginAtUse with a region kept as the slot, not its value (RegionValueAtUse). A written Origin
+    // binds so (BindOrigin); Binding.LocalRegions.cs's contract.
     private BoundOrigin SlotAtUse(BoundOrigin origin, Koto use) => this.ResolveReceiver(this.DeclaredAtUse(origin, use));
+
+    // SPEC 15.3.6 ("equal and solved as one"; the owner's O-725 (a); PLAN G2255): `origin`, resolved at its use, with each region of the
+    // use's body that an equality fixed (LocalRegion.Equality), itself or a meet's operand, read as its value at the case `least`, completed:
+    // the two are one variable, so a relation on the region, at either end, is one on the value, and one written on the region's row alone
+    // would reach nobody (every walk reads the value in its place). A region published as an inclusion stays, as it may lie inside its value
+    // (O-363 (a)), and so does any other Origin. The one decision for what a Callable comparison reads: its ends (OriginAtUse), its rows'
+    // (SuppliedAtUse with the row) and its premises' (PremiseNode); and for a nested function's written result, the other row that names the slot.
+    private BoundOrigin EqualValue(BoundOrigin origin, Koto use, BorrowPattern least)
+    {
+        if (this.regionValues == 0 || origin.Kind is not (OriginKind.Inference or OriginKind.Intersection))
+        {
+            return origin;
+        }
+
+        if (origin.Kind == OriginKind.Inference)
+        {
+            return this.ValueRow(origin, BodyOwner(use)) is { Equality: true } ? this.CompletedOrigin(this.RegionValueAtUse(origin, use, least)) : origin;
+        }
+
+        BoundOrigin? read = null; // The meet so far, from the first operand that reads otherwise.
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            var operand = this.EqualValue(origin.Operands[i], use, least);
+            if (read is null && !ReferenceEquals(operand, origin.Operands[i]))
+            {
+                read = BoundOrigin.Static;
+                for (var j = 0; j < i; j++)
+                {
+                    read = this.Meet(read, origin.Operands[j]);
+                }
+            }
+
+            read = read is null ? null : this.Meet(read, operand);
+        }
+
+        return read ?? origin;
+    }
 
     // The Origin declarations and local initializers that enclose the use applied, innermost first.
     private BoundOrigin DeclaredAtUse(BoundOrigin origin, Koto use)
@@ -437,13 +486,12 @@ public sealed partial class Binding
 
     // SPEC 15.4.4 (PLAN G74 U1): the constraint a fit collects. A fit that requires a value to outlive an Origin omitted in a local's
     // annotation or initializer, while that initializer is still bound, bounds the Origin with the value, and the relation is proven
-    // again once the Origin is resolved; any other requirement is the pure proof. An open region holds no Loans, so a value fitted
-    // into it would lose its Loans: such a fit is never collected here.
+    // again once the Origin is resolved; any other requirement is the pure proof.
     private bool FitOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition = default)
     {
-        if (!HeldAlone(longer, shorter) && shorter is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializerInference(shorter, use) is { } pending)
+        if (this.BoundedInitializer(longer, shorter, use) is { } local)
         {
-            this.BoundInitializerOrigin(pending, shorter, longer, use, condition);
+            this.BoundInitializerOrigin(local, shorter, longer, use, condition);
             return true;
         }
 
@@ -455,11 +503,11 @@ public sealed partial class Binding
     // call's fits are collected (collectingFits) is the value recorded as the Origin's bound; any other requirement is the pure proof.
     private bool FitsOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition = default)
     {
-        if (!HeldAlone(longer, shorter) && shorter is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(shorter, use) is { } local)
+        if (this.BoundedInitializer(longer, shorter, use) is { } local)
         {
             if (this.collectingFits)
             {
-                this.CollectInitializerBound(local, shorter, longer, use, condition);
+                this.BoundInitializerOrigin(local, shorter, longer, use, condition);
             }
 
             return true;
@@ -467,6 +515,14 @@ public sealed partial class Binding
 
         return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
     }
+
+    // SPEC 15.4.4, 15.3.4, 15.3.7 (PLAN G2269): the local whose open initializer omits `shorter`, where a fit bounds that Origin with
+    // `longer`; null where the fit is the pure proof. A bound is an Origin that the body making the fit classes (ClassedIn, a meet by its
+    // operands), never a Function Type's per-call Origin: no Origin outside that signature is outlived by every call's. A body inside the
+    // initializer bounds the Origin with what it publishes (BoundInitializerOrigin). An open region holds no Loans, so a value fitted into
+    // it would lose its Loans: such a fit bounds none.
+    private VariableKoto? BoundedInitializer(BoundOrigin longer, BoundOrigin shorter, Koto use)
+        => shorter is { Kind: OriginKind.Inference, Open: false } && !HeldAlone(longer, shorter) && this.ClassedIn(longer, this.formingBody) ? this.OpenInitializer(shorter, use) : null;
 
     // SPEC 10.1: the Origin part of a fit (RelationWalk). During candidate evaluation and while a selected call's fits are collected
     // it is the pure answer; any other fit records its bounds at once (FitOriginOutlives). `comparison` is the Callable comparison the
@@ -524,13 +580,13 @@ public sealed partial class Binding
     // operand of a meet (SPEC 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5, when RegionChain holds for it: a
     // local region of the body or of an enclosing body at either end, or as an operand of a meet at the shorter end; a body inference
     // variable (solved, SPEC 15.3.7) or a local's region (a later use that constrains it, SPEC 15.4.4) among them. A shorter end a use
-    // reads as its value (ReadsAsValue, itself or a meet's operand: any region with a published value in the use's body, a `let` local's
+    // reads as its value (ReadsAsValue, itself or a meet's operand: any region published as an inclusion in the use's body, a `let` local's
     // region with a candidate among them, SPEC 15.3.6) is none of them, and a relation that requires an Origin to outlive a `let` local's
     // region with a candidate is no body relation (SPEC 15.6.1): a row over it would bound a region no later use reads (leakLet). The
     // longer end alone decides there, R4-M222's row under O-400 (b)'s gate as before, until the gate's fix (PLAN G1815); that row also
     // stands for such a region at the longer end against a fixed shorter end, which SPEC 15.6.1 leaves to premises alone (PLAN G1100,
-    // G1815). The other valued regions (a `let` Pattern binding's or a `for` slot's layer, a Subject borrowed in place, an equality-fixed
-    // slot) keep that path too: the located limit, or the comparison's record for an equality slot, which 15.3.6 fixes. A meet at the
+    // G1815). The other regions published so (a `let` Pattern binding's or a `for` slot's layer, a Subject borrowed in place, a slot an
+    // equality fixes to such a region) keep that path too: the located limit. A slot equal to its value arrives as it (EqualValue). A meet at the
     // shorter end arrives whole from every caller (InstanceOutlives tries its operands by the premises alone first) and is never split
     // (15.3.6): A5's meet law judges its row. The row bounds the body's own region (15.3.6), and A5 reads an enclosing body's as SPEC
     // 15.6.5 does. A nested body's region is none (no relation of the body names it), and every other conjunct keeps the premises alone;
@@ -701,14 +757,18 @@ public sealed partial class Binding
         => this.RecordsFacts ? this.FitOriginOutlives(longer, shorter, use, comparison, condition) :
             this.FitsOriginOutlives(longer, shorter, use, comparison, condition);
 
-    // The collector's record (CollectFitBounds): `bound` bounds the Origin `variable` that `local` omits.
-    private void CollectInitializerBound(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
-        => this.BoundInitializerOrigin(this.InitializerDeclaration(local), variable, bound, use, condition);
-
-    // Records `bound` for a local's omitted Origin. A bound required only in some Semantics cases still bounds the Origin in every case.
-    private void BoundInitializerOrigin(OriginDeclaration pending, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
+    // Records `bound` for the Origin `variable` that `local` omits. A bound required only in some Semantics cases still bounds the Origin in
+    // every case. The obligation is the fit's one row and keeps the bound whole. What a body inside the initializer publishes of it is known
+    // only once that body is bound and its receiver classified, so the local's declaration takes it from the obligation then
+    // (ResolveInitializerOrigins).
+    private void BoundInitializerOrigin(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
     {
-        this.MeetInitializerBound(pending, variable, bound);
+        var pending = this.InitializerDeclaration(local);
+        if (this.formingBody == variable.Body)
+        {
+            this.MeetInitializerBound(pending, variable, bound);
+        }
+
         this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, bound, variable, Condition: condition));
     }
 

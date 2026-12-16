@@ -15,7 +15,7 @@ namespace Kimi.Compiler;
 // replaced a required Origin. One enumeration serves both (WellFormedPremises); each entry here consumes it.
 public sealed partial class Binding
 {
-    // The stored relation a whole-contract comparison's premises did not prove (ProvesPremises), with the Semantics cases it was required
+    // The relation a whole-contract comparison's premises did not prove (ProvesPremises), with the Semantics cases it was required
     // in, kept for its failure (PremiseFailure); its readers clear it before the proof.
     private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? failedResultPremise;
 
@@ -53,7 +53,7 @@ public sealed partial class Binding
         Array.Clear(inputs, 0, inputCount);
         try
         {
-            var fits = this.ContractFits(use, symbol, ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
+            var fits = this.ContractFits(use, symbol, this.ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
             failure = fits ? default : this.contractFailure;
             return fits;
         }
@@ -131,6 +131,15 @@ public sealed partial class Binding
     // The definition a call's callee stands for: a getter's accessor syntax for its execution view (its inputs and its own clauses are
     // there), else the function itself.
     private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
+
+    // SPEC 8.6.1, 8.6.3: whether a conformance's result premise rests on the conforming Type's clauses and the conformance's own conditions
+    // too (CallableInstance.Conforming): a declared clause, every premise of a getter and one inside what a pair's binding formed, which no
+    // comparison asked before PLAN G2223, G2229 and G2249, so the reading accepts no program that was rejected. A function's other stored
+    // relations, asked since the first whole-contract comparison, do not: a slot that a nested signature binds owes no well-formedness of
+    // its Type yet (PLAN G2225), so it would accept an invalid one. Temporary: it goes, with the test in ProvesPremises, when every
+    // occurrence owes the Type's clauses (G2225) and every use of a conformance as evidence owes its conditions (G2242, G2256); every row
+    // of a conformance reads both then.
+    private static bool ReadsConformingType(in WellFormedPremise premise, Koto? definition) => premise.Clause is not null || premise.ByBinding || definition is PropertyAccessorKoto;
 
     // A premise as a row of the forming body at `at`: a Type's declared clause, or a borrow layer's stored relation (WellFormed).
     private static BindingObligation WellFormedRow(in WellFormedPremise premise, Koto at)
@@ -255,7 +264,7 @@ public sealed partial class Binding
     private void AddResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
         var type = HirTables.Symbol(function)!.Type!;
-        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.CallResult, function, inference.Use, default))
+        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.CallResult, CalleeDefinition(function), inference.Use, default))
         {
             if (BoundsCallSolve(premise, frame))
             {
@@ -271,7 +280,7 @@ public sealed partial class Binding
     private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
         var type = HirTables.Symbol(function)!.Type!;
-        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.CallResult, function, inference.Use, default))
+        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.CallResult, CalleeDefinition(function), inference.Use, default))
         {
             var (longer, longerOwn, shorter, shorterOwn) = this.CallBound(premise, declaringType);
             var ends = (longer, shorter, !longerOwn || inference.NamesSlotVariable(longer), !shorterOwn || inference.NamesSlotVariable(shorter));
@@ -304,7 +313,7 @@ public sealed partial class Binding
     // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
     private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use, in CallSubstitution pairs)
     {
-        foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, null, WellFormedSubject.CallResult, function, use, default))
+        foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, null, WellFormedSubject.CallResult, CalleeDefinition(function), use, default))
         {
             if (premise.Clause is { } clause)
             {
@@ -577,14 +586,16 @@ public sealed partial class Binding
             this.ProvesPremises(new(this, implementation, default, implementation, required, WellFormedSubject.Input, null, use, comparison), use, comparison);
 
     // SPEC 15.3.7 (the owner's (a)): a whole-contract comparison proves the implementation's result condition for its substituted result
-    // from the required contract's premises at `use`: a named function's result premises; an anonymous function's result
-    // well-formedness, which is no premise of its body (SPEC 15.3.4, 15.6.1, DECISIONS R4-M162) and which every comparison judges.
-    private bool ProvesResultPremises(FunctionKoto function, BoundType result, Koto use, in CallableInstance comparison)
+    // from the required contract's premises at `use`: the result premises of a definition that assumes them, a named function's or a
+    // getter's (AssumedResult; PLAN G2229), its Types' clauses included (PLAN G2223); an anonymous function's result well-formedness,
+    // which is no premise of its body (SPEC 15.3.4, 15.6.1, DECISIONS R4-M162) and which every comparison judges. `pairs` is the binding
+    // of the definition's Type slots, so a pair binder's layer is read as the layer it forms (PatternPart; PLAN G2249).
+    private bool ProvesResultPremises(Koto definition, in CallSubstitution pairs, BoundType result, Koto use, in CallableInstance comparison)
     {
-        if (!function.IsAnonymous)
+        if (definition is not FunctionKoto { IsAnonymous: true })
         {
-            return !CarriesResultPremises(function) ||
-                this.ProvesPremises(new(this, HirTables.Symbol(function)!.Type!, default, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
+            return AssumedResult(definition) is not { StoresOrigin: true } assumed ||
+                this.ProvesPremises(new(this, assumed, pairs, result, null, WellFormedSubject.NamedResult, definition, use, comparison), use, comparison);
         }
 
         if (result.StoresOrigin && this.FailedWellFormedness(result, comparison, use) is { } failed)
@@ -596,28 +607,35 @@ public sealed partial class Binding
         return true;
     }
 
-    // Whether the premises at `use` prove each of `premises` under `comparison`, which it consumes. The first stored relation they do not
-    // prove is kept for the comparison's failure (failedResultPremise); a clause's is not, as before the enumeration.
+    // Whether the premises at `use` prove each of `premises` under `comparison`, which it consumes. The first relation they do not prove,
+    // an equality's failed direction, is kept for the comparison's failure (failedResultPremise); an input's clause is not, since a valid
+    // conversion fails one until the comparison's solve reads the inputs' conditions (PLAN G1084).
     private bool ProvesPremises(WellFormedPremises premises, Koto use, in CallableInstance comparison)
     {
         foreach (var premise in premises)
         {
-            if (!(this.ProvesOriginOutlives(premise.Value, premise.Substituted, use, this.formingBody, comparison, premise.Condition) ||
-                    this.LeavesBodyRows(premise.Value, premise.Substituted, use, comparison, premise.Condition, premise.Clause)) ||
-                (premise.Equality && !(this.ProvesOriginOutlives(premise.Substituted, premise.Value, use, this.formingBody, comparison) ||
-                    this.LeavesBodyRows(premise.Substituted, premise.Value, use, comparison, BorrowPattern.None, premise.Clause))))
+            var row = ReadsConformingType(premise, premises.Definition) ? comparison : comparison with { Conforming = null };
+            var forward = this.ProvesPremise(premise, premise.Value, premise.Substituted, use, row);
+            if (forward && (!premise.Equality || this.ProvesPremise(premise, premise.Substituted, premise.Value, use, row)))
             {
-                if (premise.Clause is null)
-                {
-                    this.failedResultPremise ??= (premise.Value, premise.Substituted, premise.Condition);
-                }
-
-                return false;
+                continue;
             }
+
+            if (premise.Clause is null || premises.Subject == WellFormedSubject.NamedResult)
+            {
+                this.failedResultPremise ??= forward ? (premise.Substituted, premise.Value, premise.Condition) : (premise.Value, premise.Substituted, premise.Condition);
+            }
+
+            return false;
         }
 
         return true;
     }
+
+    // One direction of a premise of a comparison (ProvesPremises): proven at `use`, or left to the body's rows.
+    private bool ProvesPremise(in WellFormedPremise premise, BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison)
+        => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, premise.Condition) ||
+            this.LeavesBodyRows(longer, shorter, use, comparison, premise.Condition, premise.Clause);
 
     // SPEC 15.3.7, the owner's (a): the first part of the implementation's own well-formedness, its n-th input's or its result's, that the
     // required signatures' own well-formedness and the premises at `use` do not prove under the instantiation (null when every part
@@ -664,25 +682,6 @@ public sealed partial class Binding
                 false,
                 comparison)
             : default;
-
-    private OriginContractFact ConditionFact(Koto at, string member, BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, Koto use)
-    {
-        if (!equality && longer.Kind == OriginKind.Intersection)
-        {
-            for (var i = 0; i < longer.Operands.Count; i++)
-            {
-                if (!InstanceOutlives(longer.Operands[i], shorter, instance, this, this, use))
-                {
-                    longer = longer.Operands[i];
-                    break;
-                }
-            }
-        }
-
-        var a = this.Instantiated(longer, instance);
-        var b = this.Instantiated(shorter, instance);
-        return new(at, member, a, b, equality);
-    }
 
     // An Origin as the comparison sees it: every per-call input of the implementation replaced by the required input at its position.
     private BoundOrigin Instantiated(BoundOrigin origin, in CallableInstance instance)

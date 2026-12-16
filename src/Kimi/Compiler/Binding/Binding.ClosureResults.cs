@@ -8,7 +8,8 @@
 //   source was left out and the kept ones are no judged end (none remains, or an Unbound one does: R7-M277), and static where the
 //   position has no source; FitResultSources, each returned value fitted to it in the Closure's body, so a left-out source is
 //   Refuted at the returned value, A5's record (R7-O1); CallResultOrigin, that call result atom, a per-call Origin which each call
-//   instantiates as its own call result region in the calling body (Binding.ValueCalls' P9, B1).
+//   instantiates as its own call result region in the calling body (Binding.ValueCalls' P9, B1); PublishedBound, what a literal inside a
+//   local's initializer gives an Origin that the initializer omits.
 // - Inputs: the result Type with its own body's regions resolved (ResolveLocalResultOrigins), the classified receiver, the Closure's body and
 //   its result context's sources.
 // - Outputs: the published Type; the fits' rows and records, through the binding-time fit (FitsValueAt; its Origin positions are rows
@@ -93,22 +94,20 @@ public sealed partial class Binding
         }
     }
 
-    // One published position (R4-M126 P8, R7-M277): the meet of the admissible operands, an Unbound one as it is; the call result atom
+    // One published position (R4-M126 P8, R7-M277): the meet of its admissible sources, static when there is none.
+    private BoundOrigin PublishedOrigin(FunctionKoto function, ExecutableBody body, BoundOrigin origin)
+        => this.AdmissibleSources(function, body, origin) ?? BoundOrigin.Static;
+
+    // The meet of the admissible operands of `origin` at a published position, an Unbound one as it is; the call result atom
     // when one was left out and the kept ones are no judged end (none remains, or an Unbound one does, which A5 passes through: R4-M118);
-    // static when there is no source. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage,
+    // null when there is no source. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage,
     // of a temporary or of a consumed environment binding, or a raw anchor): the published Origin is a fixed Origin outside the body
     // (SPEC 15.8.2), so the left-out source is Refuted at the returned value whatever an Unbound operand's value is (SPEC 23.1.2). A raw
     // anchor is an inner node of the body's chains (SPEC 15.6.5; PLAN G1997), so the sources above it are the position's (AnchorSources).
-    private BoundOrigin PublishedOrigin(FunctionKoto function, ExecutableBody body, BoundOrigin origin)
+    private BoundOrigin? AdmissibleSources(FunctionKoto function, ExecutableBody body, BoundOrigin origin)
     {
         origin = this.AnchorSources(this.ResolveReceiver(this.CompletedOrigin(origin)), body);
-        if (origin.Kind == OriginKind.Static)
-        {
-            return origin;
-        }
-
-        var kept = BoundOrigin.Static;
-        var any = false;
+        BoundOrigin? kept = null;
         var omitted = false;
         var unbound = false;
         var count = origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
@@ -127,16 +126,45 @@ public sealed partial class Binding
             }
 
             unbound |= operand.Kind == OriginKind.Unbound;
-            kept = any ? this.Meet(kept, operand) : operand;
-            any = true;
+            kept = kept is null ? operand : this.Meet(kept, operand);
         }
 
-        if (any && !(omitted && unbound))
+        return omitted && (kept is null || unbound) ? this.CallResultOrigin(function) : kept;
+    }
+
+    // SPEC 15.8.2, 15.4.4, 15.3.4, 8.10 (PLAN G2269): what `bound`, the longer end of a fit that `body`, a literal's inside a local's
+    // initializer, made to `omitted`, an Origin that the initializer omits, gives that Origin: the admissible sources of `bound` in each
+    // literal from `body` outward, and of them those that the body of `omitted` classes; null with none (an Origin with no bound has no
+    // candidate, never an invented `static`, SPEC 15.4.4). `omitted` is no bound of itself. The receiver Origin of a Closure is one only
+    // where that Closure's body is the body of `omitted` or encloses it: a literal's own ρ reaches that body through its Type (RootOf), but
+    // no result that leaves its call depends on it. What is left out stays in the fit's row, which `body` judges. The regions of a body are
+    // read at a position of a Type (ResolveLocalResultOrigins), so the bound is read as the Origin of `ref/()`, a covariant one.
+    private BoundOrigin? PublishedBound(BoundOrigin bound, ExecutableBody body, BoundOrigin omitted)
+    {
+        for (; body != omitted.Body && body.Definition?.Declaration is FunctionKoto { IsAnonymous: true } literal; body = EvaluatingBody(body))
         {
-            return kept;
+            var resolved = this.ResolveLocalResultOrigins(this.types.Reference(SemanticsKind.Ref, BoundType.Unit, bound), body);
+            if (this.AdmissibleSources(literal, body, resolved.Origin!) is not { } sources)
+            {
+                return null;
+            }
+
+            bound = sources;
         }
 
-        return omitted ? this.CallResultOrigin(function) : BoundOrigin.Static;
+        BoundOrigin? named = null;
+        for (var i = 0; i < Math.Max(bound.Operands.Count, 1); i++)
+        {
+            var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[i] : bound;
+            if (!ReferenceEquals(operand, omitted) && this.ClassedIn(operand, omitted.Body) && (RoleOf(operand) != ProjectionRole.ClosureValue || Receives(operand, omitted.Body)))
+            {
+                named = named is null ? operand : this.Meet(named, operand);
+            }
+        }
+
+        return named;
+
+        static bool Receives(BoundOrigin receiver, ExecutableBody at) => at.IsBody && (DeclaredBy(receiver, at) || Receives(receiver, EvaluatingBody(at)));
     }
 
     // SPEC 15.6.5, 15.8.2, 15.2.3: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
@@ -159,21 +187,20 @@ public sealed partial class Binding
         return meet;
     }
 
-    // SPEC 15.6.5, 15.2.3 (DECISIONS R7-M333): the candidate Owned takes for `anchor`, a raw anchor it read by its sources (StaticOrigin's mark,
-    // AnchorWaits): AnchorSources' reading in its own body without the anchor itself, `static` where it has no other source (an anchor
-    // with no source is proven against `static`, DECISIONS R7-M312). Read once per marked anchor by the C1-F4 view's walk
-    // (anchorReadings), whose fact ReadMeetIn reads: the meet law takes it as the anchor's candidate (SPEC 15.6.5; DECISIONS R7-M302).
+    // SPEC 15.6.5, 15.3.6, 15.2.3 (DECISIONS R7-M333; PLAN G2312): the candidate Owned takes for `anchor`, a raw anchor it read by its sources
+    // (StaticOrigin's mark, AnchorWaits): the meet of those sources without the raw anchors formed in its body, `static` with none left
+    // (an anchor with no source is proven against `static`, DECISIONS R7-M312). Each such anchor is itself read by its sources, which the
+    // walk has followed (FollowedIn), so anchors that outlive each other have one candidate and no reading names another one (ReadAt's
+    // contract). Read once per marked anchor by the C1-F4 view's walk (anchorReadings), whose fact ReadMeetIn reads: the meet law takes
+    // it as the anchor's candidate (SPEC 15.6.5; DECISIONS R7-M302).
     private BoundOrigin AnchorReading(BoundOrigin anchor)
     {
-        var sources = this.AnchorSources(anchor, anchor.Body);
         var reading = BoundOrigin.Static;
-        var count = sources.Kind == OriginKind.Intersection ? sources.Operands.Count : 1;
-        for (var i = 0; i < count; i++)
+        foreach (var source in this.LocalRegionSources(anchor))
         {
-            var source = sources.Kind == OriginKind.Intersection ? sources.Operands[i] : sources;
-            if (!ReferenceEquals(source, anchor))
+            if (source.Origin.Kind != OriginKind.Anchor || !FormedIn(source.Origin, anchor.Body))
             {
-                reading = this.Meet(reading, source);
+                reading = this.Meet(reading, source.Origin);
             }
         }
 
@@ -205,7 +232,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < context.Sources.Count; i++)
             {
-                if (actuals[i] is { } actual && context.SourceNodes[i] is { } node && !this.FitsValueAt(actual, published, node, node, out var failure))
+                if (actuals[i] is { } actual && context.SourceNodes[i] is { } node && !this.FitsValueAt(actual, published, node, out var failure))
                 {
                     this.FailMismatch(node.Parent is JumpKoto jump ? jump : node, node, actual, published, failure);
                 }

@@ -134,6 +134,31 @@ public sealed class FailedDeclarationUseTest
         Assert.DoesNotContain(records, x => x.Code == nameof(DiagnosticCode.InvalidConstraint_Kd));
     }
 
+    // PLAN G2200 (SPEC 8.2.3 "never again at uses", 23.1.2; DECISIONS R7-M63 "its uses rest"; G2200f unit A, twins
+    // `artifacts\units\g2200f\`, labelled from SPEC first): an occurrence whose clauses failed only on another declaration's failed premise
+    // is a use, which rests on it: `Box<i32>` over Box's contradiction (occx) or its missing Contract (occm), `Self` in Box's member (occself)
+    // or over Box's premise naming a failed Contract (rce), and `Self` in a conditional conformance beside the conditional's own meeting
+    // (encmeet: its two records stay); dev recorded each use again. A use whose own clause fails beside the failed premise keeps its record:
+    // Refuted (occind's `i32 is Marker`, unk-r's `bool is Marker`) or Unknown (unk-s, unk-d2: nothing in f proves `U is Marker`, whichever
+    // clause is first; unk-s-v without the failed clause). Where the use's own clause holds (unk-e: f's premise `U is Marker`), only the
+    // failed read is left, and the use rests. The occurrence inside the failed declaration itself keeps its record (encconf's `Self`, a
+    // self-read: PLAN G1640), beside the conformance's own (R7-M63).
+    [Theory]
+    [InlineData("occx", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("occm", "struct Box<T>\n    T is Nope\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1 | UnresolvedBinding_Kd@2:10")]
+    [InlineData("occself", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m(self: ref/Self) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("rce", "contract Foo\n    Self is Nope\nstruct Box<T>\n    T is Foo\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@2:5 | UnresolvedBinding_Kd@2:13 | InvalidConstraint_Kd@3:1")]
+    [InlineData("encmeet", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is not Marker\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@7:5 | InvalidConstraint_Kd@7:5")]
+    [InlineData("occind", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnsatisfiedConstraint_Kd@7:15")]
+    [InlineData("unk-r", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<bool>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | UnsatisfiedConstraint_Kd@6:15")]
+    [InlineData("unk-s", "contract Marker\nstruct Box<T, V>\n    V is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | InvalidConstraint_Kd@6:18")]
+    [InlineData("unk-s-v", "contract Marker\nstruct Box<T, V>\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "UnprovenConstraint_Kd@5:18")]
+    [InlineData("unk-d2", "contract Marker\nstruct Box<T>\n    T is Marker\n    T is Gone\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@4:10 | InvalidConstraint_Kd@6:18")]
+    [InlineData("unk-e", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32\n    U is Marker\n    return 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10")]
+    [InlineData("encconf", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@6:5 | InvalidConstraint_Kd@6:5")]
+    public void AUseOfAnotherDeclarationsFailedPremiseRestsUnlessItFailsOnItsOwn(string form, string declarations, string sites)
+        => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
+
     // DECISIONS G52-1 (G449): a container's or a Property's verdict reads no binding result of the declarations it contains, so a member or
     // accessor resting on a syntax recovery (a guessed relation operator) leaves the container's own record: the form is its valid-clause twin
     // plus the clause's record. A header duplicate, a nested Type's redeclared slot, an inline cycle, a Property's initializer mismatch.
