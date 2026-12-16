@@ -34324,6 +34324,7 @@ current plan's prefix (R7-M* during R7).
     `ToolOutputFile`), also after a fatal error or crash (a return of 2 closes the recorded descriptor and removes the file): Tatara
     installs no signal handler, console control handler or exception filter in the host process (C-424 R1, R2; regression
     `UnhandledExceptionFilterStaysTheHosts`).
+  - Amended by T-M70 (G2318, 2026-12-16): every link passes one thread; LLD's executor is no longer created, so no worker thread runs outside recovery.`
   - Removed by unit A4 (T-M6, 2026-11-21): the private toolchain root as a requirement (setup installs `tatara.dll` into every
     root; a root of one's own stays the ordinary selection, `--ToolchainRoot` or `KIMI_TOOLCHAIN_ROOT`) and `Explicit` on the tests
     that load `tatara.dll`.
@@ -36706,3 +36707,19 @@ current plan's prefix (R7-M* during R7).
     misses kimi test); build --Manifest as the child (its parent's lock, no supply check); ending the command at the refusal (a valid
     project never builds); System.Diagnostics.Process (the child outlived its parent); a child proving its parent (the internal
     form's contract is stated; test's builds hold no lock either); a bare word left unquoted (dead code: R3's quoted child built).
+- **T-M70 LLD's parallel loops run on the link call's own thread** (Back, 2026-12-16; PLAN G2318; F's trace artifacts\units\g2318\trace.md;
+  measurement artifacts\units\g2318\measure.md). Supersedes in part T-M3 as amended by T-M4 ("LLD's parallel executor is kept across
+  calls; its worker threads take the host's default stack and run outside recovery, so a fatal error or crash there ends the process"),
+  whose reason, that no link set a thread count, no longer holds. LLD's parallel executor (LLVM 22.1.8 Parallel.cpp: a static in
+  tatara.dll, /MT) was started by a process's first link and kept for the process: 32 threads after a COFF link and 16 after an ELF one
+  on the measuring machine (ld.lld caps its default at 16). Prime candidate for G2318's builds that printed their result and never
+  exited (6 of 930 under load; the trace's 506 quiet builds did not reproduce it): the executor's destructor runs in tatara.dll's
+  DLL_PROCESS_DETACH inside ExitProcess, after the kernel has ended every other thread, and waits for its creator to have spawned every
+  worker. Every link line, the product's and the test host's, now passes one thread (lld-link `/threads:1`, ld.lld `--threads=1`), so
+  LLD runs its parallel loops on the call's own recovery thread and never creates the executor: no Tatara thread outlives a call, and a
+  crash in a loop body is caught by the call's recovery. tatara.h is unchanged (its SHA-256 is the ABI; its comment still describes a
+  parallel link). Regression NativeToolchainTest.ABuildLeavesNoTataraThread (each row in a fresh process; 32 and 16 before, 0 and 0
+  after). Output bytes equal over the fixture corpus and 10 linux-elf programs; link time by K's RP8 slot T-400.
+  - Rejected: a Tatara export calling llvm_shutdown() before exit (an ABI change; a later link of the same process, the test host's or a
+    tatara session's, would queue on a stopped executor); ending the CLI by TerminateProcess after its output (skips every DLL's detach;
+    the alternative had the measurement refused one thread).
