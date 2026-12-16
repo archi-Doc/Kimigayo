@@ -518,7 +518,9 @@ public sealed class PairVarianceTest
     // an override adds no occurrence (override). A virtual slot is no storage for Phantom status (Phantom Origins' last sentence): a Phantom
     // Origin slot or an unstored T keeps its invariance (phantom, unstored: no gain), while a slot a stored signature reaches takes the
     // virtual's occurrences (signature), as a slot stored in a pair's borrow case alone does at an owner instance (pair). A nested Type
-    // invariant in T makes T invariant (marker); an input Function Type reverses twice (function input).
+    // invariant in T makes T invariant (marker); an input Function Type reverses twice (function input). A virtual whose declaration failed
+    // declares no slot (failed: its own generic parameter, not public; 6.4.1, 23.1.2), while an admitted one counts whatever else of it
+    // fails (incomplete: an unresolved input; body).
     [Theory]
     [InlineData("sink", VStoredT + "    public virtual func accept(self: objref/Self, value: T) -> () => ()\n" + VShortenT, "UnprovenOriginRelation_Kd 5:83")]
     [InlineData("give", VStoredT + VGiveT + VShortenT, "")]
@@ -557,6 +559,10 @@ public sealed class PairVarianceTest
     [InlineData("pair, clause", VPairH + "    public virtual func keep(self: objref/Self, e: ref/i32 during b) -> i32\n        origin b == a\n        return 0\n" + VShortenH, "UnprovenOriginRelation_Kd 8:73")]
     [InlineData("pair, given", VPairH + "    public virtual func give(self: objref/Self) -> Option<ref/i32 during a> => .None\n" + VShortenH, "")]
     [InlineData("function input", VStoredT + "    public virtual func each(self: objref/Self, f: (T) -> i32) -> i32 => 0\n" + VShortenT, "")]
+    [InlineData("failed, generic", VStoredT + "    public virtual func keep<U>(self: objref/Self, e: T, u: U) -> i32 => 0\n" + VShortenT, "InvalidVirtualDeclaration_Kd 4:12")]
+    [InlineData("failed, not public", VStoredT + "    virtual func keep(self: objref/Self, e: T) -> i32 => 0\n" + VShortenT, "InvalidVirtualDeclaration_Kd 4:5")]
+    [InlineData("incomplete", VStoredT + "    public virtual func keep(self: objref/Self, e: T, n: Nope) -> i32 => 0\n" + VShortenT, "UnresolvedBinding_Kd 4:58 | UnprovenOriginRelation_Kd 5:83")]
+    [InlineData("body", VStoredT + "    public virtual func keep(self: objref/Self, e: T) -> i32 => missing\n" + VShortenT, "UnresolvedBinding_Kd 4:65 | UnprovenOriginRelation_Kd 5:83")]
     public void AStructsVarianceCountsItsVirtualSlots(string row, string declarations, string records)
     {
         Assert.NotEmpty(row);

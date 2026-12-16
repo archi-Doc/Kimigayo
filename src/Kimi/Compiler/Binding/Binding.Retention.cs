@@ -1083,8 +1083,11 @@ public sealed partial class Binding
 
     // What a call knows of the erased callable it calls beside its instantiated signature (TyCtxt.ErasedCallee for a callee with a
     // declaration): the Binder of its per-call Origins, whose clauses it states; the Type or Contract reference that declares it; and whether
-    // its implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's,
-    // whose object view is exact wherever an override may have related them (SPEC 15.3.5, Virtual slots).
+    // its implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's.
+    // An override that makes two of its declaring Type's arguments one runs only behind a view at its base clause's arguments, all
+    // `static` (SPEC 15.8.1), which the struct's variance keeps exact (SPEC 15.3.5, Virtual slots); at `static` no argument carries a Loan
+    // of the calling body, since no `uniq` has that Origin (SPEC 15.2.3). So a virtual's retention is the original's signature at the
+    // receiver's static Type (O-845 (2)).
     internal readonly record struct ErasedCallee(Koto? Binder, BoundType? Declaring, bool Relates);
 
     // An erased signature (the head's contract): the instantiated signature Type and the Binder of its per-call Origins; for a callable a
