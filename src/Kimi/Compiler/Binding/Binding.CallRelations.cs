@@ -230,32 +230,30 @@ public sealed partial class Binding
             return;
         }
 
-        if (operation is not { Source: { } at, AdaptedType: { } written, ParameterType: { } declared })
+        if (operation is not { Source: { } at, AdaptedType: { } written, ParameterType: { } parameter })
         {
             return;
         }
 
-        // SPEC 8.2.3 (PLAN G2258's h13): whether the fit relates an Origin is read on the pair the walk relates, each side in its class's
-        // form in the use's view (RelationWalk's intake), so a parameter spelled through a projection that an identity premise makes an
-        // Origin-carrying Type forms its rows.
-        var view = written.HasAbstractPart || declared.HasAbstractPart ? this.ConstraintScope(at) : null;
-        var (adapted, parameter) = view is null ? (written, declared) : (this.ClassForm(written, view, out _), this.ClassForm(declared, view, out _));
-        if ((!adapted.RelatesOrigin || !parameter.RelatesOrigin) && !adapted.CarriesRawOrigin && !parameter.CarriesRawOrigin)
+        // SPEC 15.6.1 (DECISIONS R7-M236): the fit is walked once, comparing no Origin binding (Everywhere), and its rows are read from
+        // the walk's parts and positions (FormCallFitRows). A call's fit is judged at the call, in no comparison. The selected input's
+        // structural fit held at applicability (FitsStructuralPartAt: a Never argument by SPEC 3.8's root rule, NeverFits, which relates
+        // nothing), so a failure here (a Shape end or FitOuterOrigins' Mismatch) is a broken contract, never a silent loss of rows.
+        // SPEC 8.2.3 (PLAN G2357): whether the fit relates an Origin is read on the root the walk relates, as its intake formed it (Form),
+        // so a parameter written through a projection that an identity premise makes an Origin-carrying Type forms its rows. A row's
+        // destination is the parameter Type as the call completed it (CallFit).
+        var (parts, positions) = (this.relationParts, this.relationPositions);
+        var (start, positionStart) = (parts.Count, positions.Count);
+        var walk = new RelationWalk(this, this, at, this.comparisonFacts, parts, positions, OriginPart.Everywhere);
+        var (adapted, expected) = walk.Form(written, parameter);
+        if ((!adapted.RelatesOrigin || !expected.RelatesOrigin) && !adapted.CarriesRawOrigin && !expected.CarriesRawOrigin)
         {
             return;
         }
 
         var pattern = operation.ParameterIndex >= 0 && operation.ParameterIndex < selected.Parameters.Count ? this.ParameterOf(signature, operation.ParameterIndex) : null;
         var context = new CallFit(selected, signature, operations, argumentCount, at, parameter);
-
-        // SPEC 15.6.1 (DECISIONS R7-M236): the fit is walked once, comparing no Origin binding (Everywhere), and its rows are read from
-        // the walk's parts and positions (FormCallFitRows). A call's fit is judged at the call, in no comparison. The selected input's
-        // structural fit held at applicability (FitsStructuralPartAt: a Never argument by SPEC 3.8's root rule, NeverFits, which relates
-        // nothing), so a failure here (a Shape end or FitOuterOrigins' Mismatch) is a broken contract, never a silent loss of rows.
-        var (parts, positions) = (this.relationParts, this.relationPositions);
-        var (start, positionStart) = (parts.Count, positions.Count);
-        var walk = new RelationWalk(this, this, at, this.comparisonFacts, parts, positions, OriginPart.Everywhere);
-        if (!NeverFits(adapted) && !walk.Fits(adapted, parameter))
+        if (!NeverFits(adapted) && !walk.Fits(adapted, expected))
         {
             this.Fail(at, BindingFailure.Internal);
         }
