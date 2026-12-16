@@ -530,7 +530,10 @@ public sealed partial class Binding
     private bool CanCarryLoan(BoundType type)
     {
         this.retentionCarried.Clear();
-        return this.MayCarry(type, this.retentionViews.Instantiated.Cases); // Both callers read an instantiated Type.
+        var complete = true;
+        var carries = this.MayCarry(type, this.retentionViews.Instantiated.Cases, ref complete); // Both callers read an instantiated Type.
+        this.retentionLimit |= !complete; // Undecided at Binding's Limit: the contract's Limit (F's C-527 ruling 2, C2).
+        return carries;
     }
 
     // G408B-6 (3), G408B-16: whether a holder the rows name can carry a Loan or an address (CanCarryLoan), where a walk of the computation
@@ -546,18 +549,20 @@ public sealed partial class Binding
     private bool AnyCarries(List<(BoundType? Type, PairCase[] Cases)> subjects)
     {
         this.retentionCarried.Clear();
-        var carries = false;
+        var (carries, complete) = (false, true);
         for (var i = 0; !carries && i < subjects.Count; i++)
         {
-            carries = this.MayCarry(subjects[i].Type, subjects[i].Cases);
+            carries = this.MayCarry(subjects[i].Type, subjects[i].Cases, ref complete);
         }
 
+        this.retentionLimit |= !complete; // As CanCarryLoan's.
         return carries;
     }
 
     // CanCarryLoan's fold over Holdings: a Type and, through the entries that pass on, its parts, read in `cases` (the producer reads each
-    // entry in them, so the recursion's read is the identity).
-    private bool MayCarry(BoundType? type, PairCase[] cases)
+    // entry in them, so the recursion's read is the identity). Undecided at Binding's Limit, it answers true and clears `complete`, which its
+    // caller reads: a computation's caller makes the contract the Limit; it sets no field itself.
+    private bool MayCarry(BoundType? type, PairCase[] cases, ref bool complete)
     {
         if (type is null)
         {
@@ -569,13 +574,13 @@ public sealed partial class Binding
             return false;
         }
 
-        var run = this.HeldRun(type, null, null, cases, out var complete);
-        this.retentionLimit |= !complete; // Undecided at Binding's Limit: the contract's Limit (F's C-527 ruling 2, C2).
-        var carries = !complete;
+        var run = this.HeldRun(type, null, null, cases, out var whole);
+        complete &= whole;
+        var carries = !whole;
         for (var i = run.Start; !carries && i < run.End; i++)
         {
             var entry = this.retentionHeld[i];
-            carries = !Passes(entry) || this.MayCarry(entry.Part, cases);
+            carries = !Passes(entry) || this.MayCarry(entry.Part, cases, ref complete);
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
