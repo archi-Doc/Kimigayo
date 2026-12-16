@@ -187,6 +187,21 @@ public sealed partial class Binding
     // conditional premise bounds no solve, and the selected call's obligation (FormResultPremises) keeps it.
     private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame) => frame is not null || premise.Condition.IsNone;
 
+    // SPEC 15.3.4: whether a Function Type the solution holds binds `origin`, an end of a relation of a slot's solution: one of its own per-call
+    // inputs; a meet, where it binds every operand.
+    private static bool BoundBySignature(BoundOrigin origin)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (!BoundBySignature(origin.Operands[i]))
+            {
+                return false;
+            }
+        }
+
+        return origin.Operands.Count != 0 || origin is { Kind: OriginKind.Input, IsRigid: false, Binder: FunctionTypeKoto };
+    }
+
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
     // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's; inside a bound
@@ -317,6 +332,84 @@ public sealed partial class Binding
             }
         }
     }
+
+    // SPEC 15.6.1, 15.6.4 step 3 (PLAN G2225, G2342; RR-2 C1's rulings 44 and 48): the Type a call infers for each of its own Type slots is
+    // owed at the call, `use`, once, however its signature holds the slot, where the call owes it (OwesSolution): the premise walks stop
+    // at a slot, and a nested signature's input is that signature's own premise (15.3.4). Its callers: a construction that forms its Type,
+    // and a selected call after its regions are fixed (FixCallRegions), as its other owed conditions (OweEvidence), so each row is
+    // checked against the fixed solution and fixes no region (SPEC 15.3.6, 10.8). Each row reads the solution after the call's one
+    // solve: an evidence Function Type's per-call Origin is there the value of the call's variable for it (EvidenceVariable), or the
+    // call's region where it had no candidate, which keeps the row; the rows bound no variable of the solve. A row whose end is a per-call
+    // input of a Function Type the solution holds is that Type's own premise (BoundBySignature).
+    private void RequireSlotSolutions(in SlotSolution solution, Koto use)
+    {
+        for (var i = 0; i < CallOwnSlots(solution.Binder).Count; i++)
+        {
+            if (this.OwesSolution(solution, i))
+            {
+                var solved = solution.Types[i]!;
+                foreach (var premise in new WellFormedPremises(this, solved, default, solved, null, WellFormedSubject.CallResult, null, use, default))
+                {
+                    if (BoundBySignature(premise.Value) || BoundBySignature(premise.Substituted))
+                    {
+                        continue;
+                    }
+
+                    if (premise.Clause is { } clause)
+                    {
+                        this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause);
+                    }
+                    else
+                    {
+                        this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
+                    }
+                }
+            }
+        }
+    }
+
+    // Whether a call owes the solution of its own Type slot `slot` as rows (RequireSlotSolutions): no Type that was itself owed states it
+    // (StatesSolution).
+    private bool OwesSolution(in SlotSolution solution, int slot)
+        => solution.Types[slot] is { FormsRelation: true } && !this.StatesSolution(solution, slot);
+
+    // SPEC 15.6.1: whether a Type that was itself owed states the solution of a call's own Type slot `slot`, the one place that names the
+    // contributors which do. Every other one owes: a nested signature's input or result (an anonymous function's header, a Function Type's,
+    // a Callable bound's), since its inputs are that signature's own premises (SPEC 15.3.4), a default, and a part that takes its Type from the
+    // parameter, its completion at a re-trial included (OwnContribution). The contributors:
+    // - the expected result, where the judge proves the solution identical to the Type it gave (SlotFrame.ExpectedTypes; SPEC 8.2.3, its
+    //   Origins included), and a Type fixed before any evidence, owed where it is written; the seeding of an inferred construction's frame
+    //   does not say the latter: it is fixed at the Type the call itself formed (ValidateFixedConstruction);
+    // - an input with a Type of its own that holds the slot (HoldsSlot): its walk goes on over the solution and judges each Origin that the
+    //   fit replaced (RequireInputPremises), and the Type was owed where it was formed.
+    private bool StatesSolution(in SlotSolution solution, int slot)
+    {
+        var frame = solution.Frame;
+        if ((frame.Types[slot] is { } solved && frame.ExpectedTypes[slot] is { } expected && this.IdentityProven(solved, expected, solution.Scope, out _)) ||
+            (frame.FixedTypes[slot] is not null && !frame.OpenMarks[slot] && !(solution.Constructor && this.InfersConstruction(solution.Call))))
+        {
+            return true;
+        }
+
+        var query = this.visitedParts.Begin(this.storageVersion);
+        var states = false;
+        for (var i = 0; i < solution.Rows.Length && !states; i++)
+        {
+            this.ChildGroup(solution, i, out var start, out var end);
+            states = start == end && this.StatesSlot(solution.Rows[i], solution.SlotOwner, slot, query);
+            for (var j = start; j < end && !states; j++)
+            {
+                states = this.IsLeaf(solution.ChildSlice[0], j, end) && this.StatesSlot(this.childRows[j], solution.SlotOwner, slot, query);
+            }
+        }
+
+        this.visitedParts.End(query);
+        return states;
+    }
+
+    private bool StatesSlot(in PositionRow row, Koto owner, int slot, uint query)
+        => BoundTypeOf(row.Part) is { StoresOrigin: true } && this.OwnContribution(Core(row.Part)) == Contribution.Evidence &&
+            row.Pattern is { } pattern && this.HoldsSlot(pattern, owner, slot, query);
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3 (DECISIONS R7-M318, PLAN G2002): the clauses of `formed` that are relations of the forming body, as
     // rows at `use`, the site that forms the Type there: a construction (a constructor's call, an Enum Case) or a written occurrence in an

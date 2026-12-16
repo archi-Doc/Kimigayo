@@ -600,6 +600,7 @@ public sealed partial class Binding
 
             if (forms)
             {
+                this.RequireSlotSolutions(solution, use); // SPEC 15.6.4 step 3 (PLAN G2225).
                 this.FormOwnClauses(result, use); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
             }
 

@@ -159,7 +159,8 @@ public sealed partial class Binding
         if (forward is OriginJudgment.Refuted or OriginJudgment.Unknown || backward is OriginJudgment.Refuted or OriginJudgment.Unknown)
         {
             var refuted = forward == OriginJudgment.Refuted || backward == OriginJudgment.Refuted;
-            var fact = new OriginRelationFact(at, longer, this.SuppliedAtUse(longer, at, condition), shorter, row.Equality, null, refuted, row.Clause, WellFormed: row.WellFormed);
+            var fact = new OriginRelationFact(
+                at, longer, this.SuppliedAtUse(longer, at, condition), shorter, row.Equality, null, refuted, row.Clause, WellFormed: row.WellFormed, LongerNode: this.StandInNode(longer), ShorterNode: this.StandInNode(shorter));
             this.callRelationScratch.Add((at, fact));
             return;
         }
@@ -392,7 +393,8 @@ public sealed partial class Binding
         var longer = this.OriginAtUse(written, use, BorrowPattern.None);
         var shorter = this.OriginAtUse(reversed ? relation.Longer : relation.Shorter, use, BorrowPattern.None);
         var refuted = RefutesOriginRelation(longer, shorter, this.formingBody);
-        return new OriginRelationFact(use, longer, this.SuppliedAtUse(written, use, BorrowPattern.None), shorter, relation.Equality, null, refuted, use);
+        return new OriginRelationFact(
+            use, longer, this.SuppliedAtUse(written, use, BorrowPattern.None), shorter, relation.Equality, null, refuted, use, LongerNode: this.StandInNode(longer), ShorterNode: this.StandInNode(shorter));
     }
 
     // The declaration part: a Field's, Case's, alias's or associated formation's own clause, which Binding alone judges, is recorded

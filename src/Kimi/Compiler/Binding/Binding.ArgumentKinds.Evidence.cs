@@ -154,7 +154,7 @@ public sealed partial class Binding
         // reading gives the call's unbound-slot record its limit (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first:
         // `callableRead` the argument's known call signature, in the call's scope; `requiredRead` S, in the callee's (SPEC 10.5.2,
         // G1406-68).
-        internal readonly bool InferCallableSignatures(Span<BoundArgumentOperation> operations, out IdentityClasses? callableRead, out IdentityClasses? requiredRead)
+        internal bool InferCallableSignatures(Span<BoundArgumentOperation> operations, out IdentityClasses? callableRead, out IdentityClasses? requiredRead)
         {
             (callableRead, requiredRead) = (null, null);
             var binding = this.Binding;
@@ -192,9 +192,49 @@ public sealed partial class Binding
                     operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
                 }
+
+                this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
             }
 
             return true;
+        }
+
+        // SPEC 15.3.7, 15.6.4 step 3, 10.8 (O-854 (I)): a known call signature compared at a parameter or at a Callable bound (InferFrom,
+        // InferCallableSignatures) is instantiated with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
+        // (its definition premise, the use's obligation), so their premises bound those variables as a call's inputs' do (q <= p for
+        // `-> ref/(.. during p) during q`). None where the instantiation changes nothing (Instantiates).
+        internal void CollectSignaturePremises(BoundType instantiated)
+        {
+            if (instantiated.Kind != BoundTypeKind.Function || !this.Instantiates(instantiated))
+            {
+                return;
+            }
+
+            var binding = this.Binding;
+            var inference = this.EvidenceInference();
+            for (var i = 0; i < Math.Min(2, instantiated.Components.Count); i++)
+            {
+                var own = instantiated.Components[i];
+                for (var k = 0; k < (i == 0 ? own.Components.Count : 1); k++)
+                {
+                    var type = i == 0 ? own.Components[k] : own;
+                    binding.CollectInputPremises(type, type, null, inference, this.Frame.Node, default);
+                }
+            }
+        }
+
+        // Whether a known signature that OpenKnownOrigins returned was instantiated by this call: its Origin summary names one of the call's
+        // evidence variables (the published list EvidenceVariableCount counts; none minted, none named). An argument's own Type never names
+        // a slot variable of the call it is passed to, so this is "the instantiation changed the signature" without comparing Types.
+        internal bool Instantiates(BoundType instantiated)
+            => this.Binding.EvidenceVariableCount(this.Frame.Node) > 0 && this.Binding.NamesSlotVariable(instantiated, this.EvidenceInference());
+
+        // The call's inference with its evidence variables counted as its first slot variables (OpenSlotVariables counts them again).
+        internal OriginInference EvidenceInference()
+        {
+            var inference = this.BeginInference();
+            inference.SlotVariableCount = Math.Max(inference.SlotVariableCount, this.Binding.EvidenceVariableCount(this.Frame.Node));
+            return inference;
         }
 
         // SPEC 10.5.1, 10.2.1: before its default applies, a Literal fits a position that holds an unbound slot only by the slot-free
@@ -432,9 +472,15 @@ public sealed partial class Binding
             if (matched is not null)
             {
                 binding.MatchInputOrigins(matched, actual, binder, this.Origins, this.Inputs, quantifier);
-                if (matched.CarriesOrigin && actual.CarriesOrigin)
+                var instantiated = known is { } occurrence ? binding.OpenKnownOrigins(actual, occurrence.Binder, occurrence.Source, this.Frame.Node) : actual;
+                if (actual.CarriesOrigin && (matched.CarriesOrigin || (known is not null && this.Instantiates(instantiated))))
                 {
-                    binding.CollectOriginInference(matched, actual, this.BeginInference(), this.Frame.Node, known: quantifier);
+                    // SPEC 10.8 (O-854 (I)), 10.7, 15.3.6: the known signature's per-call Origins are instantiated in this comparison as the
+                    // call's evidence variables (OpenKnownOrigins, the slot bindings' one form), so every position of the comparison, a
+                    // part without a slot (fit by 10.7) included, bounds them at its polarity under the ordinary rules; the slots read them
+                    // only as bounds (BecomesSlotVariable). They are the call's first slot variables (OpenSlotVariables), counted here.
+                    binding.CollectOriginInference(matched, instantiated, this.EvidenceInference(), this.Frame.Node, known: quantifier);
+                    this.CollectSignaturePremises(instantiated);
                 }
             }
 

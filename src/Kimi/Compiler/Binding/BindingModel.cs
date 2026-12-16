@@ -1458,8 +1458,9 @@ internal enum ReferenceSlotFailure : byte
 }
 
 // SPEC 15.6.1, 23.1: the member of a conversion whose Origin part fails, with its relation; both ends are rigid symbols of the
-// comparison, never a call-time Origin of the implementation.
-internal readonly record struct OriginContractFact(Koto At, string Member, BoundOrigin Longer, BoundOrigin Shorter, bool Equality, FunctionKoto? Required = null);
+// comparison, never a call-time Origin of the implementation. `LongerNode` and `ShorterNode`: the node an end that is an unnamed
+// stand-in occurs at, named where the check fails (Binding.StandInNode; PLAN G2342), which the adapter shows it by.
+internal readonly record struct OriginContractFact(Koto At, string Member, BoundOrigin Longer, BoundOrigin Shorter, bool Equality, FunctionKoto? Required = null, Koto? LongerNode = null, Koto? ShorterNode = null);
 
 // SPEC 23.1.2: an Origin record of a node, its first included, of either kind: a failed chain of an Origin relation (Relation) or a failed
 // condition of a whole-contract comparison (Contract); exactly one is set, and the diagnostics adapter publishes it by its kind. A
@@ -1490,7 +1491,7 @@ internal readonly record struct ObjectHandleMode(SemanticsKind Semantics)
 // `WellFormed` marks the intrinsic relation of an input's instantiated Type (source `wellFormed`, SPEC 15.3.7, 15.6.4 step 3).
 // `Supplier` is the atom (or meet operand) that supplied `Longer` at the use: the end after the Origin declarations and local initializers
 // and before any Closure's receiver resolution (Binding.SuppliedAtUse); the record's Borrow is the one whose Origin is it, by identity
-// (BorrowSource; DECISIONS R4-M133).
+// (BorrowSource; DECISIONS R4-M133). `LongerNode` and `ShorterNode`: as OriginContractFact's, an unnamed stand-in end's node.
 internal readonly record struct OriginRelationFact(
     Koto At, BoundOrigin Longer, BoundOrigin Supplier, BoundOrigin Shorter, bool Equality, BoundType? Destination, bool Refuted, Koto? Clause = null,
-    bool Substituted = false, Koto? FixedBy = null, bool WellFormed = false);
+    bool Substituted = false, Koto? FixedBy = null, bool WellFormed = false, Koto? LongerNode = null, Koto? ShorterNode = null);

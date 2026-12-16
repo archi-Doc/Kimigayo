@@ -256,25 +256,16 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6, 10.8: a Callable proof that fails only because a slot holds the open region of an argument's own per-call Origin,
-        // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection.
+        // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection. An
+        // instantiation at a required input over a fixed Origin is the call's solve's (PLAN G2342: its evidence variables are valued there).
         internal readonly bool PerCallCallables(Span<BoundArgumentOperation> marks)
         {
             var count = CallOwnSlots(this.Function).Count;
             var restored = this.Binding.typeScratch.Rent(count);
             try
             {
-                // SPEC 10.7, 10.8: first instantiate each argument's per-call input at a required input over a fixed Origin; when every
-                // Constraint then holds, that instantiation solves the slots and nothing is reported.
                 this.Types[..count].CopyTo(restored);
-                if (this.StandIns(restored.AsSpan(0, count), marks, true) && this.Prove(restored.AsSpan(0, count), false) == ConstraintProof.Proven)
-                {
-                    this.Frame.CopyTypes(restored.AsSpan(0, count));
-                    this.CompleteOperationTypes(marks);
-                    return true;
-                }
-
-                this.Types[..count].CopyTo(restored);
-                var marked = this.StandIns(restored.AsSpan(0, count), marks, false);
+                var marked = this.StandIns(restored.AsSpan(0, count), marks);
                 if (!marked || this.Prove(restored.AsSpan(0, count), false) != ConstraintProof.Proven)
                 {
                     for (var i = 0; i < PartCount(this.Call) && marked; i++)
@@ -304,10 +295,30 @@ public sealed partial class Binding
         internal void OpenSlotVariables()
         {
             var binding = this.Binding;
+
+            // PLAN G2342: the call's evidence variables (EvidenceVariable, minted by its evidence walk) are its first slot variables.
+            if (this.Call is { } call && binding.EvidenceVariableCount(call) is > 0 and var evidence)
+            {
+                var opening = this.BeginInference();
+                opening.SlotVariableCount = Math.Max(opening.SlotVariableCount, evidence);
+                if (evidence > MaxSlotVariables)
+                {
+                    binding.Fail(this.Call, BindingFailure.Unsupported);
+                    return;
+                }
+            }
+
             for (var g = 0; g < Math.Min(CallSlotCount(this.Binder), this.Types.Length); g++)
             {
                 if (this.FixedSlot(g) || !this.Frame.BindsDistinctTypes(g) || this.Frame.Bindings(g) is not { } head || !CarriesOrigin(head))
                 {
+                    // PLAN G2342 (SPEC 15.6.4 step 3): a slot whose one binding names an evidence variable is a solution of the same solve,
+                    // well formed as a skeleton is.
+                    if (this.OriginInference is { SlotVariableCount: > 0 } solve && this.Types[g] is { } held && binding.NamesSlotVariable(held, solve))
+                    {
+                        binding.CollectInputPremises(held, held, null, solve, this.Call, default);
+                    }
+
                     continue;
                 }
 
@@ -590,8 +601,8 @@ public sealed partial class Binding
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
-        // Replaces the open regions of each argument whose Callable signature holds one, marking that argument unless `fixedOnly`.
-        private readonly bool StandIns(Span<BoundType?> slots, Span<BoundArgumentOperation> targets, bool fixedOnly)
+        // Replaces the open regions of each argument whose Callable signature holds one, marking that argument.
+        private readonly bool StandIns(Span<BoundType?> slots, Span<BoundArgumentOperation> targets)
         {
             var binding = this.Binding;
             var replaced = false;
@@ -602,7 +613,7 @@ public sealed partial class Binding
                     BoundTypeOf(source) is null ||
                     !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
                     this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self, normalize: false)) is not { } required ||
-                    binding.PerCallStandIn(required, source.Node!, required, fixedOnly) is null)
+                    binding.PerCallStandIn(required, source.Node!, required) is null)
                 {
                     continue;
                 }
@@ -611,15 +622,11 @@ public sealed partial class Binding
                 {
                     if (slots[g] is { } solution)
                     {
-                        slots[g] = binding.ReplaceOpenOrigins(solution, source.Node!, required, fixedOnly);
+                        slots[g] = binding.ReplaceOpenOrigins(solution, source.Node!, required);
                     }
                 }
 
-                if (!fixedOnly)
-                {
-                    targets[i] = targets[i] with { MissingOrigin = true };
-                }
-
+                targets[i] = targets[i] with { MissingOrigin = true };
                 replaced = true;
             }
 
