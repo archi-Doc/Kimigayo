@@ -636,7 +636,8 @@ public sealed partial class Binding
     // cases joins the one value every case reads, and an invariant slot joins as a covariant one. A slot that the written Type or the
     // expected result (`supplied`) fixes, and one that nothing gives (null), keeps its value, and the bound is judged there
     // (FormCallClauses, RequireInputPremises); a slot that the Type's clauses or the constructor's own relations put above `static` is
-    // `static` unless the written Type supplies it (CloseStatics; SPEC 15.3.6, the owner's O-835 (A)). The bounds are collected once (one walk per input) and joined in passes. Removed with the
+    // `static` unless the written Type supplies it (CloseStatics; SPEC 15.3.6, the owner's O-835 (A)), the clause that fixed it published
+    // on its call region for the construction's fits (LocalRegion.StaticClause). The bounds are collected once (one walk per input) and joined in passes. Removed with the
     // match before it, once the owner's slots are variables of the constructor's own solve (PLAN G1957, C4), whose CollectInputPremises
     // then bounds them.
     private void JoinOwnerBounds(InvocationKoto call, FunctionKoto function, BoundType type, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)

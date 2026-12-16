@@ -791,7 +791,7 @@ public sealed partial class Binding
     // rewritten to the completed Origins.
     private void CompleteOriginDeclaration(OriginDeclaration? declaration)
     {
-        if (declaration?.Forming is not { State: 1 } forming)
+        if (declaration is null || declaration.Forming.State != 1)
         {
             return;
         }
@@ -813,7 +813,7 @@ public sealed partial class Binding
             }
         }
 
-        this.SubstituteOriginEqualities(declaration, forming.Pending);
+        this.SubstituteOriginEqualities(declaration);
         this.CompletePendingOrigins(declaration);
         var visitor = this.originRewriteVisitor ??= new(this);
         visitor.Declaration = declaration;
@@ -841,9 +841,9 @@ public sealed partial class Binding
     // with no premise (SPEC 15.3.4, 15.6.1, 15.6.5); an equality of two unfixed slots substitutes nothing in a round, and once a later
     // round has fixed one of them, it fixes the other to that one's region; a slot no equality fixes completes as its own region. The
     // clause is judged against the initializer (ValidateOriginRelations).
-    private void SubstituteOriginEqualities(OriginDeclaration declaration, List<PendingOriginSlot> slots)
+    private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
-        var (regions, changed) = (0, false);
+        var (slots, regions, changed) = (declaration.Forming.Pending, 0, false);
         for (var pass = 0; pass <= declaration.Relations.Length; pass++)
         {
             changed = false;
@@ -931,7 +931,7 @@ public sealed partial class Binding
             {
                 // An enclosing input can complete an equality class containing a nested
                 // signature or result. Such dependent occurrences must not elide first.
-                foreach (var pending in declaration.Forming.Pending)
+                foreach (var pending in slots)
                 {
                     if (ReferenceEquals(pending.Origin, origin))
                     {
