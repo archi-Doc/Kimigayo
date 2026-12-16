@@ -59,7 +59,11 @@ public sealed partial class Binding
             types[i] = this.ClassForm(types[i], scope, out _); // SPEC 8.2.3, 14.9.2 step 2: the sources meet in their classes' form in the join's view ((ii); PLAN G1226)
         }
 
-        for (var i = 0; i < types.Count; i++)
+        // SPEC 14.9.2 step 2, 15.3.6, 15.8.2 (PLAN G2267): where a source names an Origin without a candidate, which fits every Origin and is
+        // fitted by none, the common Type's Origins are their candidates over every source (PlaceCommonType), so the first Type that all fit
+        // stands only where that fold forms none (a contravariant difference); an anonymous function's result alike (the function is the part).
+        var (accepted, folds) = ((BoundType?)null, types.Count > 1 && this.NamesCandidateless(types));
+        for (var i = 0; i < types.Count && accepted is null; i++)
         {
             var candidate = types[i];
             var fitsAll = true;
@@ -68,15 +72,17 @@ public sealed partial class Binding
                 fitsAll = this.IsSubtype(types[j], candidate);
             }
 
-            if (fitsAll)
+            if (fitsAll && !folds)
             {
                 return candidate;
             }
+
+            accepted = fitsAll ? candidate : null;
         }
 
         // SPEC 3.5.3, 14.9.2: sources that differ only in safe reference layers over one read Type unify to that Type,
         // and each reference source is value-read. Sources with the same layers keep the borrow rule below.
-        if (this.ReadTypeUnification(types, scope, site) is { } scalar)
+        if (accepted is null && this.ReadTypeUnification(types, scope, site) is { } scalar)
         {
             return scalar;
         }
@@ -121,6 +127,7 @@ public sealed partial class Binding
         }
 
         // No common base is searched; unrelated sources require an annotation.
+        (failure, common) = failure != ComparisonFailureKind.None && accepted is not null ? (ComparisonFailureKind.None, accepted) : (failure, common);
         return failure == ComparisonFailureKind.None ? common : null;
     }
 

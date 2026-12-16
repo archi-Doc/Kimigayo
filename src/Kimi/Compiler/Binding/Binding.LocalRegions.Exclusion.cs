@@ -10,8 +10,8 @@ namespace Kimi.Compiler;
 // `let` locals without a candidate" (PLAN G2267).
 // - Responsibility: the one answer to whether a whole bound of a variable takes no part in that variable's candidate (TakesNoPart), and each
 //   former's use of it over the variable's upper bounds: the meet of two (CandidateMeet: a call's Origins, a construction's slots, an Origin
-//   an initializer omits) and a region's bounds (LeaveOut: a case variable's whole bounds, CaseAtoms; a call's region read by its sources,
-//   ValueSources).
+//   an initializer omits, a join's covariant Origins, NamesCandidateless) and a region's bounds (LeaveOut: a case variable's whole bounds,
+//   CaseAtoms; a call's region read by its sources, ValueSources).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
 //   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf).
 // - Outputs: the bounds that take part; whether a region's reading may leave one out (ReadsShorter), a function of its rows.
@@ -85,6 +85,23 @@ public sealed partial class Binding
         return mutable;
     }
 
+    // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
+    private bool NamesCandidateless(List<BoundType> types)
+    {
+        for (var i = 0; this.formingBody.IsBody && i < types.Count; i++)
+        {
+            foreach (var origin in types[i].CarriesOrigin ? this.SummaryOf(types[i]).Nodes : [])
+            {
+                if (this.Candidateless(origin, this.formingBody))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 15.3.6: the meet of a variable's upper bounds read so far, `candidate`, and one more whole bound `bound`, for a variable formed at
     // `former` in the body being bound: one that takes no part is left out beside one that does. The order of the bounds does not matter: the
     // candidate read so far takes no part exactly where none of its bounds does.
@@ -115,9 +132,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: whether `bound`, one whole bound of a variable formed at `former` in `body`, takes no part in that variable's candidate:
-    // each of its atoms (1) has no candidate (Candidateless), (2) is formed by a `let` declaration (FormingPart) that the one `former` belongs
-    // to (DeclarationOf; with none, `former` itself) is or precedes and (3) reaches nothing: for a variable of an earlier declaration, by
-    // every bound the body's relations give the local's region it is (ReachesNothing); else by its own row, which (1) read.
+    // each of its atoms (1) has no candidate (Candidateless), (2) is formed by a `let` declaration (FormingPart; an anonymous function's
+    // result: the function) that the one `former` belongs to (DeclarationOf; with none, `former` itself) is or precedes and (3) reaches
+    // nothing: for a variable of an earlier declaration, by every bound the body's relations give the local's region it is (ReachesNothing);
+    // else by its own row, which (1) read.
     private bool TakesNoPart(BoundOrigin bound, Koto former, ExecutableBody body)
     {
         for (var i = 0; bound.Kind == OriginKind.Intersection && i < bound.Operands.Count; i++)
@@ -128,12 +146,14 @@ public sealed partial class Binding
             }
         }
 
-        if (bound.Kind == OriginKind.Intersection || !this.Candidateless(bound, body) || FormingPart(bound) is not { } part)
+        // SPEC 15.8.2: an Origin without a candidate that an anonymous function's body forms "gives the published Origin no bound".
+        var function = former is FunctionKoto { IsAnonymous: true };
+        if (bound.Kind == OriginKind.Intersection || !this.Candidateless(bound, body) || (function ? former : FormingPart(bound)) is not { } part)
         {
             return bound.Kind == OriginKind.Intersection;
         }
 
-        var declaration = DeclarationOf(former);
+        var declaration = function ? former : DeclarationOf(former);
         return ReferenceEquals(declaration, part) ||
             ((declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body));
     }
