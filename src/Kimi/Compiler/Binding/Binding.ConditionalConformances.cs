@@ -472,23 +472,9 @@ public sealed partial class Binding
     private ConstraintProof PathEvidence(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
         => FailedPath(path) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConformanceConditions(path, type, scope, site);
 
+    // SPEC 8.8.2: the declared path's conditions at the declared Self at this Type (DeclaredPathAt); Unknown where it does not form.
     private ConstraintProof ProveConformanceConditions(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
-    {
-        if (path.InheritedFrom is not null)
-        {
-            // SPEC 8.8.2: the declared path's conditions at the declared Self at this Type (BoundConformancePath.DeclaredPath); where the
-            // generic Self was refused, the instance's is formed one base clause at a time. A Type past the limit is refused here.
-            this.inheritedPremiseSteps++;
-            if (path.DeclaredSelf is { } layer)
-            {
-                return this.StoredType(layer, type) is { } declared ? this.ProveConformanceConditions(path.DeclaredPath!, declared, scope, site) : ConstraintProof.Unknown;
-            }
-
-            return this.StoredType(path.InheritedBase!, type) is { } parent ? this.ProveConformanceConditions(path.InheritedFrom, parent, scope, site) : ConstraintProof.Unknown;
-        }
-
-        return this.ProveConditionalPremises(path.Premises, type, scope, site);
-    }
+        => this.DeclaredPathAt(path, type) is { } declared ? this.ProveConditionalPremises(declared.Path.Premises, declared.Type, scope, site) : ConstraintProof.Unknown;
 
     private ConstraintProof ProveConditionalPremises(SyntaxFormKoto? premises, BoundType type, BindingScope scope, QuerySite site)
     {

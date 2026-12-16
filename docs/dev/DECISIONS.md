@@ -34031,6 +34031,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     asking identity in the declaration frame (`AnchorsTopIn` reads every anchor top where no body is named, and the frame drops R5).
   - **Amends** BU-303 (its "rule Top" for an anchor is I3, `Anchor`) and R7-M300 ("`Origins.OriginOutlives` stays the own-body fact" now
     holds for no anchor).
+- **R7-M414 A conformance path's Origin conditions at a Type are one member** (Back, 2026-12-17; PLAN G2389; owner O-860 (A); design `ret-hold/g2389/design.md` section 6, M's read r1 ACCEPT WITH CONDITIONS).
+  - **Decision.** A conformance path's Origin conditions at a Type are one member, `PathConditions` with `SupplyPremises`, in `Binding.ConformanceConditions.cs`. `PathConditions` reads the path at its declared path and Self (`DeclaredPathAt`, which Prove also reads), substitutes its column, and gives its `when` premises as atoms. `SupplyPremises` gives what the reference supplies, the family clause excluded.
+    - Neither member selects or proves anything; the scope given only forms Types.
+    - The evidence for an atom is each reader's judgment: a use's `SelectConformance` in its scope (8.2.3), or, for a record without a use, the Origin-free match, which 8.9.1 makes exact.
+  - **Its readers.** `OweEvidence`'s walk (8.9.2 at the use, unchanged) and a record's closure (T).
+  - **`DeclaredPathAt`** is the one walk from a path to the path that declares it. It counts `InheritedPremiseWork` once per step and is null where `StoredType` fails. `ProveConformanceConditions` reads it, and its own recursive chain is deleted.
+  - **Rejected.**
+    - (a) One row list filtered by the body: it loses 8.9.2 below a `when` premise (`b-nalt-v`).
+    - (b) A transitive fact selected in head scopes: it opens `m-ref2-i`.
+    - (c) A transitive fact shared by the body: it walks paths no use takes (`m-grow-v`'s chain), and its rests are not the use's.
+    - (d) r8's copy of the column: it opens `c11when-i`.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
