@@ -33,40 +33,18 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, int> handedSeen = new(ReferenceEqualityComparer.Instance); // Each part's shallowest depth (Binding.Enters).
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
 
-    // SPEC 15.6.4: a callee's retention under a call's Subst (a Fn, Requirement or Virtual MIR callee, the function the Subst targets, or an
-    // Intrinsic one's library declaration; its default templates are A5's), called in `definition`, in the Semantics case `cases` (SPEC
-    // 8.15; none for a case-free reading): every Type the instance hands its contract is read in the case after the call's substitution,
-    // never through a cased substitution (InstanceRetention; DECISIONS R4-M246), so its key holds the case-free substitution and the
-    // view's cases of the binders it reads (CasesOf).
-    // A requirement on a Self with no abstract part retains what its witness's instantiated contract retains (SPEC 8.15, 15.6.4): the Body
-    // RequirementImplementation answers, read under its own instance; any other answer keeps the requirement's contract (a shim's
-    // declaration is the requirement, a Storage witness's operation has its signature, a failure is the failed input).
+    // SPEC 15.6.4: the retention of a direct call of a callee under its Subst (a Fn, Requirement or Virtual MIR callee, the function the
+    // Subst targets, or an Intrinsic one's library declaration; its default templates are A5's), called in `definition`, in the Semantics
+    // case `cases` (SPEC 8.15; none for a case-free reading): the contract of the function the call runs (ContractRetains). A requirement
+    // on a Self with no abstract part runs its witness (SPEC 8.15, 9, 15.6.4; DECISIONS R7-M127): the Body RequirementImplementation
+    // answers, read under its own instance, whose Self is none, so it runs itself; any other answer keeps the requirement's contract (a
+    // shim's declaration is the requirement, a Storage witness's operation has its signature, a failure is the failed input).
     internal CallRetention Retains(BindingSymbol callee, Subst? subst, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
     {
         Debug.Assert(subst is null || ReferenceEquals(subst.Target, callee));
-        if (subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs)
-        {
-            return this.Retains(runs.Target!, runs.Subst, definition, cases);
-        }
-
-        // Steps 1-2: the Types the call instantiates; the callee's own Origins stay its fresh regions. The instance is read as TyCtxt.Premised
-        // makes it in the scope of the definition whose abstract Types it names (SPEC 8.2.3: identical Types are one Type there, so one
-        // carrier; PLAN G986): the calling definition's where the call's Subst brings an abstract part (a requirement on an abstract Self:
-        // `I.Item`, not `I.LentItem(step)`, under `I is Iterator`), else the callee's own, whose declaration names every abstract Type left
-        // (its declared signature with no Subst, `T is U`: slot's T and y's U; its enclosing function's). The scope is the computation's
-        // instantiated view (Binding.Retains) and part of the key; the callee's own is one per callee, so it splits no key.
-        var types = subst is null ? null : this.Intern(subst.Target, subst.Self, subst.Declaring, subst.Types, subst.Lengths, [], []);
-        var scope = types is not null && HasAbstractPart(types) ? binding.EffectPremises(definition) : binding.ConstraintScope(callee.Declaration);
-        var held = types is null ? [] : this.CasesOf(types, cases);
-        var key = new RetentionKey(callee, null, types, new(scope, held), null, binding.RetentionState, null, null);
-        if (this.retentions.TryGetValue(key, out var known))
-        {
-            return known;
-        }
-
-        var retention = this.InstanceRetention(callee, types, scope, definition, cases, held) ?? CallRetention.Limit;
-        this.retentions.Add(key, retention);
-        return retention;
+        return subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs
+            ? this.ContractRetains(runs.Target!, runs.Subst, definition, cases)
+            : this.ContractRetains(callee, subst, definition, cases);
     }
 
     // SPEC 15.6.4, 8.4 (β′, DECISIONS R4-M154): the erased signatures of a Contract's requirements on a Self, each `(inputs) -> result` with
@@ -305,6 +283,33 @@ internal sealed partial class TyCtxt
 
         declared[count] = result;
         return declared;
+    }
+
+    // SPEC 15.6.4: a callee's own contract under a Subst, memoized: every Type the instance hands its contract is read in the case after
+    // the call's substitution, never through a cased substitution (InstanceRetention; DECISIONS R4-M246), so its key holds the case-free
+    // substitution and the view's cases of the binders it reads (CasesOf).
+    private CallRetention ContractRetains(BindingSymbol callee, Subst? subst, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
+    {
+        Debug.Assert(subst is null || ReferenceEquals(subst.Target, callee));
+
+        // Steps 1-2: the Types the call instantiates; the callee's own Origins stay its fresh regions. The instance is read as TyCtxt.Premised
+        // makes it in the scope of the definition whose abstract Types it names (SPEC 8.2.3: identical Types are one Type there, so one
+        // carrier; PLAN G986): the calling definition's where the call's Subst brings an abstract part (a requirement on an abstract Self:
+        // `I.Item`, not `I.LentItem(step)`, under `I is Iterator`), else the callee's own, whose declaration names every abstract Type left
+        // (its declared signature with no Subst, `T is U`: slot's T and y's U; its enclosing function's). The scope is the computation's
+        // instantiated view (Binding.Retains) and part of the key; the callee's own is one per callee, so it splits no key.
+        var types = subst is null ? null : this.Intern(subst.Target, subst.Self, subst.Declaring, subst.Types, subst.Lengths, [], []);
+        var scope = types is not null && HasAbstractPart(types) ? binding.EffectPremises(definition) : binding.ConstraintScope(callee.Declaration);
+        var held = types is null ? [] : this.CasesOf(types, cases);
+        var key = new RetentionKey(callee, null, types, new(scope, held), null, binding.RetentionState, null, null);
+        if (this.retentions.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        var retention = this.InstanceRetention(callee, types, scope, definition, cases, held) ?? CallRetention.Limit;
+        this.retentions.Add(key, retention);
+        return retention;
     }
 
     // The retention of a callee's contract and the callables its premises hand its body (Binding.HandedSignatures, erased callables it may
