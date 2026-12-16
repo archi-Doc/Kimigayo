@@ -131,7 +131,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (!this.CheckCallOriginRelations(implementation.Binder, origins, inputs, requirement.Binder, declaringType, comparison))
+            if (this.OweClauses(implementation.Binder, origins, inputs, requirement.Binder, declaringType, comparison) is not null)
             {
                 return this.RestsOnHeld(held, ConstraintProof.Refuted); // It reads the solution above.
             }

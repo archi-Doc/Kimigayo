@@ -633,19 +633,16 @@ public sealed partial class Binding
                     }
                 }
 
-                this.failedCallClause = null;
-                if (!this.CheckCallOriginRelations(function, origins, inputs, use, null, comparison))
+                if (this.OweClauses(function, origins, inputs, use, null, comparison) is { } clause)
                 {
                     // A clause check after a held part may rest on it (RestsOnHeld): Unknown, failure none.
                     this.contractFailure = this.RestsOnHeld(heldMark, ConstraintProof.Refuted) != ConstraintProof.Refuted ? default
-                        : this.failedCallClause is { } clause
-                        ? new ComparisonFailure(
+                        : new ComparisonFailure(
                             this.ComparedRegionLimit(clause.Longer, clause.Shorter, clause.Equality, use, comparison, BorrowPattern.None) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause,
                             clause.Longer,
                             clause.Shorter,
                             clause.Equality,
-                            comparison) { Clause = clause.Syntax }
-                        : default;
+                            comparison) { Clause = clause.Syntax };
                     return false;
                 }
 

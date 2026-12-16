@@ -9,7 +9,7 @@ namespace Kimi.Compiler;
 //   use (OriginAtUse); a fit's Origin part (FitOrigin, FitConjunct) and the bounds it gives an open initializer's omitted Origins
 //   (FitOriginOutlives, BoundedInitializer) and a proven body chain's bound in the region graph (FitOrigin); a Type's clauses,
 //   its containers' included (NextClause), proven (CheckTypeOriginRelations) or obligations at an occurrence
-//   (AddTypeClauseObligations), a callee's in a comparison (CheckCallOriginRelations) and Type declarations' Origin contracts
+//   (AddTypeClauseObligations), a callee's in a comparison (ContractRelations.OweClauses) and Type declarations' Origin contracts
 //   (BindTypeOriginContracts); a comparison's region rows (LeavesBodyRows, ComparedRegionLimit); and the relation judge
 //   (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4 alone: the declaration frame (JudgeDeclarationPosition,
 //   FailedDeclaredRelation), Owned's static check (RefutedStatic) and a Callable comparison (PositionFits, ComparedRegionLimit,
@@ -872,32 +872,6 @@ public sealed partial class Binding
                 this.ClauseObligationPart(type.Components[i], occurrence, query);
             }
         }
-    }
-
-    private bool CheckCallOriginRelations(
-        Koto function, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
-    {
-        if (!this.originDeclarations.TryGetValue(function, out var declaration))
-        {
-            return true;
-        }
-
-        foreach (var relation in declaration.Relations)
-        {
-            var a = Substitute(relation.Longer);
-            var b = Substitute(relation.Shorter);
-            if ((!this.ProvesOriginOutlives(a, b, use, this.formingBody, comparison) && !this.LeavesBodyRows(a, b, use, comparison, BorrowPattern.None, relation.Syntax)) ||
-                (relation.Equality && !this.ProvesOriginOutlives(b, a, use, this.formingBody, comparison) && !this.LeavesBodyRows(b, a, use, comparison, BorrowPattern.None, relation.Syntax)))
-            {
-                this.failedCallClause = (a, b, relation.Equality, relation.Syntax);
-                return false;
-            }
-        }
-
-        return true;
-
-        BoundOrigin Substitute(BoundOrigin origin)
-            => this.Substitute(origin, SubstitutionOf(function, declaringType, default, default, origins, inputs));
     }
 
     private void BindTypeOriginContracts()

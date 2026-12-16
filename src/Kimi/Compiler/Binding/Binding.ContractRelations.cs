@@ -113,6 +113,34 @@ public sealed partial class Binding
                 use,
                 comparison) with { Part = part };
 
+    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses under its solution (`origins`,
+    // `inputs`), each proven from the premises at `use` or left to the body's rows; the first that is not, with its substituted ends and its
+    // syntax, or null.
+    private (BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax)? OweClauses(
+        Koto function, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
+    {
+        if (!this.originDeclarations.TryGetValue(function, out var declaration))
+        {
+            return null;
+        }
+
+        foreach (var relation in declaration.Relations)
+        {
+            var a = Substitute(relation.Longer);
+            var b = Substitute(relation.Shorter);
+            if ((!this.ProvesOriginOutlives(a, b, use, this.formingBody, comparison) && !this.LeavesBodyRows(a, b, use, comparison, BorrowPattern.None, relation.Syntax)) ||
+                (relation.Equality && !this.ProvesOriginOutlives(b, a, use, this.formingBody, comparison) && !this.LeavesBodyRows(b, a, use, comparison, BorrowPattern.None, relation.Syntax)))
+            {
+                return (a, b, relation.Equality, relation.Syntax);
+            }
+        }
+
+        return null;
+
+        BoundOrigin Substitute(BoundOrigin origin)
+            => this.Substitute(origin, SubstitutionOf(function, declaringType, default, default, origins, inputs));
+    }
+
     // SPEC 15.3.7 (the owner's (a)): a whole-contract comparison owes the implementation's result condition for its substituted result
     // from the required contract's premises at `use`: the result premises of a definition that assumes them, a named function's or a
     // getter's (AssumedResult; PLAN G2229), its Types' clauses included (PLAN G2223); an anonymous function's result well-formedness,

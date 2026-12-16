@@ -15,10 +15,8 @@ namespace Kimi.Compiler;
 // replaced a required Origin. One enumeration serves both (WellFormedPremises); each entry here consumes it.
 public sealed partial class Binding
 {
-    // The failure of the last definition's solve that did not hold (ContractFits; DefinitionContractFits reads it), and the declared clause a solve's
-    // CheckCallOriginRelations did not prove, with its substituted ends.
+    // The failure of the last definition's solve that did not hold (ContractFits; DefinitionContractFits reads it).
     private ComparisonFailure contractFailure;
-    private (BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax)? failedCallClause;
 
     // SPEC 15.3.7, 10.7, 15.3.6: the contract comparison of a callable definition, a Function Item's or an anonymous function's (a
     // Closure Type's, board D-822): only the implementation's instantiable call Origins are solved, all together, including an Item's
