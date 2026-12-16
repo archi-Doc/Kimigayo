@@ -158,7 +158,19 @@ public sealed partial class Binding
         // SPEC 8.5.4 (DECISIONS R7-M<m>): in a family's formation scope (AssociatedFormationScope, owned by its requirement) the conformance's
         // requirement proof reads its right-hand side's one judge, the specification's, the refinement's or the fixed side's published
         // well-formedness, and judges none of its Origin relations again.
-        return IsAssociatedRequirement(scope.Owner) ? proof : CombineProof(proof, this.CheckTypeOriginRelations(type, scope.Owner, this.JudgedBody(scope)), true);
+        // A relation the case bound leaves undecided rests, as an Unknown does on its limit, on the definition's CaseLimit record.
+        if (IsAssociatedRequirement(scope.Owner))
+        {
+            return proof;
+        }
+
+        var relations = this.CheckTypeOriginRelations(type, scope.Owner, this.JudgedBody(scope)) switch
+        {
+            OriginEntailment.Proven => ConstraintProof.Proven,
+            OriginEntailment.Undecided when this.CaseLimitOf(Definition(JudgedAt(scope))) is { } definition => this.ReadVerdict(ConstraintProof.Unknown, new PremiseFailure(definition, null), null),
+            _ => ConstraintProof.Unknown,
+        };
+        return CombineProof(proof, relations, true);
     }
 
     // The step's closing judgment, after the walk's components: a constructed part's clauses and every enclosing container's under its

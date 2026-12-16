@@ -352,6 +352,12 @@ public sealed partial class Binding
             return;
         }
 
+        if (forward == OriginJudgment.Undecided || backward == OriginJudgment.Undecided)
+        {
+            this.LimitRelation(at);
+            return;
+        }
+
         if (forward == OriginJudgment.Unrepresentable)
         {
             this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, WellFormed: row.WellFormed, Condition: condition));
@@ -573,6 +579,12 @@ public sealed partial class Binding
         if (judgment == OriginJudgment.Unrepresentable)
         {
             this.AddObligation(obligation);
+            return null;
+        }
+
+        if (judgment == OriginJudgment.Undecided)
+        {
+            this.LimitRelation(use);
             return null;
         }
 

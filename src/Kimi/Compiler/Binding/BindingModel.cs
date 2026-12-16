@@ -1450,6 +1450,7 @@ internal enum OriginJudgment : byte
     Proven,
     Refuted,
     Unknown,
+    Undecided, // The case bound leaves it open (OriginEntailment.Undecided): a limit, never an Origin relation record.
     Unrepresentable,
 }
 

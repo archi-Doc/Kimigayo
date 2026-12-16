@@ -53,6 +53,21 @@ internal enum OriginPremiseRule : byte
     Value,
 }
 
+/// <summary>The answer of a request over the premise graph (OriginPremiseClosure.Entails), in the order a conjunction takes the least of and a
+/// disjunction the greatest.</summary>
+internal enum OriginEntailment : byte
+{
+    /// <summary>Some required case's edges do not prove the relation.</summary>
+    Unproven,
+
+    /// <summary>The closure over every case does not prove it, and its cases are more than PairBinder.CaseBound (SPEC 8.15.2, 23.1.1): a limit,
+    /// never a failure of the relation (Binding.LimitRelation).</summary>
+    Undecided,
+
+    /// <summary>Each required case's edges prove it.</summary>
+    Proven,
+}
+
 /// <summary>
 /// SPEC 15.3.6: a finite premise graph over Origin expressions and its single-target closure (PLAN G74, proposal §3.5). Nodes are interned
 /// expressions, or unnamed nodes a caller adds for Origins no expression names (the Origins an abstract Type hides, for call retention); an
@@ -415,20 +430,21 @@ internal sealed class OriginPremiseClosure
     /// <summary>Whether `longer >= shorter` is entailed in every case of <paramref name="cases"/>: whether the closure from <paramref
     /// name="shorter"/> over all of them reaches it, else whether, for each pattern of the binders an edge fixes as no borrow (OwnerCases) that
     /// the cases leave free, the one over the pattern's cases does. No edge fixes any other binder so, so each part's least case follows the
-    /// fewest edges and decides the rest: the answer is each case's own. Beyond PairBinder.CaseBound patterns no part is asked (a definition
-    /// with more has its own limit, Binding.CheckCaseBound).</summary>
+    /// fewest edges and decides the rest: the answer is each case's own. Beyond PairBinder.CaseBound patterns no part is asked, and the answer
+    /// is Undecided. (Merging, in one closure, an edge that fixes a binder as no borrow with one that needs its borrow would lift that limit.)
+    /// </summary>
     /// <param name="longer">The longer node.</param>
     /// <param name="shorter">The target node.</param>
     /// <param name="cases">The Semantics cases the relation is required in (Binding.CaseSet).</param>
     /// <param name="excluded">The rule whose edges the relation may not rest on, in any part.</param>
-    /// <returns>Whether the relation is entailed.</returns>
-    internal bool Entails(int longer, int shorter, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginPremiseRule excluded = OriginPremiseRule.Target)
+    /// <returns>The answer.</returns>
+    internal OriginEntailment Entails(int longer, int shorter, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
         var entailed = this.Close(shorter, longer, cases, excluded);
         var split = this.ownerCases & cases.Free;
         if (entailed || split.IsNone || !split.WithinCaseBound)
         {
-            return entailed;
+            return entailed ? OriginEntailment.Proven : split.IsNone ? OriginEntailment.Unproven : OriginEntailment.Undecided;
         }
 
         var (pattern, work) = (BorrowPattern.None, this.LastWork);
@@ -440,7 +456,7 @@ internal sealed class OriginPremiseClosure
         }
         while (entailed && !(pattern = pattern.Next(split)).IsNone);
         this.LastWork = work;
-        return entailed;
+        return entailed ? OriginEntailment.Proven : OriginEntailment.Unproven;
     }
 
     /// <summary>The closure from <paramref name="shorter"/>, stopped once it reaches <paramref name="longer"/> (-1: never): each node
@@ -547,7 +563,7 @@ internal sealed class OriginPremiseClosure
         for (var cases = 0; !reached && left && cases < PairBinder.CaseBound; cases++)
         {
             var taken = both.Less(step);
-            reached = this.Entails(node, target, Binding.CaseSet(condition | this.borrowCases.Less(this.ownerCases) | taken, BorrowPattern.All));
+            reached = this.Entails(node, target, Binding.CaseSet(condition | this.borrowCases.Less(this.ownerCases) | taken, BorrowPattern.All)) == OriginEntailment.Proven;
             (left, step) = (!taken.IsNone, step.Next(both));
         }
 

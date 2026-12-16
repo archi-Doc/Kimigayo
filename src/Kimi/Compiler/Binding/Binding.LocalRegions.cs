@@ -3854,7 +3854,7 @@ public sealed partial class Binding
                 return judgment;
             }
 
-            if (judgment == OriginJudgment.Unknown)
+            if (judgment == OriginJudgment.Unknown || (judgment == OriginJudgment.Undecided && result == OriginJudgment.Proven))
             {
                 result = judgment;
             }

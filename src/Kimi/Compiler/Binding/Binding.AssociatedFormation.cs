@@ -71,68 +71,62 @@ public sealed partial class Binding
     // SPEC 8.5.4, 15.6.1: an associated formation is judged at its use, its Type's own relations included (CheckTypeOriginRelations), so
     // a computed or requirement Property's header has its getter's premises there (HeaderGetter). What `body`, the one that forms the use,
     // has as rows (FormApplicationRows) is left to them.
-    private bool CheckAssociatedFormation(BoundType type, Koto use, ExecutableBody body)
+    private OriginEntailment CheckAssociatedFormation(BoundType type, Koto use, ExecutableBody body)
     {
         var at = new UseScope(use);
-        if (this.CheckTypeOriginRelations(type, use, body) != ConstraintProof.Proven)
-        {
-            return false;
-        }
+        var least = this.CheckTypeOriginRelations(type, use, body);
 
         // SPEC 8.1.2: a pair layer's active slot is a conditional borrow layer whose target's Origins outlive it in its binder's borrow
         // cases. Formation is judged at its use, in no comparison (default).
-        if (this.WellFormedLayer(type, ref at, default) is { } layer &&
-            !this.AssociatedOriginsOutlive(layer.Target, layer.Outer, use, body, RequiredCondition(layer.Condition)))
+        if (least != OriginEntailment.Unproven && this.WellFormedLayer(type, ref at, default) is { } layer)
         {
-            return false;
+            least = Least(least, this.AssociatedOriginsOutlive(layer.Target, layer.Outer, use, body, RequiredCondition(layer.Condition)));
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < type.Components.Count && least != OriginEntailment.Unproven; i++)
         {
-            if (!this.CheckAssociatedFormation(type.Components[i], use, body))
-            {
-                return false;
-            }
+            least = Least(least, this.CheckAssociatedFormation(type.Components[i], use, body));
         }
 
-        return true;
+        return least;
     }
 
     // `condition` is the Semantics case in which `outer` stores `type`: the borrow cases of a pair slot (SPEC 15.6.5). In a body each stored
     // Origin's relation is a row (RetainLayerOutlives), an abstract part's owned atom included; outside one the premises prove each stored
     // Origin, the atom as a written one (PLAN G2134: one rule for concrete and abstract parts).
-    private bool AssociatedOriginsOutlive(BoundType type, BoundOrigin outer, Koto use, ExecutableBody body, BorrowPattern condition)
+    private OriginEntailment AssociatedOriginsOutlive(BoundType type, BoundOrigin outer, Koto use, ExecutableBody body, BorrowPattern condition)
     {
+        var least = OriginEntailment.Proven;
         if (body.IsBody)
         {
-            return true;
+            return least;
         }
 
         // Formation's own relation, at its use and in no comparison (default).
         var at = new UseScope(use);
-        if ((this.StoredSlot(type, ref at, out var slot, default) is { } origin && !this.ProvesOriginOutlives(origin, outer, use, body, condition | RequiredCondition(slot))) ||
-            (this.OwnedOrigin(type) is { } owned && !this.ProvesOriginOutlives(owned, outer, use, body, condition)))
+        if (this.StoredSlot(type, ref at, out var slot, default) is { } origin)
         {
-            return false;
+            least = Answer(origin, condition | RequiredCondition(slot));
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        if (least != OriginEntailment.Unproven && this.OwnedOrigin(type) is { } owned)
         {
-            if (!this.ProvesOriginOutlives(type.OriginArguments[i], outer, use, body, condition))
-            {
-                return false;
-            }
+            least = Least(least, Answer(owned, condition));
         }
 
-        for (var i = 0; i < PartCount(type); i++)
+        for (var i = 0; i < type.OriginArguments.Count && least != OriginEntailment.Unproven; i++)
         {
-            if (!this.AssociatedOriginsOutlive(Part(type, i), outer, use, body, condition))
-            {
-                return false;
-            }
+            least = Least(least, Answer(type.OriginArguments[i], condition));
         }
 
-        return true;
+        for (var i = 0; i < PartCount(type) && least != OriginEntailment.Unproven; i++)
+        {
+            least = Least(least, this.AssociatedOriginsOutlive(Part(type, i), outer, use, body, condition));
+        }
+
+        return least;
+
+        OriginEntailment Answer(BoundOrigin longer, BorrowPattern cases) => this.AnswerOriginOutlives(longer, outer, use, body, default, cases, OriginPremiseRule.Target);
     }
 
     private BoundType? InheritedAssociatedFormation(Koto node)

@@ -74,8 +74,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.1, 15.6.5: the judgment of an Origin obligation's relation; `==` holds when both directions do, and otherwise takes
-    // the worse direction, Refuted before Unknown before Unrepresentable. `reversed` tells that the reverse direction decides it, so
-    // a record names that direction's longer end first.
+    // the worse direction (Severity). `reversed` tells that the reverse direction decides it, so a record names that direction's longer end
+    // first.
     internal OriginJudgment JudgeOriginObligation(in BindingObligation obligation, out bool reversed)
     {
         reversed = false;
@@ -183,11 +183,15 @@ public sealed partial class Binding
     // values prove it (LeavesBodyRows, O-400 (b)).
     internal bool ReadsAsValue(BoundOrigin end, Koto use, BorrowPattern least) => !ReferenceEquals(this.RegionValueAtUse(end, use, least), end);
 
-    // The order in which a judgment fails a relation: Refuted before Unknown before Unrepresentable.
+    // The answer of two relations that must both hold.
+    private static OriginEntailment Least(OriginEntailment a, OriginEntailment b) => a < b ? a : b;
+
+    // The order in which a judgment fails a relation: Refuted before Unknown before Undecided before Unrepresentable.
     private static int Severity(OriginJudgment judgment) => judgment switch
     {
-        OriginJudgment.Refuted => 3,
-        OriginJudgment.Unknown => 2,
+        OriginJudgment.Refuted => 4,
+        OriginJudgment.Unknown => 3,
+        OriginJudgment.Undecided => 2,
         OriginJudgment.Unrepresentable => 1,
         _ => 0,
     };
@@ -222,7 +226,8 @@ public sealed partial class Binding
         => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison, least);
 
     // SPEC 15.6.1: the judge reads premises alone, so a relation between two fixed Origins it does not prove is Unknown, a region at a fixed
-    // end included, whose value is no premise: no reader takes it as holding. A caller that leaves a row asks ConstrainsRegions first.
+    // end included, whose value is no premise: no reader takes it as holding; one the case bound leaves undecided is Undecided. A caller that
+    // leaves a row asks ConstrainsRegions first.
     private OriginJudgment JudgeOriginAtoms(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, BorrowPattern condition = default)
     {
         if (RegionIn(shorter, body))
@@ -230,7 +235,8 @@ public sealed partial class Binding
             return OriginJudgment.Proven;
         }
 
-        if (this.ProvesOriginOutlives(longer, shorter, use, body, condition))
+        var answer = this.AnswerOriginOutlives(longer, shorter, use, body, default, condition, OriginPremiseRule.Target);
+        if (answer == OriginEntailment.Proven)
         {
             return OriginJudgment.Proven;
         }
@@ -243,7 +249,7 @@ public sealed partial class Binding
         }
 
         return longer.Kind == OriginKind.Unbound || shorter.Kind == OriginKind.Unbound ? OriginJudgment.Unrepresentable
-            : FixedIn(longer, body) && FixedIn(shorter, body) ? OriginJudgment.Unknown
+            : FixedIn(longer, body) && FixedIn(shorter, body) ? (answer == OriginEntailment.Undecided ? OriginJudgment.Undecided : OriginJudgment.Unknown)
             : OriginJudgment.Proven;
     }
 
@@ -470,18 +476,23 @@ public sealed partial class Binding
     // (EntailsOrigin; a HeldResult row's, PublishedPremise).
     private bool ProvesOriginOutlives(
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRule excluded = OriginPremiseRule.Target)
+        => this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, excluded) == OriginEntailment.Proven;
+
+    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, CheckTypeOriginRelations and
+    // AssociatedOriginsOutlive); every other reader needs the proof alone.
+    private OriginEntailment AnswerOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRule excluded)
     {
         var version = this.originStateVersion;
         longer = this.OriginAtUse(longer, use, comparison, condition);
         shorter = this.OriginAtUse(shorter, use, comparison, condition);
         this.OriginProofMetrics?.Enter(this.originPremiseDepth);
-        var proven = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded);
+        var answer = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded);
         if (version != this.originStateVersion)
         {
             throw new InvalidOperationException($"The Origin proof of `{longer} outlives {shorter}` changed inference or obligation state (PLAN G74).");
         }
 
-        return proven;
+        return answer;
     }
 
     // SPEC 15.4.4 (PLAN G74 U1): the constraint a fit collects. A fit that requires a value to outlive an Origin omitted in a local's
@@ -844,20 +855,20 @@ public sealed partial class Binding
     // anchor of it), is not this proof's: premises never decide it, also where they prove an end alone (an anchor is above every Origin of
     // its body, and x -> anchor -> t still needs x outlives t), and it never decides applicability. It is the row of the site that forms
     // the Type there (RequireClause; DECISIONS R7-M318, PLAN G2002).
-    private ConstraintProof CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body)
+    private OriginEntailment CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body)
     {
-        var cursor = ClausesOf(type);
-        while (this.NextClause(type, ref cursor, at, out var clause))
+        var (cursor, least) = (ClausesOf(type), OriginEntailment.Proven);
+        while (least != OriginEntailment.Unproven && this.NextClause(type, ref cursor, at, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
-            if (!ConstrainsRegions(a, b, body) &&
-                (!this.ProvesOriginOutlives(a, b, at, body, clause.Condition) || (clause.Equality && !this.ProvesOriginOutlives(b, a, at, body, clause.Condition))))
+            if (!ConstrainsRegions(a, b, body))
             {
-                return ConstraintProof.Unknown;
+                least = Least(least, this.AnswerOriginOutlives(a, b, at, body, default, clause.Condition, OriginPremiseRule.Target));
+                least = clause.Equality ? Least(least, this.AnswerOriginOutlives(b, a, at, body, default, clause.Condition, OriginPremiseRule.Target)) : least;
             }
         }
 
-        return ConstraintProof.Proven;
+        return least;
     }
 
     // SPEC 15.3.3, 15.6.1: a Type's own clauses are premises of its definition and obligations of each use, so a local annotation

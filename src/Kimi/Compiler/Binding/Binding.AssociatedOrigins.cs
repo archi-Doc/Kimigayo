@@ -318,7 +318,12 @@ public sealed partial class Binding
                 HirTables.Symbol(node) is { Kind: BindingSymbolKind.AssociatedType } associated && AssociatedFormationType(node) is { } definition)
             {
                 definition = this.SubstituteStoredOrigins(definition, associated.Declaration, this.AssociatedParameters(node));
-                if (!this.CheckAssociatedFormation(definition, node, default))
+                var formed = this.CheckAssociatedFormation(definition, node, default);
+                if (formed == OriginEntailment.Undecided)
+                {
+                    this.LimitRelation(node);
+                }
+                else if (formed == OriginEntailment.Unproven)
                 {
                     this.Record(node, BindingFailure.InvalidOrigin, []);
                     if (node is IsKoto { Right: { } specified })
@@ -331,8 +336,17 @@ public sealed partial class Binding
 
         foreach (var (use, projection, body) in this.associatedApplications)
         {
-            if (this.CheckTypeOriginRelations(projection, use, body) != ConstraintProof.Proven ||
-                (this.AppliedFormation(projection, this.ConstraintScope(use)) is { } formation && !this.CheckAssociatedFormation(formation, use, body)))
+            var formed = this.CheckTypeOriginRelations(projection, use, body);
+            if (formed != OriginEntailment.Unproven && this.AppliedFormation(projection, this.ConstraintScope(use)) is { } formation)
+            {
+                formed = Least(formed, this.CheckAssociatedFormation(formation, use, body));
+            }
+
+            if (formed == OriginEntailment.Undecided)
+            {
+                this.LimitRelation(use);
+            }
+            else if (formed == OriginEntailment.Unproven)
             {
                 this.Record(use, BindingFailure.InvalidOrigin, []);
             }

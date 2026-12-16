@@ -1476,7 +1476,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRule.Identity);
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRule.Identity) == OriginEntailment.Proven;
         provisional |= !holds && incomplete;
         return holds;
     }

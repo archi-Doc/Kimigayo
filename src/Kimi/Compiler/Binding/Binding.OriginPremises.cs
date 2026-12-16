@@ -91,17 +91,17 @@ public sealed partial class Binding
     // and the closure from `shorter` decides the relation in each case that has `condition`'s borrows (OriginPremiseClosure.Entails); its
     // work is linear in the graph. The closure follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body`
     // is the body the request is made in.
-    private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
+    private OriginEntailment EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
         if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
         {
-            return true;
+            return OriginEntailment.Proven;
         }
 
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
         var environment = this.BeginRequest(use, body, comparison, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
-        bool entailed;
+        OriginEntailment entailed;
         try
         {
             var closure = environment.Closure;
@@ -116,33 +116,29 @@ public sealed partial class Binding
         // SPEC 15.3.6, 15.6.1: in a comparison R5 depends on the request's shorter end (ExtractOriginPremises), so a meet there is judged
         // operand by operand: `(a and b) outlives c` needs `a outlives c` and `b outlives c`, and `x outlives a` proves
         // `x outlives (a and b)`.
-        if (entailed || !InComparison(comparison))
+        if (entailed == OriginEntailment.Proven || !InComparison(comparison))
         {
             return entailed;
         }
 
         if (longer.Kind == OriginKind.Intersection)
         {
-            for (var i = 0; i < longer.Operands.Count; i++)
+            entailed = OriginEntailment.Proven;
+            for (var i = 0; i < longer.Operands.Count && entailed != OriginEntailment.Unproven; i++)
             {
-                if (!this.EntailsOrigin(longer.Operands[i], shorter, use, body, comparison, condition, excluded))
-                {
-                    return false;
-                }
+                entailed = Least(entailed, this.EntailsOrigin(longer.Operands[i], shorter, use, body, comparison, condition, excluded));
             }
 
-            return true;
+            return entailed;
         }
 
-        for (var i = 0; i < shorter.Operands.Count; i++)
+        for (var i = 0; i < shorter.Operands.Count && entailed != OriginEntailment.Proven; i++)
         {
-            if (this.EntailsOrigin(longer, shorter.Operands[i], use, body, comparison, condition, excluded))
-            {
-                return true;
-            }
+            var operand = this.EntailsOrigin(longer, shorter.Operands[i], use, body, comparison, condition, excluded);
+            entailed = operand > entailed ? operand : entailed;
         }
 
-        return false;
+        return entailed;
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin

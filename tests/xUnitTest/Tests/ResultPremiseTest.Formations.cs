@@ -303,6 +303,39 @@ public partial class ResultPremiseTest
     [InlineData("func f<s/T, U>(x: ref/i32 during c, q: raw/i32) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    U is Owned\n    unsafe\n        let v: uniq/i32 during c = (*q)@uniq\n    return 0\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd@(*q)@uniq")] // id-raw-i (I)
     public void ARelationInEveryCaseIsProvenInEachByItsPremises(string program, string records) => AssertRecords(program, records);
 
+    // SPEC 8.15.2, 23.1.1 (M's o757 ruling 48, B's on req7): a relation only its Semantics cases prove, over more pair binders than
+    // PairBinder.CaseBound admits, is undecided. In a signature without parts it is the located limit, also where it fails in some case; in a
+    // definition it rests on the CaseLimit record, the only one (a declaration's relation and a body's formation). Within the bound it is
+    // decided: accepted, or an Origin relation record where the last pair's borrow case (`proven` false) has no premise. The limit sits where
+    // that record does: a formation's (`H<U> during p`) at the written Type's root, `Option<H<U> during p>`, where the declaration judge forms
+    // its rows (DeclarationTypeRoot).
+    [Theory]
+    [InlineData("requirement", 6, true, "")]
+    [InlineData("requirement", 6, false, "UnprovenOriginRelation_Kd@ref/U during p")]
+    [InlineData("requirement", 7, true, "Unsupported_Kd@ref/U during p")]
+    [InlineData("requirement", 7, false, "Unsupported_Kd@ref/U during p")]
+    [InlineData("formation", 6, true, "")]
+    [InlineData("formation", 6, false, "UnprovenOriginRelation_Kd@Option<H<U> during p>")]
+    [InlineData("formation", 7, true, "Unsupported_Kd@Option<H<U> during p>")]
+    [InlineData("associated", 6, true, "")]
+    [InlineData("associated", 7, true, "Unsupported_Kd@U.(Lend).Item(p)")]
+    [InlineData("function", 6, true, "")]
+    [InlineData("function", 7, true, "OwnershipCaseLimit_Kd@signature")]
+    [InlineData("function", 7, false, "OwnershipCaseLimit_Kd@signature")]
+    public void ARelationBeyondTheCaseBoundIsTheLimit(string form, int pairs, bool proven, string records)
+    {
+        var every = Enumerable.Range(1, pairs).ToArray();
+        var generics = string.Join(", ", every.Select(static i => $"s{i}/T{i}"));
+        var inputs = string.Join(", ", every.Select(i => $"x{i}: s{i}/T{i}" + (proven || i < pairs ? $", w{i}: ref/(s{i}/T{i}) during p" : string.Empty)));
+        var held = form switch { "formation" => "H<U> during p", "associated" => "U.(Lend).Item(p)", _ => "ref/U during p" };
+        var signature = $"r<{generics}, U>({inputs}, h: (i32) -> Option<{held}>) -> Option<ref/U>";
+        var clauses = string.Concat(every.Select(static i => $"        s{i} is owner or ref\n")) + (form == "associated" ? "        U is Lend\n" : string.Empty);
+        var program = "struct H<X> {k}\n    public let v: Option<ref/X during k>\ncontract Lend\n    associate Item(step) for ref/Self during step\n" +
+            (form == "function" ? "struct S\n" : "contract K\n") + $"    func {signature}\n{clauses}" +
+            (form == "function" ? "        let n: Option<H<U> during p> = .None\n        return .None\n" : string.Empty) + "public func main() => ()\n";
+        AssertRecords(program, records.Replace("signature", signature));
+    }
+
     private static void AssertRecords(string program, string records)
         => Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(program).Diagnostics.Select(x => $"{x.Code}@{Text(program, x.Span)}")));
 }
