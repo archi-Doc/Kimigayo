@@ -33167,6 +33167,128 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Not here:** the Item's Constraints, proven at its reference; the Type that a call infers for a slot (G2225, G2234); a layer over a projection (G2227). These stay in their rows.
   - **Rejected.** A row for each clause between fixed Origins at the value call: a second owner of what `CheckCallTypes` judges.
 
+- **R7-M386 The code an erased call runs knows its callee's open slots: a position fits an argument where an instance makes their Types one,
+  and a call or Function Item that may run a specialization or an override is erased (PLAN G2295)** (Back, 2026-12-16; class 1, native use
+  after free in safe code on dev; Major, an acceptance mover, invalid accepted to rejected with named valid ones; M's `ret-hold/m-ruling.md`
+  ruling 1, point 3, M's label ruling `ret-hold/owner-q-a2/m-label.md`, M's `m-read-t3` point 2 (the Item path is A's); the owner's O-840 (A),
+  O-841 (A); the re-scope read `ret-hold/rescope-a/read.md` (continue); Q-1296, D-1946; aa3911953, 7987ba6ce, ea5c600e6, da7e5702d on
+  `claude/b-g2295`; `artifacts/units/ret-hold/`) SPEC 15.6.4, 8.13.3, 8.15.1, 8.2.3, 4.4, 15.4.3. **Supersedes in part
+  R4-M154** (rule 2 at an erased callee: "a position whose Type can hold a value of its Type" was read with the two Types as they stand; rule
+  3's list of callees erased themselves: "a virtual or overriding callee on an abstract declaring Type", now one whose declaring Type varies
+  by instance, a length included, and a callee whose open key may select an explicit specialization, called or taken as a Function Item).
+  The reason that no longer holds: only a requirement's witness and an override were taken as code written for one instance. SPEC 8.13.3
+  runs a specialization wherever its key matches after substitution ("Calls and function references" alike), and a length parameter is an
+  open term that an instance fixes (4.4, 8.15.1).
+  - **Defect.** At a callee the call does not fix (a Function value, a Callable bound, a requirement on an abstract Self, a virtual), a result
+    or written storage whose borrow has an abstract Type or a length parameter under it (`ref/U`, `ref/[N of i32]`, `Option<ref/T>`) kept
+    no argument whose Type is written: `Fits` compared the Types as they stand. `func g<U>(f: (ref/i32) -> ref/U, y: uniq/Array<i32>, ..)`
+    with U = i32 reads freed storage after `y` is written (`g2278/review-a/p/n-fv-i`). Calls that may run an explicit specialization at an
+    open key (`pick<T>` with `specialize func pick<i32>(..) => e`, called from `g<U>`) were read by their original contract as a named
+    callee, and so were Function Items of every erased callee (a specialized function, a virtual on `Base<[N of i32]>`), in a local, a
+    Field, a tuple, a result or behind `ref/`. All are native on dev's poison build (-842150451 for 7, O0 and O2).
+  - **Rule, with its owners.**
+    - `Binding.Fits` (Binding.Retention.Sources.cs) asks `MayUnify` as well, in an erased callee's computation (`retentionErased`) and
+      where either Type `VariesByInstance`. The code that runs knows each open slot, and an unproven absence of retention never permits
+      access. `ref/(U, i32)` and `ref/[N of i64]` still keep no i32 array. A named generic callee's own body keeps the strict test: it is
+      checked for every binding (8.15.1). The one comparison serves `Holds`, `Borrows`, `UnnamedKinds` and `Identical`.
+    - `TyCtxt.ErasedCallee` (TyCtxt.Retention.Calls.cs) is the one decision of whether the code that runs may know a part the call does
+      not fix. It has three arms: a requirement on a Self with an abstract part (Relates true; the exact complement of Dispatch's
+      `RequirementImplementation`), a virtual or override whose Declaring varies by instance (Relates false), and a callee whose open key
+      may still select a specialization, asked of SPEC 8.13.3's owner `TyCtxt.Implementation(callee, types, 1)` (Relates false).
+    - Two paths ask that decision. The symbol path (`InstanceRetention`) asks it as before. The Value path of a Function Item
+      (`Retains(BoundType ..)`, core not a Closure) asks `ErasedCallee(core.Symbol, SubstOfItem(core))`. Where it answers, the Item takes
+      the erased branch with that answer (its Binder, Declaring and Relates), keyed by `(core.Symbol, signature, item Subst,
+      ConstraintScope(use))`. That key is distinct from the symbol path's (no signature) and the Function value's (no callee). An Item
+      that `ErasedCallee` does not answer keeps the owner path.
+    - An erased callable's inputs and result are read in the calling definition's view (`EffectPremises(definition)`, the scope the memo
+      key already holds), a Function value's as a requirement's. An identity premise is read (`E is Node`: Refuted against i32, 8.2.3);
+      no other Constraint is.
+  - **Representation.** `BoundType.VariesByInstance` (BindingModel.cs), computed once in the constructor: an abstract part, or a
+    non-constant length (an array's `LengthExpression`, an Item's `LengthArguments`), at any depth through components and the held row.
+    `HasAbstractPart` stays narrow. Dispatch and the premise readers need it so: a length-only Self has a fixed witness, and 8.13.1 allows
+    no Container-argument specialization.
+  - **What it removes.** The Item path's own reading of an erased callee: one decision now serves both paths. The `HasAbstractPart`
+    gate of the virtual arm and of `Fits` is gone. `ErasedCallee` is no longer static.
+  - **Routes** (`ret-hold/rescope-a/routes.md`, 26 routes of `ErasedCallee`'s family: the arms S, V, Q and F crossed with both paths
+    and every Item holder; all attacked on dev and r3). r3 closes 10 (1, 2, 3, 4, 14's length form, 16, 18, 22, 25, 26). r4 closes 8
+    (6, 7, 8, 10, 11, 12, 13, 20: an Item in a local, a Field, a tuple, returned, `ref/` of an Item, called inside a Closure or a local
+    function, a virtual's Item; each native on dev). 4 are outside A, with their rows: 15 and 24 (an Item or a requirement handed to a
+    visible callee) → `ret-hold` T2, G2295's handed half; 17 (a visible helper forwarding a specialized call, s06) → G2356; 21 (a virtual
+    that a visible callee calls) → G2311. 4 leak nowhere: 5 (a closed or apart key), 9 (an Item in an Option: a TypeMismatch_Kd frame),
+    19 (an override on a varying deriving Type: Unsupported_Kd), and 23 (a requirement's Item: Unsupported_Kd). The re-review's untried
+    axis also leaks nowhere: dev, r3 and r4 refuse every I form and accept every V twin. That axis is a concrete position reached only
+    through an Origin relation of a handed callable (`attack-a3/r4/`, rel01 to rel07). Routes 17, 21 and 24 are one transitive fact with
+    three owners (G2356, G2311, T2), whose rules must agree on what "the body may run code that knows its slots" publishes. [The
+    attacker's note, `attack-a3/review-r4.md`.]
+  - **Moves (Q13), against dev ff7caa359.**
+    - **r4 head (da7e5702d), B's gate run** (`artifacts/gates/b-g2295/da7e5702d/summary.txt`):
+      - call_sets (25,215 labels): no valid lost, no invalid opened, no new internal.
+      - Respelled set (571 programs and 822 respellings): 234 moves. 210 invalid ones go from accepted to refused: 70 labelled I, and 140
+        `-w` I twins whose suffix the gate's labels do not read. 22 invalid programs already refused by a frame (UnprovenConstraint_Kd,
+        TypeMismatch_Kd, TransferRequired_Kd) gain an independent ComparisonLoanConflict_Kd (SPEC 23.1.2). 2 valid ones go from refused to
+        accepted: `attack-a3/p/id13-in-v` and its respelling (r3's identity read: under `E is Flag` an `ref/i32` result holds nothing of
+        y). No valid one is lost. The gate's FAIL is this list of moves.
+      - Light 724, grid 100 and heavy 16,723: 0 moves.
+      - Tests: the whole suite 56,412 / 0 (snapshot 0, native runs 12,688); the focused classes 8,931 / 0.
+      - Generator (`artifacts/soundness/b-g2295-r4`): 0 findings.
+      - Natives (`ret-hold/gates-r4/natives.txt`): r4's routes' I twins (nfi01, 03, 04, 05, 13; nrt-fld, -tup, -ret, -ref, -clo, -loc,
+        -vit) print -842150451 at O0 and O2 on dev's poison build, and the -v twins print 7. r4 refuses every one of those I twins.
+    - **The attack lists of rounds 1 to 3, on r3 (ea5c600e6)** (`ret-hold/gates-r3/`; r4 changes only the Item path, which the set above
+      covers):
+      - 4,258 programs (`attack-a`, `attack-a2` with its generator's 867, their respellings, both argument orders): 1,499 invalid refused;
+        85 refused programs gain an independent record, none loses one; 9 valid lost, the rare forms below.
+      - Family list (2,681): 102 invalid refused, 3 records added. 8 programs labelled V are refused: `a-own-*` (5) are form 2 and I
+        since r3's correction; ord17, ord48 and ord49 are form 1.
+      - Frame L's prototype (11,094): 127 invalid refused, 6 records added, no accepted valid one lost.
+      - Corpus and heavy (18,487): 0 differ. call_sets: 0 moved. Generator (`b-g2295-r3`): 0 findings.
+      - Natives: nsp01 to nsp03 print -842150451 on dev and are refused by r3.
+    - **Labels corrected, each with its reason:**
+      - k01 to k03 and w06x go to I: round 1's attack (a Field of the context).
+      - The Constraint group goes to I by M's label ruling: 16 of its 17 programs, with k10, cg01, and f02w by the same reason.
+      - o54e, o55 and `a-own-*` go to I: forms 2 and 5, after r3's correction.
+      - n10 and g04 go to I: an i32 read from a part carries every Loan its holder carries (K's blind reader on G2358, 12-16 16:47).
+      - l12-slot-r goes to I: its program is l12-slot-i's.
+  - **Named losses (O-678; `ret-hold/owner-forms-a.md`, `ret-hold/owner-q-a2/owner-q.md`).**
+    - (1) An elided result of a requirement beside a key (`best`, ord17, ord48, ord49) is refused. This is O-841 (A): an elided result
+      names the receiver and every direct borrowed input. The way out is `during self` in the Contract.
+    - (2) Rare forms that MayUnify does not judge: it reads no length arithmetic and binds no length, and a projection without an identity
+      input meets anything.
+      - One N twice against `[2 of i32]` and `[3 of i32]` (le01).
+      - `N + 1` against `[0 of ..]` (le02, generator 0450).
+      - One projection twice against `(i32, string)` (m01, generator 1036).
+      - The way out is to state the row's Origin in the Function Type (le01w).
+    - Not losses:
+      - Form 3 (a Constraint of the abstract part rules the argument out, `associate Item is Shape` beside a `ref/string` key) is an Error
+        by the letter (8.2.3, 15.6.4; M's ruling). Reading the closed world's Refuted in `Fits` is (C) of `owner-q.md`, a language
+        proposal for the owner, not a label.
+      - Form 4 (a Function value or Callable bound taking a key or a context beside the row) is invalid by the letter and leaks natively
+        on dev (nx-cbctx-i, nx-stats-i).
+      - Forms 2 and 5 (a requirement's own Type parameter) are closed leaks: a witness may specialize the own T.
+      - k08 (`E is Node`, an identity premise) is accepted again since r3.
+      - s06 is G2356's open leak, not a loss.
+  - **Rows.** In `RetentionTest`:
+    - AnErasedCalleeKnowsItsAbstractParts: argument, projection, Self, virtual, virtual item, Function value, bound, write.
+    - AnErasedCalleeKnowsItsAbstractLengths: the same callee kinds over a length.
+    - ACallThatMaySelectASpecializationIsErased: Type, length, method; item, item in a tuple, item returned, `ref/` of an item; a key no
+      specialization matches keeps nothing.
+    - AnErasedCalleeReadsTheCallersIdentities: `E is Node` / `E is i32`, `[N of i64]` / `[N of i32]`.
+    - AnAbstractPartsConstraintIsNotRead: projection, parameter; the Error by the letter, the way out accepted.
+    - `ALendingErasedCallableKeepsEachFixedInput`'s G2295 row changes from `0 Content` to `0 Value`, as its comment said it would.
+    - In `TypeDagScalingTest.Holding`: AnErasedFitOfALengthChainUnifiesOnce (depth 32, function, requirement, virtual).
+  - **Not taken:**
+    - The same fit for a named generic callee: its body is checked for every binding, so it would refuse valid code.
+    - Widening `HasAbstractPart` to lengths: it is Dispatch's complement and the premise readers' gate.
+    - Reading Constraints in `Fits`: this is (C), a SPEC revision; M ruled the group I by the letter.
+    - A located `Unsupported_Kd` past an unread Constraint ((B1) at the call, (B2) at the write): a second copy of the rule, and it would
+      classify I programs as unimplemented.
+    - A list of argument kinds, and asking only results: a write keeps an argument alike.
+    - **The re-scope's options** (`rescope-a/read.md`):
+      - Split (land r3 without the Item path) would land a rule that one path does not follow, a second reading of one decision (O-746).
+        It would also leave T's Item row nothing to call, against M's point 2.
+      - Simplify (an Item's record as the direct call's, `Retains(core.Symbol, SubstOfItem(core), ..)`) changes keys and premise scope.
+        It would also reopen ruling 4's requirement-Item question, which is T's `RecordOf`.
+      - Park is out: the leaks are class 1 and native, and the rule is known.
+
 - **R7-M387 A signature's per-call Origins are its own at every level; a comparison opens its required signature with rigid Origins of its own** (Q-1284, D-1933,
   2026-12-16; Middle, Binding; PLAN G2243, G2248, Q17 class 1; F's ACCEPT of the design; a native attack of every gain) SPEC 15.3.4,
   15.3.7, 10.7, 8.1.2, 15.3.5, 15.6.1. Amends BU-215 and BU-221; supersedes BU-211's `CallableInstance.Exchanged` and the sentence of R4-M155
