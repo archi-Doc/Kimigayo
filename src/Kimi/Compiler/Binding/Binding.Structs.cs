@@ -664,7 +664,8 @@ public sealed partial class Binding
     // argument holds is the caller's value, in the owner's own body too, where both are one Origin (PLAN G2143). A longer end that names an
     // Origin the constructor quantifies (its own Origins, a nested Function Type's, also as an operand of a meet) is in callee terms, which
     // the trial solves, and no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it), nor is an owned atom of the owner's
-    // own Type parameter that the construction leaves to inference (OwnerAtom; PENDING-F, Q1: beside the value rule above). A slot
+    // own Type parameter that the construction leaves to inference, at a pattern end or as a Type argument's value (OwnerAtom; PENDING-F,
+    // Q1: after the value rule above). A slot
     // that the arguments gave becomes the meet of all its upper bounds: a bound's longer end joins its shorter slot (a meet is none), read
     // in turn through the other slots (`static`, the meet's identity, for one without a bound). A longer end that the premises at `call` prove to
     // outlive the slot's bound is no operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let`
@@ -740,7 +741,7 @@ public sealed partial class Binding
                             AddStaticClause(this.staticClauses, WrittenEnd(longer, premise.Value), WrittenEnd(premise.Outer, premise.Substituted), premise.Equality, premise.Clause);
                         }
 
-                        if (premise.Outer is { } outer && (longer is null || (!QuantifiedBy(longer, function) && !OwnerAtom(longer, owner.Declaration))))
+                        if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(longer ?? premise.Value, owner.Declaration))
                         {
                             this.ownerBounds.Add((longer ?? premise.Value, longer is null, outer, premise.Condition));
                         }
