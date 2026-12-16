@@ -286,6 +286,10 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
     // The fixed point's, reset with Position.
     public StoragePosition OuterPosition { get; internal set; }
+
+    // SPEC 15.3.5, Phantom Origins: no chain of the declaration reaches the slot at a stored or signature position, so it is invariant
+    // (the fixed point's phase 1).
+    internal bool Phantom => this.Position == StoragePosition.Unstored;
 }
 
 /// <summary>Declaration-bound Origin identity and inferred declaration requirements.</summary>
@@ -316,6 +320,10 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     // so a slot Phantom in every admitted case keeps its variance from storage (StoragePosition.Signature); the fixed point's, reset with
     // Variance.
     public bool InStoredSignature { get; internal set; }
+
+    // SPEC 15.3.5, Phantom Origins: Phantom in every admitted case, with no chain in a stored signature, so a Type's slot is invariant
+    // (the fixed point's phase 1).
+    internal bool Phantom => this.Stored.IsNone && !this.InStoredSignature;
 
     // Joins the cases of a stored use into Stored, the fixed point being its one writer; whether it changed.
     internal bool AbsorbStored(SlotCases use)

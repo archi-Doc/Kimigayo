@@ -180,7 +180,7 @@ public sealed partial class Binding
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Stored.IsNone && !origin.InStoredSignature)
+                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Phantom)
                         {
                             origin.Variance = OriginVariance.Invariant;
                         }
@@ -188,8 +188,9 @@ public sealed partial class Binding
 
                     for (var i = 0; i < item.Schema.GenericSlots.Count; i++)
                     {
+                        // An Unstored slot is met at sign 0 only (StoragePosition.Unstored), so this closes exactly the Unused ones.
                         var slot = item.Schema.GenericSlots[i];
-                        if (slot.OriginVariance == OriginVariance.Unused)
+                        if (slot.Phantom)
                         {
                             slot.OriginVariance = OriginVariance.Invariant;
                         }
@@ -261,13 +262,13 @@ public sealed partial class Binding
             {
                 if (this.ParameterOf(new FnSig(function), i) is { } input)
                 {
-                    Visit(input, -1);
+                    Visit(input, -1, StoragePosition.Stored);
                 }
             }
 
             if (function.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
             {
-                Visit(result, 1);
+                Visit(result, 1, StoragePosition.Stored);
             }
         }
         else if (work.Owner is PropertyAccessorKoto accessor)
@@ -275,17 +276,17 @@ public sealed partial class Binding
             var operation = Accessor(accessor);
             if (operation.Receiver is { } receiver)
             {
-                Visit(receiver, -1);
+                Visit(receiver, -1, StoragePosition.Stored);
             }
 
             if (operation.Input is { } input)
             {
-                Visit(input, -1);
+                Visit(input, -1, StoragePosition.Stored);
             }
 
             if (operation.Result is { } result)
             {
-                Visit(result, 1);
+                Visit(result, 1, StoragePosition.Stored);
             }
         }
         else if (work.Owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { Adt: { } shape })
@@ -294,14 +295,14 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
-                    Visit(this.StoredForm(type, this.scopes[container]), 1);
+                    Visit(this.StoredForm(type, this.scopes[container]), 1, StoragePosition.Stored);
                 }
             }
         }
 
         return changed;
 
-        void Visit(BoundType type, int polarity)
+        void Visit(BoundType type, int polarity, StoragePosition position)
         {
             if (collectEdges)
             {
@@ -318,7 +319,7 @@ public sealed partial class Binding
             else
             {
                 // SPEC 15.3.5, Input premises: the premises its Function Types' inputs supply join the same fields (the premise scan).
-                changed |= this.AccumulateSlots(type, work.Schema, polarity) | this.AccumulatePremises(type, work, polarity);
+                changed |= this.AccumulateSlots(type, work.Schema, polarity, position) | this.AccumulatePremises(type, work, polarity, position);
             }
         }
     }

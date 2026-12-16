@@ -423,15 +423,15 @@ public sealed partial class Binding
     // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectSlotEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
-    // Whether a join changed the schema.
-    private bool AccumulateSlots(BoundType type, DeclarationSchema schema, int polarity)
+    // `position` is where the declaration holds the Type. Whether a join changed the schema.
+    private bool AccumulateSlots(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position)
     {
         var changed = false;
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.SlotLayer(type, schema, polarity, StoragePosition.Stored, StoragePosition.Stored, ref changed);
-            this.SlotPropertyPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
+            this.SlotLayer(type, schema, polarity, position, position, ref changed);
+            this.SlotPropertyPart(type, schema, polarity, position, ref changed, query);
         }
         finally
         {

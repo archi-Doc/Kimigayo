@@ -80,10 +80,10 @@ public sealed partial class Binding
     private static bool RelatedBelow(BoundOrigin nested, BoundOrigin outer, bool supplied)
         => (supplied || ReferenceEquals(nested, outer)) && nested is { Kind: not OriginKind.Intersection, Slot: >= 0 };
 
-    // The fixed point's join of `type`'s premises, met at `polarity` in `work`'s declaration; whether it changed the schema.
-    private bool AccumulatePremises(BoundType type, SlotPropertyWork work, int polarity)
+    // The fixed point's join of `type`'s premises, met at `polarity` and `position` in `work`'s declaration; whether it changed the schema.
+    private bool AccumulatePremises(BoundType type, SlotPropertyWork work, int polarity, StoragePosition position)
     {
-        var join = new SchemaPremises(this, work.Schema);
+        var join = new SchemaPremises(this, work.Schema, position);
         this.ScanPremises(type, polarity, work.Owner, ref join);
         return join.Changed;
     }
@@ -200,13 +200,14 @@ public sealed partial class Binding
     private bool OwnLayer(BoundType slot, BoundOrigin shorter)
         => slot.Symbol is { Kind: BindingSymbolKind.SemanticsTarget } target && ReferenceEquals(shorter, this.PairOuterOrigin(target));
 
-    // The slot fixed point's join: an Origin end into each Origin slot it names (AccumulateOrigin's variance arm: no use, no occurrence,
-    // no signature reach), a Type slot into its GenericSlot's variance; whether a join changed the schema (Changed).
-    private struct SchemaPremises(Binding binding, DeclarationSchema schema) : IPremiseJoin
+    // The slot fixed point's join at the position the declaration holds the premises' Function Type: an Origin end into each Origin slot
+    // it names (AccumulateOrigin's variance arm: no use, no occurrence, no signature reach), a Type slot into its GenericSlot's variance;
+    // whether a join changed the schema (Changed).
+    private struct SchemaPremises(Binding binding, DeclarationSchema schema, StoragePosition position) : IPremiseJoin
     {
         internal bool Changed;
 
-        public void Origin(BoundOrigin origin, BoundOrigin by, int polarity) => binding.AccumulateOrigin(origin, schema, polarity, default, default, StoragePosition.Stored, ref this.Changed);
+        public void Origin(BoundOrigin origin, BoundOrigin by, int polarity) => binding.AccumulateOrigin(origin, schema, polarity, default, default, position, ref this.Changed);
 
         public void Slot(BindingSymbol slot, int polarity)
         {
