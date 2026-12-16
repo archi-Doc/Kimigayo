@@ -940,9 +940,10 @@ public sealed partial class RetentionTest
             ValueCalls(c));
     }
 
-    // SPEC 15.8.2, 8.10, 7.7.3 (DECISIONS R4-M126 D-6, R4-M128, R4-M148): one predicate says whether a Value callee's contract has the call
-    // receiver input, reading the callee through one Semantics layer: a Closure, borrowed or not, has it; a function item, a Function value
-    // and a Callable-bounded value do not. The receiver a Closure Type's case admits is its definition's case-free receiver unless that is
+    // SPEC 15.8.2, 8.10, 7.7.3, 15.6.4 (DECISIONS R4-M126 D-6, R4-M128, R4-M148; PLAN G2296): one predicate says whether a Value callee's
+    // contract has the call receiver input, reading the callee through one Semantics layer: a Closure, borrowed or not, has it, and so has a
+    // Callable-bounded value, whose call may write and read storage reached through a Closure's captures; a function item and a Function
+    // value do not. The receiver a Closure Type's case admits is its definition's case-free receiver unless that is
     // Shared, else Exclusive where a capture whose bare acquisition Reborrows by case has an exclusive layer as its case component: `value`
     // of `s/T` (s is owner or uniq) Copies in the owner case and Reborrows in the uniq case, directly (marked) or through a nested Closure's
     // bare entry (nested), so the owner view admits Shared and the uniq view Exclusive, and the instance gives Receiver, Exclusive.
@@ -954,7 +955,7 @@ public sealed partial class RetentionTest
             "var a = 1\nlet item = pass\n_ = item(a@ref)\nvar k = func (z: ref/i32) -> ref/i32 => z\n_ = k(a@ref)\nlet kr = k@ref\n_ = kr(a@ref)\n" +
             "let ku = k@uniq\n_ = ku(a@ref)\n");
         Assert.Equal(
-            [false, false, false, true, true, true],
+            [false, true, false, true, true, true],
             KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => CallPlan.Of(c.Binding, x, 0)).OfType<CallPlan>()
                 .Where(static x => x.Kind == CalleeKind.Value).Select(x => c.Types.HasReceiverInput(x.CalleeType)).ToArray());
 
@@ -1094,7 +1095,9 @@ public sealed partial class RetentionTest
     // erased callables its body may call: with Origin sets its clauses relate to `x` and the result (which retains `g` without the
     // bound too); with carriers, whose hidden Origins are fixed too (R4-M36), `map`'s result retains `x`, in its contract, through `g`
     // in its body and as a call instantiates it. `g` takes the T by value, so it writes what x's T hides, where it may store a part of
-    // x (PLAN G963: `store 1` of map's contract, `store 0` of its body's call); the concrete call (T = `ref/i32`) has no such part.
+    // x (PLAN G963: `store 1` of map's contract, `store 1` of its body's call); the concrete call (T = `ref/i32`) has no such part.
+    // The body's call has g's call receiver at input 0 (SPEC 15.6.4, 8.10; PLAN G2296): its result may hold what g's environment holds
+    // (0 Content), and x is input 1.
     [Fact]
     public void CallableBoundsRelateTheirFixedOrigins()
     {
@@ -1102,11 +1105,11 @@ public sealed partial class RetentionTest
             "func f<F>(g: ref/F, x: View<i32>{xs}) -> View<i32>{rs}\n    F is Callable<(View<i32>{a}) -> View<i32>{b}>\n    origin a.source == xs.source\n" +
             "    origin b.source == rs.source\n    return g(x@move)\n");
         Assert.Equal("result {0 Value, 1 Value}", Declared(sets, "f"));
-        Assert.Equal(["result {0 Value}"], ValueCalls(sets));
+        Assert.Equal(["result {0 Content, 1 Value}"], ValueCalls(sets));
         var map = Bind("func map<F, T, U>(g: ref/F, x: T) -> U\n    F is Callable<(T) -> U>\n    return g(x@move)\n" +
             "var n = 1\nlet k = func (z: ref/i32) -> ref/i32 => z\nlet r = map(k@ref, n@ref)\n");
         Assert.Equal("result {1 Value}, store 1: own {}, reached {1 Value}", Declared(map, "map"));
-        Assert.Equal(["result {0 Value}, store 0: own {}, reached {0 Value}"], ValueCalls(map));
+        Assert.Equal(["result {0 Content, 1 Value}, store 1: own {}, reached {0 Content, 1 Value}"], ValueCalls(map));
         Assert.Equal(["result {1 Value}"], Calls(map, "map"));
     }
 
@@ -1133,8 +1136,9 @@ public sealed partial class RetentionTest
         => Assert.Equal([expected], Calls(Bind(source + "\n"), "pick"));
 
     // SPEC 15.6.4 (DECISIONS R4-M52 as amended; PLAN G2278): where an output of an erased callable lends, names a per-call Origin, its
-    // implementation may relate any two fixed Origins of its inputs, so each input that the result can hold is kept; the last row pins an
-    // open leak beside this rule, which its unit changes.
+    // implementation may relate any two fixed Origins of its inputs, so each input that the result can hold is kept. The last: the bounded
+    // callee may keep `x` in its environment, past its call receiver, input 0 (SPEC 15.6.4, 8.10; PLAN G2296; fail-before on ff7caa359:
+    // nothing was stored).
     [Theory]
     [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> ref/i32 during q\nfunc g<V>(h: ref/V, y: uniq/i32 during w)\n    V is K<uniq/i32 during w>\n    _ = h.pick(y@follow@uniq)", "result {0 Value, 1 Value}")] // a requirement
     [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> E\nfunc g<V>(h: ref/V, y: ref/i32 during w)\n    V is K<ref/i32 during w>\n    _ = h.pick(y)", "result {0 Content, 1 Value}")] // no output lends: the fixed Origins alone relate
@@ -1142,11 +1146,29 @@ public sealed partial class RetentionTest
     [InlineData("contract K<E, F>\n    func pick<Q>(e: E, f: ref/F during q, k: ref/Q) -> ref/i32 during q\nfunc g<V>(f: ref/(ref/i32 during v), y: uniq/i32 during w, k: ref/(ref/i32 during u))\n    V is K<uniq/i32 during w, ref/i32 during v>\n    _ = V.pick(y@follow@uniq, f, k)", "result {0 Value, 1 Content}")] // the own Q is opaque
     [InlineData("func g(f: ref/((ref/(ref/i32 during c), Option<uniq/i32 during w>) -> ref/i32), t: ref/(ref/i32 during c), y: uniq/i32 during w)\n    _ = f(t, .Some(y@follow@uniq))", "result {0 Content, 1 Value}")] // a Function value
     [InlineData("contract K<E>\n    func pick(e: ref/i32 during q, o: ref/E during q) -> ref/E during q\nfunc g<V, E>(o: ref/E, y: ref/i32)\n    V is K<E>\n    _ = V.pick(y, o)", "result {0 Value, 1 Value}")] // `E` may be i32 (Fits, PLAN G2295)
-    [InlineData("struct Ca {at}\n    public let v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(f: uniq/F, x: Ca during w)\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(x@move)", "")] // open, PLAN G2296: no storage is written, though the callee may keep `x` in its environment
+    [InlineData("struct Ca {at}\n    public let v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(f: uniq/F, x: Ca during w)\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(x@move)", "store 0: own {}, reached {0 Value, 1 Value}")] // PLAN G2296: f's environment, reached through its receiver, may keep `x`
     public void ALendingErasedCallableKeepsEachFixedInput(string source, string expected)
     {
         var c = Bind(source + "\n");
         Assert.Equal([expected], ValueCalls(c).Concat(Calls(c, "pick")));
+    }
+
+    // SPEC 15.6.4 ("storage reached through a Closure's captures"), 8.10 (M's ruling on PLAN G2296): a Callable-bounded call reads its
+    // environment through its call receiver, input 0, and may write what it captured into the argument it writes (`store 1` keeps input 0):
+    // `uniq/F` and F consumed also write into that environment (`store 0`), `ref/F` writes nothing through it; a Function value has no
+    // receiver input, its Owned environment holding no Loan. Fail-before on ff7caa359: the three bounded rows, which had no input 0 (`o` was
+    // input 0 and kept only its own Content, as the Function value's row does).
+    [Theory]
+    [InlineData("f: uniq/F", "uniq, ", "f@follow", "store 0: own {}, reached {0 Value, 1 Content}, store 1: own {0 Value, 1 Content}, reached {}")]
+    [InlineData("f: ref/F", "", "f", "store 1: own {0 Content, 1 Content}, reached {}")]
+    [InlineData("f: F", "owner, ", "f@move", "store 0: own {}, reached {0 Value, 1 Content}, store 1: own {0 Value, 1 Content}, reached {}")]
+    [InlineData("f: uniq/((uniq/(Ca during w)) -> ())", null, "f@follow", "store 0: own {0 Content}, reached {}")]
+    public void ABoundedCallWritesWhatItsReceiverHoldsIntoItsArgument(string callee, string? receiver, string call, string expected)
+    {
+        var c = Bind("struct Ca {at}\n    public let v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\n" +
+            $"func g{(receiver is null ? string.Empty : "<F>")}({callee}, o: uniq/(Ca during w))\n" +
+            (receiver is null ? string.Empty : $"    origin j.at == w\n    F is Callable<{receiver}(uniq/Ca{{j}}) -> ()>\n") + $"    {call}(o@follow@uniq)\n");
+        Assert.Equal([expected], ValueCalls(c));
     }
 
     // SPEC 15.6.4 (β′; DECISIONS R4-M154): the callables a callee's premises and inputs hand its body are erased callables it may call: each
@@ -1498,19 +1520,20 @@ public sealed partial class RetentionTest
     // Review r3's B3: an erased callable's carrier output is a fixed Origin its fixed inputs reach, so `mk`'s result `a` retains the
     // View borrowing `*q` (under `v.source == c`, `use`'s result retains `q`), and a generic caller passing its own carriers to `map`
     // retains `a` through the bound `map`'s call instantiates; `g` takes the T by value and writes what it hides (PLAN G963: the
-    // generic call's `store 1`, map's body call's `store 0`).
+    // generic call's `store 1`, map's body call's `store 1`). Each bounded call has its callee's call receiver at input 0 (SPEC 15.6.4,
+    // 8.10; PLAN G2296), whose environment the result may hold (0 Content).
     [Fact]
     public void ErasedCarriersAreFixedOrigins()
     {
         var c = Bind(View + "func use<M, A>(mk: ref/M, q: uniq/i32 during c) -> A\n    M is Callable<(View<i32>{v}) -> A>\n    origin v.source == c\n" +
             "    let a = mk(View<i32>.init(data: q@follow@ref))\n    q@follow = 5\n    return a@move\n");
-        Assert.Equal(["result {0 Value}"], ValueCalls(c));
+        Assert.Equal(["result {0 Content, 1 Value}"], ValueCalls(c));
         Assert.Equal("result {1 Value}", Declared(c, "use"));
         var generic = Bind(View + "func map<F, T, U>(g: ref/F, x: T) -> U\n    F is Callable<(T) -> U>\n    return g(x@move)\n" +
             "func use<M, G, A, B>(mk: ref/M, g: ref/G, q: uniq/i32 during c) -> B\n    M is Callable<(View<i32>{v}) -> A>\n    G is Callable<(A) -> B>\n" +
             "    origin v.source == c\n    let a = mk(View<i32>.init(data: q@follow@ref))\n    let r = map(g, a@move)\n    q@follow = 5\n    return r@move\n");
         Assert.Equal(["result {1 Value}, store 1: own {}, reached {1 Value}"], Calls(generic, "map"));
-        Assert.Equal(["result {0 Value}, store 0: own {}, reached {0 Value}", "result {0 Value}"], ValueCalls(generic));
+        Assert.Equal(["result {0 Content, 1 Value}, store 1: own {}, reached {0 Content, 1 Value}", "result {0 Content, 1 Value}"], ValueCalls(generic));
     }
 
     // SPEC 15.6.4, 15.6.3, 8.11.3: a generic callee and a requirement are read under the call's Subst: an Iterator's `next` retains its
@@ -2422,14 +2445,17 @@ public sealed partial class RetentionTest
     // on the part: an open struct and an object handle of it through their unstated raw Fields (nothing: no row past them, raw-c B1a,
     // and no untie, raw-c B1b), an abstract part in its generic body by its carrier (Content), a Function value's environment and a
     // Field-less open struct by nothing
-    // (R4-M131's open item), each composed at its destruction, memoized per part and scope.
+    // (R4-M131's open item), each composed at its destruction, memoized per part and scope. The twin's call has its callee's call receiver
+    // at input 0 (SPEC 15.6.4, 8.10; PLAN G2296), so the part is its input 1, with the destruction's rows; the receiver `ref/F` states no
+    // Origin, so it is an Origin-free source (R), matched wherever F's abstract referent or the part's T can hold it (0 Value).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Fact]
     public void AnErasedDestructionRetainsAsTheErasedCall()
     {
         var c = Bind(ErasedParts);
         string[] expected = [string.Empty, string.Empty, "store 0: own {0 Content}, reached {0 Content}", string.Empty, string.Empty];
-        Assert.Equal(expected, ValueCalls(c));
+        var receiver = "store 0: own {}, reached {0 Value}";
+        Assert.Equal([receiver, receiver, "store 0: own {}, reached {0 Value, 1 Content}, store 1: own {0 Value, 1 Content}, reached {0 Value, 1 Content}", receiver, receiver], ValueCalls(c));
         var parts = new[] { "callWB", "callOWB", "callT", "callFn", "callNB" }.Select(x => Function(c, x).SymbolOf()!)
             .Select(x => (Part: c.Types.Signature(x, null, 0, out _)!.Components[0], Definition: x)).ToArray();
         Assert.Equal(expected, parts.Select(x => Show(c.Types.RetainsErasedDestruction(x.Part, x.Definition, []))));
@@ -2824,7 +2850,7 @@ public sealed partial class RetentionTest
 
     private static CallRetention[] ValueRetentions(Compilation c)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Call: CallPlan.Of(c.Binding, x, 0))).Where(static x => x.Call is { Kind: CalleeKind.Value })
-            .Select(x => c.Types.Retains(x.Call!.CalleeType, x.Call.DeclaredSignature, Definition(c.Binding, x.Node), [])).ToArray();
+            .Select(x => c.Types.Retains(x.Call!.ReceiverOperation.AdaptedType ?? x.Call.CalleeType, x.Call.DeclaredSignature, Definition(c.Binding, x.Node), [])).ToArray();
 
     // A retention as the records spell it (DECISIONS R4-M154): `deep` for a Deep contract, the result's kinds and its untie (`untied`, or `untied read-only` for
     // ReadOnly), then per output it writes its root's kinds (own) and those past it (reached, every Reached entry joined), each with its pairs
