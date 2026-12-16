@@ -33375,6 +33375,38 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rows.** `RetentionTest.ABorrowWithinAnObjectItsViewDoesNotShowWholeKeepsTheArgument` (13; 8 fail before), `InheritedObjectCallTest.AVirtualResultProtectsTheFieldsItsViewHides` (3; 2 fail before).
   - **Left.** `MirTypes.HoldsRaw` (SPEC 8.11.2: a base-object view counts as hidden `rc` or raw content) has its own walk and answers no for `obj/Shape`; no program reaches it today, since an
     immutable static of a handle Type is `Unsupported_Kd` (`static` initializers). The unit that supports such statics reads this entry there.
+- **R7-M398 A layer over an unresolved projection relates the projection's stored Origins as one (PLAN G2264)** (Back, 2026-12-16; class 1, native; Major, an acceptance mover, invalid accepted to rejected with named valid losses; Q-1293, D-1943; `claude/b-g2264`@6cb35e69d, [landing commit]; `artifacts/units/g2264/`) SPEC 15.2.3 (Unresolved projections), 15.6.1, 15.3.5, 15.3.7, 8.5.4.
+  - **Defect.** The stored walk took an unresolved projection's Origin arguments, and the Origins of its subject and its Contract reference, as Origins that the projection stores. So a layer `ref/P.(K).X(y) during b` in a signature became the premise `y outlives b`, which reverses 15.2.3's implication.
+    - Native leaks on dev: 22 programs of `g2264/p/`, 14 older twins, and the leak generator's 203.
+  - **Rule.** `OwnedOrigin(X)` is the one atom for what an unresolved projection X stores (`BoundOrigin.OwnedType`; `Binding.OwnedOrigin` is its one writer).
+    - A premise relates the atom.
+    - An obligation asks the atom first. Where no premise states it, it then asks X's parts, each in its Semantics cases. That is 15.2.3's forward implication, as far as dev asks it; a Type parameter's own Origins are PLAN G2134's.
+    - The atom is an end of no body row, no solve and no meet, so the region graph and A5 read none of it.
+    - A comparison asks the atom whole where every end is fixed (`StatedWhole`, narrowed by its `!InComparison` gate; r2 C2).
+    - In Release, a projection's atom has located InternalInvariant guards instead of Debug.Assert (r2 C3).
+  - **Retention** asks which Loans may be carried, so its graph keeps an edge from each Origin that X names to the atom. It adds rows for a projection below two exclusive layers.
+  - **Temporary,** until O-757 C1's 2c (now the Middle's, K 17:25) makes the atom a Fixed atom of the view with both implications as edges: `RelateProjections`, `RetainParts`, and the two-step question in `NextStored`.
+  - **Known limits** are valid programs that are rejected. Each is named to the owner in `artifacts/units/g2264/owner-losses.md`, with its way out:
+    - L1b, an annotation that omits the Origin;
+    - L3, the caller's own result layer through a `let`;
+    - L4, an Origin equal by a premise;
+    - L5, a whole-contract comparison;
+    - E2, 15.2.3's second implication;
+    - a Type identity premise;
+    - a Function value at its own per-call Origin;
+    - L1, an input at its own per-call Origin converted to a fixed one (`inpc-l-v`, way out `inpc-o-v`);
+    - L2, a contravariant required input (`contra-l-v`, way out `c2-contra-v`; valid by 15.3.7, BU-93).
+    - The way out of each is `origin y outlives b`, or a respelling.
+  - **Rejected:**
+    - the premise half alone, because a signature could not discharge its own layer;
+    - a tagged meet, because a mapping that rebuilds the meet restores the false premise;
+    - C1's view atom alone, because of its size.
+  - **Moves (Q13), against dev:**
+    - invalid accepted to rejected: the 22 + 14 programs and the generator's 203;
+    - valid lost: the known limits above, each named;
+    - 8 valid won back by r2 against its first build, all accepted on dev (`c2-fnres-v`, `q1-fnres-r-v`, `q1-fnres-same-v`, `q1-fnres-let-v`, `r2-rec-v`, `r2-rec-r-v`, `r2-fnres-same-r-v` and one more, `g2264/r2-state.md` 15:10), with no invalid program moved.
+    - Corpus, heavy (18,487), genset (142,603) and call_sets: 0 moves, against W-580 and W-581's dev.
+  - **Rows:** `AssociatedCapabilityOriginTest` (theories of the atom, C2's 12 rows and the known-limit rows `inpc-*`, `contra-l-v`), `OriginProofScalingTest.AChainOfNestedProjectionsHasOneAtomPerProjection` (atoms − n and parts − n constant, and rows equal at every size), `OriginPremiseCatalogTest`, `RetentionTest`, `AssociatedFormationTest`, and `KimiLibraryShapeTest`'s library layer.
 - **R7-M399 Regions that each outlive the other are one variable, at a place and in the walk** (Q-1294, D-1944, PLAN G2338, 2026-12-16; Middle; 8774b348e, 6026c5cb2). Two halves, each a commit; verdicts move for valid programs alone, records as named below.
   - **At an invariant position a place takes one region, not the meet of its sources' regions.** SPEC 14.9.2 step 2 gives the common Type Origins that are local regions, and each source's fit to it ordinary relations; at an invariant position that is an equality with one variable (15.3.6). `PlaceCandidate` takes the other source's Origin where a source's is a variable of the joining body (`PlaceVariable`: a region of that body that no declaration gave a value, a `let` region without a candidate among them; 15.4.4; an enclosing body's region is fixed, 15.6.5), as a call's Type slot does (`FillOpenOrigins`); the fits are unchanged. Covariant positions and two Origins with a value (a `let` region's, a raw borrow's) keep the meet, so two unrelated ones keep each record of their equality.
   - **A meet that holds a call's region is that region**, so the walk over a call region's bounds (`LocalRegionSources`, `FollowsRow`) follows the meet's own row where the meet holds the walk's start. The walk reaches only Origins that outlive its start, and the start outlives a meet that holds it (15.2.2), so a bound of the meet is the start's by transitivity. It serves the places that write a meet themselves: an annotation's omitted Origin, a Field's slot. A start that its call fixed (`FixedBy: Call`) never has such a row: the recorder judges the relation against its value and records no bound on it (`Add` in `RecordLocalRegionBound`, LocalRegions 3563, `TakesNoLaterBound`).
