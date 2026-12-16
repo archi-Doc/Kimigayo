@@ -465,7 +465,6 @@ public sealed partial class Binding
         }
 
         var call = evaluation.Call;
-        var scope = evaluation.Scope;
         var index = evaluation.Count++;
         var operations = evaluation.OperationsOf(index);
         operations.Clear();
@@ -489,7 +488,7 @@ public sealed partial class Binding
         {
             if (function.IsConstructor)
             {
-                declaringType = !row.ArgumentMap.Valid ? null : evaluation.Construction ?? this.ConstructorType(call, function, scope, mapping, evaluation.Expected);
+                declaringType = !row.ArgumentMap.Valid ? null : evaluation.Construction ?? this.ConstructorType(evaluation, index, function, default);
             }
 
             this.TryCandidate(this.Solution(evaluation, index, function, declaringType), evaluation.Expected, operations, ref row);

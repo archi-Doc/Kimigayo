@@ -303,6 +303,19 @@ public class ConditionalConformanceBindingTest
             "    public func put(self: uniq/Self, p: ref/i32, w: ref/(s/(ref/i32 during static) during a) during p, " +
             "value: ref/(ref/i32 during a) during p) -> i32\n        return 0\n"));
 
+    // SPEC 8.1.2, 8.8.2, 15.6.1, 15.3.7 (PLAN G269 (C)): the solve's bounds for an implementation's result need a pair layer's slot only in
+    // the borrow cases the conformance scope admits, as its proof does: under `when s is owner` the result stores no `a`, so x stays the
+    // requirement's (rejected before: the bound `a outlives x` was read in no conformance scope, in every case); under `when s is ref` the
+    // required result's own well-formedness gives `a outlives x`.
+    [Theory]
+    [InlineData(" when s is owner")] // scope-own-v
+    [InlineData(" when s is ref")] // scope-ref2-v
+    public void AnImplementationResultsPairSlotBoundsTheSolveOnlyInTheConformanceScopesBorrowCases(string condition)
+        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile(
+            "contract M<P>\n    func get(self: ref/Self, x: ref/i32) -> Option<ref/P during x>\n" +
+            $"struct H<s/T> {{a}}\n    s is owner or ref\n    Self is M<s/i32 during a>{condition}\n    var store: s/i32 during a\n" +
+            "    public func get(self: ref/Self, x: ref/i32) -> Option<ref/(s/i32 during a) during x> => .None\n"));
+
     // SPEC 7.5, 8.3.4, 15.3.5 (PLAN G801): a fit in a conditional member's body reads the admitted set at its use, the member's clauses
     // and an enclosing `when` included: under `s is ref` the longer target fits the stored one, directly or through a local (rejected
     // before G801); without the clause, or under `s is uniq`, the target stays invariant; covariance never reverses the fit (the shorter
