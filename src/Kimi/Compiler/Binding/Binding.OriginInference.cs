@@ -695,6 +695,21 @@ public sealed partial class Binding
                         isHeld[i] = taken = true;
                     }
                 }
+
+                // PLAN G2342 (SPEC 15.3.6, 10.8, 10.7): once no representative is taken, a skeleton's slot variable that reached no
+                // candidate is a local region, its own, and is held at it; every variable bounded through it (an occurrence's evidence
+                // variable, instantiated at the slot) reads that one region in the rounds that follow. So the occurrences that bind a
+                // slot share one value, and no binding's order decides which.
+                var own = !taken;
+                for (var i = 0; own && i < count; i++)
+                {
+                    var slot = inference.Variables[i].Origin;
+                    if (Get(slot, origins, inputs, slotValues) is null && inference.SolvesSlotVariable(slot) && this.EvidenceOf(slot) is null)
+                    {
+                        Set(slot, slot, origins, inputs, slotValues);
+                        isHeld[i] = taken = true;
+                    }
+                }
             }
             finally
             {

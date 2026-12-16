@@ -187,6 +187,21 @@ public sealed partial class Binding
     // conditional premise bounds no solve, and the selected call's obligation (FormResultPremises) keeps it.
     private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame) => frame is not null || premise.Condition.IsNone;
 
+    // SPEC 15.3.4: whether a Function Type the solution holds binds `origin`, an end of a relation of a slot's solution: one of its own per-call
+    // inputs; a meet, where it binds every operand.
+    private static bool BoundBySignature(BoundOrigin origin)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (!BoundBySignature(origin.Operands[i]))
+            {
+                return false;
+            }
+        }
+
+        return origin.Operands.Count != 0 || origin is { Kind: OriginKind.Input, IsRigid: false, Binder: FunctionTypeKoto };
+    }
+
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
     // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's.
@@ -388,21 +403,6 @@ public sealed partial class Binding
     private bool StatesSlot(in PositionRow row, Koto owner, int slot, uint query)
         => BoundTypeOf(row.Part) is { StoresOrigin: true } && this.OwnContribution(Core(row.Part)) == Contribution.Evidence &&
             row.Pattern is { } pattern && this.HoldsSlot(pattern, owner, slot, query);
-
-    // SPEC 15.3.4: whether a Function Type the solution holds binds `origin`, an end of a relation of a slot's solution: one of its own per-call
-    // inputs; a meet, where it binds every operand.
-    private static bool BoundBySignature(BoundOrigin origin)
-    {
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            if (!BoundBySignature(origin.Operands[i]))
-            {
-                return false;
-            }
-        }
-
-        return origin.Operands.Count != 0 || origin is { Kind: OriginKind.Input, IsRigid: false, Binder: FunctionTypeKoto };
-    }
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3 (DECISIONS R7-M318, PLAN G2002): the clauses of `formed` that are relations of the forming body, as
     // rows at `use`, the site that forms the Type there: a construction (a constructor's call, an Enum Case) or a written occurrence in an
