@@ -33360,6 +33360,23 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     The second input needs no visible raw layer: an `rc` view of an open struct, a payload that holds one (`cursor(self: uniq/Self, s: ref/(rc/Scene)) -> uniq/i32`, `Scene` with `Array<obj/Shape>`), and in generic code `rc/K` whatever K is.
   - **Attack** (`artifacts/units/view-rest/attack-rc/review.md`): 5,603 labelled programs; 1,547 invalid ones that dev accepted are refused, none is opened, no valid one is lost.
   - **Rows.** Six of `RetentionTest.AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer`; the row `ref/(rc/Shape) -> uniq/i32` of R7-M397's theory changes from Content to Value for this rule (5 of the 7 fail before).
+- **R7-M402 An Origin relation never ends the expected result's match** (Q-1297, D-1947, 2026-12-16; Middle, Binding; PLAN G2349 (a); `artifacts/units/g2349/`; SPEC 10.1 step 4, 10.3, 10.8, 15.6.1; claude/m-g2349 cf794f795, f569033c5)
+  - **Defect (class 3).** `InferExpectedResult` fills the slots that the arguments leave unbound. At a slot that an argument had bound, `Infer` compared the expected part with the binding by `IsSubtype`, an Origin
+    relation, and ended the match where it failed, so the slots after it stayed unbound and the candidate was inapplicable: `ok(p)` at `Result<ref/i32 during b1, Err>` with a longer p, and `let r: Result<ref/i32, Err> = ok(m@ref)`,
+    were NoApplicableOverload_Kd, and so was `okr<U, T>(a: T) -> Result<T, U>`. The order of the result's parts counted, not that of the Type parameters: with U first in the result
+    (`tagf<T, U>(a: T) -> (Option<U>, T)`) U was filled before the match ended, and the same program was accepted.
+  - **Rule.** The expected result's match agrees with a slot's binding in structure alone (`FitsStructuralPart`), with and without an open slot in either. The binding stays; the result's Origins are evidence through
+    `CollectExpectedResult` as before, and its relations are judged at the destination.
+  - **Family swept first (O-746):** every `IsSubtype` of Binding. The two conditions are the only ones where a relation decided applicability; the others ask identity (both directions), a common Type (`SelectCommonType`), or a function
+    reference's bindings (R7-M395's named forms (b)), which this entry does not touch. The condition with an open slot is reached where the outer parameter holds a fixed Origin (the receiver's T, or an enclosing function's Origin)
+    beside the outer call's unbound slot, with a closed part after them: `r.add(ok(t), 3)` with `add<V>(self, x: Result<(T, V), Err>, z: V)`, 180 valid programs of the review's set f, all refused on dev. The test row
+    `open-slot` (CallOriginRelationTest.ExpectedResult) guards it: it fails with that condition alone reverted.
+  - **Overload choice:** a candidate that an Origin relation had dropped takes part again (SPEC 10.3: Origin relations are judged after selection). (1) Another function of a group can win, without a record:
+    `wrap<T, U>(a: T) -> Result<T, U>` beside `wrap<T>(a: T, n: i32 = 0) -> Result<T, i32>` at `let r: Result<ref/i32, i32> = wrap(m@ref)` ran the second on dev and runs the first (SPEC 10.4 step 4, fewer defaults).
+    (2) A group that dev accepted only by the drop is ambiguous or fails a Constraint, as SPEC 10.4 and 10.1 say and as dev says of it at equal Origins: `ov<T, U>(a: T) -> Result<T, U>` beside `ov<T>(a: T) -> Result<T, Err>`
+    at `let r: Result<ref/i32, Err> = ov(m@ref)` is AmbiguousBinding_Kd; where the best candidate's `T is Owned` is not proven, UnprovenConstraint_Kd (SPEC 10.1, Unknown applicability). Owner page `g2349/owner/forms.md`.
+  - **Moves:** 1,410 programs of the family: 316 valid won, none lost, none of 595 invalid opened; 44,810 programs of G2334's review and attack: 147 valid won; heavy 16,723: none; the review's 30,521 programs: no leak, no
+    valid program lost, and the groups of (2) refused, all invalid by SPEC (`g2349/review/review.md` section 2). A rejected program of the form is refused by its relation or its Loan, no longer by NoApplicableOverload_Kd (Q13, M).
 - **R7-M403 A part past a stored borrow or a Slice takes that one's Origin; a raw anchor states none (`IsRootedStep`, `BoundOrigin.Within` removed)**
   (Front, 2026-12-16; PLAN G672, G2266 commits 1 and 2; Major, an acceptance mover; review ACCEPT WITH CONDITIONS, `artifacts/units/g2267/c2/review/review.md`;
   Q13 consent M 12-16 14:19, `artifacts/units/g2267/c2/m-q13/read.md`) SPEC 5.2.2, 5.7, 8.15, 15.6.3, 15.6.5.
