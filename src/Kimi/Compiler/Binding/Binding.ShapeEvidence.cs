@@ -577,7 +577,14 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        this.RecordCorrelation(call, contract.Pair.Left, function, slot, types[a], types[b]);
+                        // SPEC 10.5.1, 7.4.4 (PLAN G2353): the call's expected result is evidence, so at a classified position without
+                        // one the call is not independently typable: it waits for its call (DeferNestedCall), which resolves it at its
+                        // expected Type, where the contract is judged and recorded.
+                        if (!this.DeferNestedCall(call, expected))
+                        {
+                            this.RecordCorrelation(call, contract.Pair.Left, function, slot, types[a], types[b]);
+                        }
+
                         return false;
                     }
                 }
