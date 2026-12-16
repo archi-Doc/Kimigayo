@@ -1164,12 +1164,12 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.Equal(Environment.GetEnvironmentVariable(ExpectedExecutable), executable);
     }
 
-    // PLAN G2318 (a build that printed its result and never ended its process): a link runs on its call's thread (COFF's /threads:1,
-    // ELF's --threads=1), so LLD never starts its parallel executor, whose threads outlived the call and whose static destructor, run in
-    // tatara.dll's detach inside ExitProcess after the exit had ended every other thread, could wait for ever. Each row builds Hello in a
-    // child test process of its own (a link elsewhere in this one may have started the executor, and LLD's thread setting is process-wide,
-    // so a COFF link would hide the ELF line's), then counts the threads that started in tatara.dll. Fail-before: 32 after the Windows
-    // build (the executor's, one per logical processor) and 16 after the Linux build (ld.lld's default cap).
+    // PLAN G2318 (a build that printed its result and never ended its process): a link runs LLD's parallel loops on its call's thread
+    // (COFF's /threads:1, ELF's --threads=1), so LLD never starts its parallel executor, whose threads outlived the call and whose static
+    // destructor, run in tatara.dll's detach inside ExitProcess after the exit had ended every other thread, could wait for ever. Each row
+    // builds Hello in a child test process of its own (LLD's thread setting is process-wide and kept by a link that names none, so a COFF
+    // link would hide the ELF line's), then counts the threads that started in tatara.dll. Fail-before, on the 32-thread machine: 32
+    // after the Windows build (the executor's, one per logical processor) and 16 after the Linux build (ld.lld's default cap).
     [Theory]
     [InlineData(nameof(AWindowsBuildLeavesNoTataraThread))]
     [InlineData(nameof(ALinuxBuildLeavesNoTataraThread))]

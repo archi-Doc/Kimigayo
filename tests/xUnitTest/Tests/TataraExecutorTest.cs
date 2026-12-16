@@ -446,7 +446,7 @@ public sealed class TataraExecutorTest : IDisposable
         Assert.False(File.Exists(Path.Combine(this.directory, "asmerror.obj")));
         var obj = Path.Combine(this.directory, "hello.obj");
         File.WriteAllBytes(obj, tatara.Emit(Context, ir, obj, 0));
-        var link = Assert.Throws<IOException>(() => tatara.Link(Context, ["lld-link", obj, "/entry:__kimi_start", "/subsystem:console", "/nodefaultlib", "/out:" + Path.Combine(this.directory, "a.exe")]));
+        var link = Assert.Throws<IOException>(() => tatara.Link(Context, ["lld-link", obj, "/entry:__kimi_start", "/subsystem:console", "/nodefaultlib", "/threads:1", "/out:" + Path.Combine(this.directory, "a.exe")]));
         Assert.StartsWith("Tatara failed: link\n", link.Message, StringComparison.Ordinal);
         Assert.Contains("undefined symbol", link.Message, StringComparison.Ordinal);
         var flavor = Assert.Throws<IOException>(() => tatara.Link(Context, ["lld", .. LinkArguments(obj, Path.Combine(this.directory, "c.exe"), CompilerLibraries)]));
@@ -766,8 +766,9 @@ public sealed class TataraExecutorTest : IDisposable
     private static string[] LinkArguments(string obj, string exe, string[] libraries)
         => [obj, .. libraries, "/entry:" + TargetProfile.Windows.EntrySymbol, "/subsystem:" + TargetProfile.Windows.Subsystem, "/nodefaultlib", "/noimplib", "/Brepro", "/threads:1", "/lldignoreenv", "/winsysroot:" + Path.ChangeExtension(exe, ".native"), "/out:" + exe];
 
-    // ld.lld's arguments after its flavor: a static executable of the object and the libraries, no library a .deplibs section names.
-    private static string[] ElfLinkArguments(string obj, string exe, string[] libraries) => ["-m", "elf_x86_64", "-static", "--no-dependent-libraries", obj, .. libraries, "-o", exe];
+    // ld.lld's arguments after its flavor: a static executable of the object and the libraries, no library a .deplibs section names, on
+    // one thread (G2318: every Tatara link passes one thread, so none starts LLD's executor in this process).
+    private static string[] ElfLinkArguments(string obj, string exe, string[] libraries) => ["-m", "elf_x86_64", "-static", "--no-dependent-libraries", "--threads=1", obj, .. libraries, "-o", exe];
 
     // llvm-readobj --coff-directives' default-library fact: DEFAULTLIB in any case.
     private static bool CoffLibrary(string listing) => listing.Contains("DEFAULTLIB", StringComparison.OrdinalIgnoreCase);
@@ -1264,7 +1265,7 @@ public sealed class TataraExecutorTest : IDisposable
             var tatara = Tatara.Instance;
             var obj = Path.Combine(directory, "f.obj");
             File.WriteAllBytes(obj, tatara.Emit(Context, Path.Combine(directory, "f.ll"), obj, 0));
-            var error = Assert.Throws<IOException>(() => tatara.Link(Context, ["lld-link", obj, Path.Combine(directory, "malformed.lib"), "/entry:f", "/subsystem:console", "/nodefaultlib", "/out:" + Path.Combine(directory, "f.exe")]));
+            var error = Assert.Throws<IOException>(() => tatara.Link(Context, ["lld-link", obj, Path.Combine(directory, "malformed.lib"), "/entry:f", "/subsystem:console", "/nodefaultlib", "/threads:1", "/out:" + Path.Combine(directory, "f.exe")]));
             Assert.StartsWith("Tatara failed: link\n", error.Message, StringComparison.Ordinal);
             Assert.Contains("lld-link: error:", error.Message, StringComparison.Ordinal);
             Assert.Contains("truncated or malformed archive", error.Message, StringComparison.Ordinal);
