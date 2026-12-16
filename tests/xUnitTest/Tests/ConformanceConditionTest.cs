@@ -21,6 +21,7 @@ public class ConformanceConditionTest
     private const string OnS = "s: ref/S{t}";
     private const string OnOp = "s: ref/Op<S{t}>";
     private const string Pa = "contract PA\n    func pa(self: ref/Self) -> i32\ncontract CA: PA\ncontract CB: PA\nfunc gp<T>(t: ref/T) -> i32\n    T is PA\n    return 0\n";
+    private const string Wr = "contract Z\n    func z(self: ref/Self) -> i32\nfunc gz<T>(t: ref/T) -> i32\n    T is Z\n    return 0\nstruct Wr<W> {w}\n    public let v: ref/W during w\n    Self is Z when W is ";
 
     // SPEC 8.6.1 "Every use of the conformance as evidence, directly or indirectly": each use owes `p outlives q`, one record at `use` where
     // nothing proves it, and none where the caller states it. `body` begins with its function's further clauses.
@@ -30,6 +31,7 @@ public class ConformanceConditionTest
     [InlineData("a parent's path", K + "contract J: K\n    func j(self: ref/Self) -> i32\nstruct S {a, b}\n    Self is J\n" + Fields + Members + "    public func j(self: ref/Self) -> i32 => 0\n" + G, OnS, "    return g(s)\n", "g(s)")]
     [InlineData("an inherited conformance", K + "open struct B {a, b}\n    Self is K\n" + Fields + Members + "struct S {a, b}: B{v}\n    origin v.a == a\n    origin v.b == b\n    public init(x: ref/i32 during a, y: ref/i32 during b): base(x, y) => ()\n" + G, OnS, "    return g(s)\n", "g(s)")]
     [InlineData("a conditional conformance", S + G + Op + "    Self is K when T is K\n        associate K.Item is i32\n        public func mk(self: ref/Self) -> i32 => 0\n        public func num(self: ref/Self) -> i32 => 0\n", "s: ref/Op<Op<S{t}>>", "    return g(s)\n", "g(s)")] // through two conditions
+    [InlineData("a condition of several atoms", S + "contract H\n    func h(self: ref/Self) -> i32\nstruct Op<T, U> {o}\n    Self is H when T is K, U is K\n        public func h(self: ref/Self) -> i32 => 0\n    public let v: ref/(Option<T>, Option<U>) during o\nfunc gh<T>(t: ref/T) -> i32\n    T is H\n    return 0\n", "x: ref/i32, y: ref/i32, s: ref/Op<S{u}, S{t}>", "    origin u.a == x\n    origin u.b == y\n    origin x outlives y\n    return gh(s)\n", "gh(s)")] // both atoms' evidence publishes
     [InlineData("a conditional member", S + Op + "    public func two(self: ref/Self) -> i32\n        T is K\n        return self.v.num()\n", OnOp, "    return s.two()\n", "s.two()")]
     [InlineData("a conditional Property read", S + "contract H\n    property pr: i32 has get\n" + Op + "    Self is H when T is K\n        public computed pr: i32\n            get() -> i32 => self.v.num()\n", OnOp, "    return s.pr\n", "s.pr")]
     [InlineData("a conditional Property write", S + "contract H\n    property pr: i32 has get, set\n" + Op + "    Self is H when T is K\n        public computed pr: i32\n            get() -> i32 => self.v.num()\n            set(value: i32) -> () => ()\n", "s: uniq/Op<S{t}>", "    s.pr = 1\n    return 0\n", "s.pr")]
@@ -60,6 +62,19 @@ public class ConformanceConditionTest
             }
 
             OriginRelationDiagnosticTest.AssertRecords(form, head.Append(body).ToString(), given ? string.Empty : $"UnprovenOriginRelation_Kd {use}", null);
+        }
+    }
+
+    // SPEC 8.2.3, 8.3.2: U and S{t} are one Type in k, so its premise `U is K` is the evidence for Wr's `when` premise `S{t} is K`, which
+    // owes nothing there (its caller does); without it, S's conformance is and owes `p outlives q`.
+    [Fact]
+    public void AUsePremiseProvesAClosedAtomBelowAWhen()
+    {
+        foreach (var premise in new[] { false, true })
+        {
+            var source = S + Wr + "K\n        public func z(self: ref/Self) -> i32 => 0\nfunc k<U>(p: ref/i32, q: ref/i32, s: ref/Wr<S{t}>, u: ref/U) -> i32\n    U is S{v}\n    origin v.a == p\n    origin v.b == q\n" +
+                (premise ? "    U is K\n" : string.Empty) + "    origin t.a == p\n    origin t.b == q\n    return gz(s)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"U is K: {premise}", source, premise ? string.Empty : "UnprovenOriginRelation_Kd gz(s)", null);
         }
     }
 
@@ -99,6 +114,29 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.9.2 inside the evidence for a `when` premise: Wr<W> is Z when W is PA, and Op reaches PA by CA (`p outlives q`) and by CB
+    // (`x outlives y`). A path with nothing left leaves nothing owed, whatever the order.
+    [Theory]
+    [InlineData("", "pq xy")]
+    [InlineData("pq", "")]
+    [InlineData("xy", "")]
+    public void APremisesEvidenceOwesWhatNoPathHasProven(string given, string owed)
+    {
+        foreach (var paths in new[] { "    Self is CA when T is K\n    Self is CB when U is K\n", "    Self is CB when U is K\n    Self is CA when T is K\n" })
+        {
+            var source = new StringBuilder(S + Pa + Wr + "PA\n        public func z(self: ref/Self) -> i32 => 0\nstruct Op<T, U> {o}\n").Append(paths)
+                .Append("    public let v: ref/(Option<T>, Option<U>) during o\n    public func pa(self: ref/Self) -> i32 => 0\n")
+                .Append("func k(p: ref/i32, q: ref/i32, x: ref/i32, y: ref/i32, s: ref/Wr<Op<S{t}, S{u}>>) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin u.a == x\n    origin u.b == y\n");
+            foreach (var relation in given.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                source.Append("    origin ").Append(relation[0]).Append(" outlives ").Append(relation[1]).Append('\n');
+            }
+
+            var count = owed.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+            OriginRelationDiagnosticTest.AssertRecords($"{paths} | {given}", source.Append("    return gz(s)\n").ToString(), string.Join("; ", Enumerable.Repeat("UnprovenOriginRelation_Kd gz(s)", count)), null);
+        }
+    }
+
     // O-829 (D) point 2, SPEC 15.6.5: a fixed Origin contains every point of the body, so `p outlives n` for a Borrow of a local needs no premise
     // and constrains nothing: that path has none left. The relation of two local Borrows constrains the body's Loans, so it is left.
     [Theory]
@@ -133,6 +171,28 @@ public class ConformanceConditionTest
                     $"func k(p: ref/i32, q: ref/i32, s: ref/{input}) -> i32\n    origin t.a == p\n    origin t.b == q\n" + (given ? "    origin p outlives q\n" : string.Empty) + "    return gp(s)\n";
                 OriginRelationDiagnosticTest.AssertRecords($"{supplied} | {order}", source, given ? string.Empty : "UnprovenOriginRelation_Kd gp(s)", null);
             }
+        }
+    }
+
+    // SPEC 8.9.2, 8.3.2 (G2389): the evidence walk over a `when` chain is linear in its depth. Op reaches PA by CA, with nothing left, and by
+    // CB when T is PA, the next level; a closed atom n levels deep (k) and a generic one whose last level a premise proves (h), in both
+    // orders: the walk stops at CA or reads the chain's paths once (EvidencePathWork).
+    [Fact]
+    public void TheEvidenceWalkIsLinearInAWhenChain()
+    {
+        foreach (var paths in new[] { "    Self is CA\n    Self is CB when T is PA\n", "    Self is CB when T is PA\n    Self is CA\n" })
+        {
+            long[] work = [.. new[] { 8, 16, 32, 64 }.Select(n => Work(paths, n))];
+            Assert.True(work[0] > 0 && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"{paths}: {string.Join(' ', work)}");
+        }
+
+        static long Work(string paths, int n)
+        {
+            string Nest(string inner) => string.Concat(Enumerable.Repeat("Op<", n)) + inner + new string('>', n);
+            var c = CompilationTestHelper.ParseSuccess(S + Pa + "struct Op<T> {o}\n" + paths + "    public let v: ref/T during o\n    public func pa(self: ref/Self) -> i32 => 0\n" +
+                $"func k(p: ref/i32, q: ref/i32, s: ref/{Nest("S{t}")}) -> i32\n    origin t.a == p\n    origin t.b == q\n    return gp(s)\nfunc h<U>(u: ref/{Nest("U")}) -> i32\n    U is PA\n    return gp(u)\n");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.EvidencePathWork;
         }
     }
 
