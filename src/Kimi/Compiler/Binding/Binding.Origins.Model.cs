@@ -426,9 +426,9 @@ public sealed class BoundOrigin
     // binder, which one body binds; a declaration binder's atom is read by its slot's role instead.
     internal ExecutableBody Body { get; init; }
 
-    // A raw anchor's stated Origin (SPEC 5.2.2): the Origin of the pointer its raw Place is reached through, null when the pointer
-    // states none. RawAnchor writes it as the atom is formed, and the premise graph reads it (OriginPremiseClosure.Node).
-    internal BoundOrigin? Within { get; init; }
+    // SPEC 15.2.3 (PLAN G2264): the unresolved projection whose stored Origins this atom stands for (Binding.OwnedOrigin, its one writer);
+    // null for every other atom. The premise graph and the rows of a layer read it; it is no Origin of a Type, a value or a solve.
+    internal BoundType? OwnedType { get; init; }
 
     // Whether a raw anchor's borrow is exclusive (SPEC 5.2.2, 15.2.3), part of its identity as its slot: a raw Place lent in both modes has
     // two atoms. Binding.LentOrigin alone forms the exclusive one.
@@ -563,6 +563,28 @@ internal readonly struct CallableInstance
         }
 
         return ReferenceEquals(this.actual.Components[0].Components[origin.Slot].Origin, origin) && this.expected.Components[0].Components[origin.Slot].Origin is { } required ? required : origin;
+    }
+
+    // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that one of its two signatures declares, the
+    // implementation's being read as the required one at its position (Instantiate), or a required per-call Origin, this comparison's or an
+    // enclosing one's (BoundOrigin.IsRigid). Every other Origin is compared as written, as at the use.
+    internal bool Quantifies(BoundOrigin origin)
+    {
+        if (origin.IsRigid || (origin is { Kind: OriginKind.Parameter or OriginKind.Input, Binder: { } binder } &&
+            (ReferenceEquals(binder, this.actualBinder) || ReferenceEquals(binder, this.expectedBinder))))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.Quantifies(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A per-call Origin of the required signature: the outer Origin of a direct required input, bound by that signature at its slot; an

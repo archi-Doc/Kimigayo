@@ -9,7 +9,7 @@ internal enum OriginPremiseRule : byte
     Target,
 
     /// <summary>I2/I3: `static`, and a raw-borrow anchor in its own body, outlive every target, an exclusive borrow's every one not at
-    /// `static` (AtStatic); in another body an anchor equals its stated Origin (two edges, Node).</summary>
+    /// `static` (AtStatic); in another body an anchor is a fixed Origin with no premise (Node).</summary>
     Top,
 
     /// <summary>I4: an operand outlives its meet.</summary>
@@ -217,17 +217,6 @@ internal sealed class OriginPremiseClosure
             if (origin.Exclusive)
             {
                 this.Node(BoundOrigin.Static, out _); // AtStatic's target, so a closure adds no node.
-            }
-        }
-        else if (origin.Kind == OriginKind.Anchor)
-        {
-            // SPEC 15.6.5's raw sentence: in a body that carries it, an anchor equals the Origin its pointer states (I3), and has no
-            // premise where the pointer states none.
-            if (origin.Within is { } within)
-            {
-                var stated = this.Node(within, out _);
-                this.AddEdge(node, stated, OriginPremiseRule.Top, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
-                this.AddEdge(stated, node, OriginPremiseRule.Top, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
         }
         else if (origin.Kind == OriginKind.Intersection)
@@ -551,6 +540,28 @@ internal sealed class OriginPremiseClosure
     /// <param name="edge">The edge.</param>
     /// <returns>The rule.</returns>
     internal OriginPremiseRule EdgeRule(int edge) => this.edgeRule[edge];
+
+    /// <summary>Gets a premise edge as its writer added it.</summary>
+    /// <param name="edge">The edge, in the order added.</param>
+    /// <returns>Its ends, its rule and its cases.</returns>
+    internal (int Longer, int Shorter, OriginPremiseRule Rule, (BorrowPattern Fixed, BorrowPattern Free) Cases) Edge(int edge)
+        => (this.edgeLonger[edge], this.edgeShorter[edge], this.edgeRule[edge], this.edgeCases[edge]);
+
+    /// <summary>Whether an edge added before <paramref name="edge"/> is the same edge.</summary>
+    /// <param name="edge">The edge.</param>
+    /// <returns>Whether one is.</returns>
+    internal bool Repeats(int edge)
+    {
+        for (var earlier = this.edgeNext[edge]; earlier >= 0; earlier = this.edgeNext[earlier])
+        {
+            if (this.Edge(earlier) == this.Edge(edge))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // Whether the case set `inner` lies within `outer` (RS-6b (rv1): "C within E"): each case of `inner` borrows `outer`'s Fixed, and has a
     // bit beyond it or not only where `outer` lets it.

@@ -783,7 +783,7 @@ public sealed partial class Binding
             return result;
         }
 
-        return origin;
+        return origin.OwnedType is { } projection ? this.OwnedOrigin(this.RewriteOrigins(projection, declaration)) : origin; // SPEC 8.2.3: one projection.
     }
 
     // SPEC 15.3.3, 15.4.1: a declaration's completion binds its clauses, a failed one resting the slots it names

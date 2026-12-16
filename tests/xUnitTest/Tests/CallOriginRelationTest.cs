@@ -1964,6 +1964,38 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // rv-slot-fn (valid: T's Origin at its Function result, covariant, is (p and q); PLAN G942's remaining slot form, class 3): a Type
     // slot whose solution is a Function Type keeps the evidence's binding (OpenSlotOrigins), as before G942.
     [InlineData("func fun<T>(x: Option<T>, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32, h: () -> ref/i32 during p, g: () -> ref/i32 during q) -> i32\n    fun(.Some(h@move), g@move)\n    return 0\n", "UnprovenOriginContract_Kd@h@move), g@move)")]
+    // PLAN G2352 (SPEC 15.3.4 Nested signatures, 15.6.5; DECISIONS BU-28): the waiting Closure's body is bound against the call's
+    // solution `(b1 and region)`, a meet of enclosing atoms, fixed in that body, so the Closure's return relation never bounds the call's
+    // region: x-pc-i, some-pc-i (f's per-call input returned `during b`, which no input of f gives) and nest-pc-i (the call in a Closure)
+    // have their UnprovenOriginRelation_Kd at the returned value (CheckFaulted_Kd before); x-nam-v and nest-out-v (`ref/i32 during b`)
+    // are their valid twins.
+    // x-pc-i
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    return run4(b, func [] (x) => x)\n", "UnprovenOriginRelation_Kd@x)")]
+    // some-pc-i
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32) -> Option<ref/i32 during b>) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    return run4(b, func [] (x) => .Some(x))\n", "UnprovenOriginRelation_Kd@x))")]
+    // nest-pc-i
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    let g = func [b] () -> i32\n        return run4(b, func [] (x) => x)\n    return g()\n", "UnprovenOriginRelation_Kd@x)")]
+    // x-nam-v
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32 during b) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    return run4(b, func [] (x) => x)\n", "")]
+    // nest-out-v
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32 during b) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    let g = func [b] () -> i32\n        return run4(b, func [] (x) => x)\n    return g()\n", "")]
+    // PLAN G2352 with SPEC 10.8 (Solving; DECISIONS BU-223 D1c): a fit formed in the waiting Closure's body whose longer end the use
+    // classes (here the solution of a, `(b1 and region)`) still bounds the call's solution, so b lies within b1 and the return `during b2`
+    // keeps its record beside the two at the Closure's `z`: y-ab1-ret-i, and q-id-ret-i through a `let` and `id(z)`; y-ab1-ret-v
+    // (`origin b1 outlives b2`) is their valid twin.
+    // y-ab1-ret-i
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    return runab1(p, q, func [] (z) => z)\n", "UnprovenOriginRelation_Kd@runab1(p, q, func []|UnprovenOriginRelation_Kd@z)|UnprovenOriginRelation_Kd@z)")]
+    // q-id-ret-i
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc id(z: ref/i32 during k) -> ref/i32 during k => z\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    let r = runab1(p, q, func [] (z) => id(z))\n    return r\n", "UnprovenOriginRelation_Kd@id(z))|UnprovenOriginRelation_Kd@id(z))|UnprovenOriginRelation_Kd@r")]
+    // y-ab1-ret-v
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    origin b1 outlives b2\n    return runab1(p, q, func [] (z) => z)\n", "")]
+    // The body whose call owns the solution decides, the innermost that roots one of its operands, not a body further out: t-jn2-i
+    // (the call in a `let` Closure g, its y evidence a local of use) keeps the record at g's return, t-dd-i (a waiting Closure inside
+    // the waiting Closure) the two at that Closure's returned value.
+    // t-jn2-i
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(q: ref/i32 during b2) -> i32\n    let v1: i32 = 1\n    let c1 = v1@ref\n    let c2 = q\n    let g = func [c1, c2] () -> ref/i32 during b2\n        return runab1(c1, c2, func [] (z) => z)\n    return g()@follow\n", "UnprovenOriginRelation_Kd@runab1(c1, c2, func |UnprovenOriginRelation_Kd@z)|UnprovenOriginRelation_Kd@z)")]
+    // t-dd-i
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc runx(x: ref/i32 during b, y: ref/i32 during c, f: (ref/i32 during b, ref/i32 during c) -> ref/i32 during c) -> ref/i32 during c => f(x, y)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    return runx(p, q, func [] (x, y) => runab1(x, y, func [] (z) => z))\n", "UnprovenOriginRelation_Kd@runab1(x, y, func []|UnprovenOriginRelation_Kd@runab1(x, y, func []|UnprovenOriginRelation_Kd@z))|UnprovenOriginRelation_Kd@z))|UnprovenOriginRelation_Kd@z))")]
     public void AWaitedVariableKeepsItsOtherBounds(string body, string records)
     {
         var source = body + Main;
@@ -1984,6 +2016,33 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     {
         var check = DiagnosticCorpus.Check(body + Main);
         Assert.True(check.Accepted, string.Join("\n", check.Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
+    }
+
+    // SPEC 10.8, 15.3.6 (PLAN G2343): a region that an argument's own call has fixed is no open position, so the Origin of an argument before
+    // it never replaces it: T's Origin is the meet of both, whatever the order and the place, and the Borrow of m stays in the result, which
+    // each twin reads after m is written. Nor is the region of a call that still forms around a Closure (cb's k), fixed in its body (15.6.5).
+    [Theory]
+    [InlineData("first", "", "last(p, pick(p, .Some(m@ref)))")]
+    [InlineData("reversed", "", "last(pick(p, .Some(m@ref)), p)")]
+    [InlineData("parameter", "", "last(b, pick(p, .Some(m@ref)))")]
+    [InlineData("three", "", "last3(p, pick(p, .Some(m@ref)), p)")]
+    [InlineData("three-last", "", "last3(p, p, pick(p, .Some(m@ref)))")]
+    [InlineData("let", "    let x = p\n    let y = pick(p, .Some(m@ref))\n", "last(x, y)")]
+    [InlineData("option", "    let o: Option<ref/i32> = .Some(pick(p, .Some(m@ref)))\n", "lasto(p, o)")]
+    [InlineData("array", "", "lasta(p, [pick(p, .Some(m@ref))])")]
+    [InlineData("closure-input", "", "lastf(p, pick(p, .Some(m@ref)), func (r) => r@follow)")]
+    [InlineData("enclosing", "", "cb(p, func [p] (e) => last(p, e), .Some(m@ref))")]
+    [InlineData("enclosing-call", "", "cb(p, func [p] (e) => last(p, pick(e, .None)), .Some(m@ref))")]
+    public void ARegionItsCallFixedIsNeverFilledByAnotherArgument(string form, string before, string value)
+    {
+        const string Head = "func pick(d: ref/i32 during k, own: Option<ref/i32 during k>) -> ref/i32 during k\n    return match own\n        .Some(let r) => r\n        .None => d\n" +
+            "func last<T>(a: T, b: T) -> T => b@move\nfunc last3<T>(a: T, b: T, c: T) -> T => b@move\nfunc lasto<T>(a: T, b: Option<T>) -> T => a@move\nfunc lasta<T>(a: T, b: Array<T>) -> T => a@move\n" +
+            "func lastf<T>(a: T, b: T, f: (T) -> i32) -> T => b@move\n" +
+            "func cb(a: ref/i32 during k, f: (ref/i32 during k) -> ref/i32 during k, x: Option<ref/i32 during k>) -> ref/i32 during k\n    return match x\n        .Some(let v) => f(v)\n        .None => f(a)\n" +
+            "func use(p: ref/i32 during static, b: ref/i32) -> i32\n    var m: i32 = 3\n";
+        var bound = Head + before + $"    let r = {value}\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, bound + "    let w = r@follow\n    m = 5\n    return w\n" + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", bound + "    m = 5\n    return r@follow\n" + Main, "ComparisonLoanConflict_Kd: m = 5");
     }
 
     // R7-O3 O3-B (F's rulings O3-10, O3-17 to O3-19; SPEC 15.3.4, 15.6.4 step 1, 15.3.6, 10.2 row 2): a callee Origin that only a
@@ -2095,10 +2154,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // twin keeps its records. nc-i (no carried value names q), lowlate-i (a lower row: no edge) and hd-g2app-i (q's longer end, its
     // missing `var` bound: RS-6b B3) stay rejected. Labelled from SPEC before any build's output (artifacts/units/g2133/labels.md,
     // rs-6b/labels.md, rs-6i/labels.md). The value is q's candidate (PLAN G2164; the owner's O-766 (B)): a later use's bound on a raw
-    // anchor (u1 on A: qa-s-i, through a `var` region vr-call-i) or on a meet's own row (u1 on `(A and y)`, A's Within y: ns-call-i,
-    // through two calls mt-call2-i) is no part of it, so `u1 outlives q` fails at e (and, with A's Within y carried into e, b0's u1 must
-    // outlive y in f: PLAN G2167's back-relation, recorded at b0 and at the literal); vr-call-v (the bound on the `var` region itself,
-    // O-422 (a)), ns-call-v and mt-call2-v (`origin u1 outlives y`) stay valid (artifacts/units/g2164/labels.md, g2163/sweep-b/labels.md).
+    // anchor (u1 on A: qa-s-i, through a `var` region vr-call-i) or on the region of a Borrow past a stored reference, whose candidate is
+    // that reference's Origin y (SPEC 15.6.3; PLAN G672: ns-call-i, through two calls mt-call2-i), is no part of it, so `u1 outlives q`
+    // fails at e (and b0's u1 must outlive y in f, recorded at b0); vr-call-v (the bound on the `var` region itself, O-422 (a)), ns-call-v
+    // and mt-call2-v (`origin u1 outlives y`) stay valid (artifacts/units/g2164/labels.md, g2163/sweep-b/labels.md).
     [Theory]
     // d1-v
     [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    let t = g4(.Some(p))\n    let e = func [t] (z: ref/i32 during p) -> ref/i32 during t => z\n    return 0\n", "")]
@@ -2151,11 +2210,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // vr-call-v
     [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f(u1: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let u = (*p)@ref\n        var v = u\n        let b1: Option<ref/(ref/i32 during u1) during v> = .None\n        let t = g4(.Some(v))\n        let e = func [t] (z: ref/i32 during u1) -> ref/i32 during t => z\n    return 0\n", "")]
     // ns-call-i
-    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let e = func [v] (z: ref/i32 during u1) -> ref/i32 during v => z\n    return 0\n", "UnprovenOriginRelation_Kd@ref/(ref/i32 during |UnprovenOriginRelation_Kd@func [v] (z: ref/i32|UnprovenOriginRelation_Kd@z")]
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let e = func [v] (z: ref/i32 during u1) -> ref/i32 during v => z\n    return 0\n", "UnprovenOriginRelation_Kd@ref/(ref/i32 during |UnprovenOriginRelation_Kd@z")]
     // ns-call-v
     [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    origin u1 outlives y\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let e = func [v] (z: ref/i32 during u1) -> ref/i32 during v => z\n    return 0\n", "")]
     // mt-call2-i
-    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let v2 = g4(.Some(v))\n        let e = func [v2] (z: ref/i32 during u1) -> ref/i32 during v2 => z\n    return 0\n", "UnprovenOriginRelation_Kd@ref/(ref/i32 during |UnprovenOriginRelation_Kd@func [v2] (z: ref/i3|UnprovenOriginRelation_Kd@z")]
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let v2 = g4(.Some(v))\n        let e = func [v2] (z: ref/i32 during u1) -> ref/i32 during v2 => z\n    return 0\n", "UnprovenOriginRelation_Kd@ref/(ref/i32 during |UnprovenOriginRelation_Kd@z")]
     // mt-call2-v
     [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nstruct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    origin u1 outlives y\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let v = g4(.Some(u))\n        let v2 = g4(.Some(v))\n        let e = func [v2] (z: ref/i32 during u1) -> ref/i32 during v2 => z\n    return 0\n", "")]
     public void AnEnclosingCallRegionFixedAtItsCallIsOutlivedByItsValueInAClosure(string body, string records)
