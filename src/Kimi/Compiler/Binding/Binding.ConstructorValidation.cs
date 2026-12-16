@@ -227,7 +227,8 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 10.8: whether each waiting argument the call completed keeps, at the query's candidate i, the context its completion
-    // used (WaitingContexts): S for a waiting callable, else the parameter Type.
+    // used (WaitingContexts): S for a waiting callable, else the parameter Type. The structural part decides (SPEC 15.6.1): an Origin that a
+    // slot which only a waiting argument gave shortened after the completion is a relation of the argument's fit, judged after selection.
     private bool KeepsWaitingContexts(in CallEvaluation evaluation, in CallEvaluation query, int i)
     {
         var call = evaluation.Call;
@@ -245,7 +246,7 @@ public sealed partial class Binding
             var contextPattern = this.WasWaitingCallable(PartAt(call, a)) ? this.ExpectedCallSignature(function, pattern) : pattern;
             var context = contextPattern is null ? null : this.CallType(contextPattern, function, frame.Types, query.Scope, null, query.OriginsOf(i), query.InputsOf(i), query.Construction, frame.Lengths);
             var used = evaluation.WaitingContexts[a];
-            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.IsSubtype(context, used) || !this.IsSubtype(used, context)))
+            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used)))
             {
                 return false;
             }
