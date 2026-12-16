@@ -1077,8 +1077,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer, in
     // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row is replaced by its parts' rows level by level
     // (RetainParts), and at a call whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
-    // projection (OwnedOrigin's table): one more per level, beside the callee's own, and the walks' parts grow linearly in n (8, 16, 32),
-    // the rows not at all (a level's parts are rows already formed). Each size is valid, by `origin y outlives b`.
+    // projection (OwnedOrigin's table) and one well-formed part per level, each beside a constant of the callee's own (8, 16, 32), and the
+    // rows the same at every size (a level's parts are rows already formed). Each size is valid, by `origin y outlives b`.
     [Fact]
     public void AChainOfNestedProjectionsHasOneAtomPerProjection()
     {
@@ -1094,8 +1094,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             return (Size: n, Atoms: atoms.Count, Parts: parts, Rows: (long)c.Binding.Obligations.Count);
         }).ToArray();
         output.WriteLine($"chain 8, 16, 32: (size, atoms, well-formed parts, rows) {string.Join(' ', rows)}");
-        Assert.All(rows, x => Assert.True(x.Atoms - x.Size == rows[0].Atoms - rows[0].Size && x.Parts != 0, x.ToString()));
-        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Parts)], 2) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Rows)], 2), string.Join(' ', rows));
+        Assert.All(rows, x => Assert.True(x.Atoms - x.Size == rows[0].Atoms - rows[0].Size && x.Parts - x.Size == rows[0].Parts - rows[0].Size && x.Rows == rows[0].Rows, string.Join(' ', rows)));
     }
 
     // SPEC 15.3.5, Input premises (PLAN G2213): a Field whose Function Type takes a chain of n borrow layers: the variance scan reads each
