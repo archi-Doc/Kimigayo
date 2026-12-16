@@ -429,7 +429,8 @@ public sealed partial class Binding
         return origin;
     }
 
-    // SPEC 10.8 ("a per-call Origin never solves an Origin inside a slot"), 15.3.4: the evidence Type a slot takes, with each Origin
+    // SPEC 10.8 ("a per-call Origin cannot itself be the solution of an Origin inside a slot"; its instantiation's bounds contribute
+    // under 15.3.6), 15.3.4: the evidence Type a slot takes, with each Origin
     // that a Function Type around it quantifies replaced by the call's inference variable for it (EvidenceVariable; PLAN G2342): the
     // known call signature's own (`binder`'s, an Item's or a Closure's or its Function Type's), for the argument `source`, and the per-call
     // input of a Function Type whose pair the walk entered at a covariant position (inferPairs: one the evidence nests in a container, a

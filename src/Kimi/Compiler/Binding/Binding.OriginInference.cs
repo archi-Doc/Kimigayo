@@ -46,7 +46,7 @@ public sealed partial class Binding
         var variable = inference.SolvesSlotVariable(value);
         if (variable)
         {
-            inference.Discover(value, 2);
+            inference.Discover(value, 0); // SPEC 15.3.6: a lower bound that a per-call signature's result gives makes no variable contravariant.
         }
 
         inference.Add(value, parameter, variable, true, condition);
