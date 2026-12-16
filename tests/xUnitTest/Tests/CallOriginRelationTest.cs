@@ -1963,6 +1963,16 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func run4(x: ref/i32 during b, f: (ref/i32 during b) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    return run4(b, func [] (x) => x)\n", "")]
     // nest-out-v
     [InlineData("func run4(x: ref/i32 during b, f: (ref/i32 during b) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    let g = func [b] () -> i32\n        return run4(b, func [] (x) => x)\n    return g()\n", "")]
+    // PLAN G2352 with SPEC 10.8 (Solving; DECISIONS BU-223 D1c): a fit formed in the waiting Closure's body whose longer end the use
+    // classes (here the solution of a, `(b1 and region)`) still bounds the call's solution, so b lies within b1 and the return `during b2`
+    // keeps its record beside the two at the Closure's `z`: y-ab1-ret-i, and q-id-ret-i through a `let` and `id(z)`; y-ab1-ret-v
+    // (`origin b1 outlives b2`) is their valid twin.
+    // y-ab1-ret-i
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    return runab1(p, q, func [] (z) => z)\n", "UnprovenOriginRelation_Kd@runab1(p, q, func []|UnprovenOriginRelation_Kd@z)|UnprovenOriginRelation_Kd@z)")]
+    // q-id-ret-i
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc id(z: ref/i32 during k) -> ref/i32 during k => z\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    let r = runab1(p, q, func [] (z) => id(z))\n    return r\n", "UnprovenOriginRelation_Kd@id(z))|UnprovenOriginRelation_Kd@id(z))|UnprovenOriginRelation_Kd@r")]
+    // y-ab1-ret-v
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    origin b1 outlives b2\n    return runab1(p, q, func [] (z) => z)\n", "")]
     public void AWaitedVariableKeepsItsOtherBounds(string body, string records)
     {
         var source = body + Main;
