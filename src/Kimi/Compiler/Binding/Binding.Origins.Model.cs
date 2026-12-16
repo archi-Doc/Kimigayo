@@ -250,6 +250,11 @@ public enum OriginDischarge : byte
 /// (GenericSlot.Position).</summary>
 public enum StoragePosition : byte
 {
+    /// <summary>A virtual slot's signature (SPEC 15.3.5, Virtual slots and Phantom Origins' last sentence; the owner's O-839 (A), PLAN G2278):
+    /// a variance position that is no storage, the weakest, so no use, mark or Position is written there, and a join into a Phantom slot is
+    /// none (Binding.JoinsAt).</summary>
+    Virtual,
+
     /// <summary>No chain of the declaration reaches the part (SPEC 15.3.5): a variance position only, with no use and no
     /// mark. Such a part is invariant (Phantom with no chain in a stored signature), so the walk meets it at sign 0 only.</summary>
     Unstored,
@@ -279,13 +284,17 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // strongest is kept: an argument Origin a Stored chain reaches only through a raw layer, beside a signature chain, closes as
     // invariant in phase 1 though 15.3.5's signature exemption would keep its variance (pre-existing, PLAN G1670). The fixed point's,
     // reset with OriginVariance.
-    public StoragePosition Position { get; internal set; }
+    public StoragePosition Position { get; internal set; } = StoragePosition.Unstored;
 
     // SPEC 8.1.1, 8.1.2, 15.3.5 (G1466b): the strongest position at which a chain of the declaration reaches a pair argument's outer
     // Origin, never above Position: an occurrence without its own Origin (a Type slot's `T`, the unannotated original `s/T`) stores it,
     // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
     // The fixed point's, reset with Position.
-    public StoragePosition OuterPosition { get; internal set; }
+    public StoragePosition OuterPosition { get; internal set; } = StoragePosition.Unstored;
+
+    // SPEC 15.3.5, Phantom Origins: no chain of the declaration reaches the slot at a stored or signature position, so it is invariant
+    // (the fixed point's phase 1).
+    internal bool Phantom => this.Position == StoragePosition.Unstored;
 }
 
 /// <summary>Declaration-bound Origin identity and inferred declaration requirements.</summary>
@@ -316,6 +325,10 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     // so a slot Phantom in every admitted case keeps its variance from storage (StoragePosition.Signature); the fixed point's, reset with
     // Variance.
     public bool InStoredSignature { get; internal set; }
+
+    // SPEC 15.3.5, Phantom Origins: Phantom in every admitted case, with no chain in a stored signature, so a Type's slot is invariant
+    // (the fixed point's phase 1).
+    internal bool Phantom => this.Stored.IsNone && !this.InStoredSignature;
 
     // Joins the cases of a stored use into Stored, the fixed point being its one writer; whether it changed.
     internal bool AbsorbStored(SlotCases use)
@@ -425,6 +438,10 @@ public sealed class BoundOrigin
     // The body whose binding first formed the atom (Binding.ExecutableBodies.cs; DECISIONS R4-M101 E5): defined for a non-declaration
     // binder, which one body binds; a declaration binder's atom is read by its slot's role instead.
     internal ExecutableBody Body { get; init; }
+
+    // SPEC 15.2.3 (PLAN G2264): the unresolved projection whose stored Origins this atom stands for (Binding.OwnedOrigin, its one writer);
+    // null for every other atom. The premise graph and the rows of a layer read it; it is no Origin of a Type, a value or a solve.
+    internal BoundType? OwnedType { get; init; }
 
     // Whether a raw anchor's borrow is exclusive (SPEC 5.2.2, 15.2.3), part of its identity as its slot: a raw Place lent in both modes has
     // two atoms. Binding.LentOrigin alone forms the exclusive one.
@@ -559,6 +576,28 @@ internal readonly struct CallableInstance
         }
 
         return ReferenceEquals(this.actual.Components[0].Components[origin.Slot].Origin, origin) && this.expected.Components[0].Components[origin.Slot].Origin is { } required ? required : origin;
+    }
+
+    // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that one of its two signatures declares, the
+    // implementation's being read as the required one at its position (Instantiate), or a required per-call Origin, this comparison's or an
+    // enclosing one's (BoundOrigin.IsRigid). Every other Origin is compared as written, as at the use.
+    internal bool Quantifies(BoundOrigin origin)
+    {
+        if (origin.IsRigid || (origin is { Kind: OriginKind.Parameter or OriginKind.Input, Binder: { } binder } &&
+            (ReferenceEquals(binder, this.actualBinder) || ReferenceEquals(binder, this.expectedBinder))))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.Quantifies(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A per-call Origin of the required signature: the outer Origin of a direct required input, bound by that signature at its slot; an

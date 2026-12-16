@@ -8,7 +8,10 @@
 // A Closure callee's contract has its call receiver at input 0 (HasReceiverInput; SPEC 15.8.2, 7.7.3, DECISIONS R4-M148, Z4-M):
 // `R/Env during ρ`, R the receiver Env's Type admits (ClosureReceiverIn), `Env` by value under `owner/Self`, its `let` bindings never
 // written (D1), its environment written only by an exclusive R; every Closure part of an input is read as its body sees it, its
-// definition's environment under its closure context (ClosureEnvironment), one that does not substitute a CallRetention.Limit. A local
+// definition's environment under its closure context (ClosureEnvironment), one that does not substitute a CallRetention.Limit. A
+// Callable-bounded value's erased contract has its call receiver at input 0 too (BoundedReceiver; SPEC 8.10, 15.6.4; PLAN G2296): `R/F`,
+// R the layer the call acquires it in (F itself by value), without an Origin, unlike a requirement's `self` over an abstract Self, whose
+// Origin is per call. A local
 // region is one form in signature and environment; one with BU-127's solved value equals it, any other reaches the meet of its sources
 // (Binding.AddRegionMeet; DECISIONS: G570, PLAN G492-a (ii), the owner's O-422 (a)).
 // A destruction retains as a call of each `drop` it runs (SPEC 15.6.4, 16.3.1; DECISIONS BU-47): a `drop`'s contract has its destruction
@@ -53,7 +56,10 @@
 // signature with the Binder of its per-call Origins): compared under premises no view reads, it relates each fixed Origin of an input to
 // each fixed Origin of an output, an abstract carrier's hidden Origins among them (owner decision 2026-10-17, DECISIONS R4-M52, R4-M154),
 // and a requirement's, accessor's or virtual's own clauses relate what they state (PLAN G2278); where an output names a per-call Origin, all
-// but a virtual relate the fixed Origins of their inputs to each other too (Binding.JoinLent; a virtual: open, PLAN G2278).
+// but a virtual relate the fixed Origins of their inputs to each other too (Binding.JoinLent): a virtual's retention is the original's
+// signature at the receiver's static Type (O-845 (2)), since an override that makes two of its declaring Type's arguments one runs only
+// behind a view at its base clause's arguments, all `static` (SPEC 15.8.1), which a struct's variance keeps exact (SPEC 15.3.5, Virtual
+// slots), and at `static` no argument carries a Loan of the calling body: no `uniq` has that Origin (SPEC 15.2.3).
 // An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
 // stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
 // retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`during self` content).

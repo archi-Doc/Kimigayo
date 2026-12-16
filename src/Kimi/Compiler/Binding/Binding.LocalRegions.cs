@@ -3599,7 +3599,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (BoundableIn(target, body) && !this.TakesNoLaterBound(target))
+            if (this.BoundableIn(source, target, body) && !this.TakesNoLaterBound(target))
             {
                 this.RecordRegionBound(source, target, evidence, condition, body);
             }
@@ -3673,7 +3673,8 @@ public sealed partial class Binding
     // J2 (SPEC 15.3.6, 15.2.2; the owner's O-358 (a), O-362 (a); PLAN G936): the record of a region the selected call's late solve
     // opened beside the evidence candidate `bound` (OriginInference.Opened). The region lies within `bound`, and within the longer
     // end of every relation whose shorter end is the variable's own solution `(bound and region)`: the waiting part's fit, recorded
-    // at its completion before this, a well-formedness relation over the solution, and any relation formed later
+    // at its completion before this (one formed in a waiting Closure's body where this body classes its longer end, BoundableIn; PLAN
+    // G2352), a well-formedness relation over the solution, and any relation formed later
     // (RecordRegionBound reads Solved). Both are free: with the shorter end exactly the solution, replacing the region by its meet
     // with the longer end keeps every requirement over the solution (SPEC 15.2.2). So the region has the sources that the oracle's
     // reading of a region needs (UniversalRelations.Outlives, SourcesIn), and no row is added. `bound` is an upper bound in every case, so

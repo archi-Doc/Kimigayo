@@ -1084,6 +1084,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"well-formed parts {string.Join(", ", visits)}");
     }
 
+    // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer, in
+    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row is replaced by its parts' rows level by level
+    // (RetainParts), and at a call whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
+    // projection (OwnedOrigin's table) and one well-formed part per level, each beside a constant of the callee's own (8, 16, 32), and the
+    // rows the same at every size (a level's parts are rows already formed). Each size is valid, by `origin y outlives b`.
+    [Fact]
+    public void AChainOfNestedProjectionsHasOneAtomPerProjection()
+    {
+        var rows = new[] { 8, 16, 32 }.Select(static n =>
+        {
+            var inner = "P" + string.Concat(Enumerable.Repeat(".(C<ref/i32 during y>).N", n - 1));
+            var chain = inner + ".(C<ref/i32 during y>).N";
+            var (c, parts) = WellFormedParts("contract C<A>\n    associate N is C<A>\nfunc see<Q>(x: ref/(Q.(C<ref/i32 during z>).N) during c, z: ref/i32) -> ()\n    Q is C<ref/i32 during z>\n    return\n" +
+                $"func f<P>(t: ref/({chain}) during b, y: ref/i32) -> ref/({chain}) during b\n    P is C<ref/i32 during y>\n    origin y outlives b\n" +
+                $"    see<{inner}>(t, y)\n    var r: ref/({chain}) = t\n    return r\npublic func main() => ()\n");
+            Assert.Empty(c.Binding.Issues);
+            var atoms = (System.Collections.ICollection)typeof(Binding).GetField("ownedOrigins", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(c.Binding)!;
+            return (Size: n, Atoms: atoms.Count, Parts: parts, Rows: (long)c.Binding.Obligations.Count);
+        }).ToArray();
+        output.WriteLine($"chain 8, 16, 32: (size, atoms, well-formed parts, rows) {string.Join(' ', rows)}");
+        Assert.All(rows, x => Assert.True(x.Atoms - x.Size == rows[0].Atoms - rows[0].Size && x.Parts - x.Size == rows[0].Parts - rows[0].Size && x.Rows == rows[0].Rows, string.Join(' ', rows)));
+    }
+
     // SPEC 15.3.5, Input premises (PLAN G2213): a Field whose Function Type takes a chain of n borrow layers: the variance scan reads each
     // layer's relation to the next layer, whose own walk reads the rest (RelatedBelow), so its premises grow linearly in n; a layer read
     // against everything below it meets n of them per layer. The layers name one slot, two in turn, or end in a Type slot.

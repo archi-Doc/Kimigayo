@@ -173,6 +173,7 @@ public sealed partial class Binding
 
             var nodes = this.RetentionNodes(environment);
             this.ExtractHeldPremises(environment, use.Parent, held);
+            this.AddOwnedParts(environment);
             for (var node = 0; node < environment.Closure.NodeCount; node++)
             {
                 // Each local region the premises name, below a raw layer or under a held instance included, is read at its value or
@@ -226,6 +227,7 @@ public sealed partial class Binding
                 this.JoinLent(environment, 0, callee.Binder, callee.Binder);
             }
 
+            this.AddOwnedParts(environment);
             this.retentionErased = true;
             return this.RetentionRows(environment, nodes, inputs, result, null);
         }
@@ -951,6 +953,34 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.6.4, 15.2.3 (PLAN G2264): in a retention's graph each Origin that a projection names, its Origin arguments and what its subject
+    // and its Contract reference store, outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which
+    // Loans a value may carry, and what the projection stores may be a Borrow at any of them, so the relation is followed here although no
+    // premise states it, and the layers of a source's path read direct edges (Related). No proof reads these edges. Over the edges it adds
+    // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read
+    // (AddRegionMeet). An atom is the longer end of premises alone.
+    private void AddOwnedParts(OriginPremiseEnvironment environment)
+    {
+        for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
+        {
+            var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
+            if (environment.Closure.Origin(longer)?.OwnedType is not { } projection || environment.Closure.Repeats(edge))
+            {
+                continue;
+            }
+
+            for (var i = 0; i < projection.OriginArguments.Count; i++)
+            {
+                AddPremiseEdge(environment, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
+            }
+
+            for (var i = 0; i < projection.Components.Count; i++)
+            {
+                this.AddStoredPremises(environment, projection.Components[i], shorter, rule, cases.Fixed);
+            }
+        }
+    }
+
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,
     // R4-M36), so occurrences of one carrier share it.
     private int AtomNode(OriginPremiseEnvironment environment, in RetentionAtom atom)
@@ -1083,8 +1113,11 @@ public sealed partial class Binding
 
     // What a call knows of the erased callable it calls beside its instantiated signature (TyCtxt.ErasedCallee for a callee with a
     // declaration): the Binder of its per-call Origins, whose clauses it states; the Type or Contract reference that declares it; and whether
-    // its implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's
-    // (open: PLAN G2278).
+    // its implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's.
+    // An override that makes two of its declaring Type's arguments one runs only behind a view at its base clause's arguments, all
+    // `static` (SPEC 15.8.1), which the struct's variance keeps exact (SPEC 15.3.5, Virtual slots); at `static` no argument carries a Loan
+    // of the calling body, since no `uniq` has that Origin (SPEC 15.2.3). So a virtual's retention is the original's signature at the
+    // receiver's static Type (O-845 (2)).
     internal readonly record struct ErasedCallee(Koto? Binder, BoundType? Declaring, bool Relates);
 
     // An erased signature (the head's contract): the instantiated signature Type and the Binder of its per-call Origins; for a callable a

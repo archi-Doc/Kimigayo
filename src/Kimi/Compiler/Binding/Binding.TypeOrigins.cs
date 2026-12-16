@@ -115,6 +115,12 @@ public sealed partial class Binding
     private static VariableKoto? AnnotatedLocal(in TypeBindingContext context, Koto use)
         => context is { Position: TypePosition.Local, Owner: VariableKoto { TypeKoto: { } annotation } local } && IsWithin(use, annotation) ? local : null;
 
+    // SPEC 15.3.5, Phantom Origins' last sentence (PLAN G2278): a virtual slot is no storage and does not by itself remove a Phantom slot's
+    // invariance, so a join at Virtual into a Phantom slot (OriginParameter.Phantom, GenericSlot.Phantom) is none, its variance and its
+    // occurrence alike. The Fields' walk alone writes what Phantom reads, before the virtuals in each visit, so a slot that storage reaches
+    // later is joined at that later visit (monotone).
+    private static bool JoinsAt(StoragePosition position, bool phantom) => position != StoragePosition.Virtual || !phantom;
+
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
@@ -405,16 +411,86 @@ public sealed partial class Binding
     // form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). `condition` is the Semantics case in which `outer` stores
     // `inner`; a stored slot is stored only in its binder's borrow cases (RequiredCondition of its item's Case, SPEC 15.6.5). The layers
     // below one written layer share its use's scope; a written Type's retention is in no comparison (default). A revisit would form the
-    // same rows, which the obligation list keeps once (DECISIONS BU-19).
+    // same rows, which the obligation list keeps once (DECISIONS BU-19). An unresolved projection is one Origin here (OwnedOrigin), whose
+    // row RetainRow takes.
     private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge = OriginDischarge.Judgment, BorrowPattern condition = default)
     {
         foreach (var stored in new StoredOrigins(this, inner, ref use, default))
         {
             var row = discharge == OriginDischarge.AssumedResult ? stored.Held ? OriginDischarge.HeldResult : OriginDischarge.Judgment
                 : stored.Direct ? discharge : OriginDischarge.Judgment;
-            if (stored.Origin is { } longer && !HeldAlone(longer, outer))
+            if (stored.Origin is { } longer)
             {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
+                this.RetainRow(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
+            }
+        }
+    }
+
+    // One row of a written layer, `row`, unless it holds by itself. A row over a projection's atom (OwnedOrigin) whose ends are fixed
+    // (FixedRelation) waits whole for the published premises (RelateProjections); any other gives its parts' rows at once, as a region
+    // takes its bounds from its declaration's rows and the region graph reads no atom.
+    // Temporary until O-757's 2c (PLAN G2264): the atom's row is then a row like any other.
+    private void RetainRow(in BindingObligation row)
+    {
+        var (longer, outer) = (row.Longer!, row.Shorter!);
+        if (HeldAlone(longer, outer))
+        {
+            return;
+        }
+
+        if (longer.OwnedType is { } projection && !this.FixedRelation(projection, outer, default))
+        {
+            this.RetainParts(row, projection);
+            return;
+        }
+
+        this.AddObligation(row);
+    }
+
+    // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether the relation of the atom of `projection` (OwnedOrigin) to `outer` has only ends fixed in
+    // the forming body (FixedIn), `outer` and every Origin that the projection names, none of them one that `comparison` quantifies
+    // (CallableInstance.Quantifies; none outside a comparison). Only then do the body's premises state the atom's relation in the terms
+    // of its ends: a written layer's row waits for them whole (RetainRow), and a comparison asks them (WellFormedPremises.StatedWhole).
+    // Temporary, as both.
+    private bool FixedRelation(BoundType projection, BoundOrigin outer, in CallableInstance comparison)
+    {
+        if (!FixedIn(outer, this.formingBody) || comparison.Quantifies(outer))
+        {
+            return false;
+        }
+
+        foreach (var origin in this.SummaryOf(projection).Nodes)
+        {
+            if (!FixedIn(origin, this.formingBody) || comparison.Quantifies(origin))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each Origin argument of the
+    // projection, and each Origin that its subject and its Contract reference store, outlives the row's other end, in its own Semantics
+    // cases. A projection among those is one atom again (RetainRow). A part is discharged as its row is, but for a direct input's: a call
+    // judges the Origins stored directly there alone (RetainInnerOutlives). Temporary, as RetainRow's branch.
+    private void RetainParts(in BindingObligation row, BoundType projection)
+    {
+        for (var i = 0; i < projection.OriginArguments.Count; i++)
+        {
+            this.RetainRow(row with { Type = projection, Longer = projection.OriginArguments[i] });
+        }
+
+        var use = new UseScope(row.Use);
+        var discharge = row.Discharge == OriginDischarge.CallBorrows ? OriginDischarge.Judgment : row.Discharge;
+        for (var i = 0; i < projection.Components.Count; i++)
+        {
+            foreach (var stored in new StoredOrigins(this, projection.Components[i], ref use, default))
+            {
+                if (stored.Origin is { } longer)
+                {
+                    this.RetainRow(row with { Type = stored.Type, Longer = longer, Discharge = discharge, Condition = row.Condition | RequiredCondition(stored.Case) });
+                }
             }
         }
     }
@@ -423,15 +499,15 @@ public sealed partial class Binding
     // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectSlotEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
-    // Whether a join changed the schema.
-    private bool AccumulateSlots(BoundType type, DeclarationSchema schema, int polarity)
+    // `position` is where the declaration holds the Type. Whether a join changed the schema.
+    private bool AccumulateSlots(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position)
     {
         var changed = false;
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.SlotLayer(type, schema, polarity, StoragePosition.Stored, StoragePosition.Stored, ref changed);
-            this.SlotPropertyPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
+            this.SlotLayer(type, schema, polarity, position, position, ref changed);
+            this.SlotPropertyPart(type, schema, polarity, position, ref changed, query);
         }
         finally
         {
@@ -459,7 +535,7 @@ public sealed partial class Binding
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
                 var slot = schema.GenericSlots[i];
-                if (!ReferenceEquals(slot.Symbol, type.Symbol))
+                if (!ReferenceEquals(slot.Symbol, type.Symbol) || !JoinsAt(position, slot.Phantom))
                 {
                     continue;
                 }
@@ -612,7 +688,8 @@ public sealed partial class Binding
         }
 
         // visitedParts' state of a part met at `sign` and `at`: one bit per polarity and position; an Unstored part is met at sign 0
-        // only (StoragePosition.Unstored), so its one state is bit 0.
+        // only (StoragePosition.Unstored), so its one state is bit 0. A Virtual part takes Stored's bits: a virtual's walk is a query of
+        // its own (VisitSlotTypes' AccumulateSlots at Virtual) whose positions never rise above Virtual, so it shares no query with them.
         static byte VisitState(int sign, StoragePosition at)
             => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }
@@ -635,7 +712,7 @@ public sealed partial class Binding
         for (var i = 0; i < schema.Origins.Count; i++)
         {
             var parameter = schema.Origins[i];
-            if (!ReferenceEquals(parameter.Origin, origin))
+            if (!ReferenceEquals(parameter.Origin, origin) || !JoinsAt(position, parameter.Phantom))
             {
                 continue;
             }

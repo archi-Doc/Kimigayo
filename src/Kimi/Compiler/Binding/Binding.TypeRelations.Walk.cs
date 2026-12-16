@@ -321,7 +321,7 @@ public sealed partial class Binding
         internal bool Fits(
             BoundType actual, BoundType expected, OriginVariance variance = OriginVariance.Covariant, CallableInstance instance = default)
         {
-            if (!this.formed)
+            if (this.fitQuery == 0)
             {
                 // The root's call: the walk's queries (Intake) end with it; a walk is fitted once.
                 (actual, expected) = this.Intake(actual, expected);
@@ -378,6 +378,29 @@ public sealed partial class Binding
 
             this.binding.fitLeavesRows |= outerLeavesRows;
             return holds;
+        }
+
+        // The root's pair in its class's form, formed once (Intake's formation), which the walk's reader may read before the root's call
+        // (PLAN G2357: JudgeCallFit's Origin gate decides by it whether to walk at all), so no reader forms a pair of its own. A later
+        // call returns the formed pair. Opens no query and publishes nothing: the root's call does (Intake).
+        internal (BoundType Actual, BoundType Expected) Form(BoundType actual, BoundType expected)
+        {
+            if (this.formed)
+            {
+                return this.root;
+            }
+
+            this.formed = true;
+            this.root = (actual, expected);
+            if (this.binding is { } judge && this.use is { } at && (actual.HasAbstractPart || expected.HasAbstractPart))
+            {
+                // The judge decides its domain (R7-C3, C-b: SPEC 8.2.3's abstract Types) before it reads the use's scope, once for the
+                // pair (F's C2 ruling 317 (4)).
+                var view = judge.ConstraintScope(at);
+                this.root = (judge.ClassForm(actual, view, out _), judge.ClassForm(expected, view, out _));
+            }
+
+            return this.root;
         }
 
         // SPEC 15.3.5 (N1): a pair in its fit's orientation as the relation relates it at a position of `variance`, `Sub` to `Sup`: a
@@ -443,18 +466,9 @@ public sealed partial class Binding
         // pair of its own.
         private (BoundType Actual, BoundType Expected) Intake(BoundType actual, BoundType expected)
         {
-            this.formed = true;
             this.fitQuery = this.owner.fittingParts.Begin(this.owner.storageVersion);
             this.partQuery = this.parts is null ? 0 : this.binding!.enteredParts.Begin(this.binding.storageVersion);
-            this.root = (actual, expected);
-            if (this.binding is { } judge && this.use is { } at && (actual.HasAbstractPart || expected.HasAbstractPart))
-            {
-                // The judge decides its domain (R7-C3, C-b: SPEC 8.2.3's abstract Types) before it reads the use's scope, once for the
-                // pair (F's C2 ruling 317 (4)).
-                var view = judge.ConstraintScope(at);
-                this.root = (judge.ClassForm(actual, view, out _), judge.ClassForm(expected, view, out _));
-            }
-
+            this.Form(actual, expected);
             if (this.facts is not null && this.owner.comparisonRoot.Actual is null)
             {
                 this.owner.comparisonRoot = this.root;

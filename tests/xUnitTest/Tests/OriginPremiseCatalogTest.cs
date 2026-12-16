@@ -318,6 +318,21 @@ public partial class OriginPremiseCatalogTest
         Assert.Equal((BoundTypeKind.Closure, (BoundOrigin?)null), (owned.Kind, owned.Origin));
     }
 
+    // SPEC 15.2.3 (PLAN G2264): an input's, a result's and a local Place's layer over an unresolved projection is one edge, from the atom of
+    // what the projection stores, and no row keeps that atom: the premises state it, or its parts' rows stand for it.
+    [Theory]
+    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    return t\n")]
+    [InlineData(nameof(OriginPremiseRule.Result), "func f<P>(a: ref/i32 during b, y: ref/i32) -> Option<ref/P.(K).X(y) during b>\n    P is K\n    return .None\n")]
+    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(y: ref/i32, t: P.(K).X(y)) -> i32\n    P is K\n    let u = t@ref\n    let w: ref/P.(K).X(y) = u\n    return 0\n")]
+    public void AProjectionsStoredOriginsAreOneEdgeAndNoRowsEnd(string rule, string program)
+    {
+        program = "contract K\n    associate X(step)\n" + program + Main;
+        var (codes, metrics, _) = Check(program);
+        Assert.Empty(codes);
+        Assert.NotEqual(0, metrics.EdgesOf(Enum.Parse<OriginPremiseRule>(rule)));
+        Assert.DoesNotContain(MinimalEmissionTest.Analyze(program).Binding.Obligations, static x => x.Longer?.OwnedType is not null || x.Shorter?.OwnedType is not null);
+    }
+
     // A program's one Closure body and its receiver input's Type as its contract states it (`R/Env during ρ`, or `Env` under owner/Self;
     // the MIR body's receiver local, without ρ, gives Env).
     private static (Compilation Compilation, ExecutableBody Body, BoundType Receiver) ClosureReceiver(string source)

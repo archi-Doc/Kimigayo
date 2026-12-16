@@ -10,6 +10,7 @@ public sealed partial class Binding
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
+    private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
     private uint slotWorkPass;
     private uint slotWorkConsumer;
 
@@ -180,7 +181,7 @@ public sealed partial class Binding
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Stored.IsNone && !origin.InStoredSignature)
+                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Phantom)
                         {
                             origin.Variance = OriginVariance.Invariant;
                         }
@@ -188,8 +189,9 @@ public sealed partial class Binding
 
                     for (var i = 0; i < item.Schema.GenericSlots.Count; i++)
                     {
+                        // An Unstored slot is met at sign 0 only (StoragePosition.Unstored), so this closes exactly the Unused ones.
                         var slot = item.Schema.GenericSlots[i];
-                        if (slot.OriginVariance == OriginVariance.Unused)
+                        if (slot.Phantom)
                         {
                             slot.OriginVariance = OriginVariance.Invariant;
                         }
@@ -261,13 +263,13 @@ public sealed partial class Binding
             {
                 if (this.ParameterOf(new FnSig(function), i) is { } input)
                 {
-                    Visit(input, -1);
+                    Visit(input, -1, StoragePosition.Stored);
                 }
             }
 
             if (function.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
             {
-                Visit(result, 1);
+                Visit(result, 1, StoragePosition.Stored);
             }
         }
         else if (work.Owner is PropertyAccessorKoto accessor)
@@ -275,17 +277,17 @@ public sealed partial class Binding
             var operation = Accessor(accessor);
             if (operation.Receiver is { } receiver)
             {
-                Visit(receiver, -1);
+                Visit(receiver, -1, StoragePosition.Stored);
             }
 
             if (operation.Input is { } input)
             {
-                Visit(input, -1);
+                Visit(input, -1, StoragePosition.Stored);
             }
 
             if (operation.Result is { } result)
             {
-                Visit(result, 1);
+                Visit(result, 1, StoragePosition.Stored);
             }
         }
         else if (work.Owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { Adt: { } shape })
@@ -294,14 +296,50 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
-                    Visit(this.StoredForm(type, this.scopes[container]), 1);
+                    Visit(this.StoredForm(type, this.scopes[container]), 1, StoragePosition.Stored);
+                }
+            }
+
+            // SPEC 15.3.5, Virtual slots; 6.4.1 (the owner's O-839 (A); PLAN G2278): each virtual slot a struct declares, only an open
+            // one, counts for variance as a stored Function Type of the original's signature without its receiver, at Virtual, with the
+            // premises its body is given (JoinVirtualPremises), each Type as the original's scope reads it (StoredForm). An inherited slot
+            // counts through the base clause, a stored Type above; an override adds no occurrence.
+            if (IsOpenStruct(container))
+            {
+                this.slotOriginals.Clear();
+                AddSlotMembers(container.Members, this.slotOriginals);
+                foreach (var original in this.slotOriginals)
+                {
+                    // SPEC 6.4.1, 23.1.2: a virtual whose declaration failed declares no slot: the eligibility ValidateVirtualDeclarations
+                    // publishes, which slot selection and FillVTable read too.
+                    if (!original.IsVirtual || original.BindingFailure != BindingFailure.None)
+                    {
+                        continue;
+                    }
+
+                    var scope = this.scopes[original];
+                    var signature = new FnSig(original);
+                    for (var i = 0; i < original.Parameters.Count; i++)
+                    {
+                        if (i != signature.ReceiverIndex && this.ParameterOf(signature, i) is { } input)
+                        {
+                            Visit(this.StoredForm(input, scope), -1, StoragePosition.Virtual);
+                        }
+                    }
+
+                    if (original.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
+                    {
+                        Visit(this.StoredForm(result, scope), 1, StoragePosition.Virtual);
+                    }
+
+                    changed |= !collectEdges && this.JoinVirtualPremises(original, work.Schema);
                 }
             }
         }
 
         return changed;
 
-        void Visit(BoundType type, int polarity)
+        void Visit(BoundType type, int polarity, StoragePosition position)
         {
             if (collectEdges)
             {
@@ -318,7 +356,7 @@ public sealed partial class Binding
             else
             {
                 // SPEC 15.3.5, Input premises: the premises its Function Types' inputs supply join the same fields (the premise scan).
-                changed |= this.AccumulateSlots(type, work.Schema, polarity) | this.AccumulatePremises(type, work, polarity);
+                changed |= this.AccumulateSlots(type, work.Schema, polarity, position) | this.AccumulatePremises(type, work, polarity, position);
             }
         }
     }
