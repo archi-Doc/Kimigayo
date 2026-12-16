@@ -514,7 +514,7 @@ public sealed partial class Binding
     // layer), the entry of the borrow layer it is, through which it forms borrows (null: none), the walked signature's declared Type
     // where it was met (StorageAt.Signature, DECISIONS BU-113, BU-202: the input's declared Type at the walk's root; null where none
     // pairs), and its path, the nodes every one of which a position's closure must reach (retentionPaths: the layers it is formed through
-    // but those Related to the layer above, its own last unless Related), and whether its layer or one above it is a shared borrow in every
-    // admitted case (SourceAt.Shared).
+    // but those Related to the layer above, its own last unless Related), and whether its layer or one above it is a shared layer in every
+    // admitted case: a shared borrow, or an rc or arc handle (SourceAt.Shared).
     private readonly record struct RetentionSource(int Node, int Input, BoundType? Own, Hold? Through, BoundType? Signature, (int Start, int Count) Path, bool Shared);
 }
