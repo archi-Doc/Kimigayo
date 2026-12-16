@@ -2831,6 +2831,7 @@ public sealed partial class RetentionTest
     [InlineData(true, ") -> Option<uniq/(ref/i32 during self.a) during self>", "result: 0 ref/i32")]
     [InlineData(true, ", o: uniq/Option<uniq/(ref/i32 during self.a) during self>)", "1: 0 ref/i32")]
     [InlineData(true, ", w: uniq/(ref/i32 during self.a) during u) -> Option<uniq/(ref/i32 during self.a) during (self and u)>", "")]
+    [InlineData(true, ", o: uniq/((Option<uniq/(ref/i32 during self.a) during self>, Option<uniq/(ref/i32 during self.a) during self>)) during self)", "")] // o's sibling of the same Type lends each (V under both answers to O-861)
     [InlineData(false, ") -> uniq/(ref/i32 during self.a) during self", "")]
     public void AnExclusivePositionOnlyASharedInputLendsIsPublished(bool raw, string signature, string expected)
     {

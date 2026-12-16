@@ -311,8 +311,9 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// the input, once per (output, layer, input). An input lends a position on a path of its lender walk (Binding.Retention.Sources.cs,
     /// Lent) that gives access, Type and lifetime together (Binding.Retention.Rows.cs, SharedLending): past a shared layer where it meets an
     /// own-authority lender only without write authority, through no shared layer where it meets one with write authority or an exclusive
-    /// layer that can hold the referent, on one path that also lasts the position; the output itself lends it only outside the position's own
-    /// pointee; a row forms only where no input lends the position through no shared layer and none is undecided.
+    /// layer that can hold the referent, on one path that also lasts the position; the output itself never lends it past a shared layer, and
+    /// otherwise lends as any input does (until the owner's O-861: Binding.SharedLending's interim); a row forms only where no input lends
+    /// the position through no shared layer and none is undecided.
     /// Computed in the walk that gives the Value rows (Storages), no row of which it changes; empty for every contract without such a position.
     /// Its one reader is the declaration check of SPEC 15.5 (Binding.Origins.SharedLending.cs).</summary>
     internal ReadOnlySpan<(int Output, BoundType Layer, BoundType Referent, int Input)> SharedLent

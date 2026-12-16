@@ -183,6 +183,38 @@ internal sealed partial class TyCtxt
         return retention;
     }
 
+    // SPEC 15.5's declaration check (Binding.Origins.SharedLending.cs): a bodyless accessor requirement's own contract, its erased signature
+    // as callers read it (RequirementSignatures' AccessorSignature) in the Contract's own terms, with no Subst; keyed by its Property's symbol,
+    // that Function Type (a `get`'s or a `set`'s), its Binder's scope and the retention state. Null for an accessor the requirement does
+    // not declare, or one that results in Unit.
+    internal CallRetention? RetainsRequirementAccessor(BoundAccessor accessor)
+    {
+        if (accessor is not { IsPresent: true, Result: { } result })
+        {
+            return null;
+        }
+
+        ReadOnlySpan<BoundType> inputs = (accessor.Receiver, accessor.Input) switch
+        {
+            ({ } receiver, { } input) => [receiver, input],
+            ({ } receiver, null) => [receiver],
+            (null, { } input) => [input],
+            _ => [],
+        };
+
+        var signature = this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.IsEmpty ? BoundType.Unit : this.Tuple(inputs), result]);
+        var key = new RetentionKey(accessor.Property.Symbol, signature, null, new(binding.ConstraintScope(accessor.Binder), []), null, binding.RetentionState, null, null);
+        if (this.retentions.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        using var query = binding.QueryRetention();
+        var retention = binding.RetainsErased(accessor.Binder, inputs, result, new(accessor.Binder, null, Relates: true), []);
+        this.retentions.Add(key, retention);
+        return retention;
+    }
+
     // SPEC 15.8.2, 8.10 (DECISIONS R4-M126 D-6, R4-M148): whether a Value callee's contract has the call receiver input, input 0: the
     // callee, without its acquisition layer (Binding.CallableCore), is a Closure whose definition is bound, or of an abstract Type, whose
     // Callable bound acquires it (BoundedReceiver; PLAN G2296). The one predicate Retains and MirBorrows' slot mapping read; a Function

@@ -442,11 +442,12 @@ public sealed partial class Binding
     // layer met with it (the input's own one included) whose referent can hold the position's (LayerHolds, or a punned Place: P2, as
     // KeepsRead's Lends), lends it through no shared layer, as does an undecided part (it rests on its failure, or Binding's Limit); an
     // own-authority lender met only without write authority lends it past a shared layer. Nothing met past a Type argument counts (C-b).
-    // The output whose storage holds the position lends it only outside the position's own pointee (C-c, B's ruling 1), and never past
-    // a shared layer: what it holds there it holds already. Until the owner's O-861 decides C-c, only what lies above its walk's root (its
-    // own layer, Lender.State -1) is read as outside, so the output lends its own positions by nothing its walk meets (a temporary,
-    // conservative reading: removal when O-861 is answered, by (A)'s written graph or (B)'s ordinary input). A row (output, layer,
-    // referent, input) forms for each input that lends the position past a shared layer where no input lends it through no shared layer.
+    // The output whose storage holds the position never lends it past a shared layer: what it holds there it holds already. Through no
+    // shared layer it lends as any input does, each path bounded by its own layer's Life (Lasts): SPEC 15.5's letter, O-861 (B). Until the
+    // owner's O-861 decides whether it lends the position's own pointee (C-c, B's ruling 1, (A)), this is the interim that refuses no
+    // program either answer accepts; removal condition: O-861's answer ((A) adds the written graph held in restart/commits/; under (B)
+    // this rule is final). A row (output, layer, referent, input) forms for each input that lends the position past a shared layer where
+    // no input lends it through no shared layer.
     private void SharedLending(OriginPremiseEnvironment environment, int output, BoundType layer, BoundType? signature, int[] marks, int stamp)
     {
         if (this.PositionReferent(layer) is not { Part: { } referent } target)
@@ -468,7 +469,7 @@ public sealed partial class Binding
             for (var i = run.Start; !through && i < run.End; i++)
             {
                 var lender = this.retentionLentLayers[i];
-                if (lender.Loan || !this.Lasts(environment, lender.Life, marks, stamp) || (own && lender.State >= 0))
+                if (lender.Loan || !this.Lasts(environment, lender.Life, marks, stamp))
                 {
                     continue;
                 }

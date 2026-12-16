@@ -11,10 +11,10 @@ namespace Kimi.Compiler;
 // its executing function, AccessorFunction, a virtual or overriding function; its own contract, whatever an original declares), each
 // exclusive position of its result or of a storage it may write that only a shared input may lend
 // (CallRetention.SharedLent) needs the position's referent Type proven Owned (15.2.3) under the declaration's premises.
-// Input: the declaration's own call retention (TyCtxt.Retains with no Subst), its SharedLent rows; the Owned proof the erasure uses
-// (ProveOwned, OwnedOrigins).
+// Input: the declaration's own call retention, from TyCtxt's one memo (Retains with no Subst; RetainsRequirementAccessor), its
+// SharedLent rows; the Owned proof the erasure uses (ProveOwned, OwnedOrigins).
 // Output: per row not proven, the Owned record (RecordOwned, through the constraint family's recorder: Refuted is
-// UnsatisfiedConstraint_Kd, Unknown UnprovenConstraint_Kd) at the position's layer as the declaration writes it (SharedLendingSite):
+// UnsatisfiedConstraint_Kd, Unknown UnprovenConstraint_Kd) at the output's declared Type as written (SharedLendingSite):
 // the kept `R is Owned`, the reason row "exclusive lending through shared access" with the input's ordinal (OwnedMemberKind.SharedLending),
 // the Origin through which R's OwnedOrigins member is not static, from the proof's own work (OwnedMember), and the lending input's
 // declared Type (Related, "input"); the adapter forms the text (ReportOwnedConversion).
@@ -26,39 +26,17 @@ namespace Kimi.Compiler;
 // obligation), judge at a call (O-844's (B), rejected), read raw layers again (retention's), or re-run a proof to explain itself.
 public sealed partial class Binding
 {
-    // The syntax a SharedLent row's layer is written at: its occurrence in the output's declared Type (the result's, or the written input's;
-    // a Closure's call receiver, input `shift` - 1, is the literal), else that declared Type (a layer a Field or a Type argument's binding
-    // declares), else the declaration (a constructor's `Self`).
-    private static Koto SharedLendingSite(Koto owner, int output, BoundType layer, int shift)
-    {
-        var declared = output >= 0 ? LendingInput(owner, output, shift) : owner switch
+    // The syntax a SharedLent row is recorded at: the output's declared Type as written (the result's, or the written input's; a Closure's
+    // call receiver, input `shift` - 1, is the literal), else the declaration (a constructor's `Self`). The record's text names the layer's
+    // referent and its Related the lending input.
+    private static Koto SharedLendingSite(Koto owner, int output, int shift)
+        => (output >= 0 ? LendingInput(owner, output, shift) : owner switch
         {
             FunctionKoto function => function.ReturnType,
             PropertyAccessorKoto accessor => accessor.ReturnType,
             PropertyKoto property => property.TypeKoto,
             _ => null,
-        };
-
-        return declared is null ? owner : Occurrence(declared, layer) ?? declared;
-
-        static Koto? Occurrence(Koto syntax, BoundType layer)
-        {
-            if (ReferenceEquals(HirTables.TypeOf(syntax), layer))
-            {
-                return syntax;
-            }
-
-            for (var i = 0; i < syntax.TypeComponentCount; i++)
-            {
-                if (Occurrence(syntax.TypeComponent(i), layer) is { } found)
-                {
-                    return found;
-                }
-            }
-
-            return null;
-        }
-    }
+        }) ?? owner;
 
     // An input's declared Type as written (InputType); the declaration for one it does not write: the receiver of a Closure's call
     // (input 0 where `shift` is 1) and a drop's `self`.
@@ -66,7 +44,7 @@ public sealed partial class Binding
         => input < shift || input - shift >= InputCount(owner) ? owner : InputType(owner, input - shift) ?? owner;
 
     // The contract callers read of a declaration (TyCtxt.Retains, no Subst; a Closure's over its Value signature, its call receiver at input
-    // 0, `shift` 1; a bodyless accessor requirement's erased signature), or null for a node that declares none; a contract over a signature
+    // 0, `shift` 1), or null for a node that declares none; a contract over a signature
     // that did not form is the Limit (TyCtxt.SignatureFormed), which rests on that failure.
     private CallRetention? LendingContract(Koto owner, out int shift)
     {
@@ -92,20 +70,6 @@ public sealed partial class Binding
         return function is not null && HirTables.Symbol(function) is { } callee ? this.types.Retains(callee, null, null, []) : null;
     }
 
-    // A bodyless accessor requirement's contract: callers read its erased signature (TyCtxt.RequirementSignatures' AccessorSignature), here in
-    // the Contract's own terms, as a query that records nothing (QueryRetention); null for an accessor the requirement does not declare.
-    private CallRetention? RequirementLending(BoundAccessor accessor)
-    {
-        if (accessor is not { IsPresent: true, Result: { } result })
-        {
-            return null;
-        }
-
-        BoundType[] inputs = accessor.Receiver is null ? accessor.Input is null ? [] : [accessor.Input] : accessor.Input is null ? [accessor.Receiver] : [accessor.Receiver, accessor.Input];
-        using var query = this.QueryRetention();
-        return this.RetainsErased(accessor.Binder, inputs, result, new(accessor.Binder, null, Relates: true), []);
-    }
-
     private void JudgeSharedLending()
     {
         for (var i = 0; i < this.nodes.Count; i++)
@@ -113,8 +77,8 @@ public sealed partial class Binding
             var owner = this.nodes[i];
             if (owner is PropertyKoto { IsContractRequirement: true } && HirTables.Symbol(owner)?.Property is { } property)
             {
-                this.JudgeLending(owner, this.RequirementLending(property.Getter), 0);
-                this.JudgeLending(owner, this.RequirementLending(property.Setter), 0);
+                this.JudgeLending(owner, this.types.RetainsRequirementAccessor(property.Getter), 0);
+                this.JudgeLending(owner, this.types.RetainsRequirementAccessor(property.Setter), 0);
             }
             else
             {
@@ -131,9 +95,9 @@ public sealed partial class Binding
             return;
         }
 
-        foreach (var (output, layer, referent, input) in retention.SharedLent)
+        foreach (var (output, _, referent, input) in retention.SharedLent)
         {
-            var site = SharedLendingSite(owner, output, layer, shift);
+            var site = SharedLendingSite(owner, output, shift);
             this.failedCause = null;
             var proof = this.ProveOwned(referent, site, out var rest);
             if (proof is ConstraintProof.Proven or ConstraintProof.Error)
