@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // input holds at its own address (OwnLayers) and the Type that names a kept storage's entry (EntryType), which W's keys read (C-189),
 // normalized identity with Origins equal (SameStructuralPart, W's designation judge), the nonnull Option's Some Case (NonnullSome, PLAN
 // U8's), the stored parts through which a walk reaches the instance storing a layer (StoredParts, retention's) and an instance's stored
-// Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner), which PLAN G562's call retention fit is to read.
+// Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner), which call retention's lender fit reads (Binding.LayerHolds).
 internal sealed partial class TyCtxt
 {
     private readonly Dictionary<BoundType, bool> punnable = new(); // Punnable's answer per composite Type, memoized like the interning.
@@ -32,7 +32,8 @@ internal sealed partial class TyCtxt
     // SPEC 5.2 Type-punned access (PLAN G562-a; the set's one owner): whether a Type is punnable: the `owner` Scalars of 3.1 (BoundType.IsScalar,
     // the one definition), raw pointer Types, and Tuples and fixed arrays of punnable Types, an `owner` layer as its component. An abstract
     // part is a binding's (SPEC 8.15.1: every binding, a Scalar of any size among them; PLAN G792), so it is punnable. Any other Type is
-    // not. No reader until PLAN G562's call retention fit, its planned reader (A4 deleted A5's pun rule, DECISIONS R7-M217). A function
+    // not. Its reader is Binding.LayerHolds (PLAN G2375's P2, temporary: when PLAN G562 puts the punned Place into Holds, the one fit, that
+    // fit reads it and LayerHolds reads HoldsFrom alone; A4 deleted A5's pun rule, DECISIONS R7-M217). A function
     // of the interned Type, each composite one decided once (`punnable`, kept like the interning: a Type's answer never changes); a walk that
     // ends with the Type (no bound of its own); total; allocates nothing for a Type already decided.
     internal bool Punnable(BoundType type)
