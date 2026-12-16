@@ -226,11 +226,11 @@ public sealed partial class Binding
         // Whether a known signature that OpenKnownOrigins returned was instantiated by this call: its Origin summary names one of the call's
         // evidence variables (the published list EvidenceVariableCount counts; none minted, none named). An argument's own Type never names
         // a slot variable of the call it is passed to, so this is "the instantiation changed the signature" without comparing Types.
-        private bool Instantiates(BoundType instantiated)
+        internal bool Instantiates(BoundType instantiated)
             => this.Binding.EvidenceVariableCount(this.Frame.Node) > 0 && this.Binding.NamesSlotVariable(instantiated, this.EvidenceInference());
 
         // The call's inference with its evidence variables counted as its first slot variables (OpenSlotVariables counts them again).
-        private OriginInference EvidenceInference()
+        internal OriginInference EvidenceInference()
         {
             var inference = this.BeginInference();
             inference.SlotVariableCount = Math.Max(inference.SlotVariableCount, this.Binding.EvidenceVariableCount(this.Frame.Node));
