@@ -48,6 +48,10 @@ public sealed partial class RetentionTest
 
     internal const string SM = "X.(M3).C.(M2).C.(M1).C.(M0).V";
 
+    // A struct with an i32 Field, one that owns raw storage, and an open one that shows nothing.
+    internal const string SharedLayer = "struct Bx\n    public var x: i32\n    public init(x: i32) => self.x = x\n" +
+        "struct Ar\n    let h: raw/u8 during self\n    public init() => self.h = null\nopen struct Shape\n";
+
     // A holder of a borrow by its Origin argument (C-352's C9 rows: a chain of reads through a struct Field).
     internal const string ChainHolder = "struct Hd {s}\n    public var r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
 
@@ -338,6 +342,45 @@ public sealed partial class RetentionTest
     [InlineData("func f(x: ref/i32 during a) -> (obj/Shape, ref/i64 during a) => $abort(\"x\")", "result {0 Content}")] // an erased payload holds no x
     public void ABorrowWithinAnObjectItsViewDoesNotShowWholeKeepsTheArgument(string function, string expected)
         => Assert.Equal(expected, Declared(Bind("open struct Shape\nstruct Plain\n    public var w: i64\n" + function + "\n"), "f"));
+
+    // SPEC 15.6.2, 15.6.3, 15.6.4: past a shared layer no exclusive borrow is formed, so a position that is exclusive in every admitted case
+    // keeps an input reached through one only as a read (Content), not for a part that its Type shows; raw storage it owns and what an
+    // abstract part or a view of an open struct hides may still lend there, by the authority of their own pointers (5.2.1, 5.2.2). A layer
+    // is shared or exclusive only where it is so in every admitted case. Fail-before on 429ace819: each `Content` of a shared input beside an exclusive position was Value.
+    [Theory]
+    [InlineData("func f(m: uniq/Bx, k: ref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f(k: ref/Bx, m: uniq/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Content, 1 Value}")] // one Type at both layers, the shared one asked first
+    [InlineData("func f(m: uniq/Bx, k: ref/Bx) -> ref/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f(m: uniq/Bx during a, k: ref/Bx during a) -> (uniq/i32 during a, ref/i32 during a) => $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f(m: uniq/Bx, k: ref/(uniq/Bx during c)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")] // a uniq layer behind a ref
+    [InlineData("func f(k: (ref/(uniq/Bx during c) during a, uniq/(uniq/Bx during c) during a)) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value}, store 0: own {0 Content}, reached {}")] // one path by a shared and by an exclusive layer
+    [InlineData("func f(m: objuniq/Bx during a, k: objref/Bx during a) -> objuniq/Bx during a => $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f(m: uniq/Bx, k: ref/(obj/Bx)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f(m: uniq/i32 during a, k: Slice<i32> during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f(s: uniq/(uniq/i32 during a), k: ref/Bx during a) => $abort(\"x\")", "store 0: own {0 Content, 1 Content}, reached {}")] // a written slot
+    [InlineData("func f(s: uniq/(ref/i32 during a), k: ref/Bx during a) => $abort(\"x\")", "store 0: own {0 Content, 1 Value}, reached {}")]
+    [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref\n    return $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref or uniq\n    return $abort(\"x\")", "result {0 Value, 1 Value}")] // exclusive in one case of the source
+    [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref or owner\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f<s/T>(m: uniq/Bx during a, k: s/Bx during a) -> uniq/i32 during a\n    s is ref or raw\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f<s/T>(m: s/Bx during a, k: ref/Bx during a) -> s/Bx during a\n    s is uniq\n    return $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f<s/T>(m: s/Bx during a, k: ref/Bx during a) -> s/Bx during a\n    s is ref or uniq\n    return $abort(\"x\")", "result {0 Value, 1 Value}")] // shared in one case of the position
+    [InlineData("func f<s/T>(m: s/Bx during a, k: ref/Bx during a) -> s/Bx during a\n    s is uniq or owner\n    return $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f<T>(m: uniq/i32, k: ref/T) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // what T hides may lend by an authority of its own
+    [InlineData("func f(m: uniq/i32, k: ref/Ar) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // so may owned raw storage
+    [InlineData("func f(k: ref/Ar) -> uniq/Bx => $abort(\"x\")", "result {0 Value}")]
+    [InlineData("func f(m: uniq/i32, k: ref/(obj/Ar)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f(m: uniq/i32 during a, k: ref/(ref/Ar during c) during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f(m: uniq/i32, k: objref/Shape) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // and what a derived object owns
+    [InlineData("func f(m: uniq/i32, k: ref/(obj/Shape)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
+    [InlineData("func f(m: uniq/i32, k: objref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Content}")] // a Sealed Target shows its object whole
+    public void AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer(string function, string expected)
+        => Assert.Equal(expected, Declared(Bind(SharedLayer + function + "\n"), "f"));
+
+    // A part Binding did not bind holds any (DECISIONS BU-36), past a shared layer too.
+    [Fact]
+    public void AnUnboundPartMayLendToAnExclusivePosition()
+        => Assert.Equal("result {0 Value, 1 Value}", Declared(MinimalEmissionTest.Analyze("struct Un\n    public var u: Missing\nfunc f(m: uniq/i32, k: ref/Un) -> uniq/i32 => $abort(\"x\")\n"), "f"));
 
     // The same rule at a position (SPEC 5.7 Calls: through `during self` a call may store what the holder's Type admits, an Origin bound):
     // a result whose `during self` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
