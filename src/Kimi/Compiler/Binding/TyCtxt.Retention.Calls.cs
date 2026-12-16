@@ -351,9 +351,11 @@ internal sealed partial class TyCtxt
     // without an Origin, which no caller names, so the input has no Value atom and its retention no Value row.
     private BoundType DestructionReceiver(BoundType part) => this.Reference(SemanticsKind.Uniq, part);
 
-    // SPEC 8.10, 15.8.2, 15.6.4 (PLAN G2296): the call receiver of a Callable-bounded value's erased contract, as a requirement's `self`: `R/F`,
-    // R the layer the call acquires the value in, or F itself consumed; null for any other callee. It states no Origin, as a destruction
-    // receiver (DestructionReceiver), since a result never borrows it: it has no Value row, and F's own parts may be written and read.
+    // SPEC 8.10, 15.8.2, 15.6.4 (PLAN G2296): the call receiver of a Callable-bounded value's erased contract: `R/F`, R the layer the call
+    // acquires the value in, or F itself consumed; null for any other callee. It states no Origin, as a destruction receiver
+    // (DestructionReceiver), so it is an Origin-free source (rule R, Binding.Source) that CanHold matches at every position: where a position can
+    // hold it, its record keeps it by Value (`uniq/F` beside an abstract argument: `0 Value`, its own storage `own {}`, what it reaches written),
+    // and beside an abstract argument a `ref/F` receiver's abstract referent is a store; F's own parts may be written and read.
     private BoundType? BoundedReceiver(BoundType callee)
         => Binding.CallableCore(callee) is not { IsAbstractType: true } core ? null : ReferenceEquals(core, callee) ? core : this.Reference(callee.Semantics, core);
 
