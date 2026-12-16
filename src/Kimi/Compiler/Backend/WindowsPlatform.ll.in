@@ -1,6 +1,7 @@
 ; windows-x64-v1 platform layer over kernel32: the routines through which the common runtime (Runtime.ll.in) writes and exits and
-; its allocator (HeapRuntime.ll.in) maps and releases pages, and the Abort report's OS-error prefix. Every kernel32 call of the runtime
-; in a program module lies in these definitions; the test runtime's calls and a program's own kernel32 imports are outside the layer.
+; its allocator (HeapRuntime.ll.in) maps and releases pages, the calling thread's identity, which the allocator that replaces
+; HeapRuntime.ll.in will call, and the Abort report's OS-error prefix. Every kernel32 call of the runtime in a program module lies in
+; these definitions; the test runtime's calls and a program's own kernel32 imports are outside the layer.
 declare dllimport ptr @GetStdHandle(i32)
 declare dllimport i32 @WriteFile(ptr, ptr, i32, ptr, ptr)
 declare dllimport i32 @GetLastError()
@@ -85,4 +86,12 @@ failure:
   ret i64 %error64
 done:
   ret i64 -1
+}
+
+; The calling thread's identity (RuntimeAbi.ThreadId): its TEB's address, the NT_TIB self pointer at gs:[0x30] (addrspace(256) is GS),
+; one load and no kernel32 call.
+{{__kimi_thread_id}}
+entry:
+  %teb = load i64, ptr addrspace(256) inttoptr (i64 48 to ptr addrspace(256)), align 8
+  ret i64 %teb
 }
