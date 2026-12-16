@@ -104,4 +104,21 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.6g3b", "fs_joinChildTuple_refNoS_refNoS_fov", Twice + Thrice + Idg + "func f(x: ((i64) -> i64, i32)) -> i32 => 0\nfunc f(x: ((bool) -> bool, i32)) -> i32 => 1\n" + KHead + "    return f(if c => (twice, 3) else => (twice, 4))\n", "")]
     public void ANoSFunctionNameAtAJoinSourceIsItsFunctionItem(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
+
+    private const string ProjectionH = "contract H\n    associate Y\n    func pick(v: Self.Y) -> Self.Y\n";
+
+    private const string CarryH = "func carry<C>(t: ref/C, o: ref/i32 during b, w: ref/i32) -> ref/i32 during b\n    C is H\n    C.(H).Y is ref/i32 during b\n";
+
+    // PLAN G2258's sweep (SPEC 8.2.3, 15.6.4 step 3): a parameter spelled through a projection that an identity premise makes an
+    // Origin-carrying Type is that Type at the call's fit, so the argument's Origin is related to the premise's Origin: at a requirement
+    // call (req), a generic call (gen), a nested function's own parameter (nest) and a composite argument (opt); the premise's Origin
+    // itself holds (req-v). Before, the fit read the written parameter, which relates no Origin, and these read a dead local natively.
+    [Theory]
+    [InlineData("req", ProjectionH + CarryH + "    return C.pick(w)\n", "UnprovenOriginRelation_Kd w")]
+    [InlineData("req-v", ProjectionH + CarryH + "    return C.pick(o)\n", "")]
+    [InlineData("gen", ProjectionH + "func use<D>(d: ref/D, v: D.(H).Y) -> D.(H).Y\n    D is H\n    return v@move\n" + CarryH + "    return use(t, w)\n", "UnprovenOriginRelation_Kd w")]
+    [InlineData("nest", ProjectionH + CarryH + "    func id2(v: C.(H).Y) -> C.(H).Y => v@move\n    return id2(w)\n", "UnprovenOriginRelation_Kd w")]
+    [InlineData("opt", ProjectionH + "func use2<D>(d: ref/D, v: Option<D.(H).Y>, f: D.(H).Y) -> D.(H).Y\n    D is H\n    return match v@move\n        .Some(let x) => x@move\n        .None => f@move\n" + CarryH + "    let ow: Option<ref/i32> = .Some(w)\n    return use2(t, ow, o)\n", "UnprovenOriginRelation_Kd ow")]
+    public void AProjectionParameterUnderAnIdentityPremiseBoundsItsArgument(string form, string body, string records)
+        => AssertRecords(form, body, records, null);
 }

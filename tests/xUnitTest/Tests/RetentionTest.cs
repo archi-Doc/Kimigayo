@@ -1016,6 +1016,97 @@ public sealed partial class RetentionTest
         Assert.Equal(expected, string.Join(" | ", ValueCalls(c).Concat(Calls(c, "apply").Select(static x => "apply " + x))));
     }
 
+    // SPEC 15.6.4, 8.15.1 (DECISIONS BU-66; PLAN G2295, class 1, native): the code that an erased call runs knows what each abstract part of
+    // its contract is, so its output `ref/{0}` may hold y, an i32, whatever kind of callee gives it, in either direction and through a
+    // write: `y = 3` conflicts while r is used, and is valid after its last use; `ref/({0}, i32)`, which no instance makes a borrow of an
+    // i32, keeps nothing.
+    [Theory]
+    [InlineData("argument", "contract K<E>\n    func pick(self: ref/Self, e: ref/i32 during q) -> ref/{0} during q\nfunc g<V, U>(h: ref/V)\n    V is K<U>\n", "E", "let r = h.pick(y@ref)")]
+    [InlineData("projection", "contract K\n    associate Item\n    func pick(self: ref/Self, e: ref/i32 during q) -> ref/{0} during q\nfunc g<V>(h: ref/V)\n    V is K\n", "Self.Item", "let r = h.pick(y@ref)")]
+    [InlineData("self", "contract K\n    func pick(self: ref/Self during q, e: ref/i32 during q) -> ref/{0} during q\nfunc g<V>(h: ref/V)\n    V is K\n", "Self", "let r = h.pick(y@ref)")]
+    [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/i32 during q) -> ref/{0} during q\n        return $abort(\"no\")\nfunc g<U>(h: objref/Base<U>)\n", "T", "let r = h.pick(y@ref)")]
+    [InlineData("virtual item", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/i32 during q) -> ref/{0} during q\n        return $abort(\"no\")\nfunc g<U>(h: objref/Base<U>)\n", "T", "let f = Base<U>.pick\n    let r = f(h, y@ref)")]
+    [InlineData("function", "func g<U>(f: (ref/i32) -> ref/{0})\n", "U", "let r = f(y@ref)")]
+    [InlineData("bound", "func g<F, U>(f: ref/F)\n    F is Callable<(ref/i32) -> ref/{0}>\n", "U", "let r = f(y@ref)")]
+    [InlineData("write", "contract K<E>\n    func put(self: ref/Self, e: ref/i32 during q, o: uniq/Option<ref/{0} during q>) -> ()\nfunc g<V, U>(h: ref/V)\n    V is K<U>\n", "E", "var r: Option<ref/{1}> = .None\n    h.put(y@ref, r@uniq)")]
+    public void AnErasedCalleeKnowsItsAbstractParts(string name, string declarations, string part, string call)
+    {
+        _ = name;
+        string Of(string type, bool held) => MirBorrowsTest.Records(
+            $"func see<T>(t: ref/T) => ()\n{declarations.Replace("{0}", type, StringComparison.Ordinal)}    var y = 1\n    {call.Replace("{1}", type.Replace("E", "U", StringComparison.Ordinal), StringComparison.Ordinal)}\n" +
+            $"{(held ? "    y = 3\n    see(r@ref)\n" : "    see(r@ref)\n    y = 3\n")}public func main() => ()\n");
+        Assert.Equal(("ComparisonLoanConflict_Kd y = 3", string.Empty, string.Empty), (Of(part, true), Of(part, false), Of($"({part}, i32)", true)));
+    }
+
+    // The same for a length parameter, the one open term of `[N of i32]` (SPEC 4.4, 8.15.1; PLAN G2295, class 1, native): an instance
+    // with N = 2 makes it y's Type, so an erased callee's `ref/[N of i32]` may hold y, also on a virtual of `Base<[N of i32]>` (a deriving
+    // `Base<[2 of i32]>` overrides it knowing T); `ref/[N of i64]` keeps nothing.
+    [Theory]
+    [InlineData("function", "func g<length N>(f: (ref/[2 of i32]) -> ref/{0})\n", "let r = f(y@ref)")]
+    [InlineData("bound", "func g<length N, F>(f: ref/F)\n    F is Callable<(ref/[2 of i32]) -> ref/{0}>\n", "let r = f(y@ref)")]
+    [InlineData("argument", "contract K<E>\n    func pick(self: ref/Self, e: ref/[2 of i32] during q) -> ref/E during q\nfunc g<length N, V>(h: ref/V)\n    V is K<{0}>\n", "let r = h.pick(y@ref)")]
+    [InlineData("projection", "contract K\n    associate Item\n    func pick(self: ref/Self, e: ref/[2 of i32] during q) -> ref/Self.Item during q\nfunc g<length N, V>(h: ref/V)\n    V is K\n    V.(K).Item is {0}\n", "let r = h.pick(y@ref)")]
+    [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/[2 of i32] during q) -> ref/T during q\n        return $abort(\"no\")\nfunc g<length N>(h: objref/Base<{0}>)\n", "let r = h.pick(y@ref)")]
+    [InlineData("virtual item", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/[2 of i32] during q) -> ref/T during q\n        return $abort(\"no\")\nfunc g<length N>(h: objref/Base<{0}>)\n", "let f = Base<{0}>.pick\n    let r = f(h, y@ref)")]
+    [InlineData("write", "contract K<E>\n    func put(self: ref/Self, e: ref/[2 of i32] during q, o: uniq/Option<ref/E during q>) -> ()\nfunc g<length N, V>(h: ref/V)\n    V is K<{0}>\n", "var r: Option<ref/{0}> = .None\n    h.put(y@ref, r@uniq)")]
+    public void AnErasedCalleeKnowsItsAbstractLengths(string name, string declarations, string call)
+    {
+        _ = name;
+        string Of(string type, bool held) => MirBorrowsTest.Records(
+            $"func see<T>(t: ref/T) => ()\n{declarations.Replace("{0}", type, StringComparison.Ordinal)}    var y: [2 of i32] = [1, 2]\n    {call.Replace("{0}", type, StringComparison.Ordinal)}\n" +
+            $"{(held ? "    y = [3, 4]\n    see(r@ref)\n" : "    see(r@ref)\n    y = [3, 4]\n")}public func main() => ()\n");
+        Assert.Equal(("ComparisonLoanConflict_Kd y = [3, 4]", string.Empty, string.Empty), (Of("[N of i32]", true), Of("[N of i32]", false), Of("[N of i64]", true)));
+    }
+
+    // SPEC 8.13.3, 15.6.4 (PLAN G2295, class 1, native): a call whose open key may still select an explicit specialization runs code that
+    // knows its slots, which keeps the original's contract at its key, so it is read as an erased callee: at U = i32 (N = 2) `pick` returns
+    // y, also through its Function Item, in a local, a tuple, a function's result or behind `ref/`. A key no specialization can match,
+    // `(U, i32)` or the closed 3, keeps nothing.
+    [Theory]
+    [InlineData("type", "func pick<T>(e: ref/i32 during q, o: ref/T during q) -> ref/T during q => o\nspecialize func pick<i32>(e: ref/i32 during q, o: ref/i32 during q) -> ref/i32 during q => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let r = pick(y@ref, o)", "let r = pick(y@ref, p)")]
+    [InlineData("item", "func pick<T>(e: ref/i32 during q, o: ref/T during q) -> ref/T during q => o\nspecialize func pick<i32>(e: ref/i32 during q, o: ref/i32 during q) -> ref/i32 during q => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f = pick<U>\n    let r = f(y@ref, o)", "let f = pick<(U, i32)>\n    let r = f(y@ref, p)")]
+    [InlineData("item in a tuple", "func pick<T>(e: ref/i32 during q, o: ref/T during q) -> ref/T during q => o\nspecialize func pick<i32>(e: ref/i32 during q, o: ref/i32 during q) -> ref/i32 during q => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let t = (pick<U>, 1)\n    let f = t.0\n    let r = f(y@ref, o)", "let t = (pick<(U, i32)>, 1)\n    let f = t.0\n    let r = f(y@ref, p)")]
+    [InlineData("item returned", "func pick<T>(e: ref/i32 during q, o: ref/T during q) -> ref/T during q => o\nspecialize func pick<i32>(e: ref/i32 during q, o: ref/i32 during q) -> ref/i32 during q => e\nfunc id<F>(f: F) -> F => f@move\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f = id(pick<U>)\n    let r = f(y@ref, o)", "let f = id(pick<(U, i32)>)\n    let r = f(y@ref, p)")]
+    [InlineData("ref of an item", "func pick<T>(e: ref/i32 during q, o: ref/T during q) -> ref/T during q => o\nspecialize func pick<i32>(e: ref/i32 during q, o: ref/i32 during q) -> ref/i32 during q => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f0 = pick<U>\n    let f = f0@ref\n    let r = f(y@ref, o)", "let f0 = pick<(U, i32)>\n    let f = f0@ref\n    let r = f(y@ref, p)")]
+    [InlineData("length", "func pick<length M>(e: ref/[2 of i32] during q, o: ref/[M of i32] during q) -> ref/[M of i32] during q => o\nspecialize func pick<2>(e: ref/[2 of i32] during q, o: ref/[2 of i32] during q) -> ref/[2 of i32] during q => e\nfunc g<length N>(o: ref/[N of i32], p: ref/[3 of i32])\n", ": [2 of i32] = [1, 2]", "[3, 4]", "let r = pick(y@ref, o)", "let r = pick(y@ref, p)")]
+    [InlineData("method", "struct Rk\n    public init() => ()\n    public func prefer<T>(self: ref/Self, score: ref/i32 during q, item: ref/T during q) -> ref/T during q => item\n    specialize func prefer<i32>(self: ref/Self, score: ref/i32 during q, item: ref/i32 during q) -> ref/i32 during q => score\nfunc g<U>(k: ref/Rk, o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let r = k.prefer(y@ref, o)", "let r = k.prefer(y@ref, p)")]
+    public void ACallThatMaySelectASpecializationIsErased(string name, string declarations, string value, string written, string call, string apart)
+    {
+        _ = name;
+        string Of(string at, bool held) => MirBorrowsTest.Records(
+            $"func see<T>(t: ref/T) => ()\n{declarations}    var y{value}\n    {at}\n" +
+            $"{(held ? $"    y = {written}\n    see(r@ref)\n" : $"    see(r@ref)\n    y = {written}\n")}public func main() => ()\n");
+        Assert.Equal(($"ComparisonLoanConflict_Kd y = {written}", string.Empty, string.Empty), (Of(call, true), Of(call, false), Of(apart, true)));
+    }
+
+    // SPEC 8.2.3, 15.6.4 (PLAN G2295): an erased callee's Types are read in the calling definition's view, a Function value's as a
+    // requirement's: under `E is Node` its `ref/E` holds no i32 (valid), under `E is i32` it holds y.
+    [Theory]
+    [InlineData("type", "struct Node\n    public let id: i32\n    public init(id: i32) => self.id = id\nfunc g<E>(f: (ref/i32) -> ref/E)\n    E is {0}\n", " = 1", "3", "Node", "i32")]
+    [InlineData("length", "func g<length N, E>(f: (ref/[2 of i32]) -> ref/E)\n    E is {0}\n", ": [2 of i32] = [1, 2]", "[3, 4]", "[N of i64]", "[N of i32]")]
+    public void AnErasedCalleeReadsTheCallersIdentities(string name, string declarations, string value, string written, string apart, string meets)
+    {
+        _ = name;
+        string Of(string type) => MirBorrowsTest.Records(
+            $"func see<T>(t: ref/T) => ()\n{declarations.Replace("{0}", type, StringComparison.Ordinal)}    var y{value}\n    let r = f(y@ref)\n    y = {written}\n    see(r@ref)\npublic func main() => ()\n");
+        Assert.Equal((string.Empty, $"ComparisonLoanConflict_Kd y = {written}"), (Of(apart), Of(meets)));
+    }
+
+    // SPEC 15.6.4, 8.2.3 (PLAN G2295; M's label ruling): Fits reads no Contract or capability Constraint, so an abstract part keeps an
+    // argument whose Type its Constraint would rule out (a string is no Shape and is not Copy): Refuted never comes from assuming the
+    // identity, and an unproven absence of retention never permits access, so the write is an Error by the letter; the way out states the
+    // row's Origin.
+    [Theory]
+    [InlineData("projection", "contract Shape\n    func area(self: ref/Self) -> i32\ncontract Scene\n    associate Item is Shape\n    func find(self: ref/Self, name: ref/string) -> ref/Self.Item{0}\nfunc g<S>(s: ref/S)\n    S is Scene\n", " during self", "let r = s.find(y@ref)")]
+    [InlineData("parameter", "func g<T>(xs: ref/Array<T>{0}, f: (ref/Array<T>{0}, ref/string) -> ref/T{0})\n    T is Copy\n", " during a", "let r = f(xs, y@ref)")]
+    public void AnAbstractPartsConstraintIsNotRead(string name, string declarations, string stated, string call)
+    {
+        _ = name;
+        string Of(string origin) => MirBorrowsTest.Records(
+            $"func see<T>(t: ref/T) => ()\n{declarations.Replace("{0}", origin, StringComparison.Ordinal)}    var y: string = \"a\"\n    {call}\n    y = \"b\"\n    see(r@ref)\npublic func main() => ()\n");
+        Assert.Equal(("ComparisonLoanConflict_Kd y = \"b\"", string.Empty), (Of(string.Empty), Of(stated)));
+    }
+
     // The same rule for a Callable bound (SPEC 8.10): a value of a bounded Type parameter is erased (C8), and a callee's bounds are
     // erased callables its body may call: with Origin sets its clauses relate to `x` and the result (which retains `g` without the
     // bound too); with carriers, whose hidden Origins are fixed too (R4-M36), `map`'s result retains `x`, in its contract, through `g`
@@ -1061,16 +1152,16 @@ public sealed partial class RetentionTest
         => Assert.Equal([expected], Calls(Bind(source + "\n"), "pick"));
 
     // SPEC 15.6.4 (DECISIONS R4-M52 as amended; PLAN G2278): where an output of an erased callable lends, names a per-call Origin, its
-    // implementation may relate any two fixed Origins of its inputs, so each input that the result can hold is kept; the row before the
-    // last pins an open leak beside this rule, which its unit changes. The last: the bounded callee may keep `x` in its environment, past its
-    // call receiver, input 0 (SPEC 15.6.4, 8.10; PLAN G2296; fail-before on ff7caa359: nothing was stored).
+    // implementation may relate any two fixed Origins of its inputs, so each input that the result can hold is kept. The last: the bounded
+    // callee may keep `x` in its environment, past its call receiver, input 0 (SPEC 15.6.4, 8.10; PLAN G2296; fail-before on ff7caa359:
+    // nothing was stored).
     [Theory]
     [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> ref/i32 during q\nfunc g<V>(h: ref/V, y: uniq/i32 during w)\n    V is K<uniq/i32 during w>\n    _ = h.pick(y@follow@uniq)", "result {0 Value, 1 Value}")] // a requirement
     [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> E\nfunc g<V>(h: ref/V, y: ref/i32 during w)\n    V is K<ref/i32 during w>\n    _ = h.pick(y)", "result {0 Content, 1 Value}")] // no output lends: the fixed Origins alone relate
     [InlineData("contract K<E>\n    func pick(e: E, f: ref/i32 during q) -> ref/i32 during q\nfunc g<V>(o: ref/i32, y: uniq/i32 during w)\n    V is K<uniq/i32 during w>\n    _ = V.pick(y@follow@uniq, o)", "result {1 Value}")] // one fixed Origin has nothing to meet
     [InlineData("contract K<E, F>\n    func pick<Q>(e: E, f: ref/F during q, k: ref/Q) -> ref/i32 during q\nfunc g<V>(f: ref/(ref/i32 during v), y: uniq/i32 during w, k: ref/(ref/i32 during u))\n    V is K<uniq/i32 during w, ref/i32 during v>\n    _ = V.pick(y@follow@uniq, f, k)", "result {0 Value, 1 Content}")] // the own Q is opaque
     [InlineData("func g(f: ref/((ref/(ref/i32 during c), Option<uniq/i32 during w>) -> ref/i32), t: ref/(ref/i32 during c), y: uniq/i32 during w)\n    _ = f(t, .Some(y@follow@uniq))", "result {0 Content, 1 Value}")] // a Function value
-    [InlineData("contract K<E>\n    func pick(e: ref/i32 during q, o: ref/E during q) -> ref/E during q\nfunc g<V, E>(o: ref/E, y: ref/i32)\n    V is K<E>\n    _ = V.pick(y, o)", "result {0 Content, 1 Value}")] // open, PLAN G2295: `E` may be i32, but `0 Value` is missing
+    [InlineData("contract K<E>\n    func pick(e: ref/i32 during q, o: ref/E during q) -> ref/E during q\nfunc g<V, E>(o: ref/E, y: ref/i32)\n    V is K<E>\n    _ = V.pick(y, o)", "result {0 Value, 1 Value}")] // `E` may be i32 (Fits, PLAN G2295)
     [InlineData("struct Ca {at}\n    public let v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(f: uniq/F, x: Ca during w)\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(x@move)", "store 0: own {}, reached {0 Value, 1 Value}")] // PLAN G2296: f's environment, reached through its receiver, may keep `x`
     public void ALendingErasedCallableKeepsEachFixedInput(string source, string expected)
     {
