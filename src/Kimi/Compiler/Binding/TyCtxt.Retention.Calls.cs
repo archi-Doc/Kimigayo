@@ -250,6 +250,52 @@ internal sealed partial class TyCtxt
         this.recordAsker = -1;
     }
 
+    // SPEC 15.6.4, O-840 (A) (PLAN G2301): what a handed callable keeps, the record of a direct call of it by its instantiated signature,
+    // which the handing callee `definition`'s body makes, decided once, by the instance: null for an entry with no Declared, which the body
+    // cannot call by a declaration, or through which nothing that can carry a Loan passes (Binding.CallMayCarry; the Limit where that walk
+    // met Binding's Limit); a Closure's and an Item's, the Value path's record (Retains); a requirement's on a Self with no abstract part,
+    // other than a Property's accessor, the requirement's own contract (ContractRetains), never its witness's; else an erased record, whose
+    // Origins the handing callee chooses (`host`, ErasedCallee.Host), with no memo of its own (the handing contract's memo holds it): a
+    // Function value's by its own Type, its stated result and its per-call Origins with its Binder, also where a Callable bound's instance
+    // is that Type (design-t section 2); a requirement's on an abstract Self, an accessor's and an abstract F's by the entry's signature, an
+    // abstract F's with its bounded receiver at input 0.
+    internal CallRetention? RecordOf(in Binding.HandedCallable entry, BindingSymbol definition, Koto host, PairCase[] cases)
+    {
+        var value = entry.Instance;
+        var closure = value is null ? null : Closure(value);
+        var core = value is null ? null : Binding.CallableCore(value);
+        var receiver = value is null ? null : this.BoundedReceiver(value);
+        if (closure is not null)
+        {
+            receiver = binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure);
+        }
+
+        var (signature, binder) = core is { Kind: BoundTypeKind.Function } ? (core, core.Binder) : (entry.Signature, entry.Binder);
+        if (entry.Declared is null || !binding.CallMayCarry(signature, receiver, cases, out var complete))
+        {
+            return null;
+        }
+
+        if (!complete)
+        {
+            return CallRetention.Limit;
+        }
+
+        if (closure is not null || core is { Kind: BoundTypeKind.FunctionItem })
+        {
+            var own = closure is not null ? binding.ClosureSignature(closure) : binding.FunctionItemSignature(core!);
+            return own is null ? CallRetention.Limit : this.Retains(value!, own, definition, cases);
+        }
+
+        if (entry.Requirement is { Self.HasAbstractPart: false, Target.Property: null } requirement)
+        {
+            return this.ContractRetains(requirement.Target, requirement, definition, cases);
+        }
+
+        BoundType[] inputs = receiver is null ? Inputs(signature) : [receiver, .. Inputs(signature)];
+        return this.ErasedRetention(binding.DefinitionUse(definition), inputs, signature.Components[1], new(binder, entry.Requirement?.Declaring, Relates: true, host), cases);
+    }
+
     // The Closure Type a Value callee is without its acquisition layer (Binding.CallableCore), with a bound definition; null for any other.
     private static BoundType? Closure(BoundType callee)
         => Binding.CallableCore(callee) is { } closure && BoundClosure.Of(closure) is { EnvironmentType: not null } ? closure : null;
@@ -470,49 +516,6 @@ internal sealed partial class TyCtxt
         this.retentionSubjects.Clear();
         this.retentionSubjects.AddRange(subjects);
         return list;
-    }
-
-    // SPEC 15.6.4, O-840 (A) (PLAN G2301): what a handed callable keeps, the record of a direct call of it by its instantiated signature,
-    // which the handing callee `definition`'s body makes: null for an entry with no Declared, which the body cannot call by a declaration,
-    // or through which nothing that can carry a Loan passes (Binding.Passes; the Limit where that walk met Binding's Limit); a Closure's and
-    // an Item's, the Value path's record (Retains); a requirement's on a Self with no abstract part, other than a Property's accessor, the
-    // requirement's own contract (ContractRetains), never its witness's; else the erased record of its signature (a Function value's, a
-    // requirement's on an abstract Self, an accessor's, an abstract F's with its bounded receiver at input 0), whose Origins the handing
-    // callee chooses (`host`, ErasedCallee.Host), with no memo of its own: the handing contract's memo holds it.
-    private CallRetention? RecordOf(in Binding.HandedCallable entry, BindingSymbol definition, Koto host, PairCase[] cases)
-    {
-        var value = entry.Instance;
-        var closure = value is null ? null : Closure(value);
-        var core = value is null ? null : Binding.CallableCore(value);
-        var receiver = value is null ? null : this.BoundedReceiver(value);
-        if (closure is not null)
-        {
-            receiver = binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure);
-        }
-
-        if (entry.Declared is null || !binding.Passes(entry.Signature, receiver, cases, out var complete))
-        {
-            return null;
-        }
-
-        if (!complete)
-        {
-            return CallRetention.Limit;
-        }
-
-        if (closure is not null || core is { Kind: BoundTypeKind.FunctionItem })
-        {
-            var signature = closure is not null ? binding.ClosureSignature(closure) : binding.FunctionItemSignature(core!);
-            return signature is null ? CallRetention.Limit : this.Retains(value!, signature, definition, cases);
-        }
-
-        if (entry.Requirement is { Self.HasAbstractPart: false, Target.Property: null } requirement)
-        {
-            return this.ContractRetains(requirement.Target, requirement, definition, cases);
-        }
-
-        BoundType[] inputs = receiver is null ? Inputs(entry.Signature) : [receiver, .. Inputs(entry.Signature)];
-        return this.ErasedRetention(binding.DefinitionUse(definition), inputs, entry.Signature.Components[1], new(entry.Binder, entry.Requirement?.Declaring, Relates: true, host), cases);
     }
 
     // The retention of a callee's contract and the callables its premises hand its body (Binding.HandedSignatures, erased callables it may

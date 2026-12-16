@@ -108,19 +108,19 @@ public sealed partial class Binding
     // Closure's environment, an abstract F's, SPEC 7.7.3). `==`, `compare`, `hash(ref/Self)`, a predicate: none. Asked in the handing
     // contract's Handed phase, outside any computation: its walk state is cleared before and after, and it sets no field; `complete` is false
     // where MayCarry met Binding's Limit, that record's Limit.
-    internal bool Passes(BoundType signature, BoundType? receiver, PairCase[] cases, out bool complete)
+    internal bool CallMayCarry(BoundType signature, BoundType? receiver, PairCase[] cases, out bool complete)
     {
         this.retentionCarried.Clear();
         complete = true;
-        var passes = this.MayCarry(signature.Components[1], cases, ref complete) || (receiver is not null && this.ParameterPasses(receiver, cases, ref complete));
+        var carries = this.MayCarry(signature.Components[1], cases, ref complete) || (receiver is not null && this.ParameterMayCarry(receiver, cases, ref complete));
         var inputs = signature.Components[0].Components;
-        for (var i = 0; !passes && i < inputs.Count; i++)
+        for (var i = 0; !carries && i < inputs.Count; i++)
         {
-            passes = this.ParameterPasses(inputs[i], cases, ref complete);
+            carries = this.ParameterMayCarry(inputs[i], cases, ref complete);
         }
 
         this.retentionCarried.Clear();
-        return passes;
+        return carries;
     }
 
     // A reused array of at least `length` elements (grown, never shrunk); its caller sets what it reads.
@@ -580,8 +580,8 @@ public sealed partial class Binding
         return carries;
     }
 
-    // Passes' parameter: nothing passes through a shared borrow; an exclusive one passes what its referent can carry; any other, itself.
-    private bool ParameterPasses(BoundType parameter, PairCase[] cases, ref bool complete)
+    // CallMayCarry's parameter: nothing passes through a shared borrow; an exclusive one passes what its referent can carry; any other, itself.
+    private bool ParameterMayCarry(BoundType parameter, PairCase[] cases, ref bool complete)
         => parameter is not { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.ObjRef } &&
             this.MayCarry(parameter is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq or SemanticsKind.ObjUniq } ? parameter.Components[0] : parameter, cases, ref complete);
 

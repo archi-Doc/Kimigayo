@@ -1436,6 +1436,32 @@ public sealed partial class RetentionTest
         Check(40, chain: true);
     }
 
+    // SPEC 15.6.4, O-840 (A) (design-t section 2, "of a Function value by its own Type"; PLAN G2301): a Callable bound's record, where
+    // its instance is a concrete Function Type, is that Type's erased record (its stated result, its per-call Origins with its Binder), not
+    // the bound's signature's: F := (Option<ref/i32>, Option<ref/i32>) -> Option<ref/i32 during static> keeps nothing, where the bound's
+    // (A, B) -> B over abstract A and B keeps every input wherever it may (BU-66). F still abstract, the record is the bound's, its receiver at
+    // input 0 (twins for T2d: ret-hold/t2bfix/p/t2bf-st-*).
+    [Fact]
+    public void AHandedFunctionValueIsRecordedByItsOwnType()
+    {
+        var c = Bind("func run<A, B, F>(f: F, x: A, s: B) -> B\n    F is Callable<(A, B) -> B>\n    return f(x@move, s@move)\n" +
+            "func none(x: Option<ref/i32 during a>, s: Option<ref/i32 during b>) -> Option<ref/i32 during static> => .None\nfunc g() -> i32\n" +
+            "    var m: i32 = 1\n    let f: (Option<ref/i32>, Option<ref/i32>) -> Option<ref/i32 during static> = none\n    let r = run(f@move, .Some(m@ref), .None)\n" +
+            "    return 0\n");
+        var run = Function(c, "run");
+        var symbol = run.SymbolOf()!;
+        BoundType[] declared = [.. Enumerable.Range(0, Slots(c.Types, symbol)).Select(i => c.Types.Signature(symbol, null, i, out _)!), c.Types.Signature(symbol, null, -1, out _)!];
+        var handed = new List<Binding.HandedCallable>();
+        Assert.True(c.Binding.HandedSignatures(run, declared, handed, [], []));
+        var bound = handed.Single(static x => x.Instance is { Kind: BoundTypeKind.Parameter });
+        var value = c.Types.SubstOf(Retentions(c, "run").Single().Call)!.Types.ToArray().Single(static x => x is { Kind: BoundTypeKind.Function })!;
+        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, Binding.OriginBinder(run), [])!;
+        var abstractF = c.Types.RecordOf(bound, symbol, Binding.OriginBinder(run), [])!;
+        var every = "reached {0 Value, 1 Value, 2 Value}";
+        Assert.Equal(string.Empty, Show(own));
+        Assert.Equal($"result {{0 Value, 1 Value, 2 Value}}, store 0: own {{}}, {every}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));
+    }
+
     // SPEC 15.6.4 ("of a part it holds by value", "a payload's holder being that of the handle it is reached through", "or a borrow formed
     // through it"), 15.6 Holders (a value read from a part carries every Loan its holder carries), 15.6.2 (a payload step is an own step;
     // PLAN G2082, class 1): a part of an rc or arc handle's payload is held by value for retention, on the handed route (rcp, arc, rr an rc of
