@@ -128,6 +128,9 @@ public sealed partial class Binding
     // unsolved region (CallRegion), keyed from UnsolvedKey below that range, is not one: later evidence fills it (DECISIONS BU-104).
     private static bool IsSlotRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= SlotRegionKey and > SlotRegionKey - (1 << 28);
 
+    // PLAN G2342: whether an Origin is a nested Function Type's per-call input instance (NestedInputRegion, the 2^20 keys down from NestedInputKey).
+    private static bool IsNestedInputRegion(BoundOrigin? origin) => origin is { Kind: OriginKind.Inference, Open: true } && origin.Slot is <= NestedInputKey and > NestedInputKey - (1 << 20);
+
     // G1128: whether an Origin is a call's slot variable, the `index`-th distinct (bindings' sub-Types, polarity) query.
     private static bool IsSlotVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= SlotVariableKey and > SlotVariableKey - MaxSlotVariables;
 
@@ -528,9 +531,10 @@ public sealed partial class Binding
         return false;
     }
 
-    // PLAN G2342 (SPEC 10.8, 15.3.4): the open region of solve node `call` (a call, a function reference's use) for per-call input
-    // `slot` of a Function Type nested in its evidence, which a slot read across that Type's quantifier; keyed by the input, so that
-    // every slot naming that input (its input and its result, retfn-v) names one region, and apart from argument evidence and CallRegion.
+    // PLAN G2342 (SPEC 10.8, 15.3.4, 10.7): the open region of solve node `call` (a call, a function reference's use) that stands for per-call
+    // input `slot` of a Function Type nested in its evidence wherever a slot reads across that Type's quantifier: the instance of that input
+    // for the call. Keyed by the input, so every slot naming it (its input and its result, retfn-v) names one region; no evidence fills it
+    // (FillOpenOrigins), so it is solved once, for all of them, by the fits judged over it after selection.
     private BoundOrigin NestedInputRegion(Koto call, int slot) => this.OpenOrigin(call, NestedInputKey - slot);
 
     // SPEC 15.3.6, 10.8: after selection, a slot that only the argument's own per-call Origin would satisfy is MissingOriginBinding_Kd
@@ -639,11 +643,12 @@ public sealed partial class Binding
 
     // SPEC 10.8 ("another argument's Origin at an open position solves it"): the open regions that later evidence fills are an
     // argument's per-call stand-in and a call's unsolved region (CallRegion), the stand-ins (BoundOrigin.IsOpenStandIn); a slot region
-    // (IsSlotRegion) stands for a solved variable and is neither (J2), and a local input is fixed in its body (PLAN G1127 R1).
-    // `type` with each open region replaced by the Origin that `other` has at the same position, when that one is an ordinary Origin,
-    // or also an open region of `other` (`takeOpen`), so that two open positions keep the earlier region. Unequal structure is left to
-    // the caller's ordinary comparison.
-    private BoundType FillOpenOrigins(BoundType type, BoundType other, bool takeOpen)
+    // (IsSlotRegion) stands for a solved variable and is neither (J2), and a local input is fixed in its body (PLAN G1127 R1). A nested
+    // Function Type's per-call input (NestedInputRegion, PLAN G2342) is one region of the call for every slot naming it: no evidence fills
+    // it, and it takes the place of any other Origin at its position, whose fit then bounds it, so each argument order solves it alike.
+    // `type` with each Origin replaced by the one `other` has at the same position where `fill`, one of the rules below, says so. Unequal
+    // structure is left to the caller's ordinary comparison.
+    private BoundType FillOpenOrigins(BoundType type, BoundType other, Func<BoundOrigin?, BoundOrigin?, BoundOrigin?> fill)
     {
         if (ReferenceEquals(type, other) || !type.CarriesOrigin || !other.CarriesOrigin || type.Kind != other.Kind || type.Components.Count != other.Components.Count ||
             type.OriginArguments.Count != other.OriginArguments.Count)
@@ -657,7 +662,7 @@ public sealed partial class Binding
             return type;
         }
 
-        var origin = Fill(type.Origin, other.Origin, takeOpen);
+        var origin = fill(type.Origin, other.Origin);
         var components = this.RentTypes(parts.Types.Count);
         var origins = this.originScratch.Rent(parts.Origins.Count);
         try
@@ -665,13 +670,13 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.FillOpenOrigins(parts.Types[i], otherParts.Types[i], takeOpen);
+                components[i] = this.FillOpenOrigins(parts.Types[i], otherParts.Types[i], fill);
                 changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = Fill(parts.Origins[i], otherParts.Origins[i], takeOpen)!;
+                origins[i] = fill(parts.Origins[i], otherParts.Origins[i])!;
                 changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
@@ -682,10 +687,21 @@ public sealed partial class Binding
             this.typeScratch.Return(components, clearArray: true);
             this.originScratch.Return(origins, clearArray: true);
         }
-
-        static BoundOrigin? Fill(BoundOrigin? origin, BoundOrigin? supplied, bool takeOpen)
-            => origin is { IsOpenStandIn: true } && !IsSlotRegion(origin) && supplied is not null && (supplied.Kind != OriginKind.Inference || (takeOpen && supplied.Open)) ? supplied : origin;
     }
+
+    // FillOpenOrigins' rules. An earlier binding takes a later one's ordinary Origin at its open stand-in; a later binding takes the earlier
+    // one's ordinary Origin or open region there, so two open positions keep the earlier region. A NestedInputRegion is filled by neither and
+    // takes either's place (NestedInputPlace), the one reading of a binding by the slot's solve as well (SlotBindingAt). Of two
+    // NestedInputRegions, the earlier binding's is kept.
+    private static readonly Func<BoundOrigin?, BoundOrigin?, BoundOrigin?> FillEarlier = static (origin, supplied) => Filled(origin, supplied, false);
+
+    private static readonly Func<BoundOrigin?, BoundOrigin?, BoundOrigin?> FillLater = static (origin, supplied) => Filled(origin, supplied, true);
+
+    private static readonly Func<BoundOrigin?, BoundOrigin?, BoundOrigin?> NestedInputPlace = static (origin, supplied) => IsNestedInputRegion(origin) ? origin : origin is not null && IsNestedInputRegion(supplied) ? supplied : origin;
+
+    private static BoundOrigin? Filled(BoundOrigin? origin, BoundOrigin? supplied, bool later)
+        => IsNestedInputRegion(origin) ? (later && IsNestedInputRegion(supplied) ? supplied : origin) : NestedInputPlace(origin, supplied) is var placed && !ReferenceEquals(placed, origin) ? placed
+        : origin is { IsOpenStandIn: true } && !IsSlotRegion(origin) && supplied is not null && (supplied.Kind != OriginKind.Inference || (later && supplied.Open)) ? supplied : origin;
 
     /// <summary>The `openOrigins` family's one accessor (DECISIONS BU-220): a kept interner, a source's open regions (Inference atoms whose
     /// slot is the key) in its module's NodeColumns at its SyntaxId, one KeyedRow of them, never reset; a renumbering moves the row with

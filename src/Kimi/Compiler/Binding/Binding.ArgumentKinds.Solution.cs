@@ -313,7 +313,8 @@ public sealed partial class Binding
 
                 var inference = this.BeginInference();
                 var opened = inference.SlotVariableCount;
-                var skeleton = binding.SlotSkeleton(head, this.Frame.BindsCovariantly(g), this.Call, inference);
+                var agreed = this.Types[g]!;
+                var skeleton = binding.SlotSkeleton(head, agreed, this.Frame.BindsCovariantly(g), this.Call, inference);
                 if (inference.SlotVariableCount == opened)
                 {
                     continue;
@@ -323,7 +324,7 @@ public sealed partial class Binding
                 try
                 {
                     // Oldest first, in the arguments' order, so dev's record location is kept (R1.3 (i)).
-                    CollectOldestFirst(binding, head, skeleton, inference, this.Call);
+                    CollectOldestFirst(binding, head, agreed, skeleton, inference, this.Call);
                 }
                 finally
                 {
@@ -340,12 +341,12 @@ public sealed partial class Binding
                 }
             }
 
-            static void CollectOldestFirst(Binding binding, SlotBinding? node, BoundType skeleton, OriginInference inference, QuerySite site)
+            static void CollectOldestFirst(Binding binding, SlotBinding? node, BoundType agreed, BoundType skeleton, OriginInference inference, QuerySite site)
             {
                 if (node is not null)
                 {
-                    CollectOldestFirst(binding, node.Next, skeleton, inference, site);
-                    binding.CollectOriginInference(skeleton, node.Type, inference, site, node.Polarity);
+                    CollectOldestFirst(binding, node.Next, agreed, skeleton, inference, site);
+                    binding.CollectOriginInference(skeleton, binding.SlotBindingAt(node, agreed), inference, site, node.Polarity);
                 }
             }
 

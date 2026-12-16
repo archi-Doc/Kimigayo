@@ -676,8 +676,8 @@ public sealed partial class Binding
                 {
                     // SPEC 10.8: no argument fixes a slot first by traversal order. Another argument's Origin at an open position
                     // solves it, whichever comes first; two open positions keep the earlier region.
-                    previous = this.FillOpenOrigins(previous, actual, false);
-                    actual = this.FillOpenOrigins(actual, previous, true);
+                    previous = this.FillOpenOrigins(previous, actual, FillEarlier);
+                    actual = this.FillOpenOrigins(actual, previous, FillLater);
                 }
 
                 var held = false;
