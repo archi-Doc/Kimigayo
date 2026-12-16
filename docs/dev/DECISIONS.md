@@ -33300,6 +33300,24 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Judged by the compiler's acceptance**, confirmed by the native run under `PoisonsDeadStorage` (R7-M378). `known.tsv` holds what PLAN owns.
   - **Rejected:** a class of xUnitTest (arguments, an exit code and files; a minute in every suite); a file per program and the `check` command (the prototype: 108 s for the checks alone); a list of known
     programs instead of patterns (a family's next member would be new); one list of exclusions with one reason each (four of ten hid leaks, the review of 12-15).
+- **R7-M395 A call's region whose bounds are complete is read as its value from the call's end** (Q-1290, D-1940, 2026-12-16; Middle, Binding; PLAN G2334;
+  `artifacts/units/g2334/`; SPEC 15.3.6, 15.4.4, 15.6.4 step 3, 15.6.5; amends R7-M256 and BU-127's reader rule; M's rulings 1-12 there)
+  - **Defect (class 3 and class 2).** `let t = bo(p, .None)` over a fixed `p: ref/i32 during static` fixes the call's region k at the call with the one bound p. Until its body was bound
+    the region was still read as a variable, so a question asked earlier got no answer: the erasure of a Closure over t, `T is Owned` at a call, a Callable's contract, a Function
+    Type's fit and Type identity refused a valid program; a conditional conformance ended in `InternalInvariant_Kd`.
+  - **Rule.** `FixCallRegions`, the one point that fixes a call's regions, **publishes** the value of each region whose bounds are complete, in the region's row (`LocalRegion.Publish`), as
+    an equality. Every reader that takes a `let` region's published value then takes this one; no reader changes.
+  - **Complete** (`CompleteMeet`, the one decision): a bound fixed in the body; a region read as its published value; a meet of such; another region that the same call fixed, whose bounds
+    are followed once each, so the variables of a cycle are one (15.3.6). **Not complete:** a `var`'s region, whose bounds the body still gives; a Borrow or a raw anchor of the body; a
+    bound of some Semantics cases alone; what reaches nothing. So a value names no Loan of the body.
+  - **Final.** No bound is recorded on a region after its call fixed it, so the answer is taken once, and "not complete" needs no state.
+  - **`CallRegionComplete` gives three answers,** for G2267 too: *its value* (fixed at its call and published); *no candidate* (open, no upper bound, covariant positions alone); *none yet* (all else).
+    A region fixed at its call whose bounds reach nothing (a shared raw borrow's anchor, a `let` region without a candidate) answers *none yet* until its body is bound, which is the safe answer.
+  - **Recorded bounds, never the flattened sources:** that walk passes through a `var`'s region; in the trial it opened 116 invalid programs.
+  - **Moves (Q13, M's consent by name):** a record of a rejected program becomes the one that the direct form, the argument itself in the call's place, has already (heavy: 105 programs, read by groups). In the builder's lists: 57 valid programs of 2,411 accepted, 3 of them InternalInvariant_Kd before. In the review's 18,027 valid programs, with R7-M402 (G2349 (a)) beneath: 1,545 won, **39 lost, four kinds, all by this rule and each refused before in its direct form** (PLAN G2349 (b), (c)); no invalid one of 12,189 opened. Without R7-M402 the same rule lost 26 more (`return ok(pick(p, .None))` at a shorter result); the two land together. Sixteen test rows tell one
+    failure once (G2102). On 11 invalid programs the records move: the value is named in place of "the omitted Origin of f(..)".
+  - **Rejected:** a second reading beside the published value (the trial's `CompleteCallValue`, asked at every use); a field for "not complete"; the carried walk over a region fixed at its
+    call (R7-M357's rejected half: its reason, PLAN G2154, stands; hd-g2app-i and hd-mixapp-i would leak).
 - **R7-M396 An exclusive position keeps no borrow formed through a shared layer** (Back, 2026-12-16; class 3, valid programs accepted, the condition of PLAN G2295's fix by the Middle's ruling
   1.3, `artifacts/units/ret-hold/m-ruling.md`; Major, an acceptance mover, rejected to accepted; Q-1291, D-1941; 92d485579; the owner's O-843 (A), 2026-12-16) SPEC 15.6.2, 15.6.3, 15.6.4, 5.2.1.
   - **Rule.** Past a shared layer only shared borrows are formed, so a result or a written storage that is an exclusive borrow in every admitted case asks an input reached through one for no
@@ -33360,6 +33378,15 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     The second input needs no visible raw layer: an `rc` view of an open struct, a payload that holds one (`cursor(self: uniq/Self, s: ref/(rc/Scene)) -> uniq/i32`, `Scene` with `Array<obj/Shape>`), and in generic code `rc/K` whatever K is.
   - **Attack** (`artifacts/units/view-rest/attack-rc/review.md`): 5,603 labelled programs; 1,547 invalid ones that dev accepted are refused, none is opened, no valid one is lost.
   - **Rows.** Six of `RetentionTest.AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer`; the row `ref/(rc/Shape) -> uniq/i32` of R7-M397's theory changes from Content to Value for this rule (5 of the 7 fail before).
+- **R7-M401 A region that an argument's call has fixed is no open position (G2343)** (Q-1290's second and third commits, bdc940876 and 61ba5cfb0, 2026-12-16; Middle, Binding; SPEC 10.8, 15.3.6; narrows D2 of BU-223 as amended by G1127 R1: "BU-104's unsolved regions .. are filled as before")
+  - **Defect (class 3).** `Infer` fills each open region of an argument's Type with the Origin of the argument before it (`FillOpenOrigins`). A region that the argument's own call had fixed was filled too
+    and lost its bounds: `last(p, pick(p, .Some(n@ref)))` was refused, the reversed order accepted.
+  - **Rule.** `Fill` leaves a region that its call has fixed (`TakesNoLaterBound`): it is evidence like any other Origin: the slot's Origin is the meet of both at a covariant position, equal to both at an invariant one, and the strongest lower bound at a contravariant one.
+    same holds for a region of an enclosing body (`EnclosingAtom`), that of a call still forming around a Closure included: it is fixed in the Closure's body (15.6.5).
+  - **After R7-M395 and with it:** that entry reads `pick(p, .None)` as p, so this fault would meet ordinary programs (a default passed on, then a local override); alone, this repair would refuse
+    c-thr-v, e-ct6b-cl-v and e-ct6c-cl-v. One window for both.
+  - **Moves:** red3 (960 valid) 46 gained, red10 3 gained, none lost against 429ace819; none opened; r-f13a and r-f13b, which R7-M395 alone lost, are accepted again. Records: a false second record of the same argument goes.
+  - **Rejected:** "a region with a recorded bound is not filled" (wider: it would also keep a region that a later relation may still bound at an invariant position).
 - **R7-M402 An Origin relation never ends the expected result's match** (Q-1297, D-1947, 2026-12-16; Middle, Binding; PLAN G2349 (a); `artifacts/units/g2349/`; SPEC 10.1 step 4, 10.3, 10.8, 15.6.1; claude/m-g2349 cf794f795, f569033c5)
   - **Defect (class 3).** `InferExpectedResult` fills the slots that the arguments leave unbound. At a slot that an argument had bound, `Infer` compared the expected part with the binding by `IsSubtype`, an Origin
     relation, and ended the match where it failed, so the slots after it stayed unbound and the candidate was inapplicable: `ok(p)` at `Result<ref/i32 during b1, Err>` with a longer p, and `let r: Result<ref/i32, Err> = ok(m@ref)`,

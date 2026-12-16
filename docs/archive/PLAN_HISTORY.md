@@ -534,6 +534,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2270 (Back, class 1, native):** the variance of a declared Type never read the Origin arguments of an unresolved projection; closed by f1e8c3f8a and 06f353a96 (Q-1278, D-1927, DECISIONS R7-M382).
 - **G2274 (Front, class 1, native):** a value kept through a raw Borrow's region and a value call whose region stayed open counted as Owned; closed by 941ff9150 (Q-1276, D-1925, DECISIONS R7-M384).
 - **G2269 (Middle, class 1):** closed by f1de33b7e (Q-1277): an Origin that a local's initializer omits is bounded by no per-call Origin and by no literal's receiver (R7-M381).
+**G2334 (Middle, class 3 and class 2):** a call's region whose bounds are complete was read as a variable until its body was bound; closed by 47967b719 (Q-1290, D-1940, DECISIONS R7-M395).
 
 ## Retired audit records
 
