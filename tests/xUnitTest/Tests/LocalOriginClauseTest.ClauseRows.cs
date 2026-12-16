@@ -55,4 +55,60 @@ public partial class LocalOriginClauseTest
     [MemberData(nameof(ClauseRowRows))]
     public void ATypesClauseOverTheBodysOriginsIsARowOfItsSite(string name, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, body + Main, records);
+
+    // SPEC 15.2.3 ("`a outlives static` proves `a` equal to `static`"), 15.3.6 (Unless fixed by equality; PLAN G2081): a local's clause that its
+    // slot outlives `static`, or an Origin the signature proves equal to it, fixes the slot as its `==` spelling does, `let` or `var`, a
+    // struct's or an annotated Borrow's (SubstituteOriginEqualities): the value is Owned though a raw Place's Borrow fills the slot, whose
+    // own region has no candidate, and a value held during such a Borrow fills it only where it outlives `static`, one record at the
+    // initializer (the `outlives` spelling also had UnprovenConstraint_Kd at `need` before, where the slot took its candidate).
+    [Theory]
+    [InlineData("== static")]
+    [InlineData("outlives static")]
+    [InlineData("== t")]
+    [InlineData("outlives t")]
+    public void AClauseThatMakesItsSlotStaticFixesIt(string clause)
+    {
+        foreach (var local in new[] { "let", "var" })
+        {
+            foreach (var (initializer, slot) in new[] { ("d: D{r} = D.init(#)", "r.s"), ("d: ref/i32 = #", "d") })
+            {
+                Assert.Empty(Records("(*p)@ref"));
+                Assert.Equal([$"UnprovenOriginRelation_Kd: {initializer[(initializer.IndexOf('=') + 2)..].Replace("#", "m", StringComparison.Ordinal)}"], Records("m"));
+
+                string[] Records(string value) => ClauseRecords($"{local} {initializer.Replace("#", value, StringComparison.Ordinal)}\n            origin {slot} {clause}\n        need(d)\n");
+            }
+        }
+    }
+
+    // The same clause through a meet, which outlives `static` when each operand does (SPEC 15.3.6), and through an end whose slot another
+    // clause or declaration has made `static`: a second slot of the same Type, a `let` region, and one of the enclosing body, which a
+    // Closure carries; each `outlives` beside its `==` twin.
+    [Theory]
+    [InlineData("let e: E{r} = E.init((*p)@ref, (*p)@ref)\n            origin (r.a and r.b) # static\n        need(e)\n")]
+    [InlineData("var d: D{r} = D.init((*p)@ref)\n            origin r.s # (t and t2)\n        need(d)\n")]
+    [InlineData("let e: E{r} = E.init((*p)@ref, (*p)@ref)\n            origin r.a # r.b\n            origin r.b == static\n        need(e)\n")]
+    [InlineData("let c = D.init(t)\n        let d: D{r} = D.init((*p)@ref)\n            origin r.s # c.s\n        need(d)\n")]
+    [InlineData("let c = D.init(t)\n        let h = func [c, p] () -> ()\n            unsafe\n                let b = c.p\n                let d: D{r} = D.init((*p)@ref)\n                    origin r.s # c.s\n                need(d)\n")]
+    public void AClauseOverAStaticSlotFixesItsOwn(string lines)
+    {
+        Assert.Empty(ClauseRecords(lines.Replace("#", "==", StringComparison.Ordinal)));
+        Assert.Empty(ClauseRecords(lines.Replace("#", "outlives", StringComparison.Ordinal)));
+    }
+
+    // An operand that is no slot of the local stays the clause's own question: `y` is not proven `static`, and the slot beside it is fixed.
+    [Theory]
+    [InlineData("(r.s and y) outlives static")]
+    [InlineData("static == (r.s and y)")]
+    public void AClauseOverAMeetFixesItsSlotsAlone(string clause)
+        => Assert.Equal([$"UnprovenOriginRelation_Kd: origin {clause}"], ClauseRecords($"let d: D{{r}} = D.init((*p)@ref)\n            origin {clause}\n        need(d)\n"));
+
+    // PLAN G2121: the fixed slot needs no candidate, so a local input with a lower bound alone is Owned by its clause.
+    [Fact]
+    public void AClauseFixesASlotThatHasALowerBoundAlone()
+        => Assert.Empty(ClauseRecords("var g: Option<(D{k}) -> i32> = .None\n            origin k.s outlives t\n        var v: Option<ref/i32 during k.s> = .None\n        need(v@move)\n"));
+
+    private static string[] ClauseRecords(string lines) => RawPointerSyntaxTest.Records(
+        "func need<T>(t: T) -> ()\n    T is Owned\nstruct D {s}\n    Self is Copy\n    public let p: ref/i32 during s\n    public init(p: ref/i32 during s) => self.p = p\n" +
+        "struct E {a, b}\n    Self is Copy\n    public let p: ref/i32 during a\n    public let q: ref/i32 during b\n    public init(p: ref/i32 during a, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n" +
+        "func f(x: ref/i32, y: ref/i32, t: ref/i32, t2: ref/i32, p: raw/i32)\n    origin t outlives static\n    origin t2 outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        " + lines);
 }

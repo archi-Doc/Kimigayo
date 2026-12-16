@@ -217,6 +217,8 @@ public sealed partial class Binding
         var undecided = Reused(ref this.retentionUndecided, inputs.Length);
         Array.Clear(undecided, 0, inputs.Length);
         Array.Clear(Reused(ref this.retentionLends, inputs.Length), 0, inputs.Length);
+        this.retentionLentLayers.Clear();
+        this.retentionLendAnswers.Clear();
         foreach (var (input, kind) in this.retentionRawSources)
         {
             undecided[input].Raw |= kind ?? RetentionKind.Value; // A raw source: its own value at its own layer, else its entry's kind (BU-66, A2).
@@ -361,7 +363,7 @@ public sealed partial class Binding
         this.retentionFilled = false;
         var (inputs, named) = (this.retentionArguments.Count, Reused(ref this.retentionNamed, this.storageTypes.Count * this.retentionArguments.Count));
         Array.Clear(named, 0, this.storageTypes.Count * inputs);
-        foreach (var (storage, node, signature, reads) in this.storageTargets)
+        foreach (var (storage, node, type, signature, reads) in this.storageTargets)
         {
             foreach (var reached in this.Closure(environment, node))
             {
@@ -371,7 +373,7 @@ public sealed partial class Binding
                     var admitted = input < 0 || this.Admits(signature, input); // In the callee's kept Type's binding, an admitted input only.
                     var occurs = this.retentionAtoms[atom].Kind is not null && admitted;
                     named[(storage * inputs) + input] |= occurs;
-                    kinds[storage][input] |= occurs && this.KeepsRead(reads, input) ? RetentionKind.Content : RetentionKind.None;
+                    kinds[storage][input] |= occurs && this.KeepsRead(reads, type, input) ? RetentionKind.Content : RetentionKind.None;
                 }
             }
         }
@@ -413,7 +415,7 @@ public sealed partial class Binding
                     }
 
                     var held = this.Fitted(found, links.Marks, stamp) && this.CanHold(type, found);
-                    kinds[storage][found.Input] |= held ? RetentionKind.Value : this.KeepsRead(reads, found.Input) ? RetentionKind.Content : RetentionKind.None;
+                    kinds[storage][found.Input] |= held ? RetentionKind.Value : this.KeepsRead(reads, type, found.Input) ? RetentionKind.Content : RetentionKind.None;
                 }
             }
 
@@ -475,7 +477,7 @@ public sealed partial class Binding
             // pairs stand); a raw input, or one holding a raw part by value, the hold walk's source, takes it here.
             var kind = i == excluded ? RetentionKind.None : this.RawInput(i) ? known[i] : known[i] & ~RetentionKind.Value;
             gate[i] = kinds[i] | kind;
-            kinds[i] |= kind & (this.KeepsRead(root, i) ? reads : RetentionKind.Value);
+            kinds[i] |= kind & (this.KeepsRead(root, bound, i) ? reads : RetentionKind.Value);
         }
 
         this.FilledKinds(storage, gate, null, hidden, excluded); // The fill's R gate reads the callee's-terms row: the fill stays (F's C-527 ruling 2, B1).

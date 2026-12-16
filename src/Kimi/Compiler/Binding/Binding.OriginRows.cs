@@ -4,9 +4,9 @@
 // obligations on a pass's first read, each Origin row in the unit of the body Binding formed it in (BindingObligation.Body); a body's slice
 // on its first read, a constructor's own rows then its layer's (E4), each row's Site converted once to the SourceRef MIR names syntax by
 // (DECISIONS R4-M113). The slice's atom table is Binding.OriginRows.Atoms.cs's, the body's fixed-fixed oracle Binding.OriginRows.Oracle.cs's.
-// Input: the pass's obligations of the body-origin deadline, and the raw anchors Owned read by their sources (anchorMarks). Output:
+// Input: the pass's obligations of the body-origin deadline. Output:
 // OriginRows (a body's OriginRowSet with its ValueBinders; the layer key's is its layer body's, the one source of that slice, DECISIONS
-// R7-M115), and each marked anchor's reading (anchorReadings), formed by the same walk, which ReadMeetIn reads (DECISIONS R7-M333).
+// R7-M115).
 // Invariants: a slice is read-only for consumers and filled only through IOriginRowSetBuilder; a row formed with no body is in no slice
 // (DECISIONS BU-26); storage is kept across passes. The view is its own validator (DECISIONS BU-102). Its contract: no row with no body
 // is left (the declaration judge consumes every one whose ends are declaration atoms, and a header or a nested signature's per-call row
@@ -34,11 +34,6 @@ public sealed partial class Binding
     private readonly List<List<OriginRowDraft>> originUnits = [];
     private readonly Dictionary<ExecutableBody, int> originSliceIndex = [];
     private readonly List<OriginRowSet> originSlices = [];
-
-    // SPEC 15.6.5 (the owner's O-744 (A), DECISIONS R7-M333): each raw anchor Owned read by its sources (anchorMarks) with that reading as its
-    // candidate (AnchorReading), the view's fact, formed by its walk (PrepareOriginRows) with its rows, so ReadMeetIn, reading at a body's
-    // slice, reads the marks of the run the view is of; storage kept across passes.
-    private readonly Dictionary<BoundOrigin, BoundOrigin> anchorReadings = new(ReferenceEqualityComparer.Instance);
 
     private int originUnitCount;
     private int originSliceCount;
@@ -189,12 +184,6 @@ public sealed partial class Binding
                 this.AddRegionValueRows(unit, longer, obligation, condition);
                 this.AddRegionValueRows(unit, shorter, obligation, condition);
             }
-        }
-
-        this.anchorReadings.Clear();
-        foreach (var anchor in this.anchorMarks)
-        {
-            this.anchorReadings.Add(anchor, this.AnchorReading(anchor));
         }
 
         this.originRowsVersion = this.storageVersion; // Once the walk passed its checks (BU-102).

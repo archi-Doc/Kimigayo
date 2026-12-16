@@ -77,27 +77,23 @@ public partial class OriginRelationDiagnosticTest
     public void AClosuresResultTakesTheSourcesOfItsRawBorrow(string form, string program, string premise, string records)
         => AssertTwins(form, program, premise, records);
 
-    // SPEC 7.7.4, 15.2.3, 15.6.5: a literal that captures a raw borrow, or a value held during one, is erased by the body that formed the borrow
-    // (PLAN G2245), which reads the borrow by its sources once it is bound (here x, a later store's included; borrow: u, with m's source), as
-    // it does where the Closure is held in a local first. For a time: the owner's O-822 (B) makes such a Closure not Owned in either spelling,
-    // and PLAN G2266 (with G2267) turns the accepted rows of this member and the next to errors.
+    // SPEC 7.7.4, 15.2.3, 15.6.5 (the owner's O-822 (B); PLAN G2081, G2245): a literal that captures a raw borrow, or a value held during one,
+    // is erased by the body that formed the borrow, where the borrow's region has no candidate, so the Closure is not Owned whatever the body
+    // holds during it (x, a later store, `static` x, no source), in either spelling (the literal itself, or a local first); one record at the
+    // erasure. One above which a local's own borrow stands is Refuted (local).
     [Theory]
     [InlineData("let", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n" + RawHeld + "        let h: () -> i32 = func [m] () => m@follow\n        return h@move\n", "UnprovenConstraint@5:28")]
     [InlineData("return", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n" + RawHeld + "        return func [m] () => m@follow\n", "UnprovenConstraint@5:16")]
     [InlineData("argument", "func take<T>(t: T, g: (T) -> i32) -> i32 => 0\nfunc f(x: ref/i32, p: raw/i32) -> i32\n" + RawHeld + "        return take(1, func [m] (n) => m@follow)\n", "UnprovenConstraint@6:24")]
     [InlineData("later", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        var m: ref/i32 during u = u@follow@ref\n        let h: () -> i32 = func [m] () => m@follow\n        m = x\n        return h@move\n", "UnprovenConstraint@5:28")]
+    [InlineData("static", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    origin x outlives static\n" + RawHeld + "        let h: () -> i32 = func [m] () => m@follow\n        return h@move\n", "UnprovenConstraint@6:28")]
     [InlineData("borrow", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n" + RawHeld + "        let h: () -> i32 = func [u] () => u@follow\n        return h@move\n", "UnprovenConstraint@5:28")]
     [InlineData("borrow and value", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n" + RawHeld + "        let h: () -> i32 = func [u, m] () => u@follow + m@follow\n        return h@move\n", "UnprovenConstraint@5:28")]
-    public void AnErasureReadsARawBorrowByItsSources(string form, string program, string records)
-        => AssertTwins(form, program, "x outlives static", records);
-
-    // A borrow without a source is Owned; one above which a local's own borrow stands is never `static`.
-    [Theory]
-    [InlineData("let", "func f(p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let h: () -> i32 = func [u] () => u@follow\n        return h@move\n", "")]
-    [InlineData("argument", "func take(g: () -> i32) -> i32 => 0\nfunc f(p: raw/i32) -> i32\n    unsafe\n        let u = (*p)@ref\n        return take(func [u] () => u@follow)\n", "")]
+    [InlineData("no source", "func f(p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let h: () -> i32 = func [u] () => u@follow\n        return h@move\n", "UnprovenConstraint@4:28")]
+    [InlineData("no source argument", "func take(g: () -> i32) -> i32 => 0\nfunc f(p: raw/i32) -> i32\n    unsafe\n        let u = (*p)@ref\n        return take(func [u] () => u@follow)\n", "UnprovenConstraint@5:21")]
     [InlineData("local", "func f(p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let own: i32 = 7\n        let m: ref/i32 during u = own@ref\n        let h: () -> i32 = func [u] () => u@follow\n        return h@move\n", "UnsatisfiedConstraint@6:28")]
     [InlineData("local and value", "func f(p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let own: i32 = 7\n        let m: ref/i32 during u = own@ref\n        let h: () -> i32 = func [u, m] () => u@follow + m@follow\n        return h@move\n", "UnsatisfiedConstraint@6:28")]
-    public void AnErasureOverARawBorrowIsOwnedWithoutASource(string form, string program, string records) => AssertPositions(form, program, records);
+    public void AnErasureOverARawBorrowIsNeverOwnedInItsBody(string form, string program, string records) => AssertPositions(form, program, records);
 
     // The same chain where its end asks nothing: the meet is never returned (nr), a local's own borrow held there (locn); returned, the
     // local's borrow is Refuted at both relations (loc), and at the return of a Closure's inferred result (cown). A join of two locals'

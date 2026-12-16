@@ -148,7 +148,6 @@ public sealed partial class Binding
 
         this.regionVersion = 0;
         (this.tableAt, this.floorFill) = (NoTableKey, (0, 0, NoTableKey));
-        this.anchorMarks.Clear();
         this.signatureWalks = 0;
         this.duplicateSteps = 0;
         this.memberWalks = 0;

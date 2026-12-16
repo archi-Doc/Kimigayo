@@ -387,13 +387,13 @@ public sealed partial class Binding
             return restored;
         }
 
-        // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944): a callee variable that
-        // evidence names where its bound is an upper bound and a position without evidence also names, not read by a Constraint of the
-        // callee there (CollectPositionNames; O-368 (a)), and bounded at covariant positions only (OriginInference.Openable; BindsCovariantly
-        // below), is an Origin variable that the waiting part's check bounds as well as the evidence's fit, so the call
-        // opens it as its region; each relation is then judged after selection at its own source (JudgeSelectedCall, the waiting part's
-        // completion, the uses of the result) and ownership analysis solves the region with the body's other regions: with covariant
-        // uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
+        // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944, G441): a callee variable
+        // that a position without evidence names, not read by a Constraint of the callee there (CollectPositionNames; O-368 (a)), and that
+        // no evidence fixes or bounds from below (OriginInference.Openable; BindsCovariantly below), a Type slot only where evidence names
+        // it, is an Origin variable that the waiting part's check bounds as well as each upper bound the solve holds (an evidence's fit, a
+        // premise, a clause), so the call opens it as its region; each relation is then judged after selection at its own source
+        // (JudgeSelectedCall, the waiting part's completion, the uses of the result) and ownership analysis solves the region with the
+        // body's other regions: with covariant uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
         // explicit or declaring Type, takes its solution with the Origins at its covariant positions opened (OpenSlotOrigins); its
         // structure and Semantics stay the evidence's, so applicability and ranking are unchanged and no candidate is solved twice. Such
         // an Origin parameter or per-call input (SPEC 15.3.4), a variable of the solve, is published to it (OriginInference.OpensRegion),
@@ -445,7 +445,7 @@ public sealed partial class Binding
             var opened = this.KeptInference();
             for (var g = 0; g < CallOwnSlots(this.Function).Count; g++)
             {
-                if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g))
+                if (waited.OpensSlot(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g))
                 {
                     var ordinal = 0;
                     this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened));
@@ -467,7 +467,7 @@ public sealed partial class Binding
 
             var count = CallSlotCount(this.Binder) + this.OriginCount + InputOriginCount(this.Binder);
             var waiting = binding.RentSlotSet(count);
-            var covariant = binding.RentSlotSet(count);
+            var covariant = binding.RentSlotSet(CallSlotCount(this.Binder));
             var blocked = binding.RentSlotSet(count);
             binding.CollectPositionNames(this, ref waiting, ref covariant, ref blocked);
             return new(waiting, covariant, blocked);
