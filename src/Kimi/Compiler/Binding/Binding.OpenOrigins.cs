@@ -45,8 +45,8 @@ public sealed partial class Binding
     // One open region per argument and per Origin the argument's known call signature quantifies (Input slot, or -1 - Parameter slot).
     private readonly OpenOriginRows openOrigins;
 
-    // The binders of the Function Types an OpenKnownOrigins walk is inside, whose own Origins stay their own.
-    private readonly List<Koto> ownQuantifiers = new();
+    // The Function Types an OpenKnownOrigins walk is inside, whose own Origins stay their own (QuantifiesInputsOf; DECISIONS R7-M387).
+    private readonly List<BoundType> ownQuantifiers = new();
 
     // SPEC 10.8: an Origin that the evidence's own binder quantifies, such as a per-call input, never becomes the solution of an Origin
     // inside a slot. The slot keeps the structure and Semantics, and each such Origin is replaced by an open region of the call (SPEC
@@ -437,9 +437,9 @@ public sealed partial class Binding
         }
 
         var enclosing = this.ownQuantifiers.Count;
-        if (type.Kind == BoundTypeKind.Function && type.Binder is { } own)
+        if (type.Kind == BoundTypeKind.Function)
         {
-            this.ownQuantifiers.Add(own);
+            this.ownQuantifiers.Add(type);
         }
 
         var origin = type.Origin is { } outer ? this.OpenKnownOrigin(outer, binder, source, call) : null;
@@ -487,7 +487,7 @@ public sealed partial class Binding
 
     private BoundOrigin OpenKnownOrigin(BoundOrigin origin, Koto? binder, Koto? source, Koto call)
     {
-        if (origin.Kind is OriginKind.Input or OriginKind.Parameter && origin.Binder is { } quantifier && !this.ownQuantifiers.Contains(quantifier))
+        if (origin.Kind is OriginKind.Input or OriginKind.Parameter && origin.Binder is { } quantifier && !this.QuantifiedInside(quantifier))
         {
             if (ReferenceEquals(quantifier, binder))
             {
@@ -512,6 +512,20 @@ public sealed partial class Binding
         }
 
         return origin;
+    }
+
+    // Whether a Function Type the OpenKnownOrigins walk is inside quantifies `quantifier`'s Origins.
+    private bool QuantifiedInside(Koto quantifier)
+    {
+        foreach (var inside in this.ownQuantifiers)
+        {
+            if (QuantifiesInputsOf(inside, quantifier))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // PLAN G2342 (SPEC 10.8, 15.3.4): the open region of solve node `call` (a call, a function reference's use) for per-call input
