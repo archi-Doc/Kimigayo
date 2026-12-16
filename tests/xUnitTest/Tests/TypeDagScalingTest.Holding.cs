@@ -248,6 +248,22 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G2295: at an erased callee Fits asks MayUnify of a position whose Type varies by instance; a chain of 32 `[N of ..]` around U
+    // against 32 `[1 of ..]` around i32, below the storage bound, unifies once along the chain (the attack's scale.tsv: depth 2 to 60, no
+    // growth), and the result keeps y for each kind of callee.
+    [Theory]
+    [InlineData("function", "func g<length N, U>(f: (ref/{1}) -> ref/{0}, y: uniq/{1}, z: {1})\n    let r = f(y@follow@ref)\n")]
+    [InlineData("requirement", "contract K<E>\n    func pick(self: ref/Self, e: ref/{1} during q) -> ref/E during q\nfunc g<length N, U, V>(h: ref/V, y: uniq/{1}, z: {1})\n    V is K<{0}>\n    let r = h.pick(y@follow@ref)\n")]
+    [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/{1} during q) -> ref/T during q => $abort(\"no\")\nfunc g<length N, U>(h: objref/Base<{0}>, y: uniq/{1}, z: {1})\n    let r = h.pick(y@follow@ref)\n")]
+    public void AnErasedFitOfALengthChainUnifiesOnce(string name, string declarations)
+    {
+        _ = name;
+        static string Chain(string length, string leaf) => string.Concat(Enumerable.Repeat($"[{length} of ", 32)) + leaf + new string(']', 32);
+        var source = "func see<T>(t: ref/T) => ()\n" + declarations.Replace("{0}", Chain("N", "U"), StringComparison.Ordinal).Replace("{1}", Chain("1", "i32"), StringComparison.Ordinal) +
+            "    y@follow = z@move\n    see(r@ref)\npublic func main() => ()\n";
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = z@move", MirBorrowsTest.Records(source));
+    }
+
     // The checked program of the forms and of holders of 4, 16 and 64 parts, and its probe's parameter Types by name.
     private static (Compilation Compilation, Dictionary<string, BoundType> Parameters) HoldingProbe()
     {

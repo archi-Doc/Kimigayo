@@ -18,12 +18,13 @@ namespace Kimi.Compiler;
 // position's Type can hold a source.
 // Invariants: a source is identified by its path (Revision 10): the layers it is formed through but those the premise catalog's
 // well-formedness rule relates to the layer above (Related), each of which a fit needs, so a Type is walked once per path; a fit compares
-// Origin-erased Types (TyCtxt.Erase), a pair layer by its admitted cases; an abstract part, a part Binding did not bind and raw storage a
-// value holds (DECISIONS BU-91) hold any, and so does, for a borrow, an object that its view does not show whole (HoldContent.Owned);
-// past a shared layer or a counted handle an exclusive position fits these alone, no part that a Type shows (Borrows, Holds); the input
-// fold's walk stops at the depth bound (StorageBound), entering a state at the shallowest depth it is met at (Enters), and a state past
-// it that asks leaves the input's sources undecided, the input its subject (retentionPast, G408B-17); the fits, asked at a position the
-// output walk names, and Occurs have no bound: each enters a state once and ends with the Type (IMPL A.4's height).
+// Origin-erased Types (TyCtxt.Erase), a pair layer by its admitted cases, at an erased callee also what an instance makes one (Fits,
+// PLAN G2295); an abstract part, a part Binding did not bind and raw storage a value holds (DECISIONS BU-91) hold any, and so does, for a
+// borrow, an object that its view does not show whole (HoldContent.Owned); past a shared layer or a counted handle an exclusive position
+// fits these alone, no part that a Type shows (Borrows, Holds); the input fold's walk stops at the depth bound (StorageBound), entering a
+// state at the shallowest depth it is met at (Enters), and a state past it that asks leaves the input's sources undecided, the input its
+// subject (retentionPast, G408B-17); the fits, asked at a position the output walk names, and Occurs have no bound: each enters a state
+// once and ends with the Type (IMPL A.4's height).
 // Must not: judge an Origin relation (the premise closure's), walk a value itself (the walk's), or read the call's arguments.
 public sealed partial class Binding
 {
@@ -479,9 +480,15 @@ public sealed partial class Binding
         return occurs;
     }
 
-    // Whether a position's Type and a value's are one, Origins erased (TyCtxt.Erase), a pair layer by one of its admitted cases.
+    // Whether a position's Type and a value's are one, Origins erased (TyCtxt.Erase), a pair layer by one of its admitted cases; at an
+    // erased callee (retentionErased) also where an instance may make them one (MayUnify, asked where either varies by instance): its
+    // implementation is compared where each abstract part and length is known (SPEC 15.6.4, 8.15.1; DECISIONS BU-66; PLAN G2295), so its
+    // `ref/U` may hold a borrow of an i32 and its `ref/[N of i32]` one of a `[2 of i32]`, its `ref/(U, i32)` none. An identity premise is
+    // read, as every erased callee's Types are premised in the calling definition's view (`E is Node`: Node never meets an i32); no other
+    // Constraint is: a `U is Copy` still meets a `string`.
     private bool Fits(BoundType position, BoundType value)
-        => ReferenceEquals(this.types.Erase(position), this.types.Erase(value)) || this.CaseFits(position, value) || this.CaseFits(value, position);
+        => ReferenceEquals(this.types.Erase(position), this.types.Erase(value)) || this.CaseFits(position, value) || this.CaseFits(value, position) ||
+            (this.retentionErased && (position.VariesByInstance || value.VariesByInstance) && this.MayUnify(position, value));
 
     // Whether one admitted case of a pair layer (SPEC 8.1.1's table, Form) is another Type, Origins erased.
     private bool CaseFits(BoundType pair, BoundType other)
