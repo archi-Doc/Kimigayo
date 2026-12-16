@@ -57,8 +57,8 @@ public sealed partial class Binding
         => new RelationWalk(this, this, use, OriginPart.Judged).Fits(actual, expected, instance: comparison);
 
     // SPEC 10.7: an implementation's result R fits a required result Q when R <: Q or R is Never, at the result's top level only: the
-    // required result it is compared against.
-    private static BoundType CompatibleResult(BoundType result, BoundType required) => ReferenceEquals(result, BoundType.Never) ? BoundType.Never : required;
+    // result R is compared as, Q where R is Never (Q stays a premise).
+    private static BoundType CompatibleResult(BoundType result, BoundType required) => ReferenceEquals(result, BoundType.Never) ? required : result;
 
     // SPEC 15.3.5, 15.8.1: the Semantics invariant in their target (uniq, obj, objuniq, raw), the one set both arms of IsInvariantLayer
     // read.
@@ -116,7 +116,8 @@ public sealed partial class Binding
         return this.RestatedSignature(required, binder, level);
     }
 
-    // The required signature an implementation's is compared against (CompatibleResult): the required one, its result replaced.
+    // The required signature an implementation's is compared against: the required one, its result Never where the implementation's is
+    // (CompatibleResult).
     private BoundType CompatibleSignature(BoundType implementation, BoundType required)
     {
         if (implementation.Kind != BoundTypeKind.Function || required.Kind != BoundTypeKind.Function ||
@@ -125,7 +126,7 @@ public sealed partial class Binding
             return required;
         }
 
-        return ReferenceEquals(CompatibleResult(implementation.Components[1], required.Components[1]), required.Components[1]) ? required
+        return ReferenceEquals(CompatibleResult(implementation.Components[1], required.Components[1]), implementation.Components[1]) ? required
             : this.types.Rebuild(required, [required.Components[0], BoundType.Never], required.Origin, (BoundOrigin[])required.OriginArguments);
     }
 

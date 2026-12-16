@@ -380,6 +380,24 @@ public sealed partial class Binding
             return holds;
         }
 
+        // SPEC 10.7, 15.3.7, 15.6.1 (RR-1 c2 design 0.1, 2.1 (W)): a whole-contract comparison rooted at the walk's Function arm, the
+        // implementation `contract` against `comparison`'s required signature, as a nested comparison is compared; the root's queries open
+        // and end here, its pair formed once in the use's view as a root's is (Intake, Form; J3), and a held part makes it Unknown (Held).
+        internal bool Compare(in ComparedContract contract, in CallableInstance comparison)
+        {
+            this.fitQuery = this.owner.fittingParts.Begin(this.owner.storageVersion);
+            (this.scoped, this.heldMark) = (comparison.Scope is not null, this.owner.heldPairs);
+            try
+            {
+                var (signature, _) = this.Form(contract.Signature, comparison.Expected!);
+                return this.FunctionFits(false, contract with { Signature = signature }, comparison) && !this.Held;
+            }
+            finally
+            {
+                this.owner.fittingParts.End(this.fitQuery);
+            }
+        }
+
         // The root's pair in its class's form, formed once (Intake's formation), which the walk's reader may read before the root's call
         // (PLAN G2357: JudgeCallFit's Origin gate decides by it whether to walk at all), so no reader forms a pair of its own. A later
         // call returns the formed pair. Opens no query and publishes nothing: the root's call does (Intake).
@@ -592,11 +610,11 @@ public sealed partial class Binding
                 var enclosing = instance.Enclosing;
                 var comparison = this.Comparison(sup, enclosing, instance, InComparison(instance) ? instance.Rows : this.Rows);
                 var rows = comparison.Rows?.Count ?? 0;
-                var fits = this.FunctionFits(invariant, sub, comparison);
+                var fits = this.FunctionFits(invariant, new(sub), comparison);
                 if (invariant && !ReferenceEquals(sub, sup) && !this.ended)
                 {
                     var first = this.failure;
-                    var exchanged = this.FunctionFits(invariant, sup, this.Comparison(sub, enclosing, instance, comparison.Rows));
+                    var exchanged = this.FunctionFits(invariant, new(sup), this.Comparison(sub, enclosing, instance, comparison.Rows));
                     this.failure = fits || (!exchanged && first.Kind == ComparisonFailureKind.Limit && this.failure.Kind != ComparisonFailureKind.Limit) ? this.failure : first;
                     fits &= exchanged;
                 }
@@ -730,11 +748,13 @@ public sealed partial class Binding
         // per call or fixed: the implementation is compared as that image (Image); every other input is compared as written, contravariantly. Inside a Function
         // Type only `Everywhere` treats Origin bindings as equal, and `Contract` stays a whole-contract comparison. Under the owner's (a),
         // the implementation's own well-formedness, its inputs' and result's, is one of its conditions, proven from the required
-        // signatures' own well-formedness (the instance's premises) and the premises at the use (Binding.OweSignature), a
-        // failure classed as every failed condition of a comparison is (ComparedRegionLimit); without a Binding no premise is visible.
-        private bool FunctionFits(bool invariant, BoundType implementation, in CallableInstance instance)
+        // signatures' own well-formedness (the instance's premises) and the premises at the use, and a definition's contract owes its
+        // declared clauses and result premises too (Binding.Owe), a failure classed as every failed condition of a comparison is
+        // (ComparedRegionLimit); without a Binding no premise is visible. `contract` is the implementation (ComparedContract): a nested
+        // comparison's Function Type, or a root comparison's signature under the solution its reader solved (Compare).
+        private bool FunctionFits(bool invariant, in ComparedContract contract, in CallableInstance instance)
         {
-            var expected = instance.Expected!;
+            var (implementation, expected) = (contract.Signature, instance.Expected!);
             var (implementationInputs, expectedInputs) = (implementation.Components[0], expected.Components[0]);
             if (!ReferenceEquals(implementationInputs, expectedInputs) &&
                 (implementationInputs.Kind != expectedInputs.Kind || implementationInputs.Components.Count != expectedInputs.Components.Count))
@@ -757,7 +777,7 @@ public sealed partial class Binding
             this.part = outer is OriginPart.Everywhere or OriginPart.Contract ? outer : OriginPart.Judged;
             var fits = this.MembersFit(invariant, actual, instance);
             this.part = outer;
-            if (!fits || this.binding is null || everywhere || this.binding.OweSignature(actual, instance, this.use!) is not { Kind: not ComparisonFailureKind.None } owed)
+            if (!fits || this.binding is null || everywhere || this.binding.Owe(contract, actual, instance, this.use!) is not { Kind: not ComparisonFailureKind.None } owed)
             {
                 return fits;
             }

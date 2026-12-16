@@ -66,8 +66,10 @@ public partial class LocalOriginClauseTest
         { "veqi", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64) -> i32\n    let x = p\n    let f: (uniq/(ref/i64 during x), uniq/(ref/i64 during p)) -> i32 = eqi\n    return 0\n", string.Empty },
         // invalid: `q == p` is not proven. PLAN G913's Revision 2 names the first failing bound, `p outlives q` (the owner's O-348 (a));
         // with PLAN G492-a (iii)'s comparison the record is the equality, `p == q` on (iii) alone, and in the joint landing with (ii),
-        // where x's slot is its region in the comparison (O-363 (a)), named as held: the Middle's text (board C-350, 11-17 22:35).
-        { "veqin", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    let x = q\n    let f: (uniq/(ref/i64 during x), uniq/(ref/i64 during p)) -> i32 = eqi\n    return 0\n", "UnprovenOriginContract_Kd@6:72 the 2nd parameter requires p == the omitted Origin of x, which is not proven" },
+        // where x's slot is its region in the comparison (O-363 (a)), named as held: the Middle's text (board C-350, 11-17 22:35). The walk's
+        // Function arm writes the implementation's part on the fit's actual side, so the omitted Origin of x comes first, as in a nested
+        // comparison (RR-1 c2, 2e's remainder: a Q13 text move, F's ruling of 12-17 05:4x).
+        { "veqin", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    let x = q\n    let f: (uniq/(ref/i64 during x), uniq/(ref/i64 during p)) -> i32 = eqi\n    return 0\n", "UnprovenOriginContract_Kd@6:72 the 2nd parameter requires the omitted Origin of x == p, which is not proven" },
 
         // An invariant part the relation meets reversed (`uniq/X` in R's contravariant slot, SPEC 15.3.5): its facts are those of the
         // root walk, which passes it in the fit's orientation (R7-T3 R2), a Function Type's one oriented comparison included (10.7); an

@@ -491,7 +491,6 @@ public sealed partial class Binding
         // PLAN G1082: the comparison's proof requests share one premise environment of its use and comparison (Binding.OriginPremises.cs).
         var session = this.OpenPremiseSession();
         var heldMark = this.heldPairs; // The held sink's mark (RestsOnHeld): a joint check after a held part may rest on it.
-        var held = false; // SPEC 8.3.2 Conjunction (FitProof; OE-419): a part was held; the comparison is Unknown, failure none.
         var function = (FunctionKoto)symbol.Declaration;
 
         // SPEC 15.3.7, 15.6.1 (PLAN G2224): a comparison made at an anonymous function's own literal judges that function's contract, which is
@@ -552,119 +551,87 @@ public sealed partial class Binding
                 this.ReturnInference(inference); // Nothing reads the state after its solve.
             }
 
-            // SPEC 15.6.1 (RR-1 c2 design 2.2, 2.3): the members first, each input and then the result, under the solution; then what the
-            // implementation owes, each input's well-formedness, its declared clauses and its result's (ContractRelations): no Origin
-            // relation is formed where the structure fails, and every owed row reads the rows of all members.
-            var compared = this.RentTypes(function.Parameters.Count);
-            Array.Clear(compared, 0, function.Parameters.Count);
+            // SPEC 10.7, 15.6.1 (RR-1 c2 design 0.1, 2.1, 2.3): the implementation's signature under the solution, each part formed as a part
+            // of its own (DECISIONS BU-240), a part that failed where written (rule W) and a `Never` result (SPEC 10.7: it fits the required
+            // result, which stays a premise) in the required part's place; then the walk's Function arm fits the members and owes the rows
+            // (ContractRelations.Owe): no Origin relation is formed where the structure fails, and every owed row reads the rows of all members.
+            var count = function.Parameters.Count;
+            var images = this.RentTypes(count);
             try
             {
-                for (var i = 0; i < function.Parameters.Count; i++)
+                var result = BoundType.Never;
+                for (var i = 0; i <= count; i++)
                 {
                     this.EnterSplitPart();
-                    if (Read(Declared(i)) is not { } written || Substitute(written) is not { } parameter)
+                    if (Read(Declared(i)) is not { } written || Substitute(written) is not { } image)
                     {
                         return false;
                     }
 
-                    var walk = new RelationWalk(this, this, use, OriginPart.Contract);
-                    if (!walk.Fits(parameters.Components[i], parameter, instance: comparison))
+                    var place = i < count ? parameters.Components[i] : required.Components[1];
+                    image = RefutedPart(wildcards, i) ? place : i < count ? image : CompatibleResult(image, place);
+                    if (i < count)
                     {
-                        if (RefutedPart(wildcards, i))
-                        {
-                            continue; // A wildcard (rule W): its misfit fails nothing and it has no premises of its own; the next part is compared.
-                        }
-
-                        if (FitProof(false, walk.Failure) == ConstraintProof.Unknown)
-                        {
-                            held = true; // A held part, as a wildcard: it never ends the parts, and an independent misfit after it decides.
-                            continue;
-                        }
-
-                        this.contractFailure = walk.Failure.Within((byte)(i + 1));
-                        BlameMisfit(Declared(i), walk.Failure);
-                        return false;
+                        images[i] = image;
                     }
-
-                    compared[i] = parameter;
-                    if (!operations.IsEmpty)
+                    else
                     {
-                        // Compare the same substituted contract that established applicability. In particular,
-                        // independently named per-call Origins are fixed to the required signature before ranking.
-                        // References insert no adaptations and use no defaults; results never rank candidates.
-                        operations[i] = new(null, null, parameter, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+                        result = image;
                     }
-                }
-
-                this.EnterSplitPart();
-                if (Read(Declared(function.Parameters.Count)) is not { } boundResult || Substitute(boundResult) is not { } result)
-                {
-                    return false;
-                }
-
-                var resultWalk = new RelationWalk(this, this, use, OriginPart.Contract);
-                var resultFits = resultWalk.Fits(result, CompatibleResult(result, required.Components[1]), instance: comparison);
-                if (!resultFits)
-                {
-                    if (!RefutedPart(wildcards, function.Parameters.Count) && FitProof(false, resultWalk.Failure) == ConstraintProof.Refuted)
-                    {
-                        this.contractFailure = resultWalk.Failure.Within(ComparisonFailure.ResultStep);
-                        BlameMisfit(Declared(function.Parameters.Count), resultWalk.Failure);
-                        return false;
-                    }
-
-                    held |= !RefutedPart(wildcards, function.Parameters.Count); // A wildcard result fails nothing; a held one is held.
                 }
 
                 this.EnterJointSplitPart();
-                for (var i = 0; i < function.Parameters.Count; i++)
+                var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(images.AsSpan(0, count)), result]);
+                var walk = new RelationWalk(this, this, use, OriginPart.Contract);
+                if (!walk.Compare(new(signature, function, null, pairs, origins, inputs), comparison))
                 {
-                    if (compared[i] is { } parameter && this.OweInput(parameter, parameters.Components[i], i, use, comparison) is { Kind: not ComparisonFailureKind.None } owed)
-                    {
-                        this.contractFailure = owed;
-                        return false;
-                    }
-                }
-
-                if (this.OweClauses(function, origins, inputs, use, null, comparison) is { } clause)
-                {
-                    // A clause check after a held part may rest on it (RestsOnHeld): Unknown, failure none.
-                    this.contractFailure = this.RestsOnHeld(heldMark, ConstraintProof.Refuted) != ConstraintProof.Refuted ? default
-                        : new ComparisonFailure(
-                            this.ComparedRegionLimit(clause.Longer, clause.Shorter, clause.Equality, use, comparison, BorrowPattern.None) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause,
-                            clause.Longer,
-                            clause.Shorter,
-                            clause.Equality,
-                            comparison) { Clause = clause.Syntax };
+                    // A held part (Held) leaves no failure: Unknown. A clause check after a held part may rest on it (RestsOnHeld): Unknown too.
+                    this.contractFailure = walk.Failure.Clause is not null && this.RestsOnHeld(heldMark, ConstraintProof.Refuted) != ConstraintProof.Refuted ? default : walk.Failure;
+                    BlameMisfit(this.contractFailure);
                     return false;
                 }
 
-                if (resultFits && this.OweResult(function, pairs, result, use, comparison) is { Kind: not ComparisonFailureKind.None } owedResult)
+                for (var i = 0; !operations.IsEmpty && i < count; i++)
                 {
-                    this.contractFailure = owedResult;
-                    return false;
+                    // Compare the same substituted contract that established applicability. In particular, independently named per-call
+                    // Origins are fixed to the required signature before ranking. References insert no adaptations and use no defaults;
+                    // results never rank candidates. A wildcard has none.
+                    operations[i] = RefutedPart(wildcards, i) ? default : new(null, null, images[i], ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                 }
             }
             finally
             {
-                this.typeScratch.Return(compared, clearArray: true);
+                this.typeScratch.Return(images, clearArray: true);
             }
 
-            this.contractFailure = default; // Where a part was held: Unknown, failure none.
-            return !held;
+            this.contractFailure = default;
+            return true;
 
             // DECISIONS BU-240 (G812 rulings 103 D1, 105; temporary, removed with (R)): in a split search, what a failed part of the contract is
-            // blamed on. Any failure but a structural one joins every part (an Origin, a premise, a clause: the solve). A structural
-            // misfit belongs to the layer that misfits: where the walk's failure names a member inside the part's nested Callable
-            // signatures (FailedMember), that member is the failing part, formed again on its own (Read), so the run blames the bindings
-            // its layer reads and not those of its siblings; otherwise the whole part, as formed.
-            void BlameMisfit(BoundType? declared, in ComparisonFailure failure)
+            // blamed on. Any failure but a structural one joins every part (an Origin, a premise, a clause: the solve; the joint part the
+            // walk ran in). A structural misfit belongs to the member it names (ComparisonFailure.Path's outermost step), formed again on
+            // its own (Read), and to the layer that misfits: where the failure names a member inside that part's nested Callable signatures
+            // (FailedMember), that member is the failing part, formed again on its own, so the run blames the bindings its layer reads and
+            // not those of its siblings; otherwise the whole part.
+            void BlameMisfit(in ComparisonFailure failure)
             {
-                if (failure.Kind != ComparisonFailureKind.Shape)
+                if (failure.Kind != ComparisonFailureKind.Shape || failure.Depth == 0)
                 {
-                    this.EnterJointSplitPart();
+                    return;
                 }
-                else if (this.splitOpen && declared is not null && FailedMember(declared, failure) is { } member)
+
+                var shift = 8 * (failure.Depth - 1);
+                var step = (byte)(failure.Path >> shift);
+                if (step == 0 || (step != ComparisonFailure.ResultStep && step > count))
+                {
+                    return;
+                }
+
+                var declared = Declared(step == ComparisonFailure.ResultStep ? count : step - 1);
+                this.EnterSplitPart();
+                _ = Read(declared) is { } formed ? Substitute(formed) : null;
+                var within = failure with { Path = failure.Path & ((1UL << shift) - 1), Depth = (byte)(failure.Depth - 1) };
+                if (this.splitOpen && declared is not null && FailedMember(declared, within) is { } member)
                 {
                     this.EnterSplitPart();
                     _ = Read(member) is { } layer ? Substitute(layer) : null;

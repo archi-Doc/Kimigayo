@@ -104,7 +104,7 @@ public sealed partial class Binding
             if (result is not null && expected is not null)
             {
                 var (formedResult, formedExpected) = (this.ClassForm(result, scope, out _), this.ClassForm(expected, scope, out _));
-                if (!this.IsSubtypeAt(formedResult, CompatibleResult(formedResult, formedExpected), requirement.Binder, comparison))
+                if (!this.IsSubtypeAt(CompatibleResult(formedResult, formedExpected), formedExpected, requirement.Binder, comparison))
                 {
                     return ConstraintProof.Refuted;
                 }

@@ -562,8 +562,10 @@ public partial class CallableOriginForwardingTest
     // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; `origin a == b` holds (m2_1v)
     // and without a clause the record names the ends in the walk's order, the implementation's input first (m2_2; R7-T3 R2). A
     // `var` region of `a` equal to `b` leaves both directions as rows (PLAN G1476, the owner's O-655 (a)); the comparison's solve meets the
-    // target's omitted outer Origin with `b` (its input's well-formedness, O-802 (A)), so the comparison holds with those rows and the
-    // body's row `a outlives b` is the record (m2_b), never the located limit; a region of `b` holds both ways (m2_bv).
+    // target's omitted outer Origin with `b` (its input's well-formedness, O-802 (A)), so the comparison holds with those rows. The record
+    // is then the relation that fails, where it fails (SPEC 23.1.2): the body's row `a outlives b`, the chain a -> z -> b (m2_b), which
+    // the contract's record before the solve named only as its input's well-formedness; never the located limit (a Q13 record move,
+    // F's ruling of 12-17 04:5x). A region of `b` holds both ways (m2_bv).
     [Theory]
     [InlineData("m2_1", UniqInputHead + "    origin a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
     [InlineData("m2_1v", UniqInputHead + "    origin a == b\n" + UniqInputTarget, "", null)]

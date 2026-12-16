@@ -9,9 +9,9 @@ namespace Kimi.Compiler;
 // of two contracts assumes the required one and owes every row of the implementation.
 // Inputs: the required signature, opened (OpenedSignature), and those of the comparisons around it (CallableInstance); the
 // implementation's parts as the comparison's solution instantiated them; the place whose premises are visible.
-// Outputs: premise edges (Assume, AssumeOwed); whether an Origin of a compared part fits (ComparedFit, the leaf of every comparison, its
-// members and its rows, at any depth); the first row not proven, as the comparison's failure, or none (Owe: default where every row is
-// proven).
+// Outputs: premise edges (Assume, AssumeOwed); the comparison's solve (Bound, Solved); whether an Origin of a compared part fits
+// (ComparedFit, the leaf of every comparison, its members and its rows, at any depth); the first row not proven, as the comparison's
+// failure, or none (Owe, which the walk's Function arm calls once its members fit: default where every row is proven).
 // Invariants: a bound is never evidence: Owe asks the premises again. An implementation's row is proven from the place's premises, the
 // required sides, per level, and what the same comparison already owes on a region of a call; never from the implementation's own
 // contract: an anonymous implementation's frame is no premise of its own comparison, at any level (CallableInstance.Literal), and a named
@@ -24,8 +24,8 @@ namespace Kimi.Compiler;
 // inherits, never a child's (8.6.1, O-820); another conformance of the Type gives nothing. Today only the result rows that no comparison
 // asked before RR-1 read them (ReadsConformingType). They become premises of every row of a conformance, and the choice of rows goes (C7),
 // when every use of a conformance as evidence owes its conditions (PLAN G2242) and every occurrence of a Type owes its clauses (PLAN
-// G2225). The comparison's solve and its rows over the implementation's parts move here in RR-1 c2's next commits (ContractFits,
-// CompareCallableContracts as the walk's Function arm, ComparedContract).
+// G2225). A definition's comparison starts the walk at its signature (ContractFits, ComparedContract), but CompareCallableContracts
+// still fits its members and owes the rows itself; it goes when it starts the walk with 0 moves (RR-1 c2, 2e's remainder).
 public sealed partial class Binding
 {
     // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
@@ -362,4 +362,73 @@ public sealed partial class Binding
         => failed is { } relation
             ? new(this.ComparedRegionLimit(relation.Longer, relation.Shorter, false, use, comparison, relation.Condition) ? ComparisonFailureKind.Limit : kind, relation.Longer, relation.Shorter, false, comparison)
             : default;
+
+    // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
+    // members fit (RelationWalk.FunctionFits), in this order: each input's well-formedness, the binder's declared clauses, the result's. A
+    // definition's contract owes each input where its solve replaced an Origin of the required input (OweInput), its declared clauses
+    // (OweClauses) and its result premises (OweResult); a Function Type's owes its parts' own well-formedness (OweSignature). The first
+    // failure, default where every row is proven.
+    private ComparisonFailure Owe(in ComparedContract implementation, BoundType actual, in CallableInstance comparison, Koto use)
+    {
+        if (implementation.Definition is not { } function)
+        {
+            return this.OweSignature(actual, comparison, use);
+        }
+
+        var (inputs, required) = (actual.Components[0], comparison.Expected!.Components[0]);
+        for (var i = 0; i < inputs.Components.Count; i++)
+        {
+            if (this.OweInput(inputs.Components[i], required.Components[i], i, use, comparison) is { Kind: not ComparisonFailureKind.None } owed)
+            {
+                return owed;
+            }
+        }
+
+        if (this.OweClauses(function, implementation.Origins!, implementation.Inputs!, use, implementation.Declaring, comparison) is { } clause)
+        {
+            return new(
+                this.ComparedRegionLimit(clause.Longer, clause.Shorter, clause.Equality, use, comparison, BorrowPattern.None) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause,
+                clause.Longer,
+                clause.Shorter,
+                clause.Equality,
+                comparison) { Clause = clause.Syntax };
+        }
+
+        return this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison);
+    }
+
+    // RR-1 c2 design 1.2: the implementation of one comparison, the walk's Function arm's operand (RelationWalk.FunctionFits): its signature,
+    // a Function Type, and for a definition's contract (a root comparison, ContractFits) what Owe reads beside it: the definition, the
+    // Type instance a member is reached through (Declaring, its clauses' container), the binding of its Type slots (Pairs) and the solution
+    // its reader solved before the walk (Origins, Inputs), of which Signature is the image. A nested comparison's is its Function Type
+    // alone, which the arm solves (Solved). A ref struct, as CallSubstitution is one.
+    private readonly ref struct ComparedContract
+    {
+        internal ComparedContract(BoundType signature)
+        {
+            this.Signature = signature;
+        }
+
+        internal ComparedContract(BoundType signature, FunctionKoto definition, BoundType? declaring, in CallSubstitution pairs, BoundOrigin[] origins, BoundOrigin[] inputs)
+        {
+            this.Signature = signature;
+            this.Definition = definition;
+            this.Declaring = declaring;
+            this.Pairs = pairs;
+            this.Origins = origins;
+            this.Inputs = inputs;
+        }
+
+        internal BoundType Signature { get; init; }
+
+        internal FunctionKoto? Definition { get; }
+
+        internal BoundType? Declaring { get; }
+
+        internal CallSubstitution Pairs { get; }
+
+        internal BoundOrigin[]? Origins { get; }
+
+        internal BoundOrigin[]? Inputs { get; }
+    }
 }
