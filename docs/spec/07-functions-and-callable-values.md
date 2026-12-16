@@ -455,11 +455,13 @@ struct H {q}
     public let r: ref/i32 during q
     public init(r: ref/i32 during q) => self.r = r
     public func count(self: ref/Self) -> () -> i32 => func [] () => 0      // Error: the enclosing Container's Origin q is not proven static.
+
 struct Hs {q}
     origin q outlives static
     public let r: ref/i32 during q
     public init(r: ref/i32 during q) => self.r = r
     public func count(self: ref/Self) -> () -> i32 => func [] () => 0      // Valid: q is static, so the complete environment is Owned.
+
 group G
     public func count(r: ref/i32 during q) -> () -> i32 => func [] () => 0 // Valid: an enclosing function's own Origin is no part of it.
 ```
