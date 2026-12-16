@@ -230,8 +230,17 @@ public sealed partial class Binding
             return;
         }
 
-        if (operation is not { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter } ||
-            ((!adapted.RelatesOrigin || !parameter.RelatesOrigin) && !adapted.CarriesRawOrigin && !parameter.CarriesRawOrigin))
+        if (operation is not { Source: { } at, AdaptedType: { } written, ParameterType: { } declared })
+        {
+            return;
+        }
+
+        // SPEC 8.2.3 (PLAN G2258's h13): whether the fit relates an Origin is read on the pair the walk relates, each side in its class's
+        // form in the use's view (RelationWalk's intake), so a parameter spelled through a projection that an identity premise makes an
+        // Origin-carrying Type forms its rows.
+        var view = written.HasAbstractPart || declared.HasAbstractPart ? this.ConstraintScope(at) : null;
+        var (adapted, parameter) = view is null ? (written, declared) : (this.ClassForm(written, view, out _), this.ClassForm(declared, view, out _));
+        if ((!adapted.RelatesOrigin || !parameter.RelatesOrigin) && !adapted.CarriesRawOrigin && !parameter.CarriesRawOrigin)
         {
             return;
         }
