@@ -357,7 +357,7 @@ internal sealed partial class TyCtxt
     // hold it, its record keeps it by Value (`uniq/F` beside an abstract argument: `0 Value`, its own storage `own {}`, what it reaches written),
     // and beside an abstract argument a `ref/F` receiver's abstract referent is a store; F's own parts may be written and read.
     private BoundType? BoundedReceiver(BoundType callee)
-        => Binding.CallableCore(callee) is not { IsAbstractType: true } core ? null : ReferenceEquals(core, callee) ? core : this.Reference(callee.Semantics, core);
+        => Binding.CallableCore(callee) is not { IsAbstractType: true } core ? null : callee.Kind == BoundTypeKind.Semantics ? this.Reference(callee.Semantics, core) : core;
 
     // A parameter's Type, or at -1 the result's, as the Types instantiate it (null: CallRetention.Limit). A declared contract without
     // the Type is a broken contract: MIR's validator reads the same Signature.
