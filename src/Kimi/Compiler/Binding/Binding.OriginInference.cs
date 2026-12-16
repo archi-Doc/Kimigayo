@@ -761,7 +761,9 @@ public sealed partial class Binding
                 // PLAN G2342 (SPEC 15.3.6, 10.8, 10.7): once no representative is taken, a skeleton's slot variable that reached no
                 // candidate is a local region, its own, and is held at it; every variable bounded through it (an occurrence's evidence
                 // variable, instantiated at the slot) reads that one region in the rounds that follow. So the occurrences that bind a
-                // slot share one value, and no binding's order decides which.
+                // slot share one value, and no binding's order decides which. A local region is an executable body's alone (15.3.6:
+                // elsewhere an annotation is needed); a call is an expression, formed in one (FormationFrame.Body: a body's or an
+                // initializer's), and only a call's solve has slot variables (SolvesSlotVariable: the variable's Binder is its Use).
                 var own = !taken;
                 for (var i = 0; own && i < count; i++)
                 {

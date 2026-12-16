@@ -374,15 +374,15 @@ public sealed partial class Binding
     // contributors which do. Every other one owes: a nested signature's input or result (an anonymous function's header, a Function Type's,
     // a Callable bound's), since its inputs are that signature's own premises (SPEC 15.3.4), a default, and a part that takes its Type from the
     // parameter, its completion at a re-trial included (OwnContribution). The contributors:
-    // - the expected result, where the solution is the Type it gave (SlotFrame.ExpectedTypes), and a Type fixed before any evidence, owed
-    //   where it is written; the seeding of an inferred construction's frame does not say the latter: it is fixed at the Type the call itself
-    //   formed (ValidateFixedConstruction);
+    // - the expected result, where the judge proves the solution identical to the Type it gave (SlotFrame.ExpectedTypes; SPEC 8.2.3, its
+    //   Origins included), and a Type fixed before any evidence, owed where it is written; the seeding of an inferred construction's frame
+    //   does not say the latter: it is fixed at the Type the call itself formed (ValidateFixedConstruction);
     // - an input with a Type of its own that holds the slot (HoldsSlot): its walk goes on over the solution and judges each Origin that the
     //   fit replaced (RequireInputPremises), and the Type was owed where it was formed.
     private bool StatesSolution(in SlotSolution solution, int slot)
     {
         var frame = solution.Frame;
-        if (ReferenceEquals(frame.Types[slot], frame.ExpectedTypes[slot]) ||
+        if ((frame.Types[slot] is { } solved && frame.ExpectedTypes[slot] is { } expected && this.IdentityProven(solved, expected, solution.Scope, out _)) ||
             (frame.FixedTypes[slot] is not null && !frame.OpenMarks[slot] && !(solution.Constructor && this.InfersConstruction(solution.Call))))
         {
             return true;

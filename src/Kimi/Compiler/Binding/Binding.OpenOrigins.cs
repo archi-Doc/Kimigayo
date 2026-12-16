@@ -50,11 +50,14 @@ public sealed partial class Binding
     // reference's per-call rule reads them (PerCallReferenceSlot; DIAGNOSTICS "Inference boundaries and function references").
     private readonly List<(Koto Actual, Koto Pattern)> inferPairs = new();
 
-    // PLAN G2342 (SPEC 10.8, 15.3.6): the pass's evidence variables (EvidenceVariable), per call in index order, each with its evidence
-    // occurrence (the callee's Function Type a nested input's pair met, or the argument whose known signature quantifies the Origin) and
-    // the Origin's key there; the count opens them in the call's solve (SlotSolution.OpenSlotVariables) and an entry names the occurrence a
-    // variable stands for (EvidenceOf). Cleared with the pass's work counters, so a later pass mints the same indices in the same walk.
-    private readonly Dictionary<Koto, List<(Koto Occurrence, int Key)>> evidenceVariables = new();
+    // PLAN G2342 (SPEC 10.8, 15.3.6): the run's evidence variables (EvidenceVariable), a call's in index order in the list its
+    // NodeColumns.EvidenceVariables row names, each with its evidence occurrence (the callee's Function Type a nested input's pair met, or
+    // the argument whose known signature quantifies the Origin) and the Origin's key there; the count opens them in the call's solve
+    // (SlotSolution.OpenSlotVariables) and an entry names the occurrence a variable stands for (EvidenceOf). The lists are pooled:
+    // BeginRun gives them back with the run's work counters (the stamped rows go stale with it), so a later run mints the same indices in
+    // the same walk and a warm run allocates none.
+    private readonly List<List<(Koto Occurrence, int Key)>> evidenceLists = new();
+    private int evidenceListCount;
 
     // Whether `type` names an open Origin (a call's region, an evidence variable; SPEC 15.3.6), itself or as an operand of a meet.
     internal bool HasOpenOrigin(BoundType type)
@@ -538,11 +541,19 @@ public sealed partial class Binding
     // candidate it stays the call's region (SlotValue).
     private BoundOrigin EvidenceVariable(Koto call, Koto occurrence, int key)
     {
-        if (!this.evidenceVariables.TryGetValue(call, out var minted))
+        ref var row = ref HirTables.Of(call).Families.EvidenceVariables.Ref(call.SyntaxId, this);
+        if (row == 0)
         {
-            this.evidenceVariables.Add(call, minted = new());
+            if (this.evidenceListCount == this.evidenceLists.Count)
+            {
+                this.evidenceLists.Add(new());
+            }
+
+            this.evidenceLists[this.evidenceListCount].Clear();
+            row = ++this.evidenceListCount;
         }
 
+        var minted = this.evidenceLists[row - 1];
         var index = 0;
         while (index < minted.Count && !(ReferenceEquals(minted[index].Occurrence, occurrence) && minted[index].Key == key))
         {
@@ -560,11 +571,15 @@ public sealed partial class Binding
 
     // The evidence occurrence and key an evidence variable stands for (EvidenceVariable); null for any other Origin.
     private (Koto Occurrence, int Key)? EvidenceOf(BoundOrigin origin)
-        => IsSlotVariable(origin) && origin.Binder is { } call && this.evidenceVariables.TryGetValue(call, out var minted) && SlotVariableIndex(origin) < minted.Count
+        => IsSlotVariable(origin) && origin.Binder is { } call && this.EvidenceVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count
             ? minted[SlotVariableIndex(origin)] : null;
 
     // The count of a call's evidence variables (EvidenceVariable), its first slot variables.
-    private int EvidenceVariableCount(Koto call) => this.evidenceVariables.TryGetValue(call, out var minted) ? minted.Count : 0;
+    private int EvidenceVariableCount(Koto call) => this.EvidenceVariablesOf(call)?.Count ?? 0;
+
+    // A call's list of evidence variables in this run (evidenceLists); null where it minted none.
+    private List<(Koto Occurrence, int Key)>? EvidenceVariablesOf(Koto call)
+        => call.SyntaxOwner is { } table && HirTables.In(table).Families.EvidenceVariables.Get(call.SyntaxId, this) is > 0 and var row ? this.evidenceLists[row - 1] : null;
 
     // Whether `type` names one of the slot variables `inference` values (an evidence variable among them).
     private bool NamesSlotVariable(BoundType type, OriginInference inference)
