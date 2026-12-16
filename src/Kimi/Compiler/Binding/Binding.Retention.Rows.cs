@@ -125,8 +125,8 @@ public sealed partial class Binding
 
     // The k-th callable a contract hands the body (retentionHanded: the Callable bounds' and requirements' signatures, then the Function
     // parts its Types hold; Filled, HandedTypes) in a reading: its Declared in the callee's kept one (`own`), else its Signature; false past
-    // the last; `callable` null for a part only the instance shows (no Declared) in the kept reading, or one that is no Function Type,
-    // which neither takes nor writes an input.
+    // the last; `callable` null in the kept reading for an entry with no Declared (a part only the instance shows; a Closure's own part,
+    // whose callee has no kept abstract Type: Parametric), or for one that is no Function Type, which neither takes nor writes an input.
     private static bool HandedAt(List<HandedCallable> handed, bool own, int k, out BoundType? callable)
     {
         var listed = k < handed.Count;
@@ -776,7 +776,8 @@ public sealed partial class Binding
     // Whether a value of an input's Type hands the body a callable (Filled; SPEC 15.6.4 "a callable value an input holds"): one of the
     // callables TyCtxt.HandedCallables lists for the Type, Origins erased: a Function part at any depth, a nominal Field's included
     // (`Maker<E, T>`'s `make: (E) -> T`), which the Type's components alone do not name. `argument` is an input or its declared Type,
-    // which RetentionPremises has handed (Handed), so the parts it leaves unentered past HandedBound are already subjects (retentionPast).
+    // whose parts the list has walked (DeclaredParts, TyCtxt.InstanceParts), so the parts it leaves unentered past HandedBound are already
+    // subjects (retentionPast).
     private bool Hands(BoundType argument, BoundType callable)
     {
         var erased = this.types.Erase(callable);
