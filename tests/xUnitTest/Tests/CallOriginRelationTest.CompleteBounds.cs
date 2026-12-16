@@ -30,6 +30,11 @@ public partial class CallOriginRelationTest
     private const string TwoFromCase = "func need<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc g<T>(t: ref/T, x: Option<ref/T during k>, y: Option<ref/i32 during k>) -> Option<ref/i32 during k>\n    return y\n" +
         "func use<t/T>(a: ref/(t/T during o), p: ref/i32 during static) -> i32\n    t is owner or ref\n    T is Owned\n";
 
+    private const string RawJoin = "struct D {a, b}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n" +
+        "    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc need<T>(t: T) -> ()\n    T is Owned\n" +
+        "func pk(o: Option<ref/i32 during k>) -> Option<ref/i32 during k> => o\nfunc pk2(o: Option<ref/i32 during k>, n: Option<ref/i32 during k>) -> Option<ref/i32 during k> => o\n" +
+        "func f(x: ref/i32, sv: ref/i32 during static, p: raw/i32, c: bool)\n    unsafe\n        let s = ";
+
     // Each row is valid with p, whose Origin is `static`, at `#`, and rejected there before this rule (each reader asks before the body is
     // bound: an erasure's Owned, a Constraint's, a Callable's contract, a Function Type's fit, Type identity and a conditional conformance,
     // InternalInvariant_Kd there); with b, whose b1 is not proven `static`, it keeps its one record. The bounds: the typed argument's, the
@@ -68,4 +73,17 @@ public partial class CallOriginRelationTest
     [InlineData("case-v", TwoFromCase, "    origin o outlives static\n    return need(g(a, .None, .Some(p)))\n", "")]
     public void ACallsRegionWithABoundThatIsNotCompleteWaits(string form, string head, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, head + body + Main, records);
+
+    // SPEC 15.3.6, 15.6.5, 5.2.2 (PLAN G2369; O-848 (V)): a call's region whose every end is a shared raw Borrow that the call's own expression
+    // forms has no candidate at its call's end, so a join's other part, `static`, is the join's value and `need(s)` holds: directly, through
+    // pk's region (two calls), as a join of two calls; beside sv's `static` in one call it stays none yet (the value would drop the anchor's
+    // Loan), which F's G2267 reads as accepted too. Labelled from SPEC before any run (artifacts/units/g2334/noneyet/labels.md,
+    // rawanchor/labels.md). With G2267's exclusion (F's stack) the first three fail before this rule; on dev they are accepted already.
+    [Theory]
+    [InlineData("g2369-srss", "if c => D.init(.Some(sv), .Some((*p)@ref)) else => D.init(.Some(sv), .Some(sv))")]
+    [InlineData("g2369-ssrs-pk", "if c => D.init(.Some(sv), .Some(sv)) else => D.init(.Some(sv), pk(.Some((*p)@ref)))")]
+    [InlineData("g2369-pk-srss", "if c => pk(.Some((*p)@ref)) else => pk(.Some(sv))")]
+    [InlineData("g2369-mix-pk", "if c => D.init(.Some(sv), pk2(.Some((*p)@ref), .Some(sv))) else => D.init(.Some(sv), .Some(sv))")]
+    public void ACallsRegionWhoseEndsAreItsOwnRawBorrowsHasNoCandidate(string form, string join)
+        => CompilationTestHelper.AssertRecordsAtLines(form, RawJoin + join + "\n        need(s)\n" + Main, string.Empty);
 }
