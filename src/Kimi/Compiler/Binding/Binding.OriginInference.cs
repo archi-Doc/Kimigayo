@@ -280,8 +280,8 @@ public sealed partial class Binding
             // direction is read through the evidence variable's own bounds in the solve (15.3.6), and the opening's shape test (Openable,
             // CollectCaseLimits) reads the callee variable as before the instantiation (PLAN G942's per-case reading; tw-call-fn).
             var variable = inference.SolvesSlotVariable(value);
-            inference.Discover(parameter, variable && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null ? 0
-                : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+            var bounded = variable && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
+            inference.Discover(parameter, bounded ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
             if ((sign >= 0) != result || sign == 0)
             {
                 inference.Add(value, parameter, variable, true, condition);
