@@ -23,8 +23,9 @@ internal sealed partial class TyCtxt
     // reads (DECISIONS: G570).
     private readonly Dictionary<RetentionKey, CallRetention> retentions = new();
 
-    // The Callable bounds of the computation's premises, instantiated as its inputs; reused.
-    private readonly List<Binding.ErasedSignature> retentionBounds = new();
+    // The callables the premises of the computation hand its body (Binding.HandedSignatures: its Callable bounds and requirements), each
+    // instantiated as its inputs (Signature) beside its declared signature; reused.
+    private readonly List<Binding.HandedCallable> retentionBounds = new();
 
     // HandedCallables' answers per interned Type (the callables, and the parts left unentered past HandedBound: [] within it), kept as the
     // retentions are, and its walk's scratch.
@@ -51,7 +52,7 @@ internal sealed partial class TyCtxt
     // Self and the Contract reference's bindings substituted (a function requirement's parameters and result, a Property requirement's
     // present accessors' receiver, input and result) and the declaration binding its per-call Origins (the requirement, or the
     // accessor, else its Property), into `signatures`; whether every one substitutes (false: CallRetention.Limit).
-    internal bool RequirementSignatures(BoundType self, BindingSymbol contract, List<Binding.ErasedSignature> signatures)
+    internal bool RequirementSignatures(BoundType self, BindingSymbol contract, List<Binding.HandedCallable> signatures)
     {
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
         {
@@ -365,12 +366,12 @@ internal sealed partial class TyCtxt
 
         for (var i = 0; i < bounds.Count; i++)
         {
-            if (this.Instance(bounds[i].Signature, types, scope) is not { } bound)
+            if (this.Instance(bounds[i].Declared!, types, scope) is not { } bound)
             {
                 return null;
             }
 
-            bounds[i] = bounds[i] with { Signature = this.CaseType(bound, cases), Declared = bounds[i].Signature };
+            bounds[i] = bounds[i] with { Signature = this.CaseType(bound, cases) };
         }
 
         return binding.Retains(declaration, inputs, result, types, null, CollectionsMarshal.AsSpan(bounds), new(scope, held));
@@ -406,7 +407,7 @@ internal sealed partial class TyCtxt
     }
 
     // A function requirement's signature under a Subst into `signatures`; whether it substitutes.
-    private bool FunctionSignature(BindingSymbol function, Subst subst, List<Binding.ErasedSignature> signatures)
+    private bool FunctionSignature(BindingSymbol function, Subst subst, List<Binding.HandedCallable> signatures)
     {
         var result = this.Instance(function, subst, -1, null, out var count);
         var inputs = new BoundType[count];
@@ -425,7 +426,7 @@ internal sealed partial class TyCtxt
 
     // A present Property accessor's signature, `(receiver, input) -> result` with each it declares, under a Subst into `signatures`;
     // whether it substitutes.
-    private bool AccessorSignature(BoundAccessor accessor, Subst subst, List<Binding.ErasedSignature> signatures)
+    private bool AccessorSignature(BoundAccessor accessor, Subst subst, List<Binding.HandedCallable> signatures)
     {
         if (!accessor.IsPresent)
         {
@@ -450,12 +451,12 @@ internal sealed partial class TyCtxt
         return result is not null && this.AddSignature(CollectionsMarshal.AsSpan(inputs), result, accessor.Binder, signatures);
     }
 
-    // The erased signature of the Function Type `(inputs) -> result` with the Binder of its per-call Origins into `signatures`, once.
-    private bool AddSignature(ReadOnlySpan<BoundType> inputs, BoundType result, Koto binder, List<Binding.ErasedSignature> signatures)
+    // The erased signature of the Function Type `(inputs) -> result` with the Binder of its per-call Origins into `signatures`, once, in
+    // the callee's terms (its Declared and Signature alike).
+    private bool AddSignature(ReadOnlySpan<BoundType> inputs, BoundType result, Koto binder, List<Binding.HandedCallable> signatures)
     {
-        var signature = new Binding.ErasedSignature(
-            this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.IsEmpty ? BoundType.Unit : this.Tuple(inputs), result]),
-            binder);
+        var type = this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.IsEmpty ? BoundType.Unit : this.Tuple(inputs), result]);
+        var signature = new Binding.HandedCallable(type, type, binder);
         if (!signatures.Contains(signature))
         {
             signatures.Add(signature);

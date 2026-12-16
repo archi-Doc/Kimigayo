@@ -122,13 +122,13 @@ public sealed partial class Binding
         }
     }
 
-    // The k-th callable a contract hands the body, from its two lists (the Callable bounds' and requirements' signatures, then the
-    // Function parts its Types hold; Filled, HandedTypes): false past the last; `callable` null for one that is no Function Type, which
-    // neither takes nor writes an input.
-    private static bool HandedAt(List<BoundType> handed, List<BoundType> callables, int k, out BoundType? callable)
+    // The k-th callable a contract hands the body (retentionHanded: the Callable bounds' and requirements' signatures, then the Function
+    // parts its Types hold; Filled, HandedTypes) in a reading: its Declared in the callee's kept one (`own`), else its Signature; false past
+    // the last; `callable` null for one the reading does not list or that is no Function Type, which neither takes nor writes an input.
+    private static bool HandedAt(List<HandedCallable> handed, bool own, int k, out BoundType? callable)
     {
-        var listed = k < handed.Count + callables.Count;
-        var found = !listed ? null : k < handed.Count ? handed[k] : callables[k - handed.Count];
+        var listed = k < handed.Count;
+        var found = !listed ? null : own ? handed[k].Declared : handed[k].Signature;
         callable = found is { Kind: BoundTypeKind.Function } ? found : null;
         return listed;
     }
@@ -678,9 +678,9 @@ public sealed partial class Binding
     // hands the body (a Callable bound or a requirement; a Function part of an input or the result) that takes input `input` (Takes) may
     // retain it at a position. The Types read are the walk state's (D1): at a position in the binding of the callee's kept Type
     // (`signature`, Parametric) that Type, the input's declared Type and the callables as the callee's declaration states them
-    // (retentionOwnHanded, retentionOwnCallables), so the answer is the declared record's for every binding of the Type; elsewhere the
-    // instantiated position `type`, input and callables (retentionHanded, retentionCallables); each compared in its reading's view
-    // (retentionViews, Identical). Each (position, input) once per computation.
+    // (retentionHanded's Declared), so the answer is the declared record's for every binding of the Type; elsewhere the instantiated
+    // position `type`, input and callables (their Signature); each compared in its reading's view (retentionViews, Identical). Each
+    // (position, input) once per computation.
     private Fill Filled(BoundType? type, BoundType? signature, int input)
     {
         if (this.retentionErased)
@@ -698,8 +698,7 @@ public sealed partial class Binding
 
         if (!this.retentionFills.TryGetValue((position, input, own), out var fill))
         {
-            var (handed, callables) = own ? (this.retentionOwnHanded, this.retentionOwnCallables) : (this.retentionHanded, this.retentionCallables);
-            for (var k = 0; fill != Fill.Writes && HandedAt(handed, callables, k, out var callable); k++)
+            for (var k = 0; fill != Fill.Writes && HandedAt(this.retentionHanded, own, k, out var callable); k++)
             {
                 if (callable is not null && this.Takes(callable, input, own, argument, view))
                 {
@@ -1000,7 +999,7 @@ public sealed partial class Binding
 
     // OutputRetention.Handed (SPEC 15.6.4 "or where a callable the instantiated contract hands the callee's body ... through its result
     // or its writes"; PLAN G935, C-370, the owner's O-398 (a)): each kept Type the output's walk met (storageKept) that a callable the
-    // callee's declaration hands its body (the list Filled reads in a kept binding: retentionOwnHanded, retentionOwnCallables) writes, by
+    // callee's declaration hands its body (the reading Filled reads in a kept binding: retentionHanded's Declared) writes, by
     // the one test Filled's writes take (Writes), erased as TyCtxt.EntryType names it; input-agnostic. One Writes walk per (kept Type,
     // callable) until one writes it; none where the contract hands no callable; an array only where one does.
     private BoundType[] HandedTypes()
@@ -1018,11 +1017,11 @@ public sealed partial class Binding
         return written.Count == 0 ? [] : [.. written];
     }
 
-    // Whether a callable the callee's declaration hands its body (retentionOwnHanded, retentionOwnCallables) writes a kept Type (Writes):
-    // the one test of OutputRetention.Handed (HandedTypes).
+    // Whether a callable the callee's declaration hands its body (retentionHanded's Declared) writes a kept Type (Writes): the one test of
+    // OutputRetention.Handed (HandedTypes).
     private bool HandWrites(BoundType kept)
     {
-        for (var k = 0; HandedAt(this.retentionOwnHanded, this.retentionOwnCallables, k, out var callable); k++)
+        for (var k = 0; HandedAt(this.retentionHanded, own: true, k, out var callable); k++)
         {
             if (callable is not null && this.Writes(callable, kept, this.retentionViews.Kept))
             {
