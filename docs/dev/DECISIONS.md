@@ -1,3 +1,61 @@
+- **T-M71 The platform layer's thread identity, `__kimi_thread_id`** (Back, 2026-12-17; PLAN G2387; Major, a Small diff; the owner's
+  request, K's OWNER line of 12-17 00:35, `artifacts/units/thread-id/owner-request.md`, which approves the routine ahead of its caller;
+  design `artifacts/units/thread-id/design.md`). Amends T-M30's routine set and T-M27's audit rows.
+  - **The routine:** `RuntimeAbi.ThreadId`, `__kimi_thread_id` `i64 ()`.
+    - It joins `PlatformRoutines` after `__kimi_release_pages`. That is the list's contract: every layer template defines the routine,
+      and the common allocator calls it. Here that is the allocator that replaces `HeapRuntime.ll.in`, which `RuntimeAbi.cs`'s
+      contract and the templates' headers name as the one the routine waits for.
+    - A routine some layer lacks stays that layer's own (T-M30).
+    - The contract (the owner's 1 to 6):
+      1. two threads that exist at once have different values;
+      2. a thread's value is fixed while it runs;
+      3. a value returns for a later thread only after the earlier thread's end happens before the later one's start;
+      4. the values are finitely many and not excessive against the peak of concurrent threads (a memory bound only);
+      5. no failure, OS call, allocation or lock;
+      6. O2 inlines it to a few instructions.
+
+      A value has no order or meaning, and 0 is allowed.
+  - **Per layer:** an internal `#0` definition, which default<O2> inlines as it inlines T-M61's idle test.
+    - windows-x64: the TEB's address at `gs:[0x30]`, one `load i64` from `addrspace(256)` and no kernel32 call.
+    - linux-x64 and x86_64-unknown-none: `ret i64 0`, with no system call, no segment read and no platform member call.
+  - **windows-x64, contracts 3 and 4:** not verified in this unit. The owner's KimiAlloc check is the only evidence: Windows' TEB
+    lifetime, and its reuse of TEB addresses, which bounds the number of values.
+  - **The premise (linux-x64, x86_64-unknown-none): only the program's one thread reaches the allocator**, the routine's only caller
+    (the owner's O-859 (A), 12-17 01:13).
+    - SPEC 22.3.6's offload is unimplemented (STATUS Async, PLAN §1; no `Kimi.Async` or `offload` in the library or the compiler).
+    - The layers start no thread: their system calls are 1, 9, 11, 13, 228 and 231, and the none layer makes no multiprocessor request.
+    - No foreign code runs Kimi code: SPEC 22.6 lets no callback or reentry cross Kimigayo frames, and D.6 defers export and callbacks.
+    - On x86_64-unknown-none a program can run Kimi code on a processor it starts itself, but only as an interrupt handler
+      (`X86.entry<H>`), which never allocates or releases on any processor (IMPL 21.6.9 rule 1).
+    - Remark, a SPEC clarification candidate (K): SPEC 22.3.6's "Computation runs on other threads only through these operations"
+      reads either as a program's obligation or as a description of the language's operations, and IMPL 21.6.9 rule 3 assumes one
+      processor. The premise does not depend on either reading.
+  - **Temporary: the two constants** (PLAN G2390).
+    - A target's constant is replaced, in the same unit, with a value meeting contracts 1 to 4 by the first unit that brings any of
+      these:
+      - SPEC 22.3.6's worker;
+      - a runtime start of another processor (x86_64-unknown-none);
+      - foreign callbacks or export, with concurrent foreign reentry (D.5, D.6);
+      - a relaxation of IMPL 21.6.9 rule 1;
+      - a new caller of `__kimi_thread_id` that an interrupt handler can reach (a handler may Abort).
+    - The replacement value is linux-x64's thread pointer, which that unit's start sets (the libc-free start sets no FS, so `fs:0` is
+      never read before it), or x86_64-unknown-none's per-CPU data address.
+  - **No caller yet:** the allocator that replaces `HeapRuntime.ll.in` (KimiAlloc) is the first caller. If that unit is withdrawn, the
+    routine goes with it.
+  - **Products:**
+    - O2 code is unchanged, because default<O2> deletes the unreferenced internal definition. Measured (`thread-id/o2-compare.txt`): the O2 IR of
+      192 modules is equal (windows-x64: 53 native fixtures, 40 milestones, 40 linux-elf script builds; linux-x64: 51; x86_64-unknown-none: 8),
+      and all 435 O2 executables, objects, ELF files and kernel images are byte-equal.
+    - Every module's checked IR and its O0 object gain the definition, so every `.ll`, every `irSha256` and every O0 executable
+      changes.
+  - **Rejected:**
+    - the routine in each layer's own list: one fact written three times, and a list that implies a layer may lack it;
+    - `alwaysinline`: `Abi.Flags.Inline` is a fact of `Abi.Of`'s input, and O2 inlines the internal routine without it;
+    - `memory(none)` or another per-routine attribute: `FunctionAbi` writes none, and the windows body reads memory;
+    - `fs:0` on linux-x64: there is no FS without the C library's start;
+    - a shared constant marker: each layer replaces its constant with its own value;
+    - reopening T-M61's rejected option is not needed: that routine did nothing on the hosted rows, for a need only the none row had,
+      while this one has a value on every row and the common allocator as its caller.
 # Compiler design decisions
 
 Decisions about the compiler's structure that SPEC/IMPL (language and implementation contracts) and
@@ -35756,7 +35814,7 @@ current plan's prefix (R7-M* during R7).
     `kernel32.lib` unchanged until B7r3).
   - **The audit (C-468's N2):** `NativeAllocationAudit.AssertOsCallsInLayer` pins each layer routine's kernel32 calls (`__kimi_exit`:
     `ExitProcess`; `__kimi_write`: `GetStdHandle`, `WriteFile`, `GetLastError`; `__kimi_pages`: `VirtualAlloc`;
-    `__kimi_release_pages`: `VirtualFree`, `GetLastError`); a runtime declaration no routine names (the process heap's three until
+    `__kimi_release_pages`: `VirtualFree`, `GetLastError`) (amended by T-M71: `__kimi_thread_id`: none); a runtime declaration no routine names (the process heap's three until
     B7r3) may be called nowhere; the counts stay the allocator's block requests (B7r1's anchors). Each audit owns its OS-call rule: the
     allocation audit only the layer routines (C-478 B1: any other definition mentioning a runtime kernel32 function fails it, a
     program's own import included, as §3.3 states), the string lifetime audit the exit hook (`ExitProcess` only in `__kimi_exit`, so
@@ -35851,7 +35909,7 @@ current plan's prefix (R7-M* during R7).
     `RuntimeDeclarations`, `Supplies` and `ReservedSymbols` empty (B7b2b adds `c`; B7b5 replaces `ReservedSymbols`). `Rows` =
     `[Windows, Linux]`. The header writes the float marker's definition only where the row has one.
   - **The layer's routine set per row (N6):** every layer defines `PlatformRoutines` (`__kimi_exit`, `__kimi_write`, `__kimi_pages`,
-    `__kimi_release_pages`) and `@__kimi_os_prefix`; `__kimi_platform_start` (`RuntimeAbi.PlatformStart`, `void ()`) and
+    `__kimi_release_pages`) (amended by T-M71: `__kimi_thread_id` joins) and `@__kimi_os_prefix`; `__kimi_platform_start` (`RuntimeAbi.PlatformStart`, `void ()`) and
     `__kimi_clock` (`RuntimeAbi.Clock`, `i64 ()`) are the layers of linux-x64 and x86_64-unknown-none (T-M56) and never join `PlatformRoutines` (which
     `NativeAllocationAudit.AssertOsCallsInLayer` pins). The record's definition list states the set (Linux: `PlatformRoutines`,
     `PlatformStart`, `Clock`, then the allocator's and the common part's); no row column or `Supports*` gate. Its validator is LLVM's

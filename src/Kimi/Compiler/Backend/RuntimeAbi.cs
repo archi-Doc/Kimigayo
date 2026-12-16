@@ -3,8 +3,9 @@
 // Owns the runtime ABI of the executable target profiles (SPEC 21.3.1, 22.1-22.7; DECISIONS R5-M15): the representations of Unit,
 // string values and string handles, the string release kinds, the zero-sized buffer address, and the FunctionAbi of each
 // runtime routine that generated code defines or calls, the platform layer's routines (PlatformRoutines, which the common runtime and
-// the allocator call and every layer template defines; the Tatara plan's decision 22) and a layer's own (PlatformStart, Clock; B7b2a,
-// N6; PlatformIdle, PlatformEnter and PlatformLeave, x86_64-unknown-none's), the adapters of a program-supplied platform
+// the allocator call (ThreadId once the allocator that replaces HeapRuntime.ll.in does) and every layer template defines; the Tatara
+// plan's decision 22) and a layer's own (PlatformStart, Clock; B7b2a, N6; PlatformIdle, PlatformEnter and PlatformLeave,
+// x86_64-unknown-none's), the adapters of a program-supplied platform
 // (PlatformMember*, one per Platform requirement, which x86_64-unknown-none's layer calls and ModuleCodegen's frame defines; decision
 // 30), one RuntimeLayer record per platform layer (windows-x64's over kernel32, linux-x64's over system calls, x86_64-unknown-none's
 // over the program's platform: its template's resource name, which a target row's Layer column
@@ -156,6 +157,13 @@ internal static class RuntimeAbi
 
     internal static readonly FunctionAbi ReleasePages = new("__kimi_release_pages", "i64", [new("ptr", "pages"), new("i64", "bytes")]);
 
+    // The calling thread's identity (the owner, 12-17; DECISIONS T-M71): two threads that exist at once have different values, a
+    // thread's value is fixed while it runs, a value returns for a later thread only after the earlier one's end happens before the later
+    // one's start, and the values are finitely many, bounded by the peak of concurrent threads; no failure, OS call, allocation or lock,
+    // and O2 inlines it (one load or a constant). windows-x64: the TEB's address; linux-x64 and x86_64-unknown-none: 0 while only the
+    // program's one thread reaches the allocator. No caller yet: the allocator that replaces HeapRuntime.ll.in calls it.
+    internal static readonly FunctionAbi ThreadId = new("__kimi_thread_id", "i64", []);
+
     // Kimi's allocator (IMPL 21.4.3; the Tatara plan's decision 23; HeapRuntime.ll.in, common to every target) over the layer's pages: a
     // 16-aligned block of a byte size at most isize's maximum, null without pages; a block's release, -1 when released, else the OS error.
     // The allocation is the one path of every heap block (__kimi_alloc, __kimi_raw_allocate through it, __kimi_try_allocate and the test
@@ -206,10 +214,11 @@ internal static class RuntimeAbi
     internal static readonly FunctionAbi PlatformMemberTerminate =
         new(PlatformMember + "terminate", Unit.ComputationType, [new("i32", "status")]) { NoReturn = true };
 
-    /// <summary>Gets the platform layer's routines, which the common runtime and the allocator call and only the layer template defines;
-    /// every kernel32 call of the runtime in a program module lies in their definitions, each routine's own calls pinned by
-    /// NativeAllocationAudit.AssertOsCallsInLayer (the test runtime's calls and a program's own imports are outside the layer).</summary>
-    internal static readonly FunctionAbi[] PlatformRoutines = [Exit, Write, Pages, ReleasePages];
+    /// <summary>Gets the platform layer's routines, which the common runtime and the allocator call (ThreadId waits for the allocator that
+    /// replaces HeapRuntime.ll.in) and only the layer template defines; every kernel32 call of the runtime in a program module lies in
+    /// their definitions, each routine's own calls pinned by NativeAllocationAudit.AssertOsCallsInLayer (the test runtime's calls and a
+    /// program's own imports are outside the layer).</summary>
+    internal static readonly FunctionAbi[] PlatformRoutines = [Exit, Write, Pages, ReleasePages, ThreadId];
 
     // The test runtime's routines (Kimi.Testing's TestRuntime.ll, SPEC 17.6): a verification's observation, which numbers a failure's issue
     // from its condition and the site's number in the test catalog and sends the values held for it; the issue's message, a borrowed string;
