@@ -539,6 +539,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2334 (Middle, class 3 and class 2):** a call's region whose bounds are complete was read as a variable until its body was bound; closed by 47967b719 (Q-1290, D-1940, DECISIONS R7-M395).
 - **G2343 (Middle, class 3):** where a second argument met a generic slot that already had a value, `FillOpenOrigins` replaced every region of its Type by the first argument's Origin, also one its own call had fixed; closed by bdc940876 and 61ba5cfb0 (Q-1290, D-1940).
 - **G2264 (Back, class 1):** the premise side of the stored walk took an unresolved projection's Origin arguments for stored Origins (`ref/P.(K).X(y) during b` gave "y outlives b"); closed by 6cb35e69d (Q-1293, D-1943, DECISIONS R7-M398); the known limits are named there, E2 and the identity premise close with O-757 C1's 2c.
+- **G2347 (Back, class 3):** an exclusive position kept a read through a shared argument where it names an Origin inside that argument's referent (`pl-v`, a valid program refused); closed by 8bfec7d92 (Q-1304, D-1953, DECISIONS R7-M405).
 
 ## Retired audit records
 

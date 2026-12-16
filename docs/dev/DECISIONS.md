@@ -33523,6 +33523,42 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `uniq`, `ref` and `owner` mode, and the Function value without a receiver).
   - **Not taken:** a receiver with a per-call Origin of its own, as a requirement's `self` has (by reading, it would give the requirement's records in
     `uniq` mode too; not built). It is the form to take if the attacker finds a loss by the Origin-free rows.
+- **R7-M405 An exclusive position keeps a read through an input only where the input lends an exclusive borrow (PLAN G2347)** (Back,
+  2026-12-16; class 3, valid programs refused; Major, an acceptance mover, rejected to accepted; Q-1304, D-1953; 8bfec7d92; the owner's
+  O-843 (A), 2026-12-16; the Middle's review `artifacts/units/g2347/m-read/read.md`, C1-C4) SPEC 15.6.2, 15.6.3, 15.6.4, 5.2.1.
+  - **Rule.** Each storage position publishes its class beside its node (`PositionReads` on `storagePositions` and `storageTargets`,
+    `Binding.Reads`): an exclusive borrow in every admitted case (Exclusive), a part holding parts by value with no layer (Parts: its
+    parts decide), any other (Any). A Type argument and the root of a kept Type's binding are classed by their layer alone (`LayerReads`:
+    Exclusive or Any; nothing walks below them as positions). `KeepsRead(class, input)` is the one decision that both `Storages` loops and
+    `HiddenKinds` read: Any keeps what a read through the input carries (Content), Parts none, Exclusive only where the input lends
+    (`Lends`: a read through it reaches an exclusive layer with write authority, through no shared layer, or past any layer a lender of its
+    own authority, `OwnLender`, the entry test `Holds` shares: an abstract part, raw storage a value owns, the object behind a view of an
+    open struct; an unbound part. Per input and computation, memoized; its walk `Lent` enters each (Type, authority) once and answers yes
+    at Binding's limit).
+  - **R's Origin test** (O-435 (a)) reads its own row, `retentionNamed`: a target of the storage reaches an occurrence of the input, whatever
+    its class. So `MayRetain`'s gate (UnnamedKinds, FilledKinds, and HiddenKinds' fill) is the one it was: the Content targets gave before
+    KeepsRead.
+  - **Reason.** Content was every Origin occurrence a storage reaches (R4-M154 step 4), so `pl(x: ref/(uniq/i32 during b)) -> uniq/i32
+    during b` kept a read through x and a valid write under the result was `ComparisonLoanConflict_Kd` (view-rest/w577/pl-v); a generic
+    callee's `T` bound to `uniq/i32` kept it by HiddenKinds' "can carry a Loan" while the concrete twin did not (attack `h4/hk-*`).
+  - **Supersedes in part** R4-M154's "any other occurrence of the input the storage reaches is Content" (now where the position's class
+    keeps a read) and closes R7-M396's Left; R7-M396's rule text "keeps ... only as a read (Content)" no longer holds for a non-lending input.
+  - **Moves (Q13), against ff7caa359:** 292 programs rejected to accepted, each valid by O-843 (A): 184 of B's 402 twins, M's 21 and
+    the attacker's 1,910 cells (respellings included); 107 of view-rest's w577 and attack-rc 5,621 (pl-v, c-itp-hid-{rc,arc}-i, 104
+    T-labelled); 1 of view-rest list-all4's 33,564 (sl-bh-b-i). None the other way; no invalid program accepted anew; the standing call
+    sets (call_sets.py) unchanged.
+  - **Rows.** `RetentionTest.AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer` (12 amended), mk2i of
+    `AResultOrStorageThatMayRetainAnArgumentsOriginKeepsEveryPartItCanHold`, `AKeptTypeBoundToAnExclusiveBorrowKeepsAReadOnlyWhereItLends`
+    (new, 5; 2 fail before); `MirBorrowsTest.CapturedRegions`: the Shared call's two rows moved to `ACapturedRegionConflictsWithNothingLive`,
+    the Exclusive call's counterpart (M's `clo-excl-w`) added to the conflict theory.
+  - **Left.** (1) 45 attack-rc programs stay refused (class 3): 7 `h-bx-uu-*` (an exclusive chain ending in an rc payload: Lends is per
+    input, not per position Type) and 38 `g-bx-*-{ru,rcu}` (a shared outer position, which O-843's authority text does not decide). A
+    move-out fit per source (the position's Type is the exclusive layer's) would win the first seven, but the input fold makes no source
+    past an Origin-less layer or the depth bound (a destruction receiver's row and the depth-limit records were lost): rejected. (2) M's C3:
+    a Type argument with no layer is classed Any, not Parts, since nothing walks below a Contract nominal's or `Weak<S>`'s arguments; so an
+    enum or struct argument that its payloads or Fields walk again loses that precision: 12 attack-rc programs, V by O-843
+    (`h-bx-*-{ho,obj}-*`, `h-bxa-*-ho-*`: a written `uniq/Ho<Option<uniq/i32 during p>>`), stay refused, as on dev. Classing it Parts
+    needs the walk below the argument (Weak's support: S as a stored position; a Contract nominal's arguments). (3) Once O-844 is SPEC text, Lends may narrow per position (M's read): precision only.
 
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
