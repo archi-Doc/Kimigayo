@@ -29,11 +29,13 @@ public partial class ResultPremiseTest
     // body calls it (z1 beside `return q`, r3, r3_call, v2, v3; DECISIONS R4-M162); t7 is ResultPremiseTest's Type-clause half. An
     // enclosing body's Origin the declaration names is a fixed Origin of it (SPEC 15.3.4; DECISIONS BU-89): r3loc and rootloc (a
     // document-local) are Binding's record, and a relation of it with another enclosing Origin needs the declaration's clause, in either
-    // direction (encloc, encloc_rev; dev accepted both, and gave rootloc UnsatisfiedOriginRelation_Kd).
+    // direction (encloc, encloc_rev; dev accepted both, and gave rootloc UnsatisfiedOriginRelation_Kd). The owner's O-835 (A) (SPEC
+    // 15.3.6): T's clause makes t7n's call region `static`, so its one failure, `q outlives static`, is the argument's record alone; the
+    // call's UnprovenConstraint_Kd restated it (-1, DECISIONS Q13; the argument's fit relates the clause, CallFitRow).
     [Theory]
     [InlineData("t7", StaticClause + ResultCall + "    let o = f()\n    return 0\n", "UnprovenOriginRelation_Kd Option<T during q>")]
     [InlineData("t7_c", StaticClause + ResultCall + "    origin q outlives static\n    let o = f()\n    return 0\n", "")]
-    [InlineData("t7n", StaticClause + "func h(x: ref/i32) -> Option<T during x>\n    origin x outlives static\n    return .None\nfunc k(q: ref/i32) -> i32\n    let o = h(q)\n    return 0\n", "UnprovenConstraint_Kd h(q); UnprovenOriginRelation_Kd q")]
+    [InlineData("t7n", StaticClause + "func h(x: ref/i32) -> Option<T during x>\n    origin x outlives static\n    return .None\nfunc k(q: ref/i32) -> i32\n    let o = h(q)\n    return 0\n", "UnprovenOriginRelation_Kd q")]
     [InlineData("t7l", StaticClause + "func k(q: ref/i32) -> i32\n    let o: Option<T during q> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<T during q>")] // the MIR's record, published directly (R5-M184, H3b T51); `.None` carries the annotated Type, so its restating UnprovenConstraint_Kd goes (G1278-A, Q13; F's G1278-3)
     [InlineData("z1", NestedResult + "ref/i32 during r\n    return q\nfunc bad() -> i32\n    let long = 1\n    let lr = long@ref\n    var keep = lr\n    if true\n        let short = 2\n        let sq = short@ref\n        keep = k(sq, lr, func [] () => Option.None)\n    return keep@follow\n", "UnprovenOriginRelation_Kd q; UnprovenOriginRelation_Kd ref/(ref/i32 during q) during r")]
     [InlineData("z1_c", NestedResult + "ref/i32 during r\n    origin q outlives r\n    return q\nfunc good() -> i32\n    let long = 1\n    let lr = long@ref\n    let short = 2\n    let sr = short@ref\n    let keep = k(lr, sr, func [] () => Option.None)\n    return keep@follow\n", "")]
@@ -76,7 +78,8 @@ public partial class ResultPremiseTest
     // proves them), so every reader of k's premises sees `p outlives static` from `T during p`: an anonymous function's written result
     // (kr1; generic, passed to a call, in a method: kr1g, kr1n, kr1m; beside a returned `.None`: kr1b), a local and a Function Type
     // annotation (kr1l, kr1f), the body's own fit and a call in it (kr1s, kr1q: PLAN G967's result half). A clause the result Type does
-    // not give stays the literal's record (kr1x, kr1y), and a call proves the clause (kr1i: the call's record alone).
+    // not give stays the literal's record (kr1x, kr1y), and a call proves the clause (kr1i: one record, at the argument since the owner's
+    // O-835 (A) makes the call's region `static` by T's clause, which the argument's fit relates).
     [InlineData("kr1", StaticClause + "func k(p: ref/i32) -> T during p\n    let c = func [] () -> T during p => $abort(\"no\")\n    return $abort(\"no\")\n", "")]
     [InlineData("kr1g", StaticClause + "func k<U>(p: ref/U) -> T during p\n    let c = func [] () -> T during p => $abort(\"no\")\n    return $abort(\"no\")\n", "")]
     [InlineData("kr1n", StaticClause + "func keep<V>(v: V) -> i32 => 0\nfunc k(p: ref/i32) -> T during p\n    let n = keep(func [] () -> T during p => $abort(\"no\"))\n    return $abort(\"no\")\n", "")]
@@ -97,7 +100,7 @@ public partial class ResultPremiseTest
     [InlineData("o6i", StaticClause + FunctionResult + "    let f = r(s)\n    return f(.None)\n", "UnprovenOriginRelation_Kd .None")]
     [InlineData("o6ri", StaticClause + FunctionBothResult + "    let f = r(s)\n    let o = f(.None)\n    return 0\n", "UnprovenOriginRelation_Kd .None")]
     [InlineData("o6s", StaticClause + FunctionResult + "    origin s outlives static\n    let f = r(s)\n    return f(.None)\n", "")]
-    [InlineData("kr1i", StaticClause + "func k(p: ref/i32) -> T during p\n    let c = func [] () -> T during p => $abort(\"no\")\n    return $abort(\"no\")\nfunc m(q: ref/i32) -> i32\n    let t = k(q)\n    return 0\n", "UnprovenConstraint_Kd k(q)")]
+    [InlineData("kr1i", StaticClause + "func k(p: ref/i32) -> T during p\n    let c = func [] () -> T during p => $abort(\"no\")\n    return $abort(\"no\")\nfunc m(q: ref/i32) -> i32\n    let t = k(q)\n    return 0\n", "UnprovenOriginRelation_Kd q")]
     // PLAN G216 (b), R7-O3 U-O3 (SPEC 15.3.4: a nested signature's result is well formed under the declaration's premises and its own
     // well-formed inputs for every choice of its per-call Origins; a per-call relation must follow from those inputs): a relation with a
     // per-call end is the nested signature's declaration row, judged by Binding where it is written, not a row of the evaluating body (A5's

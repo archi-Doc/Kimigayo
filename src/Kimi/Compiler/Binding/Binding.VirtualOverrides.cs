@@ -34,6 +34,22 @@ public sealed partial class Binding
     private static bool SkipsDuplicateOverride(FunctionKoto function, VirtualSlot slot)
         => !OverrideEntryRows.TryGetValue((HirTables.Symbol(HirTables.Symbol(function)!.Scope.Owner)!, slot.Original), out var entry) || !ReferenceEquals(entry, function);
 
+    // The virtual and override functions among members in member order, a conditional-conformance Block's in its place, added to `into`.
+    private static void AddSlotMembers(IReadOnlyList<Koto> members, List<FunctionKoto> into)
+    {
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i] is FunctionKoto function && (function.IsVirtual || function.IsOverride))
+            {
+                into.Add(function);
+            }
+            else if (members[i] is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } syntax && TryConditionalBlock(syntax, out var block))
+            {
+                AddSlotMembers(block.Items, into);
+            }
+        }
+    }
+
     // Header names must be independent of slot selection. Only premises common to the accessible
     // virtual group can supply an unqualified associated name; a qualified name needs no guess. The scope the header binds in: an
     // override's header layer holding those premises (SPEC 6.4.2 step 2), else the function's scope. The layer serves the header only:
@@ -358,7 +374,7 @@ public sealed partial class Binding
         }
 
         this.slotMembers.Clear();
-        this.AddSlotMembers(structure.Members);
+        AddSlotMembers(structure.Members, this.slotMembers);
         var own = 0;
         foreach (var function in this.slotMembers)
         {
@@ -389,22 +405,6 @@ public sealed partial class Binding
 
         table.Resolved = true;
         return table;
-    }
-
-    // The virtual and override functions among members in member order, a conditional-conformance Block's in its place.
-    private void AddSlotMembers(IReadOnlyList<Koto> members)
-    {
-        for (var i = 0; i < members.Count; i++)
-        {
-            if (members[i] is FunctionKoto function && (function.IsVirtual || function.IsOverride))
-            {
-                this.slotMembers.Add(function);
-            }
-            else if (members[i] is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } syntax && TryConditionalBlock(syntax, out var block))
-            {
-                this.AddSlotMembers(block.Items);
-            }
-        }
     }
 
     // The overrides' inherited conditions are decided once, when the proofs answer (after VerifyEarlyProjections; before it every

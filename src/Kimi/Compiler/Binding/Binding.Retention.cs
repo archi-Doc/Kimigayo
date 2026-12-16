@@ -1122,10 +1122,13 @@ public sealed partial class Binding
 
     // What a call knows of the erased callable it calls beside its instantiated signature (TyCtxt.ErasedCallee for a callee with a
     // declaration): the Binder of its per-call Origins, whose clauses it states; the Type or Contract reference that declares it; whether
-    // its implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's
-    // (open: PLAN G2278); and Host, the Binder of the Origins the call chooses (JoinLent's `callee`, R7-M389): a direct call's its own
-    // Binder, a handed callable's the handing callee's (TyCtxt.RecordOf; PLAN G2301), so a recursive call reads none of the callee's own
-    // Origins as fixed around the body.
+    // its implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's;
+    // and Host, the Binder of the Origins the call chooses (JoinLent's `callee`, R7-M389): a direct call's its own Binder, a handed
+    // callable's the handing callee's (TyCtxt.RecordOf; PLAN G2301), so a recursive call reads none of the callee's own Origins as fixed
+    // around the body. An override that makes two of its declaring Type's arguments one runs only behind a view at its base clause's
+    // arguments, all `static` (SPEC 15.8.1), which the struct's variance keeps exact (SPEC 15.3.5, Virtual slots); at `static` no argument
+    // carries a Loan of the calling body, since no `uniq` has that Origin (SPEC 15.2.3). So a virtual's retention is the original's
+    // signature at the receiver's static Type (O-845 (2)).
     internal readonly record struct ErasedCallee(Koto? Binder, BoundType? Declaring, bool Relates, Koto? Host);
 
     // SPEC 15.6.4: a callable the contract being computed hands its body, an erased callable it may call (the head's contract), in its two
