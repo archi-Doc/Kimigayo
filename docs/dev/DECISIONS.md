@@ -2366,7 +2366,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     binding keeps the bound value's Type", superseded by R8-M56.
   - Superseded in part by R7-M89 (R7-O2 A1+A2, 2026-11-22): its InputDuringP moves (the owner's O-440 (a)): a Closure body that
     carries an enclosing region reads it as its SPEC 15.3.6 candidate.
-  - Amended by PLAN G2352 (2026-12-16, <commit>): a meet may be bounded in a nested body (`BoundableIn`, which reads both ends) where
+  - Amended by PLAN G2352 (2026-12-16, 3895d604d): a meet may be bounded in a nested body (`BoundableIn`, which reads both ends) where
     one of its operands may be; a meet holding an enclosing body's atom and no such operand, such as an enclosing call's solution
     `(E and region)`, belongs to the body whose call owns the meet (the innermost that roots an operand), and a relation formed in the
     nested body may bound it only where that body classes the longer end (`ClassedIn`): BU-223 D1c's bound of the waiting part's fit
@@ -22521,7 +22521,7 @@ Closure row of `MirCases.Branch`).
     (`DecidedLater`), its default step is deleted, and `AtClassifiedPosition` takes one argument. The literal-first order (DefaultsType)
     holds at every place, a whole's included: a place's literal defaults reach its nested calls (`let a = [1, mkZero()]` is `Array<i32>`),
     and its calls take their own Types only where no default exists.
-  - Amended by PLAN G2353 (2026-12-16, <commit>): `DeferNestedCall` also takes a call whose call contract (SPEC 7.4.4) is unproven
+  - Amended by PLAN G2353 (2026-12-16, 15894af23): `DeferNestedCall` also takes a call whose call contract (SPEC 7.4.4) is unproven
     only for want of the call's expected result: at a slot that no argument evidence reaches in either candidate and that stands in both
     candidates' results along the same structural path (a constructor's construction-target slot always), where the deferral applies
     (a classified position or an operator's operand, no expectation), judged over every failing pair of its candidates: a pair that
