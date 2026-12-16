@@ -2920,7 +2920,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     ClosedRange's members in conditional conformance blocks (`iterate`, `iterateUniq`, `intoIterator`) are outside the identity key,
     as before (their parent is the block); their stores hold no Loan.
 - **BU-44 A conditional slot's Loan requirement and Phantom status per admitted Semantics case: `SlotRequirement`,
-  `Binding.RequirementAt`** (2026-10-27; designs A and B, the choice (A's representation with B's findings), revision 2; PLAN G86, unit
+  `Binding.RequirementAt`** (2026-10-27; two test rows amended by R7-M396; designs A and B, the choice (A's representation with B's findings), revision 2; PLAN G86, unit
   bu48; the owner's D5 exception of 2026-10-26, 「(a) 場合ごとの読みを許可 (推奨)」) SPEC 15.3.5 and 8.1.2 judge a conditional slot's Loan
   requirement and Phantom status per admitted case of the declaration's pair binders, an instance having its case's (R4-M134).
   `OriginParameter.LoanRequirement` was one value for every case, and `AccumulateRequirements` gave a pair layer's outer Origin `ref`
@@ -33292,6 +33292,66 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Judged by the compiler's acceptance**, confirmed by the native run under `PoisonsDeadStorage` (R7-M378). `known.tsv` holds what PLAN owns.
   - **Rejected:** a class of xUnitTest (arguments, an exit code and files; a minute in every suite); a file per program and the `check` command (the prototype: 108 s for the checks alone); a list of known
     programs instead of patterns (a family's next member would be new); one list of exclusions with one reason each (four of ten hid leaks, the review of 12-15).
+- **R7-M396 An exclusive position keeps no borrow formed through a shared layer** (Back, 2026-12-16; class 3, valid programs accepted, the condition of PLAN G2295's fix by the Middle's ruling
+  1.3, `artifacts/units/ret-hold/m-ruling.md`; Major, an acceptance mover, rejected to accepted; Q-1291, D-1941; 92d485579; the owner's O-843 (A), 2026-12-16) SPEC 15.6.2, 15.6.3, 15.6.4, 5.2.1.
+  - **Rule.** Past a shared layer only shared borrows are formed, so a result or a written storage that is an exclusive borrow in every admitted case asks an input reached through one for no
+    part that its Type shows (`Borrows`: the ask has no Part). What may lend by an authority of its own (5.2.1 condition 3, a foreign import's pointer) still answers: raw storage the referent
+    owns, an abstract part, an unbound part, and the object behind a view of an open struct (`HoldContent.Owned`, R7-M397). The input fold's state says whether the layer or one above it is
+    shared in every admitted case (`SourceAt.Shared`, a part of the state's key).
+  - **Reason.** The fit compared parts alone: `at(m: uniq/Bx, k: ref/Bx) -> uniq/i32` kept k by Value, so a valid write of k under the result was `ComparisonLoanConflict_Kd`.
+  - **Moves (Q13), against d7f2dc7d2 (R7-M397 in it):** 485 of 3,713 programs of the family and the attacker's lists, 711 of 5,740 respelled, rejected to accepted, each valid by SPEC's letter; no invalid one is accepted anew. The first
+    form (f6449c22d) without R7-M397 opened 14 invalid programs, three of them natively.
+  - **Rows.** `RetentionTest.AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer` (23; 10 fail before), `AnUnboundPartMayLendToAnExclusivePosition`.
+  - **Amends two rows of BU-44** (`LoanFieldTest.AUniqFieldKeepsOnlyItsOwnArgumentsLoan` and the conditional twin: a `uniq` slot beside `k: ref/i32`): they expected a write of what k borrows to be refused where the result names
+    k's Origin; by O-843 (A) an Origin that a result names keeps no Loan by itself, so it is accepted. Shared arguments are not excluded wholesale: an authority of the pointer's own still lends (guard rows `ref/Arena -> uniq/T`).
+  - **Left.** What a **read** through a shared argument carries is still kept (PLAN G2347).
+
+- **R7-M397 An object behind a view of an open struct may hold any part, for a borrow formed within it (PLAN G2337)** (Back, 2026-12-16; class 1, a leak in safe code; Major, an
+  acceptance mover, invalid accepted to rejected; Q-1292, D-1942; `artifacts/units/view-rest/`: gen.py, gen2.py, state.md; 6c30c1312) SPEC 15.6.4, 6.4.5, 3.3.1, 15.8.1, 15.2.3.
+  Supersedes in part G416's fact.md row 19 (`artifacts/verify/g416/`): its second entry (Part null).
+  - **Rule.** `Layer` (`Binding.Holdings.cs`) gives the entry of an object layer (`obj`, `rc`, `arc`, `objref`, `objuniq`) over an open struct `HoldContent.Owned`: values of the part's
+    Type, and beside them any value of an Owned Type. One question reads it, the fit of a borrow formed within an argument's storage (`CanHold` for the source's own layer, `PartHolds` for a
+    handle the referent holds): such an object may hold a Place, or a run, of any Type, so a result or a written storage that can hold a borrow keeps the argument by Value. Every other
+    reader reads the entry as Its: `Passes` (the hold walk, CanCarryLoan) admits it.
+  - **Reason.** SPEC 15.6.4 retains "a borrow the call forms within the argument's storage"; the storage of an object argument is the whole payload (6.4.5), and only a Sealed View Target
+    proves the payload complete (3.3.1). The fit asked the shown Type alone, so `let r = o.side()`, `_ = o@move`, `r@follow` read the freed object (91 for 7, O0 and O2). The other
+    side is SPEC's too: an erased payload is Owned (15.8.1), no exclusive reference is `during static` (15.2.3), so what is hidden names no Origin, holds no Loan and retains no argument
+    (15.6.4). Hence a result `obj/Shape` keeps no more than before, and the source walk, the output fold, the key walk and A5's HoldsLoans need nothing.
+  - **Moves (Q13), against 429ace819:** accepted to rejected only, each an invalid program by SPEC's letter: 54 of the 101 invalid programs of the family's 252 (the other 47 show the part and were rejected before), 17 of the attacker's; no other of 30,218 listed
+    programs, the five `call_sets` and the generator's 17,666 pairs moves. The forms an author may
+    take for valid, each with a way out: one Origin for the view and for the input that is lent, written or by elision, which names every direct borrowed input (15.4.3 rule 1), a method with
+    a view as its key among them, `func look(self: ref/Self, k: objref/Shape) -> ref/i32` (write two Origins, or `during self`); a plain method or function of the view that lends nothing of
+    it (`during static`, or a `ref/Self` receiver, whose Type shows all).
+  - **Rejected.** A second entry with no Part (fact.md row 19): MayCarry would read it as a part that may carry a Loan, DeclaredRun pairs runs by their entry count and OwnParts takes a
+    null Part for an unbound one, so four readers would each need an exception for an entry that says nothing to them. A `HoldFlags` mark: `HoldContent` already had the value. The same
+    answer for a stored value (an Inline ask): `func make(x: ref/i32) -> obj/Shape` would keep x, against 15.6.4. Abstract Targets in the same test: their own entry (Premised) answers.
+  - **Pair layers.** `Referent` gives a pair layer one entry for all its admitted dereference cases; it says Owned where the object of any case may be a derived one (`s is objref or uniq`).
+  - **Rows.** `RetentionTest.ABorrowWithinAnObjectItsViewDoesNotShowWholeKeepsTheArgument` (13; 8 fail before), `InheritedObjectCallTest.AVirtualResultProtectsTheFieldsItsViewHides` (3; 2 fail before).
+  - **Left.** `MirTypes.HoldsRaw` (SPEC 8.11.2: a base-object view counts as hidden `rc` or raw content) has its own walk and answers no for `obj/Shape`; no program reaches it today, since an
+    immutable static of a handle Type is `Unsupported_Kd` (`static` initializers). The unit that supports such statics reads this entry there.
+- **R7-M399 Regions that each outlive the other are one variable, at a place and in the walk** (Q-1294, D-1944, PLAN G2338, 2026-12-16; Middle; 8774b348e, 6026c5cb2). Two halves, each a commit; verdicts move for valid programs alone, records as named below.
+  - **At an invariant position a place takes one region, not the meet of its sources' regions.** SPEC 14.9.2 step 2 gives the common Type Origins that are local regions, and each source's fit to it ordinary relations; at an invariant position that is an equality with one variable (15.3.6). `PlaceCandidate` takes the other source's Origin where a source's is a variable of the joining body (`PlaceVariable`: a region of that body that no declaration gave a value, a `let` region without a candidate among them; 15.4.4; an enclosing body's region is fixed, 15.6.5), as a call's Type slot does (`FillOpenOrigins`); the fits are unchanged. Covariant positions and two Origins with a value (a `let` region's, a raw borrow's) keep the meet, so two unrelated ones keep each record of their equality.
+  - **A meet that holds a call's region is that region**, so the walk over a call region's bounds (`LocalRegionSources`, `FollowsRow`) follows the meet's own row where the meet holds the walk's start. The walk reaches only Origins that outlive its start, and the start outlives a meet that holds it (15.2.2), so a bound of the meet is the start's by transitivity. It serves the places that write a meet themselves: an annotation's omitted Origin, a Field's slot. A start that its call fixed (`FixedBy: Call`) never has such a row: the recorder judges the relation against its value and records no bound on it (`Add` in `RecordLocalRegionBound`, LocalRegions 3563, `TakesNoLaterBound`).
+  - Rejected: following a meet that does **not** hold the start. R7-M361 (V) stands there: what outlives `(A and y)` is a later use's requirement, which a nested body would take for a premise (ns-call-i).
+  - Effect on records of rejected programs: a spurious `requires r outlives p` at a joined `uniq` borrow goes; a failed join over one unproven relation is told once where dev told it twice (`r2-rbjoin-u9-x`, `-u10-x`: one added premise makes each valid).
+- **R7-M400 Raw storage that an object owns behind an `rc` or `arc` handle may lend exclusively by its pointer's own authority (PLAN G2341)** (Back, 2026-12-16; class 1, native with a foreign import; the Middle's
+  label, 12-16 07:10: INVALID by 15.6.4's last clause; an acceptance mover, invalid accepted to rejected; Q-1295, D-1945; c8e6f1de0; `artifacts/units/view-rest/`: gen4.py, gen5.py) SPEC 15.6.4, 15.6.2, 5.2.1, 5.2.2, 5.6.
+  - **Rule.** A position whose borrow layer is exclusive asks a source twice (`Borrows`): for a Place or run of its own Type, formed past no shared layer and past no counted handle (R7-M396,
+    R7-M330), and for a lender of its own authority (the ask with no Part), whatever layers lead to it: raw storage the referent owns, an abstract part, an unbound part, the object behind a view of an open struct.
+  - **What it supersedes of R7-M330.** That decision has two halves for the fits. The first stands whole: an `rc` or `arc` payload's parts are held by value (`HeldByValue`), for an Inline and a Shared ask. The second,
+    "`ByValue` for an Exclusive ask, since no exclusive borrow is formed past an rc payload", is superseded in part: it holds for the payload's own Places, the parts that a Type shows, because 15.6.2 gives only
+    reads and shared borrows past a counted handle; it does not hold for what the payload holds through a pointer of its own. An owning raw layer's pointee is stored content of the payload (15.6.4), and the authority
+    over it is the pointer's: that of a foreign import is what its contract states (5.2.1 condition 3), whatever handle leads to the pointer. `Holds` read both as one question, so `via(k: ref/(rc/Arena)) -> uniq/i32` kept
+    nothing, while the same function over `ref/Arena` and `ref/(obj/Arena)` kept its argument. Nothing else of R7-M330 changes: the input fold, `HiddenKind`, `InForm`, the write tests, the key walk and the raw sources read what they read.
+  - **Moves (Q13), against d05c84789:** accepted to rejected only, each invalid: 90 of 1,440 programs of the family (rc and arc over a struct that owns raw storage, an open struct, a T of a generic caller; five
+    layers, three exclusive results) and 3 of 33,564 listed programs (`sl-ar-rc-i`, `rc-seal-i`, `rc-open-i`). All 1,124 valid ones stay; `call_sets` and the generator do not move.
+  - **Witness.** An arena whose foreign import gives a fresh slot at every call (`nat/arena.c`, `gen5.py`): `ar-rc-i`, `ar-arc-i`, `ar-rcw-i`, `op-rc-i`, `op-arc-i` write and read the ended arena on dev's rule (O0, O2); the
+    same over `ref/Arena` and `ref/(obj/Arena)` was rejected on dev. Two live slots of one arena stay valid (809).
+  - **What an author meets.** An elided result names every direct borrowed input (15.4.3 rule 1), so `func slot(self: uniq/Tab, b: ref/(rc/Buf)) -> uniq/i32 => self.v@uniq` keeps b where Buf owns raw storage, as dev does
+    over `ref/Buf` and `ref/(obj/Buf)`. The way out is `during self`. No ordinary read of such an `rc` moves (get, at, clone, a list, an accumulator, a generic key).
+    The second input needs no visible raw layer: an `rc` view of an open struct, a payload that holds one (`cursor(self: uniq/Self, s: ref/(rc/Scene)) -> uniq/i32`, `Scene` with `Array<obj/Shape>`), and in generic code `rc/K` whatever K is.
+  - **Attack** (`artifacts/units/view-rest/attack-rc/review.md`): 5,603 labelled programs; 1,547 invalid ones that dev accepted are refused, none is opened, no valid one is lost.
+  - **Rows.** Six of `RetentionTest.AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer`; the row `ref/(rc/Shape) -> uniq/i32` of R7-M397's theory changes from Content to Value for this rule (5 of the 7 fail before).
 
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).

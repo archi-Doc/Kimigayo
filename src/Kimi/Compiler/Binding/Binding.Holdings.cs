@@ -75,7 +75,9 @@ internal enum HoldContent : byte
     /// <summary>Any value whose Origins are in the holder's set.</summary>
     AnyOf,
 
-    /// <summary>Any value of an `Owned` Type (SPEC 15.2.3).</summary>
+    /// <summary>Values of the part's Type, read on as Its, and beside them any value of an `Owned` Type (SPEC 15.2.3): the object behind a
+    /// view that does not show it whole (3.3.1). What is hidden there has no Origin but `static` (15.8.1), so it holds no Loan and no
+    /// exclusive reference, and no argument is kept in it (15.6.4): only a borrow formed within the object's storage reads it.</summary>
     Owned,
 
     /// <summary>SPEC 15.6.4's abstract-Type sentence.</summary>
@@ -224,7 +226,8 @@ public sealed partial class Binding
         => new($"`{type}` has no Holdings row (InternalInvariant; PLAN G147 D-940).");
 
     // SPEC 8.1.1, 3.3.1: a layer's entry by its Semantics (a pair layer's case by the same table), the reference and view partition.
-    // An object view of an abstract or open Target adds the remainder at U5 (G416 §0).
+    // Behind an object layer an open struct may be the base of a derived object (3.3.1: only a Sealed View Target proves the payload
+    // complete; 6.4.5), so the entry holds Owned; what an abstract Target hides is its own entry's (Premised).
     private static void Layer(SemanticsKind semantics, BoundType target, HoldFlags flags, BoundType? holder, List<Hold> into)
     {
         var (step, marks) = semantics switch
@@ -237,7 +240,8 @@ public sealed partial class Binding
             SemanticsKind.Raw => (HoldStep.Exclusive, HoldFlags.Raw), // A pair's raw case, unstepped until U3b: no dereference.
             _ => throw new InvalidOperationException($"Semantics {semantics} has no layer row (InternalInvariant; PLAN G147 D-940)."),
         };
-        into.Add(new(target, step, HoldContent.Its, marks | flags, null, holder));
+        var derived = (semantics.ToMask() & (SemanticsMask.Object | SemanticsMask.ObjectBorrow)) != 0 && target.Symbol?.Declaration is { } core && IsOpenStruct(core);
+        into.Add(new(target, step, derived ? HoldContent.Owned : HoldContent.Its, marks | flags, null, holder));
     }
 
     // A Tuple's components, a fixed array's element, a Closure's environment bindings: each at the value's own address, by the Type the

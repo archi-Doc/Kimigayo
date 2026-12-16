@@ -93,9 +93,9 @@ public sealed partial class Binding
             for (var w = 0; w < work.Count; w++)
             {
                 var (row, length, set) = (this.Region(work[w]), this.EndLength(work[w], region, candidate, body, k), this.endIndex[(work[w], k)]);
-                for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
+                for (var i = 0; row is not null && i < row.BelowCount; i++)
                 {
-                    var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
+                    var target = row.Below(i);
                     var next = target.Condition.PresentIn(k) ? this.ReadTarget(target.Origin, body, k) : region;
                     if (next.Kind != OriginKind.Intersection && InnerNodeIn(next, region.Body) && !this.regionVisited.Contains(next)
                         && this.EndLength(next, region, candidate, body, k) is >= 0 and var shorter && (shorter < length || this.endIndex[(next, k)] == set))
@@ -765,9 +765,9 @@ public sealed partial class Binding
         this.endStack.Add(node);
         this.endIndex[(node, borrows)] = ~own;
         this.OriginProofMetrics?.CandidateStep();
-        for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
+        for (var i = 0; row is not null && i < row.BelowCount; i++)
         {
-            var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
+            var target = row.Below(i);
             if (target.Condition.PresentIn(borrows) && this.ReadTarget(target.Origin, body, borrows) is { Kind: not OriginKind.Intersection } read &&
                 InnerNodeIn(read, asked.Body) && this.endIndex.GetValueOrDefault((read, borrows), Unvisited) is < 0 and var entry)
             {
@@ -799,9 +799,9 @@ public sealed partial class Binding
         for (var m = own; m < this.endStack.Count; m++)
         {
             var row = this.Region(this.endStack[m]);
-            for (var i = 0; row is not null && i < row.Targets.Count + (row.MeetTargets?.Count ?? 0); i++)
+            for (var i = 0; row is not null && i < row.BelowCount; i++)
             {
-                var target = i < row.Targets.Count ? row.Targets[i] : row.MeetTargets![i - row.Targets.Count];
+                var target = row.Below(i);
                 conditions |= target.Condition;
                 if (!target.Condition.PresentIn(borrows))
                 {

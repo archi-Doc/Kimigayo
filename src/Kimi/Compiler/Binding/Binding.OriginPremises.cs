@@ -519,6 +519,17 @@ public sealed partial class Binding
         this.AddLocalPlacePremises(environment);
     }
 
+    // SPEC 15.4.4, 15.6.5 (PLAN G492): a region of a local of the body is bounded by each Origin the body recorded as outliving it, a
+    // stored value's or another region's, in turn, in the Semantics cases the bound exists in (its Condition; SPEC 8.15.2, 15.6.5); a
+    // later store only adds bounds. The rows of `region` at `node`, a place's or a named region's (AddComparisonPlaces).
+    private void AddRegionBounds(OriginPremiseEnvironment environment, BoundOrigin region, int node)
+    {
+        for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
+        {
+            AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, BorrowPattern.None));
+        }
+    }
+
     // R5 in a comparison from the request's shorter end (none while an environment's base is built, BeginRequest), after what the
     // comparison owes on a region of a call, then J1 over the nodes from `from`: the base's own at its build, the request's own after it.
     // Each edge of a chain through a call's region is a judged row of the body, or a premise of the contract that the comparison is made
@@ -563,14 +574,7 @@ public sealed partial class Binding
             }
             else if (this.LocalRegionOf(environment, places[i], body) is { } region)
             {
-                // SPEC 15.4.4, 15.6.5 (PLAN G492): a region of a local of the body is bounded by each Origin the body recorded as
-                // outliving it, a stored value's or another region's, in turn, in the Semantics cases the bound exists in (its
-                // Condition; SPEC 8.15.2, 15.6.5); a later store only adds bounds.
-                for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
-                {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), places[i], OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, BorrowPattern.None));
-                }
-
+                this.AddRegionBounds(environment, region, places[i]);
                 closure.AddLongerEnds(places[i], OriginPremiseRule.LocalPlace, places);
             }
         }
@@ -583,10 +587,7 @@ public sealed partial class Binding
         {
             if (!closure.IsPlace(node) && this.LocalRegionOf(environment, node, body) is { } named)
             {
-                for (var bound = 0; this.LocalRegionBound(named, bound) is { } entry; bound++)
-                {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, BorrowPattern.None));
-                }
+                this.AddRegionBounds(environment, named, node);
             }
         }
     }

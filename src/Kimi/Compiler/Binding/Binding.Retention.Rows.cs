@@ -134,9 +134,9 @@ public sealed partial class Binding
     }
 
     // Whether an entry passes a holding walk on to a part holding its own Type (Hold.PassesOn, which MirTypes.HoldsLoans reads alone, with
-    // Binding's narrowing Holds Its): every other entry is a layer, an erased or abstract part or a part no Type states, which may carry a
-    // Loan or an address itself. The hold walk's Loans fact (Held) and CanCarryLoan read it.
-    private static bool Passes(in Hold entry) => entry.PassesOn && entry.Holds == HoldContent.Its;
+    // Binding's narrowing Holds Its, or Owned, whose hidden values carry no Loan): every other entry is a layer, an erased or abstract part
+    // or a part no Type states, which may carry a Loan or an address itself. The hold walk's Loans fact (Held) and CanCarryLoan read it.
+    private static bool Passes(in Hold entry) => entry.PassesOn && entry.Holds is HoldContent.Its or HoldContent.Owned;
 
     // SPEC 15.6.4 (DECISIONS R4-M154): the records of the contract being computed. The result is one storage, every position of its Type
     // (StorageWalk); each input's writable storage is its root (Own) and the storages past its exclusive layers (Reached, by contract Type,

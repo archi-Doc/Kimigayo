@@ -223,7 +223,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            for (var i = 0; i < record.Targets.Count + (record.MeetTargets?.Count ?? 0); i++)
+            for (var i = 0; i < record.BelowCount; i++)
             {
                 var (targets, at) = i < record.Targets.Count ? (record.Targets, i) : (record.MeetTargets!, i - record.Targets.Count);
                 targets[at] = targets[at] with { Origin = this.ResolveOrigin(targets[at].Origin, declaration) };
