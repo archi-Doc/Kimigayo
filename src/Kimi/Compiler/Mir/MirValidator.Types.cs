@@ -162,7 +162,7 @@ internal sealed partial class MirValidator
 
                     _ = cases.Select(body, view);
                     if (cases.KnownType(operand) is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq, Components: [var closure] } callee &&
-                        types.HasReceiverInput(callee) && types.ClosureReceiverIn(closure) is (SemanticsKind.Ref or SemanticsKind.Uniq) and var receiver &&
+                        closure.Kind == BoundTypeKind.Closure && types.HasReceiverInput(callee) && types.ClosureReceiverIn(closure) is (SemanticsKind.Ref or SemanticsKind.Uniq) and var receiver &&
                         receiver != callee.Semantics)
                     {
                         this.Report(MirViolation.Operation);

@@ -8,7 +8,9 @@
 // A Closure callee's contract has its call receiver at input 0 (HasReceiverInput; SPEC 15.8.2, 7.7.3, DECISIONS R4-M148, Z4-M):
 // `R/Env during ρ`, R the receiver Env's Type admits (ClosureReceiverIn), `Env` by value under `owner/Self`, its `let` bindings never
 // written (D1), its environment written only by an exclusive R; every Closure part of an input is read as its body sees it, its
-// definition's environment under its closure context (ClosureEnvironment), one that does not substitute a CallRetention.Limit. A local
+// definition's environment under its closure context (ClosureEnvironment), one that does not substitute a CallRetention.Limit. A
+// Callable-bounded value's erased contract has its call receiver at input 0 too (BoundedReceiver; SPEC 8.10, 15.6.4; PLAN G2296): `R/F`,
+// R the layer the call acquires it in (F itself by value), without an Origin, as a requirement's `self` over an abstract Self. A local
 // region is one form in signature and environment; one with BU-127's solved value equals it, any other reaches the meet of its sources
 // (Binding.AddRegionMeet; DECISIONS: G570, PLAN G492-a (ii), the owner's O-422 (a)).
 // A destruction retains as a call of each `drop` it runs (SPEC 15.6.4, 16.3.1; DECISIONS BU-47): a `drop`'s contract has its destruction
