@@ -1,0 +1,71 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 15.3.6, 15.4.4, 15.6.4 step 3 (PLAN G2334): a call's region whose every recorded bound is complete is read from the call's end as its
+// candidate, the meet of those bounds. Labelled from SPEC before any build's output (artifacts/units/g2334/labels.md, case-arg/labels.md).
+public partial class CallOriginRelationTest
+{
+    private const string TwoFrom = "func two(first: ref/i32 during k, second: Option<ref/i32 during k>) -> ref/i32 during k\n    return match second\n        .Some(let v) => v\n        .None => first\n";
+
+    private const string TwoCycle = "func cy(x: ref/i32 during q, w: Option<ref/i32 during q>, y: Option<ref/i32 during u>) -> ref/i32 during q\n    origin q outlives u\n    origin u outlives q\n    return x\n";
+
+    private const string ErasedUse = "func use(p: ref/i32 during static, b: ref/i32 during b1) -> () -> i32\n";
+
+    private const string ErasedT = "    return func [t] () -> i32 => t@follow\n";
+
+    private const string OwnedUse = "func need<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc use(p: ref/i32 during static, b: ref/i32 during b1) -> i32\n";
+
+    private const string ComparedUse = "func ap<T, F>(x: T, f: F) -> i32\n    F is Callable<(T) -> i32>\n    return f(x@move)\nfunc on<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\n" +
+        "func use(p: ref/i32 during static, b: ref/i32 during b1, f: (ref/i32 during static) -> i32) -> i32\n";
+
+    private const string ConformingUse = "contract Shh\n    func mk(self: ref/Self) -> () -> i32\nstruct Bc<T>\n    Self is Shh when T is Owned, T is Copy\n" +
+        "        public func mk(self: ref/Self) -> () -> i32\n            let y = self.v\n            return func [y] () -> i32 => 7\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+        "func via<X>(x: X) -> () -> i32\n    X is Shh\n    return x.mk()\n" + ErasedUse;
+
+    private const string SameUse = "func same<T>(a: T, b: ref/i32 during a1) -> i32\n    T is ref/i32 during a1\n    return 0\nfunc use(p: ref/i32 during static, b: ref/i32 during b1) -> i32\n";
+
+    private const string TwoFromCase = "func need<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc g<T>(t: ref/T, x: Option<ref/T during k>, y: Option<ref/i32 during k>) -> Option<ref/i32 during k>\n    return y\n" +
+        "func use<t/T>(a: ref/(t/T during o), p: ref/i32 during static) -> i32\n    t is owner or ref\n    T is Owned\n";
+
+    // Each row is valid with p, whose Origin is `static`, at `#`, and rejected there before this rule (each reader asks before the body is
+    // bound: an erasure's Owned, a Constraint's, a Callable's contract, a Function Type's fit, Type identity and a conditional conformance,
+    // InternalInvariant_Kd there); with b, whose b1 is not proven `static`, it keeps its one record. The bounds: the typed argument's, the
+    // payload's, those of a chain of calls, of a cycle of the callee's clauses (one variable, 15.3.6) and of a join.
+    [Theory]
+    [InlineData("typed", TwoFrom + ErasedUse, "    let t = two(#, .None)\n" + ErasedT, "UnprovenConstraint_Kd: return func [t] () -> i32 => t@follow")]
+    [InlineData("payload", TwoFrom + ErasedUse, "    let t = two(p, .Some(#))\n" + ErasedT, "UnprovenConstraint_Kd: return func [t] () -> i32 => t@follow")]
+    [InlineData("chain", TwoFrom + ErasedUse, "    let u = two(p, .Some(#))\n    let w = two(u, .None)\n    let t = two(p, .Some(two(w, .None)))\n" + ErasedT, "UnprovenConstraint_Kd: return func [t] () -> i32 => t@follow")]
+    [InlineData("cycle", TwoCycle + ErasedUse, "    let t = cy(p, .None, .Some(#))\n" + ErasedT, "UnprovenConstraint_Kd: return func [t] () -> i32 => t@follow")]
+    [InlineData("join", TwoFrom + ErasedUse, "    let t = two(p, if p@follow > 0 => .Some(#) else => .None)\n" + ErasedT, "UnprovenConstraint_Kd: return func [t] () -> i32 => t@follow")]
+    [InlineData("erased-twice", TwoFrom + ErasedUse, "    let t = two(#, .None)\n    let c = func [t] () -> (() -> i32)\n        let d = func [t] () -> i32 => t@follow\n        return d@move\n    return c()\n", "UnprovenConstraint_Kd: return d@move")]
+    [InlineData("owned-inside", TwoFrom + OwnedUse, "    let t = two(#, .None)\n    let c = func [t] () -> i32 => need(t)\n    return c()\n", "UnprovenConstraint_Kd: let c = func [t] () -> i32 => need(t)")]
+    [InlineData("callable", TwoFrom + ComparedUse, "    return ap(two(p, .Some(#)), f@move)\n", "UnprovenConstraint_Kd: return ap(two(p, .Some(#)), f@move)")]
+    [InlineData("function-fit", TwoFrom + ComparedUse, "    let t = two(p, .Some(#))\n    return on(t, f@move)\n", "UnprovenOriginContract_Kd: return on(t, f@move)")]
+    [InlineData("conformance", TwoFrom + ConformingUse, "    return via(Bc.init(two(#, .None)))\n", "UnprovenConstraint_Kd: return via(Bc.init(two(#, .None)))")]
+    [InlineData("identity", TwoFrom + SameUse, "    return same(two(p, .Some(#)), p)\n", "UnprovenConstraint_Kd: return same(two(p, .Some(#)), p)")]
+    public void ACallsRegionWithCompleteBoundsIsReadAtItsCallsEnd(string form, string head, string body, string records)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, head + body.Replace('#', 'b') + Main, records.Replace('#', 'b'));
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", head + body.Replace('#', 'p') + Main, string.Empty);
+    }
+
+    // What is not complete stays for the body to decide: a `var`'s region that a later line bounds (b after the call; b and no later line is
+    // the same one region, 15.3.6), also through a chain and in a Closure's body, where the enclosing `var`'s region is fixed; a Borrow of a
+    // local, whose Loan the result holds through every reader; and a bound of some Semantics cases alone.
+    [Theory]
+    [InlineData("var-later", TwoFrom + ErasedUse, "    var v = p\n    let t = two(v, .None)\n    v = b\n" + ErasedT, "UnprovenConstraint_Kd: return func [t] () -> i32 => t@follow")]
+    [InlineData("var-chain", TwoFrom + ErasedUse, "    var v = p\n    let u = two(p, .Some(v))\n    let t = two(u, .None)\n    v = b\n" + ErasedT, "UnprovenConstraint_Kd: return func [t] () -> i32 => t@follow")]
+    [InlineData("var-inside", TwoFrom + ErasedUse, "    var v = p\n    let c = func [v] () -> (() -> i32)\n        let t = two(v, .None)\n        let d = func [t] () -> i32 => t@follow\n        return d@move\n    v = b\n    return c()\n", "UnprovenConstraint_Kd: return d@move")]
+    [InlineData("var-inside-v", TwoFrom + ErasedUse, "    var v = p\n    let c = func [v] () -> (() -> i32)\n        let t = two(v, .None)\n        let d = func [t] () -> i32 => t@follow\n        return d@move\n    v = p\n    return c()\n", "")]
+    [InlineData("loan", TwoFrom + OwnedUse, "    var n = 1\n    let t = two(two(p, .None), .Some(n@ref))\n    n = 2\n    return t@follow\n", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("loan-v", TwoFrom + OwnedUse, "    var n = 1\n    let t = two(two(p, .None), .Some(n@ref))\n    let w = t@follow\n    n = 2\n    return w\n", "")]
+    [InlineData("loan-published", TwoFrom + OwnedUse, "    var n = 1\n    let v = n@ref\n    let c = func [v] () => two(v, .None)\n    let t = c()\n    n = 2\n    return t@follow\n", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("loan-published-v", TwoFrom + OwnedUse, "    var n = 1\n    let v = n@ref\n    let c = func [v] () => two(v, .None)\n    let t = c()\n    let w = t@follow\n    n = 2\n    return w\n", "")]
+    [InlineData("case", TwoFromCase, "    return need(g(a, .None, .Some(p)))\n", "UnprovenConstraint_Kd: return need(g(a, .None, .Some(p)))")]
+    [InlineData("case-v", TwoFromCase, "    origin o outlives static\n    return need(g(a, .None, .Some(p)))\n", "")]
+    public void ACallsRegionWithABoundThatIsNotCompleteWaits(string form, string head, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, head + body + Main, records);
+}

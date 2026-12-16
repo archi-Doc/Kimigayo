@@ -787,6 +787,21 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.Equal(2 * (closures[1] - closures[0]), closures[2] - closures[1]);
     }
 
+    // PLAN G2334 (SPEC 15.3.6, 15.4.4): a chain `let k1 = j1(k0, .None)`, ... whose first value is a parameter: each call's region has one
+    // bound, the value of the one before, so it is read as that parameter's Origin at its call's end and A5's work grows linearly with
+    // n = 10, 20, 40. The same chain from a `var`, whose region the body still bounds, is decided once per region and keeps the cost it had:
+    // each value names the regions before it, at most 4.5x per doubling.
+    [Fact]
+    public void AChainOfCallsWithCompleteBoundsCostsItsLength()
+    {
+        int[] sizes = [10, 20, 40];
+        var work = sizes.Select(static n => OriginWork(Chain(n, "j1", string.Empty))).ToArray();
+        var waits = sizes.Select(static n => OriginWork(Chain(n, "j1", string.Empty).Replace("let k0", "var k0", StringComparison.Ordinal))).ToArray();
+        output.WriteLine($"call chain N {string.Join(", ", sizes)}: {string.Join(' ', work)}; from a var: {string.Join(' ', waits)}");
+        Assert.Equal(2 * (work[1] - work[0]), work[2] - work[1]);
+        Assert.All(Enumerable.Range(1, sizes.Length - 1), i => Assert.True(waits[i] <= 4.5 * waits[i - 1], $"{waits[i - 1]} {waits[i]}"));
+    }
+
     // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
     // parameters, under b = 0 to 6 `owner or ref` binders (each a parameter's), and once with one more binder that admits only `ref`: the
     // Owned judgment reads the regions once per borrow pattern of its varying binders, so ValueInReads doubles exactly with each varying

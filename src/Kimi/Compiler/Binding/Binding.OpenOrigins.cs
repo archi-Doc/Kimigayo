@@ -310,8 +310,15 @@ public sealed partial class Binding
     // keys (CallRegion). IsCallRegion holds; IsSlotRegion and IsSlotVariable do not.
     private BoundOrigin ConstructionRegion(InvocationKoto call, int index) => this.OpenOrigin(call, ConstructionSlotKey - index);
 
-    // SPEC 15.3.6, 15.4.4, 15.6.4 (R1-a; Binding.LocalRegions' RegionBounded reads it): whether a call's region has every bound its
-    // candidate reads, so that the candidate has an answer before the body is bound: its binder node is bound and its bound Type names the
+    // SPEC 15.3.6, 15.4.4, 15.6.4 (R1-a, PLAN G2334; Binding.LocalRegions' RegionBounded reads it): whether a call's region has every bound
+    // its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the region is fixed at
+    // its call, which published its value (FixCallRegions, CompleteMeet). **No candidate:** the region is open, with no recorded upper
+    // bound, at covariant positions alone, so no later use bounds it (below). **None yet** (false): an open region at an invariant or a
+    // contravariant position, which later uses bound, or with a recorded upper bound; and a region fixed at its call whose bounds are not
+    // complete. The last holds also where they reach nothing, a shared raw borrow's anchor or a `let` region with no candidate alone: that
+    // region is told apart from a waiting one only where the body is bound, as the body still bounds an anchor (AnchorSources), and until
+    // then a reader takes the safe answer, undecided.
+    // No candidate: its binder node is bound and its bound Type names the
     // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound. The binder node is the call
     // (its result; a construction's unsupplied slot too, ConstructionRegion), or for the regions keyed
     // elsewhere: an interpolation's segment call (Binding.Interpolation), a function reference's use (Binding.OriginInference); the
@@ -326,6 +333,11 @@ public sealed partial class Binding
     // nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
     private bool CallRegionComplete(BoundOrigin region)
     {
+        if (this.Region(region) is { FixedBy: RegionFixing.Call } row)
+        {
+            return !row.Published.IsEmpty;
+        }
+
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
         return IsCallRegion(region) && result is not null && !this.HasRecordedBound(region) &&
             this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
@@ -581,7 +593,11 @@ public sealed partial class Binding
 
     // SPEC 10.8 ("another argument's Origin at an open position solves it"): the open regions that later evidence fills are an
     // argument's per-call stand-in and a call's unsolved region (CallRegion), the stand-ins (BoundOrigin.IsOpenStandIn); a slot region
-    // (IsSlotRegion) stands for a solved variable and is neither (J2), and a local input is fixed in its body (PLAN G1127 R1).
+    // (IsSlotRegion) stands for a solved variable and is neither (J2), and a local input is fixed in its body (PLAN G1127 R1). Nor is a
+    // region that its own call has fixed (TakesNoLaterBound): it has its bounds, so it is evidence as any other Origin, in either order:
+    // the slot's Origin is the meet of both at a covariant position and is equal to both at an invariant one, at a contravariant one the
+    // strongest lower bound (SPEC 15.3.6); filled, its bound would be lost (`last(p, pick(p, .Some(n@ref)))`).
+    // Nor is a region of an enclosing body, a call's that still forms around this Closure included: it is fixed here (SPEC 15.3.4, 15.6.5).
     // `type` with each open region replaced by the Origin that `other` has at the same position, when that one is an ordinary Origin,
     // or also an open region of `other` (`takeOpen`), so that two open positions keep the earlier region. Unequal structure is left to
     // the caller's ordinary comparison.
@@ -625,8 +641,9 @@ public sealed partial class Binding
             this.originScratch.Return(origins, clearArray: true);
         }
 
-        static BoundOrigin? Fill(BoundOrigin? origin, BoundOrigin? supplied, bool takeOpen)
-            => origin is { IsOpenStandIn: true } && !IsSlotRegion(origin) && supplied is not null && (supplied.Kind != OriginKind.Inference || (takeOpen && supplied.Open)) ? supplied : origin;
+        BoundOrigin? Fill(BoundOrigin? origin, BoundOrigin? supplied, bool takeOpen)
+            => origin is { IsOpenStandIn: true } && !IsSlotRegion(origin) && !this.TakesNoLaterBound(origin) && !EnclosingAtom(origin, this.formingBody) && supplied is not null &&
+                (supplied.Kind != OriginKind.Inference || (takeOpen && supplied.Open)) ? supplied : origin;
     }
 
     /// <summary>The `openOrigins` family's one accessor (DECISIONS BU-220): a kept interner, a source's open regions (Inference atoms whose
