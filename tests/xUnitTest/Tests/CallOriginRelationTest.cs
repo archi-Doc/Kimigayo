@@ -828,18 +828,18 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     public void FunctionTypedParametersRankByStructure()
         => ScalarEmissionTest.EmitFixture("CallOriginRelationFunctionRank", "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make(action: (ref/i32) -> ref/i32) -> i32 => 2\nfunc pickStatic(n: ref/i32) -> ref/i32 during static => $abort(\"never\")\nrequire make(pickStatic) == 2 else => $abort(\"ranked\")", string.Empty);
 
+    // SPEC 23.1 relates a declared relation's clause. Since the owner's O-835 (A) (SPEC 15.3.6) needs' clause makes the call's `a`
+    // `static`, so the one record is p's fit to it, with its destination, and the clause is not related: a class 4 row, by name, until a
+    // fit relates the clause that fixed its Origin.
     [Fact]
     public void ADeclaredRelationRelatesItsClause()
     {
         var source = Clause + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires p outlives static, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
-        Assert.Equal("declared", error.Reason![3].Value);
-
-        // SPEC 23.1: `destination` is a fact of `fit` only; a declared relation relates its clause instead.
-        Assert.Equal(["relation", "longer", "shorter", "source"], error.Reason.Select(static x => x.Name));
-        var related = Assert.Single(error.Related!);
-        Assert.Equal(("relation", "origin a outlives static"), (related.Role, Text(source, related.Span)));
+        Assert.Equal("fit", error.Reason![3].Value);
+        Assert.Equal(["relation", "longer", "shorter", "source", "destination"], error.Reason.Select(static x => x.Name));
+        Assert.Null(error.Related);
     }
 
     // SPEC 15.6.1, 15.6.4 step 3, 23.1.2 (R7-O1 b1; G1128 R1.3 (i), G147 rulings 22 and 23 with the Middle's word of 2026-11-21): the
@@ -1078,9 +1078,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 23.3: the console, the language server and JSON carry the call relation with its related location (Fresh's one record, its
-    // `==`: AFreshEqualityRelatesTheInputThatFixedIt).
+    // `==`: AFreshEqualityRelatesTheInputThatFixedIt). Clause's row went with the owner's O-835 (A): its record is a fit that relates
+    // nothing (ADeclaredRelationRelatesItsClause; a class 4 row, by name).
     [Theory]
-    [InlineData(Clause, "relation", "origin a outlives static")]
     [InlineData(Fresh, "relation", "p")]
     public void EveryOutputCarriesTheCallRelation(string body, string role, string related)
     {

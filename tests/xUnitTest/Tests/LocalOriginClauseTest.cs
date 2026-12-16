@@ -464,9 +464,11 @@ public partial class LocalOriginClauseTest
     // `at` (SPEC 15.3.6, 15.6.1, 15.6.5), for a fit and for a local clause through the slot's region alike (R7-O1 H: the clause is A5's
     // row, recorded at the initializer that supplies `x.s`, D5; b1's whole-meet record was Binding's, its code kept by the Borrow's;
     // the Middle's Phase 5 ruling). `twins` lists the records at other sites, primary, code, label and related roles (none since R7-O1 H
-    // but the returned row's conflict at a's storage end, G1549; an added record, counted by DECISIONS Q13).
+    // but the returned row's conflict at a's storage end, G1549; an added record, counted by DECISIONS Q13). The owner's O-835 (A): the
+    // local clause `x.s outlives static` fixes x.s to `static`, so the first row's record is the initializer's fit to it, its clause no
+    // longer related (a class 4 row, by name).
     [Theory]
-    [InlineData("func f(a: uniq/i32) -> i32\n    let h0 = H.init(a@ref)\n    let h: H{x} = h0@move\n        origin x.s outlives static\n    return 0\n", "h0@move", "a@ref", "", "outlives|a|static|declared")]
+    [InlineData("func f(a: uniq/i32) -> i32\n    let h0 = H.init(a@ref)\n    let h: H{x} = h0@move\n        origin x.s outlives static\n    return 0\n", "h0@move", "a@ref", "", "outlives|a|static|fit|H")]
     [InlineData(
         "func f(a: uniq/i32) -> ref/i32 during static\n    let h0 = H.init(a@ref)\n    return h0.item\n",
         "h0.item",

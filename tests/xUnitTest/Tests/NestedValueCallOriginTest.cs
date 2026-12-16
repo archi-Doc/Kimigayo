@@ -22,17 +22,16 @@ public class NestedValueCallOriginTest
         var error = Assert.Single(check.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), error.Code);
         Assert.Equal("n@ref", source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
-        Assert.Equal("declared", error.Reason!.Single(x => x.Name == "source").Value);
-        Assert.Contains(error.Related!, x => x.Role == "relation" && source.Substring(x.Span!.Value.Start, x.Span.Value.Length) == "origin p outlives static");
+        // The owner's O-835 (A) (SPEC 15.3.6): pin's clause makes the call's p `static`, so the record at the supplying argument is its
+        // fit, which does not relate the clause (a class 4 row, by name: a fit does not know the clause that fixed its Origin).
+        Assert.Equal("fit", error.Reason!.Single(x => x.Name == "source").Value);
+        Assert.DoesNotContain(error.Related ?? [], x => x.Role == "relation");
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(new(check.Diagnostics, check.Sources), string.Empty);
         Assert.Contains("requires the borrow n@ref outlives static, which is false", console.Text, StringComparison.Ordinal);
-        Assert.Contains(" = relation: ", console.Text, StringComparison.Ordinal);
         var identity = SourceIdentity.FromPath(check.Sources[error.Source].Path);
         var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, true)[identity]);
         Assert.Equal((error.Code, error.Display!.Range), (sent.Code, sent.Range));
-        var clause = error.Related!.Single(x => x.Role == "relation");
-        Assert.Contains(sent.RelatedInformation!, x => x.Location.Range == clause.Range);
     }
 
     [Theory]

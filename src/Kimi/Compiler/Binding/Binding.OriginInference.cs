@@ -111,6 +111,7 @@ public sealed partial class Binding
         inference.Marked.Clear();
         inference.Folded.Clear();
         inference.SlotVariableCount = 0;
+        inference.Clauses.Clear();
         return inference;
     }
 
@@ -233,6 +234,7 @@ public sealed partial class Binding
             inference.Discover(longer, 0);
             inference.Discover(shorter, 0);
             inference.Add(longer, shorter);
+            AddStaticClause(inference.Clauses, longer, shorter, relation.Equality);
             if (relation.Equality)
             {
                 inference.Add(shorter, longer);
@@ -272,6 +274,7 @@ public sealed partial class Binding
     {
         var use = inference.Use;
         inference.Failure = default;
+        CloseStatics(inference.Statics, inference.Clauses, InComparison(inference.Comparison) ? inference.Clauses.Count : 0); // A call's alone (SPEC 15.3.6).
 
         // Preliminary Type inference may have proposed values. Recompute every mentioned
         // Origin from its bounds, keeping contextual inputs that have no Origin equation.
@@ -398,6 +401,11 @@ public sealed partial class Binding
         // outlives the other. `shortens`: an input's well-formedness may shorten the meet (not for an invariant variable).
         (BoundOrigin? Upper, BoundOrigin? Lower, ComparisonFailure Conflict) Limits(BoundOrigin variable, bool shortens, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
+            if (inference.Statics.Contains(variable))
+            {
+                return (BoundOrigin.Static, BoundOrigin.Static, default); // SPEC 15.3.6: fixed as by a written equality; every bound is judged at it.
+            }
+
             BoundOrigin? upper = null;
             var floors = this.originScratch.Rent(inference.Bounds.Count);
             try
@@ -621,7 +629,7 @@ public sealed partial class Binding
                     var region = this.CallRegion(use, variable);
                     var (upper, lower, _) = Limits(variable, true, origins, inputs, slotValues);
                     departed[v] = upper is null && lower is not null ? lower : departed[v];
-                    solutions[v] = upper is not null ? this.Meet(inference.Open(this, region, upper), region) : region;
+                    solutions[v] = inference.Statics.Contains(variable) ? BoundOrigin.Static : upper is not null ? this.Meet(inference.Open(this, region, upper), region) : region;
                 }
 
                 for (var v = 0; v < count; v++)
@@ -1116,6 +1124,13 @@ public sealed partial class Binding
         // premises solve (DiscoverPremiseOrigins, the one writer); empty for a solve without such positions. The first published "which
         // position fixes this Origin" fact: U4's Decided column takes it over (its removal condition).
         internal List<BoundOrigin> PremiseSolved { get; } = new();
+
+        // SPEC 15.3.6 (the owner's O-835 (A)): the callee's declared relations (CollectDeclaredRelations) and the clauses that the declared
+        // Types in its instantiated inputs and result publish (Binding.FixStatics), `Longer outlives Shorter` (AddStaticClause), and the variables they make
+        // `static`, closed once at each solve's start (CloseStatics): each has that value (Limits, WriteOpenings), every bound judged at it.
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Clauses { get; } = new();
+
+        internal HashSet<BoundOrigin> Statics { get; } = new(ReferenceEqualityComparer.Instance);
 
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
         // equality failed (two fixed equality partners not proven equal; its record is the partners' `==`, formed by the fits) and every
