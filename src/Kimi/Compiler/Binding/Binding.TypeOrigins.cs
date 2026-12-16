@@ -433,7 +433,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (longer.Projection is { } projection && !this.FixedRelation(projection, outer))
+        if (longer.Projection is { } projection && !this.FixedRelation(projection, outer, default))
         {
             this.RetainParts(row, projection);
             return;
@@ -443,18 +443,20 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether the relation of the atom of `projection` (OwnedOrigin) to `outer` has only ends fixed in
-    // the forming body (FixedIn), `outer` and every Origin that the projection names. Only then do the body's premises state the atom's
-    // relation in the terms of its ends, so a written layer's row waits for them whole (RetainRow). Temporary, as RetainRow's branch.
-    private bool FixedRelation(BoundType projection, BoundOrigin outer)
+    // the forming body (FixedIn), `outer` and every Origin that the projection names, none of them one that `comparison` quantifies
+    // (CallableInstance.Quantifies; none outside a comparison). Only then do the body's premises state the atom's relation in the terms
+    // of its ends: a written layer's row waits for them whole (RetainRow), and a comparison asks them (WellFormedPremises.StatedWhole).
+    // Temporary, as both.
+    private bool FixedRelation(BoundType projection, BoundOrigin outer, in CallableInstance comparison)
     {
-        if (!FixedIn(outer, this.formingBody))
+        if (!FixedIn(outer, this.formingBody) || comparison.Quantifies(outer))
         {
             return false;
         }
 
         foreach (var origin in this.SummaryOf(projection).Nodes)
         {
-            if (!FixedIn(origin, this.formingBody))
+            if (!FixedIn(origin, this.formingBody) || comparison.Quantifies(origin))
             {
                 return false;
             }

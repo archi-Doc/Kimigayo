@@ -34,6 +34,9 @@ namespace Kimi.Compiler;
 // it and change of its substituted part between consecutive meets of that pair, and whether that bounds a form whose argument parts
 // alternate beside a shared pattern part is unshown (PLAN G387). One premise session from construction to Dispose (PLAN G778). The
 // frames are Binding's scratch (wellFormedFrames), one stack per nesting level, returned at Dispose.
+// An unresolved projection below a layer is one question, the one atom for what it stores (OwnedOrigin; SPEC 15.2.3; PLAN G2264), never
+// its Origin arguments or its parts, and no item where the whole is held (StatedWhole). Beside the evidence of a call's bounds or of a
+// binding without a written Type, a projection there is the evidence's own, which is well formed: it fits only itself, its arguments invariant.
 // Must not: judge, record, oblige or bound: a verdict and its consequence are the consumer's.
 public sealed partial class Binding
 {
@@ -156,7 +159,7 @@ public sealed partial class Binding
         internal readonly Koto? Definition => this.definition;
 
         // Whether the argument's Type is the evidence itself (a call's bounds, a body's inferred Type), not a Type the use's fit relates:
-        // it keeps no premise (NextStored) and spares no clause (TypeClauses).
+        // it keeps no premise (NextStored), holds a projection's atom by its place (StatedWhole) and spares no clause (TypeClauses).
         private readonly bool ArgumentIsEvidence => this.subject is WellFormedSubject.Bounds or WellFormedSubject.InferredType;
 
         public readonly WellFormedPremises GetEnumerator() => this;
@@ -423,8 +426,17 @@ public sealed partial class Binding
                 // atom step: the expression that formed it relates its atom (a call's result obligation, a premise, a finite Borrow, a
                 // Field read under its holder's published well-formedness), and its walk would state that relation twice. A held
                 // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins). An
-                // unresolved projection is its atom alone (SPEC 15.2.3), never its subject's and its Contract reference's parts (PartCount).
-                return this.subject != WellFormedSubject.InferredType && !frame.Signature && this.binding.OwnedOrigin(type) is { } owned &&
+                // unresolved projection is one question, its atom, asked where the whole is not held (StatedWhole, whose Premise formed
+                // the item then), never its Origin arguments or its subject's and its Contract reference's parts (SPEC 15.2.3: no
+                // stored Origins of it; PartCount).
+                var asked = this.subject != WellFormedSubject.InferredType && !frame.Signature;
+                if (type.Kind == BoundTypeKind.AssociatedProjection)
+                {
+                    this.depth--;
+                    return asked && !this.StatedWhole(pattern, type, argument, frame.ByBinding);
+                }
+
+                return asked && this.binding.OwnedOrigin(type) is { } owned &&
                     this.Premise(pattern is null ? null : this.binding.OwnedOrigin(pattern), type, owned, kept is null ? null : this.binding.OwnedOrigin(kept), BorrowPattern.None, frame.ByBinding);
             }
 
@@ -466,6 +478,21 @@ public sealed partial class Binding
 
             this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, condition, type, null, Equality: false, byBinding);
             return true;
+        }
+
+        // SPEC 15.2.3 (PLAN G2264): whether the relation of the atom of the projection `type` (OwnedOrigin) holds at the layer, as a premise
+        // does: kept by the argument's projection, proven by the result's definition, or proven by the premises at the use, but for bounds,
+        // and in a comparison but where every end is fixed in the forming body and none is one the comparison quantifies (FixedRelation):
+        // those its instance images Origin by Origin, never inside the projection. Evidence holds by its place (ArgumentIsEvidence): a local's
+        // Type has regions for the arguments of its initializer's projection, so the two are never one Type. Where it does not hold, the
+        // atom's item is Current (Premise). Temporary until O-757's 2c.
+        private bool StatedWhole(BoundType? pattern, BoundType type, BoundType? argument, bool byBinding)
+        {
+            var owned = this.binding.OwnedOrigin(type)!;
+            return (argument is not null && this.ArgumentIsEvidence) ||
+                !this.Premise(pattern is null ? null : this.binding.OwnedOrigin(pattern), type, owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None, byBinding) ||
+                (this.subject != WellFormedSubject.Bounds && (!InComparison(this.comparison) || this.binding.FixedRelation(type, this.layer.Substituted, this.comparison)) &&
+                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, this.use, this.binding.formingBody, this.layer.Condition));
         }
 
         // Whether two Origins are one as the fit reads them at the use (OriginAtUse: a `let` region of the use's body as its value; PLAN
