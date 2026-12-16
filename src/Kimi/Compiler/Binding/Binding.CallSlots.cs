@@ -676,7 +676,7 @@ public sealed partial class Binding
                 previous = this.ClassForm(previous, frame.View, out _); // the evidence is formed at Infer's head
 
                 var held = false;
-                if (((relateLater && !structural) || evidence is not null) && (ReferenceEquals(previous, actual) ||
+                if ((relateLater || evidence is not null) && (ReferenceEquals(previous, actual) ||
                     (this.FitsStructuralPart(actual, previous, out held) && this.FitsStructuralPart(previous, actual))))
                 {
                     // SPEC 10.8 (as revised; O-450 (a), O-451 (a)), 15.3.6: Origin evidence for a slot never makes the candidate
@@ -745,7 +745,7 @@ public sealed partial class Binding
             }
 
             frame.SetType(slot, actual);
-            if ((relateLater && !structural) || evidence is not null || reference)
+            if (relateLater || evidence is not null || reference)
             {
                 frame.AddBinding(slot, actual, polarity);
             }
@@ -856,7 +856,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (ReferenceEquals(previous, supplied) || (((relateLater && !structural) || evidence is not null) && previous.ContainsOpenSlot != supplied.ContainsOpenSlot))
+            if (ReferenceEquals(previous, supplied) || ((relateLater || evidence is not null) && previous.ContainsOpenSlot != supplied.ContainsOpenSlot))
             {
                 return true;
             }

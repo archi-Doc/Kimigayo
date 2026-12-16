@@ -322,7 +322,7 @@ public sealed partial class Binding
                 if (this.FixedSlot(g) || !this.Frame.BindsDistinctTypes(g) || this.Frame.Bindings(g) is not { } head || !CarriesOrigin(head))
                 {
                     // PLAN G2342 (SPEC 15.6.4 step 3): a slot whose one binding names an evidence variable is a solution of the same solve,
-                    // which values the variable under the pairs that solution owes (CollectOwedPremises; C1 ruling 48).
+                    // well formed as a skeleton is.
                     if (this.OriginInference is { SlotVariableCount: > 0 } solve && this.Types[g] is { } held && binding.NamesSlotVariable(held, solve))
                     {
                         binding.CollectInputPremises(held, held, null, solve, this.Call, default);

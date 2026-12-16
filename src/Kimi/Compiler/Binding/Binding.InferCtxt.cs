@@ -120,6 +120,12 @@ public sealed partial class Binding
 
         internal ReadOnlySpan<BoundLength?> FixedLengths => this.store.FixedLengths(this.id);
 
+        // SPEC 10.1 step 4, 10.8 (PLAN G2225): the Type the expected result gave a slot that no source had bound (InferExpectedResult), kept
+        // across the solve's re-trials and its fixed reseeding, where a completed part binds the slot again (StatesSolution).
+        internal ReadOnlySpan<BoundType?> ExpectedTypes => this.store.ExpectedTypes(this.id);
+
+        internal void SetExpectedType(int slot, BoundType value) => this.store.SetExpectedType(this.id, slot, value);
+
         internal void SetType(int slot, BoundType? value) => this.store.SetType(this.id, slot, value);
 
         internal SlotBinding? Bindings(int slot) => this.store.Bindings(this.id, slot);
@@ -160,6 +166,7 @@ public sealed partial class Binding
         private bool[][] open = new bool[8][];
         private BoundType?[][] fixedTypes = new BoundType?[8][];
         private BoundLength?[][] fixedLengths = new BoundLength?[8][];
+        private BoundType?[][] expectedTypes = new BoundType?[8][];
         private int[] free = new int[8];
         // PLAN G924 AF-3b v3-A: the in-flight owners' frames by level (an owner's level is its index), and per frame whether it is one.
         private int[] owners = new int[4];
@@ -192,6 +199,7 @@ public sealed partial class Binding
                     Array.Resize(ref this.open, this.frameCount * 2);
                     Array.Resize(ref this.fixedTypes, this.frameCount * 2);
                     Array.Resize(ref this.fixedLengths, this.frameCount * 2);
+                    Array.Resize(ref this.expectedTypes, this.frameCount * 2);
                     Array.Resize(ref this.free, this.frameCount * 2);
                     Array.Resize(ref this.owning, this.frameCount * 2);
                 }
@@ -205,6 +213,7 @@ public sealed partial class Binding
                 this.open[id] = [];
                 this.fixedTypes[id] = [];
                 this.fixedLengths[id] = [];
+                this.expectedTypes[id] = [];
             }
 
             if (this.types[id].Length < capacity)
@@ -217,6 +226,7 @@ public sealed partial class Binding
                 this.open[id] = new bool[Math.Max(capacity, 4)];
                 this.fixedTypes[id] = new BoundType?[Math.Max(capacity, 4)];
                 this.fixedLengths[id] = new BoundLength?[Math.Max(capacity, 4)];
+                this.expectedTypes[id] = new BoundType?[Math.Max(capacity, 4)];
             }
 
             this.nodes[id] = node;
@@ -238,6 +248,7 @@ public sealed partial class Binding
             Array.Clear(this.open[frame.Id]);
             Array.Clear(this.fixedTypes[frame.Id]);
             Array.Clear(this.fixedLengths[frame.Id]);
+            Array.Clear(this.expectedTypes[frame.Id]);
             this.free[this.freeCount++] = frame.Id;
             if (--this.rented == 0)
             {
@@ -319,6 +330,14 @@ public sealed partial class Binding
         internal ReadOnlySpan<BoundType?> FixedTypes(int id) => this.fixedTypes[id];
 
         internal ReadOnlySpan<BoundLength?> FixedLengths(int id) => this.fixedLengths[id];
+
+        internal ReadOnlySpan<BoundType?> ExpectedTypes(int id) => this.expectedTypes[id];
+
+        internal void SetExpectedType(int id, int slot, BoundType value)
+        {
+            Debug.Assert(this.depth == 0, "An expected binding is written only with no snapshot open.");
+            this.expectedTypes[id][slot] = value;
+        }
 
         internal void SetFixedType(int id, int slot, BoundType? value)
         {

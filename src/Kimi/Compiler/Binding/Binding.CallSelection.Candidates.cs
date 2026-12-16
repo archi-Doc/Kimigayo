@@ -387,9 +387,13 @@ public sealed partial class Binding
 
         for (var g = 0; g < CallSlotCount(function); g++)
         {
-            if (solution.Types[g] is null)
+            if (solution.Types[g] is not { } given)
             {
                 filled.Remove(g);
+            }
+            else if (filled.Contains(g))
+            {
+                solution.Frame.SetExpectedType(g, given);
             }
         }
 
