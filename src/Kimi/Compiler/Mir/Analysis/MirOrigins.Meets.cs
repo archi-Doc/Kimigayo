@@ -8,7 +8,7 @@ namespace Kimi.Compiler.Mir;
 //   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node;
 //   first, the same in-edge into m read, m with each region it names read as its candidate in the class's case (TyCtxt.ReadMeet; SPEC
 //   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below;
-//   and likewise each in-edge into a region whose value left a bound out or Owned read (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with
+//   and likewise each in-edge into a region whose value left a bound out (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with
 //   that same reading, whose own in-edges are related to it.
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
 //   (TyCtxt.MeetOperand), a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table) and a read meet by
@@ -68,7 +68,7 @@ internal sealed partial class MirOrigins
         MirDataflow.Grow(ref this.lawShorter, nodes);
         for (var v = 0; v < nodes; v++)
         {
-            this.lawShorter[v] = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed && types.ReadsShorter(this.slice.Atoms[v].Atom, borrows);
+            this.lawShorter[v] = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed && types.ReadsShorter(this.slice.Atoms[v].Atom);
             any |= this.lawShorter[v] || this.IsMeet(v);
         }
 

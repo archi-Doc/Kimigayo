@@ -122,7 +122,7 @@ internal sealed partial class TyCtxt
 
     // SPEC 15.3.6, 15.6.5 (PLAN G2297, G2267): whether what a reader takes as an atom's value may be no end of everything above the atom (A5's
     // meet law).
-    internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows) => binding.ReadsShorter(origin, borrows);
+    internal bool ReadsShorter(BoundOrigin origin) => binding.ReadsShorter(origin);
 
     // SPEC 8.15.2, 15.3.6, 15.6.5 (RS-6b): the binders the values of the regions the body's view reads by value (rows 5 and 6) depend on,
     // formed at the first read (Binding.ValueBinders).

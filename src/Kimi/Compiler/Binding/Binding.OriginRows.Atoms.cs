@@ -66,8 +66,8 @@ public sealed partial class Binding
     // G1975, G2006, G2034): the index of a table meet with each region of `body` it names read as its candidate in the Semantics case whose
     // borrow binders are `borrows`, over the class's case set CaseSet(borrows, fixedBinders) (RS-6b c2a: a class reads its values there,
     // A5's meet law), the value a reader outside the body's chains takes for it (a Closure body, a published result, `Owned`):
-    // a region variable's RegionValue, a call's open region's SourcesValue, a raw anchor that Owned read by its sources that reading
-    // (AnchorReading, the view's anchorReadings; the owner's O-744 (A), DECISIONS R7-M333), read in turn; a region with none there stays. The meet itself
+    // a region variable's RegionValue, a call's open region's SourcesValue, read in turn; a region with none there stays, a raw anchor
+    // among them, whose `static` no reader takes (the owner's O-822 (B)). The meet itself
     // where no operand has one. A5's meet law relates the meet's in-edge to it (MirOrigins.Meets.cs): the one form in which a reader's
     // candidate enters the meet (DECISIONS R7-M302).
     internal int ReadMeetIn(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern fixedBinders, SourceRef site)
@@ -181,8 +181,7 @@ public sealed partial class Binding
         return result;
     }
 
-    // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), and each raw anchor that Owned read by its sources,
-    // of whichever body, as that reading (anchorReadings), `origin` itself where nothing is read; each region
+    // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), `origin` itself where nothing is read; each region
     // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable, not PublishesSources: a `let`
     // region fixed with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the
     // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, PositionValue's
@@ -201,8 +200,7 @@ public sealed partial class Binding
             return moved ? read : origin;
         }
 
-        var anchor = origin.Kind == OriginKind.Anchor && this.anchorReadings.ContainsKey(origin);
-        if (!anchor && !RegionIn(origin, body))
+        if (!RegionIn(origin, body))
         {
             return origin;
         }
@@ -212,20 +210,7 @@ public sealed partial class Binding
             return known;
         }
 
-        BoundOrigin? value;
-        if (anchor)
-        {
-            value = this.anchorReadings[origin];
-        }
-        else if (RegionVariable(origin))
-        {
-            value = this.Table.At(origin, cases);
-        }
-        else
-        {
-            value = this.SourcesValue(origin, cases.Fixed);
-        }
-
+        var value = RegionVariable(origin) ? this.Table.At(origin, cases) : this.SourcesValue(origin, cases.Fixed);
         known = value is null ? origin : this.ReadAt(value, cases, body);
         this.readRegions[origin] = known;
         return known;

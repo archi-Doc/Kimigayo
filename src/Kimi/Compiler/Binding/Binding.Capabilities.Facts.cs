@@ -17,8 +17,7 @@ namespace Kimi.Compiler;
 // - Outputs: a work's Result, which the fixpoint compares, its Cause, settled after the verdicts as a function of them, and its payload,
 //   which the fixpoint never compares: the erasure's Owned owner reads it, for a call's applicability (SPEC 10.1 step 5,
 //   ErasedArgumentsEnvironment) and for the conversion's record (OwnedMember). A part is kept only when it is not Proven, so premises
-//   that prove a part leave none. StaticOrigin marks each raw anchor it reads by its sources (anchorMarks), which the C1-F4 view's
-//   walk reads (DECISIONS R7-M333).
+//   that prove a part leave none.
 // - Determinism: a dependent is queued again whenever a part's Result changes, so the final evaluation sees each part's final
 //   verdict; a part's Origin can still change without a re-queue, and a Result only rises in the information order (every work starts
 //   Unknown; Binding.Capabilities), so a copied Origin still fails (it may not be the first), as for the U fact; the queue order is
@@ -32,10 +31,6 @@ namespace Kimi.Compiler;
 // - Prohibitions: no proof of the engine reads a payload; nothing here schedules or evaluates a work (Binding.Capabilities).
 public sealed partial class Binding
 {
-    // SPEC 15.6.5 (the owner's O-744 (A), DECISIONS R7-M333): each raw anchor StaticOrigin read by its sources in the run (AnchorWaits' mark;
-    // cleared at each run's start, BeginRun). Its one reader is the C1-F4 view's walk, which gives each its reading (anchorReadings).
-    private readonly HashSet<BoundOrigin> anchorMarks = new(ReferenceEqualityComparer.Instance);
-
     // The node a judgment in `scope` is made at: its owner, or a function's body for the function's own scope (its literal is a node of the
     // enclosing body, so a reading there would take the enclosing body's `let` regions as values).
     private static Koto JudgedAt(BindingScope scope)
@@ -73,9 +68,8 @@ public sealed partial class Binding
     // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
     // judgment's cases, from that pattern's premises (its borrows and the slot's Condition are the proof's condition, 15.6.5), each region
     // the judgment's body reads as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is
-    // bound, one fixed at its call, a region the body carries; R7-O2 A1+A2), and each raw anchor the body formed, itself the read or a
-    // source of an open region it names (WithOpenAnchors), as the meet of its sources, itself among them (AnchorSources; 15.6.5: an inner node of the body's chains, PLAN G1997), which has no answer until the
-    // body is bound (AnchorWaits) and is marked as read so (anchorMarks, DECISIONS R7-M333), a region a nested signature names staying the
+    // bound, one fixed at its call, a region the body carries; R7-O2 A1+A2); a raw anchor the body formed is a region with no
+    // candidate, never proven (NamesOwnAnchor; the owner's O-822 (B)), and a region a nested signature names stays the
     // region (SPEC 15.3.4); every pattern is read, so the deferral fact is ORed over them, and proven until one fails. The judgment varies
     // by case only where its read takes a per-case value (ValueIn's Cased, published by its one reading): its cases are its definition's
     // (VaryingBinders of the judgment's node's definition, the definition of every region such a read takes), each read at the pattern's
@@ -125,13 +119,7 @@ public sealed partial class Binding
             var borrows = slot & varying;
             while (true)
             {
-                read = this.WithOpenAnchors(read, body, varying, borrows);
-                read = this.AnchorSources(read, body);
-                if (this.AnchorWaits(read, body))
-                {
-                    (this.readsUnboundedRegion, proven) = (true, false);
-                }
-
+                proven &= !NamesOwnAnchor(read, body);
                 var condition = borrows | slot;
                 if (proven && !leaf.Holds(read, BoundOrigin.Static, condition))
                 {
@@ -169,39 +157,17 @@ public sealed partial class Binding
         return ConstraintProof.Unknown;
     }
 
-    // SPEC 15.3.6, 15.6.5 (PLAN G2274): StaticOrigin's read `origin` met with each raw anchor `body` formed that is a source of a call's open
-    // region which `origin` is or meets. The oracle that reads such a region (SolvedStatic) takes the anchor as above every Origin of the
-    // body, as a fit may; Owned asks what the body holds during it, so it reads the anchor as a direct one, by its own sources. An entry
-    // absent in the pattern `borrows` of the binders that vary is no source there.
-    private BoundOrigin WithOpenAnchors(BoundOrigin origin, ExecutableBody body, BorrowPattern varying, BorrowPattern borrows)
-    {
-        var read = origin;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            read = this.Meet(read, this.WithOpenAnchors(origin.Operands[i], body, varying, borrows));
-        }
-
-        foreach (var source in origin.IsOpenStandIn ? this.LocalRegionSources(origin) : [])
-        {
-            if (source.Origin.Kind == OriginKind.Anchor && FormedIn(source.Origin, body) && (source.Condition & varying).PresentIn(borrows))
-            {
-                read = this.Meet(read, source.Origin);
-            }
-        }
-
-        return read;
-    }
-
     // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no
     // slot value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
     // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed
-    // it, R1-a), under the judgment's condition (each source under it with its own Condition, the entry rule); a region variable, a region
+    // it, R1-a), and no own raw anchor is a source of any (OpensOnOwnAnchor: such a region has no candidate, NamesOwnAnchor's rule; PLAN
+    // G2274), under the judgment's condition (each source under it with its own Condition, the entry rule); a region variable, a region
     // slot or a local input (IsOpenStandIn false; PLAN G1756), is read through ValueIn alone (its candidate in a body that reads it so; a
     // region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
         if (RegionOperand(origin) is not { Binder: { } binder } region || !region.IsOpenStandIn || !ReferenceEquals(BodyOwner(binder), function) ||
-            !this.RegionBounded(region))
+            !this.RegionBounded(region) || this.OpensOnOwnAnchor(origin))
         {
             return false;
         }
@@ -344,26 +310,43 @@ public sealed partial class Binding
     // An Owned query's subject rest (ProveOwned): the work that judged it (none when no work did) and its scope.
     private readonly record struct OwnedRest(CapabilityWork? Work, BindingScope Scope);
 
-    // SPEC 15.6.5, 15.3.6 (PLAN G1997): whether `origin` is or meets a raw anchor `body` formed while that body is being bound
-    // (RegionBounded): a later line can still put a source above it, so StaticOrigin's read of it has no answer yet, as a `var` region's.
-    // Each anchor `body` formed that `origin` is or meets, which StaticOrigin reads by its sources (AnchorSources: itself among them, and
-    // each anchor that is a source of it, read in turn), is marked as read so (anchorMarks), waiting or not: that reading is the candidate
-    // the Constraint proof takes (AnchorReading; DECISIONS R7-M333).
-    private bool AnchorWaits(BoundOrigin origin, ExecutableBody body)
+    // SPEC 15.2.3, 15.6.5 (the owner's O-766 (B), O-770 (B2), O-822 (B)): whether `origin` is or meets a raw anchor `body` formed: an inferred
+    // region with no candidate, whatever its body's relations put above it, so not `static`. The premises answer another question of it,
+    // a fit's: it is above every Origin of its body (AnchorsTopIn). In a body that carries it, it is a fixed Origin with no premise.
+    private static bool NamesOwnAnchor(BoundOrigin origin, ExecutableBody body)
     {
-        var waits = false;
-        for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
+        for (var i = 0; i < origin.Operands.Count; i++)
         {
-            waits |= this.AnchorWaits(origin.Operands[i], body);
+            if (NamesOwnAnchor(origin.Operands[i], body))
+            {
+                return true;
+            }
         }
 
-        if (origin.Kind != OriginKind.Anchor || !FormedIn(origin, body))
+        return origin.Kind == OriginKind.Anchor && FormedIn(origin, body);
+    }
+
+    // Whether an open region (SolvedStatic's) that `origin` is or meets has an own raw anchor among its sources (LocalRegionSources, in
+    // whatever case: one present in some case alone is not `static` there), which the oracle's reading takes as above `static`.
+    private bool OpensOnOwnAnchor(BoundOrigin origin)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
         {
-            return waits;
+            if (this.OpensOnOwnAnchor(origin.Operands[i]))
+            {
+                return true;
+            }
         }
 
-        this.anchorMarks.Add(origin);
-        return !this.RegionBounded(origin);
+        foreach (var source in origin.IsOpenStandIn ? this.LocalRegionSources(origin) : [])
+        {
+            if (NamesOwnAnchor(source.Origin, origin.Body))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region. A

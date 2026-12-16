@@ -47,9 +47,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
     // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
-    // declared Types publish, from `start` on) put above it, directly or through one another: each is equal to `static`, as by a written
-    // equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations. Each end keeps the clause that put
-    // it there, which a fit to it relates (LocalRegion.StaticClause; SPEC 23.1).
+    // declared Types publish, from `start` on) put above it, directly or through one another, a meet once each operand is: each is equal to
+    // `static`, as by a written equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations. Each end
+    // keeps the clause that put it there, which a fit to it relates (LocalRegion.StaticClause; SPEC 23.1).
     private static void CloseStatics(Dictionary<BoundOrigin, OriginRelationKoto?> statics, List<(BoundOrigin Longer, BoundOrigin Shorter, OriginRelationKoto? Clause)> clauses, int start)
     {
         statics.Clear();
@@ -58,8 +58,21 @@ public sealed partial class Binding
             grown = false;
             for (var i = start; i < clauses.Count; i++)
             {
-                grown |= statics.ContainsKey(clauses[i].Shorter) && statics.TryAdd(clauses[i].Longer, clauses[i].Clause);
+                grown |= Holds(clauses[i].Shorter) && statics.TryAdd(clauses[i].Longer, clauses[i].Clause);
             }
+        }
+
+        bool Holds(BoundOrigin end)
+        {
+            for (var i = 0; end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+            {
+                if (!statics.ContainsKey(end.Operands[i]))
+                {
+                    return false;
+                }
+            }
+
+            return end.Kind == OriginKind.Intersection || statics.ContainsKey(end);
         }
     }
 

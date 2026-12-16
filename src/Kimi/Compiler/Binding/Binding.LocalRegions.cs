@@ -3472,8 +3472,8 @@ public sealed partial class Binding
     // bound of the region below). A meet that holds `from` is no such node: the walk reached it as an Origin that outlives `from`, which
     // outlives it as its operand, so the two are one variable and its bounds are `from`'s (15.3.6; PLAN G2338). Each other one stays as
     // the walk otherwise reads it: an anchor a source, a meet its operands; with ReachedRegion's `let` region with no candidate, these
-    // are the nodes a call's value reads as fixed. A walk that starts at the node follows them (AnchorSources: Owned's reading, R7-M312; a
-    // `let` region's sources, 15.8.2), and its own body's chains judge them.
+    // are the nodes a call's value reads as fixed. A walk that starts at the node follows them (AnchorSources, a `let` region's sources:
+    // 15.8.2), and its own body's chains judge them.
     private bool FollowsRow(BoundOrigin node, BoundOrigin from)
         => !this.SourcesAreValue(from) || (node.Kind == OriginKind.Intersection ? HoldsOrigin(node, from) : node.Kind != OriginKind.Anchor);
 

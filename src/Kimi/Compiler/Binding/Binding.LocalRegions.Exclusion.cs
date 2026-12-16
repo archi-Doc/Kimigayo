@@ -29,27 +29,12 @@ public sealed partial class Binding
     private readonly List<BoundOrigin> exclusionMembers = new(); // LeaveOut's variable, whose members a walk does not pass.
     private readonly List<int> exclusionLeft = new(); // LeaveOut's bounds that take no part, by index.
 
-    // SPEC 15.3.6, 15.6.5 (O-747 (A); PLAN G2297, G2267): whether what a reader takes as the value of `origin`, a region of a body, in the case
-    // whose borrows are `borrows` may not be outlived by every Origin the body puts above the region, so that A5 relates each of the region's
-    // in-edges to that value (ReadMeetIn), as a meet's: its candidate leaves a bound out, a call's region fewer sources than it has
-    // (ValueSources), any other region one of the bounds recorded on it (LeaveOut), or a region fixed at its call has for value a raw anchor
-    // Owned read by its sources (anchorReadings). A function of the rows, so of no reader's order.
-    internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
-    {
-        if (this.SourcesAreValue(origin) ? this.ValueSources(origin).Length < this.LocalRegionSources(origin).Length : RegionVariable(origin) && this.LeavesOut(origin))
-        {
-            return true;
-        }
-
-        var value = this.anchorReadings.Count != 0 && this.FixedAtCall(origin) ? this.SourcesValue(origin, borrows) : null;
-        var found = value is not null && this.anchorReadings.ContainsKey(value);
-        for (var i = 0; !found && i < value?.Operands.Count; i++)
-        {
-            found = this.anchorReadings.ContainsKey(value.Operands[i]);
-        }
-
-        return found;
-    }
+    // SPEC 15.3.6, 15.6.5 (O-747 (A); PLAN G2297, G2267): whether what a reader takes as the value of `origin`, a region of a body, may not be
+    // outlived by every Origin the body puts above the region, so that A5 relates each of the region's in-edges to that value (ReadMeetIn), as
+    // a meet's: its candidate leaves a bound out, a call's region fewer sources than it has (ValueSources), any other region one of the
+    // bounds recorded on it (LeaveOut). A function of the rows, so of no reader's order.
+    internal bool ReadsShorter(BoundOrigin origin)
+        => this.SourcesAreValue(origin) ? this.ValueSources(origin).Length < this.LocalRegionSources(origin).Length : RegionVariable(origin) && this.LeavesOut(origin);
 
     // SPEC 15.3.6: the declaration that `node` belongs to: itself where it declares a local (a local, a Pattern binding), else the nearest
     // one around it, within the innermost function: a local, whose initializer or Type holds it, or a Subject (a `match`'s Expression); null
