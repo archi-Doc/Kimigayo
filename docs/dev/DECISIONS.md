@@ -33560,6 +33560,38 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (`h-bx-*-{ho,obj}-*`, `h-bxa-*-ho-*`: a written `uniq/Ho<Option<uniq/i32 during p>>`), stay refused, as on dev. Classing it Parts
     needs the walk below the argument (Weak's support: S as a stored position; a Contract nominal's arguments). (3) Once O-844 is SPEC text, Lends may narrow per position (M's read): precision only.
 
+- **R7-M406 A slot that the relations and published clauses of its local declaration, call or construction put above `static` is `static` (one closure, `CloseStatics`); a fit to it relates the clause**
+  (Front, 2026-12-16; PLAN G2266 commit 3, the owner's O-835 (A); Major, an acceptance mover; review ACCEPT WITH CONDITIONS,
+  `artifacts/units/g2267/c3/review/review.md`; Q13 consent M 12-16 15:3x, `artifacts/units/g2267/c3/m-q13/read.md`) SPEC 15.3.6, 15.2.3, 23.1.
+  - **Rule.** SPEC 15.3.6's "Equalities of a local declaration or call": the equality that a declaration's or call's relations and the
+    Origin conditions its declared Types publish give, taken together, fixes the slot as a written equality does; a slot required to
+    outlive `static` is `static` (form e: every argument is judged at it). One closure decides it, `CloseStatics` (Binding.OriginInference.cs),
+    over clauses `Longer outlives Shorter` (`AddStaticClause`: both ways for `==`; a meet at the longer end is its operands, each of
+    which outlives the shorter end exactly when the meet does). Its three fillers: a call's solve (`OriginInference.StaticClauses`: the
+    callee's declared relations, `CollectDeclaredRelations`, and its inputs' and result's published clauses, `AddPremiseClause`; closed
+    once per solve, not in a comparison; `Limits` and `WriteOpenings` read `Statics`); a construction (`JoinOwnerBounds`: its Type's
+    clauses, the constructor's own relations and its inputs' published clauses); a local declaration (`SubstituteOriginEqualities`: its
+    attached relations and the clauses of the Types its own pending slots stand in, `PendingOriginSlot.Use`). A declared Type in a nested
+    signature's input fixes nothing (its slots are not the local's own: `Context.Owner`); a borrow layer's relation is never a clause.
+  - **The clause, published (SPEC 23.1).** Each end keeps the clause that put it above `static`; the call publishes it with its own
+    record, the call region's `LocalRegion.StaticClause` (`RecordOpenings` for the callee's variables, `JoinOwnerBounds` for a
+    construction's slot), which outlives the rented solve (PLAN G1078, D-971 stand), and `CallFitRow` relates it as the fit's `FixedBy`
+    (role `relation`). The record is the fit's (`source` fit, with its destination): the clause holds at `static` and stays an obligation.
+  - **Not served (PLAN G2364, class 4 by name, M's consent (P) 12-16 15:38):** a fit through `ValueFits` against an already substituted
+    Type relates no clause: a value call through a Function Item (`let f = pin; f(n@ref)`), an enum Case's payload (`E.One(r)`), a
+    local's annotation fit.
+  - **Moves (dev ff7caa359).** No V lost, no I opened, nothing refused by dev accepted (12,202 cells, heavy 16,723, 9,419 respellings,
+    27 programs in both argument orders, call sets, generator). Gained (labelled V): o835's varl, none, nonew, nonev, enumbw, con, mixg,
+    ifj; c3's nsig-own-v, loc-none-v, ord-pk-nn-v; o822 review2's c1-cap-let, c1-cap-var, l-slicecl; the reviewer's meet-loc-v,
+    meet-ty-v, meet-ctor-v, ctor-clause-v (commit 2). Records (Q13): the record moves from the call, construction or annotation to the
+    fitted argument, the UnprovenConstraint_Kd that restated it goes; +45 UnnecessaryUnsafeBlock_Kd (SPEC's own, withheld on dev as
+    derived from that UnprovenConstraint_Kd).
+  - **Rejected.** (1) The trial's walk over `TypeKoto` in `SubstituteOriginEqualities` (the Types are read from the pending slots'
+    uses); (2) the kept solve on `CallFit` (a value call returns its solve before its fits; one path for every call); (3) a side table
+    for the clause (it is the closure's own fact, published with the call); (4) `source` declared for the fit (the clause holds).
+  - Amends R7-M403's neighbour rows only by reference; G2266's commit 2 (cba9aa51e, O-822 (B)) seeds `CloseStatics` with its proven
+    `static` ends instead of its own `IsStatic` loop when rebuilt (review answer 1).
+
 - **R7-M408 A struct's variance counts its virtual slots (SPEC 15.3.5, Virtual slots; the owner's O-839 (A))** (Back, 2026-12-16; Q-1307, D-1956; PLAN G2278, step b2; M's ruling 8 and its review of the revision; class 1) SPEC 15.3.5, 15.2.3, 6.4.1, 6.4.3, 15.6.1, 15.8.1.
   - **Rule:** each virtual original that an open struct declares whose declaration did not fail (its `BindingFailure`: the slot eligibility that `ValidateVirtualDeclarations` publishes from the parser's admission, which slot selection and `FillVTable` read; a failed one declares no slot, rule W) (`AddSlotMembers`' walk, a conditional Block's included; an override adds no occurrence; an inherited slot counts through the base clause, which is stored)
     counts in the slot fixed point (`Binding.VisitSlotTypes`) as a stored Function Type of its signature without its receiver: each other input at -1 and the result at +1, each as the original's scope reads it
