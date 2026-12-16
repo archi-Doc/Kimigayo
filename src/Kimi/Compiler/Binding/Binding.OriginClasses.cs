@@ -132,10 +132,27 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5: a local region that `body` judges through its sources; an enclosing body's region is fixed in it.
     internal static bool RegionIn(BoundOrigin origin, ExecutableBody body) => IsLocalRegion(origin) && !EnclosingAtom(origin, body);
 
-    // SPEC 15.6.5: an Origin a relation formed in `body` may bound in the region graph: a local region, a Borrow's Origin or a meet, unless
-    // it is an enclosing body's atom, fixed in `body`.
+    // SPEC 15.6.5: an Origin a relation formed in `body` may bound in the region graph: a local region or a Borrow's Origin, unless it is
+    // an enclosing body's atom, fixed in `body`, and a meet with an operand it may bound. A meet of fixed Origins and enclosing atoms is
+    // fixed in `body` as they are (DECISIONS BU-28: a nested body never bounds an enclosing region), such as an enclosing call's solution
+    // `(E and region)`, whose bounds bound that call's region (RecordOpening; PLAN G2352).
     internal static bool BoundableIn(BoundOrigin origin, ExecutableBody body)
-        => (IsLocalRegion(origin) || origin.Kind is OriginKind.Projection or OriginKind.Anchor or OriginKind.Intersection) && !EnclosingAtom(origin, body);
+    {
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (BoundableIn(origin.Operands[i], body))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return (IsLocalRegion(origin) || origin.Kind is OriginKind.Projection or OriginKind.Anchor) && !EnclosingAtom(origin, body);
+    }
 
     // SPEC 15.6.5: whether a relation in `body` takes part in region inference: an end, as the caller has it, not fixed in `body` (finite,
     // an inferred region, a pending atom, or Unbound, whose chains A5 judges through it, R4-M118) or a region at either end (RegionChain);

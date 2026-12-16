@@ -1948,6 +1948,21 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // rv-slot-fn (valid: T's Origin at its Function result, covariant, is (p and q); PLAN G942's remaining slot form, class 3): a Type
     // slot whose solution is a Function Type keeps the evidence's binding (OpenSlotOrigins), as before G942.
     [InlineData("func fun<T>(x: Option<T>, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32, h: () -> ref/i32 during p, g: () -> ref/i32 during q) -> i32\n    fun(.Some(h@move), g@move)\n    return 0\n", "UnprovenOriginContract_Kd@h@move), g@move)")]
+    // PLAN G2352 (SPEC 15.3.4 Nested signatures, 15.6.5; DECISIONS BU-28): the waiting Closure's body is bound against the call's
+    // solution `(b1 and region)`, a meet of enclosing atoms, fixed in that body, so the Closure's return relation never bounds the call's
+    // region: x-pc-i, some-pc-i (f's per-call input returned `during b`, which no input of f gives) and nest-pc-i (the call in a Closure)
+    // have their UnprovenOriginRelation_Kd at the returned value (CheckFaulted_Kd before); x-nam-v and nest-out-v (`ref/i32 during b`)
+    // are their valid twins.
+    // x-pc-i
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    return run4(b, func [] (x) => x)\n", "UnprovenOriginRelation_Kd@x)")]
+    // some-pc-i
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32) -> Option<ref/i32 during b>) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    return run4(b, func [] (x) => .Some(x))\n", "UnprovenOriginRelation_Kd@x))")]
+    // nest-pc-i
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    let g = func [b] () -> i32\n        return run4(b, func [] (x) => x)\n    return g()\n", "UnprovenOriginRelation_Kd@x)")]
+    // x-nam-v
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32 during b) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    return run4(b, func [] (x) => x)\n", "")]
+    // nest-out-v
+    [InlineData("func run4(x: ref/i32 during b, f: (ref/i32 during b) -> ref/i32 during b) -> i32 => 0\nfunc use(b: ref/i32 during b1) -> i32\n    let g = func [b] () -> i32\n        return run4(b, func [] (x) => x)\n    return g()\n", "")]
     public void AWaitedVariableKeepsItsOtherBounds(string body, string records)
     {
         var source = body + Main;
