@@ -1435,9 +1435,11 @@ public sealed partial class Binding
 
     // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
     // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
-    // premises) at `owner`, resting on no identity's own Origin image (OriginPremiseRule.Identity excluded: SPEC 8.2.3 "never through that
-    // identity or what depends on it"; IdentityPremises). A "no" is final once the declarations it read are complete and the premise
-    // environment can be rented; a "yes" only grows with the premises.
+    // premises) at `owner`. It records no relation (SPEC 8.2.3: decomposition creates none), so it never rests on a raw anchor's top
+    // reading (OriginPremiseRule.Anchor), a relation of the anchor's body that only a fit's row holds and no solver rule of 15.3.6 gives
+    // (15.6.5; 15.2.3's example): two distinct raw Borrows never agree by being anchors (PLAN G2377); nor on any identity's own Origin
+    // image (OriginPremiseRule.Identity: SPEC 8.2.3 "never through that identity or what depends on it"; IdentityPremises). A "no" is
+    // final once the declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
         if (ReferenceEquals(longer, shorter))
@@ -1476,7 +1478,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRule.Identity) == OriginEntailment.Proven;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Anchor).With(OriginPremiseRule.Identity)) == OriginEntailment.Proven;
         provisional |= !holds && incomplete;
         return holds;
     }

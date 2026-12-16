@@ -126,7 +126,7 @@ public sealed partial class Binding
 
         return least;
 
-        OriginEntailment Answer(BoundOrigin longer, BorrowPattern cases) => this.AnswerOriginOutlives(longer, outer, use, body, default, cases, OriginPremiseRule.Target);
+        OriginEntailment Answer(BoundOrigin longer, BorrowPattern cases) => this.AnswerOriginOutlives(longer, outer, use, body, default, cases, default);
     }
 
     private BoundType? InheritedAssociatedFormation(Koto node)

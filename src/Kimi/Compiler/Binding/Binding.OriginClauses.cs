@@ -538,7 +538,7 @@ public sealed partial class Binding
     // O3-24, O3-27).
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
-        var excluded = row.Discharge == OriginDischarge.HeldResult ? OriginPremiseRule.HeldResult : OriginPremiseRule.Target;
+        var excluded = row.Discharge == OriginDischarge.HeldResult ? OriginPremiseRules.Of(OriginPremiseRule.HeldResult) : default;
         return this.ProvesOriginOutlives(longer, shorter, row.Use, this.formingBody, default(CallableInstance), row.Condition, excluded) &&
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, row.Use, this.formingBody, default(CallableInstance), row.Condition, excluded));
     }

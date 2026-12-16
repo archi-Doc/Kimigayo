@@ -699,8 +699,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
     [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycsCall + "    return r\n", "")]
     [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
-    // their I twins without `h outlives p`: one record, at the reading of r
-    [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r")]
+    // their I twins without `h outlives p`: one record, at the reading of r; inside the Closure body two, one for each of the call's
+    // regions that r's Origin names, q's and u's, which the clauses make one variable (SPEC 15.3.6; PLAN G2336, counted, DECISIONS Q13)
+    [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r|UnprovenOriginRelation_Kd@r")]
     [InlineData(Cyc + CycOut + CycCall + "    return r\n", "UnprovenOriginRelation_Kd@r")]
     // the direct form: a direct call's opening run is a first solve too, and its waiting part (the erased Function value f1) completes at
     // that run's spelling; before, `(q's region and r1's)`, with no opening (Unsupported_Kd at `.Some(f1@move)`); its I twin, one record
@@ -2117,20 +2118,22 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // Their invalid twins (SPEC 15.6.4, 15.6.1): the call's region holds `short`'s Loan and the result is returned at `during r`, so each keeps
-    // its records, on the base as with the region (the Loan conflict at `short` and the unsatisfied relation at the argument).
+    // its records, on the base as with the region (the Loan conflict at `short` and the unsatisfied relation). Since PLAN G441 `s` is the
+    // call's region although only a waiting part names it, so the payload fits and the relation's record stands at the result's use, the
+    // call, where the payload had it before (counted, DECISIONS Q13).
     [Theory]
     // t_ret_escape: a join whose `s` holds `short`'s Loan, returned at `during r`
-    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@short@ref) else => .")]
+    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
     // i_join_escape_none: the same, f returning `.None`
-    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => .None\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@short@ref) else => .")]
+    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => .None\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
     // i_tuple_escape: the same through a Tuple literal
-    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: (Option<ref/i32 during s>, i32)) -> Option<ref/i32 during s> => .None\n    let short = 2\n    return f((.Some(short@ref), 1))\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@short@ref), 1))")]
+    [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: (Option<ref/i32 during s>, i32)) -> Option<ref/i32 during s> => .None\n    let short = 2\n    return f((.Some(short@ref), 1))\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f((.Some(short@ref),")]
     // x_join3_escape: the same through an else-if chain
-    [InlineData("func k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else if d => .Some(r) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@short@ref) else if d")]
+    [InlineData("func k(r: ref/i32, c: bool, d: bool) -> Option<ref/i32 during r>\n    func f(w: Option<ref/i32 during s>) -> Option<ref/i32 during s> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else if d => .Some(r) else => .None)\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
     // x_reftuple_escape: the same through a borrowed owner temporary at `ref/U`
     [InlineData("func k(r: ref/i32, c: bool) -> ref/i32 during r\n    func f(w: ref/(ref/i32 during s, i32)) -> ref/i32 during s => w.0\n    let short = 2\n    return f((short@ref, 1))\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f((short@ref, 1))")]
     // x_reftuple_waitescape: the same with a waiting `.Some(short@ref)` in the temporary
-    [InlineData("func k(r: ref/i32, c: bool) -> Option<ref/i32 during r>\n    func f(w: ref/(Option<ref/i32 during s>, i32)) -> Option<ref/i32 during s> => w.0\n    let short = 2\n    return f((.Some(short@ref), 1))\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@short@ref), 1))")]
+    [InlineData("func k(r: ref/i32, c: bool) -> Option<ref/i32 during r>\n    func f(w: ref/(Option<ref/i32 during s>, i32)) -> Option<ref/i32 during s> => w.0\n    let short = 2\n    return f((.Some(short@ref), 1))\n", "ComparisonLoanConflict_Kd@let short = 2|UnsatisfiedOriginRelation_Kd@f((.Some(short@ref),")]
     public void ACallsRegionHoldingALocalLoanKeepsItsRecords(string body, string records)
     {
         var source = body + Main;

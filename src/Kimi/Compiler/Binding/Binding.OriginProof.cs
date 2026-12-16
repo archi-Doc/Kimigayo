@@ -235,7 +235,7 @@ public sealed partial class Binding
             return OriginJudgment.Proven;
         }
 
-        var answer = this.AnswerOriginOutlives(longer, shorter, use, body, default, condition, OriginPremiseRule.Target);
+        var answer = this.AnswerOriginOutlives(longer, shorter, use, body, default, condition, default);
         if (answer == OriginEntailment.Proven)
         {
             return OriginJudgment.Proven;
@@ -472,15 +472,15 @@ public sealed partial class Binding
         => this.ProvesOriginOutlives(longer, shorter, use, body, default(CallableInstance), condition);
 
     // The request made in the Callable comparison `comparison`, which assumes its required signatures' own well-formedness too (the
-    // owner's (a)); outside a comparison it is the default instance. `excluded` is the premise rule the relation may not rest on
+    // owner's (a)); outside a comparison it is the default instance. `excluded` holds the premise rules the relation may not rest on
     // (EntailsOrigin; a HeldResult row's, PublishedPremise).
     private bool ProvesOriginOutlives(
-        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRule excluded = OriginPremiseRule.Target)
+        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRules excluded = default)
         => this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, excluded) == OriginEntailment.Proven;
 
     // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, CheckTypeOriginRelations and
     // AssociatedOriginsOutlive); every other reader needs the proof alone.
-    private OriginEntailment AnswerOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRule excluded)
+    private OriginEntailment AnswerOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded)
     {
         var version = this.originStateVersion;
         longer = this.OriginAtUse(longer, use, comparison, condition);
@@ -863,8 +863,8 @@ public sealed partial class Binding
             var (a, b) = (clause.Longer, clause.Shorter);
             if (!ConstrainsRegions(a, b, body))
             {
-                least = Least(least, this.AnswerOriginOutlives(a, b, at, body, default, clause.Condition, OriginPremiseRule.Target));
-                least = clause.Equality ? Least(least, this.AnswerOriginOutlives(b, a, at, body, default, clause.Condition, OriginPremiseRule.Target)) : least;
+                least = Least(least, this.AnswerOriginOutlives(a, b, at, body, default, clause.Condition, default));
+                least = clause.Equality ? Least(least, this.AnswerOriginOutlives(b, a, at, body, default, clause.Condition, default)) : least;
             }
         }
 

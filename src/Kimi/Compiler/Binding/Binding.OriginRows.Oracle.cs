@@ -214,9 +214,9 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (!named && source.Exclusive && AnchorsTopIn(source, this.body))
+            if (!named && source.Kind == OriginKind.Anchor && AnchorsTopIn(source, this.body))
             {
-                return !this.AtStatic(); // SPEC 15.6.5: an exclusive raw anchor of the body that no premise names.
+                return OriginPremiseClosure.TopOutlives(source, this.AtStatic()); // SPEC 15.6.5, I3: an anchor of the body no premise names.
             }
 
             // A carried region the closure did not reach is its candidate's entries; a region of the body itself or a call's open region

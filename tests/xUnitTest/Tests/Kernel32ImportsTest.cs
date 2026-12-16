@@ -271,6 +271,19 @@ public sealed class Kernel32ImportsTest
             Definition(runtime, RuntimeAbi.PlatformIdle.GetDefinition(exported: false)));
     }
 
+    // DECISIONS T-M71 (the owner, 12-17): every layer defines the calling thread's identity once, with no failure, OS call, allocation
+    // or lock. windows-x64's is one load of the TEB's address from gs:[0x30] and no kernel32 call; linux-x64's and x86_64-unknown-none's
+    // is 0, with no syscall, segment read or platform member call, while only the program's one thread reaches the allocator.
+    [Theory]
+    [InlineData("x86_64-pc-windows-msvc", "entry:\n  %teb = load i64, ptr addrspace(256) inttoptr (i64 48 to ptr addrspace(256)), align 8\n  ret i64 %teb\n}\n")]
+    [InlineData("x86_64-unknown-linux-musl", "entry:\n  ret i64 0\n}\n")]
+    [InlineData("x86_64-unknown-none", "entry:\n  ret i64 0\n}\n")]
+    public void EachLayerDefinesTheThreadIdentityWithoutACall(string row, string body)
+    {
+        var runtime = LlvmModuleText.Frame(TargetProfile.Find(row)!).Runtime;
+        Assert.Equal(body, Definition(runtime, RuntimeAbi.ThreadId.GetDefinition(exported: false)));
+    }
+
     // IMPL 21.6.3 (O-538 (a)): every run of a platform member is the none layer's bracket, which code generation calls in the member's
     // body: the enter returns the busy flag's value and sets it, and the leave restores that value, so a member's call of another member
     // is an ordinary call. A hosted row has no platform member, so its runtime names neither. IMPL 21.6 (OSF3b's row 30, T's ruling 193

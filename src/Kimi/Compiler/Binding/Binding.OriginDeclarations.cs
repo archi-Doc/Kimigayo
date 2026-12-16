@@ -882,8 +882,8 @@ public sealed partial class Binding
 
         // SPEC 15.3.6 (the owner's O-835 (A)): a local's relations and the clauses of the declared Types in which its slots stand
         // (NextClause, a formation's rows of every Semantics case; a nested signature's input gives none), taken together, fix each slot
-        // they put above `static` to `static`, as a written equality does. They stay obligations (ValidateOriginRelations,
-        // AddTypeClauseObligations).
+        // they put above `static` to `static`, as a written equality does, from `static` and each end equal to it by no clause (StaticEnd).
+        // They stay obligations (ValidateOriginRelations, AddTypeClauseObligations).
         var start = this.staticClauses.Count;
         for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
         {
@@ -924,7 +924,33 @@ public sealed partial class Binding
         }
 
         void AddClause(OriginRelation relation)
-            => AddStaticClause(this.staticClauses, this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration), relation.Equality, relation.Syntax);
+        {
+            var (longer, shorter) = (this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration));
+            AddStaticClause(this.staticClauses, longer, shorter, relation.Equality, relation.Syntax);
+            StaticEnd(longer);
+            StaticEnd(shorter);
+        }
+
+        // SPEC 15.2.3, 15.3.6: an end, or each operand of a meet, outlives the value its own body fixed for its region (RegionValueIn),
+        // itself read so, or `static` where the signature's premises prove it equal to `static` (PremisesProveStatic).
+        void StaticEnd(BoundOrigin end)
+        {
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                StaticEnd(end.Operands[i]);
+            }
+
+            var read = end.Binder is { } binder ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None) : end;
+            if (!ReferenceEquals(read, end))
+            {
+                this.staticClauses.Add((end, read, null));
+                StaticEnd(read);
+            }
+            else if (end.Kind is not (OriginKind.Static or OriginKind.Intersection) && this.PremisesProveStatic(end, declaration.Owner))
+            {
+                this.staticClauses.Add((end, BoundOrigin.Static, null));
+            }
+        }
 
         // The Type in which a pending slot of a local's own Type stands; none in a nested signature.
         BoundType? Own(PendingOriginSlot pending) => declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) ? HirTables.TypeOf(pending.Use) : null;

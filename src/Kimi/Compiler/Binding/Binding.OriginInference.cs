@@ -47,9 +47,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
     // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
-    // declared Types publish, from `start` on) put above it, directly or through one another: each is equal to `static`, as by a written
-    // equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations. Each end keeps the clause that put
-    // it there, which a fit to it relates (LocalRegion.StaticClause; SPEC 23.1).
+    // declared Types publish, from `start` on) put above it, directly or through one another, a meet once each operand is: each is equal to
+    // `static`, as by a written equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations. Each end
+    // keeps the clause that put it there, which a fit to it relates (LocalRegion.StaticClause; SPEC 23.1).
     private static void CloseStatics(Dictionary<BoundOrigin, Koto?> statics, List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start)
     {
         statics.Clear();
@@ -58,8 +58,21 @@ public sealed partial class Binding
             grown = false;
             for (var i = start; i < clauses.Count; i++)
             {
-                grown |= statics.ContainsKey(clauses[i].Shorter) && statics.TryAdd(clauses[i].Longer, clauses[i].Clause);
+                grown |= Holds(clauses[i].Shorter) && statics.TryAdd(clauses[i].Longer, clauses[i].Clause);
             }
+        }
+
+        bool Holds(BoundOrigin end)
+        {
+            for (var i = 0; end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+            {
+                if (!statics.ContainsKey(end.Operands[i]))
+                {
+                    return false;
+                }
+            }
+
+            return end.Kind == OriginKind.Intersection || statics.ContainsKey(end);
         }
     }
 
@@ -490,7 +503,7 @@ public sealed partial class Binding
                     var bound = inference.Bounds[i];
                     if (bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
                     {
-                        upper = upper is null ? limit : this.Meet(upper, limit);
+                        upper = upper is null ? limit : this.CandidateMeet(upper, limit, use);
                     }
 
                     if (Floor(i, variable, origins, inputs, slotValues) is { } floor)
@@ -545,14 +558,15 @@ public sealed partial class Binding
                 if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
                     (unconditional is null || HasAnchor(this.OriginAtUse(limit, use, bound.Condition)) || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
                 {
-                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.Meet(upper, limit), true);
+                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, use), true);
                 }
             }
 
             // An input's well-formedness only shortens the meet of a covariant variable that other bounds already limit, where they do
             // not prove it: an Origin that no argument bounds, such as a receiver Borrow formed later, stays open, and a redundant
             // operand would make the solution name an Origin it does not depend on. An anchor, also a `let` region's value, joins
-            // whatever they prove, as in Meet: they bound nothing of what is put above it. An Origin that only positions without evidence
+            // whatever they prove, as in Meet: they bound nothing of what is put above it; and any joins beside limits without a candidate,
+            // which may take no part (SPEC 15.3.6's exclusion, CandidateMeet), so the proof over them decides nothing (PLAN G2267). An Origin that only positions without evidence
             // name (PremiseSolved; SPEC 15.3.6, DECISIONS BU-99) takes the meet of its premises' longer ends as its upper bound, which
             // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above. An owned
             // atom (SPEC 15.2.3, 15.6.4 step 3; DECISIONS R7-M<m>) is a fixed Origin of the use, an input end: its premise only shortens an
@@ -561,10 +575,10 @@ public sealed partial class Binding
             {
                 var (longer, shorter, substitute, condition) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
-                    (upper is null || HasAnchor(this.OriginAtUse(stored, use, condition)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
+                    (upper is null || this.Candidateless(upper, this.formingBody) || HasAnchor(this.OriginAtUse(stored, use, condition)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
-                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.Meet(upper, stored);
+                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, use);
                 }
             }
 
@@ -1024,7 +1038,7 @@ public sealed partial class Binding
 
         foreach (var variable in inference.Variables)
         {
-            if (!inference.Openable(variable))
+            if (variable.Polarity != 1 || !inference.Openable(variable))
             {
                 continue;
             }
@@ -1516,10 +1530,11 @@ public sealed partial class Binding
             return false;
         }
 
-        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13)): whether `variable` is one the call may open as its region: a covariant Origin parameter
-        // or per-call input of the binder (SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.
+        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13), G441): whether `variable` is one the call may open as its region: an Origin parameter or
+        // per-call input of the binder that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
+        // the expected result alone, or 1; SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.
         internal bool Openable((BoundOrigin Origin, int Polarity) variable)
-            => variable is { Polarity: 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
+            => variable is { Polarity: 0 or 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
 
         // Whether `origin` is a variable of this solve: the binder's Origin parameter or per-call input, or a call's slot variable it
         // values (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.

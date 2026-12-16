@@ -84,14 +84,14 @@ public sealed partial class Binding
     // Whether a request is made in a Callable comparison, whose required signatures' premises it assumes (ExtractOriginPremises).
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
-    // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use. The
-    // structural instances of reflexivity, `static`, shared anchors and meets (I1-I4) answer first, an anchor only where `longer`'s anchors
-    // are top in `body` (AnchorsTopIn); in a body that carries it, and for an exclusive borrow's, the closure decides. Otherwise one
+    // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
+    // The structural instances of reflexivity, `static` and meets (I1, I2, I4) answer first; an anchor's top reading in its own body (I3,
+    // AnchorsTopIn) is the closure's alone (OriginPremiseRule.Anchor), which a request excludes where it records no row. Otherwise one
     // environment collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
     // and the closure from `shorter` decides the relation in each case that has `condition`'s borrows (OriginPremiseClosure.Entails); its
-    // work is linear in the graph. The closure follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body`
-    // is the body the request is made in.
-    private OriginEntailment EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
+    // work is linear in the graph. The closure reaches no node by a rule of `excluded`, as an edge or as a top seed (the empty set excludes
+    // none). `body` is the body the request is made in.
+    private OriginEntailment EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded = default)
     {
         if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
         {

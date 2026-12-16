@@ -124,6 +124,23 @@ public class OriginPremiseClosureTest
         AssertMatchesOracle(new OriginPremiseClosure(), universe, premises);
     }
 
+    // SPEC 15.3.6's solver rules, 15.6.5 (PLAN G2377): an anchor's top reading is its own rule, I3 (OriginPremiseRule.Anchor): a request
+    // that excludes it reaches no anchor, shared or exclusive, while `static` (I2) and a premise's edge still reach the target.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(BoundOrigin.ExclusiveAnchorSlot)]
+    public void ARequestExcludingTheAnchorRuleReachesNoAnchor(int slot)
+    {
+        var closure = new OriginPremiseClosure();
+        var anchor = closure.Node(new BoundOrigin(OriginKind.Anchor, slot: slot, name: "anchor"), out _);
+        var (x, y, top) = (closure.Node(Atom("x"), out _), closure.Node(Atom("y"), out _), closure.Node(BoundOrigin.Static, out _));
+        closure.AddEdge(y, x, OriginPremiseRule.Input, Binding.CaseSet(BorrowPattern.None, BorrowPattern.None));
+        var every = Binding.CaseSet(BorrowPattern.None, BorrowPattern.None);
+        var excluded = OriginPremiseRules.Of(OriginPremiseRule.Anchor);
+        Assert.Equal((true, false), (closure.Entails(anchor, x, every) == OriginEntailment.Proven, closure.Entails(anchor, x, every, excluded) == OriginEntailment.Proven));
+        Assert.Equal((true, true), (closure.Entails(top, x, every, excluded) == OriginEntailment.Proven, closure.Entails(y, x, every, excluded) == OriginEntailment.Proven));
+    }
+
     // SPEC 15.4.3, 15.6.5 (PLAN G1968): x is at `static` where t is no borrow (its owner case) and n outlives x where s is one, so n is at
     // `static` in that case alone and bars an exclusive anchor; under one binder the two edges hold in no one case. Each edge names one
     // binder by its number; the condition names binder 1 or none (-1).
@@ -179,7 +196,7 @@ public class OriginPremiseClosureTest
         }
 
         var cases = Binding.CaseSet(condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition), BorrowPattern.None);
-        Assert.Equal(entailed, closure.Entails(x, y, cases, excluded ? OriginPremiseRule.Associated : OriginPremiseRule.Target) == OriginEntailment.Proven);
+        Assert.Equal(entailed, closure.Entails(x, y, cases, excluded ? OriginPremiseRules.Of(OriginPremiseRule.Associated) : default) == OriginEntailment.Proven);
         Assert.Equal(closes, closure.LastWork.Closes);
         Assert.Equal(BorrowPattern.Of(0), closure.OwnerCases);
     }
