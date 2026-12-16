@@ -807,13 +807,15 @@ public sealed partial class Binding
                 // slot share one value, and no binding's order decides which. A local region is an executable body's alone (15.3.6:
                 // elsewhere an annotation is needed); a call is an expression, formed in one (FormationFrame.Body: a body's or an
                 // initializer's), and only a call's solve has slot variables (SolvesSlotVariable: the variable's Binder is its Use).
+                // Variables on a cycle of every-case outlives bounds are equal and solved as one (15.3.6, as Representative reads them),
+                // so the skeleton's slot variables on one cycle are held at one region: the first one's (cyc-val-v).
                 var own = !taken;
                 for (var i = 0; own && i < count; i++)
                 {
                     var slot = inference.Variables[i].Origin;
                     if (Get(slot, origins, inputs, slotValues) is null && inference.SolvesSlotVariable(slot) && this.EvidenceOf(slot) is null)
                     {
-                        Set(slot, slot, origins, inputs, slotValues);
+                        Set(slot, OwnRegion(i, slot, origins, inputs, slotValues), origins, inputs, slotValues);
                         isHeld[i] = taken = true;
                     }
                 }
@@ -826,6 +828,34 @@ public sealed partial class Binding
             }
 
             return taken;
+        }
+
+        // The local region Hold's own-region step holds skeleton slot variable `i` at: that of an earlier one on its every-case outlives
+        // cycle (Cycle) that the step already held, else its own.
+        BoundOrigin OwnRegion(int i, BoundOrigin slot, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var cycle = this.flagScratch.Rent(2 * count);
+            try
+            {
+                Array.Clear(cycle, 0, 2 * count);
+                Cycle(i, cycle, 0);
+                Cycle(i, cycle, count);
+                for (var u = 0; u < i; u++)
+                {
+                    var member = inference.Variables[u].Origin;
+                    if (cycle[u] && cycle[count + u] && inference.SolvesSlotVariable(member) && this.EvidenceOf(member) is null &&
+                        Get(member, origins, inputs, slotValues) is { } held && IsSlotVariable(held))
+                    {
+                        return held;
+                    }
+                }
+
+                return slot;
+            }
+            finally
+            {
+                this.flagScratch.Return(cycle);
+            }
         }
 
         // Whether Hold takes variable `i`'s representative in this round: it reads no slot variable without a value (Reads), or, where
