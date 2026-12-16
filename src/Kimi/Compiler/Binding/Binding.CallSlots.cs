@@ -816,7 +816,7 @@ public sealed partial class Binding
         }
 
         // PLAN G2342: a Function Type pair's parts are read across its per-call quantifier (inferPairs, read by OpenKnownOrigins).
-        var enclosing = this.EnterInferPair(pattern, actual);
+        var enclosing = this.EnterInferPair(pattern, actual, polarity);
         try
         {
             for (var i = 0; i < patternParts.Types.Count; i++)

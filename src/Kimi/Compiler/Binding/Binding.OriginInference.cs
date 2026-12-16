@@ -32,10 +32,17 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
     // the cases `condition` names (OriginInference.Bounds).
+    // A value that is one of the call's slot variables (an evidence Function Type's per-call Origin, PLAN G2342) is bounded as a variable.
     private static void AddInputBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, BorrowPattern condition = default)
     {
         inference.Discover(parameter, 1);
-        inference.Add(value, parameter, false, true, condition);
+        var variable = inference.SolvesSlotVariable(value);
+        if (variable)
+        {
+            inference.Discover(value, 2);
+        }
+
+        inference.Add(value, parameter, variable, true, condition);
     }
 
     // The failure of a solve's bound under its source (OriginInference.Bounds): a declared clause, else a member's position, else a result
@@ -199,15 +206,26 @@ public sealed partial class Binding
 
             // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
             // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
+            // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
+            // reverse of each bound.
             inference.Discover(parameter, sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+            var variable = inference.SolvesSlotVariable(value);
             if ((sign >= 0) != result || sign == 0)
             {
-                inference.Add(value, parameter, false, true, condition);
+                inference.Add(value, parameter, variable, true, condition);
+                if (variable)
+                {
+                    inference.Discover(value, 2);
+                }
             }
 
             if ((sign <= 0) != result || sign == 0)
             {
-                inference.Add(parameter, value, true, false, condition);
+                inference.Add(parameter, value, true, variable, condition);
+                if (variable)
+                {
+                    inference.Discover(value, 1);
+                }
             }
         }
     }
@@ -643,16 +661,26 @@ public sealed partial class Binding
         }
 
         // The representatives of the variables still without a solution, taken at once from the solution reached and held; in the
-        // first round an invariant one whose own equality fails is marked (OriginInference.Marked). False when none is taken.
+        // first round an invariant one whose own equality fails is marked (OriginInference.Marked). False when none is taken. SPEC
+        // 15.3.6 reads a variable bound in turn: a variable whose representative would read a slot variable still without a value (Waits)
+        // waits for a later round while some other one takes its representative; in a reading cycle, where each waits, all are taken
+        // at once (PLAN G2342: an evidence variable between two slot variables, rc2-wv-v).
         bool Hold(bool[] isHeld, bool first, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
             var taken = false;
             var representatives = this.originScratch.Rent(count);
             try
             {
+                var ready = false;
+                for (var i = 0; !ready && i < count; i++)
+                {
+                    ready = Get(inference.Variables[i].Origin, origins, inputs, slotValues) is null && !Waits(inference.Variables[i], origins, inputs, slotValues);
+                }
+
                 for (var i = 0; i < count; i++)
                 {
-                    representatives[i] = (Get(inference.Variables[i].Origin, origins, inputs, slotValues) is null ? Representative(inference.Variables[i], origins, inputs, slotValues) : null)!;
+                    representatives[i] = (Get(inference.Variables[i].Origin, origins, inputs, slotValues) is null && !(ready && Waits(inference.Variables[i], origins, inputs, slotValues))
+                        ? Representative(inference.Variables[i], origins, inputs, slotValues) : null)!;
                     if (first && representatives[i] is not null && inference.Variables[i].Polarity == 3 && EqualityFails(inference.Variables[i].Origin))
                     {
                         inference.Marked.Add(inference.Variables[i].Origin);
@@ -674,6 +702,35 @@ public sealed partial class Binding
             }
 
             return taken;
+        }
+
+        // Whether the representative of `variable` (Representative: an invariant one's fixed equality partner, else its upper bounds, else
+        // its lower bounds) would read one of the call's slot variables without a value (the slot solve's own, PLAN G2342; a bound between
+        // two of the callee's variables is read as before, PLAN: two variables without a principal solution related by a clause).
+        bool Waits((BoundOrigin Origin, int Polarity) row, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var variable = row.Origin;
+            var (upper, waits) = (false, false);
+            foreach (var bound in inference.Bounds)
+            {
+                if (row.Polarity == 3 && bound.LongerVariable && !bound.ShorterVariable && ReferenceEquals(bound.Longer, variable) &&
+                    inference.IndexOf((Longer: bound.Shorter, Shorter: variable, LongerVariable: false, ShorterVariable: true)) >= 0)
+                {
+                    return false;
+                }
+
+                if (bound is { Condition.IsNone: true, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable))
+                {
+                    waits = (upper ? waits : false) | (bound.LongerVariable && inference.NamesSlotVariable(bound.Longer) && Resolve(bound.Longer, true, origins, inputs, slotValues) is null);
+                    upper = true;
+                }
+                else if (!upper && bound.LongerVariable && ReferenceEquals(bound.Longer, variable))
+                {
+                    waits |= bound.ShorterVariable && inference.NamesSlotVariable(bound.Shorter) && Resolve(bound.Shorter, true, origins, inputs, slotValues) is null;
+                }
+            }
+
+            return waits;
         }
 
         // Whether an invariant variable's own equality fails: two of its fixed equality partners (the pairs of bounds Representative

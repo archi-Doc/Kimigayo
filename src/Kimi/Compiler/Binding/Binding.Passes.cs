@@ -160,6 +160,8 @@ public sealed partial class Binding
         this.occurrenceVisits = 0;
         this.slotWalks = 0;
         this.slotVariables = 0;
+        this.evidenceVariables.Clear();
+        this.evidenceVariableCounts.Clear();
         this.baseSteps = 0;
         this.inheritedSteps = 0;
         this.inheritedPremiseSteps = 0;

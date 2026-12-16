@@ -304,6 +304,19 @@ public sealed partial class Binding
         internal void OpenSlotVariables()
         {
             var binding = this.Binding;
+
+            // PLAN G2342: the call's evidence variables (EvidenceVariable, minted by its evidence walk) are its first slot variables.
+            if (this.Call is { } call && binding.evidenceVariableCounts.GetValueOrDefault(call) is > 0 and var evidence)
+            {
+                var opening = this.BeginInference();
+                opening.SlotVariableCount = Math.Max(opening.SlotVariableCount, evidence);
+                if (evidence > MaxSlotVariables)
+                {
+                    binding.Fail(this.Call, BindingFailure.Unsupported);
+                    return;
+                }
+            }
+
             for (var g = 0; g < Math.Min(CallSlotCount(this.Binder), this.Types.Length); g++)
             {
                 if (this.FixedSlot(g) || !this.Frame.BindsDistinctTypes(g) || this.Frame.Bindings(g) is not { } head || !CarriesOrigin(head))
