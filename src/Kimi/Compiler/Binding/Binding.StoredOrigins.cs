@@ -37,12 +37,8 @@ public sealed partial class Binding
 
     // An Origin `Type` stores: its stored slot (Case its binder's raw case), its owned atom or an Origin argument (Case None); or, with no
     // Origin, the Type slot `Type` itself, stored here. Held where the walk reached it through a held Function Type, Direct where `Type` is the walked Type
-    // itself.
-    private readonly record struct StoredOrigin(BoundType Type, BoundOrigin? Origin, BorrowPattern Case, bool Held, bool Direct)
-    {
-        // Whether Origin is Type's own owned atom (OwnedOrigin's step), not an Origin argument or a stored slot.
-        internal bool IsOwnedAtom => this.Origin?.OwnedType is { } owned && ReferenceEquals(owned, this.Type);
-    }
+    // itself. IsOwnedAtom where the walk's owned-atom step formed it (OwnedOrigin), not an Origin argument or a stored slot.
+    private readonly record struct StoredOrigin(BoundType Type, BoundOrigin? Origin, BorrowPattern Case, bool Held, bool Direct, bool IsOwnedAtom);
 
     // A stored part of the walk, a held Function Type as its closed signature, and the step it resumes at.
     private record struct StoredFrame(BoundType Type, bool Held)
@@ -84,7 +80,7 @@ public sealed partial class Binding
                 {
                     if (this.binding.StoredSlot(type, ref this.use, out var slot, this.comparison) is { } origin)
                     {
-                        this.Current = new(type, origin, slot, held, this.depth == 1);
+                        this.Current = new(type, origin, slot, held, this.depth == 1, IsOwnedAtom: false);
                         return true;
                     }
 
@@ -95,7 +91,7 @@ public sealed partial class Binding
                 {
                     if (this.binding.OwnedOrigin(type) is { } owned)
                     {
-                        this.Current = new(type, owned, BorrowPattern.None, held, this.depth == 1);
+                        this.Current = new(type, owned, BorrowPattern.None, held, this.depth == 1, IsOwnedAtom: true);
                         if (type.Kind == BoundTypeKind.AssociatedProjection)
                         {
                             this.depth--; // The atom is the whole of it (PLAN G2264).
@@ -111,7 +107,7 @@ public sealed partial class Binding
                 {
                     if (IsTypeSlot(type))
                     {
-                        this.Current = new(type, null, BorrowPattern.None, held, this.depth == 1);
+                        this.Current = new(type, null, BorrowPattern.None, held, this.depth == 1, IsOwnedAtom: false);
                         return true;
                     }
 
@@ -121,7 +117,7 @@ public sealed partial class Binding
                 var i = step - 3;
                 if (i < type.OriginArguments.Count)
                 {
-                    this.Current = new(type, type.OriginArguments[i], BorrowPattern.None, held, this.depth == 1);
+                    this.Current = new(type, type.OriginArguments[i], BorrowPattern.None, held, this.depth == 1, IsOwnedAtom: false);
                     return true;
                 }
 
