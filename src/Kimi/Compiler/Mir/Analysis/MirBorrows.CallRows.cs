@@ -13,7 +13,7 @@ namespace Kimi.Compiler.Mir;
 // slots' operand positions (slotPositions) and the outputs the call writes only where their receiver refers to (its referent stores,
 // CallRetention.ReferentStores, by position); Retaining, the CallRetention of a callee's contract; Broken, a Value call whose declared
 // signature does not number its operands.
-// - A callee's contract: its records, slots to positions (Position: a Closure callee's input 0, its call receiver, at the callee operand,
+// - A callee's contract: its records, slots to positions (Position: a Closure's or Callable-bounded callee's input 0, its call receiver, at the callee operand,
 //   position call.Count, where TyCtxt.HasReceiverInput says the contract has it; every other slot as MirCallee.Position maps it), and an
 //   intrinsic's Value for the operand the builder adds beyond its declaration. The records and the referent stores map through the one
 //   Position.

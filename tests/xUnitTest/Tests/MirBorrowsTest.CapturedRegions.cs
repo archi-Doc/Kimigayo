@@ -133,8 +133,9 @@ public sealed partial class MirBorrowsTest
     // Origin have, which stay. A shared capture "keeps its external Origin", and the capture's Loans with it, so `x = 5` errs while r is
     // live: with and without a capture list, in a block whose Closure is dead, in a struct, in a Closure's environment. An owned Array
     // replaced under r is the use after destruction. A Consuming call "transfers its Origin and capability": a struct holding the shared
-    // reference, an exclusive reference, and that one from a `let` binding. A result naming a source of the capture carries a read through
-    // the receiver even when its body returns the parameter, retention being per argument (15.6.4), over a `var` as over a `let`. A Closure
+    // reference, an exclusive reference, and that one from a `let` binding. An Exclusive call whose body writes its `var` capture may
+    // exchange it for the parameter it returns, so its exclusive result over the capture's Origin keeps a read through the receiver (15.6.4,
+    // 15.8.2's Reborrow row; the Shared call's twins are valid, below: O-843 (A), PLAN G2347). A Closure
     // read through another keeps all this: called in its environment, through a borrow of it, defined in its body, held in a Field of it.
     // An annotation `during r` names the region itself, and a call adds to it: stored in a `var` binding, and the argument the result may
     // hold though the body returns the capture. A result over a `var` region one of whose sources is a captured `let` local's value may
@@ -173,8 +174,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("struct View {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\nfunc inspect<T>(value: ref/T) => ()\nfunc f() -> ()\n    var x: i32 = 1\n    var w = View.init(x@ref)\n    var h = func [w@move] () => w@move\n    let r = h@move()\n    x = 5\n    inspect(r.r)\n" + Main, "x = 5", null)]
     [InlineData("func f() -> ()\n    var x: i32 = 1\n    var v = x@uniq\n    var h = func [v@move] () => v@move\n    let r = h@move()\n    x = 5\n    r@follow = 1\n" + Main, "x = 5", null)]
     [InlineData("func f() -> ()\n    var x: i32 = 1\n    let v = x@uniq\n    var h = func [v@move] () => v@move\n    let r = h@move()\n    x = 5\n    r@follow = 1\n" + Main, "x = 5", null)]
-    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    var v = value@move\n    var h = func [v] (p: uniq/i32 during q) -> uniq/i32 during q => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main, "v@follow = 3", null)]
-    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    let v = value\n    var h = func [v] (p: uniq/i32 during q) -> uniq/i32 during q => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main, "v@follow = 3", null)]
+    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    var v = value@move\n    var h = func [var v] (p: uniq/i32 during q) -> uniq/i32 during q\n        v@follow = 0\n        return p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main, "v@follow = 3", null)]
     [InlineData(See + "func t()\n    var x: i32 = 1\n    var r = x@ref\n    let inner = func [r] () => r\n    let outer = func [inner] () => inner()\n    let v = outer()\n    x = 2\n    see(v)\n" + Main, "x = 2", null)]
     [InlineData("func t()\n    var x: i32 = 1\n    var r = x@uniq\n    var inner = func [r] () => r\n    var outer = func [inner@uniq] () => inner@follow()\n    let a = outer()\n    let b = outer()\n    a@follow = 2\n    b@follow = 3\n" + Main, "let b = outer()", "outer")]
     [InlineData(See + "func t()\n    var x: i32 = 1\n    var r = x@ref\n    let outer = func [r] ()\n        let inner = func [r] () => r\n        return inner()\n    let v = outer()\n    x = 2\n    see(v)\n" + Main, "x = 2", null)]
@@ -193,8 +193,13 @@ public sealed partial class MirBorrowsTest
     // The valid twins: one call, a first result dead at the second call (also the second alone used, and a later source), a shared capture's
     // two results, also over a Move of the Closure, a Copy result, a Shared call's two Reborrows, `v` after the last use of the Closure's
     // results, a result that is the parameter with its capture unused, a Consuming call's result dead before the write; each result over a
-    // region a captured `let` local's value is a source of, dead before the write.
+    // region a captured `let` local's value is a source of, dead before the write. A Shared call (7.7.3: the body touches no capture) lends no
+    // exclusive borrow of its captured exclusive reference past its `ref/Self` receiver (15.6.2), so its exclusive result over the capture's
+    // Origin keeps nothing a read through the receiver carries, over a `var` as over a `let` (15.6.4: "A result's Origin alone makes it retain
+    // neither an argument's Loan nor a Loan that a read through the argument carries"; O-843 (A), PLAN G2347; ComparisonLoanConflict_Kd before).
     [Theory]
+    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    var v = value@move\n    var h = func [v] (p: uniq/i32 during q) -> uniq/i32 during q => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main)]
+    [InlineData("func f(value: uniq/i32 during q, other: uniq/i32 during q) -> ()\n    let v = value\n    var h = func [v] (p: uniq/i32 during q) -> uniq/i32 during q => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main)]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    r@follow = 1\n" + Main)]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    r@follow = 1\n    let r2 = h()\n    r2@follow = 2\n" + Main)]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    let r2 = h()\n    r2@follow = 2\n" + Main)]

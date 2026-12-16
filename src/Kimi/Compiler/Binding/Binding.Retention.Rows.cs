@@ -51,6 +51,7 @@ public sealed partial class Binding
     private (RetentionKind Raw, RetentionKind Free)[] retentionUndecided = []; // Per input, what the premise closure does not decide (FilledKinds), reused.
     private FunctionKoto? retentionCallee; // Whose own abstract Types those are (Parametric): a Closure's enclosing function's are the caller's.
     private RetentionKind[] retentionGate = []; // HiddenKinds' row in the callee's terms, which its fill's R gate reads (FilledKinds), reused.
+    private bool[] retentionNamed = []; // Per storage of the walk made and input (stride: the input count): R's Origin test of its targets, MayRetain; reused.
     private bool[] retentionAssigned = []; // Written's storages already in an entry, and the storages whose pairs Pairs reads, reused.
     private bool[] retentionMembers = [];
     private int retentionStamp;
@@ -193,6 +194,7 @@ public sealed partial class Binding
         var sources = this.retentionSources;
         var undecided = Reused(ref this.retentionUndecided, inputs.Length);
         Array.Clear(undecided, 0, inputs.Length);
+        Array.Clear(Reused(ref this.retentionLends, inputs.Length), 0, inputs.Length);
         foreach (var (input, kind) in this.retentionRawSources)
         {
             undecided[input].Raw |= kind ?? RetentionKind.Value; // A raw source: its own value at its own layer, else its entry's kind (BU-66, A2).
@@ -238,7 +240,7 @@ public sealed partial class Binding
         }
 
         var untie = RetentionUntie.None;
-        foreach (var (storage, node, _, _, position) in this.storagePositions)
+        foreach (var (storage, node, _, _, position, _) in this.storagePositions)
         {
             untie = storage == ResultStorage && position > untie && !this.Reaches(environment, node, links) ? position : untie;
         }
@@ -307,8 +309,8 @@ public sealed partial class Binding
 
     // Each storage's kinds for the walk made (retentionKinds, by storage): Content where the closure from one of its targets reaches an
     // occurrence of an input (none for a raw input's own layer), Value where the closure from a position's node reaches a source the
-    // position can hold (CanHold), Content for one it cannot, Value over Content; then the hold walk's kinds of that storage (`kept`, by
-    // storage), Chain over Content.
+    // position can hold (CanHold), Content for one it cannot, Value over Content, each Content where the target or position keeps a read
+    // of that input (KeepsRead); then the hold walk's kinds of that storage (`kept`, by storage), Chain over Content.
     // A position whose Origin the call's Subst brings can also hold a source whose fit relates such Origins the premises do not prove: the
     // conjunction (retentionPairs) of a pair per layer of the source's path the closure misses and the position (Conjunction) is the
     // solved Origins' to judge (DECISIONS R4-M154, Revisions 2 and 10).
@@ -335,7 +337,9 @@ public sealed partial class Binding
 
         this.retentionHidden.Clear();
         this.retentionFilled = false;
-        foreach (var (storage, node, signature) in this.storageTargets)
+        var (inputs, named) = (this.retentionArguments.Count, Reused(ref this.retentionNamed, this.storageTypes.Count * this.retentionArguments.Count));
+        Array.Clear(named, 0, this.storageTypes.Count * inputs);
+        foreach (var (storage, node, signature, reads) in this.storageTargets)
         {
             foreach (var reached in this.Closure(environment, node))
             {
@@ -343,25 +347,27 @@ public sealed partial class Binding
                 {
                     var input = this.retentionAtoms[atom].Input;
                     var admitted = input < 0 || this.Admits(signature, input); // In the callee's kept Type's binding, an admitted input only.
-                    kinds[storage][input] |= this.retentionAtoms[atom].Kind is null || !admitted ? RetentionKind.None : RetentionKind.Content;
+                    var occurs = this.retentionAtoms[atom].Kind is not null && admitted;
+                    named[(storage * inputs) + input] |= occurs;
+                    kinds[storage][input] |= occurs && this.KeepsRead(reads, input) ? RetentionKind.Content : RetentionKind.None;
                 }
             }
         }
 
         this.retentionPairs.Clear();
         this.retentionConjuncts.Clear();
-        foreach (var (storage, node, type, signature, _) in this.storagePositions)
+        foreach (var (storage, node, type, signature, _, reads) in this.storagePositions)
         {
             // R's exclusion (SPEC 15.6.4): storage written through a raw layer input `output` holds never retains that input's own value.
             var excluded = output >= 0 && !this.storageBorrowed.Contains(storage) ? output : -1;
             if (type is not null && storage != AbstractStorage && Abstract(type) && !this.Parametric(signature))
             {
-                this.FilledKinds(kinds[storage], kinds[storage], type, null, excluded); // An abstract part outside the kept Type's binding, whatever its node.
+                this.FilledKinds(storage, kinds[storage], type, null, excluded); // An abstract part outside the kept Type's binding, whatever its node.
             }
 
             if (node < 0)
             {
-                this.UnnamedKinds(kinds[storage], type, signature, excluded);
+                this.UnnamedKinds(storage, type, signature, excluded);
                 continue;
             }
 
@@ -385,7 +391,7 @@ public sealed partial class Binding
                     }
 
                     var held = this.Fitted(found, links.Marks, stamp) && this.CanHold(type, found);
-                    kinds[storage][found.Input] |= held ? RetentionKind.Value : RetentionKind.Content;
+                    kinds[storage][found.Input] |= held ? RetentionKind.Value : this.KeepsRead(reads, found.Input) ? RetentionKind.Content : RetentionKind.None;
                 }
             }
 
@@ -403,7 +409,7 @@ public sealed partial class Binding
 
         foreach (var (storage, signature, bound) in this.storageBound)
         {
-            this.HiddenKinds(kinds[storage], signature, bound, output); // The root of a binding of the callee's kept Type: its rows in the callee's terms, once.
+            this.HiddenKinds(storage, signature, bound, output); // The root of a binding of the callee's kept Type: its rows in the callee's terms, once.
         }
 
         for (var s = 0; s < kinds.Count; s++)
@@ -425,16 +431,21 @@ public sealed partial class Binding
     // not show adds no reach of its own). The Type the call binds it to, `bound`, bounds only the reads (SPEC 15.6.4's first sentence,
     // "determined by the instantiated public contract"; the owner's O-353 (a)): a read or chain of reads through an input is retained
     // only by a storage that may retain an Origin inside the input's referent or pointee, or by a raw layer the call writes, so where no
-    // value of `bound` can carry a Loan or an address (CanCarryLoan, SPEC 15.6's predicate) the storage keeps no Content or Chain row; an
-    // input's own value (Value: it is, or holds by value, that Type) and a handed callable's fill it keeps whatever `bound` is: what the
+    // value of `bound` can carry a Loan or an address (CanCarryLoan, SPEC 15.6's predicate) the storage keeps no Content or Chain row, and
+    // where `bound` is an exclusive borrow in every admitted case, none of an input that lends no exclusive borrow (KeepsRead by `bound`'s
+    // layer, LayerReads; O-843 (A), PLAN G2347: the instantiated signature decides, as for a concrete callee); an input's own value (Value: it is, or holds by value, that Type) and a handed callable's fill it keeps whatever `bound` is: what the
     // abstract slot can hold is the callee's terms' question (15.6.4's argument sentence; the owner's O-359 (a), O-360 (a); F's G935
     // ruling 16 (2): mkConcWnBad), and whether it may retain a read the instantiated one (O-353 (a); the owner's C-527 Q1 (a)).
     // `excluded`, the input this storage is written through (its output), keeps nothing here: its own value never (15.6.4: a pointer is
     // never part of its own pointee), and what a read or chain of reads through it gives is that storage's own content.
-    private void HiddenKinds(RetentionKind[] kinds, BoundType hidden, BoundType bound, int excluded)
+    private void HiddenKinds(int storage, BoundType hidden, BoundType bound, int excluded)
     {
+        var kinds = this.retentionKinds[storage];
         var known = this.Hidden(hidden, kinds.Length);
         var reads = this.CanCarryLoan(bound) ? RetentionKind.Value | RetentionKind.Content | RetentionKind.Chain : RetentionKind.Value;
+        var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var root = this.LayerReads(run); // The binding's root as a position of `bound` (KeepsRead): an exclusive borrow keeps a read only where it lends.
+        this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         var gate = Reused(ref this.retentionGate, kinds.Length);
         for (var i = 0; i < kinds.Length; i++)
         {
@@ -442,10 +453,10 @@ public sealed partial class Binding
             // pairs stand); a raw input, or one holding a raw part by value, the hold walk's source, takes it here.
             var kind = i == excluded ? RetentionKind.None : this.RawInput(i) ? known[i] : known[i] & ~RetentionKind.Value;
             gate[i] = kinds[i] | kind;
-            kinds[i] |= kind & reads;
+            kinds[i] |= kind & (this.KeepsRead(root, i) ? reads : RetentionKind.Value);
         }
 
-        this.FilledKinds(kinds, gate, null, hidden, excluded); // The fill's R gate reads the callee's-terms row: the fill stays (F's C-527 ruling 2, B1).
+        this.FilledKinds(storage, gate, null, hidden, excluded); // The fill's R gate reads the callee's-terms row: the fill stays (F's C-527 ruling 2, B1).
     }
 
     // The one fills arm (Revision 1's R1.3; SPEC 15.6.4 "or where a callable the instantiated contract hands the callee's body ... may
@@ -454,14 +465,15 @@ public sealed partial class Binding
     // test lets the storage keep its input, MayRetain; a raw source by its kind) where a handed callable may retain that input there
     // (Filled), and through a write also where a value of the Type reaches past its hidden references (the Abstract storage, whose entry
     // Written then forms). Outside the kept Type's binding a raw source's fill is the hold walk's (Held), which walks no hidden binding.
-    // R's Origin test reads `gate`: the storage's row so far (`kinds`), and at the root of a kept Type's binding HiddenKinds' row in the
-    // callee's terms before the bound Type bounds its reads, so a fill stays for every binding (G935 ruling 16 (2); F's C-527 ruling 2).
-    private void FilledKinds(RetentionKind[] kinds, RetentionKind[] gate, BoundType? type, BoundType? signature, int excluded)
+    // R's Origin test reads `gate`: the storage's row so far (`kinds`, with its targets' Origin test, retentionNamed: the Content they gave
+    // before KeepsRead, so the gate is unchanged by it), and at the root of a kept Type's binding HiddenKinds' row in the callee's terms
+    // before the bound Type bounds its reads, so a fill stays for every binding (G935 ruling 16 (2); F's C-527 ruling 2).
+    private void FilledKinds(int storage, RetentionKind[] gate, BoundType? type, BoundType? signature, int excluded)
     {
-        var (reached, own) = (this.retentionKinds[AbstractStorage], this.Parametric(signature));
+        var (kinds, reached, own) = (this.retentionKinds[storage], this.retentionKinds[AbstractStorage], this.Parametric(signature));
         for (var i = 0; i < kinds.Length; i++)
         {
-            var free = this.MayRetain(gate, i) ? this.retentionUndecided[i].Free : RetentionKind.None;
+            var free = this.MayRetain(gate, storage, i) ? this.retentionUndecided[i].Free : RetentionKind.None;
             var kind = own ? this.retentionUndecided[i].Raw | free : free;
             var fill = kind == RetentionKind.None || i == excluded ? Fill.None : this.Filled(type, signature, i);
             if (fill != Fill.None)
@@ -876,12 +888,13 @@ public sealed partial class Binding
     // source by a callable's fill (FilledKinds), whatever its node; never by a raw layer's pointee holding any Type (CanHold's RawStorage
     // arm is a borrow formed within raw storage, not a value stored at the layer: keeperTupOk); `excluded` (an input written through, R's
     // exclusion) none.
-    private void UnnamedKinds(RetentionKind[] kinds, BoundType? type, BoundType? signature, int excluded)
+    private void UnnamedKinds(int storage, BoundType? type, BoundType? signature, int excluded)
     {
+        var kinds = this.retentionKinds[storage];
         foreach (var source in this.retentionSources)
         {
             if (source.Node < 0 && source.Input != excluded && (kinds[source.Input] & RetentionKind.Value) == 0 && type is not null &&
-                this.MayRetain(kinds, source.Input) && this.Admits(signature, source.Input) && this.Fits(type, source.Own!))
+                this.MayRetain(kinds, storage, source.Input) && this.Admits(signature, source.Input) && this.Fits(type, source.Own!))
             {
                 kinds[source.Input] |= RetentionKind.Value;
             }
@@ -893,14 +906,14 @@ public sealed partial class Binding
     // 15.6.4 decides "may retain" for the result or storage as a whole and "where it can hold" for the positions inside it, so a storage
     // may keep an input by a source that names no Origin always where the input's Type states none (O-364 (a) (2): CanHold alone), else
     // only where the storage as a whole may retain one of the input's Origins by the contract. So an Origin-free result or storage keeps none
-    // of such an input's parts (pr's i32 result, `*y: i32`). The test reads `kinds`, the storage's row built so far: in Storages, its
-    // targets' Content test (the closure from one of them reaching an occurrence of the input), made before any position, and what the
-    // storage's positions and fills walked earlier added; today that row equals the Content test in either walk order (each position's node
-    // is also a target of its storage: Position, Admitted, AbstractPositions; the rows of sources that name no Origin are gated here;
-    // RetentionTest.AResultOrStorageThatMayRetainAnArgumentsOriginKeepsEveryPartItCanHold's mk2o, putSo); in HiddenKinds' fill, also
-    // HiddenKinds' rows in the callee's terms. Read by both readers of such a source: UnnamedKinds and FilledKinds.
-    private bool MayRetain(RetentionKind[] kinds, int input)
-        => kinds[input] != RetentionKind.None || !this.retentionArguments[input].CarriesAnyOrigin;
+    // of such an input's parts (pr's i32 result, `*y: i32`). The test reads the storage's targets' Origin test (retentionNamed: the closure
+    // from one of them reaching an occurrence of the input, whatever Content the target keeps, KeepsRead), made before any position, and
+    // `kinds`, the storage's row built so far: what its positions and fills walked earlier added; so it holds in either walk order (each
+    // position's node is also a target of its storage: Position, Admitted, AbstractPositions; the rows of sources that name no Origin are
+    // gated here; RetentionTest.AResultOrStorageThatMayRetainAnArgumentsOriginKeepsEveryPartItCanHold's mk2o, putSo); in HiddenKinds' fill,
+    // also HiddenKinds' rows in the callee's terms. Read by both readers of such a source: UnnamedKinds and FilledKinds.
+    private bool MayRetain(RetentionKind[] kinds, int storage, int input)
+        => kinds[input] != RetentionKind.None || this.retentionNamed[(storage * this.retentionArguments.Count) + input] || !this.retentionArguments[input].CarriesAnyOrigin;
 
     // The hold walk's kinds of the walk made (retentionKept, one array per storage, none set), for the computation's input count.
     private List<RetentionKind[]> Kept(int inputs)
