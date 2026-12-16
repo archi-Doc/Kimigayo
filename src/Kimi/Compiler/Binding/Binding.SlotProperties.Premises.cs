@@ -10,10 +10,11 @@ namespace Kimi.Compiler;
 // operand where it is a meet, R at -q, an equality's ends both ways; a Type slot as L). A nested Function Type contributes at its own
 // polarity, never at F's; a result supplies none. Two premises contribute none (the owner's O-797): one that a Type argument of the
 // declaration guarantees at its instance's formation (OwnLayer), and one that the solver rules prove from no premises (OriginOutlives,
-// SPEC 15.3.6).
+// SPEC 15.3.6). A struct's virtual original counts as such an F at +1 (SPEC 15.3.5, Virtual slots; PLAN G2278): its inputs but the
+// receiver, and also its result's well-formedness, its `origin` clauses and its Constraints' premises (JoinVirtualPremises).
 // Inputs: the Type and its polarity; the use whose constraint scope gives a pair layer's cases (the declaration, or a Closure's literal).
-// Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance,
-// variance only), or one target's position (TargetPremises: a Closure Type's argument, a held slot; PremisePosition), each occurrence
+// Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance;
+// at Virtual also the Occurrence), or one target's position (TargetPremises: a Closure Type's argument, a held slot; PremisePosition), each occurrence
 // grouped as OccurrenceOf groups it (Grouped: under the meet that names the target, else the target's own group).
 // Invariants: each distinct part once per polarity per query (visitedParts), and each borrow layer's premises up to the next layer that
 // RelatedBelow names, so a chain of n such layers is n premises, not n of them per layer (a layer at a meet, a conditional pair or a body
@@ -24,7 +25,7 @@ namespace Kimi.Compiler;
 // comparison).
 public sealed partial class Binding
 {
-    // The Types the scan's input walk entered (InputPremises), emptied at each Function Type part.
+    // The Types the scan's input walk entered (InputPremises), emptied at each Function Type part and each virtual original.
     private readonly HashSet<(BoundType Type, BoundType? Instance)> premiseScanTypes = new();
 
     // Where the scan joins a premise's ends: an occurrence `origin` (an operand of L, or R whole) named by the end `by`, or a Type slot as
@@ -85,6 +86,45 @@ public sealed partial class Binding
     {
         var join = new SchemaPremises(this, work.Schema, position);
         this.ScanPremises(type, polarity, work.Owner, ref join);
+        return join.Changed;
+    }
+
+    // SPEC 15.3.5, Virtual slots (the owner's O-839 (A); PLAN G2278): the premises a virtual original's body is given, joined at +1 and
+    // Virtual as a stored Function Type's (SchemaPremises): its inputs' but the receiver's and its result's well-formedness (InputPremises;
+    // SPEC 15.6.1: a definition assumes its result well formed), its `origin` clauses (JoinRelation, an equality both ways) and the
+    // premises its Constraints give (ConstraintPremises). Each input and the result as the original's scope reads it (StoredForm), each
+    // Type entered once (premiseScanTypes, emptied once per original as PremisePart empties it per Function Type). Whether a join changed
+    // the schema.
+    private bool JoinVirtualPremises(FunctionKoto original, DeclarationSchema schema)
+    {
+        var join = new SchemaPremises(this, schema, StoragePosition.Virtual);
+        var (scope, signature) = (this.scopes[original], new FnSig(original));
+        this.premiseScanTypes.Clear();
+        for (var i = 0; i < original.Parameters.Count; i++)
+        {
+            if (i != signature.ReceiverIndex && this.ParameterOf(signature, i) is { } input)
+            {
+                this.JoinInputPremises(this.StoredForm(input, scope), 1, original, ref join);
+            }
+        }
+
+        if (original.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
+        {
+            this.JoinInputPremises(this.StoredForm(result, scope), 1, original, ref join);
+        }
+
+        if (this.originDeclarations.GetValueOrDefault(original) is { } declaration)
+        {
+            foreach (var relation in declaration.Relations)
+            {
+                JoinRelation(relation.Longer, relation.Shorter, 1, ref join);
+                if (relation.Equality)
+                {
+                    JoinRelation(relation.Shorter, relation.Longer, 1, ref join);
+                }
+            }
+        }
+
         return join.Changed;
     }
 
@@ -201,20 +241,23 @@ public sealed partial class Binding
         => slot.Symbol is { Kind: BindingSymbolKind.SemanticsTarget } target && ReferenceEquals(shorter, this.PairOuterOrigin(target));
 
     // The slot fixed point's join at the position the declaration holds the premises' Function Type: an Origin end into each Origin slot
-    // it names (AccumulateOrigin's variance arm: no use, no occurrence, no signature reach), a Type slot into its GenericSlot's variance;
-    // whether a join changed the schema (Changed).
+    // it names (AccumulateOrigin's variance arm: no use, no signature reach), a Type slot into its GenericSlot's variance, a Phantom slot
+    // at Virtual into none (JoinsAt); whether a join changed the schema (Changed). An end is an occurrence only at Virtual, in every case
+    // (no pair layer): a virtual's clause or Constraint can name a slot its signature does not (SPEC 15.3.5, Virtual slots; PLAN G2278),
+    // while a stored Function Type's premises name Origins of its inputs, whose occurrences its own walk joined.
     private struct SchemaPremises(Binding binding, DeclarationSchema schema, StoragePosition position) : IPremiseJoin
     {
         internal bool Changed;
 
-        public void Origin(BoundOrigin origin, BoundOrigin by, int polarity) => binding.AccumulateOrigin(origin, schema, polarity, default, default, position, ref this.Changed);
+        public void Origin(BoundOrigin origin, BoundOrigin by, int polarity)
+            => binding.AccumulateOrigin(origin, schema, polarity, default, position == StoragePosition.Virtual ? new(true, default) : default, position, ref this.Changed);
 
         public void Slot(BindingSymbol slot, int polarity)
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
                 var generic = schema.GenericSlots[i];
-                if (ReferenceEquals(generic.Symbol, slot) && JoinVariance(generic.OriginVariance, PolarityVariance(polarity)) is var joined && joined != generic.OriginVariance)
+                if (ReferenceEquals(generic.Symbol, slot) && JoinsAt(position, generic.Phantom) && JoinVariance(generic.OriginVariance, PolarityVariance(polarity)) is var joined && joined != generic.OriginVariance)
                 {
                     generic.OriginVariance = joined;
                     this.Changed = true;

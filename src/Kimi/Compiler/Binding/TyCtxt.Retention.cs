@@ -53,7 +53,8 @@
 // signature with the Binder of its per-call Origins): compared under premises no view reads, it relates each fixed Origin of an input to
 // each fixed Origin of an output, an abstract carrier's hidden Origins among them (owner decision 2026-10-17, DECISIONS R4-M52, R4-M154),
 // and a requirement's, accessor's or virtual's own clauses relate what they state (PLAN G2278); where an output names a per-call Origin, all
-// but a virtual relate the fixed Origins of their inputs to each other too (Binding.JoinLent; a virtual: open, PLAN G2278).
+// but a virtual relate the fixed Origins of their inputs to each other too (Binding.JoinLent): a virtual's object view is exact
+// wherever an override may have related them, since a struct's variance counts its virtual slots (SPEC 15.3.5, Virtual slots).
 // An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
 // stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
 // retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`during self` content).

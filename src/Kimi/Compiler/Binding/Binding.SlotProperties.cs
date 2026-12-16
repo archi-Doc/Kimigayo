@@ -10,6 +10,7 @@ public sealed partial class Binding
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
+    private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
     private uint slotWorkPass;
     private uint slotWorkConsumer;
 
@@ -296,6 +297,40 @@ public sealed partial class Binding
                 if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
                     Visit(this.StoredForm(type, this.scopes[container]), 1, StoragePosition.Stored);
+                }
+            }
+
+            // SPEC 15.3.5, Virtual slots; 6.4.1 (the owner's O-839 (A); PLAN G2278): each virtual slot a struct declares, only an open
+            // one, counts for variance as a stored Function Type of the original's signature without its receiver, at Virtual, with the
+            // premises its body is given (JoinVirtualPremises), each Type as the original's scope reads it (StoredForm). An inherited slot
+            // counts through the base clause, a stored Type above; an override adds no occurrence.
+            if (IsOpenStruct(container))
+            {
+                this.slotOriginals.Clear();
+                AddSlotMembers(container.Members, this.slotOriginals);
+                foreach (var original in this.slotOriginals)
+                {
+                    if (!original.IsVirtual)
+                    {
+                        continue;
+                    }
+
+                    var scope = this.scopes[original];
+                    var signature = new FnSig(original);
+                    for (var i = 0; i < original.Parameters.Count; i++)
+                    {
+                        if (i != signature.ReceiverIndex && this.ParameterOf(signature, i) is { } input)
+                        {
+                            Visit(this.StoredForm(input, scope), -1, StoragePosition.Virtual);
+                        }
+                    }
+
+                    if (original.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
+                    {
+                        Visit(this.StoredForm(result, scope), 1, StoragePosition.Virtual);
+                    }
+
+                    changed |= !collectEdges && this.JoinVirtualPremises(original, work.Schema);
                 }
             }
         }

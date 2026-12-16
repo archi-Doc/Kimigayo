@@ -250,6 +250,11 @@ public enum OriginDischarge : byte
 /// (GenericSlot.Position).</summary>
 public enum StoragePosition : byte
 {
+    /// <summary>A virtual slot's signature (SPEC 15.3.5, Virtual slots and Phantom Origins' last sentence; the owner's O-839 (A), PLAN G2278):
+    /// a variance position that is no storage, the weakest, so no use, mark or Position is written there, and a join into a Phantom slot is
+    /// none (Binding.JoinsAt).</summary>
+    Virtual,
+
     /// <summary>No chain of the declaration reaches the part (SPEC 15.3.5): a variance position only, with no use and no
     /// mark. Such a part is invariant (Phantom with no chain in a stored signature), so the walk meets it at sign 0 only.</summary>
     Unstored,
@@ -279,13 +284,13 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // strongest is kept: an argument Origin a Stored chain reaches only through a raw layer, beside a signature chain, closes as
     // invariant in phase 1 though 15.3.5's signature exemption would keep its variance (pre-existing, PLAN G1670). The fixed point's,
     // reset with OriginVariance.
-    public StoragePosition Position { get; internal set; }
+    public StoragePosition Position { get; internal set; } = StoragePosition.Unstored;
 
     // SPEC 8.1.1, 8.1.2, 15.3.5 (G1466b): the strongest position at which a chain of the declaration reaches a pair argument's outer
     // Origin, never above Position: an occurrence without its own Origin (a Type slot's `T`, the unannotated original `s/T`) stores it,
     // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
     // The fixed point's, reset with Position.
-    public StoragePosition OuterPosition { get; internal set; }
+    public StoragePosition OuterPosition { get; internal set; } = StoragePosition.Unstored;
 
     // SPEC 15.3.5, Phantom Origins: no chain of the declaration reaches the slot at a stored or signature position, so it is invariant
     // (the fixed point's phase 1).

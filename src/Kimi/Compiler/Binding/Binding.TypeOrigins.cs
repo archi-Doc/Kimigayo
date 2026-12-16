@@ -115,6 +115,12 @@ public sealed partial class Binding
     private static VariableKoto? AnnotatedLocal(in TypeBindingContext context, Koto use)
         => context is { Position: TypePosition.Local, Owner: VariableKoto { TypeKoto: { } annotation } local } && IsWithin(use, annotation) ? local : null;
 
+    // SPEC 15.3.5, Phantom Origins' last sentence (PLAN G2278): a virtual slot is no storage and does not by itself remove a Phantom slot's
+    // invariance, so a join at Virtual into a Phantom slot (OriginParameter.Phantom, GenericSlot.Phantom) is none, its variance and its
+    // occurrence alike. The Fields' walk alone writes what Phantom reads, before the virtuals in each visit, so a slot that storage reaches
+    // later is joined at that later visit (monotone).
+    private static bool JoinsAt(StoragePosition position, bool phantom) => position != StoragePosition.Virtual || !phantom;
+
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
@@ -459,7 +465,7 @@ public sealed partial class Binding
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
                 var slot = schema.GenericSlots[i];
-                if (!ReferenceEquals(slot.Symbol, type.Symbol))
+                if (!ReferenceEquals(slot.Symbol, type.Symbol) || !JoinsAt(position, slot.Phantom))
                 {
                     continue;
                 }
@@ -612,7 +618,8 @@ public sealed partial class Binding
         }
 
         // visitedParts' state of a part met at `sign` and `at`: one bit per polarity and position; an Unstored part is met at sign 0
-        // only (StoragePosition.Unstored), so its one state is bit 0.
+        // only (StoragePosition.Unstored), so its one state is bit 0. A Virtual part takes Stored's bits: a virtual's walk is a query of
+        // its own (VisitSlotTypes' AccumulateSlots at Virtual) whose positions never rise above Virtual, so it shares no query with them.
         static byte VisitState(int sign, StoragePosition at)
             => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }
@@ -635,7 +642,7 @@ public sealed partial class Binding
         for (var i = 0; i < schema.Origins.Count; i++)
         {
             var parameter = schema.Origins[i];
-            if (!ReferenceEquals(parameter.Origin, origin))
+            if (!ReferenceEquals(parameter.Origin, origin) || !JoinsAt(position, parameter.Phantom))
             {
                 continue;
             }
