@@ -583,6 +583,7 @@ public sealed partial class Binding
         // SPEC 15.3.7, the owner's (a): a request made in a Callable comparison assumes the own well-formedness of the comparison's
         // required signature and of each enclosing comparison's; no other request sees them.
         this.AddRequiredPremises(environment, environment.Comparison.Expected);
+        this.AddRequiredResultClauses(environment);
         for (var outer = environment.Comparison.Outer; outer is not null; outer = outer.Outer)
         {
             this.AddRequiredPremises(environment, outer.Required);
@@ -732,6 +733,53 @@ public sealed partial class Binding
         this.AddResultPremises(environment, result);
     }
 
+    // SPEC 15.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2138's comparison half): a required definition that assumes its result (AssumesResult:
+    // a requirement function or getter, an 8.13 original) publishes that result's clauses (NextClause: declared clauses and published
+    // Field conditions), which each call through it proves, so the comparison's requests assume them beside its layers. They are read in
+    // the requirement's own terms, the Contract's Type arguments and Origins substituted: a part the requirement writes with its Self or
+    // an associated projection gives none (RequiredClausePart), since a Type's clauses and a binding's conditions are the conformance's
+    // (AddConformingPremises, under ReadsConformingType until G2225 and G2242). A Function Type's required signature gives its layers
+    // alone (DECISIONS R4-M162), as does an enclosing comparison's.
+    private void AddRequiredResultClauses(OriginPremiseEnvironment environment)
+    {
+        if (environment.Comparison is not { ExpectedBinder: { } binder, Expected.Components: [_, var result] } || AssumedResult(binder) is not { } declared)
+        {
+            return;
+        }
+
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.RequiredClausePart(environment, declared, result, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
+    // The clauses of `type`, the required result's part that the requirement writes as `declared`: the whole part's (ResultClausePart)
+    // where `declared` names neither its Self nor an associated projection, else its components' in turn; none where the two differ in
+    // shape.
+    private void RequiredClausePart(OriginPremiseEnvironment environment, BoundType declared, BoundType type, uint query)
+    {
+        if ((declared.NamedInputs & ConstraintDependence.ContractSelf) == 0 && !declared.NamesAssociatedProjection)
+        {
+            this.ResultClausePart(environment, type, query);
+            return;
+        }
+
+        if (!type.StoresOrigin || type.Kind == BoundTypeKind.Function || declared.Kind != type.Kind || declared.Components.Count != type.Components.Count)
+        {
+            return;
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            this.RequiredClausePart(environment, declared.Components[i], type.Components[i], query);
+        }
+    }
+
     // SPEC 8.6.1, 8.6.3, 15.3.3 (the owner's O-820): what a conformance's comparisons rest on beside the requirement: its Type's declared
     // clauses (R1), and the Origin conditions of its own associated-Type bindings, written or inferred (R4), which each use of it as
     // evidence proves (PLAN G2242, G2256); another conformance of the Type gives none. These are the bindings that the Contract declaring
@@ -878,8 +926,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.1, 15.3.3 (PLAN G962 C1): a named function's definition assumes its result Type well formed (R3): every Origin stored
     // below a well-formedness layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call
-    // proves them for its substituted result (RequireResultPremises). Only a definition assumes its own result: a Callable comparison's
-    // required signature is an obligation being compared, so AddRequiredPremises reads the layers alone.
+    // proves them for its substituted result (RequireResultPremises). A comparison's required definition publishes the same of its own
+    // result in its own terms (AddRequiredResultClauses); a Function Type's required signature gives its layers alone (AddRequiredPremises).
     private void AddDefinitionResultPremises(OriginPremiseEnvironment environment, BoundType result)
     {
         this.AddResultPremises(environment, result);
@@ -1038,13 +1086,13 @@ public sealed partial class Binding
     // (Binding.Closures.cs). No opener's request writes the other premise inputs (scopes, bound input Types, a re-binding's reset of a
     // Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch
     // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use), the definition judged (proofSubject) and the
-    // comparison's required signature, enclosing comparisons' required signatures, scope and conformance (identity keys, the enclosing
+    // comparison's required signature and its binder, enclosing comparisons' required signatures, scope and conformance (identity keys, the enclosing
     // ones level by level, scanned from the latest), taken from Pool in order and emptied at Close, which ends the session; Pool holds at
     // most the distinct keys one session met. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
         // The key of each environment the session took from Pool, in Pool's order.
-        private readonly List<(Koto Anchor, Koto? Subject, BoundType? Expected, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming)> keys = new();
+        private readonly List<(Koto Anchor, Koto? Subject, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming)> keys = new();
 
         internal List<OriginPremiseEnvironment> Pool { get; } = new();
 
@@ -1060,7 +1108,7 @@ public sealed partial class Binding
             for (var i = this.keys.Count - 1; i >= 0; i--)
             {
                 if (ReferenceEquals(this.keys[i].Anchor, anchor) && ReferenceEquals(this.keys[i].Subject, subject) &&
-                    ReferenceEquals(this.keys[i].Expected, comparison.Expected) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
+                    ReferenceEquals(this.keys[i].Expected, comparison.Expected) && ReferenceEquals(this.keys[i].ExpectedBinder, comparison.ExpectedBinder) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
                     ReferenceEquals(this.keys[i].Scope, comparison.Scope) && ReferenceEquals(this.keys[i].Conforming, comparison.Conforming))
                 {
                     return this.Pool[i];
@@ -1072,7 +1120,7 @@ public sealed partial class Binding
                 this.Pool.Add(new(shared: true));
             }
 
-            this.keys.Add((anchor, subject, comparison.Expected, comparison.Outer, comparison.Scope, comparison.Conforming));
+            this.keys.Add((anchor, subject, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Scope, comparison.Conforming));
             return this.Pool[this.keys.Count - 1];
 
             // Two enclosing chains are one key when their required signatures are, level by level: ExtractOriginPremises reads a chain
