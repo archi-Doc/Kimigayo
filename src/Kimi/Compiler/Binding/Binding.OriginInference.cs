@@ -275,9 +275,13 @@ public sealed partial class Binding
             // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
             // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
             // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
-            // reverse of each bound.
-            inference.Discover(parameter, sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+            // reverse of each bound. A callee variable bounded by an evidence variable (a known signature's per-call Origin as the call
+            // instantiates it, SPEC 10.8 sentence 2) is bounded by a variable, as by a clause, so that bound gives it no polarity: its
+            // direction is read through the evidence variable's own bounds in the solve (15.3.6), and the opening's shape test (Openable,
+            // CollectCaseLimits) reads the callee variable as before the instantiation (PLAN G942's per-case reading; tw-call-fn).
             var variable = inference.SolvesSlotVariable(value);
+            var bounded = variable && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
+            inference.Discover(parameter, bounded ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
             if ((sign >= 0) != result || sign == 0)
             {
                 inference.Add(value, parameter, variable, true, condition);
