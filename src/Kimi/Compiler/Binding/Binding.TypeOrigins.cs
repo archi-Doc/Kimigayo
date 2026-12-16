@@ -420,9 +420,9 @@ public sealed partial class Binding
         }
     }
 
-    // One row of a written layer, `row`, unless it holds by itself. A row over a projection's atom (OwnedOrigin) whose other end and every
-    // Origin that the projection names are fixed in the forming body waits whole for the published premises (RelateProjections); any other
-    // gives its parts' rows at once, as a region takes its bounds from its declaration's rows and the region graph reads no atom.
+    // One row of a written layer, `row`, unless it holds by itself. A row over a projection's atom (OwnedOrigin) whose ends are fixed
+    // (FixedRelation) waits whole for the published premises (RelateProjections); any other gives its parts' rows at once, as a region
+    // takes its bounds from its declaration's rows and the region graph reads no atom.
     // Temporary until O-757's 2c (PLAN G2264): the atom's row is then a row like any other.
     private void RetainRow(in BindingObligation row)
     {
@@ -432,26 +432,36 @@ public sealed partial class Binding
             return;
         }
 
-        if (longer.OwnedType is { } projection && !(FixedIn(outer, this.formingBody) && NamesFixed(projection)))
+        if (longer.OwnedType is { } projection && !this.FixedRelation(projection, outer, default))
         {
             this.RetainParts(row, projection);
             return;
         }
 
         this.AddObligation(row);
+    }
 
-        bool NamesFixed(BoundType type)
+    // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether the relation of the atom of `projection` (OwnedOrigin) to `outer` has only ends fixed in
+    // the forming body (FixedIn), `outer` and every Origin that the projection names, none of them one that `comparison` quantifies
+    // (CallableInstance.Quantifies; none outside a comparison). Only then do the body's premises state the atom's relation in the terms
+    // of its ends: a written layer's row waits for them whole (RetainRow), and a comparison asks them (WellFormedPremises.StatedWhole).
+    // Temporary, as both.
+    private bool FixedRelation(BoundType projection, BoundOrigin outer, in CallableInstance comparison)
+    {
+        if (!FixedIn(outer, this.formingBody) || comparison.Quantifies(outer))
         {
-            foreach (var origin in this.SummaryOf(type).Nodes)
-            {
-                if (!FixedIn(origin, this.formingBody))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            return false;
         }
+
+        foreach (var origin in this.SummaryOf(projection).Nodes)
+        {
+            if (!FixedIn(origin, this.formingBody) || comparison.Quantifies(origin))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each Origin argument of the

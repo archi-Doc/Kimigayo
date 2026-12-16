@@ -569,6 +569,28 @@ internal readonly struct CallableInstance
         return ReferenceEquals(this.actual.Components[0].Components[origin.Slot].Origin, origin) && this.expected.Components[0].Components[origin.Slot].Origin is { } required ? required : origin;
     }
 
+    // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that one of its two signatures declares, the
+    // implementation's being read as the required one at its position (Instantiate), or a required per-call Origin, this comparison's or an
+    // enclosing one's (BoundOrigin.IsRigid). Every other Origin is compared as written, as at the use.
+    internal bool Quantifies(BoundOrigin origin)
+    {
+        if (origin.IsRigid || (origin is { Kind: OriginKind.Parameter or OriginKind.Input, Binder: { } binder } &&
+            (ReferenceEquals(binder, this.actualBinder) || ReferenceEquals(binder, this.expectedBinder))))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.Quantifies(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // A per-call Origin of the required signature: the outer Origin of a direct required input, bound by that signature at its slot; an
     // enclosing comparison's is not this one's.
     internal bool IsRequiredSlot(BoundOrigin origin)

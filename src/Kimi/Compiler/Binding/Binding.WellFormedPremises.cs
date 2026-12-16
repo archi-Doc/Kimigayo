@@ -455,16 +455,16 @@ public sealed partial class Binding
         }
 
         // SPEC 15.2.3 (PLAN G2264): whether the relation of the atom of the projection `type` (OwnedOrigin) holds at the layer, as a premise
-        // does: kept by the argument's projection, proven by the result's definition, or proven at the use, but for bounds and for a
-        // comparison, whose ends name per-call Origins that only its instance images. Evidence holds by its place (ArgumentIsEvidence): a
-        // local's Type has regions for the arguments of its initializer's projection, so the two are never one Type. Temporary until O-757's
-        // 2c.
+        // does: kept by the argument's projection, proven by the result's definition, or proven by the premises at the use, but for bounds,
+        // and in a comparison but where every end is fixed in the forming body and none is one the comparison quantifies (FixedRelation):
+        // those its instance images Origin by Origin, never inside the projection. Evidence holds by its place (ArgumentIsEvidence): a local's
+        // Type has regions for the arguments of its initializer's projection, so the two are never one Type. Temporary until O-757's 2c.
         private bool StatedWhole(BoundType? pattern, BoundType type, BoundType? argument, bool byBinding)
         {
             var owned = this.binding.OwnedOrigin(type);
             return (argument is not null && this.ArgumentIsEvidence) ||
                 !this.Premise(pattern is null ? null : this.binding.OwnedOrigin(pattern), type, owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None, byBinding) ||
-                (this.subject != WellFormedSubject.Bounds && !InComparison(this.comparison) &&
+                (this.subject != WellFormedSubject.Bounds && (!InComparison(this.comparison) || this.binding.FixedRelation(type, this.layer.Substituted, this.comparison)) &&
                 this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, this.use, this.binding.formingBody, this.layer.Condition));
         }
 
