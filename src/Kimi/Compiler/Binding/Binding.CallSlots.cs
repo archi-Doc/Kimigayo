@@ -536,7 +536,8 @@ public sealed partial class Binding
     // With `evidence`, the actual is a known call signature (SPEC 10.5, 10.8): an argument's, or the parts an anonymous header writes.
     // Its structure and Semantics are evidence, and its Origins are not compared: applicability judges no Origin part (SPEC 15.6.1),
     // and the argument fits the substituted parameter after selection. An Origin the signature itself quantifies, such as a per-call
-    // input, lies beyond the call and never solves an Origin in a slot: it becomes an open region that other evidence fills.
+    // input, is never itself the solution of an Origin inside a slot (SPEC 10.8, O-854 (I)): it is instantiated as the call's evidence
+    // variable (OpenKnownOrigins), whose bounds from this comparison contribute to the solve under 15.3.6.
     // With `relateLater`, the actual is a value's Type whose Origin relations to the solution are judged after selection (SPEC 15.6.1),
     // so Origin evidence never fails a structurally equal slot binding; `polarity` is the position's (ComponentPolarity), 0 below an
     // exclusive layer or an invariant schema slot. `binder` is the solve's binder (SolveBinder): its Declaration's Constraints decide a

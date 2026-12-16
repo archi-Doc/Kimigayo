@@ -409,10 +409,12 @@ public partial class OriginRelationDiagnosticTest
     // R7-M95 E4d (F's ruling 39's owed rows; SPEC 10.7, 15.6.1): a whole-contract comparison's first record is its node's problem, at
     // the slot's key, so the node's one Binding.Issues row has the record's code and its one record is published: a Function-typed value
     // converted at a let (RecordComparisonFacts; p2a) and a Function Item erased at a call argument (RecordCondition or the reference's
-    // comparison; p2bv).
+    // comparison; p2bv-u). p2bv-u's inputs are uniq-invariant, so apply's a and b stay k's and h's `during y` cannot fit `during b`;
+    // with plain `ref/i32` inputs (p2bv) the call is valid (SPEC 15.6.4, 15.6.1, 15.3.6 and 10.8 sentence 2: b' = (k's a and k's b);
+    // PLAN G2342), so that form keeps no record (CallOriginRelationTest's p2bv-v row).
     [Theory]
     [InlineData("p2a", "func k(a: ref/i32, b: ref/i32, f: (ref/i32 during a) -> ref/i32 during a) -> i32\n    let g: (ref/i32 during a) -> ref/i32 during b = f\n    return 0\n", "UnprovenOriginContract_Kd f")]
-    [InlineData("p2bv", "func h(y: ref/i32, z: ref/i32) -> ref/i32 during y => y\nfunc apply(f: (ref/i32 during a, ref/i32 during b) -> ref/i32 during b, a: ref/i32, b: ref/i32) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32) -> i32\n    return apply(h, a, b)\n", "UnprovenOriginContract_Kd h")]
+    [InlineData("p2bv-u", "func h(y: ref/i32, z: ref/i32) -> ref/i32 during y => y\nfunc apply(f: (ref/i32 during a, ref/i32 during b) -> ref/i32 during b, ra: uniq/(ref/i32 during a), rb: uniq/(ref/i32 during b)) -> i32 => 0\nfunc k(a: uniq/(ref/i32), b: uniq/(ref/i32)) -> i32\n    return apply(h, a, b)\n", "UnprovenOriginContract_Kd h")]
     public void AContractsFirstRecordIsItsNodesSlotProblem(string form, string body, string records)
     {
         AssertRecords(form, body, records, null);
