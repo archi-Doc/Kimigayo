@@ -735,13 +735,21 @@ public sealed partial class Binding
         private bool FunctionFits(bool invariant, BoundType implementation, in CallableInstance instance)
         {
             var expected = instance.Expected!;
-            var actual = this.Image(implementation, expected);
-            var actualInputs = actual.Components[0];
-            var expectedInputs = expected.Components[0];
-            if (!ReferenceEquals(actualInputs, expectedInputs) &&
-                (actualInputs.Kind != expectedInputs.Kind || actualInputs.Components.Count != expectedInputs.Components.Count))
+            var (implementationInputs, expectedInputs) = (implementation.Components[0], expected.Components[0]);
+            if (!ReferenceEquals(implementationInputs, expectedInputs) &&
+                (implementationInputs.Kind != expectedInputs.Kind || implementationInputs.Components.Count != expectedInputs.Components.Count))
             {
-                return this.Fail(ComparisonFailure.Shape with { Actual = actual, Expected = expected });
+                return this.Fail(ComparisonFailure.Shape with { Actual = this.Image(implementation, expected), Expected = expected });
+            }
+
+            // The implementation under the comparison's solution (RR-1 c2 design 2.2 step 2): with a Binding, wherever the walk compares
+            // Origins, its solve (ContractRelations.Solved), at every depth as at a root; else the positional proposals, P := R (Image).
+            var unsolved = default(ComparisonFailure);
+            var actual = this.binding is { } judge && this.part != OriginPart.Everywhere
+                ? judge.Solved(implementation, instance, this.use!, this.Site, out unsolved) : this.Image(implementation, expected);
+            if (actual is null)
+            {
+                return this.Fail(unsolved);
             }
 
             var outer = this.part;

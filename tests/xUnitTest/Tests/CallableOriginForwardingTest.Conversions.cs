@@ -464,8 +464,6 @@ public partial class CallableOriginForwardingTest
 
     private const string MovedClosure = "func host(s: ref/i32) -> i32\n    let t = \"a\"\n    let c = func [t@move] () -> ref/i32 during static => $abort(\"no\")\n";
 
-    private const string HolderConstraint = "UnprovenConstraint_Kd H<(ref/(ref/i32 during a)) -> i32, ref/(ref/i32 during b)>";
-
     private const string LeakMk = "func mk(x: ref/i32) -> (Option<ref/(ref/i32 during x) during static>, ref/i32 during static) => (.None, x)\n";
 
     private const string LeakUse = "func use(g: " + StaticLeakTarget + ") -> ref/i32 during static\n    let local: i32 = 5\n    let pair = g(local@ref)\n    return pair.1\n";
@@ -563,15 +561,14 @@ public partial class CallableOriginForwardingTest
     // fixed Origins: one Proof record naming the failed direction first, at a parameter's uniq target (m2_1), inside a uniq Function Type
     // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; `origin a == b` holds (m2_1v)
     // and without a clause the record names the ends in the walk's order, the implementation's input first (m2_2; R7-T3 R2). A
-    // `var` region of `a` equal to `b` leaves both directions as rows (PLAN G1476, the owner's O-655 (a)), which the failed comparison
-    // drops, so its record is the parameter's well-formedness, `b` outliving the target's omitted outer Origin, whose ends name no local
-    // region: premises alone, one Proof record (m2_b), never the located limit; the equality's chain a -> z -> b is not reported (an open
-    // issue); a region of `b` holds both ways (m2_bv).
+    // `var` region of `a` equal to `b` leaves both directions as rows (PLAN G1476, the owner's O-655 (a)); the comparison's solve meets the
+    // target's omitted outer Origin with `b` (its input's well-formedness, O-802 (A)), so the comparison holds with those rows and the
+    // body's row `a outlives b` is the record (m2_b), never the located limit; a region of `b` holds both ways (m2_bv).
     [Theory]
     [InlineData("m2_1", UniqInputHead + "    origin a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
     [InlineData("m2_1v", UniqInputHead + "    origin a == b\n" + UniqInputTarget, "", null)]
     [InlineData("m2_2", UniqInputHead + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
-    [InlineData("m2_b", UniqInputHead + "    var z = x\n    let g: (uniq/(ref/i32 during z)) -> i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd h@move", "the 1st parameter's well-formedness requires b outlives the omitted Origin of uniq/(ref/i32 during z), which is not proven")]
+    [InlineData("m2_b", UniqInputHead + "    var z = x\n    let g: (uniq/(ref/i32 during z)) -> i32 = h@move\n    return 0\n", "UnprovenOriginRelation_Kd h@move", "requires a outlives b, which is not proven")]
     [InlineData("m2_bv", UniqInputHead + "    var z = y\n    let g: (uniq/(ref/i32 during z)) -> i32 = h@move\n    return 0\n", "", null)]
     [InlineData("m2_f", "func k(p: uniq/((ref/i32 during b) -> i32) during o, x: ref/i32 during a, w: ref/i32 during b) -> i32\n    origin a outlives b\n    let y: uniq/((ref/i32 during a) -> i32) during o = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
     [InlineData("m2_f_r", "struct Reader<T>\n    let call: (T) -> i32\n\nfunc k(p: Reader<uniq/((ref/i32 during b) -> i32) during o>, x: ref/i32 during a, w: ref/i32 during b) -> i32\n    origin a outlives b\n    let y: Reader<uniq/((ref/i32 during a) -> i32) during o> = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
@@ -1227,8 +1224,8 @@ public partial class CallableOriginForwardingTest
     // invariant member equal through two clauses (uniq2), the Closure converted at an argument after selection (arg2) and a Function
     // Type proven Callable at a Type argument (cal2) are valid. Equality by one clause (eq2) holds without premises. two2_n and uniq2_n are
     // valid too (the owner's O-802 (A), SPEC 15.3.7): the Closure's per-call input is bounded by its input's well-formedness, which the
-    // comparison's solve reads (RR-1 c2 commit 3). The invalid twins lack a clause the relation needs (one1_n, two2_none); cal2_n, valid
-    // by the same answer, waits for a nested comparison's solve (its Callable proof).
+    // comparison's solve reads (RR-1 c2 commit 3), and so is cal2_n's Function Type in its Callable proof, a nested comparison, which
+    // solves as a root does (RR-1 c2 commit 3b). The invalid twins lack a clause the relation needs (one1_n, two2_none).
     // An inferred parameter's Function Type, identical to the required one, keeps its condition, its result's well-formedness at the use
     // (pnest1, as ResultPremiseTest's n1a at the root; dev: a fact-less UnprovenConstraint_Kd at the call); a `static` argument proves it
     // (pnest1_c).
@@ -1243,7 +1240,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("uniq2_n", UniqHead + BOutlivesA + UniqLet, "")]
     [InlineData("arg2", ValueRun + InnerHead + BothWays + "    return run(" + InnerClosure + ", w)\n", "")]
     [InlineData("cal2", CallableHolder + InnerHead + BothWays + InnerHolder, "")]
-    [InlineData("cal2_n", CallableHolder + InnerHead + BOutlivesA + InnerHolder, HolderConstraint)] // `.None` carries the annotated Type: its restating UnprovenConstraint_Kd goes (G1278-A, Q13; F's G1278-3)
+    [InlineData("cal2_n", CallableHolder + InnerHead + BOutlivesA + InnerHolder, "")]
     [InlineData("pnest1", NestedClauseHead + "func host() -> i32\n    let a = 1\n    return k(a@ref, func [] (g) => 5)\n", "UnprovenOriginContract_Kd func [] (g) => 5; UnprovenOriginRelation_Kd Option<T during q>")]
     [InlineData("pnest1_c", NestedClauseHead + "func host(s: ref/i32 during static) -> i32\n    return k(s, func [] (g) => 5)\n", "UnprovenOriginRelation_Kd Option<T during q>")]
     public void AClosuresContractIsJudgedWithItsUsesPremises(string form, string body, string records)

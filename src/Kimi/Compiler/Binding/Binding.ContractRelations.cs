@@ -144,6 +144,51 @@ public sealed partial class Binding
             : this.SolveOriginInference(inference, origins, inputs, []);
     }
 
+    // SPEC 10.7, 15.3.4, 15.3.6 (RR-1 c2 design 2.2 step 2): a Function Type `implementation` under its comparison's solution: the solve
+    // (Bound) of its per-call Origins against `comparison`'s required side, each the required input's outer Origin met with what its own
+    // input's well-formedness needs, its image taken at its parts (SubstituteSignature); null where no solution exists, the first bound
+    // none satisfies in `failure`. A signature that names no per-call Origin of its binder is its own image.
+    private BoundType? Solved(BoundType implementation, in CallableInstance comparison, Koto use, QuerySite site, out ComparisonFailure failure)
+    {
+        failure = default;
+        if (implementation.Binder is not { } binder || !this.HasUnsubstitutedInput(implementation, binder))
+        {
+            return implementation;
+        }
+
+        var expected = comparison.Expected!;
+        var count = implementation.Components[0].Components.Count;
+        var inputCount = InputOriginCount(binder);
+        var members = this.RentTypes(count);
+        var required = this.RentTypes(count);
+        var inputs = this.originScratch.Rent(inputCount);
+        Array.Clear(inputs, 0, inputCount);
+        var inference = this.BeginOriginInference(this.RentInference(use, binder));
+        try
+        {
+            inference.Comparison = comparison;
+            for (var i = 0; i < count; i++)
+            {
+                (members[i], required[i]) = (implementation.Components[0].Components[i], expected.Components[0].Components[i]);
+            }
+
+            if (!this.Bound(inference, members.AsSpan(0, count), required.AsSpan(0, count), implementation.Components[1], expected.Components[1], [], inputs.AsSpan(0, inputCount), null, default, null, site, use))
+            {
+                failure = inference.Failure;
+                return null;
+            }
+
+            return this.SubstituteSignature(implementation, binder, new(inputs.AsSpan(0, inputCount), null, null));
+        }
+        finally
+        {
+            this.ReturnInference(inference);
+            this.originScratch.Return(inputs, clearArray: true);
+            this.typeScratch.Return(required, clearArray: true);
+            this.typeScratch.Return(members, clearArray: true);
+        }
+    }
+
     // SPEC 15.3.7: a whole-contract comparison owes the implementation's instantiated input `implementation` (its `part`-th) well formed
     // from the premises at `use` wherever its solve replaced an Origin of the required input, whose own well-formedness covers every
     // position it kept. A failed clause of the input is a failure too (PLAN G1084's input half).
