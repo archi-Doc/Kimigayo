@@ -33440,7 +33440,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rule.** A callee's Origin parameter or per-call input that a position without evidence names (a waiting part: a leading-dot Case,
     also inside a literal, a join or a nested call) and that no argument's evidence fixes or bounds from below is a region of the call,
     solved as BU-223's `(E and ρ)`: E is the meet of the upper bounds the solve holds, an evidence's fit, a well-formedness premise
-    (BU-99) or a clause. By 15.3.6 a candidate is the meet of all its upper bounds, and a premise or a clause is one as evidence is, so
+    (BU-99) or a clause. By 15.3.6 a candidate is the meet of all its upper bounds, and a premise or a clause is one as evidence is, unless it
+    fixes k by equality (15.3.6, O-835 (A): a slot required to outlive `static` is `static`, so k does not open), so
     `opt(a, .Some(b))` with `opt<T>(t: ref/T, x: Option<ref/T during k>)` and `b: ref/(ref/i32 during s) during q` gives k = (s and q)
     and b fits (10.8). Before, k was fixed from the premise before the payload was read (`Conditional`) and b's fit asked `q outlives s`.
   - **What goes:** BU-223's second condition, that evidence must name the variable too. It dates from before a region could stand beside
