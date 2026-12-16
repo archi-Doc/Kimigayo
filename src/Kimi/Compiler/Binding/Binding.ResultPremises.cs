@@ -128,9 +128,9 @@ public sealed partial class Binding
     private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
 
     // SPEC 8.6.1, 8.6.3: whether a conformance's result premise rests on the conforming Type's clauses and the conformance's own conditions
-    // too (CallableInstance.Conforming): a declared clause, every premise of a getter and one inside what a pair's binding formed, which no
-    // comparison asked before PLAN G2223, G2229 and G2249, so the reading accepts no program that was rejected. A function's other stored
-    // relations, asked since the first whole-contract comparison, do not: a slot that a nested signature binds owes no well-formedness of
+    // too (CallableInstance.Conforming): a declared clause, every premise of a getter and one inside what a pair's or a projection's binding
+    // formed, which no comparison asked before PLAN G2223, G2227, G2229 and G2249, so the reading accepts no program that was rejected. A
+    // function's other stored relations, asked since the first whole-contract comparison, do not: a slot that a nested signature binds owes no well-formedness of
     // its Type yet (PLAN G2225), so it would accept an invalid one. Temporary: it goes, with the test in ProvesPremises, when every
     // occurrence owes the Type's clauses (G2225) and every use of a conformance as evidence owes its conditions (G2242, G2256); every row
     // of a conformance reads both then.
@@ -189,9 +189,10 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
-    // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's.
+    // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's; inside a bound
+    // projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored).
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in WellFormedPremise premise, BoundType? owner)
-        => (premise.Longer is { } longer ? this.AtCall(longer, owner) : premise.Value, premise.Longer is null,
+        => (premise.Stored is { } longer ? this.AtCall(longer, owner) : premise.Value, premise.Stored is null,
             premise.Outer is { } outer ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null);
 
     // A pattern end of a result premise as a member's call sees it: the container's stored Origins are the receiver Type `owner`'s
@@ -205,7 +206,8 @@ public sealed partial class Binding
     // solved without them and the obligation at the selected call reports the relation; a premise never decides applicability (SPEC
     // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder, a function.
     // A call's result premises are read under its binding (R7-M354): `pairs` beside `frame`, the callee's result under the call's Type slots
-    // (a value call's, its Function Item's); a comparison, or a call whose frame a slot leaves unformed, passes none (the callee's own walk).
+    // (a value call's, its Function Item's; a comparison's, its implementation's, under which its rows are read too, so each row has its
+    // bound); a call whose frame a slot leaves unformed passes none (the callee's own walk).
     private bool SolveCallOriginInference(
         OriginInference inference,
         Span<BoundOrigin> origins,
