@@ -387,12 +387,12 @@ public class RawPlaceAccessTest
     // Constraints over Origins take part in applicability, 7.7.4, 10.1).
     [Theory]
     [InlineData(Wrap + "func g(p: raw/i32, t: bool, s: ref/i32 during static) -> i32\n    unsafe\n        let v = if t => (*p)@ref else => s\n        return wrap(v)()")]
-    [InlineData(Hold + "func g(p: raw/i32)\n    unsafe => hold((*p)@ref)")]
+    [InlineData(Hold + "func g(p: raw/i32)\n    unsafe\n        let v: ref/i32 during static = (*p)@ref\n        hold(v)")]
     [InlineData(Wrap + Node + "func g(p: raw/N) -> i32\n    unsafe => return wrap((*p).r())()")]
     [InlineData(Wrap + "func g(p: raw/Dictionary<i32, i32>) -> i32\n    unsafe => return wrap((*p)[1]@ref)()")]
     [InlineData(Node + "func g(p: raw/(obj/N), w: ref/i32 during a) -> objref/N during a\n    origin a == static\n    unsafe => return (*p)@objref")]
     [InlineData(Wrap + "func g<s/T>(x: s/T, p: raw/i32) -> (() -> i32)\n    s is ref\n    unsafe\n        let e = (*p)@s\n        return wrap(e@follow@ref)")]
-    [InlineData(Hold + Node + "func g(p: raw/N)\n    unsafe\n        _ = (*p).m()\n        hold((*p)@ref)")]
+    [InlineData(Hold + Node + "func g(p: raw/N)\n    unsafe\n        _ = (*p).m()\n        let v: ref/N during static = (*p)@ref\n        hold(v)")]
     [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref/i32 during static) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
     [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref/i32 during b) -> i32\n    origin b == static\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
     [InlineData("func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe => return (*p)@ref\nfunc g(p: raw/i32) -> ref/i32 during static => at(5, p)")]
@@ -414,7 +414,8 @@ public class RawPlaceAccessTest
     // held during it outlives `static`), y where it is y, whose u1 must outlive it, and an exclusive one's result within y alone; so past a
     // pair layer that admits borrows alone, and past a reference or a Slice below a pair layer that does not. A part of a part past one is
     // too (`(*p).r.0.1`), and so is an element past a reference a Tuple stores beside a value (`(*p).t.1[0]`), while the value beside it
-    // (`(*p).t.0`) is the raw Place's part, a fresh anchor: the rule reads the stored Type.
+    // (`(*p).t.0`) is the raw Place's part, a fresh anchor: the rule reads the stored Type. A part of owned storage below a pair layer that
+    // admits `owner` is the raw Place's in that case, so never Owned (last; the member spelling is PLAN G672's).
     [Theory]
     [InlineData(Hold + Part + "func f(p: raw/(X during static))\n    unsafe\n        let b = (*p).r.0@ref\n        hold(b)", "")]
     [InlineData(Hold + "func f(p: raw/(Slice<i32> during static))\n    unsafe\n        let b = (*p)[0]@ref\n        hold(b)", "")]
@@ -435,6 +436,7 @@ public class RawPlaceAccessTest
     [InlineData("struct N {s}\n    public let r: ref/((i32, i32), i32) during s\n    public init(r: ref/((i32, i32), i32) during s) => self.r = r\nfunc f(p: raw/(N during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).r.0.1@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
     [InlineData(Beside + "func f(p: raw/(T2 during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).t.1[0]@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
     [InlineData(Beside + "func f(p: raw/(T2 during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).t.0@ref\n        let m: ref/i32 during u = x", "")]
+    [InlineData(Hold + "func f<s/T>(p: raw/(s/[4 of i32] during static), q: s/T)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "UnprovenConstraint_Kd: hold(u)")]
     public void ABorrowPastAStoredBorrowIsWithinIt(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
 

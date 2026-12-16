@@ -167,10 +167,9 @@ public sealed partial class Binding
         static bool Receives(BoundOrigin receiver, ExecutableBody at) => at.IsBody && (DeclaredBy(receiver, at) || Receives(receiver, EvaluatingBody(at)));
     }
 
-    // SPEC 15.6.5, 15.8.2, 15.2.3: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
-    // put above it, itself among them (SourcesValue). A source above a meet alone is none of its operands': the meet law's read takes it
-    // (ReadMeetIn, which reads an anchor Owned read so as its AnchorReading; DECISIONS R7-M333). Read by the published position, by Owned
-    // (StaticOrigin) and by AnchorReading.
+    // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
+    // put above it, itself among them (SourcesValue), as the published position reads it. A source above a meet alone is none of its operands': the
+    // value's fit asks it (DECISIONS R7-M312).
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind != OriginKind.Intersection)
@@ -185,26 +184,6 @@ public sealed partial class Binding
         }
 
         return meet;
-    }
-
-    // SPEC 15.6.5, 15.3.6, 15.2.3 (DECISIONS R7-M333; PLAN G2312): the candidate Owned takes for `anchor`, a raw anchor it read by its sources
-    // (StaticOrigin's mark, AnchorWaits): the meet of those sources without the raw anchors formed in its body, `static` with none left
-    // (an anchor with no source is proven against `static`, DECISIONS R7-M312). Each such anchor is itself read by its sources, which the
-    // walk has followed (FollowedIn), so anchors that outlive each other have one candidate and no reading names another one (ReadAt's
-    // contract). Read once per marked anchor by the C1-F4 view's walk (anchorReadings), whose fact ReadMeetIn reads: the meet law takes
-    // it as the anchor's candidate (SPEC 15.6.5; DECISIONS R7-M302).
-    private BoundOrigin AnchorReading(BoundOrigin anchor)
-    {
-        var reading = BoundOrigin.Static;
-        foreach (var source in this.LocalRegionSources(anchor))
-        {
-            if (source.Origin.Kind != OriginKind.Anchor || !FormedIn(source.Origin, anchor.Body))
-            {
-                reading = this.Meet(reading, source.Origin);
-            }
-        }
-
-        return reading;
     }
 
     // SPEC 15.8.2, 15.6.1, 23.1 (DECISIONS R4-M126 P8, OQ-F7-2 (a)): each returned value of the Closure's result context, its local
