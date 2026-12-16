@@ -62,7 +62,7 @@ public sealed partial class Binding
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, RetentionUntie Untie, PositionReads Reads)> storagePositions = new(); // Untie: the position's (Position), which only the result's walk reads (ResultStorage, RetentionRows); None at every other emit site.
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
-    private readonly List<(int Storage, int Node, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the walked signature there (Admits).
+    private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly Dictionary<BoundType, int> storageResultSeen = new(ReferenceEqualityComparer.Instance); // ResultLeaves' walk: the Types met, once each (value 0).
@@ -352,11 +352,11 @@ public sealed partial class Binding
             {
                 var node = this.PremiseNode(environment, arguments[j]);
                 this.storagePositions.Add((AbstractStorage, node, null, null, RetentionUntie.None, PositionReads.Any));
-                this.storageTargets.Add((AbstractStorage, node, null, PositionReads.Any));
+                this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
                 if (at.Targets >= 0)
                 {
                     this.storagePositions.Add((at.Storage, node, null, null, RetentionUntie.None, PositionReads.Any)); // The holder's own content: the callee's own where it is (PLAN G963).
-                    this.storageTargets.Add((at.Storage, node, at.Signature, PositionReads.Any));
+                    this.storageTargets.Add((at.Storage, node, null, at.Signature, PositionReads.Any));
                 }
             }
         }
@@ -466,7 +466,7 @@ public sealed partial class Binding
             var position = states && environment.Closure.Origin(node) is not { Kind: OriginKind.Static or OriginKind.Unbound } ? untie : RetentionUntie.None;
             this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads));
             named = true;
-            this.storageTargets.Add((at.Storage, node, at.Signature, reads));
+            this.storageTargets.Add((at.Storage, node, type, at.Signature, reads));
         }
 
         this.Targets(environment, type, at.Storage, at.Signature, reads);
@@ -560,7 +560,7 @@ public sealed partial class Binding
         {
             var node = this.ReachedNode(environment, type);
             this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any));
-            this.storageTargets.Add((AbstractStorage, node, null, PositionReads.Any));
+            this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
             return;
         }
 
@@ -631,7 +631,8 @@ public sealed partial class Binding
     }
 
     // What a value stored at a position brings past a layer it does not write through: every Origin occurrence's node (Occurrences), each
-    // Type once per storage and `reads`, the position's (Reads; a Type argument's by its layer, LayerReads; Any past a layer).
+    // Type once per storage and `reads`, the position's (Reads; a Type argument's by its layer, LayerReads; Any past a layer), with the
+    // Type, which KeepsRead reads at an exclusive one.
     private void Targets(OriginPremiseEnvironment environment, BoundType? type, int storage, BoundType? signature, PositionReads reads)
     {
         if (type is null || storage < 0 || !this.storageTargeted.Add((storage, type, signature, reads)))
@@ -645,7 +646,7 @@ public sealed partial class Binding
         this.Occurrences(environment, type, nodes, callable: false);
         foreach (var node in nodes)
         {
-            this.storageTargets.Add((storage, node, signature, reads));
+            this.storageTargets.Add((storage, node, type, signature, reads));
         }
     }
 
@@ -874,7 +875,7 @@ public sealed partial class Binding
     private record struct HeldRange(int Start, int End);
 
     // What a position holds of what a read through an input carries (Reads; KeepsRead): Content as the premise closure reaches it (Any), only
-    // where a read may give an exclusive borrow (Exclusive, Lends), or nothing of its own (Parts).
+    // where a read may give a borrow of the position's referent (Exclusive, Lends), or nothing of its own (Parts).
     private enum PositionReads : byte
     {
         Any,

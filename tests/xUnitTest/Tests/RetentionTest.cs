@@ -93,6 +93,11 @@ public sealed partial class RetentionTest
     internal const string Beyond = Box + "struct X\n    public var t: Option<rc/T>\n    public var f: MISSING\nstruct T\n    public var x: Option<rc/X>\n" +
         "    public var y: " + Box64 + "\nfunc ft(t: uniq/T, p: raw/i32) => ()\nfunc fx(x: uniq/X, p: raw/i32) => ()\n";
 
+    // The holders of G2375's rows: an exclusive layer at a Field (Hd's i64, Hx's Bx) and at a Type argument's Field (Ho).
+    private const string Lenders = "struct Hd {b}\n    public var p: uniq/i64 during b\n    public init(p: uniq/i64 during b) => self.p = p\n" +
+        "struct Hx {b}\n    public var p: uniq/Bx during b\n    public init(p: uniq/Bx during b) => self.p = p\n" +
+        "struct Ho<T>\n    public var o: T\n    public init(o: T) => self.o = o@move\n";
+
     private const string Cell = "struct Cell<T> {s}\n    var item: uniq/T during s\n";
 
     private const string HiddenWritableShapes = "struct Bx<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
@@ -404,6 +409,34 @@ public sealed partial class RetentionTest
     [InlineData("func pl<T>(t: T, x: ref/T) -> T\n    T is Copy\n    return x@follow", "let u = c@ref\nlet p = pl(a@ref, u@ref)", "result {0 Value, 1 Content}")]
     public void AKeptTypeBoundToAnExclusiveBorrowKeepsAReadOnlyWhereItLends(string callee, string call, string expected)
         => Assert.Equal(expected, Calls(Bind(callee + "\nvar a: i32 = 1\nvar c: i32 = 2\n" + call + "\n"), "pl").Single().Split(", store")[0]);
+
+    // SPEC 15.6.3, 15.6.4, 15.3.5, 5.2 (PLAN G2375): an exclusive position keeps a read through an input only where a Place the read reaches
+    // with write authority can be its referent: a part an exclusive layer met there holds by value, or a punned Place where the referent is
+    // punnable. So `w`, whose inner exclusive layers reach i64 Places alone (a nested layer, a Field, a Tuple, an Option payload, an array
+    // element, three layers, an rc handle), keeps no read in a `uniq/Bx` result; where the inner layer reaches a Bx (or the handle itself),
+    // the result keeps `w` (at `during a`, inside w's referent, by a read through a Type argument's Field, Ho's), and a `uniq/i32` keeps a
+    // read punned over the i64 or handle bytes. The rows are G2375's `kr-*` and `kr2-*` twins (`keepsread/labels2.tsv`, `labels3.tsv`).
+    // Fail-before on 659806fc4: each first-half row kept `0 Content`.
+    [Theory]
+    [InlineData("w: uniq/(uniq/i64 during b) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")]
+    [InlineData("w: uniq/(Hd during b) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")]
+    [InlineData("w: uniq/((uniq/i64 during b, i32)) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")]
+    [InlineData("w: uniq/(Option<uniq/i64 during b>) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")]
+    [InlineData("w: uniq/([1 of uniq/i64 during b]) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")]
+    [InlineData("w: uniq/(uniq/(uniq/i64 during c) during b) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")]
+    [InlineData("w: uniq/(uniq/(rc/Bx) during b) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")]
+    [InlineData("w: uniq/(uniq/Bx during b) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")]
+    [InlineData("w: uniq/(Hx during b) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")]
+    [InlineData("w: uniq/((uniq/Bx during b, i32)) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")]
+    [InlineData("w: uniq/(Option<uniq/Bx during b>) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")]
+    [InlineData("w: uniq/([1 of uniq/Bx during b]) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")]
+    [InlineData("w: uniq/(uniq/(uniq/Bx during c) during b) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")]
+    [InlineData("w: uniq/(Ho<uniq/Bx during a>) during u, y: uniq/Bx during a) -> uniq/Bx during a", "result {0 Content, 1 Value}")]
+    [InlineData("w: uniq/(uniq/(rc/Bx) during b) during u, y: uniq/(rc/Bx) during u) -> uniq/(rc/Bx) during u", "result {0 Value, 1 Value}")]
+    [InlineData("w: uniq/(uniq/i64 during b) during u, y: uniq/i32 during u) -> uniq/i32 during u", "result {0 Content, 1 Value}")] // a punned Place
+    [InlineData("w: uniq/(uniq/(rc/Bx) during b) during u, y: uniq/i32 during u) -> uniq/i32 during u", "result {0 Content, 1 Value}")] // over the handle's bytes
+    public void AnExclusivePositionKeepsAReadOnlyWhereALayerCanHoldIt(string signature, string expected)
+        => Assert.Equal(expected, Declared(Bind(SharedLayer + Lenders + "func f(" + signature + " => y\n"), "f").Split(", store")[0]);
 
     // The same rule at a position (SPEC 5.7 Calls: through `during self` a call may store what the holder's Type admits, an Origin bound):
     // a result whose `during self` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
