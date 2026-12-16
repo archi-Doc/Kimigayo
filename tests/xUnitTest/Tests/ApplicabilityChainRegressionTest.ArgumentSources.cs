@@ -72,6 +72,10 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string HeldDeclarations = "func identity<T>(v: T) -> T => v@move\nfunc f(x: i64) -> i32 => 0\nfunc ft(x: (i64, i32)) -> i32 => 0\nfunc fa(x: Array<i64>) -> i32 => 0\nfunc fd(x: Dictionary<string, i64>) -> i32 => 0\nfunc k(c: bool, d: bool) -> i32\n";
 
+    private const string ContractWaits = "func ow<T>(a: T) -> Option<T> => .Some(a@move)\nfunc ow<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nfunc idt<X>(x: X) -> X => x@move\nfunc peek<X>(x: ref/X) -> i32 => 0\nfunc tk(a: Option<Option<Option<ref/i32 during k>>>) -> Option<Option<Option<ref/i32 during k>>> => a\nstruct Two<T>\n    public let a: T\n    public let b: i32\n    public init(a: T)\n        self.a = a@move\n        self.b = 0\n    public init(a: T, b: i32)\n        self.a = a@move\n        self.b = b\nlet n = w()\nfunc w() -> i32\n    var m: i32 = 3\n";
+
+    private const string ContractRecords = "func w3<T>(a: T) -> i32 => 0\nfunc w3<T>(a: T, b: i32) -> i32 => 1\nfunc ad<T>(a: T) -> T => a@move\nfunc ad<T>(a: T, b: Option<T>) -> T => a@move\nfunc idt<X>(x: X) -> X => x@move\nfunc chs(a: Option<Option<Option<i32>>>) -> i32 => 1\nfunc chs(a: Option<i64>) -> i32 => 2\nfunc ch2(a: Option<Option<i32>>, b: i32) -> i32 => 1\nfunc ch2(a: i32, b: Option<Option<i32>>) -> i32 => 2\nfunc bad(a: i32, b: i32) -> i32 => 0\nfunc g3<T>(a: T) -> Option<T> => .Some(a@move)\nfunc g3<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nfunc g3<T>(a: T, b: i32, c: i32) -> i32 => 0\nfunc h3<T>(a: T, b: i32, c: i32) -> i32 => 0\nfunc h3<T>(a: T) -> Option<T> => .Some(a@move)\nfunc h3<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nlet n = w()\nfunc w() -> i32\n    let m: i32 = 3\n    let mo: Option<i32> = .None\n";
+
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
     // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
@@ -719,6 +723,47 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 d2 U4", "n1-ec", Sources + SourcesBody + "    r = fai(if c => xs@move else => [])\n    return r\n", "")]
     [InlineData("R7-I2 d2 U4", "n1-f", Sources + SourcesBody + "    let fx: [2 of i32] = [y, y]\n    let j = if c => fx else => [2 of 1]\n    return r\n", "")]
     public void ACommonTypeFormationHasItsVerdict(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 7.4.4, 10.5.1 (PLAN G2353, DeferNestedCall of R7-M221): a nested call to a correlated group (`ow`, `Two.init`) whose argument
+    // is a Case has one evidence for its contract, its expected result, so at a classified position with no expectation it is not
+    // independently typable: it waits for its call, which resolves it at its expected Type, where the contract holds. In a Case payload
+    // (dev-some) the probe's record stayed on the call that the payload then resolved: no record, and InternalInvariant_Kd at generation;
+    // a direct or Tuple-literal argument (call.*, call-tuple.*) was refused with UnprovenAcquisitionCorrelation_Kd. Each valid row
+    // generates (`w` is reached); each invalid twin writes `m` while `r`'s Loan of it is live: the Loan conflict at the write.
+    [Theory]
+    [InlineData("G2353", "dev-some-v", ContractWaits + "    let r: Option<Option<Option<ref/i32>>> = tk(.Some(ow(.Some(m@ref))))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "dev-some", ContractWaits + "    let r: Option<Option<Option<ref/i32>>> = tk(.Some(ow(.Some(m@ref))))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("G2353", "call.ow.case-v", ContractWaits + "    let r: Option<Option<ref/i32>> = idt(ow(.Some(m@ref)))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "call.ow.case-i", ContractWaits + "    let r: Option<Option<ref/i32>> = idt(ow(.Some(m@ref)))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("G2353", "call.two.case-v", ContractWaits + "    let r: Two<Option<ref/i32>> = idt(Two.init(.Some(m@ref)))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "call.two.case-i", ContractWaits + "    let r: Two<Option<ref/i32>> = idt(Two.init(.Some(m@ref)))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("G2353", "call-tuple.ow.case-v", ContractWaits + "    let r: (Option<Option<ref/i32>>, i32) = idt((ow(.Some(m@ref)), 1))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "call-tuple.ow.case-i", ContractWaits + "    let r: (Option<Option<ref/i32>>, i32) = idt((ow(.Some(m@ref)), 1))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("G2353", "call-tuple.two.case-v", ContractWaits + "    let r: (Two<Option<ref/i32>>, i32) = idt((Two.init(.Some(m@ref)), 1))\n    return peek(r@ref)\n", "")]
+    [InlineData("G2353", "call-tuple.two.case-i", ContractWaits + "    let r: (Two<Option<ref/i32>>, i32) = idt((Two.init(.Some(m@ref)), 1))\n    m = 5\n    return peek(r@ref)\n", "ComparisonLoanConflict_Kd: m = 5")]
+    public void ACallContractProvenByItsExpectedResultWaitsForItsCall(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 7.4.4, 10.5.1, 23.1.2 (PLAN G2353): a contract that no expected result can establish, `w3`'s (its result holds no T) or
+    // `ad`'s (ad#2's `b` is an extra evidence source for T, so the correlation fails), makes the call no expected-Type check: it records at
+    // once, also at a classified position, so its record stands where its outer call fails or rests on it (`nope` unresolved, idt's X
+    // unbound, `ch2` and `bad` resting on their failed part, `chs` ambiguous). A deferral there would never be judged: nothing completes
+    // a waiting call of a failed outer call. With three candidates (g3, h3 in both declaration orders) the pair whose result holds no T
+    // decides, whichever pair is judged first. `...` leaves the outer call's record open where it reads the failed part.
+    [Theory]
+    [InlineData("G2353", "d-nope-w3", ContractRecords + "    let r = nope(w3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(w3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(w3(.Some(5)))")]
+    [InlineData("G2353", "d-noexp-w3", ContractRecords + "    let r = idt(.Some(w3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(w3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(w3(.Some(5))))")]
+    [InlineData("G2353", "a-ch2", ContractRecords + "    let k = ch2(w3(.Some(5)), 4)\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = ch2(w3(.Some(5)), 4) | ...")]
+    [InlineData("G2353", "a-chs", ContractRecords + "    let k = chs(.Some(w3(.Some(5))))\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = chs(.Some(w3(.Some(5)))) | ...")]
+    [InlineData("G2353", "d-nope-ad", ContractRecords + "    let r = nope(ad(m, mo))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(ad(m, mo)) | UnprovenAcquisitionCorrelation_Kd: let r = nope(ad(m, mo))")]
+    [InlineData("G2353", "d-noexp-ad", ContractRecords + "    let r = idt(.Some(ad(m, mo)))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(ad(m, mo))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(ad(m, mo)))")]
+    [InlineData("G2353", "d-bad-ad", ContractRecords + "    let k = bad(ad(m, mo), \"s\")\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = bad(ad(m, mo), \"s\") | ...")]
+    [InlineData("G2353", "t-h3-nope", ContractRecords + "    let r = nope(h3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(h3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(h3(.Some(5)))")]
+    [InlineData("G2353", "t-h3-noexp", ContractRecords + "    let r = idt(.Some(h3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(h3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(h3(.Some(5))))")]
+    [InlineData("G2353", "t-g3-nope", ContractRecords + "    let r = nope(g3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(g3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(g3(.Some(5)))")]
+    [InlineData("G2353", "t-g3-noexp", ContractRecords + "    let r = idt(.Some(g3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(g3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(g3(.Some(5))))")]
+    public void ACallContractNoExpectedResultCanProveRecordsAtOnce(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
     // SPEC 10.5.1, 10.8 Solving, 4.3.1 Places (PLAN G924 AF-2, WholeEvidence; the owner's O-316 (a), O-341 (a), O-346 (a); F's rulings

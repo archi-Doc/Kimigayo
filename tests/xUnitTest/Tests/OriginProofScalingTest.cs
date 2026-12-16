@@ -787,6 +787,21 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.Equal(2 * (closures[1] - closures[0]), closures[2] - closures[1]);
     }
 
+    // PLAN G2334 (SPEC 15.3.6, 15.4.4): a chain `let k1 = j1(k0, .None)`, ... whose first value is a parameter: each call's region has one
+    // bound, the value of the one before, so it is read as that parameter's Origin at its call's end and A5's work grows linearly with
+    // n = 10, 20, 40. The same chain from a `var`, whose region the body still bounds, is decided once per region and keeps the cost it had:
+    // each value names the regions before it, at most 4.5x per doubling.
+    [Fact]
+    public void AChainOfCallsWithCompleteBoundsCostsItsLength()
+    {
+        int[] sizes = [10, 20, 40];
+        var work = sizes.Select(static n => OriginWork(Chain(n, "j1", string.Empty))).ToArray();
+        var waits = sizes.Select(static n => OriginWork(Chain(n, "j1", string.Empty).Replace("let k0", "var k0", StringComparison.Ordinal))).ToArray();
+        output.WriteLine($"call chain N {string.Join(", ", sizes)}: {string.Join(' ', work)}; from a var: {string.Join(' ', waits)}");
+        Assert.Equal(2 * (work[1] - work[0]), work[2] - work[1]);
+        Assert.All(Enumerable.Range(1, sizes.Length - 1), i => Assert.True(waits[i] <= 4.5 * waits[i - 1], $"{waits[i - 1]} {waits[i]}"));
+    }
+
     // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
     // parameters, under b = 0 to 6 `owner or ref` binders (each a parameter's), and once with one more binder that admits only `ref`: the
     // Owned judgment reads the regions once per borrow pattern of its varying binders, so ValueInReads doubles exactly with each varying
@@ -937,20 +952,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(moves[0] == moves[2], series);
     }
 
-    // SPEC 15.6.5's raw sentence, 5.2.2 (PLAN G1526 P2a, G1526-27; RC-F76 2): n nested Closures, each capturing in turn a raw Borrow past
-    // a stored borrow, `(*p).r.x@ref` with `p: raw/(X during a)` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: in each
-    // body that carries it the anchor is no top node but one node with two edges to the stored borrow's Origin (BoundOrigin.Within; the
-    // pointer states none, S1-h44), so the premise closures' work grows linearly with n = 15, 30, 60 (asserted; the time is printed). Each
-    // is valid.
+    // SPEC 15.6.3, 15.6.5 (PLAN G1526 P2a, G1526-27, G672; RC-F76 2): n nested Closures, each capturing in turn a raw Borrow past a stored
+    // borrow, `(*p).r.x@ref` with `p: raw/(X during a)` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: the borrow takes the
+    // stored borrow's Origin `a`, no anchor, which each body that carries it reads as a fixed Origin, so the premise closures' work grows
+    // linearly with n = 15, 30, 60 (asserted; the time is printed). Each is valid.
     [Fact]
-    public void ACarriedAnchorAddsItsStatedOriginOncePerEnvironment()
+    public void ACarriedBorrowPastAStoredBorrowIsReadOncePerEnvironment()
     {
         var (work, times) = (new long[3], new long[3]);
         int[] depths = [15, 30, 60];
         for (var i = 0; i < depths.Length; i++)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var metrics = CarriedMetrics(CarriedAnchor(depths[i]));
+            var metrics = CarriedMetrics(CarriedPastStoredBorrow(depths[i]));
             (work[i], times[i]) = (metrics.Insertions + metrics.Activations + metrics.Decrements, watch.ElapsedMilliseconds);
             Assert.NotEqual(0, work[i]);
         }
@@ -1654,9 +1668,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("public func main() => ()\n").ToString();
     }
 
-    // ACarriedAnchorAddsItsStatedOriginOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow past the
+    // ACarriedBorrowPastAStoredBorrowIsReadOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow past the
     // stored borrow `r` of the X a pointer addresses, and relating it to `a`, r's Origin.
-    private static string CarriedAnchor(int depth)
+    private static string CarriedPastStoredBorrow(int depth)
     {
         var source = new StringBuilder("struct Y\n    public let x: i32\n    public init(x: i32) => self.x = x\nstruct X {s}\n" +
             "    public let r: ref/Y during s\n    public init(r: ref/Y during s) => self.r = r\nfunc see(p: ref/i32) => ()\n" +

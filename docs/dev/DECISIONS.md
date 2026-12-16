@@ -6976,6 +6976,10 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     keeps the element-access predicates. The rule is unchanged. R4-M194's, BU-146's and BU-193's mentions of
     `ElementAccess.IsRawPlace` and `IsRawRooted` are history this line covers.
   - Amended by R7-M68 (D-941): `IsPointerPath` and its bound are gone; a path's raw step is the path fold's `Raw` (`PathPrefix`).
+  - Amended by R7-M403 (PLAN G672, G2266): `IsRawRooted` passes no reference stored in raw storage. Its step ends where the step's owner, by
+    its stored Type, is a Slice or borrows in every case at one of its own layers (`ReachesByBorrow`), so a written borrow past one takes
+    that one's Origin through the Place classification (SPEC 15.6.3, 15.6.5): G672's question is decided (the reference's Origin). The
+    anchor `RawAnchor` forms is met with no Origin (`BoundOrigin.Within` removed). Open: a pair layer admitting an owner and a borrow.
 - **BU-155 Every Contract reference written in source is formed by one path, `BindContractReference` (PLAN G705)** (2026-11-11;
   Front, Binding; Major; the owner's O-145 (a) and O-151 (a) with its conditions; design review 3 ACCEPT with conditions 1-10,
   implementation review ACCEPT) SPEC 8.4.3, 8.5.1, 8.5.2, 8.11.1, 9.7, 9.7.1.
@@ -13637,6 +13641,10 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     no Origin form, and null loses the meet law `y outlives (anchor and y)`); (7) a Condition-0 gate on `RecordLocalRegionBound`
     (G1526-23, withdrawn by run in G1526-25: the case-free region graph can neither hold nor omit a proper-case bound soundly).
   - Superseded in part by R7-M300 (PLAN G1968, 2026-12-12): "a raw anchor is never finite", "BodyLocalIn's Anchor arm goes" and "`Origins.OriginOutlives` stays the own-body fact" hold for a shared borrow's anchor alone.
+  - Superseded in part by R7-M403 (PLAN G672, G2266 commit 2): the Within bullet, the anchor rule's "a fixed Origin equal to Within" and
+    "else the two edges anchor ⇄ Within (rule Top)", and the Invariants' "Within is set only on an Anchor. The own-body value stays
+    Meet(anchor, Within)" no longer hold: no Place rooted at a raw Place is reached through a stated Origin, so `BoundOrigin.Within` is gone,
+    and in a body that carries it an anchor is a fixed Origin with no premise (Node adds no edge). rwsb-t forms no anchor.
 - **BU-304 A value join argument ranks as one value at every Type (PLAN G814-V)** (Front, 2026-12-03; Binding; Major, an
   acceptance mover both ways (Q17 class 1 and class 3); R7 plan revision 69 class 1; design `artifacts\units\g814v\design.md`, F's
   ruling G814V-1 (`artifacts\units\g814v\f-ruling.md`); commit 5ee80cafd7; closes PLAN G814-V and G814-J) SPEC 10.4 step 1, 14.9.2
@@ -33352,6 +33360,40 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     The second input needs no visible raw layer: an `rc` view of an open struct, a payload that holds one (`cursor(self: uniq/Self, s: ref/(rc/Scene)) -> uniq/i32`, `Scene` with `Array<obj/Shape>`), and in generic code `rc/K` whatever K is.
   - **Attack** (`artifacts/units/view-rest/attack-rc/review.md`): 5,603 labelled programs; 1,547 invalid ones that dev accepted are refused, none is opened, no valid one is lost.
   - **Rows.** Six of `RetentionTest.AnExclusivePositionKeepsNoBorrowFormedThroughASharedLayer`; the row `ref/(rc/Shape) -> uniq/i32` of R7-M397's theory changes from Content to Value for this rule (5 of the 7 fail before).
+- **R7-M403 A part past a stored borrow or a Slice takes that one's Origin; a raw anchor states none (`IsRootedStep`, `BoundOrigin.Within` removed)**
+  (Front, 2026-12-16; PLAN G672, G2266 commits 1 and 2; Major, an acceptance mover; review ACCEPT WITH CONDITIONS, `artifacts/units/g2267/c2/review/review.md`;
+  Q13 consent M 12-16 14:19, `artifacts/units/g2267/c2/m-q13/read.md`) SPEC 5.2.2, 5.7, 8.15, 15.6.3, 15.6.5.
+  - **Rule.** `IsRawRooted`'s step (`IsRootedStep`) ends the walk where the step's owner, by its stored Type, reaches by a borrow in every
+    case (`ReachesByBorrow`: it, or a Type below its own layers, is a Slice or has borrow Semantics, `HasBorrowSemantics`). A written
+    `@ref`/`@uniq`/`@raw` of a part past a stored `ref`, `uniq`, `objref`, `objuniq`, a Slice or a borrow-only pair layer
+    (`(*p).r.0@ref`, `(*p)[0]@ref`, `(*p).r.0.1@ref`, `(*p).t.1[0]@ref`) is then no raw-rooted Place: the Place classification gives it
+    the Origin it is reached through (15.6.3: a shared Borrow through a shared reference is contained only in that reference's Origin;
+    15.6.5: such an Origin is an inferred region), as the struct member spelling and the implicit borrow already did. A value beside the
+    reference in the same Tuple (`(*p).t.0@ref`) stays a raw Place's part, a fresh anchor: the rule reads the stored Type, not the
+    AccessType. PLAN G672's question (an anchor or that reference's Origin) is decided: the reference's Origin.
+  - **Within removed (commit 2, behaviour unchanged).** A rooted Place now reaches its raw root through owned parts alone and a raw pointer
+    states no Origin where it is read (S1-h44), so `RawAnchor`'s `PathOrigin` met no dereference with an Origin: `BoundOrigin.Within`, its
+    `OriginAtom` parameter and interning check, `LentOrigin`'s pass-through, `RawAnchor`'s Meet, `OriginPremiseClosure.Node`'s two Top
+    edges and `RecordCarriedWithin.Read`'s anchor row (now null, as it was) go. In a body that carries it, an anchor is a fixed Origin with
+    no premise (`AnchorsTopIn` unchanged). 0 programs differ in text between the two commits' CLIs (11,095 + 833 + 16,723 + 52).
+  - **Not one rule with `ElementAccess.BorrowsAt`.** BorrowsAt (ReachesThroughBorrow's step) answers whether an owned root holds a
+    selected Place (SPEC 4.7.1, 4.8.2) from the receiver's AccessType, a recorded shared access included, by its outer layer
+    (`TyCtxt.IsStoredReference`, object cases); ReachesByBorrow reads the stored Type through its own layers. Both say "in every case".
+  - **Moves (dev ff7caa359).** Newly accepted, valid (M's label 12-16 14:40): an exclusive child past a stored `uniq` whose Origin is `static` (`g2267/c2/attack/p/c-hold-st-s`, `s2-st-let-s`, `s2-a-ret-s`, `s2-y-premise-s`, `s2-clo-s`; dev already accepted the same reborrow spelled `@follow` or through an objuniq). No other program newly accepted (11,095 unit programs, the 833, F's, O-835's and O-822's lists, heavy 16,723, 9,395
+    inline respellings, 18 generic calls in both argument orders; generator and call sets unchanged). One form dev accepted is an error:
+    a value held during the region of a written borrow of a part past a stored borrow or Slice in raw storage must outlive that one's
+    Origin (`let u = (*p).r.0@ref; let r: ref/i32 during u = u1`, u1 unrelated to y: `UnprovenOriginRelation_Kd` at u1), in its
+    spellings: through a generic call in either order (`pick(u, u1)`), with a wrong-way clause (`origin y outlives u1`), a Slice element,
+    a part past a stored `uniq`. Way out: `origin u1 outlives y`. 80 rejected programs change records, Q13 consent (most lose G2167's
+    second record at the Closure, the fit in the body itself failing now).
+  - **Open (PLAN G672).** A pair layer that admits an owner and a borrow (`raw/(s/[4 of i32] during y)`, `s is owner or ref`/`owner or
+    uniq`) reaches by a borrow in some case only, so `(*p)[0]@ref` still roots there and a value held during it is accepted, while the
+    implicit spelling records UOR per case (`artifacts/units/g2267/c2/p/mx-arr-i`, `mxu-arr-i`, I, accepted on dev and the head, no
+    leak found). It needs a per-case reading (SPEC 8.15), not "some case".
+  - **Rejected.** (1) `ElementAccess.BorrowsAt` as the step test (another question; its AccessType includes a recorded shared access of an
+    owned part, which is no borrow on the path); (2) "a borrow in some case" for the mixed pair layer (the anchor case would take the borrow's Origin); (3) keeping
+    `Within` until G2170's one-owner move (no writer gives it a value any more).
+  - Amends BU-166 (`IsRawRooted`'s contract), BU-303 (`Within` superseded), R7-M361 (R) (its Open line).
 
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
@@ -33586,7 +33628,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   native leak w-nann-i, w-nann-re-i, w-nvar-i, w-nw-i (UOR at r's fit and at the literal); guards w-*-v, e-*-v, ns-call-v; O-770 (B2)'s
   wfraw / wfraw-later (I) and wfraw-ow-v (V). Rejected: (1) a Target `anchor -> Within` (no record moves: a later bound is judged
   through the shorter end's own sources); (2) an unconditional relation at the anchor's formation (rejects `let r: during u = x` with no
-  carrying body). Open (temporary, PLAN G2170): `RecordCarriedWithin.Read` restates the anchor-as-Within reading that `OriginPremiseClosure.Node` applies (its Top edges); removal condition: the one-owner move, where the carried walk carries the anchor and `ValueEdge` reads its Within, replacing Node's Top edges in other bodies (B's `g2163/backrel.md`), after which R reads that one owner.
+  carrying body). Open (temporary, PLAN G2170): `RecordCarriedWithin.Read`'s two loose ends (the entry's Condition, Published entries uncompleted). Its
+restatement of the anchor-as-Within reading ended with `BoundOrigin.Within` (R7-M403): an anchor reads as null there, and Node has no Top
+edges; the call-region reading (FixedAtCall) stays.
   - Amended by R7-M377 part 1 (PLAN G2191): the walk's value rules start at a call's region, fixed at its call or open (SourcesAreValue),
     and a met region whose value is published is read as that value.
 - **R7-M363 `BoundOrigin.Declaration`: an atom publishes the declaration whose contract it belongs to** (Back, 2026-12-14; O-757 C0,

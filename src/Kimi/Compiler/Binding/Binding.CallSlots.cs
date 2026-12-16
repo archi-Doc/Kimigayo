@@ -677,11 +677,9 @@ public sealed partial class Binding
                 if (!ReferenceEquals(previous, actual) && (this.HasOpenOrigin(previous) || this.HasOpenOrigin(actual)))
                 {
                     // SPEC 10.8: no argument fixes a slot first by traversal order. Another argument's Origin at an open position
-                    // solves it, whichever comes first; two open positions keep the earlier region. A written binding (an explicit Type
-                    // argument or the expected result: no evidence binding before it, or none recorded for it) fills a NestedInputRegion.
-                    var written = frame.Bindings(slot) is null || !((relateLater && !structural) || evidence is not null || reference);
-                    previous = this.FillOpenOrigins(previous, actual, written ? FillWrittenEarlier : FillEarlier);
-                    actual = this.FillOpenOrigins(actual, previous, written ? FillWrittenLater : FillLater);
+                    // solves it, whichever comes first; two open positions keep the earlier region.
+                    previous = this.FillOpenOrigins(previous, actual, false);
+                    actual = this.FillOpenOrigins(actual, previous, true);
                 }
 
                 var held = false;
@@ -711,7 +709,7 @@ public sealed partial class Binding
                 {
                     var kept = this.FillOpenSlots(previous, actual);
                     var met = this.FillOpenSlots(actual, previous);
-                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || apart || !this.IsSubtype(met, kept)))
+                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || apart))
                     {
                         return false;
                     }
@@ -721,8 +719,10 @@ public sealed partial class Binding
                 }
 
                 // SPEC 10.8: structural matching compares normalized Types, so two spellings of one Function Type, whose per-call
-                // inputs have distinct binders, are one binding.
-                if (ReferenceEquals(previous, actual) || (!structural && inferOrigins && this.IsSubtype(actual, previous)) ||
+                // inputs have distinct binders, are one binding. The expected result's match agrees with the slot's binding in structure
+                // alone, here and with an atom above: an Origin relation never ends it, so the slots after this one are filled, and the
+                // relation is judged at the destination (SPEC 10.1 step 4, 10.3, 15.6.1; PLAN G2349).
+                if (ReferenceEquals(previous, actual) || (!structural && inferOrigins && this.FitsStructuralPart(actual, previous)) ||
                     (structural && previous.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function &&
                     this.IsSubtype(actual, previous) && this.IsSubtype(previous, actual)))
                 {

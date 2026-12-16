@@ -63,9 +63,8 @@ public sealed partial class Binding
     // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings: the structure they agree in, with each Origin
     // position a slot variable of the call, one per distinct (bindings' sub-Types, polarity) query (B2), so a DAG-shaped binding gives
     // one variable per distinct part. `covariant`: every binding of the slot is (SlotFrame.BindsCovariantly), so a position's polarity in the
-    // Type is the polarity of each bound there. Each binding is read with the NestedInputRegions of the slot's agreed Type `agreed` in their
-    // place (SlotBindingAt, PLAN G2342), so a later binding's region reaches the earlier ones in any order.
-    private BoundType SlotSkeleton(SlotBinding head, BoundType agreed, bool covariant, Koto call, OriginInference inference)
+    // Type is the polarity of each bound there.
+    private BoundType SlotSkeleton(SlotBinding head, bool covariant, Koto call, OriginInference inference)
     {
         var count = 0;
         for (var node = head; node is not null; node = node.Next)
@@ -79,7 +78,7 @@ public sealed partial class Binding
             var k = 0;
             for (var node = head; node is not null; node = node.Next)
             {
-                parts[k++] = this.SlotBindingAt(node, agreed);
+                parts[k++] = node.Type;
             }
 
             return this.SkeletonOf(parts.AsSpan(0, count), 1, covariant, call, inference);
@@ -162,11 +161,6 @@ public sealed partial class Binding
             this.originScratch.Return(origins, clearArray: true);
         }
     }
-
-    // PLAN G2342 (SPEC 10.8: order chooses nothing): binding `node` of a slot with each NestedInputRegion of the slot's agreed Type in its
-    // place, the one reading of a binding by the slot's solve (SlotSkeleton and its bounds): a later binding's region reaches an earlier
-    // binding too. An argument's stand-in that a later binding filled stays in the earlier one, the bound that links it (rc3-vw-v).
-    private BoundType SlotBindingAt(SlotBinding node, BoundType agreed) => this.FillOpenOrigins(node.Type, agreed, NestedInputPlace);
 
     private BoundOrigin NewSlotVariable(Koto call, OriginInference inference)
     {
