@@ -34,14 +34,15 @@ public partial class LocalRegionInferenceTest
     public void ARegionWithoutACandidateIsNoBoundOfAnEarlierVariable(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 14.9.2 step 2, 15.3.6, 15.8.2 (PLAN G2267, f-ruling.md 8): a join's common Type takes, at a covariant position, the candidates over
-    // its parts, a part without a candidate that the join's declaration forms left out beside one that has one: j-raw-sv-v's Origin is
-    // `static`, and where no part has one the first part's Origin stands (j-srsn-need-i, a raw Borrow beside `.None`). An anonymous function's
-    // result alike, the function being the part: a raw Borrow its body returns gives the published Origin no bound (z-raw-sv-v), and what is
-    // held during it is still fitted to that Origin (z-x-sv-u-i). Labels: `f-ruling.md` 8.1, 8.4.
+    // SPEC 14.9.2 step 2, 15.3.6, 15.8.2 (PLAN G2267, f-ruling.md 8): a join's common Type takes, at a covariant position, the candidates
+    // over its parts, a part without a candidate that the join's declaration forms left out beside one that has one: j-raw-sv-v's Origin is
+    // `static`, and where no part has one the first part's Origin stands (j-srsn-need-i, j-snsr-need-i: a raw Borrow beside `.None`, in
+    // both orders). An anonymous function's result alike, the function being the part: a raw Borrow its body returns gives the published
+    // Origin no bound (z-raw-sv-v), and what is held during it is still fitted to that Origin (z-x-sv-u-i). Labels: `f-ruling.md` 8.1, 8.4.
     [Theory]
     [InlineData("j-raw-sv-v", "func need<T>(t: T) -> ()\n    T is Owned\nfunc f(sv: ref/i32 during static, p: raw/i32, c: bool)\n    unsafe\n        let s = if c => (*p)@ref else => sv\n        need(s)\npublic func main() => ()\n", "")]
     [InlineData("j-srsn-need-i", "struct D {a, b}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, sv: ref/i32 during static, p: raw/i32, c: bool)\n    unsafe\n        let s = if c => D.init(.Some(sv), .Some((*p)@ref)) else => D.init(.Some(sv), .None)\n        need(s)\npublic func main() => ()\n", "UnprovenConstraint_Kd: need(s)")]
+    [InlineData("j-snsr-need-i", "struct D {a, b}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, sv: ref/i32 during static, p: raw/i32, c: bool)\n    unsafe\n        let s = if c => D.init(.Some(sv), .None) else => D.init(.Some(sv), .Some((*p)@ref))\n        need(s)\npublic func main() => ()\n", "UnprovenConstraint_Kd: need(s)")]
     [InlineData("z-raw-sv-v", "func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, sv: ref/i32 during static, p: raw/i32, c: bool)\n    unsafe\n        let g = func [p, sv, c, x] ()\n            unsafe\n                if c\n                    return (*p)@ref\n                return sv\n        need(g())\npublic func main() => ()\n", "")]
     [InlineData("z-x-sv-u-i", "func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, sv: ref/i32 during static, p: raw/i32, c: bool)\n    unsafe\n        let g = func [p, sv, c, x] ()\n            unsafe\n                let u = (*p)@ref\n                let m: ref/i32 during u = x\n                if c\n                    return sv\n                return m\n        need(g())\npublic func main() => ()\n", "UnprovenConstraint_Kd: need(g())")]
     public void AJoinsCovariantOriginLeavesOutAPartWithoutACandidate(string form, string program, string records)
