@@ -78,8 +78,8 @@ internal sealed partial class MirBorrows
     }
 
     // A call input's key, W's (SPEC 15.6.4, 8.2.3; PLAN G823): a called function's parameter key
-    // (TyCtxt.ParameterKey), at which OwnLayers marks Hidden the layers its own Type parameters' bindings hold; a Closure call's receiver
-    // key at its receiver input (TyCtxt.ReceiverKey, Receiver; SPEC 15.8.2); the root key of the input for any other callee (a value, an
+    // (TyCtxt.ParameterKey), at which OwnLayers marks Hidden the layers its own Type parameters' bindings hold; a Closure's or bounded value's
+    // receiver key at its receiver input (TyCtxt.ReceiverKey, Receiver; SPEC 15.8.2, 8.10); the root key of the input for any other callee (a value, an
     // intrinsic).
     private PlaceKey InputKey(in MirTerminator call, int position, BoundType input)
     {

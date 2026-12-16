@@ -54,14 +54,16 @@ public sealed partial class Binding
     // clauses included); the result a definition assumes (AssumesResult) in a whole-contract comparison, whose definition may prove each
     // relation without the premise; a selected call's result, the same, but with every clause of its Types, which are the call's where
     // they are relations of the body (RequireClause): the definition may prove one from a premise that no call proves yet (a held Function
-    // Type's, EnterStored; PLAN G269 (C)); or the Type that a body's binding takes without a written one, or a Closure carries
-    // (FormInferredType, RelateCarriedAnchors), as pattern and Type alike.
+    // Type's, EnterStored; PLAN G269 (C)); the Type that a body's binding takes without a written one, or a Closure carries
+    // (FormInferredType, RelateCarriedAnchors), as pattern and Type alike; or a Type in its callee's own terms, whose relations bound that
+    // call's solve: in a recursive call those are the body's terms too, so a premise at the use says nothing of them (NextStored).
     private enum WellFormedSubject : byte
     {
         Input,
         NamedResult,
         CallResult,
         InferredType,
+        Bounds,
     }
 
     // SPEC 13.5.5 (PLAN G2134): two pair layers are shaped alike whatever their representation (TryPairLayer: the original or its
@@ -152,6 +154,10 @@ public sealed partial class Binding
         internal readonly WellFormedSubject Subject => this.subject;
 
         internal readonly Koto? Definition => this.definition;
+
+        // Whether the argument's Type is the evidence itself (a call's bounds, a body's inferred Type), not a Type the use's fit relates:
+        // it keeps no premise (NextStored) and spares no clause (TypeClauses).
+        private readonly bool ArgumentIsEvidence => this.subject is WellFormedSubject.Bounds or WellFormedSubject.InferredType;
 
         public readonly WellFormedPremises GetEnumerator() => this;
 
@@ -252,7 +258,7 @@ public sealed partial class Binding
             byBinding |= FormedByBinding(pattern, type);
             pattern = this.PatternPart(pattern, type, out var slot);
             var shape = pattern ?? type;
-            if ((slot && argument is null) || !type.StoresOrigin || shape.Kind == BoundTypeKind.Function || !Shaped(shape, type))
+            if ((slot && (argument is null || this.ArgumentIsEvidence)) || !type.StoresOrigin || shape.Kind == BoundTypeKind.Function || !Shaped(shape, type))
             {
                 return;
             }
@@ -300,7 +306,7 @@ public sealed partial class Binding
         // The clauses a part's Type adds (SPEC 15.3.3; NextClause), with Origin arguments other than the argument's own Type's, whose
         // well-formedness covers them.
         private readonly (Koto? Declaration, int Next, int Slot) TypeClauses(BoundType type, BoundType? argument)
-            => !this.binding.StatesClauses(type) || SameOriginArguments(type, argument) ? default : ClausesOf(type);
+            => !this.binding.StatesClauses(type) || (!this.ArgumentIsEvidence && SameOriginArguments(type, argument)) ? default : ClausesOf(type);
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
         // part; none inside a slot's solution) and the use's, unless a comparison's definition proves it without its result premise, then
@@ -396,6 +402,7 @@ public sealed partial class Binding
             var type = frame.Type;
             var shape = pattern ?? type;
             var argument = frame.Argument;
+            var kept = this.ArgumentIsEvidence ? null : argument;
             var arguments = Math.Min(shape.OriginArguments.Count, type.OriginArguments.Count);
             var step = frame.Step++;
             if (step == 0)
@@ -407,7 +414,7 @@ public sealed partial class Binding
                 }
 
                 return this.binding.OuterOrigin(shape) is { } origin && this.binding.StoredSlot(type, ref at, out var slot, this.comparison) is { } value &&
-                    this.Premise(pattern is null ? null : origin, type, value, argument is null ? null : this.binding.OuterOrigin(argument), RequiredCondition(slot), frame.ByBinding);
+                    this.Premise(pattern is null ? null : origin, type, value, kept is null ? null : this.binding.OuterOrigin(kept), RequiredCondition(slot), frame.ByBinding);
             }
 
             if (step == 1)
@@ -415,14 +422,15 @@ public sealed partial class Binding
                 // SPEC 15.2.3, 15.6.1 (PLAN G2134): an abstract Type's owned atom, stored in every case. A body's inferred Type takes no
                 // atom step: the expression that formed it relates its atom (a call's result obligation, a premise, a finite Borrow, a
                 // Field read under its holder's published well-formedness), and its walk would state that relation twice. A held
-                // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins).
+                // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins). An
+                // unresolved projection is its atom alone (SPEC 15.2.3), never its subject's and its Contract reference's parts (PartCount).
                 return this.subject != WellFormedSubject.InferredType && !frame.Signature && this.binding.OwnedOrigin(type) is { } owned &&
-                    this.Premise(pattern is null ? null : this.binding.OwnedOrigin(pattern), type, owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None, frame.ByBinding);
+                    this.Premise(pattern is null ? null : this.binding.OwnedOrigin(pattern), type, owned, kept is null ? null : this.binding.OwnedOrigin(kept), BorrowPattern.None, frame.ByBinding);
             }
 
             if (step - 1 <= arguments)
             {
-                return this.Premise(pattern?.OriginArguments[step - 2], type, type.OriginArguments[step - 2], argument?.OriginArguments[step - 2], BorrowPattern.None, frame.ByBinding);
+                return this.Premise(pattern?.OriginArguments[step - 2], type, type.OriginArguments[step - 2], kept?.OriginArguments[step - 2], BorrowPattern.None, frame.ByBinding);
             }
 
             var i = step - arguments - 2;

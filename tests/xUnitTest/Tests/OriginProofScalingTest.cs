@@ -5,6 +5,7 @@ using System.Text;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
+using Kimi.Compiler.Parsing;
 using Verification;
 using Xunit;
 
@@ -750,8 +751,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // `static` is their fact, formed with a closure once per signature and BindDeclarations run whose premises end at `static`, not per
     // meet read: at every size f's alone, the one such signature the program reads a meet in, so its closure's insertions grow linearly
     // with n = 16 to 128 (asserted; the counts are printed). Each size is valid, by `x outlives static` (CarriedMetrics asserts no record).
-    // The second fact at every size is the library's (o757 ruling 18, trace-s5): Storage.sliceUniq<E, R>'s signature, whose premises end at
-    // `static` since O-757 (A)'s formation meet and G2134's `OwnedOrigins(R) -> static`: one per Bind run, a constant +1 fact.
+    // f's is the one fact at every size. The library's Storage.sliceUniq<E, R> formed a second (o757 ruling 18, trace-s5) by reading its
+    // formation meet `OwnedOrigins(E) and source` at `UniqRemainder<E>.init`; since O-757 C1 and PLAN G2334, that call's region has
+    // `OwnedOrigins(E)` as its one complete bound, published as its value, so the meet is that atom (SPEC 15.3.6) and no meet is read.
     [Fact]
     public void TheOriginsPremisesProveStaticAreFormedOncePerSignature()
     {
@@ -759,7 +761,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(static n => CarriedMetrics(StaticMeets(n)).StaticPremises).ToArray();
         output.WriteLine($"static meets N {string.Join(", ", sizes)}: facts, insertions {string.Join(' ', rows)}");
         long[] work = [.. rows.Select(static x => x.Insertions)];
-        Assert.True(rows.All(static x => x.Facts == 2) && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        Assert.True(rows.All(static x => x.Facts == 1) && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
 
         static string StaticMeets(int n)
             => $"func f(x: ref/i32, s: ref/i32 during static, {string.Join(", ", Enumerable.Range(0, n).Select(static i => $"t{i}: ref/i32"))})\n" +
@@ -801,6 +803,21 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var closures = sizes.Select(static n => CarriedMetrics(Chain(n, "pickw", ", n")).OracleClosures).ToArray();
         output.WriteLine($"oracle closures N {string.Join(", ", sizes)}: {string.Join(' ', closures)}");
         Assert.Equal(2 * (closures[1] - closures[0]), closures[2] - closures[1]);
+    }
+
+    // PLAN G2334 (SPEC 15.3.6, 15.4.4): a chain `let k1 = j1(k0, .None)`, ... whose first value is a parameter: each call's region has one
+    // bound, the value of the one before, so it is read as that parameter's Origin at its call's end and A5's work grows linearly with
+    // n = 10, 20, 40. The same chain from a `var`, whose region the body still bounds, is decided once per region and keeps the cost it had:
+    // each value names the regions before it, at most 4.5x per doubling.
+    [Fact]
+    public void AChainOfCallsWithCompleteBoundsCostsItsLength()
+    {
+        int[] sizes = [10, 20, 40];
+        var work = sizes.Select(static n => OriginWork(Chain(n, "j1", string.Empty))).ToArray();
+        var waits = sizes.Select(static n => OriginWork(Chain(n, "j1", string.Empty).Replace("let k0", "var k0", StringComparison.Ordinal))).ToArray();
+        output.WriteLine($"call chain N {string.Join(", ", sizes)}: {string.Join(' ', work)}; from a var: {string.Join(' ', waits)}");
+        Assert.Equal(2 * (work[1] - work[0]), work[2] - work[1]);
+        Assert.All(Enumerable.Range(1, sizes.Length - 1), i => Assert.True(waits[i] <= 4.5 * waits[i - 1], $"{waits[i - 1]} {waits[i]}"));
     }
 
     // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
@@ -1087,6 +1104,31 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var visits = new[] { 32, 64, 128 }.Select(static n => WellFormedParts(n)).ToArray();
         output.WriteLine($"n 32, 64, 128: well-formed parts {string.Join(", ", visits)}");
         Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"well-formed parts {string.Join(", ", visits)}");
+    }
+
+    // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer, in
+    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row is replaced by its parts' rows level by level
+    // (RetainParts), and at a call whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
+    // projection (OwnedOrigin's one atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a
+    // constant of the callee's own (8, 16, 32); the well-formed parts the same at every size, as a projection is its atom alone and no
+    // level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows already
+    // formed). Each size is valid, by `origin y outlives b`.
+    [Fact]
+    public void AChainOfNestedProjectionsHasOneAtomPerProjection()
+    {
+        var rows = new[] { 8, 16, 32 }.Select(static n =>
+        {
+            var inner = "P" + string.Concat(Enumerable.Repeat(".(C<ref/i32 during y>).N", n - 1));
+            var chain = inner + ".(C<ref/i32 during y>).N";
+            var (c, parts) = WellFormedParts("contract C<A>\n    associate N is C<A>\nfunc see<Q>(x: ref/(Q.(C<ref/i32 during z>).N) during c, z: ref/i32) -> ()\n    Q is C<ref/i32 during z>\n    return\n" +
+                $"func f<P>(t: ref/({chain}) during b, y: ref/i32) -> ref/({chain}) during b\n    P is C<ref/i32 during y>\n    origin y outlives b\n" +
+                $"    see<{inner}>(t, y)\n    var r: ref/({chain}) = t\n    return r\npublic func main() => ()\n");
+            Assert.Empty(c.Binding.Issues);
+            var atoms = KotoTree.Walk(c.Kotonoha.RootKoto).Sum(static x => HirTables.Of(x).Families.OriginAtoms.Get(x.SyntaxId)?.Count(static a => a?.Projection is not null) ?? 0);
+            return (Size: n, Atoms: atoms, Parts: parts, Rows: (long)c.Binding.Obligations.Count);
+        }).ToArray();
+        output.WriteLine($"chain 8, 16, 32: (size, atoms, well-formed parts, rows) {string.Join(' ', rows)}");
+        Assert.All(rows, x => Assert.True(x.Atoms - x.Size == rows[0].Atoms - rows[0].Size && x.Parts == rows[0].Parts && x.Rows == rows[0].Rows, string.Join(' ', rows)));
     }
 
     // SPEC 15.3.5, Input premises (PLAN G2213): a Field whose Function Type takes a chain of n borrow layers: the variance scan reads each

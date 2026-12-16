@@ -389,13 +389,15 @@ public sealed partial class Binding
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
     // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint; in a
-    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first; in a Callable comparison as its
-    // ends are read (EqualValue), so a premise and a request that name one slot name one node.
+    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom
+    // (OwnedOrigin) that of its Type's image, or `static`, a premise without content, where the Type has none; in a Callable comparison as
+    // its ends are read (EqualValue), so a premise and a request that name one slot name one node.
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
         if (environment.Instance is { Symbol: { } held } instance)
         {
-            origin = this.SubstituteStoredOrigin(origin, held.Declaration, (BoundOrigin[])instance.OriginArguments);
+            origin = origin.Projection is { } owned ? this.StoredType(owned, instance) is { } image ? this.ProjectionAtom(image) : BoundOrigin.Static
+                : this.SubstituteStoredOrigin(origin, held.Declaration, (BoundOrigin[])instance.OriginArguments);
         }
 
         if (!environment.Resolved.TryGetValue(origin, out var resolved))

@@ -575,6 +575,28 @@ internal sealed class OriginPremiseClosure
     /// <returns>The rule.</returns>
     internal OriginPremiseRule EdgeRule(int edge) => this.edgeRule[edge];
 
+    /// <summary>Gets a premise edge as its writer added it.</summary>
+    /// <param name="edge">The edge, in the order added.</param>
+    /// <returns>Its ends, its rule and its cases.</returns>
+    internal (int Longer, int Shorter, OriginPremiseRule Rule, (BorrowPattern Fixed, BorrowPattern Free) Cases) Edge(int edge)
+        => (this.edgeLonger[edge], this.edgeShorter[edge], this.edgeRule[edge], this.edgeCases[edge]);
+
+    /// <summary>Whether an edge added before <paramref name="edge"/> is the same edge.</summary>
+    /// <param name="edge">The edge.</param>
+    /// <returns>Whether one is.</returns>
+    internal bool Repeats(int edge)
+    {
+        for (var earlier = this.edgeNext[edge]; earlier >= 0; earlier = this.edgeNext[earlier])
+        {
+            if (this.Edge(earlier) == this.Edge(edge))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Whether the case set `inner` lies within `outer` (RS-6b (rv1): "C within E"): each case of `inner` borrows `outer`'s Fixed, and has a
     // bit beyond it or not only where `outer` lets it.
     private static bool Within((BorrowPattern Fixed, BorrowPattern Free) inner, (BorrowPattern Fixed, BorrowPattern Free) outer)

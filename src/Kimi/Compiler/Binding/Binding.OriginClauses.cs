@@ -378,6 +378,7 @@ public sealed partial class Binding
     private void JudgeDeclarationRows()
     {
         this.callRelationScratch.Clear();
+        this.RelateProjections();
         this.CollectDeclarationRows();
         var frame = this.EnterBody(ExecutableBody.Declarations);
         try
@@ -410,6 +411,49 @@ public sealed partial class Binding
 
         this.unboundRows.Clear();
         this.fixedRows.Clear();
+    }
+
+    // SPEC 15.2.3, 15.6.1 (PLAN G2264): consumes the pass's rows over a projection's atom (OwnedOrigin), in any body: one that the published
+    // premises at its use state whole holds, and any other is replaced by its parts' rows (RetainParts) in its body. A nested
+    // projection's row, added there, is read in turn, once: its key stays in the obligation set. So no later reader meets an atom: the
+    // declaration judge below, A5's views. Temporary until O-757's 2c judges the atom's row as a row like any other.
+    private void RelateProjections()
+    {
+        var session = this.OpenPremiseSession(); // PLAN G778: the rows at one anchor share its premise environment.
+        var related = 0;
+        try
+        {
+            for (var i = 0; i < this.obligations.Count; i++)
+            {
+                if (this.obligations[i] is not { Longer: { Projection: { } projection } longer, Shorter: { } shorter } row)
+                {
+                    continue;
+                }
+
+                related++;
+                var body = this.EnterBody(row.Body);
+                try
+                {
+                    if (!this.PublishedPremise(row, longer, shorter))
+                    {
+                        this.RetainParts(row, projection);
+                    }
+                }
+                finally
+                {
+                    this.formingBody = body;
+                }
+            }
+        }
+        finally
+        {
+            session?.Close();
+        }
+
+        if (related != 0)
+        {
+            this.obligations.RemoveAll(static row => row.Longer?.Projection is not null);
+        }
     }
 
     // Consumes the pass's declaration rows. One whose relation the published premises at its use entail (a signature's well-formed input,

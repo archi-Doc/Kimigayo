@@ -426,7 +426,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.CollectInputPremises(pattern, type, inference, solution.Call, solution.Pairs);
+        this.CollectInputPremises(pattern, type, row.Contribution == Contribution.Evidence ? BoundTypeOf(Core(row.Part)) : null, inference, solution.Call, solution.Pairs);
     }
 
     // C3 (G216 (a) U2.2 U2; SPEC 10.5.1, 15.6.4 step 3; DECISIONS R4-M164, BU-99, BU-104): an argument `at` is judged by its positions'

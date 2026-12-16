@@ -109,8 +109,9 @@ public partial class OriginPremiseCatalogTest
     // compilation; B's U3 ruling 43): the row was ABorrowedLocalPlaceSuppliesItsStoredOrigins, whose clause `EdgesOf(LocalPlace) != 0`
     // held only because the library pass shared the compilation's metrics (its 19 LocalPlace edges; this program forms none). R5's edge
     // stays pinned by the rows whose programs form it (ANestedBodyKeepsLocalPlaceForItsOwnLocals, AComparisonInTheDeclaringBodyKeepsLocalPlace).
-    // Its one closure is the library's (o757 ruling 18, trace-s5): the premise fact formed once per Bind run for Storage.sliceUniq<E, R>'s
-    // signature (DECISIONS R7-M312), since O-757 (A)'s formation meet and G2134's `OwnedOrigins(R) -> static` each form it; none is the program's.
+    // No closure is formed: the library's one (o757 ruling 18, trace-s5; Storage.sliceUniq<E, R>'s premise fact, DECISIONS R7-M312) is gone
+    // since O-757 C1 and PLAN G2334 publish its `UniqRemainder<E>.init` region's value, so it reads no meet
+    // (OriginProofScalingTest.TheOriginsPremisesProveStaticAreFormedOncePerSignature).
     [Fact]
     public void ABorrowedLocalPlaceProvesItsRelationWithoutAPremise()
     {
@@ -118,7 +119,7 @@ public partial class OriginPremiseCatalogTest
             "let value: E<ref/(ref/string during savedText, i32) during input> = .Some(input)\nmatch value@ref\n    .Some((let saved, _)) => Console.writeLine(saved@follow)\n    .None => $abort(\"none\")\n";
         var (codes, metrics, _) = Check(source);
         Assert.Empty(codes);
-        Assert.Equal(1, metrics.Closures);
+        Assert.Equal(0, metrics.Closures);
     }
 
     // SPEC 15.2.2, 15.3.4, 15.6.1 (PLAN G491): R5 is the well-formedness obligation of the body that declares the local, never a premise
@@ -332,6 +333,22 @@ public partial class OriginPremiseCatalogTest
         var owned = ClosureReceiver(Text + Use + "    let t = makeText()\n    let c = func [a, t@move] () -> ()\n        consumeText(t@move)\n    c@move()\n" +
             "    return 0\n").Receiver;
         Assert.Equal((BoundTypeKind.Closure, (BoundOrigin?)null), (owned.Kind, owned.Origin));
+    }
+
+    // SPEC 15.2.3 (PLAN G2264): an input's, a result's and a local Place's layer over an unresolved projection is one edge, from the atom of
+    // what the projection stores, and no row keeps that atom: the premises state it, or its parts' rows stand for it. P's own owned atom
+    // (O-757 C1, PLAN G2134) is another atom, whose rows are C1's.
+    [Theory]
+    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    return t\n")]
+    [InlineData(nameof(OriginPremiseRule.Result), "func f<P>(a: ref/i32 during b, y: ref/i32) -> Option<ref/P.(K).X(y) during b>\n    P is K\n    return .None\n")]
+    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(y: ref/i32, t: P.(K).X(y)) -> i32\n    P is K\n    let u = t@ref\n    let w: ref/P.(K).X(y) = u\n    return 0\n")]
+    public void AProjectionsStoredOriginsAreOneEdgeAndNoRowsEnd(string rule, string program)
+    {
+        program = "contract K\n    associate X(step)\n" + program + Main;
+        var (codes, metrics, _) = Check(program);
+        Assert.Empty(codes);
+        Assert.NotEqual(0, metrics.EdgesOf(Enum.Parse<OriginPremiseRule>(rule)));
+        Assert.DoesNotContain(MinimalEmissionTest.Analyze(program).Binding.Obligations, static x => x.Longer?.Projection is not null || x.Shorter?.Projection is not null);
     }
 
     // A program's one Closure body and its receiver input's Type as its contract states it (`R/Env during ρ`, or `Env` under owner/Self;
