@@ -462,11 +462,13 @@ public sealed partial class Binding
                 // SPEC 15.2.3, 15.6.1 (PLAN G2134): an abstract Type's owned atom, stored in every case. A body's inferred Type takes no
                 // atom step: the expression that formed it relates its atom (a call's result obligation, a premise, a finite Borrow, a
                 // Field read under its holder's published well-formedness), and its walk would state that relation twice. A held
-                // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins). An
+                // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins), nor does
+                // a part read in a bound projection's binding (Projection; PLAN G2227): the binding is its subject's Type, the caller's,
+                // whose atoms the projection's own question stands for (one obligation, one record: M's joint triage J1). An
                 // unresolved projection is one question, its atom, asked where the whole is not held (StatedWhole, whose Premise formed
                 // the item then), never its Origin arguments or its subject's and its Contract reference's parts (SPEC 15.2.3: no
                 // stored Origins of it; PartCount).
-                var asked = this.subject != WellFormedSubject.InferredType && !frame.Signature;
+                var asked = this.subject != WellFormedSubject.InferredType && !frame.Signature && frame.Projection is null;
                 if (type.Kind == BoundTypeKind.AssociatedProjection)
                 {
                     this.depth--;
