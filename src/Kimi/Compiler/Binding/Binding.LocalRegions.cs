@@ -777,7 +777,7 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the cases whose borrows include `borrows`: the meet
     // of its sources present there (LocalRegionSources' entries, BorrowPattern.PresentIn); at All every source's, the reading
     // Resolve takes for it; Retention's AddRegionMeet reads it at each borrow pattern of its view. Null with none.
-    internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows) => this.PresentMeet(this.LocalRegionSources(origin), borrows);
+    internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows) => this.PresentMeet(this.ValueSources(origin), borrows);
 
     // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
     // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears with positionReads at its root's query).
@@ -1327,7 +1327,7 @@ public sealed partial class Binding
         var start = into.Count;
         if (this.SourcesAreValue(origin))
         {
-            into.AddRange(this.LocalRegionSources(origin));
+            into.AddRange(this.ValueSources(origin));
         }
         else
         {
@@ -1609,7 +1609,7 @@ public sealed partial class Binding
         {
             // R7-M256 (amended): a region fixed at its call reads its upper bounds, its call's: its sources, each under its Condition, and
             // `Opposite` their meet (RegionValue's case-free value; E is present in every case).
-            into.AddRange(this.LocalRegionSources(origin));
+            into.AddRange(this.ValueSources(origin));
             return (OriginVariance.Covariant, this.SourcesValue(origin, BorrowPattern.All));
         }
 
@@ -1987,13 +1987,30 @@ public sealed partial class Binding
         return false;
     }
 
-    // The atoms of the bounds of each member of the case variable at `set` (BoundAtoms), appended to `into`.
+    // The atoms of the bounds of each member of the case variable at `set` (BoundEntries, as BoundAtoms reads them, counted per member)
+    // of the whole bounds that take part in its candidate (LeaveOut), appended to `into`.
     private void CaseAtoms(int set, Koto? body, List<RegionEntry> into)
     {
+        var start = into.Count;
         for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
         {
-            this.BoundAtoms(this.caseSets[k].Member, body, into);
+            this.OriginProofMetrics?.CandidateStep();
+            for (var i = 0; this.Region(this.caseSets[k].Member) is { } row && i < row.Parents.Count; i++)
+            {
+                into.Add(new(row.Parents[i].Origin, row.Parents[i].Condition));
+            }
+
+            this.exclusionMembers.Add(this.caseSets[k].Member);
         }
+
+        _ = this.LeaveOut(into, start, body);
+        var end = into.Count;
+        for (var i = start; i < end; i++)
+        {
+            this.BoundEntries(into[i].Origin, into[i].Condition, body, into);
+        }
+
+        into.RemoveRange(start, end - start);
     }
 
     // SPEC 15.3.6: the upper bounds of the case variable at `set`, of `variable`, a range of caseBounds: each atom of a member's bound
@@ -2585,7 +2602,7 @@ public sealed partial class Binding
                 }
             }
 
-            (bounded, always) = (true, always || atoms[i].Condition.IsNone);
+            (bounded, always) = (true, always || (atoms[i].Condition.IsNone && !this.Candidateless(atom, region.Body)));
         }
 
         atoms.RemoveRange(start, end - start);
@@ -3944,6 +3961,10 @@ public sealed partial class Binding
         internal List<RegionBound> Parents { get; } = new();
 
         internal List<RegionEntry> Targets { get; } = new();
+
+        // ValueSources' list of the sources that take part, where one does not (SPEC 15.3.6; Binding.LocalRegions.Exclusion.cs), refilled at each
+        // read; null before the first.
+        internal List<RegionEntry>? Taking { get; set; }
 
         // The Origins a meet with this region as an operand is recorded to outlive, each of which the region outlives (RecordRegionTarget;
         // SPEC 15.3.6), null before the first. Apart from Targets, which a `let` slot's LowerEnds compares: a call's region there is compared

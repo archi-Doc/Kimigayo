@@ -8,7 +8,7 @@ namespace Kimi.Compiler.Mir;
 //   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node;
 //   first, the same in-edge into m read, m with each region it names read as its candidate in the class's case (TyCtxt.ReadMeet; SPEC
 //   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below;
-//   and likewise each in-edge into a call's region whose value Owned read (ReadsAnchor; PLAN G2297), a meet of one, but from a node with
+//   and likewise each in-edge into a region whose value left a bound out or Owned read (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with
 //   that same reading, whose own in-edges are related to it.
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
 //   (TyCtxt.MeetOperand), a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table) and a read meet by
@@ -35,6 +35,7 @@ internal sealed partial class MirOrigins
     private int[] lawOut = [];
     private int[] lawInStart = [];
     private int[] lawIn = [];
+    private bool[] lawShorter = []; // Per node before the law: whether its value may be no end of its in-edges (TyCtxt.ReadsShorter).
     private int lawNodes; // The nodes before the law; a canonical meet it adds is Fixed and on no edge it walks.
     private int[] operandAt = []; // Per meet: where its operand nodes start in operandNodes (-1: not named yet).
     private int[] operandNodes = [];
@@ -64,9 +65,11 @@ internal sealed partial class MirOrigins
         var nodes = this.slice.Atoms.Count;
         (this.lawNodes, this.meetWords) = (nodes, 0);
         var any = false;
-        for (var v = 0; v < nodes && !any; v++)
+        MirDataflow.Grow(ref this.lawShorter, nodes);
+        for (var v = 0; v < nodes; v++)
         {
-            any = this.IsMeet(v) || this.ReadsAnchor(v, borrows);
+            this.lawShorter[v] = types.ReadsShorter(this.slice.Atoms[v].Atom, borrows) && this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed;
+            any |= this.lawShorter[v] || this.IsMeet(v);
         }
 
         if (!any)
@@ -80,7 +83,7 @@ internal sealed partial class MirOrigins
         {
             var edge = this.classEdges[e];
             var meet = this.IsMeet(edge.Head);
-            if ((meet ? !this.OperandEdge(edge) : this.ReadsAnchor(edge.Head, borrows)) && types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head &&
+            if ((meet ? !this.OperandEdge(edge) : this.lawShorter[edge.Head]) && types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head &&
                 (meet || types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read))
             {
                 this.Related(edge.Tail, read, edge.Site, edge.Row);
@@ -383,10 +386,6 @@ internal sealed partial class MirOrigins
 
         return this.operandAt[m];
     }
-
-    // SPEC 15.6.5 (PLAN G2297): whether the region `v`, fixed at its call, has for value in the class a raw anchor that Owned read by its
-    // sources, whose reading the region then outlives: its in-edges are read as a meet's are.
-    private bool ReadsAnchor(int v, BorrowPattern borrows) => this.slice.Atoms[v] is { ByValue: true } entry && types.ReadsAnchor(entry.Atom, borrows);
 
     // A non-Fixed meet the law closes: an Inferred or Dependent meet node before the law.
     private bool IsMeet(int v)

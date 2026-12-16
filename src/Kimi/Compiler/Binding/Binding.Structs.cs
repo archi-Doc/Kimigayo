@@ -708,10 +708,11 @@ public sealed partial class Binding
                     var (longer, shorter) = this.ownerBounds[r];
                     for (var i = 0; i < bounds.Length; i++)
                     {
+                        // SPEC 15.3.6: a value without a candidate proves no bound; the meet leaves it out where it takes no part (CandidateMeet).
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && this.SubstituteStoredOrigin(longer, owner.Declaration, bounds) is var bound &&
-                            (HasAnchor(this.OriginAtUse(bound, call, BorrowPattern.None)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
+                            ((this.Candidateless(bounds[i], this.formingBody) && bound.Kind != OriginKind.Static) || HasAnchor(this.OriginAtUse(bound, call, BorrowPattern.None)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody)))
                         {
-                            bounds[i] = this.Meet(bounds[i], bound);
+                            bounds[i] = this.CandidateMeet(bounds[i], bound, call);
                         }
                     }
                 }

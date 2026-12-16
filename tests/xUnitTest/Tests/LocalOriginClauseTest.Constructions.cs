@@ -129,12 +129,13 @@ public partial class LocalOriginClauseTest
         { "asraw", Identity + "func f(t: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let q = (*p)@ref\n        let r = As.init(v: q, w: t, c: Cur.init(item: t))\n        return r.w@follow\n", "UnprovenConstraint_Kd: let r = As.init(v: q, w: t, c: Cur.init(item: t))" },
 
         // A Closure that carries the value: what entered a `var` of the Type at `a` does not leave at `b` (clo, clow; PLAN G1995 judges the
-        // holder). A raw Borrow's Origin, or a call's that no input gives, is fixed in the Closure without a premise (SPEC 15.6.5), so its
-        // written result is unproven, sound and named (ancclo, constclo), as a function's and a Case's.
+        // holder). A raw Borrow's Origin is fixed in the Closure without a premise (SPEC 15.6.5), so its written result is unproven, sound
+        // and named (ancclo), as a function's and a Case's. A call's that no input gives is no bound in the construction's other slot (SPEC
+        // 15.3.6's exclusion, PLAN G2267; unproven before), so `b` is `t` and constclo's result holds.
         { "clo-i", Rel.Replace("public let v", "public var v") + "func mix(r: Rel{s}) -> ref/i32 during s.b => r.v\nfunc f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (t and x)\n    var r = Rel.init(v: x, w: t)\n    r.v = z\n    let c = func [r] () => mix(r)\n    return c()\n", Unproven + "return c()" },
         { "clow-i", Rel.Replace("public let v", "public var v") + "func mix(r: Rel{s}) -> ref/i32 during s.b => r.v\nfunc f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (t and x)\n    var r = Rel.init(v: x, w: t)\n    r.v = z\n    let c = func [r] () -> ref/i32 during (t and x) => mix(r)\n    return c()\n", Unproven + "let c = func [r] () -> ref/i32 during (t and x) => mix(r)" },
         { "ancclo", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r] () -> ref/i32 during t => low(r)\n        return c()\n", Unproven + "let c = func [r] () -> ref/i32 during t => low(r)" },
-        { "constclo", Rel + Low + "func mkc() -> ref/i32 during s => $abort(\"n\")\nfunc f(t: ref/i32) -> ref/i32 during t\n    let r = Rel.init(v: mkc(), w: t)\n    let c = func [r] () -> ref/i32 during t => low(r)\n    return c()\n", Unproven + "let c = func [r] () -> ref/i32 during t => low(r)" },
+        { "constclo", Rel + Low + "func mkc() -> ref/i32 during s => $abort(\"n\")\nfunc f(t: ref/i32) -> ref/i32 during t\n    let r = Rel.init(v: mkc(), w: t)\n    let c = func [r] () -> ref/i32 during t => low(r)\n    return c()\n", string.Empty },
 
         // G2143: an input's well-formedness bounds the slot too, through another slot (two), a default (def), an Array layer (arr), a premise
         // of one Semantics case (aptc) and a nested read (n-ret); the longer read is judged where it reads. Kept: an invariant slot, whose

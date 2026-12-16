@@ -349,7 +349,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 8.15.2, 15.6.5 (R7-M256's definition; the owner's O-675 (A), O-706): a region fixed at its call, in the case whose
     // borrows are `borrows`; null where it has no candidate there, so it stays a variable (CaseOrigin keeps it). After selection it is the
-    // meet of its recorded sources (LocalRegionSources, in the body's numbering, InBody): E's, the entries of every case, with each
+    // meet of its value's sources (ValueSources, in the body's numbering, InBody): E's, the entries of every case, with each
     // case limit present there that Limited keeps, which RecordOpening records from the trial's openings, and the bounds the call's
     // relations recorded on it after selection (RecordRegionBound). At the trial it is the case's
     // CaseValues entry at the region's first opening.
@@ -361,7 +361,7 @@ public sealed partial class Binding
             var present = this.InBody(borrows, call, this.formingBody);
             var every = this.SourcesValue(region, BorrowPattern.None);
             var value = every;
-            foreach (var source in this.LocalRegionSources(region))
+            foreach (var source in this.ValueSources(region))
             {
                 value = !source.Condition.IsNone && source.Condition.PresentIn(present) ? this.Limited(value, every, source.Origin, CallCondition(source.Condition), call) : value;
             }
