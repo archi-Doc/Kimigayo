@@ -663,9 +663,11 @@ public sealed partial class Binding
     // beside its Type at the use, as a function's solve reads them: an Origin that the declared Type names is a slot, and one that a Type
     // argument holds is the caller's value, in the owner's own body too, where both are one Origin (PLAN G2143). A longer end that names an
     // Origin the constructor quantifies (its own Origins, a nested Function Type's, also as an operand of a meet) is in callee terms, which
-    // the trial solves, and no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it), nor is an owned atom of the owner's
-    // own Type parameter that the construction leaves to inference, at a pattern end or as a Type argument's value (OwnerAtom; PENDING-F,
-    // Q1: after the value rule above). A slot
+    // the trial solves, and no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it). Three readings make the one
+    // rule (o757 ruling 7, Q1 with F): (1) an owned atom of the owner's own Type parameter, the construction's to infer, bounds no slot,
+    // read after the value rule at either end, a pattern end or a Type argument's value (OwnerAtom); (2) an input premise bounds in the
+    // cases of its Condition (the per-case column below); (3) a formation row of some Semantics cases bounds no slot and fixes none (its
+    // use judges it, FormOwnClauses), an every-case row's owned atom read as the argument's meet (OwnedMeet). A slot
     // that the arguments gave becomes the meet of all its upper bounds: a bound's longer end joins its shorter slot (a meet is none), read
     // in turn through the other slots (`static`, the meet's identity, for one without a bound). A longer end that the premises at `call` prove to
     // outlive the slot's bound is no operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let`
