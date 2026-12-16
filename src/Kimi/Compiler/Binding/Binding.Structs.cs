@@ -667,7 +667,8 @@ public sealed partial class Binding
     // rule (o757 ruling 7, Q1 with F): (1) an owned atom of the owner's own Type parameter, the construction's to infer, bounds no slot,
     // read after the value rule at either end, a pattern end or a Type argument's value (OwnerAtom); (2) an input premise bounds in the
     // cases of its Condition (the per-case column below); (3) a formation row of some Semantics cases bounds no slot and fixes none (its
-    // use judges it, FormOwnClauses), an every-case row's owned atom read as the argument's meet (OwnedMeet). A slot
+    // use judges it, FormOwnClauses), an every-case row's owned atom read as the argument's image, each pair slot apart in its binder's
+    // borrow cases (OwnedImage). A slot
     // that the arguments gave becomes the meet of all its upper bounds: a bound's longer end joins its shorter slot (a meet is none), read
     // in turn through the other slots (`static`, the meet's identity, for one without a bound). A longer end that the premises at `call` prove to
     // outlive the slot's bound is no operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let`
@@ -688,8 +689,10 @@ public sealed partial class Binding
         var rented = this.originScratch.Rent(origins.Length);
         try
         {
-            // A formation row's owned atom is the constructed Type's argument's meet (OwnedMeet), never the declaration's own atom; a row of
-            // some Semantics cases is no bound and fixes no slot (bounds are optional; FormOwnClauses judges it).
+            // A formation row's owned atom is the constructed Type's argument's image, never the declaration's own atom: as a bound, each pair
+            // slot apart in its binder's borrow cases, the only cases that store it (OwnedImage, as NextClause states the row at a use; SPEC
+            // 8.1.1); as a static clause and an equality, the meet (OwnedMeet). A row of some Semantics cases is no bound and fixes no slot
+            // (bounds are optional; FormOwnClauses judges it).
             var cursor = ClausesOf(self);
             while (this.NextClause(self, ref cursor, call, out var clause))
             {
@@ -700,9 +703,15 @@ public sealed partial class Binding
 
                 var (longer, shorter) = (this.OwnedMeet(clause.Longer, type, call), this.OwnedMeet(clause.Shorter, type, call));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
-                if (!OwnerAtom(longer, owner.Declaration))
+                var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, type, call, ref slots)) is { } image)
                 {
-                    this.ownerBounds.Add((longer, false, shorter, default));
+                    this.ownerBounds.Add((image, false, shorter, default));
+                }
+
+                for (var i = 0; i < (slots?.Count ?? 0); i++)
+                {
+                    this.ownerBounds.Add((slots![i].Slot, false, shorter, slots[i].Case));
                 }
 
                 if (clause.Equality && !OwnerAtom(shorter, owner.Declaration))
