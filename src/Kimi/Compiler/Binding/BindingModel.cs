@@ -1066,8 +1066,9 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     /// <summary>Gets a value indicating whether an instance may make this Type another (SPEC 8.15.1: a generic body holds for every Type,
     /// length and Origin binding): it has an abstract part (<see cref="HasAbstractPart"/>) or a length that a length parameter names, an
-    /// array's or an Item's (SPEC 4.4), at any depth. Premises, projections and dispatch read HasAbstractPart: no premise names a length, and
-    /// a Type whose only open term is a length is constructed, with its head's conformances (SPEC 4.4.1: only functions have length slots).
+    /// array's or an Item's (SPEC 4.4), at any depth. Premises, projections and dispatch read HasAbstractPart: a premise changes only an
+    /// abstract Type (an identity premise may make one a length form, `T is [N of i32]`, but none rewrites a length), and a Type whose only
+    /// open term is a length is constructed, with its head's conformances (SPEC 4.4.1: only functions have length slots).
     /// Read where an erased callee's implementation may know what the call does not (Binding.Fits, TyCtxt.ErasedCallee; PLAN G2295).</summary>
     internal bool VariesByInstance => this.variesByInstance;
 

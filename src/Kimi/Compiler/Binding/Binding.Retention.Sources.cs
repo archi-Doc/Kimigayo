@@ -419,8 +419,9 @@ public sealed partial class Binding
     // Whether a position's Type and a value's are one, Origins erased (TyCtxt.Erase), a pair layer by one of its admitted cases; at an
     // erased callee (retentionErased) also where an instance may make them one (MayUnify, asked where either varies by instance): its
     // implementation is compared where each abstract part and length is known (SPEC 15.6.4, 8.15.1; DECISIONS BU-66; PLAN G2295), so its
-    // `ref/U` may hold a borrow of an i32 and its `ref/[N of i32]` one of a `[2 of i32]`, its `ref/(U, i32)` none. No Constraint is read:
-    // a `U is Copy` still meets a `string`.
+    // `ref/U` may hold a borrow of an i32 and its `ref/[N of i32]` one of a `[2 of i32]`, its `ref/(U, i32)` none. An identity premise is
+    // read, as every erased callee's Types are premised in the calling definition's view (`E is Node`: Node never meets an i32); no other
+    // Constraint is: a `U is Copy` still meets a `string`.
     private bool Fits(BoundType position, BoundType value)
         => ReferenceEquals(this.types.Erase(position), this.types.Erase(value)) || this.CaseFits(position, value) || this.CaseFits(value, position) ||
             (this.retentionErased && (position.VariesByInstance || value.VariesByInstance) && this.MayUnify(position, value));
