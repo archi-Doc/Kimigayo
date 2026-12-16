@@ -302,7 +302,8 @@ public partial class LocalOriginClauseTest
         // G269 (C): a waiting `.None` whose parameter holds T below a layer, through a Function Type's input and result, an Array, a Tuple,
         // a `let`, a static function and a base's Type: at z each was accepted once the Type argument read as the caller's (held dead on
         // native), until a call proves what a held Function Type stores. cp-con: an Origin that a later slot shortened, at the completion's
-        // context.
+        // context. cp-con-v is valid, yet a located limit at `ge@move`: a Function value fitted at a written required input whose result
+        // names a Type parameter (PLAN G2388, widened to this constructor form; named to the owner, O-678). G2388's fix accepts it.
         { "held-in-v", HeldOwn.Replace("{h}", HeldInput).Replace("{r}", "(x and z)") + HeldUse, string.Empty },
         { "held-in-i", HeldOwn.Replace("{h}", HeldInput).Replace("{r}", "z") + HeldUse, Unproven + "return Ph<ref/i32 during x>.init(self.p, .None, w).q" },
         { "held-res-v", HeldOwn.Replace("{h}", "Option<ref/(() -> s/T) during x>").Replace("{r}", "(x and z)") + HeldUse, string.Empty },
@@ -339,8 +340,10 @@ public partial class LocalOriginClauseTest
         { "ctx-do-v", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("{a}", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("{r}", "(e and b)"), string.Empty }, // Erased at its source, not at the argument.
         { "ctx-do-i", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("{a}", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (do => c), p: p, r: r)" },
         // A `.None` completed at T as the first consumer gives it; the header then gives T its Origins, which the clause relates.
+        // ctx-none-i's one record is the call's: its instantiated T (`Option<ref/(ref/i32 during b) during e>`) must be well formed, and
+        // b outlives e is unproven (SPEC 15.6.4 step 3, 15.6.1); eat's comparison takes that as the required signature's premise (15.3.4).
         { "ctx-none-v", "func eat(w: Option<ref/(ref/i32 during p) during q>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    origin b outlives e\n    return N.init(.None, eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0).n\n", string.Empty },
-        { "ctx-none-i", "func eat(w: Option<ref/(ref/i32 during p) during q>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    return N.init(.None, eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0).n\n", "UnprovenOriginRelation_Kd: return N.init(.None, eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0).n" },
+        { "ctx-none-i", "func eat(w: Option<ref/(ref/i32 during p) during q>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    return N.init(.None, eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0).n\n", Unproven + "return N.init(.None, eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0).n" },
 
         // PLAN G1957, G2017: an explicit construction whose constructor states `b outlives x`, given w at the meet (the written way; w
         // itself as the argument is valid and rejected, since b has no value before the trial).

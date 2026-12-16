@@ -163,6 +163,7 @@ public sealed partial class Binding
         this.baseSteps = 0;
         this.inheritedSteps = 0;
         this.inheritedPremiseSteps = 0;
+        this.evidencePaths = 0;
         this.sourceChecks = 0;
         this.ResetInferenceMetrics();
     }
