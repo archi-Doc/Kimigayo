@@ -70,13 +70,16 @@ public sealed partial class Binding
     // single part's own Type decides the rest, as in InferPosition, which reads it the same way. `expected` is the expected result
     // only where its fill (CollectTypes, SPEC 10.8) reached the slot, and then the occurrences that fill reaches in the candidates'
     // results are compared too (Reached). Every occurrence must have the same structural path and extraction rule; an extra
-    // candidate-specific source fails.
+    // candidate-specific source fails. Where no argument evidence reaches the slot (false), `resultPath` tells whether an expected
+    // result could still establish the correlation (PLAN G2353): the slot stands in both candidates' results along the same structural
+    // path, the path its fill takes (a constructor's construction target always, as Reached reads it).
     private bool? SameArgumentEvidence(
-        InvocationKoto call, ShapePair pair, int slot, ReadOnlySpan<int> leftMap, ReadOnlySpan<int> rightMap, BoundType? expected)
+        InvocationKoto call, ShapePair pair, int slot, ReadOnlySpan<int> leftMap, ReadOnlySpan<int> rightMap, BoundType? expected, out bool resultPath)
     {
         var (left, right) = (pair.Left, pair.Right);
         var (leftSignature, rightSignature) = (new FnSig(left), new FnSig(right));
         var hits = 0;
+        resultPath = false;
         for (var i = 0; i < PartCount(call); i++)
         {
             var a = leftMap[i] < 0 ? null : this.ParameterOf(leftSignature, leftMap[i]);
@@ -90,7 +93,19 @@ public sealed partial class Binding
             }
         }
 
-        return expected is null || left.IsConstructor || Reached(HirTables.Symbol(left)!.Type, HirTables.Symbol(right)!.Type, expected) ? hits > 0 : null;
+        if (expected is not null && !left.IsConstructor && !Reached(HirTables.Symbol(left)!.Type, HirTables.Symbol(right)!.Type, expected))
+        {
+            return null;
+        }
+
+        if (hits > 0)
+        {
+            return true;
+        }
+
+        var (leftResult, rightResult) = (HirTables.Symbol(left)!.Type, HirTables.Symbol(right)!.Type);
+        resultPath = left.IsConstructor || (Occurs(leftResult, left) && Paths(leftResult, rightResult));
+        return false;
 
         bool Position(int start, BoundType? a, BoundType? b)
         {
@@ -563,24 +578,29 @@ public sealed partial class Binding
                         var b = (c * slotStride) + slot;
                         var ma = (AcquisitionModes)(modes[a] & 7);
                         var mb = (AcquisitionModes)(modes[b] & 7);
-                        if ((fixedSlots[a] && fixedSlots[b] ? true : this.SameArgumentEvidence(
-                                call,
-                                contract.Pair,
-                                slot,
-                                evaluation.MappingOf(left),
-                                evaluation.MappingOf(c),
-                                ((modes[a] | modes[b]) & 16) != 0 ? expected : null)) is { } occurs &&
+                        var resultPath = false;
+                        var occurs = fixedSlots[a] && fixedSlots[b] ? true : this.SameArgumentEvidence(
+                            call,
+                            contract.Pair,
+                            slot,
+                            evaluation.MappingOf(left),
+                            evaluation.MappingOf(c),
+                            ((modes[a] | modes[b]) & 16) != 0 ? expected : null,
+                            out resultPath);
+                        if (occurs is { } some &&
                             ((contract.ModeOnly && ma == mb && IsSingleMode(ma)) ||
                             (types[a] is { } ta && types[b] is { } tb && this.SameShapeBinding(ta, tb)) ||
-                            (modes[a] == 0 && modes[b] == 0 && occurs)))
+                            (modes[a] == 0 && modes[b] == 0 && some)))
                         {
                             continue;
                         }
 
-                        // SPEC 10.5.1, 7.4.4 (PLAN G2353): the call's expected result is evidence, so at a classified position without
-                        // one the call is not independently typable: it waits for its call (DeferNestedCall), which resolves it at its
-                        // expected Type, where the contract is judged and recorded.
-                        if (!this.DeferNestedCall(call, expected))
+                        // SPEC 7.4.4, 10.5.1 (PLAN G2353): where no argument evidence reaches the slot and it stands on both results' path,
+                        // the call's expected result alone could establish the correlation, so the call is not independently typable:
+                        // with no expectation at a classified position or as an operator's operand it waits (DeferNestedCall), and the
+                        // completion that binds it at its Type judges the contract; a call nothing completes (its outer call failed)
+                        // rests on that failure. Any other failure (an extra or differing source, a slot no result holds) records here.
+                        if (occurs != false || !resultPath || !this.DeferNestedCall(call, expected))
                         {
                             this.RecordCorrelation(call, contract.Pair.Left, function, slot, types[a], types[b]);
                         }
