@@ -430,6 +430,8 @@ At a position whose fixed expected Type ([§10.2](10-overload-resolution-and-inf
 - its complete environment is Owned, and its result contract does not depend on its receiver;
 - all public Origin and Loan contracts hold, and ordinary acquisition of the source is legal.
 
+The **complete environment** of a Closure is its captures together with the Type arguments of the enclosing functions and the Type and Origin arguments of the enclosing Containers ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), used or not; that of a Function Item is its bound arguments and those it inherits the same way. An enclosing function's own Origins are no such argument. An Origin that the signature fixes is no part of it either: the common Function Type still names it ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)).
+
 Erasure is never chained with another implicit adaptation: a borrowed Closure is not erased ([§3.2.1](03-types-and-values.md#321-callable-value-types)), an erased value is not then borrowed, and nothing inside an existing structure is erased. Explicit acquisition may precede erasure ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)). The common-Type search of [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type) never erases. A qualified Case construction erases its payload like the leading-dot form ([§6.5.2](06-declarations-and-containers.md#652-case-references)).
 
 Erasure is an owning conversion, distinct from a Copy or Move of the source; it acquires the source ordinarily ([§3.5](03-types-and-values.md#35-copy-and-move)) and never repeats captures. The erased value is Non-Copy. Its layout, allocation count and inlining are implementation-defined; an omitted allocation preserves values, Moves, Loans and cleanup ([§15](15-ownership-and-lifetime-analysis.md#15-ownership-and-lifetime-analysis)) and cannot fail. If erasure allocates and the allocation fails, the program Aborts, with no Move rollback (location: [§22.5.1](22-core-execution-and-foreign-functions.md#2251-abort-location)). Passing a concrete Closure where a `Callable` is expected is not erasure.
@@ -448,4 +450,16 @@ handler = inc                                          // Erased again; the old 
 let next = handler@move
 // let mixed = if ready => next@move else => inc       // Error: no common Function Type.
 // let result = twice(inc, 1)                          // Error: erasure and a borrow are two operations.
+
+struct H {q}
+    public let r: ref/i32 during q
+    public init(r: ref/i32 during q) => self.r = r
+    public func count(self: ref/Self) -> () -> i32 => func [] () => 0      // Error: the enclosing Container's Origin q is not proven static.
+struct Hs {q}
+    origin q outlives static
+    public let r: ref/i32 during q
+    public init(r: ref/i32 during q) => self.r = r
+    public func count(self: ref/Self) -> () -> i32 => func [] () => 0      // Valid: q is static, so the complete environment is Owned.
+group G
+    public func count(r: ref/i32 during q) -> () -> i32 => func [] () => 0 // Valid: an enclosing function's own Origin is no part of it.
 ```
