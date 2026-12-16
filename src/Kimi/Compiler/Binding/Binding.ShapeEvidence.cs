@@ -549,6 +549,8 @@ public sealed partial class Binding
                 }
             }
 
+            // SPEC 7.4.4, 10.5.1 (PLAN G2353): the first failing pair, the one the record names, judged while every failing pair may wait.
+            (FunctionKoto Group, FunctionKoto Corresponding, int Slot, BoundType? Left, BoundType? Right)? failed = null;
             for (var c = 0; c < candidates.Length; c++)
             {
                 if (!candidates[c].Accessible)
@@ -595,22 +597,33 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        // SPEC 7.4.4, 10.5.1 (PLAN G2353): where no argument evidence reaches the slot and it stands on both results' path,
-                        // the call's expected result alone could establish the correlation, so the call is not independently typable:
-                        // with no expectation at a classified position or as an operator's operand it waits (DeferNestedCall), and the
-                        // completion that binds it at its Type judges the contract; a call nothing completes (its outer call failed)
-                        // rests on that failure. Any other failure (an extra or differing source, a slot no result holds) records here.
-                        if (occurs != false || !resultPath || !this.DeferNestedCall(call, expected))
+                        // A failing pair may wait where no argument evidence reaches the slot and it stands on both results' path: the
+                        // call's expected result alone could establish it. A pair that cannot (an extra or differing source, a slot no
+                        // result holds) decides the call: it records now, at the first failing pair.
+                        failed ??= (contract.Pair.Left, function, slot, types[a], types[b]);
+                        if (occurs != false || !resultPath)
                         {
-                            this.RecordCorrelation(call, contract.Pair.Left, function, slot, types[a], types[b]);
+                            this.RecordCorrelation(call, failed.Value.Group, failed.Value.Corresponding, failed.Value.Slot, failed.Value.Left, failed.Value.Right);
+                            return false;
                         }
-
-                        return false;
                     }
                 }
             }
 
-            return true;
+            // Every failing pair may wait, so the call is not independently typable: with no expectation at a classified position or as an
+            // operator's operand it waits (DeferNestedCall), and the completion that binds it at its Type judges the contract; a call nothing
+            // completes (its outer call failed) rests on that failure. Elsewhere the first failing pair records.
+            if (failed is not { } first)
+            {
+                return true;
+            }
+
+            if (!this.DeferNestedCall(call, expected))
+            {
+                this.RecordCorrelation(call, first.Group, first.Corresponding, first.Slot, first.Left, first.Right);
+            }
+
+            return false;
         }
         finally
         {

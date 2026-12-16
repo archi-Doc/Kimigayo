@@ -74,7 +74,7 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string ContractWaits = "func ow<T>(a: T) -> Option<T> => .Some(a@move)\nfunc ow<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nfunc idt<X>(x: X) -> X => x@move\nfunc peek<X>(x: ref/X) -> i32 => 0\nfunc tk(a: Option<Option<Option<ref/i32 during k>>>) -> Option<Option<Option<ref/i32 during k>>> => a\nstruct Two<T>\n    public let a: T\n    public let b: i32\n    public init(a: T)\n        self.a = a@move\n        self.b = 0\n    public init(a: T, b: i32)\n        self.a = a@move\n        self.b = b\nlet n = w()\nfunc w() -> i32\n    var m: i32 = 3\n";
 
-    private const string ContractRecords = "func w3<T>(a: T) -> i32 => 0\nfunc w3<T>(a: T, b: i32) -> i32 => 1\nfunc ad<T>(a: T) -> T => a@move\nfunc ad<T>(a: T, b: Option<T>) -> T => a@move\nfunc idt<X>(x: X) -> X => x@move\nfunc chs(a: Option<Option<Option<i32>>>) -> i32 => 1\nfunc chs(a: Option<i64>) -> i32 => 2\nfunc ch2(a: Option<Option<i32>>, b: i32) -> i32 => 1\nfunc ch2(a: i32, b: Option<Option<i32>>) -> i32 => 2\nfunc bad(a: i32, b: i32) -> i32 => 0\nlet n = w()\nfunc w() -> i32\n    let m: i32 = 3\n    let mo: Option<i32> = .None\n";
+    private const string ContractRecords = "func w3<T>(a: T) -> i32 => 0\nfunc w3<T>(a: T, b: i32) -> i32 => 1\nfunc ad<T>(a: T) -> T => a@move\nfunc ad<T>(a: T, b: Option<T>) -> T => a@move\nfunc idt<X>(x: X) -> X => x@move\nfunc chs(a: Option<Option<Option<i32>>>) -> i32 => 1\nfunc chs(a: Option<i64>) -> i32 => 2\nfunc ch2(a: Option<Option<i32>>, b: i32) -> i32 => 1\nfunc ch2(a: i32, b: Option<Option<i32>>) -> i32 => 2\nfunc bad(a: i32, b: i32) -> i32 => 0\nfunc g3<T>(a: T) -> Option<T> => .Some(a@move)\nfunc g3<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nfunc g3<T>(a: T, b: i32, c: i32) -> i32 => 0\nfunc h3<T>(a: T, b: i32, c: i32) -> i32 => 0\nfunc h3<T>(a: T) -> Option<T> => .Some(a@move)\nfunc h3<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nlet n = w()\nfunc w() -> i32\n    let m: i32 = 3\n    let mo: Option<i32> = .None\n";
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
@@ -749,7 +749,8 @@ public partial class ApplicabilityChainRegressionTest
     // `ad`'s (ad#2's `b` is an extra evidence source for T, so the correlation fails), makes the call no expected-Type check: it records at
     // once, also at a classified position, so its record stands where its outer call fails or rests on it (`nope` unresolved, idt's X
     // unbound, `ch2` and `bad` resting on their failed part, `chs` ambiguous). A deferral there would never be judged: nothing completes
-    // a waiting call of a failed outer call. `...` leaves the outer call's record open where it reads the failed part.
+    // a waiting call of a failed outer call. With three candidates (g3, h3 in both declaration orders) the pair whose result holds no T
+    // decides, whichever pair is judged first. `...` leaves the outer call's record open where it reads the failed part.
     [Theory]
     [InlineData("G2353", "d-nope-w3", ContractRecords + "    let r = nope(w3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(w3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(w3(.Some(5)))")]
     [InlineData("G2353", "d-noexp-w3", ContractRecords + "    let r = idt(.Some(w3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(w3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(w3(.Some(5))))")]
@@ -758,6 +759,10 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2353", "d-nope-ad", ContractRecords + "    let r = nope(ad(m, mo))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(ad(m, mo)) | UnprovenAcquisitionCorrelation_Kd: let r = nope(ad(m, mo))")]
     [InlineData("G2353", "d-noexp-ad", ContractRecords + "    let r = idt(.Some(ad(m, mo)))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(ad(m, mo))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(ad(m, mo)))")]
     [InlineData("G2353", "d-bad-ad", ContractRecords + "    let k = bad(ad(m, mo), \"s\")\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = bad(ad(m, mo), \"s\") | ...")]
+    [InlineData("G2353", "t-h3-nope", ContractRecords + "    let r = nope(h3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(h3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(h3(.Some(5)))")]
+    [InlineData("G2353", "t-h3-noexp", ContractRecords + "    let r = idt(.Some(h3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(h3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(h3(.Some(5))))")]
+    [InlineData("G2353", "t-g3-nope", ContractRecords + "    let r = nope(g3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(g3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(g3(.Some(5)))")]
+    [InlineData("G2353", "t-g3-noexp", ContractRecords + "    let r = idt(.Some(g3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(g3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(g3(.Some(5))))")]
     public void ACallContractNoExpectedResultCanProveRecordsAtOnce(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
