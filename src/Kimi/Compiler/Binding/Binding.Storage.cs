@@ -721,20 +721,45 @@ public sealed partial class Binding
         return null;
     }
 
-    // Whether substituting `type` (SubstituteStoredOrigins with these images) keeps a slot of `binder`, an Origin parameter or an input,
-    // for want of its SlotImage: a test of the Type before substitution, through its Origin summary, its raw layers' included, since the
-    // result cannot tell a kept slot from an image that names the binder's own slot (PLAN G458).
+    // SPEC 15.3.4 (RR-1 c2 design 2.4; PLAN G2243, G2248): whether substituting `type` (SubstituteStoredOrigins with these images) keeps
+    // an atom of `binder` at the binder's own level, an Origin parameter or an input, for want of its SlotImage, since the result cannot
+    // tell a kept slot from an image that names the binder's own slot (PLAN G458). The Type's Origin summary answers "no" and, for a raw
+    // layer's atom (the raw Origin role stays at its sites), "yes"; any other "yes" is decided by one walk of the parts as
+    // SubstituteStoredOrigins reads them, which stops at a Function Type quantifying `binder`'s inputs (QuantifiesInputsOf: a nested copy's
+    // atoms are its own). A rigid atom is passed over (BoundOrigin.IsRigid: a required side's atom of the same syntax, fixed at this level).
     private bool LacksImage(BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default)
     {
         var summary = this.SummaryOf(type);
-        return Lacks(this, summary.Nodes, binder, arguments, images) || Lacks(this, summary.RawNodes, binder, arguments, images);
+        if (QuantifiesInputsOf(type, binder))
+        {
+            return false;
+        }
 
-        static bool Lacks(Binding binding, BoundOrigin[] nodes, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
+        var raw = Any(this, summary.RawNodes, binder, arguments, images);
+        if (raw || !Any(this, summary.Nodes, binder, arguments, images))
+        {
+            return raw;
+        }
+
+        var parts = this.PartsOf(type);
+        var lacks = Names(this, type.Origin, binder, arguments, images);
+        for (var i = 0; !lacks && i < parts.Origins.Count; i++)
+        {
+            lacks = Names(this, parts.Origins[i], binder, arguments, images);
+        }
+
+        for (var i = 0; !lacks && i < parts.Types.Count; i++)
+        {
+            lacks = this.LacksImage(parts.Types[i], binder, arguments, images);
+        }
+
+        return lacks;
+
+        static bool Any(Binding binding, BoundOrigin[] nodes, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
         {
             for (var i = 0; i < nodes.Length; i++)
             {
-                if (nodes[i].Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(nodes[i].Binder, binder) &&
-                    binding.SlotImage(nodes[i], binder, arguments, images, default) is null)
+                if (Lacked(binding, nodes[i], binder, arguments, images))
                 {
                     return true;
                 }
@@ -742,6 +767,29 @@ public sealed partial class Binding
 
             return false;
         }
+
+        // An Origin expression of the part itself, a meet's operands included.
+        static bool Names(Binding binding, BoundOrigin? origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
+        {
+            if (origin is null || Lacked(binding, origin, binder, arguments, images))
+            {
+                return origin is not null;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (Names(binding, origin.Operands[i], binder, arguments, images))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool Lacked(Binding binding, BoundOrigin atom, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
+            => atom.Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(atom.Binder, binder) && !atom.IsRigid &&
+                binding.SlotImage(atom, binder, arguments, images, default) is null;
     }
 
     // One call is one query of rewrittenParts, its binder, arguments, images and corresponding binder fixed: a part's result depends on the
