@@ -552,16 +552,26 @@ internal readonly struct CallableInstance
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
 
+    // SPEC 15.3.7, 15.6.1 (PLAN G2224): the anonymous function whose contract a root comparison made at its own literal judges, which is
+    // a premise of its body alone, so no request of the comparison assumes its frame (ExtractOriginPremises); a nested comparison carries it
+    // (RelationWalk.Comparison). Null: the implementation is no such literal.
+    internal FunctionKoto? Literal { get; init; }
+
+    // The same literal without the comparison's required sides: the request of a comparison that asks without them on purpose, since a
+    // later use of the compared Type has no such premise (LeavesBodyRows' gate, ComparedRegionLimit, the walk's Regional). InComparison is
+    // false for it and it has no row sink, so it reads values as a request outside a comparison does.
+    internal CallableInstance LiteralAlone => new() { Literal = this.Literal };
+
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
 
-    // Whether `other` is this comparison: the same signatures, binders, enclosing comparisons, scope, conformance and row sink (without a
-    // boxing Equals).
+    // Whether `other` is this comparison: the same signatures, binders, enclosing comparisons, scope, conformance, literal and row sink
+    // (without a boxing Equals).
     internal bool Same(in CallableInstance other)
         => ReferenceEquals(this.actual, other.actual) && ReferenceEquals(this.actualBinder, other.actualBinder) && ReferenceEquals(this.expected, other.expected) &&
             ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
-            ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Rows, other.Rows);
+            ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
 
     // The implementation's own per-call Origin of input i, the outer Origin its syntax declares there, as the required input i's; any other
     // Origin is itself.

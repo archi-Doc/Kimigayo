@@ -590,13 +590,13 @@ public sealed partial class Binding
                 // reader, also when another part of the walk fails.
                 // Each comparison opens its own required side, at one level of the chain.
                 var enclosing = instance.Enclosing;
-                var comparison = this.Comparison(sub, sup, enclosing, instance.Scope, InComparison(instance) ? instance.Rows : this.Rows);
+                var comparison = this.Comparison(sub, sup, enclosing, instance, InComparison(instance) ? instance.Rows : this.Rows);
                 var rows = comparison.Rows?.Count ?? 0;
                 var fits = this.FunctionFits(invariant, comparison);
                 if (invariant && !ReferenceEquals(sub, sup) && !this.ended)
                 {
                     var first = this.failure;
-                    var exchanged = this.FunctionFits(invariant, this.Comparison(sup, sub, enclosing, instance.Scope, comparison.Rows));
+                    var exchanged = this.FunctionFits(invariant, this.Comparison(sup, sub, enclosing, instance, comparison.Rows));
                     this.failure = fits || (!exchanged && first.Kind == ComparisonFailureKind.Limit && this.failure.Kind != ComparisonFailureKind.Limit) ? this.failure : first;
                     fits &= exchanged;
                 }
@@ -669,15 +669,15 @@ public sealed partial class Binding
             if (kind == ComparisonFailureKind.Origin && this.binding is { } judge && this.use is { } at)
             {
                 var (a, b) = instance.Actual is null ? (longer, shorter) : (instance.Instantiate(longer), instance.Instantiate(shorter));
-                var regional = this.part != OriginPart.Contract && (forward || Regional(judge, a, b, at, condition)) && (backward || Regional(judge, b, a, at, condition));
+                var regional = this.part != OriginPart.Contract && (forward || Regional(judge, a, b, at, condition, instance)) && (backward || Regional(judge, b, a, at, condition, instance));
                 kind = regional || judge.ComparedRegionLimit(longer, shorter, equality, at, instance, condition) ? ComparisonFailureKind.Limit : kind;
             }
 
             failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance);
             return kind == ComparisonFailureKind.None;
 
-            static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition)
-                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody, condition) is not (OriginJudgment.Refuted or OriginJudgment.Unknown);
+            static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition, in CallableInstance instance)
+                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody, condition, instance.LiteralAlone) is not (OriginJudgment.Refuted or OriginJudgment.Unknown);
         }
 
         private bool Fail(in ComparisonFailure failure)
@@ -720,17 +720,17 @@ public sealed partial class Binding
                 this.binding is null ? OriginOutlives(a, b) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
 
         // The comparison of `implementation`, whose per-call inputs its own syntax binds, with `required`, opened (OpenedSignature; as written
-        // where the walk compares no Origins), nested in the comparisons `outer` names and judged in `scope`, its region conjuncts taken by
-        // `rows` (CallableInstance.Rows).
-        private readonly CallableInstance Comparison(BoundType implementation, BoundType required, ComparisonPremises? outer, BindingScope? scope, List<BindingObligation>? rows)
-            => new(implementation, implementation.Binder, this.part == OriginPart.Everywhere ? required : this.owner.OpenedSignature(required, outer), required.Binder, outer) { Scope = scope, Rows = rows };
+        // where the walk compares no Origins), nested in the comparisons `outer` names and judged in the scope of `around`, the instance it is
+        // met in, whose literal it carries (CallableInstance.Literal), its region conjuncts taken by `rows` (CallableInstance.Rows).
+        private readonly CallableInstance Comparison(BoundType implementation, BoundType required, ComparisonPremises? outer, in CallableInstance around, List<BindingObligation>? rows)
+            => new(implementation, implementation.Binder, this.part == OriginPart.Everywhere ? required : this.owner.OpenedSignature(required, outer), required.Binder, outer) { Scope = around.Scope, Literal = around.Literal, Rows = rows };
 
         // SPEC 10.7, 15.3.7: an implementation fits a required signature when its inputs accept the required inputs and its result fits
         // the required result. Each input the implementation binds per call is instantiated at the required input in the same position,
         // per call or fixed (CallableInstance.Instantiate); every other input is compared as written, contravariantly. Inside a Function
         // Type only `Everywhere` treats Origin bindings as equal, and `Contract` stays a whole-contract comparison. Under the owner's (a),
         // the implementation's own well-formedness, its inputs' and result's, is one of its conditions, proven from the required
-        // signatures' own well-formedness (the instance's premises) and the premises at the use (FailedSignatureWellFormedness), a
+        // signatures' own well-formedness (the instance's premises) and the premises at the use (Binding.OweSignature), a
         // failure classed as every failed condition of a comparison is (ComparedRegionLimit); without a Binding no premise is visible.
         private bool FunctionFits(bool invariant, in CallableInstance instance)
         {
@@ -748,15 +748,12 @@ public sealed partial class Binding
             this.part = outer is OriginPart.Everywhere or OriginPart.Contract ? outer : OriginPart.Judged;
             var fits = this.MembersFit(invariant, instance);
             this.part = outer;
-            if (!fits || this.binding is null || everywhere || this.binding.FailedSignatureWellFormedness(actual, instance, this.use!) is not { } formed)
+            if (!fits || this.binding is null || everywhere || this.binding.OweSignature(actual, instance, this.use!) is not { Kind: not ComparisonFailureKind.None } owed)
             {
                 return fits;
             }
 
-            var part = formed.Part < actualInputs.Components.Count ? formed.Part : -1;
-            var kind = this.binding.ComparedRegionLimit(formed.Longer, formed.Shorter, false, this.use!, instance, formed.Condition)
-                ? ComparisonFailureKind.Limit : ComparisonFailureKind.WellFormedness;
-            return this.Fail(new ComparisonFailure(kind, formed.Longer, formed.Shorter, false, instance) { Part = part });
+            return this.Fail(owed);
         }
 
         // The members in the comparison's orientation: each input at a contravariant position and the result at a covariant one, both

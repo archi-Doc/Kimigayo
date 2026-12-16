@@ -1,0 +1,197 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler.Parsing;
+
+namespace Kimi.Compiler;
+
+// ContractRelations (SPEC 15.3.3, 15.3.7, 15.6.1, 15.6.4 step 3, 8.6.1; the owner's O-802 (A), O-803 (A), O-805 (A), O-820 (B')).
+// Responsibility: the Origin relations each contract states: what its definition may assume and what each use must prove. A comparison
+// of two contracts assumes the required one and owes every row of the implementation.
+// Inputs: the required signature, opened (OpenedSignature), and those of the comparisons around it (CallableInstance); the
+// implementation's parts as the comparison's solution instantiated them; the place whose premises are visible.
+// Outputs: premise edges (Assume, AssumeOwed); the first row not proven, as the comparison's failure, or none (Owe: default where every
+// row is proven).
+// Invariants: a bound is never evidence: Owe asks the premises again. An implementation's row is proven from the place's premises, the
+// required sides, per level, and what the same comparison already owes on a region of a call; never from the implementation's own
+// contract: an anonymous implementation's frame is no premise of its own comparison, at any level (CallableInstance.Literal), and a named
+// one's result rows are set aside only by its other rows (WellFormedPremises.DefinitionProves).
+// Must not: choose rows by syntax or by the caller; judge a fit (RelationWalk) or a region (RegionTable); record or explain a failure.
+// Temporary (removal condition): calls, constructions, written Types and associated applications still list their rows in their own
+// members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result clauses are no premise
+// until RR-2 owes an instantiated result (G2234). A conformance's verification may rest on the conforming Type's well-formedness (its
+// declared clauses) and on the Origin conditions of the associated Types that the Contract declaring the requirement declares or
+// inherits, never a child's (8.6.1, O-820); another conformance of the Type gives nothing. Today only the result rows that no comparison
+// asked before RR-1 read them (ReadsConformingType). They become premises of every row of a conformance, and the choice of rows goes (C7),
+// when every use of a conformance as evidence owes its conditions (PLAN G2242) and every occurrence of a Type owes its clauses (PLAN
+// G2225). The comparison's solve and its rows over the implementation's parts move here in RR-1 c2's next commits (ContractFits,
+// CompareCallableContracts, InstanceOutlives).
+public sealed partial class Binding
+{
+    // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
+    // well-formedness of the comparison's required signature and (2) of each enclosing comparison's; (3) where the request carries the
+    // conformance it judges (CallableInstance.Conforming), what that conformance's comparisons rest on (AddConformingPremises). No other
+    // request sees them.
+    private void Assume(OriginPremiseEnvironment environment, in CallableInstance comparison)
+    {
+        this.AddRequiredPremises(environment, comparison.Expected);
+        for (var outer = comparison.Outer; outer is not null; outer = outer.Outer)
+        {
+            this.AddRequiredPremises(environment, outer.Required);
+        }
+
+        if (comparison.Conforming is { } conforming)
+        {
+            this.AddConformingPremises(environment, conforming);
+        }
+    }
+
+    // SPEC 15.3.6, 15.6.4 steps 2 and 3 (PLAN G2224; D-1922): (4) a call's region stands for the bounds that the call's waiting parts give its
+    // variable (J2, SlotSolution.OpenWaited), and the comparison holds only where what it owes on that region does: the row it left for
+    // the body to judge (LeavesBodyRows) is a premise of its later conditions. A region of a local is none (SPEC 15.6.1: no chain
+    // through it proves a relation between fixed Origins). The rows are read at each request (the rows grow while the comparison runs),
+    // never in the base (a failed comparison drops its own), and from the environment's comparison: a request that sets the sink aside, so
+    // as to leave no row for one operand of a meet (InstanceOutlives), reads them too. They add no column to the environment's key.
+    private void AssumeOwed(OriginPremiseEnvironment environment)
+    {
+        if (environment.Shorter is null || environment.Comparison.Rows is not { } rows)
+        {
+            return;
+        }
+
+        foreach (var row in rows)
+        {
+            if (row is { Longer: { } region, Shorter: { } owed } && IsCallRegion(region))
+            {
+                AddPremiseEdge(environment, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, CaseSet(row.Condition, BorrowPattern.None));
+            }
+        }
+    }
+
+    // A required signature's own well-formedness: its inputs' and its result's.
+    private void AddRequiredPremises(OriginPremiseEnvironment environment, BoundType? required)
+    {
+        if (required is not { Components: [var inputs, var result] })
+        {
+            return;
+        }
+
+        for (var i = 0; i < inputs.Components.Count; i++)
+        {
+            this.AddTypePremises(environment, inputs.Components[i], OriginPremiseRule.Input);
+        }
+
+        this.AddResultPremises(environment, result);
+    }
+
+    // SPEC 8.6.1, 8.6.3, 15.3.3 (the owner's O-820): what a conformance's comparisons rest on beside the requirement: its Type's declared
+    // clauses (R1), and the Origin conditions of its own associated-Type bindings, written or inferred (R4), which each use of it as
+    // evidence proves (PLAN G2242, G2256); another conformance of the Type gives none. These are the bindings that the Contract declaring
+    // the requirement declares or inherits, never a child's: a path compares only what its own Contract declares (BoundContract.Declares;
+    // an inherited requirement has the witness of the ancestor's path, CopyRequirementWitness) and stores that Contract's effective
+    // bindings. So the path alone decides what is read here, and the environment's key, which holds it, needs no more. Every binding is
+    // stored when a comparison reads it: until the pass stores the inferred ones (PrepareAssociatedInference, inferredBindingsStored), a
+    // check of a Type that infers one is Unknown before its comparisons (CheckConformance), and no check after that stores any. A path
+    // without one has failed by its own record.
+    private void AddConformingPremises(OriginPremiseEnvironment environment, BoundConformancePath conformance)
+    {
+        this.AddTypeClausePremises(environment, this.SelfType(conformance.Type), OriginPremiseRule.Declaration);
+        foreach (var (_, type) in conformance.AssociatedStorage)
+        {
+            this.AddTypePremises(environment, type, OriginPremiseRule.Associated);
+        }
+    }
+
+    // SPEC 15.3.7: a whole-contract comparison owes the implementation's instantiated input `implementation` (its `part`-th) well formed
+    // from the premises at `use` wherever its solve replaced an Origin of the required input, whose own well-formedness covers every
+    // position it kept. A failed clause of the input is a failure too (PLAN G1084's input half).
+    private ComparisonFailure OweInput(BoundType implementation, BoundType required, int part, Koto use, in CallableInstance comparison)
+        => ReferenceEquals(implementation, required) || !implementation.StoresOrigin ? default
+            : this.Owed(
+                ComparisonFailureKind.WellFormedness,
+                this.FirstUnproven(new(this, implementation, default, implementation, required, WellFormedSubject.Input, null, use, comparison), use, comparison),
+                use,
+                comparison) with { Part = part };
+
+    // SPEC 15.3.7 (the owner's (a)): a whole-contract comparison owes the implementation's result condition for its substituted result
+    // from the required contract's premises at `use`: the result premises of a definition that assumes them, a named function's or a
+    // getter's (AssumedResult; PLAN G2229), its Types' clauses included (PLAN G2223); an anonymous function's result well-formedness,
+    // which is no premise of its body (SPEC 15.3.4, 15.6.1, DECISIONS R4-M162) and which every comparison judges. `pairs` is the binding
+    // of the definition's Type slots, so a pair binder's layer is read as the layer it forms (PatternPart; PLAN G2249).
+    private ComparisonFailure OweResult(Koto definition, in CallSubstitution pairs, BoundType result, Koto use, in CallableInstance comparison)
+    {
+        if (definition is not FunctionKoto { IsAnonymous: true })
+        {
+            return AssumedResult(definition) is not { StoresOrigin: true } assumed ? default
+                : this.Owed(
+                    ComparisonFailureKind.ResultPremise,
+                    this.FirstUnproven(new(this, assumed, pairs, result, null, WellFormedSubject.NamedResult, definition, use, comparison), use, comparison),
+                    use,
+                    comparison);
+        }
+
+        return result.StoresOrigin ? this.Owed(ComparisonFailureKind.ResultPremise, this.FirstUninstantiated(result, comparison, use), use, comparison) : default;
+    }
+
+    // SPEC 15.3.7, the owner's (a): a nested comparison owes the implementation's own well-formedness, the first part of it, its n-th
+    // input's or (Part -1) its result's, that the required signatures' own well-formedness and the premises at `use` do not prove under the
+    // instantiation (RelationWalk.FunctionFits), classed as every failed condition of a comparison is.
+    private ComparisonFailure OweSignature(BoundType actual, in CallableInstance instance, Koto use)
+    {
+        var inputs = actual.Components[0];
+        for (var i = 0; i <= inputs.Components.Count; i++)
+        {
+            if (this.FirstUninstantiated(i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1], instance, use) is { } failed)
+            {
+                return this.Owed(ComparisonFailureKind.WellFormedness, failed, use, instance) with { Part = i < inputs.Components.Count ? i : -1 };
+            }
+        }
+
+        return default;
+    }
+
+    // The first relation of `premises` that the premises at `use` do not prove under `comparison`, an equality's failed direction, or null
+    // when each holds; it consumes the enumeration. A row the conforming Type's well-formedness may prove (ReadsConformingType) is asked with
+    // the comparison's conformance, any other without it.
+    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FirstUnproven(WellFormedPremises premises, Koto use, in CallableInstance comparison)
+    {
+        foreach (var premise in premises)
+        {
+            var row = ReadsConformingType(premise, premises.Definition) ? comparison : comparison with { Conforming = null };
+            var forward = this.Proves(premise.Value, premise.Substituted, use, row, premise.Condition, premise.Clause);
+            if (!forward || (premise.Equality && !this.Proves(premise.Substituted, premise.Value, use, row, premise.Condition, premise.Clause)))
+            {
+                return forward ? (premise.Substituted, premise.Value, premise.Condition) : (premise.Value, premise.Substituted, premise.Condition);
+            }
+        }
+
+        return null;
+    }
+
+    // One direction of a row: proven at `use`, or left to the body's rows.
+    private bool Proves(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
+        => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition) || this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause);
+
+    // The first relation of a signature part's own well-formedness (its stored relations and its Types' clauses) that the instance's
+    // premises and those at `use` do not prove under the instantiation, null when each holds. Temporary: it goes with InstanceOutlives
+    // (RR-1 c2's second commit), when the implementation's parts are compared after their solution.
+    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FirstUninstantiated(BoundType part, in CallableInstance instance, Koto use)
+    {
+        foreach (var premise in new WellFormedPremises(this, part, default, part, null, WellFormedSubject.Input, null, use, instance))
+        {
+            if (!InstanceOutlives(premise.Value, premise.Substituted, instance, this, this, use, premise.Condition) ||
+                (premise.Equality && !InstanceOutlives(premise.Substituted, premise.Value, instance, this, this, use)))
+            {
+                return (premise.Value, premise.Substituted, premise.Condition);
+            }
+        }
+
+        return null;
+    }
+
+    // The comparison's failure for the relation `failed` that it owes and did not prove, classed as every failed condition of the comparison
+    // is (ComparedRegionLimit); none where nothing failed.
+    private ComparisonFailure Owed(ComparisonFailureKind kind, (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? failed, Koto use, in CallableInstance comparison)
+        => failed is { } relation
+            ? new(this.ComparedRegionLimit(relation.Longer, relation.Shorter, false, use, comparison, relation.Condition) ? ComparisonFailureKind.Limit : kind, relation.Longer, relation.Shorter, false, comparison)
+            : default;
+}

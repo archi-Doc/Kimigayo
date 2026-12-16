@@ -275,6 +275,7 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs:ReadsTypeHead=1 sufficient", // O-639 (e) A1b: one object is One without the Type head
         "Binding.ContractAgreement.cs:ReferencesRelate=1 sufficient", // O-639 (e) A1b: a pair that reads no Type head is One or Apart by its forms
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
+        "Binding.ContractRelations.cs:OweInput=1 sufficient",
         "Binding.ContractSolver.Rows.cs:Add=1 key",
         "Binding.ContractSolver.Rows.cs:DropClassKeys=1 key",
         "Binding.ContractSolver.Rows.cs:EnumerateClosed=1 key",
@@ -408,7 +409,6 @@ public class ArchitectureRulesTest
         "Binding.RecursiveContracts.cs:IsRecursive=2 declared",
         "Binding.RecursiveContracts.cs:OfSearchSelf=1 declared",
         "Binding.ResultPremises.cs:DefinitionContractFits=1 kind",
-        "Binding.ResultPremises.cs:ProvesInputPremises=1 sufficient",
         "Binding.ResultPremises.cs:SolveValueCallOrigins=1 kind",
         "Binding.ResultPropagation.Parts.cs:AddResultPart=1 kind",
         "Binding.ResultPropagation.Parts.cs:DeliveredSource=1 kind", // A join's Never source delivers no value (AddResults, RestValue)

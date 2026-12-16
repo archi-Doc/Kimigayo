@@ -49,10 +49,11 @@ public sealed partial class Binding
     // The enumerations' frame stacks: a consumer may begin another enumeration between the items of one.
     private readonly ScratchBuffers<WellFormedFrame> wellFormedFrames = new();
 
-    // The definition whose contract the present proof requests judge, which is no evidence for them (SPEC 15.6.1: none proves itself): of
-    // one that assumes its result, the result premise alone, while a use asks whether its other premises prove a relation (DefinitionProves);
-    // of an anonymous function, its whole contract, a premise of its body alone, while the comparison made at its own literal is judged,
-    // nested comparisons included (ContractFits; SPEC 15.3.7; PLAN G2224). Part of each premise environment's key (OriginPremiseSession).
+    // The definition whose result premise the present proof requests set aside, which is no evidence for them (SPEC 15.6.1: none proves
+    // itself): of one that assumes its result, while a use asks whether its other premises prove a relation (DefinitionProves). An anonymous
+    // function's whole contract, judged at its own literal, is its comparison's fact instead (CallableInstance.Literal). Part of each premise
+    // environment's key (OriginPremiseSession). Temporary: it goes when the held edges carry the rule Result and DefinitionProves asks with
+    // `excluded: Result` (RR-1 c2's fourth commit).
     private Koto? proofSubject;
 
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own

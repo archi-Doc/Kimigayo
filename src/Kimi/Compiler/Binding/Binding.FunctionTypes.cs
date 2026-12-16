@@ -495,9 +495,12 @@ public sealed partial class Binding
         var function = (FunctionKoto)symbol.Declaration;
 
         // SPEC 15.3.7, 15.6.1 (PLAN G2224): a comparison made at an anonymous function's own literal judges that function's contract, which is
-        // a premise of its body alone (proofSubject). A named function's uses keep theirs: one in its own body has the body's premises.
-        var subject = this.proofSubject;
-        this.proofSubject = function.IsAnonymous && ReferenceEquals(use, function) ? function : subject;
+        // a premise of its body alone (CallableInstance.Literal). A named function's uses keep theirs: one in its own body has the body's premises.
+        if (function.IsAnonymous && ReferenceEquals(use, function))
+        {
+            comparison = comparison with { Literal = function };
+        }
+
         try
         {
             var required = comparison.Expected!;
@@ -585,10 +588,9 @@ public sealed partial class Binding
 
                 this.EnterJointSplitPart();
 
-                this.failedResultPremise = null;
-                if (!this.ProvesInputPremises(parameter, parameters.Components[i], use, comparison))
+                if (this.OweInput(parameter, parameters.Components[i], i, use, comparison) is { Kind: not ComparisonFailureKind.None } owed)
                 {
-                    this.contractFailure = this.PremiseFailure(ComparisonFailureKind.WellFormedness, use, comparison) with { Part = i };
+                    this.contractFailure = owed;
                     return false;
                 }
 
@@ -639,10 +641,9 @@ public sealed partial class Binding
             {
                 this.EnterJointSplitPart();
 
-                this.failedResultPremise = null;
-                if (!this.ProvesResultPremises(function, pairs, result, use, comparison))
+                if (this.OweResult(function, pairs, result, use, comparison) is { Kind: not ComparisonFailureKind.None } owed)
                 {
-                    this.contractFailure = this.PremiseFailure(ComparisonFailureKind.ResultPremise, use, comparison);
+                    this.contractFailure = owed;
                     return false;
                 }
             }
@@ -694,7 +695,6 @@ public sealed partial class Binding
         }
         finally
         {
-            this.proofSubject = subject;
             session?.Close();
         }
     }

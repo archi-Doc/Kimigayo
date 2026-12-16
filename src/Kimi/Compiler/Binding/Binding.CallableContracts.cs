@@ -102,7 +102,7 @@ public sealed partial class Binding
                 var required = demanded[j++];
                 var actual = Translate(this.WrittenSignaturePart(implementation, i)!);
                 if (actual is null || !this.IsSubtypeAt(this.ClassForm(required, scope, out _), this.ClassForm(actual, scope, out _), requirement.Binder, comparison) ||
-                    !this.ProvesInputPremises(actual, required, requirement.Binder, comparison))
+                    this.OweInput(actual, required, j - 1, requirement.Binder, comparison).Kind != ComparisonFailureKind.None)
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -114,7 +114,7 @@ public sealed partial class Binding
             }
 
             var result = produced is not null ? Translate(produced) : null;
-            if (result is not null && !this.ProvesResultPremises(implementation.Binder, pairs, result, requirement.Binder, comparison with { Conforming = conformance }))
+            if (result is not null && this.OweResult(implementation.Binder, pairs, result, requirement.Binder, comparison with { Conforming = conformance }).Kind != ComparisonFailureKind.None)
             {
                 return ConstraintProof.Refuted; // SPEC 15.3.7, 11.9.1: the implementation's result premises, a getter's too, follow from the requirement's.
             }

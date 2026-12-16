@@ -497,6 +497,19 @@ public partial class ResultPremiseTest
         }
     }
 
+    // SPEC 15.3.7 (PLAN G1084's input half): a reference's comparison that fails an input's clause, here `s.m outlives s.n` read as
+    // `h.m outlives h.n` with h's Origins only equal to t's, is the comparison's record, as the result's is; never an internal error.
+    [Fact]
+    public void AnInputClausesFailureIsTheComparisonsRecord()
+    {
+        const string Source = "struct Two {m, n}\n    origin m outlives n\n    public let x: ref/i32 during m\n    public let y: ref/i32 during n\n" +
+            "func pickt(r: Two{s}, v: ref/i32 during s.m) -> ref/i32 during s.n\n    return v\n" +
+            "func k(t: Two, o: ref/i32 during b) -> i32\n    let f: (Two{h}, ref/i32 during b) -> ref/i32 during t.n = pickt\n        origin h.m == t.m\n" +
+            "        origin h.n == t.n\n    return 0\n" + Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), "pickt"), (error.Code, Text(Source, error.Span))); // At the reference (8:63).
+    }
+
     // SPEC 15.3.6, 15.6.1: a meet at the longer end of a fit is decomposed; the record names its failing operand, and either a premise
     // for that operand or the whole meet as the result bound makes the program valid.
     [Fact]
