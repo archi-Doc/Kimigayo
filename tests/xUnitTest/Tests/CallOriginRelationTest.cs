@@ -1973,6 +1973,13 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc id(z: ref/i32 during k) -> ref/i32 during k => z\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    let r = runab1(p, q, func [] (z) => id(z))\n    return r\n", "UnprovenOriginRelation_Kd@id(z))|UnprovenOriginRelation_Kd@id(z))|UnprovenOriginRelation_Kd@r")]
     // y-ab1-ret-v
     [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    origin b1 outlives b2\n    return runab1(p, q, func [] (z) => z)\n", "")]
+    // The body whose call owns the solution decides, the innermost that roots one of its operands, not a body further out: t-jn2-i
+    // (the call in a `let` Closure g, its y evidence a local of use) keeps the record at g's return, t-dd-i (a waiting Closure inside
+    // the waiting Closure) the two at that Closure's returned value.
+    // t-jn2-i
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(q: ref/i32 during b2) -> i32\n    let v1: i32 = 1\n    let c1 = v1@ref\n    let c2 = q\n    let g = func [c1, c2] () -> ref/i32 during b2\n        return runab1(c1, c2, func [] (z) => z)\n    return g()@follow\n", "UnprovenOriginRelation_Kd@runab1(c1, c2, func |UnprovenOriginRelation_Kd@z)|UnprovenOriginRelation_Kd@z)")]
+    // t-dd-i
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc runx(x: ref/i32 during b, y: ref/i32 during c, f: (ref/i32 during b, ref/i32 during c) -> ref/i32 during c) -> ref/i32 during c => f(x, y)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    return runx(p, q, func [] (x, y) => runab1(x, y, func [] (z) => z))\n", "UnprovenOriginRelation_Kd@runab1(x, y, func []|UnprovenOriginRelation_Kd@runab1(x, y, func []|UnprovenOriginRelation_Kd@z))|UnprovenOriginRelation_Kd@z))|UnprovenOriginRelation_Kd@z))")]
     public void AWaitedVariableKeepsItsOtherBounds(string body, string records)
     {
         var source = body + Main;

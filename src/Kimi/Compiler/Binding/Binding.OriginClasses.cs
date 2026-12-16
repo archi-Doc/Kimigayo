@@ -192,10 +192,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 10.8 (Solving), 15.3.4: whether a relation formed in `body`, `source outlives target`, bounds `target` in the region
     // graph: a local region or a Borrow's Origin of `body`, unless it is an enclosing body's atom, fixed in `body`, and a meet. A meet
-    // holding an enclosing body's atom and no operand that `body` may bound, such as an enclosing call's solution
-    // `(E and region)`, is that body's: a fit formed in `body` bounds it as a binding does where that body classes the longer end
-    // (ClassedIn; the waiting part's fit, DECISIONS BU-223 D1c), and a longer end naming `body`'s own atoms, its per-call Origin or a
-    // region of it, is `body`'s row (15.3.4: inner per-call Origins cannot escape their binder; DECISIONS BU-28; PLAN G2352).
+    // holding an enclosing body's atom and no operand that `body` may bound, such as an enclosing call's solution `(E and region)`,
+    // belongs to the body whose call owns the meet, the innermost that roots an operand: a fit formed in `body` bounds it as a binding
+    // does where that body classes the longer end (ClassedIn; the waiting part's fit, DECISIONS BU-223 D1c), and a longer end naming
+    // `body`'s own atoms, its per-call Origin or a region of it, is `body`'s row (15.3.4: inner per-call Origins cannot escape their
+    // binder; DECISIONS BU-28; PLAN G2352). An operand rooted further out is fixed there and takes no bound.
     internal bool BoundableIn(BoundOrigin source, BoundOrigin target, ExecutableBody body)
     {
         if (target.Kind != OriginKind.Intersection)
@@ -215,9 +216,9 @@ public sealed partial class Binding
         {
             for (var i = 0; i < target.Operands.Count; i++)
             {
-                if (RootOf(target.Operands[i], RoleOf(target.Operands[i]), outer) && !this.ClassedIn(source, outer))
+                if (RootOf(target.Operands[i], RoleOf(target.Operands[i]), outer))
                 {
-                    return false;
+                    return this.ClassedIn(source, outer);
                 }
             }
         }
