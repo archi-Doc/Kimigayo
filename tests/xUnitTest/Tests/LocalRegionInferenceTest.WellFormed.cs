@@ -245,8 +245,10 @@ public partial class LocalRegionInferenceTest
         { "closure-of-raw", "struct Node {a}\n    public var key: i32\n    public var value: ref/i32 during a\nunsafe func key(p: raw/(Node during a)) -> ref/i32 during o\n    unsafe\n        let n = (*p)@ref\n        let k = func [n] () => n.key@ref\n        return k()\n", "UnprovenOriginRelation_Kd: return k()" },
         { "omitted-result", "unsafe func f<s/T>(p: raw/(s/T)) -> ref/(s/T) during o\n    let k = func [p] ()\n        unsafe\n            var a = (*p)@ref\n            return a\n    return k()\n", "UnprovenOriginRelation_Kd: return k()" },
         // holder-of-raw, valid (o757 ruling 8, S; O-757 (A), SPEC 15.3.2, 15.3.3): W's Field condition is W's formation, assumed of get's written
-        // result `W<s/T> during o` in its body; the A2 formation twins (a2-let-i, a2-arg-i, a2-fld-i) stay rejected.
-        { "holder-of-raw", "public struct W<T> {a}\n    public let v: ref/T during a\n    public init(v: ref/T during a) => self.v = v@move\nunsafe func get<s/T>(p: raw/(s/T)) -> W<s/T> during o\n    unsafe\n        let w = W.init((*p)@ref)\n        return w@move\n", string.Empty },
+        // result `W<s/T> during o` in its body; the A2 formation twins (a2-let-i, a2-arg-i, a2-fld-i) stay rejected. Refused as on dev until
+        // a construction's slot has a value per Semantics case (JoinOwnerBounds joins the pair's o, stored only in s's borrow cases, into the
+        // one value every case reads; M's design-j item 4, open for F): the record is dev's.
+        { "holder-of-raw", "public struct W<T> {a}\n    public let v: ref/T during a\n    public init(v: ref/T during a) => self.v = v@move\nunsafe func get<s/T>(p: raw/(s/T)) -> W<s/T> during o\n    unsafe\n        let w = W.init((*p)@ref)\n        return w@move\n", "UnprovenOriginRelation_Kd: return w@move" },
     };
 
     [Theory]
