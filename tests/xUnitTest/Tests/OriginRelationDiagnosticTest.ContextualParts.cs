@@ -360,7 +360,9 @@ public partial class OriginRelationDiagnosticTest
 
     // t7c (d3 §6; the planning session's decision, by D-3's reasoning): T's own clause in x's instantiated Type fails (`p outlives static`
     // is Unknown) and is required as an Origin relation record at the argument `.None` (DIAGNOSTICS: source `declared`); SPEC 23.1.2 leaves
-    // grouping implementation-defined, so at most one further record is allowed and none beyond. Its twin is t7c_ok above.
+    // grouping implementation-defined, so at most one further record is allowed and none beyond. Its twin is t7c_ok above. Since the
+    // owner's O-835 (A) (SPEC 15.3.6) the clause makes q `static`, so `.None` fits and the one failure is the argument p's fit to q,
+    // which relates the clause (CallFitRow).
     [Theory]
     [InlineData("t7c", ClauseCall + "    return g(.None, p)\n")]
     public void AnArgumentsTypeClauseIsRecordedAtTheArgument(string form, string body)
@@ -369,7 +371,7 @@ public partial class OriginRelationDiagnosticTest
         CompilationTestHelper.ParseSuccess(source, "Hello.kimi");
         var errors = ContextualCaptureTest.PublishedRecords(source).Where(static x => x.Severity == DiagnosticSeverity.Error)
             .Select(static x => $"{x.Code} {(x.Text ?? string.Empty).Split('\n')[0]}").ToArray();
-        Assert.True(errors.Contains("UnprovenOriginRelation_Kd .None") && errors.Length <= 2, $"{form}: expected UnprovenOriginRelation_Kd .None and at most one further record, found [{string.Join("; ", errors)}]");
+        Assert.True(errors.Contains("UnprovenOriginRelation_Kd p") && errors.Length <= 2, $"{form}: expected UnprovenOriginRelation_Kd p and at most one further record, found [{string.Join("; ", errors)}]");
     }
 
     // AssertRecords, and for a contextual payload (`payload` not null) D-1's related location: every Error record relates the payload's
