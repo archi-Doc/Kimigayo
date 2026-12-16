@@ -6,9 +6,12 @@
 //   with the strongest lower bound (StrongestLowerBound, which a local region's candidate shares), the representatives of variables
 //   without a principal solution, J2's waited variables, a call's case-limited variables (CollectCaseLimits, R7-M256), the variables
 //   that the callee's relations and its declared Types' clauses make `static` (SPEC 15.3.6, the owner's O-835 (A): CloseStatics, which a
-//   construction and a local declaration share), and, outside a selection, the judgment of each bound.
+//   construction and a local declaration share), and, outside a selection, the judgment of each bound. Hold reads a bound that is
+//   another variable at its candidate, in turn (Edges, Reads, Takes; PLAN G2342), solves an every-case outlives cycle as one (Cycle), and
+//   holds a skeleton slot variable that reaches no candidate at a local region of its own, one per cycle (OwnRegion).
 // - Inputs: the callee's or the required signature, the actual Types, the use's premises (ProvesOriginOutlives at the use).
-// - Outputs: the solution (`origins`, `inputs`), the solve's failure (OriginInference.Failure), at a call's opening its
+// - Outputs: the solution (`origins`, `inputs`, a call's slot values, where one held at its own region is the slot variable itself:
+//   SlotValue's fallback), the solve's failure (OriginInference.Failure), at a call's opening its
 //   case-limited variables (OriginInference.CaseLimited, which the opening rule reads through CollectPositionNames), and the
 //   variables whose value is no Semantics case's own, the fold's or the departure's (OriginInference.Folded, which step five's
 //   per-case read reads), and the variables made `static` with the clause that fixed each (OriginInference.Statics, which
@@ -36,21 +39,6 @@ public sealed partial class Binding
     // them, and the ends they make `static` (as OriginInference.StaticClauses and Statics are a call's), read at once.
     private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, OriginRelationKoto? Clause)> staticClauses = new();
     private readonly Dictionary<BoundOrigin, OriginRelationKoto?> statics = new(ReferenceEqualityComparer.Instance);
-
-    // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
-    // the cases `condition` names (OriginInference.Bounds).
-    // A value that is one of the call's slot variables (an evidence Function Type's per-call Origin, PLAN G2342) is bounded as a variable.
-    private static void AddInputBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, BorrowPattern condition = default)
-    {
-        inference.Discover(parameter, 1);
-        var variable = inference.SolvesSlotVariable(value);
-        if (variable)
-        {
-            inference.Discover(value, 0); // SPEC 15.3.6: a lower bound that a per-call signature's result gives makes no variable contravariant.
-        }
-
-        inference.Add(value, parameter, variable, true, condition);
-    }
 
     // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
     // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
@@ -133,6 +121,29 @@ public sealed partial class Binding
     // A solve variable's row (SPEC 15.3.6): its polarity's bits (OriginInference.Variables: 1 a position giving an upper bound, 2 one giving
     // a lower bound) are OriginVariance's values, both Invariant, neither Unused.
     private static OriginVariance SolveRow(int polarity) => (OriginVariance)polarity;
+
+    // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
+    // the cases `condition` names (OriginInference.Bounds).
+    // A value that is one of the call's slot variables (an evidence Function Type's per-call Origin, PLAN G2342) is bounded as a variable.
+    private void AddInputBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, BorrowPattern condition = default)
+    {
+        inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : 1);
+        var variable = inference.SolvesSlotVariable(value);
+        if (variable)
+        {
+            inference.Discover(value, 0); // SPEC 15.3.6: a lower bound that a per-call signature's result gives makes no variable contravariant.
+        }
+
+        inference.Add(value, parameter, variable, true, condition);
+    }
+
+    // PLAN G2342 (SPEC 10.8 sentence 2, 15.3.6; PLAN G942's per-case reading): whether a bound of `parameter` whose other end is `value`
+    // gives `parameter` no polarity: `value` is an evidence variable (a known signature's per-call Origin as the call instantiates it) and
+    // `parameter` no slot variable, so the bound relates two variables, as a clause does, and its direction is read through the evidence
+    // variable's own bounds in the solve; the opening's shape test (Openable, CollectCaseLimits) then reads `parameter` as before the
+    // instantiation. The one test of both bound sites: CollectOriginInference's Add and AddInputBound.
+    private bool GivesNoPolarity(OriginInference inference, BoundOrigin parameter, BoundOrigin value)
+        => inference.SolvesSlotVariable(value) && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
 
     // A clean solve state for `binder`'s solve at `use` (OriginInference.Use, Binder), from the pool or new.
     private OriginInference RentInference(Koto use, Koto binder)
@@ -268,20 +279,16 @@ public sealed partial class Binding
 
             if (sign > 0 && !result)
             {
-                AddInputBound(inference, parameter, value, condition); // The covariant input row, one copy (a borrowed temporary's too).
+                this.AddInputBound(inference, parameter, value, condition); // The covariant input row, one copy (a borrowed temporary's too).
                 return;
             }
 
             // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
             // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
             // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
-            // reverse of each bound. A callee variable bounded by an evidence variable (a known signature's per-call Origin as the call
-            // instantiates it, SPEC 10.8 sentence 2) is bounded by a variable, as by a clause, so that bound gives it no polarity: its
-            // direction is read through the evidence variable's own bounds in the solve (15.3.6), and the opening's shape test (Openable,
-            // CollectCaseLimits) reads the callee variable as before the instantiation (PLAN G942's per-case reading; tw-call-fn).
+            // reverse of each bound; a callee variable bounded by an evidence variable takes no polarity from that bound (GivesNoPolarity).
             var variable = inference.SolvesSlotVariable(value);
-            var bounded = variable && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
-            inference.Discover(parameter, bounded ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+            inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
             if ((sign >= 0) != result || sign == 0)
             {
                 inference.Add(value, parameter, variable, true, condition);
@@ -807,13 +814,15 @@ public sealed partial class Binding
                 // slot share one value, and no binding's order decides which. A local region is an executable body's alone (15.3.6:
                 // elsewhere an annotation is needed); a call is an expression, formed in one (FormationFrame.Body: a body's or an
                 // initializer's), and only a call's solve has slot variables (SolvesSlotVariable: the variable's Binder is its Use).
+                // Variables on a cycle of every-case outlives bounds are equal and solved as one (15.3.6, as Representative reads them),
+                // so the skeleton's slot variables on one cycle are held at one region: the first one's (cyc-val-v).
                 var own = !taken;
                 for (var i = 0; own && i < count; i++)
                 {
                     var slot = inference.Variables[i].Origin;
                     if (Get(slot, origins, inputs, slotValues) is null && inference.SolvesSlotVariable(slot) && this.EvidenceOf(slot) is null)
                     {
-                        Set(slot, slot, origins, inputs, slotValues);
+                        Set(slot, OwnRegion(i, slot, origins, inputs, slotValues), origins, inputs, slotValues);
                         isHeld[i] = taken = true;
                     }
                 }
@@ -826,6 +835,34 @@ public sealed partial class Binding
             }
 
             return taken;
+        }
+
+        // The local region Hold's own-region step holds skeleton slot variable `i` at: that of an earlier one on its every-case outlives
+        // cycle (Cycle) that the step already held, else its own.
+        BoundOrigin OwnRegion(int i, BoundOrigin slot, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var cycle = this.flagScratch.Rent(2 * count);
+            try
+            {
+                Array.Clear(cycle, 0, 2 * count);
+                Cycle(i, cycle, 0);
+                Cycle(i, cycle, count);
+                for (var u = 0; u < i; u++)
+                {
+                    var member = inference.Variables[u].Origin;
+                    if (cycle[u] && cycle[count + u] && inference.SolvesSlotVariable(member) && this.EvidenceOf(member) is null &&
+                        Get(member, origins, inputs, slotValues) is { } held && IsSlotVariable(held))
+                    {
+                        return held;
+                    }
+                }
+
+                return slot;
+            }
+            finally
+            {
+                this.flagScratch.Return(cycle);
+            }
         }
 
         // Whether Hold takes variable `i`'s representative in this round: it reads no slot variable without a value (Reads), or, where

@@ -799,7 +799,7 @@ public sealed partial class Binding
         if (pattern is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Origin: { } origin } &&
             (this.KindOf(part) == PartKind.Aggregate || this.Materialization(part, pattern, scope) is not null))
         {
-            AddInputBound(inference, origin, this.PlaceOrigin(part));
+            this.AddInputBound(inference, origin, this.PlaceOrigin(part));
         }
     }
 
@@ -902,8 +902,9 @@ public sealed partial class Binding
             // their supplying arguments, never as applicability.
             this.OpenUnsolvedOrigins(use, origins.AsSpan(0, function?.Origins.Count ?? 0), inputs.AsSpan(0, Math.Min(inputs.Length, InputOriginCount(binder))));
 
-            // SPEC 10.5.1, 10.5.2 (PLAN G537): a typed part's Type as the named call's evidence walk reads it (InferFrom): a Closure or
-            // Function Item at a Function Type by its known call signature, whose own Origins its declaration quantifies.
+            // SPEC 10.5.1, 10.5.2 (PLAN G537): a typed part's Type at its pattern: a Closure or Function Item at a Function Type by its known
+            // call signature, whose own per-call Origins this walk skips (`known:`). Unlike InferFrom, it does not instantiate them as the
+            // call's evidence variables: PLAN G2342's staged removal (c), until value calls mint them in this solve.
             void CollectEvidence(BoundType pattern, BoundType actual) => this.CollectOriginInference(
                 pattern, this.SignatureAtFunction(pattern, actual), inference, use, known: IsErasure(actual, pattern) ? SignatureOwner(actual) : null);
         }
