@@ -594,8 +594,9 @@ public sealed partial class Binding
     // SPEC 10.8 ("another argument's Origin at an open position solves it"): the open regions that later evidence fills are an
     // argument's per-call stand-in and a call's unsolved region (CallRegion), the stand-ins (BoundOrigin.IsOpenStandIn); a slot region
     // (IsSlotRegion) stands for a solved variable and is neither (J2), and a local input is fixed in its body (PLAN G1127 R1). Nor is a
-    // region that its own call has fixed (TakesNoLaterBound): it has its bounds, so it is evidence as any other Origin, and the slot's
-    // Origin is the meet of both (SPEC 15.3.6), in either order; filled, its bound would be lost (`last(p, pick(p, .Some(n@ref)))`).
+    // region that its own call has fixed (TakesNoLaterBound): it has its bounds, so it is evidence as any other Origin, in either order:
+    // the slot's Origin is the meet of both at a covariant position and is equal to both at an invariant one, at a contravariant one the
+    // strongest lower bound (SPEC 15.3.6); filled, its bound would be lost (`last(p, pick(p, .Some(n@ref)))`).
     // Nor is a region of an enclosing body, a call's that still forms around this Closure included: it is fixed here (SPEC 15.3.4, 15.6.5).
     // `type` with each open region replaced by the Origin that `other` has at the same position, when that one is an ordinary Origin,
     // or also an open region of `other` (`takeOpen`), so that two open positions keep the earlier region. Unequal structure is left to
