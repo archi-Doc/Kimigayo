@@ -114,7 +114,8 @@ public sealed class PairVarianceTest
     private const string PremiseR = "struct R<T> {b}\n    let d: ref/T during b\nstruct G {a, c}\n    let call: (R<ref/i32 during a>{z}) -> i32\n        origin z.b == c\nfunc widen(s: G{e}) -> G{w}\n";
 
     // The declarations of the virtual-slot rows (SPEC 15.3.5, Virtual slots; PLAN G2278): open structs storing T or {a} (or H's pair slot,
-    // S's (T) -> i32), the fits over them, and the override D of the I/V pairs.
+    // S's (T) -> i32, Base's T and (U) -> i32), the Contract C whose Item makes its Constraints give premises, the fits over them, and the
+    // override D of the I/V pairs.
     private const string VStoredT = "open struct Base<T>\n    public let t: Option<T>\n    public init() => self.t = .None\n";
 
     private const string VShortenT = "func f(h: objref/Base<ref/i32 during static>) -> objref/Base<ref/i32 during w> => h";
@@ -122,6 +123,8 @@ public sealed class PairVarianceTest
     private const string VStoredA = "open struct Base {a}\n    public let t: Option<ref/i32 during a>\n    public init() => self.t = .None\n";
 
     private const string VShortenA = "func f(h: objref/(Base during static)) -> objref/(Base during w) => h";
+
+    private const string VContractC = "contract C<E>\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct W {s}\n    Self is C<ref/i32 during s>\n    public let p: Option<ref/i32 during s>\n    public init() => self.p = .None\n    public func mk(self: ref/Self) -> i32 => 0\n";
 
     private const string VShortenW = "func f(h: objref/Base<W during static>) -> objref/Base<W during w> => h";
 
@@ -138,6 +141,10 @@ public sealed class PairVarianceTest
     private const string VShortenH = "func f(h: objref/(H<i32> during static)) -> objref/(H<i32> during w) => h";
 
     private const string VMarker = "struct Marker<T>\n    public let count: i32\n    public init() => self.count = 0\n";
+
+    private const string VStoredTU = "open struct Base<T, U>\n    public let t: Option<T>\n    public let f: Option<(U) -> i32>\n    public init()\n        self.t = .None\n        self.f = .None\n";
+
+    private const string VLengthenTU = "func lengthen(h: objref/Base<i32, ref/i32 during w>) -> objref/Base<i32, ref/i32 during static> => h";
 
     private const string VOverride = "struct D: Base during static\n    public let n: i32\n    public init() => self.n = 1\n";
 
@@ -504,8 +511,10 @@ public sealed class PairVarianceTest
 
     // SPEC 15.3.5, Virtual slots (the owner's O-839 (A); PLAN G2278): a struct's variance counts each virtual slot it declares as a stored
     // Function Type of the original's signature without its receiver (sink, slot, self: a non-receiver objref/Self; receiver, per-call,
-    // give stay covariant), with the premises its body is given: its result's well-formedness (result) and its clauses (clause, an
-    // equality both ways). A virtual in a conditional Block counts (block); an inherited slot counts through the base, once or twice (inherited);
+    // give stay covariant), with the premises its body is given: its result's well-formedness (result), its clauses (clause, an equality
+    // both ways), its Constraints, 15.2.3's `x outlives the meet of OwnedOrigins(P)` with a Type at either end (constraint; `static` and
+    // an argument with no Origin give none) and `P is Owned`, through a refinement too, its own and its Block's, never the struct's (struct
+    // constraint). A virtual in a conditional Block counts (block); an inherited slot counts through the base, once or twice (inherited);
     // an override adds no occurrence (override). A virtual slot is no storage for Phantom status (Phantom Origins' last sentence): a Phantom
     // Origin slot or an unstored T keeps its invariance (phantom, unstored: no gain), while a slot a stored signature reaches takes the
     // virtual's occurrences (signature), as a slot stored in a pair's borrow case alone does at an owner instance (pair). A nested Type
@@ -522,6 +531,15 @@ public sealed class PairVarianceTest
     [InlineData("equality", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> i32\n        origin b == a\n        return 0\n" + VShortenA, "UnprovenOriginRelation_Kd 7:69")]
     [InlineData("result", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/(ref/i32 during a) during b> => .None\n" + VShortenA, "")]
     [InlineData("result, shorter", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/(ref/i32 during b) during a> => .None\n" + VShortenA, "UnprovenOriginRelation_Kd 5:69")]
+    [InlineData("constraint", VContractC + VStoredT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during e>\n        return 0\n" + VShortenW, "UnprovenOriginRelation_Kd 15:71")]
+    [InlineData("constraint, static", VContractC + VStoredT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during static>\n        return 0\n" + VShortenW, "")]
+    [InlineData("constraint, longer", VContractC + VStoredTU + "    public virtual func see(self: objref/Self) -> i32\n        T is C<U>\n        return 0\n" + VLengthenTU, "UnprovenOriginRelation_Kd 18:100")]
+    [InlineData("constraint, no Origin", VContractC + VStoredTU + "    public virtual func see(self: objref/Self) -> i32\n        T is C<i32>\n        return 0\n" + VLengthenTU, "")]
+    [InlineData("struct constraint", VContractC + "open struct Base<T> {a}\n    T is C<ref/i32 during a>\n    public let t: Option<T>\n    public let q: Option<ref/i32 during a>\n    public init()\n        self.t = .None\n        self.q = .None\n    public virtual func see(self: objref/Self) -> i32 => 0\nfunc f(h: objref/(Base<W during static> during static)) -> objref/(Base<W during w> during w) => h", "")]
+    [InlineData("block condition", VContractC + "contract Mk\nopen struct Base<T> {a}\n    public let t: Option<T>\n    public let q: Option<ref/i32 during a>\n    public init()\n        self.t = .None\n        self.q = .None\n    Self is Mk when T is C<ref/i32 during a>\n        public virtual func see(self: objref/Self) -> i32 => 0\nfunc f(h: objref/(Base<W during static> during static)) -> objref/(Base<W during w> during w) => h", "UnprovenOriginRelation_Kd 18:98")]
+    [InlineData("owned", VSignatureT + "    public virtual func g(self: objref/Self) -> i32\n        T is Owned\n        return 0\n" + VLengthenS, "UnprovenOriginRelation_Kd 7:84")]
+    [InlineData("owned, refined", "contract K\n    Self is Owned\n" + VSignatureT + "    public virtual func g(self: objref/Self) -> i32\n        T is K\n        return 0\n" + VLengthenS, "UnprovenOriginRelation_Kd 9:84")]
+    [InlineData("no constraint", VSignatureT + "    public virtual func g(self: objref/Self) -> i32 => 0\n" + VLengthenS, "")]
     [InlineData("block", "contract Mk\n" + VStoredT + "    Self is Mk when T is Copy\n    " + VKeepT + VShortenT, "UnprovenOriginRelation_Kd 7:83")]
     [InlineData("inherited", VStoredT + VKeepT + "open struct M0<T>: Base<T>\n    public init() => ()\nfunc f(h: objref/M0<ref/i32 during static>) -> objref/M0<ref/i32 during w> => h", "UnprovenOriginRelation_Kd 7:79")]
     [InlineData("inherited twice", VStoredT + VKeepT + "open struct M0<T>: Base<T>\n    public init() => ()\nopen struct M1<T>: M0<T>\n    public init() => ()\nfunc f(h: objref/M1<ref/i32 during static>) -> objref/M1<ref/i32 during w> => h", "UnprovenOriginRelation_Kd 9:79")]

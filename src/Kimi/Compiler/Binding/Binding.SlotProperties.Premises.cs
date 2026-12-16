@@ -92,7 +92,7 @@ public sealed partial class Binding
     // SPEC 15.3.5, Virtual slots (the owner's O-839 (A); PLAN G2278): the premises a virtual original's body is given, joined at +1 and
     // Virtual as a stored Function Type's (SchemaPremises): its inputs' but the receiver's and its result's well-formedness (InputPremises;
     // SPEC 15.6.1: a definition assumes its result well formed), its `origin` clauses (JoinRelation, an equality both ways) and the
-    // premises its Constraints give (ConstraintPremises). Each input and the result as the original's scope reads it (StoredForm), each
+    // premises its Constraints give (JoinConstraintPremises). Each input and the result as the original's scope reads it (StoredForm), each
     // Type entered once (premiseScanTypes, emptied once per original as PremisePart empties it per Function Type). Whether a join changed
     // the schema.
     private bool JoinVirtualPremises(FunctionKoto original, DeclarationSchema schema)
@@ -125,7 +125,95 @@ public sealed partial class Binding
             }
         }
 
+        // Its own Constraints and its conditional Block's (SPEC 6.4.3), never its struct's, which each instance's formation proves (SPEC
+        // 15.6.1, 15.3.5 Input premises).
+        this.JoinConstraintPremises(scope.Constraints, original, ref join);
+        if (HirTables.Symbol(original)!.ConditionalDeclaration is { } block)
+        {
+            this.JoinConstraintPremises(this.scopes[block].Constraints, original, ref join);
+        }
+
         return join.Changed;
+    }
+
+    // SPEC 15.3.5, Virtual slots; 15.2.3 (PLAN G2278): the premises the facts of `environment`, a refinement's supply included, give a body
+    // (PremiseOf), joined at +1 as JoinRelation joins a relation: an operand x of OwnedOrigins(Longer) (StoredOrigins: an Origin, an operand
+    // of a meet, or a Type slot as itself) is an occurrence at +1 unless the premise holds for it by itself: x outlives `static` or an
+    // operand of the shorter end, or is a Type slot of it (`a outlives (a and b)`); where one is, each operand of OwnedOrigins(Shorter) is
+    // one at -1, the meet being one end.
+    private void JoinConstraintPremises(ConstraintEnvironment? environment, Koto use, ref SchemaPremises join)
+    {
+        if (environment is null)
+        {
+            return;
+        }
+
+        var at = new UseScope(use);
+        foreach (var fact in environment.Facts)
+        {
+            if (PremiseOf(fact) is not { } premise)
+            {
+                continue;
+            }
+
+            var supplied = false;
+            foreach (var item in new StoredOrigins(this, premise.Longer, ref at, default))
+            {
+                var meet = item.Origin is { Kind: OriginKind.Intersection } origin ? origin : null;
+                for (var i = 0; i < (meet?.Operands.Count ?? 1); i++)
+                {
+                    var operand = meet is null ? item.Origin : meet.Operands[i];
+                    if (!this.HoldsAbove(operand, item.Type, premise.Shorter, ref at))
+                    {
+                        JoinOwned(ref join, operand, item.Type, 1);
+                        supplied = true;
+                    }
+                }
+            }
+
+            if (supplied && premise.Shorter is { } shorter)
+            {
+                foreach (var item in new StoredOrigins(this, shorter, ref at, default))
+                {
+                    JoinOwned(ref join, item.Origin, item.Type, -1);
+                }
+            }
+        }
+
+        static void JoinOwned(ref SchemaPremises join, BoundOrigin? origin, BoundType slot, int polarity)
+        {
+            if (origin is not null)
+            {
+                join.Origin(origin, origin, polarity);
+            }
+            else
+            {
+                join.Slot(slot.Symbol!, polarity);
+            }
+        }
+    }
+
+    // Whether `x outlives meet(OwnedOrigins(shorter))` holds by the solver rules alone (SPEC 15.3.6), `static` where `shorter` is null, for x
+    // the Origin `origin` or, where it is null, the Type slot `slot`: x outlives `static` or one operand, or is one of its Type slots.
+    private bool HoldsAbove(BoundOrigin? origin, BoundType slot, BoundType? shorter, ref UseScope at)
+    {
+        if (origin is not null && OriginOutlives(origin, BoundOrigin.Static))
+        {
+            return true;
+        }
+
+        if (shorter is not null)
+        {
+            foreach (var item in new StoredOrigins(this, shorter, ref at, default))
+            {
+                if (origin is null ? item.Origin is null && ReferenceEquals(item.Type.Symbol, slot.Symbol) : item.Origin is { } operand && OriginOutlives(origin, operand))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // The position the premises of `signature` (a Closure's call signature, met covariantly) give the Origin `atom` or the Type slot
