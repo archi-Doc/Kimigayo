@@ -540,6 +540,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2343 (Middle, class 3):** where a second argument met a generic slot that already had a value, `FillOpenOrigins` replaced every region of its Type by the first argument's Origin, also one its own call had fixed; closed by bdc940876 and 61ba5cfb0 (Q-1290, D-1940).
 - **G2264 (Back, class 1):** the premise side of the stored walk took an unresolved projection's Origin arguments for stored Origins (`ref/P.(K).X(y) during b` gave "y outlives b"); closed by 6cb35e69d (Q-1293, D-1943, DECISIONS R7-M398); the known limits are named there, E2 and the identity premise close with O-757 C1's 2c.
 - **G2347 (Back, class 3):** an exclusive position kept a read through a shared argument where it names an Origin inside that argument's referent (`pl-v`, a valid program refused); closed by 8bfec7d92 (Q-1304, D-1953, DECISIONS R7-M405).
+- **G2357 (Middle, class 1, natives leak, pre-existing):** a parameter written through an associated projection that an identity premise makes an Origin-carrying Type (`pick(v: Self.Y)` with `C.(H).Y is ref/i32 during b`) accepted an argument of any Origin, because the call fit's gate read the pair as written; closed by 686655785 and 8b5d4dd76 (Q-1306, D-1955): the gate reads the root the relation walk formed (`RelationWalk.Form`, once per walk). Witnesses `artifacts/units/g2258/review/p/` and `g2258/routes.md` (15 dev-accepted invalid twins read a dead local natively).
 
 ## Retired audit records
 
