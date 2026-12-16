@@ -103,11 +103,12 @@ public sealed partial class Binding
         return order != 0 ? order : StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
     }
 
-    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. An exclusive raw anchor has none but its
-    /// own identity: whether the other end is at <c>static</c> is the premises' (SPEC 15.6.5; OriginPremiseClosure.AtStatic).</summary>
+    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. A raw anchor has none but its own identity:
+    /// its Origin is an inferred region (SPEC 15.6.5, 5.2.2), above every Origin of its own body only as that body's relation, which the
+    /// premise closure reads (OriginPremiseRule.Anchor) and a fit records as its row.</summary>
     private static bool OriginOutlives(BoundOrigin a, BoundOrigin b)
     {
-        if (ReferenceEquals(a, b) || a.Kind == OriginKind.Static || a is { Kind: OriginKind.Anchor, Exclusive: false })
+        if (ReferenceEquals(a, b) || a.Kind == OriginKind.Static)
         {
             return true;
         }

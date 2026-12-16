@@ -62,7 +62,7 @@ public sealed partial class Binding
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, RetentionUntie Untie, PositionReads Reads)> storagePositions = new(); // Untie: the position's (Position), which only the result's walk reads (ResultStorage, RetentionRows); None at every other emit site.
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
-    private readonly List<(int Storage, int Node, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the walked signature there (Admits).
+    private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly Dictionary<BoundType, int> storageResultSeen = new(ReferenceEqualityComparer.Instance); // ResultLeaves' walk: the Types met, once each (value 0).
@@ -99,7 +99,7 @@ public sealed partial class Binding
     // R2's state below a layer: ReadOnly past one the walk does not write (StepWrites); None stays None (inside a `during self` storage).
     private static RetentionUntie UntieBelow(RetentionUntie untie, bool written) => written || untie == RetentionUntie.None ? untie : RetentionUntie.ReadOnly;
 
-    // An entry's step as the walk's predicate reads it: an rc or arc handle's payload (HoldFlags.ReadOnly) Shared.
+    // An entry's step as the walk's predicates read it (VisitStep, Steps, Lent): an rc or arc handle's payload (HoldFlags.ReadOnly) Shared.
     private static HoldStep EntryStep(in Hold entry)
         => entry.Step is not (HoldStep.Shared or HoldStep.Exclusive) && (entry.Flags & HoldFlags.ReadOnly) != 0 ? HoldStep.Shared : entry.Step;
 
@@ -352,11 +352,11 @@ public sealed partial class Binding
             {
                 var node = this.PremiseNode(environment, arguments[j]);
                 this.storagePositions.Add((AbstractStorage, node, null, null, RetentionUntie.None, PositionReads.Any));
-                this.storageTargets.Add((AbstractStorage, node, null, PositionReads.Any));
+                this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
                 if (at.Targets >= 0)
                 {
                     this.storagePositions.Add((at.Storage, node, null, null, RetentionUntie.None, PositionReads.Any)); // The holder's own content: the callee's own where it is (PLAN G963).
-                    this.storageTargets.Add((at.Storage, node, at.Signature, PositionReads.Any));
+                    this.storageTargets.Add((at.Storage, node, null, at.Signature, PositionReads.Any));
                 }
             }
         }
@@ -466,7 +466,7 @@ public sealed partial class Binding
             var position = states && environment.Closure.Origin(node) is not { Kind: OriginKind.Static or OriginKind.Unbound } ? untie : RetentionUntie.None;
             this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads));
             named = true;
-            this.storageTargets.Add((at.Storage, node, at.Signature, reads));
+            this.storageTargets.Add((at.Storage, node, type, at.Signature, reads));
         }
 
         this.Targets(environment, type, at.Storage, at.Signature, reads);
@@ -560,7 +560,7 @@ public sealed partial class Binding
         {
             var node = this.ReachedNode(environment, type);
             this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any));
-            this.storageTargets.Add((AbstractStorage, node, null, PositionReads.Any));
+            this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
             return;
         }
 
@@ -631,7 +631,8 @@ public sealed partial class Binding
     }
 
     // What a value stored at a position brings past a layer it does not write through: every Origin occurrence's node (Occurrences), each
-    // Type once per storage and `reads`, the position's (Reads; a Type argument's by its layer, LayerReads; Any past a layer).
+    // Type once per storage and `reads`, the position's (Reads; a Type argument's by its layer, LayerReads; Any past a layer), with the
+    // Type, which KeepsRead reads at an exclusive one.
     private void Targets(OriginPremiseEnvironment environment, BoundType? type, int storage, BoundType? signature, PositionReads reads)
     {
         if (type is null || storage < 0 || !this.storageTargeted.Add((storage, type, signature, reads)))
@@ -645,7 +646,7 @@ public sealed partial class Binding
         this.Occurrences(environment, type, nodes, callable: false);
         foreach (var node in nodes)
         {
-            this.storageTargets.Add((storage, node, signature, reads));
+            this.storageTargets.Add((storage, node, type, signature, reads));
         }
     }
 
@@ -768,13 +769,15 @@ public sealed partial class Binding
         return derived && referent is { } first ? first with { Holds = HoldContent.Owned } : referent;
     }
 
-    // Whether a run's layer is a borrow of one step, Shared or Exclusive, in every admitted case (SPEC 8.1.1; a raw case is no borrow).
+    // Whether a run's layer is of one step in every admitted case (SPEC 8.1.1, 15.5), the step EntryStep reads: Exclusive an exclusive
+    // borrow; Shared a shared borrow or an rc or arc handle, past which only reads and shared borrows are possible (SPEC 15.6.2, 15.6.4).
+    // A raw case is neither: a raw layer is no borrow here (SPEC 15.6.4) and no shared layer (15.6.2).
     private bool Steps(HeldRange run, HoldStep step)
     {
         var steps = run.End > run.Start;
         for (var i = run.Start; steps && i < run.End; i++)
         {
-            steps = this.retentionHeld[i].Step == step && Dereference(this.retentionHeld[i]);
+            steps = (this.retentionHeld[i].Flags & HoldFlags.Raw) == 0 && EntryStep(this.retentionHeld[i]) == step;
         }
 
         return steps;
@@ -874,7 +877,7 @@ public sealed partial class Binding
     private record struct HeldRange(int Start, int End);
 
     // What a position holds of what a read through an input carries (Reads; KeepsRead): Content as the premise closure reaches it (Any), only
-    // where a read may give an exclusive borrow (Exclusive, Lends), or nothing of its own (Parts).
+    // where a read may give a borrow of the position's referent (Exclusive, Lends), or nothing of its own (Parts).
     private enum PositionReads : byte
     {
         Any,
@@ -923,6 +926,7 @@ public sealed partial class Binding
 
     // The input fold's state at a Type (StorageAt): the input (-1 in an output's walk), whether the Type is held by value from the input or
     // reached through a layer, the node of the layer above (Related), the path's id (its reduced prefix, Revision 10) and whether a layer above
-    // is a shared borrow in every admitted case: what is formed past it is shared (SPEC 15.6.2, 15.6.3; Borrows).
+    // is shared in every admitted case (Steps: a shared borrow, or an rc or arc handle): what is formed past it is shared (SPEC 15.6.2,
+    // 15.6.3, 15.6.4; Borrows).
     private readonly record struct SourceAt(int Input, bool Held, int Above, int Path, bool Shared = false);
 }

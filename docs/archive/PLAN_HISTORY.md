@@ -544,6 +544,9 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G441 (Middle, class 3):** an Origin of the callee that only a waiting argument and a premise or a clause named was fixed from the premise before the payload was read, so `opt(a, .Some(b))` and `for x in names => c += pick(names, .Some(x))` were rejected; closed by 2a19fcf77 (Q-1288, D-1937, DECISIONS R7-M392) with D7 (0542394af, R7-M393), its named losses in PLAN G2154, G2331, G2335, G2359, G2138 and G2306.
 - **G2340 (Front, class 3):** a join whose one arm gives a region without any bound kept Owned from its proof; accepted since W-582 (6b0ef4f6f), confirmed with Q-1282.
 - **G2369 (Middle, class 3):** a call's region whose ends are all shared raw Borrows of its own declaration answered *none yet*; closed by 184bccdfb (Q-1282, D-1931, DECISIONS R7-M395 as amended).
+- **G2377 (Front, class 1, natives leak, pre-existing):** Type identity's Origin attribute read a raw anchor's top reading as a fact, so two raw Borrows of one Place agreed as one Origin in a view with an identity premise (`T is U` at a call, Function values, Contract evidence, an associated projection; 19 of 19 natives read freed memory); closed by 8a7abea42 (Q-1309, D-1959, DECISIONS R7-M413): I3 is the premise closure's rule `OriginPremiseRule.Anchor`, which identity excludes.
+- **G2378 (Front, class 2):** the `ev` forms of G2377's routes ended in InternalInvariant_Kd natively (`store` instantiated at two Origins); closed with G2377 by 8a7abea42 (Q-1309): the forms are refused at check.
+- **G2266 (Front, class 1; the owner's O-822 (B)):** the Origin of a raw Place's shared Borrow counted as `static` for `Owned`, and two raw Borrows of one Place agreed as one Origin; closed by commits 1 to 6 (Q-1299, Q-1305, Q-1282; DECISIONS R7-M403, R7-M406, R7-M409 to R7-M411) and its last route G2377 (8a7abea42, Q-1309, DECISIONS R7-M413).
 
 ## Retired audit records
 
