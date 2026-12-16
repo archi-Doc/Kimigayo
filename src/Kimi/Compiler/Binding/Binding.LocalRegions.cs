@@ -114,8 +114,8 @@ namespace Kimi.Compiler;
 // value (LocalRegion.Equality), which it then reads in its ends and premises (EqualValue; PLAN G2255). It constrains
 // the region only where the region is named, so a read elsewhere still takes the value (O-375 Q1 (a)). A nested function's signature or
 // body reads the region, fixed there (SPEC 15.3.4, DECISIONS BU-28), as a fixed Origin equal to its value where the body carries it
-// (CarriedIn; SPEC 15.6.5's Closure sentence). Where a Closure's entries carry a `let` region whose value names a raw anchor with a stated
-// Within, that value outlives, in the region's own body, the value the carrying body reads (the anchor as its Within): one judged
+// (CarriedIn; SPEC 15.6.5's Closure sentence). Where a Closure's entries carry a `let` region whose value names a call region fixed at
+// its call, that value outlives, in the region's own body, the value the carrying body reads (the call region as its value): one judged
 // relation at the literal (RecordCarriedWithin; SPEC 15.6.5: "A region whose candidate a Closure body ... takes as its value outlives
 // that candidate in its own body"; PLAN G2167).
 public sealed partial class Binding
@@ -384,12 +384,12 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("A region whose candidate a Closure body ... takes as its value outlives that candidate in its own body"; BU-303; PLAN
     // G2167): `region`, a region the entries of the Closure `literal` carry (CarryRegions), where its value is fixed: a `let` region's
-    // published value (SPEC 15.4.4). A body carrying it reads each raw anchor of that value as the Within its pointer states
-    // (OriginPremiseClosure.Node), and a call region fixed at its call that the value names as its own value (FixedAtCall), read so in turn.
-    // Where that reading differs from the value, the value outlives it in the region's own body: one relation of that body at the
-    // literal, judged as any (AddObligation: the value's sources, its later bounds among them, must each outlive the reading). An anchor
-    // with no stated Within gives a carrying body no premise, so a value naming one owes none. A `var` region's candidate is still
-    // forming while its body is bound: none.
+    // published value (SPEC 15.4.4). A body carrying it reads a call region fixed at its call that the value names as its own value
+    // (FixedAtCall), read so in turn. Where that reading differs from the value, the value outlives it in the region's own body: one
+    // relation of that body at the literal, judged as any (AddObligation: the value's sources, its later bounds among them, must each
+    // outlive the reading). A raw anchor is a fixed Origin with no premise in a carrying body (SPEC 15.6.5's raw sentence; no pointer on
+    // its path states an Origin, RawAnchor), so a value naming one owes none. A `var` region's candidate is still forming while its body
+    // is bound: none.
     internal void RecordCarriedWithin(BoundOrigin region, FunctionKoto literal)
     {
         foreach (var entry in this.Region(region) is { } row ? row.Published : [])
@@ -400,12 +400,12 @@ public sealed partial class Binding
             }
         }
 
-        // The value as a carrying body reads it, the value itself where no anchor with a stated Within is read in it.
+        // The value as a carrying body reads it; null where it names an anchor.
         BoundOrigin? Read(BoundOrigin value)
         {
             if (value.Kind == OriginKind.Anchor)
             {
-                return value.Within;
+                return null;
             }
 
             if (value.Kind == OriginKind.Intersection)

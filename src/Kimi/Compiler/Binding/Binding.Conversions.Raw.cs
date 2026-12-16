@@ -97,18 +97,15 @@ public sealed partial class Binding
             return this.RecordWrite(conversion, this.AccessFailure(conversion.Left, out _), conversion.Left);
         }
 
-        var borrowed = this.BorrowType(semantics, referent, this.RawAnchor(conversion, conversion.Left));
+        var borrowed = this.BorrowType(semantics, referent, this.RawAnchor(conversion));
         Complete(conversion.Right, borrowed);
         HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
         return Complete(conversion, borrowed);
     }
 
-    // SPEC 5.2.2, 5.7: the Origin of a borrow, written at `at` or implicit (PlaceOrigin), of `place`, a Place rooted at a raw Place: a
-    // fresh anchor (BorrowRawPlace), within the Origin a pointer it is reached through states.
-    private BoundOrigin RawAnchor(Koto at, Koto place)
-    {
-        var within = this.PathOrigin(place) is { Dereferences: true, Origin: { } stated } ? stated : null;
-        var anchor = this.OriginAtom(at, OriginKind.Anchor, 0, "anchor", within: within);
-        return within is null ? anchor : this.Meet(anchor, within);
-    }
+    // SPEC 5.2.2, 5.7: the Origin of a borrow, written at `at` (BorrowRawPlace) or implicit (PlaceOrigin), of a Place reached from a raw
+    // Place through owned parts alone: a fresh anchor. No layer on that path states an Origin (a raw pointer states none where it is read,
+    // S1-h44), so none bounds the anchor; a part past a borrow or a Slice is no such Place and takes that one's Origin (SPEC 15.6.3, 15.6.5;
+    // IsRootedStep).
+    private BoundOrigin RawAnchor(Koto at) => this.OriginAtom(at, OriginKind.Anchor, 0, "anchor");
 }

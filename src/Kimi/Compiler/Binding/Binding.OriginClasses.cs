@@ -7,7 +7,7 @@
 // an Origin the view of B classes (ClassedIn), a local region the view classes in B, B's own or an enclosing body's (HasLocalRegionIn),
 // an atom B formed (FormedIn), which a Closure's
 // inferred result leaves out (SPEC 15.8.2), whether an Origin's anchors outlive every Origin in B (AnchorsTopIn: an anchor of B does,
-// and elsewhere it equals the Origin its pointer states, BoundOrigin.Within, with no premise without one; SPEC 15.6.5's raw sentence,
+// and elsewhere it is a fixed Origin with no premise; SPEC 15.6.5's raw sentence,
 // 5.2.2), a relation that takes part in region inference
 // (ConstrainsRegions, RegionChain), a Refuted relation (RefutesOriginRelation), a pending atom (PendingAtom) and a call's region still
 // forming (FormingCallRegion: the view's row 6 marks it for the nested-body limit). They share one rule, the
@@ -29,7 +29,7 @@
 //   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
 //   A raw anchor's modes (AnchorModes) are read by an adaptation's fit (FitsResult) and MirValidator's check of them (LendsRawShared).
 //   The walk's regions (CarriedWalk) are read by the view's ValueBinders (Binding.OriginRows.cs; RS-6b).
-// - Invariants: AnchorsTopIn reads only the atom's Body, and the premise graph is Within's one reader (OriginPremiseClosure.Node).
+// - Invariants: AnchorsTopIn reads only the atom's Body.
 //   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedIn, CarriedWalk and
 //   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark, LocalRegion.FixedBy, read once no
 //   body is being bound), and the capture formation's with the regions' values (RegionValue),
@@ -158,7 +158,7 @@ public sealed partial class Binding
     // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
     // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
     // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin
-    // equal to the Origin its pointer states (BoundOrigin.Within, the premise graph's two edges), with no premise without one.
+    // with no premise (no pointer on its path states an Origin, RawAnchor).
     internal static bool AnchorsTopIn(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Anchor)

@@ -53,8 +53,7 @@ public sealed partial class Binding
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
     // erased-callable relations, one case-free family until PLAN G1801's fix, and AddRegionMeet's, each pattern of the view in one graph
     // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose cases are CaseSet(None, j),
-    // those where its binder j is no borrow) and retention's relations all write through it; the closure's own I3 edges, an anchor's
-    // and its stated Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
+    // those where its binder j is no borrow) and retention's relations all write through it.
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, (BorrowPattern Fixed, BorrowPattern Free) cases)
         => environment.Closure.AddEdge(longer, shorter, rule, cases);
 
