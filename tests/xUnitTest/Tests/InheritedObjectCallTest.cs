@@ -150,6 +150,20 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
         Assert.Equal("ComparisonLoanConflict_Kd", Assert.Single(records).Code);
     }
 
+    // SPEC 6.4.5, 15.6.4: a virtual receiver borrow covers the derived Fields, which the view's own Type does not show, so what the override
+    // lends keeps the object. Fail-before on 429ace819: accepted, and the native program read the freed object.
+    [Theory]
+    [InlineData("_ = o@move", "ComparisonLoanConflict_Kd")]
+    [InlineData("o = Square.init(91)@obj@obj/Shape", "ComparisonLoanConflict_Kd")]
+    [InlineData("()", null)]
+    public void AVirtualResultProtectsTheFieldsItsViewHides(string update, string? expected)
+    {
+        const string Shapes = "open struct Shape\n    public init() => ()\n    public virtual func side(self: objref/Self) -> ref/i32 => $abort(\"none\")\n" +
+            "struct Square : Shape\n    var a: i32\n    public init(a: i32) : base() => self.a = a\n    override func side(self: objref/Self) -> ref/i32 => self.a@ref\n";
+        var records = DiagnosticCorpus.Check(Shapes + $"var o = Square.init(7)@obj@obj/Shape\nlet r = o.side()\n{update}\nlet s = r@follow").Diagnostics;
+        Assert.Equal(expected, records.SingleOrDefault()?.Code);
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmObjectBaseCallsReuseAllPlans()

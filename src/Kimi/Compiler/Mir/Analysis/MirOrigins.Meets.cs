@@ -7,7 +7,9 @@ namespace Kimi.Compiler.Mir;
 // - Responsibility: for each non-Fixed meet m = o1 and ... and on and each class edge u -> m whose tail is not one of m's operands, an edge
 //   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node;
 //   first, the same in-edge into m read, m with each region it names read as its candidate in the class's case (TyCtxt.ReadMeet; SPEC
-//   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below.
+//   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below;
+//   and likewise each in-edge into a call's region whose value Owned read (ReadsAnchor; PLAN G2297), a meet of one, but from a node with
+//   that same reading, whose own in-edges are related to it.
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
 //   (TyCtxt.MeetOperand), a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table) and a read meet by
 //   TyCtxt.ReadMeet, in the class's borrow binders.
@@ -64,7 +66,7 @@ internal sealed partial class MirOrigins
         var any = false;
         for (var v = 0; v < nodes && !any; v++)
         {
-            any = this.IsMeet(v);
+            any = this.IsMeet(v) || this.ReadsAnchor(v, borrows);
         }
 
         if (!any)
@@ -77,7 +79,9 @@ internal sealed partial class MirOrigins
         for (int e = 0, formed = this.classEdgeCount; e < formed; e++)
         {
             var edge = this.classEdges[e];
-            if (this.IsMeet(edge.Head) && !this.OperandEdge(edge) && types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head)
+            var meet = this.IsMeet(edge.Head);
+            if ((meet ? !this.OperandEdge(edge) : this.ReadsAnchor(edge.Head, borrows)) && types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head &&
+                (meet || types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read))
             {
                 this.Related(edge.Tail, read, edge.Site, edge.Row);
             }
@@ -379,6 +383,10 @@ internal sealed partial class MirOrigins
 
         return this.operandAt[m];
     }
+
+    // SPEC 15.6.5 (PLAN G2297): whether the region `v`, fixed at its call, has for value in the class a raw anchor that Owned read by its
+    // sources, whose reading the region then outlives: its in-edges are read as a meet's are.
+    private bool ReadsAnchor(int v, BorrowPattern borrows) => this.slice.Atoms[v] is { ByValue: true } entry && types.ReadsAnchor(entry.Atom, borrows);
 
     // A non-Fixed meet the law closes: an Inferred or Dependent meet node before the law.
     private bool IsMeet(int v)

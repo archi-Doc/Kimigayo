@@ -67,16 +67,25 @@ public sealed partial class Binding
         }
     }
 
-    // Every failure the pass decides at its end, in the order the nodes were bound. At Final the erasures' Owned obligations are judged in
-    // the prologue (JudgeObligations' Owned kind, JudgeErasedOwned), which reads every region's candidate as complete: a region bound
-    // recorded after it is a broken contract (R7-O2 A1+A2, the Front's D4). Then each Closure's carried walk is formed (CarriedRegions,
-    // which MIR's CarriedIn reads as formed): a located limit its reads reach (CeilingRead) is the pass's failure, recorded here.
+    // Every failure the pass decides at its end, in the order the nodes were bound. At Final the captures that a Closure's creation Copied
+    // are judged again (JudgeCopiedCaptures), then the Owned obligations, in the prologue (JudgeObligations' Owned kind, JudgeErasedOwned):
+    // both read every region's candidate as complete, so a region bound recorded after them is a broken contract (R7-O2 A1+A2, the
+    // Front's D4). Then each Closure's carried walk is formed (CarriedRegions, which MIR's CarriedIn reads as formed): a located limit
+    // its reads reach (CeilingRead) is the pass's failure, recorded here.
     private void ProduceFailures(BindingMode mode)
     {
         var judged = -1;
         if (mode == BindingMode.Final)
         {
             this.formationCauses.Empty();
+            for (var i = 0; i < this.nodes.Count; i++)
+            {
+                if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
+                {
+                    this.JudgeCopiedCaptures((FunctionKoto)this.nodes[i], plan); // Before the erasures, which rest on a failed creation.
+                }
+            }
+
             this.JudgeObligations();
             judged = this.regionVersion;
 

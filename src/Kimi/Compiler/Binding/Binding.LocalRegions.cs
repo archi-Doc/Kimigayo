@@ -3430,12 +3430,14 @@ public sealed partial class Binding
     // G2164): whether the walk from `from` follows the recorded bounds of `node`, a node met past its start. From a call's region,
     // whose value is its candidate (SourcesAreValue), a node's bounds are followed only where they bound its own value: not a raw anchor's (no
     // upper bound of its own: each bound recorded on it is a later use's, a requirement over what its values hold) nor a meet's own row
-    // (its value is its operands', read in turn; a meet on the right is never split). Each stays as the walk otherwise reads it: an anchor
-    // a source, a meet its operands; with ReachedRegion's `let` region with no candidate, these are the nodes a call's value reads as
-    // fixed. A walk that starts at the node follows them (AnchorSources: Owned's reading, R7-M312; a `let` region's sources, 15.8.2), and
-    // its own body's chains judge them.
+    // (its value is its operands', read in turn; a meet on the right is never split: what outlives `(A and y)` is a requirement over it, no
+    // bound of the region below). A meet that holds `from` is no such node: the walk reached it as an Origin that outlives `from`, which
+    // outlives it as its operand, so the two are one variable and its bounds are `from`'s (15.3.6; PLAN G2338). Each other one stays as
+    // the walk otherwise reads it: an anchor a source, a meet its operands; with ReachedRegion's `let` region with no candidate, these
+    // are the nodes a call's value reads as fixed. A walk that starts at the node follows them (AnchorSources: Owned's reading, R7-M312; a
+    // `let` region's sources, 15.8.2), and its own body's chains judge them.
     private bool FollowsRow(BoundOrigin node, BoundOrigin from)
-        => !this.SourcesAreValue(from) || node.Kind is not (OriginKind.Anchor or OriginKind.Intersection);
+        => !this.SourcesAreValue(from) || (node.Kind == OriginKind.Intersection ? HoldsOrigin(node, from) : node.Kind != OriginKind.Anchor);
 
     // SPEC 15.3.6: whether `region`, a region of the body met while following the bounds of `from`, a call's region, ends that
     // following: a `let` region with no candidate counts as reached, whatever bound a later use records on it, so it is a source of `from`
