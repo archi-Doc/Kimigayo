@@ -1225,8 +1225,10 @@ public partial class CallableOriginForwardingTest
     // in a Callable proof, is judged at its use with the use's premises, as a Function value's is (nest2_c): a member Origin that a
     // clause relates (one1, `b outlives a`), a member and the Closure's own well-formedness each related by one of two clauses (two2), an
     // invariant member equal through two clauses (uniq2), the Closure converted at an argument after selection (arg2) and a Function
-    // Type proven Callable at a Type argument (cal2) are valid. Equality by one clause (eq2) holds without premises. The invalid twins
-    // lack a clause the relation needs (one1_n, two2_n, two2_none, uniq2_n, cal2_n; arg2's twins with one clause are the next theory's).
+    // Type proven Callable at a Type argument (cal2) are valid. Equality by one clause (eq2) holds without premises. two2_n and uniq2_n are
+    // valid too (the owner's O-802 (A), SPEC 15.3.7): the Closure's per-call input is bounded by its input's well-formedness, which the
+    // comparison's solve reads (RR-1 c2 commit 3). The invalid twins lack a clause the relation needs (one1_n, two2_none); cal2_n, valid
+    // by the same answer, waits for a nested comparison's solve (its Callable proof).
     // An inferred parameter's Function Type, identical to the required one, keeps its condition, its result's well-formedness at the use
     // (pnest1, as ResultPremiseTest's n1a at the root; dev: a fact-less UnprovenConstraint_Kd at the call); a `static` argument proves it
     // (pnest1_c).
@@ -1234,11 +1236,11 @@ public partial class CallableOriginForwardingTest
     [InlineData("one1", OuterHead + BOutlivesA + OuterLet, "")]
     [InlineData("one1_n", OuterHead + "    origin a outlives b\n" + OuterLet, "UnprovenOriginContract_Kd " + OuterClosure)]
     [InlineData("two2", InnerHead + BothWays + InnerLet, "")]
-    [InlineData("two2_n", InnerHead + BOutlivesA + InnerLet, "UnprovenOriginContract_Kd " + InnerClosure)]
+    [InlineData("two2_n", InnerHead + BOutlivesA + InnerLet, "")]
     [InlineData("two2_none", InnerHead + InnerLet, "UnprovenOriginContract_Kd " + InnerClosure)]
     [InlineData("eq2", InnerHead + "    origin a == b\n" + InnerLet, "")]
     [InlineData("uniq2", UniqHead + BothWays + UniqLet, "")]
-    [InlineData("uniq2_n", UniqHead + BOutlivesA + UniqLet, "UnprovenOriginContract_Kd " + UniqClosure)]
+    [InlineData("uniq2_n", UniqHead + BOutlivesA + UniqLet, "")]
     [InlineData("arg2", ValueRun + InnerHead + BothWays + "    return run(" + InnerClosure + ", w)\n", "")]
     [InlineData("cal2", CallableHolder + InnerHead + BothWays + InnerHolder, "")]
     [InlineData("cal2_n", CallableHolder + InnerHead + BOutlivesA + InnerHolder, HolderConstraint)] // `.None` carries the annotated Type: its restating UnprovenConstraint_Kd goes (G1278-A, Q13; F's G1278-3)
@@ -1254,15 +1256,15 @@ public partial class CallableOriginForwardingTest
     // rows held at any polarity). At both the variable is invariant, and without a proven equality it takes the covariant candidate
     // `b`, checked against `a`. Without a clause that check is the one record, `b outlives a` (arg2_nn, arg2_nn-sw; with the header
     // recorded as an upper bound it read `(b and a) outlives a`). With `b outlives a` T is `ref/(ref/i32 during b) during w` (arg2_n,
-    // arg2_n-sw, valid by SPEC 15.3.7: the Closure's per-call input is bounded by its input's well-formedness), but the Closure's
-    // comparison judges that well-formedness, `a outlives w`, at its per-call input, a reader G1128 does not change (PLAN G1192; dev
-    // recorded it at the argument `w`'s fit): one record in both orders.
+    // arg2_n-sw, valid by SPEC 15.3.7: the Closure's per-call input is bounded by its input's well-formedness), which the Closure's
+    // comparison's solve reads (the owner's O-802 (A), RR-1 c2 commit 3; before it, that well-formedness, `a outlives w`, was judged at
+    // the per-call input, one record in both orders).
     [Theory]
-    [InlineData("arg2_n", ValueRun + InnerHead + BOutlivesA + "    return run(" + InnerClosure + ", w)\n", "UnprovenOriginContract_Kd " + InnerClosure, InnerWellFormed)]
-    [InlineData("arg2_n-sw", ValueRunSwapped + InnerHead + BOutlivesA + "    return run2(w, " + InnerClosure + ")\n", "UnprovenOriginContract_Kd " + InnerClosure, InnerWellFormed)]
+    [InlineData("arg2_n", ValueRun + InnerHead + BOutlivesA + "    return run(" + InnerClosure + ", w)\n", "", null)]
+    [InlineData("arg2_n-sw", ValueRunSwapped + InnerHead + BOutlivesA + "    return run2(w, " + InnerClosure + ")\n", "", null)]
     [InlineData("arg2_nn", ValueRun + InnerHead + "    return run(" + InnerClosure + ", w)\n", "UnprovenOriginContract_Kd " + InnerClosure, InnerBOutlivesA)]
     [InlineData("arg2_nn-sw", ValueRunSwapped + InnerHead + "    return run2(w, " + InnerClosure + ")\n", "UnprovenOriginContract_Kd " + InnerClosure, InnerBOutlivesA)]
-    public void AClosuresWrittenParameterBoundsTheSlotAtItsPolarity(string form, string body, string records, string label)
+    public void AClosuresWrittenParameterBoundsTheSlotAtItsPolarity(string form, string body, string records, string? label)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, label);
 
     // G1128 (SPEC 10.8 as revised: traversal order never chooses a solution; 10.5.4; G147 ruling 59): a known signature's binding of a

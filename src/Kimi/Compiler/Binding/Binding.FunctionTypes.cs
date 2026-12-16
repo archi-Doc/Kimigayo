@@ -535,6 +535,7 @@ public sealed partial class Binding
                     this.MatchInputOrigins(parameter, parameters.Components[i], function, origins, inputs);
                     inference.Source = ((byte)(i + 1), null, false);
                     this.CollectOriginInference(parameter, parameters.Components[i], inference, use);
+                    this.CollectInputPremises(parameter, parameter, null, inference, use, default);
                 }
 
                 var produced = Read(Declared(function.Parameters.Count));

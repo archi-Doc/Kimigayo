@@ -70,6 +70,7 @@ public sealed partial class Binding
             {
                 this.MatchInputOrigins(written[i], demanded[i], implementation.Binder, origins, inputs);
                 this.CollectOriginInference(written[i], demanded[i], inference, conformance.Use);
+                this.CollectInputPremises(written[i], written[i], null, inference, requirement.Binder, default);
             }
 
             var produced = this.WrittenSignaturePart(implementation, implementation.InputCount);

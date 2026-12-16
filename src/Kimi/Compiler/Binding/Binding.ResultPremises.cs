@@ -61,9 +61,9 @@ public sealed partial class Binding
     // With `discover`, a signature Origin that no bound mentions yet is known too, and becomes a variable (BoundOrigins).
     private static bool KnownToInference(OriginInference inference, BoundOrigin origin, bool discover = true)
     {
-        if (origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto })
+        if (origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto, IsRigid: false } && !ReferenceEquals(origin.Binder, inference.Binder))
         {
-            return false; // A nested Function Type's per-call input is bound by that Type, never by this call (SPEC 15.3.4).
+            return false; // A nested Function Type's declared per-call input is bound by that Type, never by this solve (SPEC 15.3.4).
         }
 
         if (origin is { Kind: OriginKind.Parameter, Slot: < 0 })
@@ -71,7 +71,7 @@ public sealed partial class Binding
             return false; // A pair's outer Origin `o` is bound by its Type argument, never solved by a call (SPEC 8.1.1).
         }
 
-        if (ReferenceEquals(origin.Binder, inference.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input)
+        if (!origin.IsRigid && ReferenceEquals(origin.Binder, inference.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input)
         {
             if (origin.Kind == OriginKind.Parameter && discover)
             {
@@ -516,8 +516,9 @@ public sealed partial class Binding
     // SPEC 15.3.7, 15.6.4 step 3, 15.3.6: an input's well-formedness, its parameter pattern beside the Type `instantiated` that a call
     // collects for that input, a slot's solution included (PLAN G1115), shortens the call's solution where the arguments alone would leave
     // an instantiated input ill formed (SolveOriginInference): every premise is an upper bound of its layer's Origin, and the selected
-    // call requires those the argument's own Type does not satisfy (RequireInputPremises). Only a call collects it: a whole-contract
-    // comparison owes it instead (OweInput), since the required contract's input premises are no premises at its use.
+    // call requires those the argument's own Type does not satisfy (RequireInputPremises). A whole-contract comparison collects the
+    // implementation's inputs too, under the comparison (OriginInference.Comparison: a pair layer's cases are read in its scope, PLAN G801),
+    // so that its solve shortens the implementation's call Origins by them (the owner's O-802 (A)), and owes each after it (OweInput).
     // `evidence`, the input's own Type where it has one, answers for a projection below a layer (WellFormedPremises.StatedWhole).
     private void CollectInputPremises(BoundType pattern, BoundType instantiated, BoundType? evidence, OriginInference inference, Koto use, in CallSubstitution pairs)
     {
@@ -526,7 +527,7 @@ public sealed partial class Binding
             return;
         }
 
-        foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, evidence, WellFormedSubject.Bounds, null, use, default))
+        foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, evidence, WellFormedSubject.Bounds, null, use, inference.Comparison))
         {
             // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origin (a layer's premise its
             // layer's, by the enumeration; a clause relates Origin arguments of its own Type, since no SPEC form names a component's
