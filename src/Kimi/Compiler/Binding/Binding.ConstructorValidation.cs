@@ -228,7 +228,8 @@ public sealed partial class Binding
 
     // SPEC 10.5, 10.8: whether each waiting argument the call completed keeps, at the query's candidate i, the context its completion
     // used (WaitingContexts): S for a waiting callable, else the parameter Type. The structural part decides (SPEC 15.6.1): an Origin that a
-    // slot which only a waiting argument gave shortened after the completion is a relation of the argument's fit, judged after selection.
+    // slot which only a waiting argument gave shortened after the completion is a relation of the argument, judged after selection at its
+    // final parameter Type: by its fit (JudgeSelectedCall) or, of an argument that the call erases, by its erasure (EraseArgument).
     private bool KeepsWaitingContexts(in CallEvaluation evaluation, in CallEvaluation query, int i)
     {
         var call = evaluation.Call;

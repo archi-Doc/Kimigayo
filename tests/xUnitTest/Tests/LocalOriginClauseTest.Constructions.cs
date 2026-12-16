@@ -93,6 +93,11 @@ public partial class LocalOriginClauseTest
 
     private const string LateOwn = "    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during {r}\n        let c = self.p\n        return S.init(func [c] (v: i32) => v + c@follow, w).p\n";
 
+    // g's context holds x, which F, given by a Closure that holds o, shortens after g was completed. r fixes R, so g's result is read at `{r}`.
+    private const string LateContext = "func ovi(a: ref/i32) -> ref/i32 => a\nfunc ovi(a: ref/i32, b: i32) -> ref/i32 => a\nstruct S<F, R> {x}\n    public let p: ref/i32 during x\n    public init(f: F, g: (ref/i32 during x) -> R, r: uniq/Option<R> during m, p: ref/i32 during x, n: Option<ref/F during x> = .None) => self.p = p\nfunc k(p: ref/i32 during e, o: ref/i32 during b, r: uniq/Option<ref/i32 during {r}> during n) -> i32\n    let s = S.init({a}, p: p, r: r)\n    return 0\n";
+
+    private const string Contract = "UnprovenOriginContract_Kd: ";
+
     // The constructor's own body: the Type argument holds the caller's b, which is the constructor's own Origin too.
     private const string OwnConstructor = "struct S<F> {x}\n    public let p: ref/i32 during x\n    public init(f: F, n: Option<ref/F during x>, p: ref/i32 during x, o: ref/i32 during b, k: i32)\n        self.p = p\n        if k > 0\n            let r: ref/i32 during {r} = {c}.init(o, .None, p, o, 0).p\n";
 
@@ -314,6 +319,28 @@ public partial class LocalOriginClauseTest
         { "held-base-i", HeldBase.Replace("{r}", "z"), Unproven + "return D<ref/i32 during x>.init(self.p, .None, w).q" },
         { "cp-con-v", "struct Cn<s/T> {x, w}\n    s is ref\n    public let q: s/T during w\n    public let p: ref/i32 during x\n    public init(f: (s/T during x) -> s/T during w, v: s/T, n: Option<ref/(s/T) during x>, p: ref/i32 during x)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref/(ref/i32 during e) during e, p: ref/i32 during e, ge: (ref/i32 during e) -> ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n    origin b outlives e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", string.Empty },
         { "cp-con-i", "struct Cn<s/T> {x, w}\n    s is ref\n    public let q: s/T during w\n    public let p: ref/i32 during x\n    public init(f: (s/T during x) -> s/T during w, v: s/T, n: Option<ref/(s/T) during x>, p: ref/i32 during x)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref/(ref/i32 during e) during e, p: ref/i32 during e, ge: (ref/i32 during e) -> ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", "UnprovenOriginContract_Kd: let reg = Cn.init(ge@move, o, .None, p)" },
+
+        // The same shortening of a callable's context at a common Function Type: the call erases the argument at the construction's final
+        // Type, whatever its spelling, in parentheses too, where it was accepted and read a dead value on native. A header that the old
+        // context fixed does not fit the new one (bar, par: an error at both reads; SPEC 10.8.1, "another context"); a written header and an
+        // overload set do.
+        { "ctx-bar-m", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("{r}", "(e and b)"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, func (w) => w, p: p, r: r)" },
+        { "ctx-par-m", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("{r}", "(e and b)"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
+        { "ctx-par-i", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
+        { "ctx-pat-v", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("{r}", "(e and b)"), string.Empty },
+        { "ctx-pat-i", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
+        { "ctx-ovp-v", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("{r}", "(e and b)"), string.Empty },
+        { "ctx-ovp-i", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },
+        { "ctx-nest-v", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (((ovi)))").Replace("{r}", "(e and b)"), string.Empty },
+        { "ctx-nest-i", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (((func (w) => w)))").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (((func (w) => w))), p: p, r: r)" },
+        { "ctx-named-v", LateContext.Replace("{a}", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("{r}", "(e and b)"), string.Empty },
+        { "ctx-named-i", LateContext.Replace("{a}", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("{r}", "e"), Contract + "let s = S.init(g: (ovi), f: func [o] (v: i32) => v + o@follow, p: p, r: r)" },
+        { "ctx-both-i", LateContext.Replace("{a}", "(func [o] (v: i32) => v + o@follow), (func (w) => w)").Replace("{r}", "e"), Contract + "let s = S.init((func [o] (v: i32) => v + o@follow), (func (w) => w), p: p, r: r)" },
+        { "ctx-do-v", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("{a}", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("{r}", "(e and b)"), string.Empty }, // Erased at its source, not at the argument.
+        { "ctx-do-i", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("{a}", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (do => c), p: p, r: r)" },
+        // A `.None` completed at T as the first consumer gives it; the header then gives T its Origins, which the clause relates.
+        { "ctx-none-v", "func eat(w: Option<ref/(ref/i32 during p) during q>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    origin b outlives e\n    return N.init(.None, eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0).n\n", string.Empty },
+        { "ctx-none-i", "func eat(w: Option<ref/(ref/i32 during p) during q>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    return N.init(.None, eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0).n\n", Contract + "return N.init(.None, eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0).n" },
 
         // PLAN G1957, G2017: an explicit construction whose constructor states `b outlives x`, given w at the meet (the written way; w
         // itself as the argument is valid and rejected, since b has no value before the trial).
