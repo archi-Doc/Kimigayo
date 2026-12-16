@@ -777,11 +777,11 @@ public sealed partial class Binding
             }
 
             // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
-            // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position and an evidence position both name is a
-            // variable the waiting part's check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed
-            // over the region and its Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a
-            // function binds Origin parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots
-            // are fixed at its callee's reference, so only Origin parameters open.
+            // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position names is a variable the waiting part's
+            // check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed over the region and its
+            // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a function binds Origin
+            // parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots are fixed at its
+            // callee's reference, so only Origin parameters open.
             if (function is not null)
             {
                 waited.OpenWaited();
