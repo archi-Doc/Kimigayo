@@ -154,7 +154,7 @@ public sealed partial class Binding
         // reading gives the call's unbound-slot record its limit (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first:
         // `callableRead` the argument's known call signature, in the call's scope; `requiredRead` S, in the callee's (SPEC 10.5.2,
         // G1406-68).
-        internal readonly bool InferCallableSignatures(Span<BoundArgumentOperation> operations, out IdentityClasses? callableRead, out IdentityClasses? requiredRead)
+        internal bool InferCallableSignatures(Span<BoundArgumentOperation> operations, out IdentityClasses? callableRead, out IdentityClasses? requiredRead)
         {
             (callableRead, requiredRead) = (null, null);
             var binding = this.Binding;
@@ -192,13 +192,15 @@ public sealed partial class Binding
                     operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
                 }
+
+                this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
             }
 
             return true;
         }
 
-        // SPEC 15.3.7, 15.6.4 step 3, 10.8 (O-854 (I)): a known call signature compared at a parameter (InferFrom) is instantiated
-        // with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
+        // SPEC 15.3.7, 15.6.4 step 3, 10.8 (O-854 (I)): a known call signature compared at a parameter or at a Callable bound (InferFrom,
+        // InferCallableSignatures) is instantiated with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
         // (its definition premise, the use's obligation), so their premises bound those variables as a call's inputs' do (q <= p for
         // `-> ref/(.. during p) during q`). None where the instantiation changes nothing (Instantiates).
         internal void CollectSignaturePremises(BoundType instantiated)
