@@ -468,7 +468,9 @@ public sealed partial class Binding
     // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each Origin argument of the
     // projection, and each Origin that its subject and its Contract reference store, outlives the row's other end, in its own Semantics
     // cases. A projection among those is one atom again (RetainRow). A part is discharged as its row is, but for a direct input's: a call
-    // judges the Origins stored directly there alone (RetainInnerOutlives). Temporary, as RetainRow's branch.
+    // judges the Origins stored directly there alone (RetainInnerOutlives). The parts are those the walk gave before O-757 C1 (B's B2, as
+    // G2264's contract: a Type parameter's own Origins are PLAN G2134's): no owned atom of a Type parameter or a pair target, whose row
+    // nothing at a region end proves. Temporary, as RetainRow's branch.
     private void RetainParts(in BindingObligation row, BoundType projection)
     {
         for (var i = 0; i < projection.OriginArguments.Count; i++)
@@ -482,7 +484,7 @@ public sealed partial class Binding
         {
             foreach (var stored in new StoredOrigins(this, projection.Components[i], ref use, default))
             {
-                if (stored.Origin is { } longer)
+                if (stored.Origin is { } longer && !(stored.IsOwnedAtom && stored.Type.Kind != BoundTypeKind.AssociatedProjection))
                 {
                     this.RetainRow(row with { Type = stored.Type, Longer = longer, Discharge = discharge, Condition = row.Condition | RequiredCondition(stored.Case) });
                 }
