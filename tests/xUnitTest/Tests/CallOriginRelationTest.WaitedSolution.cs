@@ -423,9 +423,10 @@ public partial class CallOriginRelationTest
     // c3e4
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc keep<V>(x: Option<V>, y: V) -> V => y@move\nfunc mk(x: Option<ref/i32 during q>, y: ref/i32 during q) -> T during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    let t = mk(.None, keep(.None, p))\n    return 0\n", "UnprovenOriginRelation_Kd@keep(.None, p))")]
     // c3b3: the result's clause bounds the call's solve (SPEC 15.3.6, 15.6.4 step 3; PLAN G990's D2, DECISIONS R7-M318), so the call is
-    // well formed and `p outlives static` has the record: at the call, as c3e3's, since q opens (PLAN G441; at the argument before).
+    // well formed and the argument `p`, which must outlive `static`, has the record: T's clause fixes q at `static` (SPEC 15.3.6,
+    // O-835 (A)), so q does not open.
     // c3b3
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc mk3(x: Option<ref/i32 during q>) -> T during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    let t = mk3(.Some(p))\n    return 0\n", "UnprovenOriginRelation_Kd@mk3(.Some(p))")]
+    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc mk3(x: Option<ref/i32 during q>) -> T during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    let t = mk3(.Some(p))\n    return 0\n", "UnprovenOriginRelation_Kd@p))")]
     // c3t1
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc mkt<U>(x: Option<ref/U during q>, y: ref/U during q) -> T during q => $abort(\"no\")\nfunc k() -> i32\n    let v: i32 = 5\n    let t = mkt(.None, v@ref)\n    return 0\n", "UnsatisfiedOriginRelation_Kd@v@ref)")]
     // c3p1
