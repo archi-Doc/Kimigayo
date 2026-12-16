@@ -113,6 +113,12 @@ public sealed partial class Binding
     // inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
 
+    // The retention computations TyCtxt.Retains has open (QueryRetention): TyCtxt.Retention's contract makes each a query that records nothing,
+    // whoever asks (RefuseProof): a limit its walks reach is CallRetention's fact (Limit, Unsupported, Deep), which A5 records at the call.
+    private int retentionQueries;
+
+    private bool Retaining => this.retentionQueries > 0;
+
     // Whether the running pass's bodies are bound and checked (RunPass after Check; StartPass clears it): true between Binds.
     private bool retentionComplete;
 
@@ -125,6 +131,14 @@ public sealed partial class Binding
     // which has none (its declared Types are its inputs, BU-60), the call's.
     internal static PairCase[] KeptCases(FunctionKoto callee, Subst? types, PairCase[] cases)
         => DeclaredTarget(callee, types) is null ? cases : [];
+
+    // TyCtxt.Retains' one computation of a memo entry (its instance, its contract's walks and rows), a query that records nothing
+    // (Retaining) until its scope is disposed.
+    internal RetentionQuery QueryRetention()
+    {
+        this.retentionQueries++;
+        return new(this);
+    }
 
     // SPEC 15.6.4: the retention of a callee's contract whose inputs and result are instantiated (a function, or the closure or item a
     // Value call names), under the premises its body is checked under: its own part, its clauses substituted under the declaring Type,
@@ -1130,6 +1144,12 @@ public sealed partial class Binding
     // nested definition, the whole view), an interned array, so equality compares it by reference. The cases are read only through
     // Cases, which is unset in default(RetentionView), the state outside a computation: a read there is a broken contract
     // (InternalInvariant), distinct from the empty view [].
+    // The scope of one retention computation (QueryRetention): disposing it closes the query.
+    internal readonly struct RetentionQuery(Binding binding) : IDisposable
+    {
+        public void Dispose() => binding.retentionQueries--;
+    }
+
     internal readonly record struct RetentionView
     {
         private readonly PairCase[]? cases;

@@ -31,7 +31,8 @@ namespace Kimi.Compiler;
 // a state first; a Type whose storage is past Binding's limits (a growing recursive Type) is the Limit. A state is StorageAt less the
 // layer above (BU-108): that layer decides only whether the next one joins a path (Related), and a layer left out is one the premise
 // catalog relates to the layer above, which no fit needs (Revision 10), so meetings that differ only there give the same fits. A state
-// is also its untie (StorageAt.Untie), so a state is entered at most three times in an output's walk.
+// is also its untie and whether the output gives no write access to it (StorageAt.Untie, NoAccess; they differ only inside a `during
+// self` storage or past a Type argument), so a state is entered at most four times in an output's walk.
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
 // The walk's two by-value criteria: a part held by value (HeldByValue, an rc or arc payload's included) for the input fold's parts, which
@@ -57,9 +58,9 @@ public sealed partial class Binding
     // null for any value), the Content targets (every Origin occurrence's node), an input's holds and its hidden parts; reused.
     private readonly List<BoundType?> storageTypes = new();
     private readonly Dictionary<BoundType, int> storageOf = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(int Storage, bool Writable, bool Captured, RetentionUntie Untie, SourceAt Source, BoundType Type, BoundType? Signature), (int Depth, int Layer)> storageSeen = new();
+    private readonly Dictionary<(int Storage, bool Writable, bool Captured, RetentionUntie Untie, bool NoAccess, SourceAt Source, BoundType Type, BoundType? Signature), (int Depth, int Layer)> storageSeen = new();
     private readonly HashSet<(int Storage, BoundType Type, BoundType? Signature, PositionReads Reads)> storageTargeted = new();
-    private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, RetentionUntie Untie, PositionReads Reads)> storagePositions = new(); // Untie: the position's (Position), which only the result's walk reads (ResultStorage, RetentionRows); None at every other emit site.
+    private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, RetentionUntie Untie, PositionReads Reads, bool NoAccess)> storagePositions = new(); // Untie: the position's (Position), which only the result's walk reads (ResultStorage, RetentionRows); None at every other emit site. NoAccess: StorageAt's.
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
@@ -162,7 +163,7 @@ public sealed partial class Binding
             return;
         }
 
-        var visit = (at.Storage, at.Writable, at.Captured, at.Untie, at.Source with { Above = -1 }, type, at.Signature); // The layer above is no part of the key.
+        var visit = (at.Storage, at.Writable, at.Captured, at.Untie, at.NoAccess, at.Source with { Above = -1 }, type, at.Signature); // The layer above is no part of the key.
         ref var seen = ref CollectionsMarshal.GetValueRefOrAddDefault(this.storageSeen, visit, out var met);
         if (!Enters(ref seen.Depth, ref met, source ? at.Depth : 0, StorageBound))
         {
@@ -227,7 +228,7 @@ public sealed partial class Binding
 
         if (at.Targets >= 0 && !named && this.Leaf(type, run) && (at.Storage != ResultStorage || this.storageResultLeaves.Contains(type)))
         {
-            this.storagePositions.Add((at.Storage, -1, type, at.Signature, RetentionUntie.None, reads)); // A part that names no Origin (PLAN G935 R1.2).
+            this.storagePositions.Add((at.Storage, -1, type, at.Signature, RetentionUntie.None, reads, at.NoAccess)); // A part that names no Origin (PLAN G935 R1.2).
         }
 
         if (source && !met)
@@ -351,11 +352,11 @@ public sealed partial class Binding
             for (var j = 0; j < arguments.Count; j++)
             {
                 var node = this.PremiseNode(environment, arguments[j]);
-                this.storagePositions.Add((AbstractStorage, node, null, null, RetentionUntie.None, PositionReads.Any));
+                this.storagePositions.Add((AbstractStorage, node, null, null, RetentionUntie.None, PositionReads.Any, at.NoAccess));
                 this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
                 if (at.Targets >= 0)
                 {
-                    this.storagePositions.Add((at.Storage, node, null, null, RetentionUntie.None, PositionReads.Any)); // The holder's own content: the callee's own where it is (PLAN G963).
+                    this.storagePositions.Add((at.Storage, node, null, null, RetentionUntie.None, PositionReads.Any, at.NoAccess)); // The holder's own content: the callee's own where it is (PLAN G963).
                     this.storageTargets.Add((at.Storage, node, null, at.Signature, PositionReads.Any));
                 }
             }
@@ -382,7 +383,7 @@ public sealed partial class Binding
                 this.retentionHolders.Add((referent, this.retentionViews.Instantiated.Cases)); // An Own root: the storages past its exclusive layers lie inside it.
             }
 
-            this.StorageWalk(environment, referent, at with { Storage = past, Writable = true, Untie = UntieBelow(at.Untie, written) });
+            this.StorageWalk(environment, referent, at with { Storage = past, Writable = true, Untie = UntieBelow(at.Untie, written), NoAccess = at.NoAccess || !written });
         }
         else if (targets >= 0)
         {
@@ -408,7 +409,10 @@ public sealed partial class Binding
             {
                 var signature = this.DeclaredPart(at.Signature, declared, run, i);
                 var holder = type.Kind == BoundTypeKind.Closure ? at.Holder : part.Holder; // A binding lies in the storage holding the Closure.
-                var below = at with { Written = part.Written, Holder = holder, Depth = at.Depth + 1, Captured = captured, Signature = signature };
+                var below = at with
+                {
+                    Written = part.Written, Holder = holder, Depth = at.Depth + 1, Captured = captured, Signature = signature, NoAccess = at.NoAccess || part.Step == HoldStep.Loan,
+                };
                 if (at.Storage > ResultStorage && this.Parametric(signature) && !this.Parametric(at.Signature))
                 {
                     below = below with { Storage = this.StorageOf(signature!) }; // The T part of a mixed storage: its own entry (PLAN G935 R1.2).
@@ -464,7 +468,7 @@ public sealed partial class Binding
             // Origin, so it has no untie (DECISIONS BU-36), and a deferred result-default slot's that Final proved (R7-M92), which SPEC
             // 15.4.3 rule 3 completes to `static`, so it unties nothing either.
             var position = states && environment.Closure.Origin(node) is not { Kind: OriginKind.Static or OriginKind.Unbound } ? untie : RetentionUntie.None;
-            this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads));
+            this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads, at.NoAccess));
             named = true;
             this.storageTargets.Add((at.Storage, node, type, at.Signature, reads));
         }
@@ -559,7 +563,7 @@ public sealed partial class Binding
         if (IsCarrier(type))
         {
             var node = this.ReachedNode(environment, type);
-            this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any));
+            this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any, false));
             this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
             return;
         }
@@ -891,11 +895,13 @@ public sealed partial class Binding
     // Closure's environment and below a part whose declared counterpart differs), and whether the walk is already inside that kept
     // Type's binding (Bound: below its root, whose storage takes the callee's-terms rows, storageBound); and the walk's untie (Untie, R2:
     // Writable from an output's root, ReadOnly past a layer the walk does not write, Past; None inside a `during self` storage, Admitted;
-    // an input fold's None, unread).
+    // an input fold's None, unread); and whether the output gives no write access to a position there (NoAccess, SPEC 15.5's one reader,
+    // SharedLending; G2348's R1): past a layer the walk does not write (a shared borrow or an rc or arc handle, StepWrites, which the
+    // result's walk alone goes past, Past) or a Type argument (HoldStep.Loan: no Places, no access, SPEC 15.3.5; Parts).
     // For the input fold, its own state (Source).
     private readonly record struct StorageAt(
         int Storage, bool Writable, BoundType? Written, BoundType? Holder, int Depth, SourceAt Source, RetentionUntie Untie, bool Captured = false,
-        BoundType? Signature = null, bool Bound = false)
+        BoundType? Signature = null, bool Bound = false, bool NoAccess = false)
     {
         // Whether what a part hides (an abstract part's storage, what a value an AnyOf content holds may refer to) is storage the call may
         // write: in every state of an output's walk from a storage the call writes (an input's, or the result's walked as an Own root,

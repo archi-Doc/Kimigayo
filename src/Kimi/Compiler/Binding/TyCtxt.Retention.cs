@@ -23,7 +23,7 @@
 // case-free Subst with the view's cases of the binders it reads, CasesOf), the premise scope or declaration it reads and a Closure's
 // call receiver, for the latest Binding pass and reused by later passes until an edit (DECISIONS R4-M154): its Result (a
 // StorageRetention: per input the RetentionKind flags the result retains it by, and its Untie), per output it may write (Writes,
-// ascending) an OutputRetention, and ReferentStores; an OutputRetention holds the StorageRetention of the output's root storage (Own: what the
+// ascending) an OutputRetention, ReferentStores and SharedLent (SPEC 15.5); an OutputRetention holds the StorageRetention of the output's root storage (Own: what the
 // argument's direct Loans name, the referent of a borrowed input, a raw input's pointee, or what the exclusive layers and the raw
 // layers the call may write that a by-value input holds refer to, in its Fields, payloads and elements too) and of the storage past its
 // exclusive layers (Reached: one entry per Origin-erased storage Type, joined over that Type's occurrences, an Abstract entry for what
@@ -79,6 +79,8 @@
 // storage, SPEC 5.2 Placement, 5.6, and the value `replace` and `exchange` place in their target, 15.7; and every input a 4.9 operation
 // does not write, 4.9.6, DECISIONS R7-M165) is no output: the call writes no storage through it, so it has no Writes entry and nothing
 // unties it (PLAN G780).
+// Every computation is a query that records nothing, whoever asks (Binding.Retaining: a proof's limit it reaches is no refusal); its
+// limits are its own facts (Limit, Unsupported, Deep), which A5 records at the call (R4-M51).
 // Keeps: whether the result or a storage the call may write may hold an input (MirValidator.ConstantRecords).
 // Files: this one (the contract and its records RetentionKind, RetentionUntie, StorageRetention, OutputRetention, CallRetention); TyCtxt.Retention.Calls.cs
 // (TyCtxt.Retains, RetainsErasedDestruction and their memo, the callables handed to a body); Binding.Retention.cs with .Atoms.cs,
@@ -215,12 +217,13 @@ internal sealed class OutputRetention(int output, StorageRetention own, (BoundTy
 }
 
 /// <summary>A call's retention: what its result retains (<see cref="Result"/>), what the storage it may write through each input
-/// retains (<see cref="Writes"/>, by ascending output), and the stores it writes only in the storage its receiver refers to (BU-42); or <see cref="Limit"/>, which has none of them. A Deep
+/// retains (<see cref="Writes"/>, by ascending output), the stores it writes only in the storage its receiver refers to (BU-42), and
+/// the exclusive positions only a shared input may lend (<see cref="SharedLent"/>); or <see cref="Limit"/>, which has none of them. A Deep
 /// contract (<see cref="IsDeep"/>) has them with a part past the bound beside them: its rows are a lower bound on the exact rows, so
 /// a reader that a present row moves (a record, a Loan or a plan entry) follows them, and A5 records the Deep part at the call
 /// (R4-M153's Join: a decided part ranks over Deep); every answer from a row's absence (<see cref="Keeps"/>, a Closure's receiver
 /// independence) is conservative: it reads a Deep contract as the Limit. Immutable.</summary>
-internal sealed class CallRetention(StorageRetention? result, OutputRetention[] writes, int[] referentStores, bool composes, bool deep)
+internal sealed class CallRetention(StorageRetention? result, OutputRetention[] writes, int[] referentStores, bool composes, bool deep, (int Output, BoundType Layer, BoundType Referent, int Input)[] sharedLent)
 {
     /// <summary>The output slot of a call's result, beside its inputs' slots (0 and up).</summary>
     internal const int ResultOutput = -1;
@@ -229,16 +232,17 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// under its Subst (nested past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches), as A4's effects take
     /// it: nothing is computed, and A5 records the depth limit (OwnershipDepthLimit_Kd) at the call. Storage a Binding failure left
     /// Rejected is not a Limit (DECISIONS BU-36). Reading its Result, Writes or ReferentStores is a broken contract.</summary>
-    internal static readonly CallRetention Limit = new(null, [], [], composes: true, deep: false);
+    internal static readonly CallRetention Limit = new(null, [], [], composes: true, deep: false, []);
 
     /// <summary>The retention of a call whose computation read a Limited premise table (Binding.PremiseClassesOf; F's ruling 10, DECISIONS
     /// R7-M306: a limit never decides retention): nothing is computed and A5 records a located Unsupported_Kd at the call. Every other
     /// reader reads it as the <see cref="Limit"/> (<see cref="IsLimit"/>).</summary>
-    internal static readonly CallRetention Unsupported = new(null, [], [], composes: true, deep: false);
+    internal static readonly CallRetention Unsupported = new(null, [], [], composes: true, deep: false, []);
 
     private readonly StorageRetention? result = result;
     private readonly OutputRetention[] writes = writes;
     private readonly int[] referentStores = referentStores;
+    private readonly (int Output, BoundType Layer, BoundType Referent, int Input)[] sharedLent = sharedLent;
 
     internal bool IsLimit => this.result is null;
 
@@ -300,4 +304,17 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// element through a view (KimiLibraryShapeTest pins the operations this covers; DECISIONS BU-42).</summary>
     internal ReadOnlySpan<int> ReferentStores
         => this.result is null ? throw new InvalidOperationException("The Limit retention has no ReferentStores.") : this.referentStores;
+
+    /// <summary>Gets the exclusive positions of the result or of a storage the call may write (Output, ResultOutput for the result), at any
+    /// depth and reached through no shared layer, handle or Type argument of the output, that an input lends only past a shared layer (SPEC 15.5 under
+    /// the owner's O-846 (b) and O-853 (I), 15.6.4): each the position's layer (a borrow exclusive in every admitted case), its referent and
+    /// the input, once per (output, layer, input). An input lends a position on a path of its lender walk (Binding.Retention.Sources.cs,
+    /// Lent) that gives access, Type and lifetime together (Binding.Retention.Rows.cs, SharedLending): past a shared layer where it meets an
+    /// own-authority lender only without write authority, through no shared layer where it meets one with write authority or an exclusive
+    /// layer that can hold the referent, on one path that also lasts the position; the output itself lends it only outside the position's own
+    /// pointee; a row forms only where no input lends the position through no shared layer and none is undecided.
+    /// Computed in the walk that gives the Value rows (Storages), no row of which it changes; empty for every contract without such a position.
+    /// Its one reader is the declaration check of SPEC 15.5 (Binding.Origins.SharedLending.cs).</summary>
+    internal ReadOnlySpan<(int Output, BoundType Layer, BoundType Referent, int Input)> SharedLent
+        => this.result is null ? throw new InvalidOperationException("The Limit retention has no SharedLent.") : this.sharedLent;
 }

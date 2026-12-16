@@ -503,7 +503,8 @@ public sealed partial class Binding
     // nothing is recorded, and neither is anything inside a source-state publication, whose rounds are one proof scope. Outside
     // every proof the node's own check reads the answer as a decision, so the node is failed at once. A candidate trial's settle is
     // held for its selection (Refusal.Settle): only the selected candidate's Unknown judgments are obligations (SPEC 10.1). All of it
-    // while the pass produces its failures (producing): a query after the pass (a lint, MIR, emission, the editor) fails no node, so
+    // while the pass produces its failures (producing) outside a retention computation (Retaining: a query that records nothing, its limit
+    // CallRetention's fact): a query after the pass (a lint, MIR, emission, the editor) fails no node, so
     // its request answers Unknown, as without the analysis (PLAN G651 U2 gives the after-run queries their outcome). Returns the
     // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
     // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
@@ -511,7 +512,7 @@ public sealed partial class Binding
     // and ContractTypeCore's closed read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
     private Koto? RefuseProof(BindingScope scope, BindingFailure limit)
     {
-        if (!this.producing)
+        if (!this.producing || this.Retaining)
         {
             return null;
         }

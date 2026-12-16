@@ -64,6 +64,7 @@ internal sealed partial class TyCtxt
             return known;
         }
 
+        using var query = binding.QueryRetention(); // A query that records nothing (Binding.Retaining): a limit is the contract's fact.
         var retention = this.InstanceRetention(callee, types, scope, definition, cases, held) ?? CallRetention.Limit;
         this.retentions.Add(key, retention);
         return retention;
@@ -132,6 +133,7 @@ internal sealed partial class TyCtxt
 
         BoundType[] inputs = ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
         CallRetention retention;
+        using var query = binding.QueryRetention();
         if (owner is null || erased is not null)
         {
             // The erased callable's signature in the calling definition's view, as a requirement's or a virtual's instance is read
@@ -175,6 +177,7 @@ internal sealed partial class TyCtxt
             return known;
         }
 
+        using var query = binding.QueryRetention();
         var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, new(null, null, Relates: true), held);
         this.retentions.Add(key, retention);
         return retention;
@@ -251,6 +254,20 @@ internal sealed partial class TyCtxt
         return known.Callables;
     }
 
+    // Whether every Type of a callee's signature formed (Signature). A contract read over one that did not, its own or a handed
+    // requirement's, rests on that failure (SPEC 23.1.2): InstanceRetention and FunctionSignature read this first and give no retention
+    // (CallRetention.Limit, which the declaration check reads as undecided, with no record); no call selects such a callee.
+    internal bool SignatureFormed(BindingSymbol callee)
+    {
+        var formed = this.Signature(callee, null, -1, out var count) is not null;
+        for (var i = 0; formed && i < count; i++)
+        {
+            formed = this.Signature(callee, null, i, out _) is not null;
+        }
+
+        return formed;
+    }
+
     internal void ResetRetentions()
     {
         this.retentions.Clear();
@@ -316,7 +333,7 @@ internal sealed partial class TyCtxt
     // `held`: the key's cases (Retains), the computation's view.
     private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, BindingSymbol? definition, ReadOnlySpan<PairCase> cases, PairCase[] held)
     {
-        if (this.Instance(callee, types, -1, scope, out var count) is not { } instance)
+        if (!this.SignatureFormed(callee) || this.Instance(callee, types, -1, scope, out var count) is not { } instance)
         {
             return null;
         }
@@ -384,7 +401,7 @@ internal sealed partial class TyCtxt
         => Binding.CallableCore(callee) is not { IsAbstractType: true } core ? null : callee.Kind == BoundTypeKind.Semantics ? this.Reference(callee.Semantics, core) : core;
 
     // A parameter's Type, or at -1 the result's, as the Types instantiate it (null: CallRetention.Limit). A declared contract without
-    // the Type is a broken contract: MIR's validator reads the same Signature.
+    // the Type is a broken contract (its readers ask SignatureFormed first): MIR's validator reads the same Signature.
     private BoundType? Instance(BindingSymbol callee, Subst? types, int slot, BindingScope? scope, out int count)
     {
         var declared = this.Signature(callee, null, slot, out count) ?? throw new InvalidOperationException($"{callee.Name}'s signature has no Type at {slot}.");
@@ -403,6 +420,11 @@ internal sealed partial class TyCtxt
     // A function requirement's signature under a Subst into `signatures`; whether it substitutes.
     private bool FunctionSignature(BindingSymbol function, Subst subst, List<Binding.ErasedSignature> signatures)
     {
+        if (!this.SignatureFormed(function))
+        {
+            return false;
+        }
+
         var result = this.Instance(function, subst, -1, null, out var count);
         var inputs = new BoundType[count];
         for (var i = 0; i < count; i++)

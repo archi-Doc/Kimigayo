@@ -1,0 +1,116 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Diagnostics;
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 15.5 (the owner's O-844 (A), O-846 (b)(R)): a contract whose exclusive layer only a shared input may lend, at any depth of its
+// result or of a storage it may write, needs the layer's referent proven Owned; a layer an input may also lend through no shared layer
+// is unaffected. One record per layer at the declaration: its code, the layer as written and the lending input (Related, "input").
+public partial class OwnedDefaultTest
+{
+    // A grant of a slot of an owning raw layer (SPEC 5.7; the foreign import of SPEC 15.5's example, here with a body), and a Type that
+    // owns one beside a borrow.
+    private const string Cellar = "group Native\n    public unsafe func make() -> raw/u8 => null\n    public unsafe func next(cellar: raw/u8) -> raw/u8 => cellar\n" +
+        "struct Cells {a}\n    internal let cellar: raw/u8 during self\n    internal let first: ref/i32 during a\n" +
+        "    public init(first: ref/i32 during a)\n        unsafe => self.cellar = Native.make()\n        self.first = first\n";
+
+    // A Type nested 33 Tuple levels, past Binding's bound (RetentionTest.TheBoundCountsEntries): its contract is the Limit.
+    private const string Nest33 = "(i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, ref/i32 during a)))))))))))))))))))))))))))))))))";
+
+    // The slot of a cellar as `Cells.slot` lends it (SPEC 15.5's example), and a function that writes through it.
+    private const string Reg = "    public func slot(self: ref/Self) -> uniq/(ref/i32 during self.a) during self\n        unsafe\n" +
+        "            let p: raw/(ref/i32 during self.a) = Native.next(self.cellar)@raw/(ref/i32)\n            Raw.initialize(p, self.first)\n            return (*p)@uniq\n";
+
+    [Theory]
+    [InlineData("result", Reg, "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- ref/Self")] // design row 1
+    [InlineData("owned", "    public func slot(self: ref/Self) -> uniq/i64 during self\n        unsafe\n            let p: raw/i64 = Native.next(self.cellar)@raw/i64\n            return (*p)@uniq\n", "")] // its twin: an Owned referent
+    [InlineData("option", "    func slot(self: ref/Self) -> Option<uniq/(ref/i32 during self.a) during self> => .None\n", "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- ref/Self")] // row 3: a Case payload
+    [InlineData("tuple", "    func slot(self: ref/Self) -> (i32, uniq/(ref/i32 during self.a) during self) => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- ref/Self")] // a Tuple element
+    [InlineData("array", "    func slot(self: ref/Self) -> [1 of uniq/(ref/i32 during self.a) during self] => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- ref/Self")] // a fixed-array element
+    [InlineData("written", "    func put(self: ref/Self, o: uniq/Option<uniq/(ref/i32 during self.a) during self>) => ()\n", "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- ref/Self")] // a written output
+    [InlineData("mixed", "    func slotOf(self: ref/Self, w: uniq/(ref/i32 during self.a) during u) -> Option<uniq/(ref/i32 during self.a) during (self and u)> => .Some(w)\n", "")] // row 5: w lends through no shared layer
+    [InlineData("exclusive", "    func slotUniq(self: uniq/Self) -> uniq/(ref/i32 during self.a) during self => $abort(\"x\")\n", "")] // lent through the exclusive self
+    public void AContractsExclusiveLayerLentOnlyThroughSharedAccessNeedsAnOwnedReferent(string form, string member, string record)
+        => Assert.Equal((form, record), (form, SharedLendingRecords(Cellar.Replace("        self.first = first\n", "        self.first = first\n" + member, StringComparison.Ordinal))));
+
+    [Theory]
+    [InlineData("generic", "func lend<T>(t: ref/T) -> uniq/T during t\n    unsafe => return (*(t@follow@raw))@uniq\n", "UnprovenConstraint_Kd uniq/T during t <- ref/T")] // row 2: T may hold an owning raw layer
+    [InlineData("generic-owned", "func lend<T>(t: ref/T) -> uniq/T during t\n    T is Owned\n    unsafe => return (*(t@follow@raw))@uniq\n", "")] // its twin
+    [InlineData("hidden", "func head<T>(xs: uniq/Array<T>) -> uniq/T during xs => xs[0]@uniq\n", "")] // C6: a shared layer T may hide counts as none
+    [InlineData("plain", "struct Plain {a}\n    let first: ref/i32 during a\n    func slot(self: ref/Self) -> uniq/(ref/i32 during self.a) during self => $abort(\"x\")\n", "")] // O-843: no raw storage, no lending path
+    [InlineData("pick", "func pick<K, T>(key: ref/K, slot: uniq/T) -> uniq/T => slot\n", "")] // row 5: an exclusive route
+    [InlineData("rc", "func slot(k: ref/(rc/(Cells during a))) -> uniq/(ref/i32 during a) during k => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during k <- ref/(rc/(Cells during a))")] // row 4: a counted handle
+    [InlineData("requirement", "contract Lender\n    func slot(self: ref/Self) -> uniq/(ref/i32 during self) during self\n", "UnprovenConstraint_Kd uniq/(ref/i32 during self) during self <- ref/Self")] // row 6: no body
+    [InlineData("property", "contract SlotsP\n    associate Item\n    property slot: uniq/Self.Item has get\n", "UnprovenConstraint_Kd uniq/Self.Item <- property slot: uniq/Self.Item has get")] // design-r2 2.2: a bodyless accessor requirement's `get` has ref/Self
+    [InlineData("property-owned", "contract SlotsP\n    property slot: uniq/i64 has get\n", "")]
+    [InlineData("closure", "func g()\n    let z: i32 = 1\n    var o = Cells.init(z@ref)\n    let k = o@ref\n    let f = func [k] () -> uniq/(ref/i32 during k) during k => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during k) during k <- func [k] () -> uniq/(ref/i32 during k) during k => $abort(\"x\")")] // 2.2: its receiver, input 0
+    [InlineData("closure-owned", "func g()\n    let z: i32 = 1\n    var o = Cells.init(z@ref)\n    let k = o@ref\n    let f = func [k] () -> uniq/i64 during k => $abort(\"x\")\n", "")]
+    [InlineData("shared-field", "struct PS {a}\n    let peer: ref/(Cells during a) during a\n    func s(self: uniq/Self) -> uniq/(ref/i32 during self.a) during self => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- uniq/Self")] // 2.3: behind a shared Field of an exclusive input
+    [InlineData("shared-field-mixed", "struct PS {a}\n    var mine: ref/i32 during a\n    let peer: ref/(Cells during a) during a\n    func s(self: uniq/Self) -> uniq/(ref/i32 during self.a) during self => $abort(\"x\")\n", "")] // its twin: an own Field lends exclusively
+    [InlineData("byval-rc", "func lend(k: rc/(Cells during a)) -> uniq/(ref/i32 during a) during a => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during a <- rc/(Cells during a)")] // M's F1: a handle is a shared layer, by value too
+    [InlineData("nest-rc", "func lend(k: uniq/(rc/(Cells during a)) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- uniq/(rc/(Cells during a)) during u")] // inside an exclusive borrow
+    [InlineData("nest-arc", "func lend(k: uniq/(arc/(Cells during a)) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- uniq/(arc/(Cells during a)) during u")]
+    [InlineData("shared-field-rc", "struct PR {a}\n    let peer: rc/(Cells during a)\n    func s(self: uniq/Self) -> uniq/(ref/i32 during self.a) during self => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- uniq/Self")] // behind an rc Field
+    [InlineData("refref", "func lend(k: ref/(ref/(Cells during a) during v) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(ref/(Cells during a) during v) during u")] // two shown shared layers (rs-refref-i)
+    [InlineData("read-route-short", "func lend(k: ref/(Cells during a) during u) -> uniq/(ref/i32 during a) during a => $abort(\"x\")\n", "")] // k's path lasts only u (15.5 ¶6, O-853 (I); rs-byval-own-i, V by M's blind labels)
+    [InlineData("by-value-own", "func lend(k: ref/(Cells during a) during u, v: Cells during a) -> uniq/(ref/i32 during a) during (u and a) => $abort(\"x\")\n", "")] // its V twin: v lends its own cellar with authority (rs-and-own-v)
+    [InlineData("ctor-slot", "struct US {a}\n    internal let cellar: raw/u8 during self\n    internal let slot: uniq/(ref/i32 during a) during a\n    public init(slot: uniq/(ref/i32 during a) during a)\n        unsafe => self.cellar = Native.make()\n        self.slot = slot\nstruct PU {a}\n    let peer: ref/(US during a) during a\n    public init(peer: ref/(US during a) during a) => self.peer = peer\n", "")] // M's R1: a layer past the result's own shared layer is no position (m-ctor-slot-v)
+    [InlineData("spurious-mix", "func lend(k: ref/(Cells during a) during u, w: uniq/(uniq/i64 during b) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // G2374: w's exclusive layer cannot hold the position's borrow
+    [InlineData("own-origin", "func lend(k: ref/(Cells during a) during u, w: uniq/(uniq/(ref/i32 during a) during u) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd (uniq/(ref/i32 during a) during u) <- ref/(Cells during a) during u")] // rs2-own-i: w's inner layer during u, which k's path lasts (15.5 ¶6)
+    [InlineData("inner-direct", "func lend(k: ref/(Cells during a) during u, w: uniq/(uniq/(ref/i32 during a) during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")] // rs2-dir-i, V by M's blind labels: k's path lasts only u
+    [InlineData("premise", "func lend(k: ref/(Cells during a) during u, w: uniq/(uniq/(ref/i32 during a) during b) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")] // rs2-prem-v
+    [InlineData("split", "func lend(k: ref/(Cells during a) during u, w: uniq/(uniq/(ref/i32 during a) during a) during v, x: uniq/(uniq/i64 during u) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // 15.5 ¶7: w gives the Type, x the lifetime; neither one path (split-i)
+    [InlineData("split-own", "func lend(k: ref/(Cells during a) during u, w: uniq/(uniq/(ref/i32 during a) during a) during u, x: uniq/(uniq/i64 during u) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")] // split-v: w alone gives access, Type and lifetime
+    [InlineData("rc-by-value", "struct Bv {b}\n    public let e: uniq/(ref/i32 during b) during b\n    public init(e: uniq/(ref/i32 during b) during b) => self.e = e@move\nfunc lend(k: ref/(Cells during a) during u, w: (rc/(Bv during a), i32)) -> uniq/(ref/i32 during a) during (u and a) => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during (u and a) <- ref/(Cells during a) during u")] // b-tupbv-i: a handle grants no write authority, by value too
+    [InlineData("rc-by-value-nested", "struct Bv {b}\n    public let e: uniq/(ref/i32 during b) during b\n    public init(e: uniq/(ref/i32 during b) during b) => self.e = e@move\nfunc lend(k: ref/(Cells during a) during u, w: rc/(Bv during a)) -> uniq/(ref/i32 during a) during (u and a) => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during (u and a) <- ref/(Cells during a) during u")] // rcbv2-i
+    [InlineData("open-own", "open struct Base {a}\n    public let first: ref/i32 during a\nfunc lend(k: objref/(Base during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- objref/(Base during a) during u")] // lay-open-i: the open object met past k's view is Shared
+    [InlineData("nest-shared", "func lend(k: ref/(Cells during a) during u, w: uniq/(ref/(uniq/(ref/i32 during a) during c) during b) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // nestsh-i: w's exclusive layer lies past its shared one
+    [InlineData("ctor-generic", "struct HG<T> {a}\n    public var peer: ref/T during a\n    public var u: Option<uniq/T during a>\n    public var slot: raw/T\n    public init(peer: ref/T during a)\n        self.peer = peer\n        self.u = .None\n        self.slot = null\n", "UnprovenConstraint_Kd init(peer: ref/T during a)\n        self.peer = peer\n        self.u = .None\n        self.slot = null <- ref/T during a")] // HG<T>.init, lend<T>'s family (O-853 (I)); MirBorrowsTest's HG states no u
+    [InlineData("sibling-shared", "func lendInto(k: ref/(Cells during a) during u, out: uniq/((Option<uniq/(ref/i32 during a) during u>, ref/(Option<uniq/(ref/i32 during a) during u>) during u)) during u) => ()\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // sib2-i: the other Place lies past a shown ref
+    [InlineData("sibling-rc", "struct Bx<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\nfunc lendInto(k: ref/(Cells during a) during u, out: uniq/((Option<uniq/(ref/i32 during a) during u>, rc/Bx<Option<uniq/(ref/i32 during a) during u>>)) during u) => ()\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // sib-rc-i: an rc's step does not write
+    [InlineData("field-own-origin", "struct Bv {b}\n    public let e: uniq/(ref/i32 during b) during b\n    public init(e: uniq/(ref/i32 during b) during b) => self.e = e@move\nfunc lend(k: ref/(Cells during a) during u, w: uniq/(Bv during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")] // fld-v (c1 refused it)
+    [InlineData("deep-own-origin", "struct Bv {b}\n    public let e: uniq/(ref/i32 during b) during b\n    public init(e: uniq/(ref/i32 during b) during b) => self.e = e@move\nfunc lend(k: ref/(Cells during a) during u, w: uniq/(uniq/(Bv during a) during b) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")] // deep-v (c1 refused it)
+    [InlineData("field-own", "struct Bx<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\nfunc lend(k: ref/(Cells during a) during u, w: uniq/(Bx<uniq/(ref/i32 during a) during u>) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // fld-own-i: w's own inner layer is lent by k alone
+    [InlineData("tuple-own", "func lend(k: ref/(Cells during a) during u, w: uniq/((uniq/(ref/i32 during a) during u, i32)) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // tup-own-i
+    [InlineData("raw-own", "struct Bag<T>\n    internal var p: raw/T during self\n    public init() => self.p = null\nfunc lend(k: ref/(Cells during a) during u) -> Bag<uniq/(ref/i32 during a) during u> => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // raw-own-i: an owning raw pointee is stored content (15.6.4)
+    [InlineData("loan-out", "struct Lu<T> {s}\n    let l: Loan<uniq/T during s>\n    public init(r: uniq/T during s) => self.l = Loan.init(r)\nfunc keep(k: ref/(Cells during a) during u) -> Lu<ref/i32 during a> during u => $abort(\"x\")\n", "")] // loan-out-v: no position past a Type argument (15.3.5); fails on 41d6744f0, cells-r1 UC 35:46
+    [InlineData("loan-in", "struct Ar\n    let h: raw/i32 during self\n    public init() => self.h = null\nstruct Lo<T> {s}\n    let l: Loan<ref/T during s>\n    public init(r: ref/T during s) => self.l = Loan.init(r)\nfunc via(m: uniq/i32 during p, k: Lo<Ar> during p) -> uniq/(ref/i32 during p) during p => $abort(\"x\")\n", "")] // rs2-loan-ar-v: nothing past a Type argument lends (C-b)
+    [InlineData("self-peer", "struct PSv {a}\n    public let peer: ref/(Cells during a) during a\n    public let spur: uniq/(ref/i32 during a) during a\n    public init(peer: ref/(Cells during a) during a, spur: uniq/(ref/i32 during a) during a)\n        self.peer = peer\n        self.spur = spur@move\n    public func s(self: uniq/Self) -> uniq/(ref/i32 during self.a) during self => $abort(\"x\")\n", "")] // self2-v (c1 refused it): self's spur lends outside the position's pointee
+    [InlineData("punned-abstract-own", "func lend<T>(t: ref/T during u, w: uniq/T during u) -> uniq/T during u => $abort(\"x\")\n", "")] // pun-abs-v
+    [InlineData("case-uniq", "func lend<s/T>(h: ref/(s/T during a) during u, k: ref/(Cells during x) during u, w: uniq/(uniq/(ref/i32 during x) during a) during a) -> uniq/(ref/i32 during x) during u\n    s is uniq\n    return $abort(\"x\")\n", "")] // case-v
+    [InlineData("case-access-own", "func lend<s/T>(k: ref/(Cells during a) during u, w: uniq/(s/T during u) during u) -> uniq/T during u\n    s is owner or uniq\n    return $abort(\"x\")\n", "")] // acc-case-v
+    [InlineData("case-root-own", "func lend<s/T>(k: ref/(Cells during a) during u, w: s/T during u) -> uniq/T during u\n    s is owner or uniq\n    return $abort(\"x\")\n", "")] // acc-root-v (M's B1)
+    [InlineData("limit", "func lend(c: ref/(Cells during a), d: " + Nest33 + ") -> uniq/(ref/i32 during a) during c => $abort(\"x\")\n", "")] // M's C1, open (PLAN G2348): an uncalled contract past the bound is not judged
+    [InlineData("refuted", "func slot(c: ref/(Cells during a)) -> uniq/(WriteWindow during a) during c => $abort(\"x\")\n", "UnsatisfiedConstraint_Kd uniq/(WriteWindow during a) during c <- ref/(Cells during a)")] // 2.1: a referent refuted Owned
+    public void EveryDeclarationsOwnContractIsJudged(string form, string declaration, string record)
+        => Assert.Equal((form, record), (form, SharedLendingRecords(Cellar + declaration)));
+
+    // Design row 7, G2348's regression (attack-rc/p/n-st-val-i, n-cl-rc-i): a registry's `slot` lends its cellar's slot through the shared
+    // self, and a caller through a shared borrow or an rc handle stores a shorter borrow there. Accepted before; refused at `slot` now.
+    [Theory]
+    [InlineData("ref", "func stash(k: ref/(Cells during a), v: ref/i32 during a)\n    let r = k.slot()\n    r@follow = v\n")]
+    [InlineData("rc", "func g() -> i32\n    let z: i32 = 1\n    var o = Cells.init(z@ref)@rc\n    do\n        var x: i32 = 7\n        let c = Kimi.Intrinsics.clone(o@ref)\n        let r = c.slot()\n        r@follow = x@ref\n    return 0\n")]
+    public void ARegistryThatLendsItsCellarThroughASharedSelfIsRefused(string form, string caller)
+        => Assert.Equal((form, "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- ref/Self"), (form, SharedLendingRecords(Cellar.Replace("        self.first = first\n", "        self.first = first\n" + Reg, StringComparison.Ordinal) + caller)));
+
+    // Design-r2 2.4 (O-846 (R)'s message): the record names the Origin through which the referent's OwnedOrigins member is not static, from
+    // the proof's own work.
+    [Fact]
+    public void TheLendingRecordNamesTheOriginThatIsNotStatic()
+    {
+        var c = MinimalEmissionTest.Analyze(Cellar.Replace("        self.first = first\n", "        self.first = first\n" + Reg, StringComparison.Ordinal) + "public func main() => ()\n");
+        var record = Assert.Single(CompilationTestHelper.BindingErrors(c));
+        Assert.Equal("Exclusive lending through shared access requires an Owned referent (SPEC 15.5, 15.2.3); input 1 may lend this exclusive layer only past a shared layer, and ref/i32 during self.a names the Origin self.a, which is not static", record.Note);
+    }
+
+    // Binding's Errors of a program: each code, the text it is at and its related input's text.
+    private static string SharedLendingRecords(string declarations)
+    {
+        var program = declarations + "public func main() => ()\n";
+        var c = MinimalEmissionTest.Analyze(program);
+        return string.Join(" | ", CompilationTestHelper.BindingErrors(c).Where(static x => x.Severity == DiagnosticSeverity.Error)
+            .Select(x => $"{x.Code} {x.Text} <- {string.Join(", ", (x.Related ?? []).Where(static r => r.Role == "input").Select(r => program.Substring(r.Span!.Value.Start, r.Span.Value.Length)))}"));
+    }
+}

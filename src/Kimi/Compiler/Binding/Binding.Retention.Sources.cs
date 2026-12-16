@@ -383,13 +383,13 @@ public sealed partial class Binding
         }
         else if (OwnLender(entry))
         {
-            this.retentionLentLayers.Add(new(exclusive ? LenderKind.Authority : LenderKind.Shared, entry, type, false, 0));
+            this.retentionLentLayers.Add(new(exclusive ? LenderKind.Authority : LenderKind.Shared, entry, type, false, -1));
         }
         else
         {
             if (exclusive)
             {
-                this.retentionLentLayers.Add(new(LenderKind.Own, entry, type, false, 0));
+                this.retentionLentLayers.Add(new(LenderKind.Own, entry, type, false, -1));
             }
 
             this.Lent(entry.Part!, exclusive, type, loan: false);
@@ -631,7 +631,7 @@ public sealed partial class Binding
 
     // What Lent's walk met from an input (SPEC 15.5, 15.6.3): its kind, its entry (the layer for Exclusive and Own), the layer whose Origin
     // bounds a borrow formed on its path (Life; null: none), whether it lies past a Type argument (Loan), and the state it was met in
-    // (State: its index in the input's walk, retentionLent; 0 for the input's own layer).
+    // (State: its index in the input's walk, retentionLent; -1 at the input's own layer, above the walk's root).
     private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan, int State);
 
     // How Lent met a lender: an exclusive layer with write authority (Exclusive); the input's own exclusive layer (Own); an own-authority

@@ -87,6 +87,7 @@ public sealed partial class Binding
             }
 
             this.JudgeObligations();
+            this.JudgeSharedLending(); // SPEC 15.5: an Owned obligation of each contract, once every rejection of the pass is recorded.
             judged = this.regionVersion;
 
             for (var i = 0; i < this.nodes.Count; i++)
