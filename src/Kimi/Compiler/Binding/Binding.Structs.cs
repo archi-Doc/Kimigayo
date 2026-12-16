@@ -635,14 +635,15 @@ public sealed partial class Binding
     // region's value, outlives every Origin and always joins, as in Meet: no premise bounds what it holds. A premise of some Semantics
     // cases joins the one value every case reads, and an invariant slot joins as a covariant one. A slot that the written Type or the
     // expected result (`supplied`) fixes, and one that nothing gives (null), keeps its value, and the bound is judged there
-    // (FormCallClauses, RequireInputPremises). The bounds are collected once (one walk per input) and joined in passes. Removed with the
+    // (FormCallClauses, RequireInputPremises); a slot that the Type's clauses or the constructor's own relations put above `static` is
+    // `static` unless the written Type supplies it (CloseStatics; SPEC 15.3.6, the owner's O-835 (A)). The bounds are collected once (one walk per input) and joined in passes. Removed with the
     // match before it, once the owner's slots are variables of the constructor's own solve (PLAN G1957, C4), whose CollectInputPremises
     // then bounds them.
     private void JoinOwnerBounds(InvocationKoto call, FunctionKoto function, BoundType type, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)
     {
         var owner = type.Symbol!;
         var self = this.SelfType(owner); // Its Origin arguments are the slots themselves, so a clause of it reads as it is stated.
-        var start = this.ownerBounds.Count;
+        var (start, clauses) = (this.ownerBounds.Count, this.staticClauses.Count);
         var rented = this.originScratch.Rent(origins.Length);
         try
         {
@@ -650,9 +651,19 @@ public sealed partial class Binding
             while (this.NextClause(self, ref cursor, out var clause))
             {
                 this.ownerBounds.Add((clause.Longer, clause.Shorter));
+                AddStaticClause(this.staticClauses, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax);
                 if (clause.Equality)
                 {
                     this.ownerBounds.Add((clause.Shorter, clause.Longer));
+                }
+            }
+
+            // SPEC 15.3.6: the constructor's own relations are its call's, which fix the construction's slots as its Type's clauses do.
+            if (this.originDeclarations.TryGetValue(function, out var declared))
+            {
+                foreach (var relation in declared.Relations)
+                {
+                    AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
                 }
             }
 
@@ -664,6 +675,11 @@ public sealed partial class Binding
                     {
                         // SPEC 10.8: an Origin the constructor quantifies is no bound for the construction's (as CollectOriginInference's).
                         var (longer, outer) = (premise.Longer ?? premise.Value, premise.Outer ?? premise.Substituted);
+                        if (premise.Clause is not null && premise.Condition.IsNone)
+                        {
+                            AddStaticClause(this.staticClauses, longer, outer, premise.Equality, premise.Clause);
+                        }
+
                         if (!QuantifiedBy(longer, function))
                         {
                             this.ownerBounds.Add((longer, outer));
@@ -700,11 +716,19 @@ public sealed partial class Binding
                 }
             }
 
+            // SPEC 15.3.6: a slot that the clauses put above `static` is `static`, as by a written equality, what the arguments gave judged
+            // at it (the owner's O-835 (A)).
+            CloseStatics(this.statics, this.staticClauses, clauses);
             for (var i = 0; i < bounds.Length; i++)
             {
-                if (origins[i] is not null && (i >= type.OriginArguments.Count || type.OriginArguments[i] is null))
+                var equal = this.statics.TryGetValue(owner.Schema!.Origins[i].Origin, out var clause);
+                if ((equal || origins[i] is not null) && (i >= type.OriginArguments.Count || type.OriginArguments[i] is null))
                 {
-                    origins[i] = bounds[i];
+                    origins[i] = equal ? BoundOrigin.Static : bounds[i];
+                    if (clause is not null)
+                    {
+                        this.WrittenRegion(this.CallRegion(call, owner.Schema.Origins[i].Origin)).StaticClause = clause; // Its fits relate it.
+                    }
                 }
             }
         }
@@ -712,6 +736,7 @@ public sealed partial class Binding
         {
             this.originScratch.Return(rented, clearArray: true);
             this.ownerBounds.RemoveRange(start, this.ownerBounds.Count - start);
+            this.staticClauses.RemoveRange(clauses, this.staticClauses.Count - clauses);
         }
     }
 
