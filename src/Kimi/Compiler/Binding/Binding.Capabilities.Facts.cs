@@ -326,8 +326,10 @@ public sealed partial class Binding
         return origin.Kind == OriginKind.Anchor && FormedIn(origin, body);
     }
 
-    // Whether an open region (SolvedStatic's) that `origin` is or meets has an own raw anchor among its sources (LocalRegionSources, in
-    // whatever case: one present in some case alone is not `static` there), which the oracle's reading takes as above `static`.
+    // Whether an open region (SolvedStatic's) that `origin` is or meets has an own raw anchor among the sources that take part in its value
+    // (ValueSources, in whatever case: one present in some case alone is not `static` there), which the oracle's reading takes as above
+    // `static`: one Owned reading for a region, open or solved (design 4.4; F's ruling 14). An anchor that takes no part beside another
+    // source is left out (15.3.6 (E), the owner's O-848); where none takes part, all stay, so a region of raw anchors alone is never Owned.
     private bool OpensOnOwnAnchor(BoundOrigin origin)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -338,7 +340,7 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var source in origin.IsOpenStandIn ? this.LocalRegionSources(origin) : [])
+        foreach (var source in origin.IsOpenStandIn ? this.ValueSources(origin) : [])
         {
             if (NamesOwnAnchor(source.Origin, origin.Body))
             {
