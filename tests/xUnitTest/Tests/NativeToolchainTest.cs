@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -31,6 +32,12 @@ public sealed class NativeToolchainTest : IDisposable
 
     // HelloUnderALinkerVariable's expected executable hash, which its parent passes.
     private const string ExpectedExecutable = "KIMI_TEST_EXPECTED_EXECUTABLE";
+
+    // TataraThreads' Win32 values: OpenThread's THREAD_QUERY_INFORMATION, NtQueryInformationThread's ThreadQuerySetWin32StartAddress and
+    // ERROR_INVALID_PARAMETER (no such thread).
+    private const uint ThreadQueryInformation = 0x0040;
+    private const int ThreadQuerySetWin32StartAddress = 9;
+    private const int NoSuchThread = 87;
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-native-" + Guid.NewGuid().ToString("N"));
 
@@ -1157,6 +1164,37 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.Equal(Environment.GetEnvironmentVariable(ExpectedExecutable), executable);
     }
 
+    // PLAN G2318 (a build that printed its result and never ended its process): a link runs on its call's thread (COFF's /threads:1,
+    // ELF's --threads=1), so LLD never starts its parallel executor, whose threads outlived the call and whose static destructor, run in
+    // tatara.dll's detach inside ExitProcess after the exit had ended every other thread, could wait for ever. Each row builds Hello in a
+    // child test process of its own (a link elsewhere in this one may have started the executor, and LLD's thread setting is process-wide,
+    // so a COFF link would hide the ELF line's), then counts the threads that started in tatara.dll. Fail-before: 32 after the Windows
+    // build (the executor's, one per logical processor) and 16 after the Linux build (ld.lld's default cap).
+    [Theory]
+    [InlineData(nameof(AWindowsBuildLeavesNoTataraThread))]
+    [InlineData(nameof(ALinuxBuildLeavesNoTataraThread))]
+    public async Task ABuildLeavesNoTataraThread(string row)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        await FreshProcess.RunExplicit(typeof(NativeToolchainTest), row);
+    }
+
+    // ABuildLeavesNoTataraThread's Windows row.
+    [Fact(Explicit = true)]
+    public async Task AWindowsBuildLeavesNoTataraThread()
+    {
+        await this.BuildHello();
+        Assert.Equal(0, TataraThreads());
+    }
+
+    // ABuildLeavesNoTataraThread's Linux row.
+    [Fact(Explicit = true)]
+    public async Task ALinuxBuildLeavesNoTataraThread()
+    {
+        await LinuxPair.Build(await this.ElfProgram("Hello", "O0"));
+        Assert.Equal(0, TataraThreads());
+    }
+
     // IMPL 20.4 (Tatara B6a): a build stages the compiler's supplies as it stages a program's input and links those snapshots. The
     // record's libraries rows name the staged files (<stem>.native/<hash>.lib) with the catalog's hashes, and it has no kernel32 member.
     // A second build reuses both copies by their catalog hashes and writes nothing in the folder (LC3 S1): denied creating files there,
@@ -1675,7 +1713,7 @@ public sealed class NativeToolchainTest : IDisposable
     [Fact]
     public void TheElfLinePlacesItsInputsAroundTheObject()
     {
-        string[] head = ["ld.lld", "-m", "elf_x86_64", "-static", "--no-dependent-libraries", "--gc-sections", "--build-id=none", "-o", "Hello.elf"];
+        string[] head = ["ld.lld", "-m", "elf_x86_64", "-static", "--no-dependent-libraries", "--gc-sections", "--build-id=none", "--threads=1", "-o", "Hello.elf"];
         Assert.Equal([.. head, "-e", TargetProfile.Linux.EntrySymbol, "Hello.obj"], NativeToolchain.ElfLine(TargetProfile.Linux.EntrySymbol, null, "Hello.obj", [], "Hello.elf"));
         Assert.Equal([.. head, "-e", TargetProfile.None.EntrySymbol, "-T", "kernel.ld", "--orphan-handling=error", "Hello.obj"], NativeToolchain.ElfLine(TargetProfile.None.EntrySymbol, "kernel.ld", "Hello.obj", [], "Hello.elf"));
         var libraries = new List<NativeToolchain.StagedLibrary>();
@@ -2166,6 +2204,49 @@ public sealed class NativeToolchainTest : IDisposable
         output.Write(body);
         output.Write(members);
     }
+
+    // The threads of this process whose Win32 start address lies in tatara.dll's image: LLD's executor's, and a Tatara call's own while
+    // the call runs. A thread that ended after the list is not counted; any other failure to read one fails the count.
+    private static int TataraThreads()
+    {
+        using var process = Process.GetCurrentProcess();
+        var tatara = process.Modules.Cast<ProcessModule>().Single(static x => string.Equals(x.ModuleName, "tatara.dll", StringComparison.OrdinalIgnoreCase));
+        var count = 0;
+        foreach (ProcessThread thread in process.Threads)
+        {
+            var handle = OpenThread(ThreadQueryInformation, false, (uint)thread.Id);
+            if (handle == 0)
+            {
+                Assert.Equal(NoSuchThread, Marshal.GetLastPInvokeError());
+                continue;
+            }
+
+            try
+            {
+                Assert.Equal(0, NtQueryInformationThread(handle, ThreadQuerySetWin32StartAddress, out var start, nint.Size, 0));
+                count += start >= tatara.BaseAddress && start < tatara.BaseAddress + tatara.ModuleMemorySize ? 1 : 0;
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
+
+        return count;
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint OpenThread(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint thread);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(nint handle);
+
+    [DllImport("ntdll.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtQueryInformationThread(nint thread, int information, out nint value, int length, nint returned);
 
     // The dependency step fails the build before the link with exactly these lines in this order (LinkAmbiguity, Kind, NamedProvider):
     // the record incomplete, no executable.

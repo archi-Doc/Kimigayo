@@ -194,10 +194,10 @@ internal static partial class NativeToolchain
     // row's CRuntime, entry main), ValidateManifest holds the manifest to it (the entry is main exactly when the CRuntime is listed), and
     // the line reads it as a file placed Start (only the CRuntime's files are). The line is order-free for the dependency check, which
     // runs before it (LinkAmbiguity); the object's definition of the entry is Inspect's. ld.lld reads no LINK variable and detects no
-    // toolchain; it still reads LLD_REPRODUCE (LC3 §10).
+    // toolchain; it still reads LLD_REPRODUCE (LC3 §10). It links on its call's thread (--threads=1), as COFF's line does (G2318).
     internal static string[] ElfLine(string entry, string? script, string obj, List<StagedLibrary> libraries, string executable)
     {
-        List<string> link = ["ld.lld", "-m", "elf_x86_64", "-static", "--no-dependent-libraries", "--gc-sections", "--build-id=none", "-o", executable];
+        List<string> link = ["ld.lld", "-m", "elf_x86_64", "-static", "--no-dependent-libraries", "--gc-sections", "--build-id=none", "--threads=1", "-o", executable];
         if (!libraries.Exists(static x => x.File?.Place == SupplyPlace.Start))
         {
             link.AddRange(["-e", entry]);
@@ -824,10 +824,12 @@ internal static partial class NativeToolchain
         // COFF's line (lld-link): the object, the libraries in the manifest's order, the row's entry and subsystem, and no import
         // library (/noimplib: lld-link writes none beside an image that exports a symbol; G1378). LLD reads no environment
         // (/lldignoreenv: no LINK or _LINK_) and detects no toolchain (/winsysroot: the build's own inputs folder, which holds no VC or
-        // Windows Kits tree), so the link uses only its absolute inputs (IMPL 20.3.2, 20.4; LC3 D1).
+        // Windows Kits tree), so the link uses only its absolute inputs (IMPL 20.3.2, 20.4; LC3 D1). It links on its call's thread
+        // (/threads:1; G2318): LLD's parallel executor, whose threads would outlive the call and whose static destructor, run in
+        // tatara.dll's detach inside ExitProcess after the exit has ended every other thread, can wait for ever, is never started.
         private string[] CoffLine(string obj, List<StagedLibrary> libraries, string executable)
         {
-            var link = new string[libraries.Count + 10];
+            var link = new string[libraries.Count + 11];
             link[0] = "lld-link";
             link[1] = obj;
             for (var i = 0; i < libraries.Count; i++)
@@ -835,11 +837,12 @@ internal static partial class NativeToolchain
                 link[i + 2] = libraries[i].Held.Name;
             }
 
-            link[^8] = "/entry:" + this.row.EntrySymbol;
-            link[^7] = "/subsystem:" + this.row.Subsystem;
-            link[^6] = "/nodefaultlib";
-            link[^5] = "/noimplib";
-            link[^4] = "/Brepro";
+            link[^9] = "/entry:" + this.row.EntrySymbol;
+            link[^8] = "/subsystem:" + this.row.Subsystem;
+            link[^7] = "/nodefaultlib";
+            link[^6] = "/noimplib";
+            link[^5] = "/Brepro";
+            link[^4] = "/threads:1";
             link[^3] = "/lldignoreenv";
             link[^2] = "/winsysroot:" + this.paths.Native;
             link[^1] = "/out:" + executable;
