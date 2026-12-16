@@ -244,7 +244,7 @@ public sealed partial class Binding
         return this.Meet(left, right);
     }
 
-    // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration or call gave
+    // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration gave
     // a value (a `let` region without a candidate too, as its uses bound it), or whose value is one. An enclosing body's is fixed here (15.6.5).
     private bool PlaceVariable(BoundOrigin origin) => RegionIn(this.RegionValueIn(origin, this.Region(origin)?.Body, BorrowPattern.None), this.formingBody);
 }
