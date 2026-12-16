@@ -432,7 +432,9 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:Parts=1 key",
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:AddErasedSignature=1 kind",
-        "Binding.Retention.cs:Handed=2 key",
+        "Binding.Retention.cs:DeclaredPart=1 key",
+        "Binding.Retention.cs:Handed=1 key",
+        "Binding.Retention.cs:Handed=1 unchanged", // PLAN G2301: an instantiated Type against its declared counterpart, whose parts are then the declaration's.
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",

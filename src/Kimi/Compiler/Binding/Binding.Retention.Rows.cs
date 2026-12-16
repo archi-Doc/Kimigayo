@@ -125,7 +125,8 @@ public sealed partial class Binding
 
     // The k-th callable a contract hands the body (retentionHanded: the Callable bounds' and requirements' signatures, then the Function
     // parts its Types hold; Filled, HandedTypes) in a reading: its Declared in the callee's kept one (`own`), else its Signature; false past
-    // the last; `callable` null for one the reading does not list or that is no Function Type, which neither takes nor writes an input.
+    // the last; `callable` null for a part only the instance shows (no Declared) in the kept reading, or one that is no Function Type,
+    // which neither takes nor writes an input.
     private static bool HandedAt(List<HandedCallable> handed, bool own, int k, out BoundType? callable)
     {
         var listed = k < handed.Count;
