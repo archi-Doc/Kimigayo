@@ -1402,6 +1402,40 @@ public sealed partial class RetentionTest
         }
     }
 
+    // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2301): the records of a handed requirement at a known Self
+    // (its own contract, TyCtxt.Record) reach their least fixpoint in two computations per requirement and no Limit: a Contract's
+    // requirements hand each other at one Self (its own Self row), one strongly connected set of n = 1, 8, 32 and 40 records, and a chain of
+    // 40 refining Contracts, each requirement handing its own and those of the Contracts below it (40 records deep on the stack, each a set
+    // of its own; HandedBound counts a declaration's recurrence, not depth), each handed by `look` at M := Tab, whose own computation counts
+    // too (RetentionWork).
+    [Fact]
+    public void AContractsRequirementsReachTheirFixpointInTwoRounds()
+    {
+        static void Check(int n, bool chain)
+        {
+            string[] requirements = [.. Enumerable.Range(0, n).Select(static i => $"    func r{i}(self: ref/Self, key: ref/i32) -> ref/i32 during self\n")];
+            var contracts = chain ? string.Concat(Enumerable.Range(0, n).Select(i => $"contract C{i}{(i + 1 < n ? $": C{i + 1}" : string.Empty)}\n" + requirements[i]))
+                : "contract C0\n" + string.Concat(requirements);
+            var c = Bind(contracts + "struct Tab\n    Self is C0\n    public var a: i32\n    public init(a: i32) => self.a = a\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    public func r{i}(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.a@ref\n")) +
+                "func look<M>(m: ref/M during s, k: ref/i32 during s) -> ref/i32 during s\n    M is C0\n    return m.r0(k)\n" +
+                "func g() -> i32\n    var t = Tab.init(1)\n    var key: i32 = 3\n    let r = look(t@ref, key@ref)\n    return r@follow\n");
+            c.Types.ResetRetentions();
+            var before = c.Binding.RetentionWork;
+            var retention = Retentions(c, "look").Single().Retention;
+            var work = c.Binding.RetentionWork - before;
+            Assert.False(retention.IsLimit, $"{n} {chain}");
+            Assert.True(work > n && work <= (2 * n) + 1, $"{n} {chain}: {work} computations");
+        }
+
+        foreach (var n in new[] { 1, 8, 32, 40 })
+        {
+            Check(n, chain: false);
+        }
+
+        Check(40, chain: true);
+    }
+
     // SPEC 15.6.4 ("of a part it holds by value", "a payload's holder being that of the handle it is reached through", "or a borrow formed
     // through it"), 15.6 Holders (a value read from a part carries every Loan its holder carries), 15.6.2 (a payload step is an own step;
     // PLAN G2082, class 1): a part of an rc or arc handle's payload is held by value for retention, on the handed route (rcp, arc, rr an rc of
@@ -2700,7 +2734,8 @@ public sealed partial class RetentionTest
     // A warm rebind that reads every call's retention again, C1 (also under a calling definition's premises) and C8, and a destruction's,
     // a drop's at its instance and an erased one's in a generic body (DECISIONS BU-47) with OwnLayers at its erased receiver key and past
     // its borrow, allocates nothing: an unchanged pass reuses the rows and interns an instance and a destruction receiver again. So does a
-    // record its view's identity premise decides with the Origins set aside (kept; DECISIONS R7-M306).
+    // record its view's identity premise decides with the Origins set aside (kept; DECISIONS R7-M306), and a contract that hands a requirement
+    // at a known Self, whose record (TyCtxt.Record) is memoized with it (PLAN G2301).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmRebindReusesRetentions()
@@ -2709,7 +2744,11 @@ public sealed partial class RetentionTest
             "func first<T>(x: ref/T, y: ref/T) -> ref/T during x => x\nfunc both<T>(v: ref/T) -> ref/T => first(v, v)\n" +
             "var a = 1\nlet p = first(a@ref, a@ref)\n" + Writer + "func gen<T>(x: uniq/T) => ()\n" + KeyedY +
             "func kept<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n" +
-            "    V is ref/i32 during o\n    return\n");
+            "    V is ref/i32 during o\n    return\n" +
+            "contract Rec0\n    func rec(self: ref/Self, key: ref/i32) -> ref/i32 during self\nstruct RecTab\n    Self is Rec0\n    public var a: i32\n" +
+            "    public init(a: i32) => self.a = a\n    public func rec(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.a@ref\n" +
+            "func recLook<M>(m: ref/M during s, k: ref/i32 during s) -> ref/i32 during s\n    M is Rec0\n    return m.rec(k)\n" +
+            "func recUse(t: ref/RecTab during s, k: ref/i32 during s) -> ref/i32 during s => recLook(t, k)\n");
         Assert.Equal("store 0: own {0 Content, 1 Value}, reached {}", Declared(c, "kept"));
         var kept = Function(c, "kept").SymbolOf()!;
         var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Definition: Definition(c.Binding, x))).ToArray();

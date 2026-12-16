@@ -102,6 +102,27 @@ public sealed partial class Binding
         return storage != StorageOutcome.Limit;
     }
 
+    // SPEC 15.6.4 (PLAN G2301): whether a handed callable's record can matter, so TyCtxt.RecordOf asks it: something that can carry a
+    // Loan or an address (MayCarry) may leave a direct call of it by its instantiated `signature`: its result, or a parameter that is no
+    // shared borrow (an exclusive layer through its referent, any other itself), its call receiver input `receiver` counted as one (a
+    // Closure's environment, an abstract F's, SPEC 7.7.3). `==`, `compare`, `hash(ref/Self)`, a predicate: none. Asked in the handing
+    // contract's Handed phase, outside any computation: its walk state is cleared before and after, and it sets no field; `complete` is false
+    // where MayCarry met Binding's Limit, that record's Limit.
+    internal bool Passes(BoundType signature, BoundType? receiver, PairCase[] cases, out bool complete)
+    {
+        this.retentionCarried.Clear();
+        complete = true;
+        var passes = this.MayCarry(signature.Components[1], cases, ref complete) || (receiver is not null && this.ParameterPasses(receiver, cases, ref complete));
+        var inputs = signature.Components[0].Components;
+        for (var i = 0; !passes && i < inputs.Count; i++)
+        {
+            passes = this.ParameterPasses(inputs[i], cases, ref complete);
+        }
+
+        this.retentionCarried.Clear();
+        return passes;
+    }
+
     // A reused array of at least `length` elements (grown, never shrunk); its caller sets what it reads.
     private static T[] Reused<T>(ref T[] array, int length)
     {
@@ -558,6 +579,11 @@ public sealed partial class Binding
         this.retentionLimit |= !complete; // As CanCarryLoan's.
         return carries;
     }
+
+    // Passes' parameter: nothing passes through a shared borrow; an exclusive one passes what its referent can carry; any other, itself.
+    private bool ParameterPasses(BoundType parameter, PairCase[] cases, ref bool complete)
+        => parameter is not { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.ObjRef } &&
+            this.MayCarry(parameter is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq or SemanticsKind.ObjUniq } ? parameter.Components[0] : parameter, cases, ref complete);
 
     // CanCarryLoan's fold over Holdings: a Type and, through the entries that pass on, its parts, read in `cases` (the producer reads each
     // entry in them, so the recursion's read is the identity). Undecided at Binding's Limit, it answers true and clears `complete`, which its

@@ -169,6 +169,12 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
 
         return false;
     }
+
+    /// <summary>Whether another storage's record has the same rows (<see cref="CallRetention.Same"/>).</summary>
+    /// <param name="other">The other record.</param>
+    /// <returns>Whether kinds, pairs and untie are equal.</returns>
+    internal bool Same(StorageRetention other)
+        => this.kinds.AsSpan().SequenceEqual(other.kinds) && this.pairs.AsSpan().SequenceEqual(other.pairs) && this.Untie == other.Untie;
 }
 
 /// <summary>What a call may retain in the storage it may write through one input (<see cref="Output"/>; DECISIONS R4-M154): its root
@@ -210,6 +216,33 @@ internal sealed class OutputRetention(int output, StorageRetention own, (BoundTy
     internal ReadOnlySpan<(BoundType? Type, StorageRetention Retention)> Reached => this.reached;
 
     internal StorageRetention All { get; } = all;
+
+    /// <summary>Whether another output's record has the same rows (<see cref="CallRetention.Same"/>): its output, kept function, storages
+    /// by entry and kept Types.</summary>
+    /// <param name="other">The other record.</param>
+    /// <returns>Whether every part is the same.</returns>
+    internal bool Same(OutputRetention other)
+    {
+        if (this.Output != other.Output || !ReferenceEquals(this.Kept, other.Kept) || !this.Own.Same(other.Own) || !this.All.Same(other.All))
+        {
+            return false;
+        }
+
+        if (this.reached.Length != other.reached.Length || !this.handed.AsSpan().SequenceEqual(other.handed))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < this.reached.Length; i++)
+        {
+            if (!ReferenceEquals(this.reached[i].Type, other.reached[i].Type) || !this.reached[i].Retention.Same(other.reached[i].Retention))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
 
 /// <summary>A call's retention: what its result retains (<see cref="Result"/>), what the storage it may write through each input
@@ -233,6 +266,11 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// R7-M306: a limit never decides retention): nothing is computed and A5 records a located Unsupported_Kd at the call. Every other
     /// reader reads it as the <see cref="Limit"/> (<see cref="IsLimit"/>).</summary>
     internal static readonly CallRetention Unsupported = new(null, [], [], composes: true, deep: false);
+
+    /// <summary>The record of a call that keeps nothing: no rows, composing, not Deep (SPEC 15.6.4; PLAN G2301). The least record, where
+    /// TyCtxt.Record's fixpoint starts each record of a strongly connected set (its Approximation); a reader cannot tell it from a computed
+    /// record that keeps nothing (<see cref="Keeps"/> is false for every input).</summary>
+    internal static readonly CallRetention None = new(new([], [], RetentionUntie.None), [], [], composes: true, deep: false);
 
     private readonly StorageRetention? result = result;
     private readonly OutputRetention[] writes = writes;
@@ -298,4 +336,37 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// element through a view (KimiLibraryShapeTest pins the operations this covers; DECISIONS BU-42).</summary>
     internal ReadOnlySpan<int> ReferentStores
         => this.result is null ? throw new InvalidOperationException("The Limit retention has no ReferentStores.") : this.referentStores;
+
+    /// <summary>Whether another record has the same rows, compared by its parts (TyCtxt.Record's rounds: each computation makes a new
+    /// record): the result, the writes, the referent stores, Composes and Deep; a record without a result (the Limit, the Unsupported
+    /// record) only as itself.</summary>
+    /// <param name="other">The other record.</param>
+    /// <returns>Whether the rows are equal.</returns>
+    internal bool Same(CallRetention other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (this.result is null || other.result is null || !this.result.Same(other.result) || this.writes.Length != other.writes.Length)
+        {
+            return false;
+        }
+
+        if (!this.referentStores.AsSpan().SequenceEqual(other.referentStores) || this.Composes != other.Composes || this.IsDeep != other.IsDeep)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < this.writes.Length; i++)
+        {
+            if (!this.writes[i].Same(other.writes[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

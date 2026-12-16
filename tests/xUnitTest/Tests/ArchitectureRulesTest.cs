@@ -482,8 +482,9 @@ public class ArchitectureRulesTest
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
+        "TyCtxt.Retention.Calls.cs:Inputs=1 kind",
         "TyCtxt.Retention.Calls.cs:InstancePart=1 key", // PLAN G2301: the list's scan of its Signatures (T1's instantiated Handed scan, moved before the computation).
-        "TyCtxt.Retention.Calls.cs:Retains=1 kind",
+        "TyCtxt.Retention.cs:Same=2 record", // PLAN G2301: TyCtxt.Record's rounds compare two records' kept Types and storage entries, no verdict.
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
         "TyCtxt.Substitutions.cs:MapHeld=1 unchanged",

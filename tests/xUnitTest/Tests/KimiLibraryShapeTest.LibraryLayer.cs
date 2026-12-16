@@ -504,6 +504,8 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.handedPast"] = Rule.Program, // HandedPast's answers, per HandedCallables query (G408-B).
             ["Binding.types.retentionBounds"] = Rule.Program, // A retention computation's handed callables (HandedSignatures, HandedInstances, InstanceParts).
             ["Binding.types.retentionSubjects"] = Rule.Program, // The list's subjects, cleared at its start (HandedSignatures, ErasedRetention).
+            ["Binding.types.recordStack"] = Rule.Program, // Record's open records, empty between queries.
+            ["Binding.types.recordAt"] = Rule.Program,
             ["Binding.types.composedTypes"] = Rule.Program, // Compose's bindings before interning.
             ["Binding.types.composedOrigins"] = Rule.Program,
             ["Binding.types.caseScratch"] = Rule.Program, // CasesOf's case list before interning.

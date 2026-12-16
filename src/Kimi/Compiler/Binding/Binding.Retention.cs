@@ -113,6 +113,9 @@ public sealed partial class Binding
     // which only rises within a run, so distinct states have distinct keys; Complete afterwards, which no mid-binding answer has.
     internal int RetentionState => this.retentionComplete ? RetentionComplete : this.regionVersion;
 
+    // The retention computations begun (BeginRetention), a test-visible work count (TyCtxt.Record's fixpoint: records computed per round).
+    internal int RetentionWork { get; private set; }
+
     // CI-F3 R3-Q1 (DECISIONS R7-M208): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
     // computation): [] for a callee with a declared target, whose declaration states its Types (DeclareSignature, R4-M246); a Closure's,
     // which has none (its declared Types are its inputs, BU-60), the call's.
@@ -229,7 +232,7 @@ public sealed partial class Binding
             this.AddErasedRelations(environment, 0, callee.Binder);
             if (callee.Relates)
             {
-                this.JoinLent(environment, 0, callee.Binder, callee.Binder);
+                this.JoinLent(environment, 0, callee.Binder, callee.Host);
             }
 
             this.AddOwnedParts(environment);
@@ -425,7 +428,7 @@ public sealed partial class Binding
     // A Callable premise's signature on its subject (HandedSignatures), reached.
     private void Hand(BoundType? subject, BoundType callable, List<HandedCallable> handed)
     {
-        handed.Add(new(callable, callable, callable.Binder, subject, null));
+        handed.Add(new(callable, callable, callable.Binder, subject, null, null));
         this.Reach(callable);
     }
 
@@ -472,7 +475,7 @@ public sealed partial class Binding
 
             if (!listed)
             {
-                handed.Add(new(part, part, part.Binder, part, null));
+                handed.Add(new(part, part, part.Binder, part, null, null));
             }
         }
     }
@@ -481,6 +484,7 @@ public sealed partial class Binding
     // then rents the premise environment, which EndRetention returns.
     private OriginPremiseEnvironment BeginRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
+        this.RetentionWork++;
         this.retentionAtoms.Clear();
         this.retentionHanded.Clear();
         this.retentionCarriers.Clear();
@@ -1117,10 +1121,12 @@ public sealed partial class Binding
     }
 
     // What a call knows of the erased callable it calls beside its instantiated signature (TyCtxt.ErasedCallee for a callee with a
-    // declaration): the Binder of its per-call Origins, whose clauses it states; the Type or Contract reference that declares it; and whether
+    // declaration): the Binder of its per-call Origins, whose clauses it states; the Type or Contract reference that declares it; whether
     // its implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's
-    // (open: PLAN G2278).
-    internal readonly record struct ErasedCallee(Koto? Binder, BoundType? Declaring, bool Relates);
+    // (open: PLAN G2278); and Host, the Binder of the Origins the call chooses (JoinLent's `callee`, R7-M389): a direct call's its own
+    // Binder, a handed callable's the handing callee's (TyCtxt.RecordOf; PLAN G2301), so a recursive call reads none of the callee's own
+    // Origins as fixed around the body.
+    internal readonly record struct ErasedCallee(Koto? Binder, BoundType? Declaring, bool Relates, Koto? Host);
 
     // SPEC 15.6.4: a callable the contract being computed hands its body, an erased callable it may call (the head's contract), in its two
     // readings: Declared, its signature as the callee's declaration states it, in its view (the kept reading Filled reads inside the binding
@@ -1133,7 +1139,7 @@ public sealed partial class Binding
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
     // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own, its
     // instance's already (BU-60); an erased signature's (RetainsErased). The list is complete before the computation opens.
-    internal readonly record struct HandedCallable(BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Requirement);
+    internal readonly record struct HandedCallable(BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Requirement, CallRetention? Record);
 
     // A retention computation's reading of its Types (retentionViews, TyCtxt's RetentionKey): the premise scope Identical judges in, and
     // the view's cases (SPEC 8.15.2) restricted by TyCtxt.CasesOf (the pair binders the call reads; for a callee or Type containing a
