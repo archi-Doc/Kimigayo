@@ -2366,6 +2366,12 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     binding keeps the bound value's Type", superseded by R8-M56.
   - Superseded in part by R7-M89 (R7-O2 A1+A2, 2026-11-22): its InputDuringP moves (the owner's O-440 (a)): a Closure body that
     carries an enclosing region reads it as its SPEC 15.3.6 candidate.
+  - Amended by PLAN G2352 (2026-12-16, <commit>): a meet may be bounded in a nested body (`BoundableIn`, which reads both ends) where
+    one of its operands may be; a meet holding an enclosing body's atom and no such operand, such as an enclosing call's solution
+    `(E and region)`, belongs to the body whose call owns the meet (the innermost that roots an operand), and a relation formed in the
+    nested body may bound it only where that body classes the longer end (`ClassedIn`): BU-223 D1c's bound of the waiting part's fit
+    stands for every such longer end, and is amended in part, since one naming the nested body's own atoms (its per-call Origin, a
+    region of it; SPEC 15.3.4) is the nested body's row, never a bound RecordOpening carries (PLAN G2352).
 
 - **BU-29** (superseded in part by BU-59: the staging of `SourceState` and of a source check's `UnderCheck`, and the reason for
   staging `Completion`; by R7-M20: the staging of `Completion` to C3) (2026-10-23; PLAN G170 unit C2, bu30, under PlanB C and C1's
