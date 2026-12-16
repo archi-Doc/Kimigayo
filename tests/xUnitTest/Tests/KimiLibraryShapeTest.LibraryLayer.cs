@@ -385,6 +385,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.programPart.BoundContracts"] = Rule.Interner, // the same entries, the program pass's part (PLAN G949 S1-1)
             ["Binding.constraints"] = Rule.Memo, // A content interner keyed by a constraint, no Type: a program's question over library Types (i32 is Position) is its own row.
             ["Binding.originSummaries"] = Rule.Memo,
+            ["Binding.ownedOrigins"] = Rule.Memo, // A projection's atom, a function of its Type alone.
             ["Binding.erasureOutcomes"] = Rule.Memo,
             ["Binding.pendingAssociatedTypes"] = Rule.Memo,
             ["Binding.storageMarks"] = Rule.Memo,
