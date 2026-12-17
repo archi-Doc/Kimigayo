@@ -105,17 +105,17 @@ public sealed partial class Binding
     private static HoldStep EntryStep(in Hold entry)
         => entry.Step is not (HoldStep.Shared or HoldStep.Exclusive) && (entry.Flags & HoldFlags.ReadOnly) != 0 ? HoldStep.Shared : entry.Step;
 
-    // Whether OwnNodes leaves out an Origin of a Type's OwnedOrigins (SPEC 15.2.3): a Type it names by its own Origins alone (a layer's
-    // Origin, a nominal Type's Origin arguments; a pair layer's slot), a part of which holds an abstract part or another Origin. G2404's
-    // crossing step reads it (Lent, O-889 (A')); PLAN G2415 removes it, with the crossing bound read as the pointee's OwnedOrigins.
+    // Whether OwnNodes names a Type by its own Origins alone (its named branch, after a carrier and a pair layer): its Origin or Origin
+    // arguments.
+    private static bool NamedByOwnOrigins(BoundType type) => type.Origin is not null || type.OriginArguments.Count != 0;
+
+    // O-889 (A'), until PLAN G2415 (the crossing bound read as the pointee's OwnedOrigins): whether a crossing's pointee is a nominal Type
+    // OwnNodes names by its Origin arguments whose Type arguments hold an abstract part or an Origin other than those and `static`, which
+    // OwnedOrigins counts (SPEC 15.2.3). A borrow layer is not one: its well-formedness makes its referent's Origins outlive its own, as
+    // OwnOccurrences reads it. Lent's crossing step reads it.
     private static bool OwnNodesOmit(BoundType type)
     {
-        if (TryPairLayer(type, out _, out var target))
-        {
-            return target.HasAbstractPart || target.CarriesOrigin;
-        }
-
-        var named = !IsCarrier(type) && !Abstract(type) && (type.Origin is not null || type.OriginArguments.Count != 0);
+        var named = type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && NamedByOwnOrigins(type);
         for (var i = 0; named && i < type.Components.Count; i++)
         {
             if (Beyond(type.Components[i], type))
@@ -126,17 +126,17 @@ public sealed partial class Binding
 
         return false;
 
-        // Whether a part holds an abstract part or an Origin the Type does not name itself.
+        // Whether a Type argument holds an abstract part or an Origin other than the Type's own and `static`.
         static bool Beyond(BoundType part, BoundType type)
         {
-            if (part.HasAbstractPart || (part.CarriesOrigin && part.Origin is { } origin && !Names(type, origin)))
+            if (part.HasAbstractPart || (part.CarriesOrigin && part.Origin is { } origin && Other(type, origin)))
             {
                 return true;
             }
 
             for (var i = 0; part.CarriesOrigin && i < part.OriginArguments.Count; i++)
             {
-                if (!Names(type, part.OriginArguments[i]))
+                if (Other(type, part.OriginArguments[i]))
                 {
                     return true;
                 }
@@ -153,8 +153,8 @@ public sealed partial class Binding
             return false;
         }
 
-        static bool Names(BoundType type, BoundOrigin origin)
-            => ReferenceEquals(type.Origin, origin) || type.OriginArguments.Contains(origin);
+        static bool Other(BoundType type, BoundOrigin origin)
+            => origin.Kind != OriginKind.Static && !ReferenceEquals(type.Origin, origin) && !type.OriginArguments.Contains(origin);
     }
 
     // Begins a storage walk: no storage but the three fixed ones.
@@ -680,7 +680,7 @@ public sealed partial class Binding
             nodes.Add((this.PremiseNode(environment, argument), false));
         }
 
-        if ((nodes.Count == 0 && !this.Refers(type)) || Abstract(type))
+        if ((!NamedByOwnOrigins(type) && !this.Refers(type)) || Abstract(type))
         {
             var occurrences = this.retentionOccurrences;
             occurrences.Clear();

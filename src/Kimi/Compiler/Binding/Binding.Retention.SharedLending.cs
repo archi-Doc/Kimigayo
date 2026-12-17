@@ -247,7 +247,9 @@ public sealed partial class Binding
     // position in any order. Otherwise every input is resumed past its shared steps and their crossings (Resume, PastCrossings), and a row
     // (output, layer, referent, input, Punned) forms for each that lends the position past a shared layer: any lender where the position's
     // output may retain it (`retained`, SPEC 15.6.4: per argument), else one met past a raw layer stating no Origin alone (Lender.Raw;
-    // O-874's 15.6.4 sentence: the raw-layer retention rules do not limit 15.5's examination; G2348 R4.1's walker 3 the cost). Punned where the
+    // O-874's 15.6.4 sentence: the raw-layer retention rules do not limit 15.5's examination; G2348 R4.1's walker 3 the cost). A crossing
+    // no bound is read for (LenderKind.Unsupported, O-889 (A'), until PLAN G2415) rests the position, with its input's located
+    // Unsupported_Kd, only where its phases (0 and 1 together, or 2) find no input that lends the position through, in any order. Punned where the
     // referent is punnable for every binding (TyCtxt.Punnable Every) and an exclusive layer some input met with write authority, outside a
     // Type argument, on a path that lasts the position, could hold it as a punned Place (SPEC 5.2), which only G562's sized fit decides:
     // the position keeps its first row alone, which the declaration check records as the located Unsupported_Kd. Each walk runs under its
@@ -268,6 +270,7 @@ public sealed partial class Binding
         }
 
         var (rows, punned, runShared) = (this.lendingRows.Count, false, Reused(ref this.lendingShared, this.retentionArguments.Count));
+        var (sites, resting) = (this.lendingUnsupported.Count, false); // O-889 (A')'s Unsupported crossings met for this position.
         for (var phase = 0; phase < 3; phase++)
         {
             var lent = false; // Phase 1 decides once every input's crossings are walked (M's R1-C1: their limits are the position's in any order).
@@ -285,20 +288,23 @@ public sealed partial class Binding
                 _ = this.Limited(at, refused);
                 this.Restore(site);
                 punned |= met.Layered;
-                var unsupported = met.Unsupported || crossed.Unsupported; // A crossing no bound is read for rests the position (O-889 (A')).
-                if (unsupported && at is not null && !this.lendingUnsupported.Contains(at))
+                var unsupported = met.Unsupported || crossed.Unsupported; // A crossing no bound is read for (O-889 (A')).
+                if (unsupported && !this.lendingUnsupported.Contains(at ?? throw new InvalidOperationException("A retention walk ran with no site (InternalInvariant).")))
                 {
                     this.lendingUnsupported.Add(at);
                 }
+
+                resting |= unsupported;
 
                 runShared[input] = phase == 0 ? met.Shared : runShared[input]; // Phase 2 reads phase 0's answer over the same run (the same position, marks and lenders).
                 var (through, shared) = phase < 2 ? (met.Through, false)
                     : retained[input] ? (met.Through || crossed.Through, runShared[input] || met.Shared || crossed.Shared)
                     : (met.RawThrough || crossed.RawThrough, met.RawShared || crossed.RawShared);
-                lent |= through || unsupported;
+                lent |= through;
                 if (lent && phase != 1)
                 {
                     this.lendingRows.RemoveRange(rows, this.lendingRows.Count - rows);
+                    this.lendingUnsupported.RemoveRange(sites, this.lendingUnsupported.Count - sites);
                     return;
                 }
 
@@ -310,7 +316,14 @@ public sealed partial class Binding
 
             if (lent)
             {
+                this.lendingUnsupported.RemoveRange(sites, this.lendingUnsupported.Count - sites);
                 return; // Phase 1 forms no row.
+            }
+
+            if (resting && phase > 0)
+            {
+                this.lendingRows.RemoveRange(rows, this.lendingRows.Count - rows);
+                return; // An Unsupported crossing rests the position only where no input lends it through (the code review's RA1).
             }
         }
 
