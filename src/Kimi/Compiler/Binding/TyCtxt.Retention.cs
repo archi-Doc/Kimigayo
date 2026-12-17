@@ -192,9 +192,11 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
 /// an instantiated Type's are one entry only where the call's Subst names the callee's own Types (a self-recursive generic call, a
 /// Closure or a nested function inside the callee): the Types are then one and their rows are joined. <see cref="Handed"/>: where
 /// <see cref="Kept"/> is not null, the kept Types this output's walk meets that a callable the callee's declaration hands its body
-/// writes (SPEC 15.6.4 "through its result or its writes"; PLAN G935, C-370, the owner's O-398 (a)). Immutable.</summary>
-internal sealed class OutputRetention(int output, StorageRetention own, (BoundType? Type, StorageRetention Retention)[] reached, StorageRetention all, FunctionKoto? kept, BoundType[] handed)
+/// writes (SPEC 15.6.4 "through its result or its writes"; PLAN G935, C-370, the owner's O-398 (a)). <see cref="OwnTypes"/>: the Types
+/// of the Own roots, where <see cref="Own"/> lies. Immutable.</summary>
+internal sealed class OutputRetention(int output, StorageRetention own, BoundType[] ownTypes, (BoundType? Type, StorageRetention Retention)[] reached, StorageRetention all, FunctionKoto? kept, BoundType[] handed)
 {
+    private readonly BoundType[] ownTypes = ownTypes;
     private readonly (BoundType? Type, StorageRetention Retention)[] reached = reached;
     private readonly BoundType[] handed = handed;
 
@@ -216,6 +218,11 @@ internal sealed class OutputRetention(int output, StorageRetention own, (BoundTy
 
     internal StorageRetention Own { get; } = own;
 
+    /// <summary>Gets the Types (Origins erased, named as a Reached entry's) at which the output's walk entered its root storage: each
+    /// referent past the first exclusive layers met through parts held by value, so a written value of <see cref="Own"/> lies there
+    /// (Binding's WrittenValues places it by these Types, as a Reached entry). Empty where the walk entered no Own root.</summary>
+    internal ReadOnlySpan<BoundType> OwnTypes => this.ownTypes;
+
     internal ReadOnlySpan<(BoundType? Type, StorageRetention Retention)> Reached => this.reached;
 
     internal StorageRetention All { get; } = all;
@@ -231,7 +238,7 @@ internal sealed class OutputRetention(int output, StorageRetention own, (BoundTy
             return false;
         }
 
-        if (this.reached.Length != other.reached.Length || !this.handed.AsSpan().SequenceEqual(other.handed))
+        if (this.reached.Length != other.reached.Length || !this.handed.AsSpan().SequenceEqual(other.handed) || !this.ownTypes.AsSpan().SequenceEqual(other.ownTypes))
         {
             return false;
         }

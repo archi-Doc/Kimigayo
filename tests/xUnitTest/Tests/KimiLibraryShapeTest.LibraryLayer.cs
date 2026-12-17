@@ -480,10 +480,13 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionSources"] = Rule.Program, // The retention sources' walk.
             ["Binding.retentionWalked"] = Rule.Program,
             ["Binding.retentionMet"] = Rule.Program, // The retention rows' walk.
-            ["Binding.retentionArguments"] = Rule.Program, // Filled's instantiated inputs, per computation (PLAN G935).
-            ["Binding.retentionFills"] = Rule.Program, // Filled's answers, per computation.
+            ["Binding.retentionArguments"] = Rule.Program, // The contract's instantiated inputs, per computation (PLAN G935).
+            ["Binding.retentionValues"] = Rule.Program, // Compose's values, per computation (PLAN G2301), cleared at its start and EndRetention.
+            ["Binding.retentionPartRuns"] = Rule.Program, // Parts' runs, as retentionValues.
+            ["Binding.retentionPartList"] = Rule.Program,
+            ["Binding.retentionPartDepths"] = Rule.Program, // Parts' walk (Enters' depths).
+            ["Binding.retentionSites"] = Rule.Program, // Sites' answer (WrittenValues).
             ["Binding.retentionHidden"] = Rule.Program, // HiddenKinds' answers per kept Type, per Storages.
-            ["Binding.retentionHiddenSeen"] = Rule.Program, // HiddenKind's walk, per input.
             ["Binding.retentionLent"] = Rule.Program, // Lent's walk (Lends), per input: the states met, cleared at each query's start (PLAN G2347).
             ["Binding.retentionReaches"] = Rule.Program, // Writes' walk (WrittenThrough), per handed callable.
             ["Binding.retentionHandedTypes"] = Rule.Program, // HandedTypes' answer for the output written last.

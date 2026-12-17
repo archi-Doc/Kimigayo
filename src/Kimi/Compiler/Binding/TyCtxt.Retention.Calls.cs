@@ -67,8 +67,8 @@ internal sealed partial class TyCtxt
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
         {
             var requirement = contract.Contract!.Requirements[i];
-            var reference = requirement.Contract; // SF-15: a bound reference (BoundContracts), or the declaration, which is no reference.
-            var subst = this.Synthesized(requirement.Symbol, self, ReferenceEquals(HirTables.Symbol(reference.Declaration), reference) ? null : reference.Type);
+            var reference = requirement.Contract; // SF-15: a bound reference (BoundContracts), or the declaration, read by its own reference.
+            var subst = this.Synthesized(requirement.Symbol, self, ReferenceEquals(HirTables.Symbol(reference.Declaration), reference) ? this.SelfType(reference) : reference.Type);
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, signatures) && this.AccessorSignature(property.Setter, subst, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, signatures);
@@ -254,7 +254,8 @@ internal sealed partial class TyCtxt
     // which the handing callee `definition`'s body makes, decided once, by the instance: null for an entry with no Declared, which the body
     // cannot call by a declaration, or through which nothing that can carry a Loan passes (Binding.CallMayCarry; the Limit where that walk
     // met Binding's Limit); a Closure's and an Item's, the Value path's record (Retains); a requirement's on a Self with no abstract part,
-    // other than a Property's accessor, the requirement's own contract (ContractRetains), never its witness's; else an erased record, whose
+    // other than a Property's accessor, the requirement's own contract (ContractRetains) through the Contract reference the Self's
+    // conformance states (Binding.ConformanceReference), never its witness's; else an erased record, whose
     // Origins the handing callee chooses (`host`, ErasedCallee.Host), with no memo of its own (the handing contract's memo holds it): a
     // Function value's by its own Type, its stated result and its per-call Origins with its Binder, also where a Callable bound's instance
     // is that Type (design-t section 2); a requirement's on an abstract Self, an accessor's and an abstract F's by the entry's signature, an
@@ -264,11 +265,7 @@ internal sealed partial class TyCtxt
         var value = entry.Instance;
         var closure = value is null ? null : Closure(value);
         var core = value is null ? null : Binding.CallableCore(value);
-        var receiver = value is null ? null : this.BoundedReceiver(value);
-        if (closure is not null)
-        {
-            receiver = binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure);
-        }
+        var receiver = this.HandedReceiver(value);
 
         var (signature, binder) = core is { Kind: BoundTypeKind.Function } ? (core, core.Binder) : (entry.Signature, entry.Binder);
         if (entry.Declared is null || !binding.CallMayCarry(signature, receiver, cases, out var complete))
@@ -287,14 +284,24 @@ internal sealed partial class TyCtxt
             return own is null ? CallRetention.Limit : this.Retains(value!, own, definition, cases);
         }
 
-        if (entry.Requirement is { Self.HasAbstractPart: false, Target.Property: null } requirement)
+        if (binding.HandedEvidence(entry) is not null && entry.Requirement is { } requirement)
         {
-            return this.ContractRetains(requirement.Target, requirement, definition, cases);
+            // The Contract's signature at the bound Self through the reference its conformance states (design-t 13.3; SPEC 8.6.1, 8.2.3).
+            var reference = binding.ConformanceReference(requirement.Self!, requirement.Declaring!) ?? requirement.Declaring;
+            return this.ContractRetains(requirement.Target, this.Synthesized(requirement.Target, requirement.Self!, reference), definition, cases);
         }
 
         BoundType[] inputs = receiver is null ? Inputs(signature) : [receiver, .. Inputs(signature)];
         return this.ErasedRetention(binding.DefinitionUse(definition), inputs, signature.Components[1], new(binder, entry.Requirement?.Declaring, Relates: true, host), cases);
     }
+
+    // SPEC 15.8.2, 8.10, 7.7.3 (PLAN G2296, G2301): the call receiver input of a handed callable's record, its input 0, by its instance: a
+    // Closure's (Binding.ClosureReceiver, in the receiver its Type admits), a Callable-bounded abstract value's (BoundedReceiver); null for
+    // any other, which has none. The one reading of it: RecordOf's record, and Binding's relations and links of the entry (Compose).
+    internal BoundType? HandedReceiver(BoundType? instance)
+        => instance is null ? null
+            : Closure(instance) is { } closure ? binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure)
+            : this.BoundedReceiver(instance);
 
     // The Closure Type a Value callee is without its acquisition layer (Binding.CallableCore), with a bound definition; null for any other.
     private static BoundType? Closure(BoundType callee)

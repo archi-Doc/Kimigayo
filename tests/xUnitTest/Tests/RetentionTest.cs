@@ -1166,7 +1166,8 @@ public sealed partial class RetentionTest
     // in its body and as a call instantiates it. `g` takes the T by value, so it writes what x's T hides, where it may store a part of
     // x (PLAN G963: `store 1` of map's contract, `store 1` of its body's call); the concrete call (T = `ref/i32`) has no such part.
     // The body's call has g's call receiver at input 0 (SPEC 15.6.4, 8.10; PLAN G2296): its result may hold what g's environment holds
-    // (0 Content), and x is input 1.
+    // (0 Content), and x is input 1. map's own record reads its body's call so: its result and store 1 may hold what g's environment
+    // holds beside x (8.10: the result may keep input Origins; 15.8.2: a captured shared reference keeps its external Origin).
     [Fact]
     public void CallableBoundsRelateTheirFixedOrigins()
     {
@@ -1177,7 +1178,7 @@ public sealed partial class RetentionTest
         Assert.Equal(["result {0 Content, 1 Value}"], ValueCalls(sets));
         var map = Bind("func map<F, T, U>(g: ref/F, x: T) -> U\n    F is Callable<(T) -> U>\n    return g(x@move)\n" +
             "var n = 1\nlet k = func (z: ref/i32) -> ref/i32 => z\nlet r = map(k@ref, n@ref)\n");
-        Assert.Equal("result {1 Value}, store 1: own {}, reached {1 Value}", Declared(map, "map"));
+        Assert.Equal("result {0 Content, 1 Value}, store 1: own {}, reached {0 Content, 1 Value}", Declared(map, "map"));
         Assert.Equal(["result {0 Content, 1 Value}, store 1: own {}, reached {0 Content, 1 Value}"], ValueCalls(map));
         Assert.Equal(["result {1 Value}"], Calls(map, "map"));
     }
@@ -1248,12 +1249,14 @@ public sealed partial class RetentionTest
     // callable that takes `y: E` (or `r: E`) by value writes what that E hides (PLAN G963: SPEC 15.6.4 route 2 for its own parameter),
     // where it may store a part of its argument (`*r.0 = r.1`) and what it reaches through `uniq/Self`: `store 1` (and `T.mk`'s `store 0`);
     // Holds' slot hides that storage too, its `T.Box` built over E (per carrier, R4-M154 Revision 3). MkE's bound generic premise and Mk's
-    // non-generic one reach CallRetention through TyCtxt.RequirementSignatures, the bound reference and null (selfcall SF-15 item 3).
+    // non-generic one reach CallRetention through TyCtxt.RequirementSignatures, the bound reference and the declaration's own reference (selfcall SF-15 item 3 as amended by T).
+    // A Function value held in a Field is of a common Function Type, Owned (design-t 14.1 F2: SPEC 15.6.4's hidden-environment sentence),
+    // so Maker's m (2) is kept nowhere; wrap is handed only E, so Holds' slot keeps y with no per-carrier fill of its own content.
     [Theory]
     [InlineData("contract MkE<E>\n    func mk(r: E) -> Self\nfunc f<T, E>(slot: uniq/T, y: E) -> ()\n    T is MkE<E>\n    slot@follow = T.mk(y@move)", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {1 Value}", "result {0 Value}, store 0: own {}, reached {0 Value}")]
     [InlineData("contract Absorb<E>\n    func absorb(self: uniq/Self, r: E) -> ()\nfunc f<T, E>(slot: uniq/T, y: E) -> ()\n    T is Absorb<E>\n    slot.absorb(y@move)", "store 0: own {0 Content, 1 Value}, reached {0 Content, 1 Value}, store 1: own {}, reached {0 Content, 1 Value}", "")]
-    [InlineData("contract Holds<E>\n    associate Box\n    func wrap(r: E) -> Self.Box\nfunc f<T, E>(slot: uniq/T.Box, y: E) -> ()\n    T is Holds<E>\n    slot@follow = T.wrap(y@move)", "store 0: own {0 Content, 1 Value}, reached {0 Content, 1 Value}, store 1: own {}, reached {0 Content, 1 Value}", "")]
-    [InlineData("struct Maker<E, T>\n    public var make: (E) -> T\nfunc f<T, E>(slot: uniq/T, y: E, m: Maker<E, T>) -> ()\n    slot@follow = m.make(y@move)", "store 0: own {0 Content, 1 Value, 2 Value}, reached {}, store 1: own {}, reached {1 Value, 2 Value}", "")]
+    [InlineData("contract Holds<E>\n    associate Box\n    func wrap(r: E) -> Self.Box\nfunc f<T, E>(slot: uniq/T.Box, y: E) -> ()\n    T is Holds<E>\n    slot@follow = T.wrap(y@move)", "store 0: own {0 Content, 1 Value}, reached {1 Value}, store 1: own {}, reached {1 Value}", "")]
+    [InlineData("struct Maker<E, T>\n    public var make: (E) -> T\nfunc f<T, E>(slot: uniq/T, y: E, m: Maker<E, T>) -> ()\n    slot@follow = m.make(y@move)", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {1 Value}", "")]
     [InlineData("contract Mk\n    func mk(r: ref/i32) -> Self\nfunc f<T>(slot: uniq/T, y: ref/i32 during o) -> ()\n    T is Mk\n    slot@follow = T.mk(y)", "store 0: own {0 Content}, reached {}", "untied")]
     public void PremisesAndInputsHandTheirCallables(string function, string expected, string call)
     {
@@ -1314,10 +1317,11 @@ public sealed partial class RetentionTest
     // PLAN G1985's groups (DECISIONS R7-M306; artifacts/units/g1985/attack.md), one row each past the first above: 2, the Origins one by
     // `outlives` both ways (l1p); 3, an identity supplied two steps down beside them (r1i); 4, the same with no Origin anywhere (x1i);
     // 5, a constructed form two steps down that holds slot's Type (p5i, commit B). Fail-before on dev d18f230c8: none kept y.
+    // A handed Function value's own entry (2) is of a common Function Type, Owned (design-t 14.1 F2), so neither spelling keeps it.
     [Theory]
     [InlineData("func f<T, V>(slot: uniq/T, y: V) -> ()\n    T is V\n    return", "func f<T>(slot: uniq/T, y: T) -> ()\n    return", "1 Value")]
-    [InlineData("func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    T is U\n    return", "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> T) -> ()\n    return", "1 Value, 2 Value")]
-    [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ()) -> ()\n    T is U\n    return", "func f<T, E>(slot: uniq/T, y: E, set: (uniq/T, E) -> ()) -> ()\n    return", "1 Value, 2 Value")]
+    [InlineData("func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    T is U\n    return", "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> T) -> ()\n    return", "1 Value")]
+    [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ()) -> ()\n    T is U\n    return", "func f<T, E>(slot: uniq/T, y: E, set: (uniq/T, E) -> ()) -> ()\n    return", "1 Value")]
     [InlineData(Box + "func f<T, V>(slot: uniq/B<T>, y: B<V>) -> ()\n    T is V\n    return", Box + "func f<T>(slot: uniq/B<T>, y: B<T>) -> ()\n    return", "1 Value")]
     [InlineData(Box + "func f<T, V>(slot: uniq/T, y: V) -> ()\n    T is B<V>\n    return", Box + "func f<V>(slot: uniq/B<V>, y: V) -> ()\n    return", "1 Value")]
     [InlineData("func f<T, U, V>(slot: uniq/T, y: V) -> ()\n    T is U\n    U is V\n    return", "func f<T>(slot: uniq/T, y: T) -> ()\n    return", "1 Value")]
@@ -1337,8 +1341,8 @@ public sealed partial class RetentionTest
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: (X.(K<ref/i32 during o>).Y, i32), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during o>).Y, y: (X.(K<ref/i32 during o>).Y, i32), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: ref/(X.(K<ref/i32 during o>).Y), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during o>).Y, y: ref/(X.(K<ref/i32 during o>).Y), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Content")]
     [InlineData(KeyedY + "func f<X, V>(y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> X.(K<V>).Y\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return y@move", KeyedY + "func f<X, V>(y: X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> X.(K<ref/i32 during o>).Y\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return y@move", "result {0 Value}")]
-    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<V>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value, 2 Value")]
-    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<ref/i32 during o>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<V>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value, 2 Value")]
+    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<V>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<ref/i32 during o>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<V>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during o>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    origin o outlives p\n    origin p outlives o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref/i32 during p>).Y, y: X.(K<ref/i32 during p>).Y, u: ref/i32 during o, t: ref/i32 during p) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    V is ref/i32 during o\n    origin o outlives p\n    origin p outlives o\n    return", "1 Value")]
     [InlineData(SuppliedTwoDeep + KeyedY + "func f<X>(slot: uniq/" + SL + ", w: ref/X, u: ref/i32 during o, t: ref/i32 during p, y: X.(K<ref/i32 during o>).Y.(Q1).N.(Q0).W) -> ()\n    X is J3\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    X.(K<ref/i32 during o>).Y is Q1\n    X.(K<ref/i32 during p>).Y is R1<" + SL + ">\n    origin o outlives p\n    origin p outlives o\n    return", SuppliedTwoDeep + KeyedY + "func f<X>(slot: uniq/X.(K<ref/i32 during o>).Y.(Q1).N.(Q0).W, w: ref/X, u: ref/i32 during o, t: ref/i32 during p, y: X.(K<ref/i32 during o>).Y.(Q1).N.(Q0).W) -> ()\n    X is J3\n    X is K<ref/i32 during o>\n    X is K<ref/i32 during p>\n    X.(K<ref/i32 during o>).Y is Q1\n    X.(K<ref/i32 during p>).Y is R1<" + SL + ">\n    origin o outlives p\n    origin p outlives o\n    return", "4 Value")]
@@ -1352,14 +1356,18 @@ public sealed partial class RetentionTest
 
     // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): setting Origins aside makes no other Types one: an argument `ref/u8 during o` beside
     // `V is ref/i32 during o`, another associated Type and another subject keep slot free of y, as do a handed callable's result and write.
+    // The last two rows are held under PLAN G2395 (the owner's O-867 (A)): design-t 13.1's Abstract entry stands at every abstract place
+    // with no Type test, so mk's and set's entries for what their `X.(K<ref/u8 during o>).Y` hides stand at slot's `X.(K<V>).Y` too (an
+    // over-retention, refusing more and accepting nothing more). Removal: G2395's unit gives the Abstract entry its hiding part's Type,
+    // and both rows return to `store 0: own {0 Content}, reached`.
     [Theory]
-    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/u8 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return")]
-    [InlineData("contract K<B>\n    associate Y\n    associate Q\nfunc f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during o>).Q, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return")]
-    [InlineData(KeyedY + "func f<X, Z, V>(slot: uniq/X.(K<V>).Y, y: Z.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    Z is K<ref/i32 during o>\n    return")]
-    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<ref/u8 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return")]
-    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<ref/u8 during o>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return")]
-    public void SettingOriginsAsideJoinsNoOtherTypes(string function)
-        => Assert.StartsWith("store 0: own {0 Content}, reached", Declared(Bind(function + "\n"), "f"), StringComparison.Ordinal);
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/u8 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return", "store 0: own {0 Content}, reached")]
+    [InlineData("contract K<B>\n    associate Y\n    associate Q\nfunc f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref/i32 during o>).Q, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    return", "store 0: own {0 Content}, reached")]
+    [InlineData(KeyedY + "func f<X, Z, V>(slot: uniq/X.(K<V>).Y, y: Z.(K<ref/i32 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    Z is K<ref/i32 during o>\n    return", "store 0: own {0 Content}, reached")]
+    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<ref/u8 during o>).Y, u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return", "store 0: own {0 Content, 1 Value}, reached")] // PLAN G2395, O-867 (A)
+    [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<ref/u8 during o>).Y, E) -> (), u: ref/i32 during o) -> ()\n    X is K<V>\n    X is K<ref/i32 during o>\n    X is K<ref/u8 during o>\n    V is ref/i32 during o\n    return", "store 0: own {0 Content, 1 Value}, reached")] // PLAN G2395, O-867 (A)
+    public void SettingOriginsAsideJoinsNoOtherTypes(string function, string expected)
+        => Assert.StartsWith(expected, Declared(Bind(function + "\n"), "f"), StringComparison.Ordinal);
 
     // DECISIONS R7-M306 (F's ruling 1, item 4): the states the Origins-aside classes drop add no record of their own: a program answers as
     // its twin with slot spelled as y (`spelled`). A conflicting class, of f's premises or only with Origins set aside (two applications of
@@ -1577,12 +1585,13 @@ public sealed partial class RetentionTest
     // {1 Value}` for `k`, `own {1 Value}, reached {1 Value}` for `p, q`, and no row at all for `n` (fcd6a5381 too: the invalid
     // mkConcWnBad was accepted with an empty record). Since raw-c B1a (SPEC 15's S2-h2) the holder that a raw Field of W addresses
     // past a layer stating no Origin has no row (before, rule A's `0 Chain, 1 Value Chain`, untied), and dst's own storage keeps the
-    // declared rows only (`own {1 Value}`).
+    // declared rows only (`own {1 Value}`). A call reads the callee's instantiated signature (design-t 13.6 F4; O-840 (A)), so at a W of
+    // `u64` only (`n`) the call retains no Origin (15.6.4) and has no record.
     [Theory]
-    [InlineData("", "    public var k: raw/(raw/(raw/u8))\n    public init() => self.k = null\n", "reached {}", "reached {}")]
-    [InlineData("", "    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init()\n        self.p = null\n        self.q = null\n", "reached {}", "reached {}")]
-    [InlineData("", "    public var n: u64\n    public init() => self.n = 0\n", "reached {}", "reached {}")]
-    [InlineData("    func setQ(self: uniq/Self, q: raw/u8)\n", "    public var n: u64\n    public init() => self.n = 0\n    public func setQ(self: uniq/Self, q: raw/u8) => ()\n", "reached {0 Content, 1 Value}", "reached {1 Value}")]
+    [InlineData("", "    public var k: raw/(raw/(raw/u8))\n    public init() => self.k = null\n", "reached {}", "store 0: own {1 Value}, reached {}")]
+    [InlineData("", "    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init()\n        self.p = null\n        self.q = null\n", "reached {}", "store 0: own {1 Value}, reached {}")]
+    [InlineData("", "    public var n: u64\n    public init() => self.n = 0\n", "reached {}", "")]
+    [InlineData("    func setQ(self: uniq/Self, q: raw/u8)\n", "    public var n: u64\n    public init() => self.n = 0\n    public func setQ(self: uniq/Self, q: raw/u8) => ()\n", "reached {0 Content, 1 Value}", "")]
     public void EveryBindingOfTheKeptTypeGetsTheDeclaredRows(string requirement, string members, string declared, string bound)
     {
         var c = Bind("contract MakeK\n    func make(p: raw/(raw/u8), q: raw/u8) -> Self\n" + requirement + "struct W\n    Self is MakeK\n" + members +
@@ -1590,7 +1599,7 @@ public sealed partial class RetentionTest
             "func f<T>(dst: uniq/T, p: raw/u8)\n    T is MakeK\n    return\n" +
             "func g(q: raw/u8)\n    var x = W.init()\n    f(x@uniq, q)\nfunc h<X>(x: uniq/X, q: raw/u8)\n    X is MakeK\n    f(x, q)\n");
         Assert.Equal($"store 0: own {{0 Content, 1 Value}}, {declared}", Declared(c, "f"));
-        Assert.Equal([$"store 0: own {{1 Value}}, {bound}", $"store 0: own {{0 Content, 1 Value}}, {declared}"], Calls(c, "f"));
+        Assert.Equal([bound, $"store 0: own {{0 Content, 1 Value}}, {declared}"], Calls(c, "f"));
     }
 
     // SPEC 8.2.3, 15.6.4 (PLAN G935 c3-2; class 1): a call's record reads the callee's kept Type in its function's view. Under
@@ -1650,18 +1659,18 @@ public sealed partial class RetentionTest
     // View borrowing `*q` (under `v.source == c`, `use`'s result retains `q`), and a generic caller passing its own carriers to `map`
     // retains `a` through the bound `map`'s call instantiates; `g` takes the T by value and writes what it hides (PLAN G963: the
     // generic call's `store 1`, map's body call's `store 1`). Each bounded call has its callee's call receiver at input 0 (SPEC 15.6.4,
-    // 8.10; PLAN G2296), whose environment the result may hold (0 Content).
+    // 8.10; PLAN G2296), whose environment the result may hold (0 Content), and so do the bounded callees' own records (8.10, 15.8.2).
     [Fact]
     public void ErasedCarriersAreFixedOrigins()
     {
         var c = Bind(View + "func use<M, A>(mk: ref/M, q: uniq/i32 during c) -> A\n    M is Callable<(View<i32>{v}) -> A>\n    origin v.source == c\n" +
             "    let a = mk(View<i32>.init(data: q@follow@ref))\n    q@follow = 5\n    return a@move\n");
         Assert.Equal(["result {0 Content, 1 Value}"], ValueCalls(c));
-        Assert.Equal("result {1 Value}", Declared(c, "use"));
+        Assert.Equal("result {0 Content, 1 Value}", Declared(c, "use"));
         var generic = Bind(View + "func map<F, T, U>(g: ref/F, x: T) -> U\n    F is Callable<(T) -> U>\n    return g(x@move)\n" +
             "func use<M, G, A, B>(mk: ref/M, g: ref/G, q: uniq/i32 during c) -> B\n    M is Callable<(View<i32>{v}) -> A>\n    G is Callable<(A) -> B>\n" +
             "    origin v.source == c\n    let a = mk(View<i32>.init(data: q@follow@ref))\n    let r = map(g, a@move)\n    q@follow = 5\n    return r@move\n");
-        Assert.Equal(["result {1 Value}, store 1: own {}, reached {1 Value}"], Calls(generic, "map"));
+        Assert.Equal(["result {0 Content, 1 Value}, store 1: own {}, reached {0 Content, 1 Value}"], Calls(generic, "map"));
         Assert.Equal(["result {0 Content, 1 Value}, store 1: own {}, reached {0 Content, 1 Value}", "result {0 Content, 1 Value}"], ValueCalls(generic));
     }
 
@@ -1945,16 +1954,16 @@ public sealed partial class RetentionTest
     public void AnAbstractPartHoldsARawArgumentWhereThePremisesOrAnErasedCallableMakeItOne(string function, string expected)
         => Assert.Equal(expected, Declared(Bind("contract MakeW\n    func make(p: raw/(raw/u8), q: raw/u8) -> Self\n" + function + "\n"), "f"));
 
-    // PLAN G647 (SPEC 15.6.4's abstract-Type sentence; DECISIONS BU-66): a carrier occurs in an abstract part at any depth of its
-    // components, so a chain of projections over T keeps a raw argument's own value where `T is MakeW` hands the body a callee that
-    // may retain it in a T: the row through 34 projections is the row through one. A pin, not a regression: the walk (Occurs) once
-    // stopped at 32 components, and this pair has the same rows with that count, so no missed retention was shown.
+    // PLAN G647 (SPEC 15.6.4's abstract-Type sentence; DECISIONS BU-66, superseded in part by T's entry): the row through 34 projections
+    // over T is the row through one. `T.(Chain).Next` is not T without a premise (8.2.3), so make's T result is another Type's storage
+    // and dst's projection keeps no raw argument's own value at any depth (design-t 5.3: an abstract part meets only by one Type).
+    // A pin, not a regression: the walk (Occurs) once stopped at 32 components, and this pair has the same rows with that count.
     [Theory]
     [InlineData(2)]
     [InlineData(34)]
     public void ACarrierOccursInAnAbstractPartAtAnyDepth(int depth)
     {
-        Assert.Contains("1 Value", Row(1), StringComparison.Ordinal);
+        Assert.DoesNotContain("1 Value", Row(1), StringComparison.Ordinal);
         Assert.Equal(Row(1), Row(depth));
 
         static string Part(int projections) => "T" + string.Concat(Enumerable.Repeat(".(Chain).Next", projections));
@@ -1994,30 +2003,32 @@ public sealed partial class RetentionTest
     // an i32 position, which may retain no Origin of h (the owner's O-435 (a), SPEC 15.6.4 for results and writable storage alike; H's
     // `raw/i32 during self` is a layer with an Origin, F's G935 ruling 79), so it carries none of h's Loans. The rows of A5's verdicts are MirBorrowsTest's
     // AWriterOfWhatAPartHidesKeepsTheArgumentThere. Fails on 0658a2b82: every row but the two without a record (no callable, H2)
-    // has no record there (no position for a by-value part).
+    // has no record there (no position for a by-value part). A handed Function value's own entry is of a common Function Type, Owned
+    // (design-t 14.1 F2: SPEC 15.6.4's hidden-environment sentence), so no store keeps it (2), and a by-value x keeps what set writes
+    // only where the body can form set's slot from it (15.6.4 per argument).
     [Theory]
-    [InlineData("func f<T, E>(x: T, y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}, store 1: own {}, reached {0 Value, 1 Value, 2 Value}")]
-    [InlineData("func f<T, E>(x: Bx<T>, y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}, store 1: own {}, reached {0 Value, 1 Value, 2 Value}")]
-    [InlineData("func f<T, E>(x: (T, i32), y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}, store 1: own {}, reached {0 Value, 1 Value, 2 Value}")]
-    [InlineData("func f<T, E>(x: Option<T>, y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}, store 1: own {}, reached {0 Value, 1 Value, 2 Value}")]
-    [InlineData("func f<T, E>(x: Bx<Bx<T>>, y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}, store 1: own {}, reached {0 Value, 1 Value, 2 Value}")]
-    [InlineData("func f<T, E>(x: T, y: E, h: Wr<T, E>)", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}, store 1: own {}, reached {0 Value, 1 Value, 2 Value}")]
+    [InlineData("func f<T, E>(x: T, y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T, E>(x: Bx<T>, y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T, E>(x: (T, i32), y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T, E>(x: Option<T>, y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T, E>(x: Bx<Bx<T>>, y: E, set: (uniq/T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T, E>(x: T, y: E, h: Wr<T, E>)", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")] // C: h holds a common Function Type, Owned (14.1 F2)
     [InlineData("func f<T, E>(x: T, y: E)\n    T is Absorb<E>", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")]
-    [InlineData("func f<T, E>(x: T, y: E, set: (T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}, store 1: own {}, reached {0 Value, 1 Value, 2 Value}")]
-    [InlineData("func f<T, E>(x: T, y: E, set: (uniq/T) -> ())", "store 0: own {}, reached {0 Value, 2 Content}")]
+    [InlineData("func f<T, E>(x: T, y: E, set: (T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T, E>(x: T, y: E, set: (uniq/T) -> ())", "store 0: own {}, reached {0 Value}")]
     [InlineData("func f<T, E>(x: T, y: E)", "")]
-    [InlineData("func f<T, E>(x: T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(uniq/T during a) during u, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value, 2 Value, 3 Value, 4 Value}, store 1: own {}, reached {0 Value, 1 Value, 2 Value, 3 Value, 4 Value}")]
-    [InlineData("func f<T, E>(x: T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ())", "store 1: own {}, reached {0 Value, 1 Value, 2 Value, 3 Value, 4 Value}")]
+    [InlineData("func f<T, E>(x: T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(uniq/T during a) during u, E) -> ())", "store 0: own {}, reached {1 Value}, store 1: own {}, reached {1 Value}")] // C: ka and ku meet set by Origins only; f cannot form uniq/T during a from x
+    [InlineData("func f<T, E>(x: T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ())", "store 1: own {}, reached {1 Value}")] // C: as above; past ref/T set writes no T storage
     [InlineData("func f(h: H during o, y: uniq/i32 during o)", "store 0: own {}, reached {0 Value, 1 Value}")]
     [InlineData("func f(h: H2, y: uniq/i32 during o)", "store 1: own {0 Value}, reached {}")]
     [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q)\n    T is HoldsR<raw/u8>", "")]
     [InlineData("func f<T>(x: T.Box, y: raw/u8)\n    T is HoldsR<raw/u8>", "")]
     [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q)\n    T is HoldsRC<raw/u8>", "")]
     [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q)\n    T is HoldsR<Plain>", "")]
-    [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q, set: (uniq/T.Box, uniq/i32 during q) -> ())\n    T is HoldsR<raw/u8>", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}")]
-    [InlineData("func f<T>(x: T.Box, y: raw/u8, set: (uniq/T.Box, raw/u8) -> ())\n    T is HoldsR<raw/u8>", "store 0: own {}, reached {0 Value, 1 Value, 2 Content}")]
-    [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q, set: (uniq/T.Box, uniq/i32 during q) -> ())\n    T is HoldsRC<raw/u8>", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}")]
-    [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q, set: (uniq/T.Box, uniq/i32 during q) -> ())\n    T is HoldsR<Plain>", "store 0: own {}, reached {0 Value, 1 Value, 2 Value}")]
+    [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q, set: (uniq/T.Box, uniq/i32 during q) -> ())\n    T is HoldsR<raw/u8>", "store 0: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T>(x: T.Box, y: raw/u8, set: (uniq/T.Box, raw/u8) -> ())\n    T is HoldsR<raw/u8>", "store 0: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q, set: (uniq/T.Box, uniq/i32 during q) -> ())\n    T is HoldsRC<raw/u8>", "store 0: own {}, reached {0 Value, 1 Value}")]
+    [InlineData("func f<T>(x: T.Box, y: uniq/i32 during q, set: (uniq/T.Box, uniq/i32 during q) -> ())\n    T is HoldsR<Plain>", "store 0: own {}, reached {0 Value, 1 Value}")]
     public void WhatAPartHidesIsWrittenWhereverAnInputsWalkMeetsIt(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(HiddenWritableShapes + function + "\n    return\n"), "f"));
 
@@ -2027,12 +2038,14 @@ public sealed partial class RetentionTest
     // `Bx<raw/T>` whose raw layer states no Origin; never past a borrow (`uniq/(ref/T during a)`) or a shared layer (`ref/(rc/Self)`).
     // The rows of A5's verdicts are MirBorrowsTest's
     // AWriterOfAFreshValueOfTheTypeKeepsTheArgumentThere. Fails on f7e5308d3: the rows with a fresh T keep nothing in `*x`.
+    // set's own entry is Owned (design-t 14.1 F2), and `*x` leaves the storages set may write where f cannot form their layer from it:
+    // `ref/T during a` (15.6.5) and the payload past `raw/T`, which holds nothing (15.6.4's raw sentence).
     [Theory]
     [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/T) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content, 1 Value, 2 Value, 3 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value, 2 Value, 3 Value}")]
-    [InlineData("func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ())", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value, 2 Value, 3 Value, 4 Value}")]
+    [InlineData("func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ())", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {1 Value}")]
     [InlineData("contract PutRc<E>\n    Self is ObjectPayload\n    func put(slot: uniq/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
     [InlineData("contract PutRc<E>\n    Self is ObjectPayload\n    func put(slot: ref/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
-    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/Bx<raw/T>) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content, 3 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value, 2 Value, 3 Value}")]
+    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/Bx<raw/T>) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {1 Value, 2 Value, 3 Value}")]
     public void AWriterOfAFreshValueOfTheTypeWritesItsStorage(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(HiddenWritableShapes + function + "\n    return\n"), "f"));
 
@@ -2142,7 +2155,7 @@ public sealed partial class RetentionTest
         var c = Bind("func f<C, T, E>(c: C, y: E, set: (uniq/T, E) -> ()) -> ()\n    return\n" +
             "func g<T>(value: uniq/i32 during o, other: T, set: (uniq/T, uniq/i32 during o) -> ()) -> ()\n    var v = value@move\n" +
             "    let child: uniq/i32 during o = v\n    let c = func [other@move] () => ()\n    f(c@move, child@move, set@move)\n");
-        Assert.Equal(["store 0: own {}, reached {0 Value, 1 Value, 2 Value}"], Calls(c, "f"));
+        Assert.Equal(["store 0: own {}, reached {1 Value}"], Calls(c, "f"));
         var unwritten = Bind("func f<C, E>(c: C, y: E) -> ()\n    return\n" +
             "func g<T>(value: uniq/i32 during o, other: T) -> ()\n    var v = value@move\n" +
             "    let child: uniq/i32 during o = v\n    let c = func [other@move] () => ()\n    f(c@move, child@move)\n");
