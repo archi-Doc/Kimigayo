@@ -2970,6 +2970,25 @@ public sealed partial class RetentionTest
     public void AProjectionCarriesALoanOfEachOriginItNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
+    // SPEC 15.5 under the owner's O-846 (b) (TyCtxt.SharedLending, the fact's rows): an exclusive position that an input lends only past a shared layer,
+    // here raw storage its referent owns (DECISIONS BU-91), is published with that input and the layer's referent, at any depth of the
+    // result or of a written output; a position another input lends through no shared layer, and one a Type without raw storage holds
+    // (O-843: sharing an Origin alone), are not.
+    [Theory]
+    [InlineData(true, ") -> uniq/(ref/i32 during self.a) during self", "result: 0 ref/i32")]
+    [InlineData(true, ") -> Option<uniq/(ref/i32 during self.a) during self>", "result: 0 ref/i32")]
+    [InlineData(true, ", o: uniq/Option<uniq/(ref/i32 during self.a) during self>)", "1: 0 ref/i32")]
+    [InlineData(true, ", w: uniq/(ref/i32 during self.a) during u) -> Option<uniq/(ref/i32 during self.a) during (self and u)>", "")]
+    [InlineData(true, ", o: uniq/((Option<uniq/(ref/i32 during self.a) during self>, Option<uniq/(ref/i32 during self.a) during self>)) during self)", "")] // o's sibling of the same Type lends each (V under both answers to O-861)
+    [InlineData(false, ") -> uniq/(ref/i32 during self.a) during self", "")]
+    public void AnExclusivePositionOnlyASharedInputLendsIsPublished(bool raw, string signature, string expected)
+    {
+        var c = MinimalEmissionTest.Analyze("struct Cells {a}\n" + (raw ? "    let cellar: raw/u8 during self\n" : string.Empty) + "    let first: ref/i32 during a\n" +
+            $"    func slot(self: ref/Self{signature} => $abort(\"x\")\n");
+        var lent = c.Types.SharedLending(Function(c, "slot").SymbolOf()!).Rows;
+        Assert.Equal(expected, string.Join(", ", lent.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}")));
+    }
+
     // A function's own contract, with no call substitution.
     internal static string Declared(Compilation c, string name) => Show(c.Types.Retains(Function(c, name).SymbolOf()!, null, null, []));
 

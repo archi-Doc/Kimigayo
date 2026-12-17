@@ -454,7 +454,7 @@ public sealed partial class Binding
             Reach(storage, node);
         }
 
-        foreach (var (storage, node, _, _, _, _) in this.storagePositions)
+        foreach (var (storage, node, _, _, _, _, _) in this.storagePositions)
         {
             Reach(storage, node);
         }
