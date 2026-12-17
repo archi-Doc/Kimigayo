@@ -403,7 +403,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: a root comparison whose solve found no solution (Bound): Unknown with no failure where the solve read a held pair since
-    // `heldMark` (no candidate and no conflict rests on one), else refuted at its first unsatisfied bound (OriginInference.Failure).
+    // `heldMark` (no candidate and no conflict rests on one) or published no failure (a solve that does not converge exits with Kind None,
+    // read as Unknown: PLAN G2394), else refuted at its first unsatisfied bound (OriginInference.Failure).
     private OwedContract Unsolved(int heldMark, in ComparisonFailure failure)
         => this.heldPairs != heldMark || failure.Kind == ComparisonFailureKind.None ? OwedContract.Rests : new OwedContract(ConstraintProof.Refuted, failure);
 
