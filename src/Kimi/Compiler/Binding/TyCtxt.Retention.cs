@@ -312,7 +312,7 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// Lent) that gives access, Type and lifetime together (Binding.Retention.Rows.cs, SharedLending): past a shared layer where it meets an
     /// own-authority lender only without write authority, through no shared layer where it meets one with write authority or an exclusive
     /// layer that can hold the referent by the shown fit, on one path that also lasts the position; the output itself never lends it past a
-    /// shared layer, and otherwise lends as any input does (until the owner's O-861: Binding.SharedLending's interim); a row forms only where
+    /// shared layer, and otherwise lends as any input does (the owner's O-861 (B)); a row forms only where
     /// no input lends the position through no shared layer and none is undecided. Punned: the referent is punnable for every binding and an
     /// exclusive layer met with write authority could hold it as a punned Place (SPEC 5.2), which the declaration check records as the
     /// located Unsupported_Kd until PLAN G562's sized fit; a Punned position has one row.

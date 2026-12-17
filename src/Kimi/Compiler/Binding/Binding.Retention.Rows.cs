@@ -465,10 +465,9 @@ public sealed partial class Binding
     // failure, or Binding's Limit); an own-authority lender met only without write authority lends it past a shared layer. Nothing met past
     // a Type argument counts (C-b).
     // The output whose storage holds the position never lends it past a shared layer: what it holds there it holds already. Through no
-    // shared layer it lends as any input does, each path bounded by its own layer's Life (Lasts): SPEC 15.5's letter, O-861 (B). Until the
-    // owner's O-861 decides whether it lends the position's own pointee (C-c, B's ruling 1, (A)), this is the interim that refuses no
-    // program either answer accepts; removal condition: O-861's answer ((A) adds the written graph held in restart/commits/; under (B)
-    // this rule is final). A row (output, layer, referent, input, Punned) forms for each input that lends the position past a shared layer
+    // shared layer it lends as any input does, each path bounded by its own layer's Life (Lasts): SPEC 15.5's letter (the owner's O-861
+    // (B): a written output's own pointee is a permitted lending path, limited only by lifetime). A row (output, layer, referent, input,
+    // Punned) forms for each input that lends the position past a shared layer
     // where no input lends it through no shared layer. Punned where the referent is punnable for every binding (TyCtxt.Punnable Every) and
     // an exclusive layer some input met with write authority, outside a Type argument, on a path that lasts the position, could hold it as
     // a punned Place (SPEC 5.2), which only G562's sized fit decides: the position keeps its first row alone, which the declaration check

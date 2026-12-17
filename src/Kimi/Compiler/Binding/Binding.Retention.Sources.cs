@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // Inputs: the contract's instantiated inputs, the walk's visits, the nodes of a Type's own layers and arguments (OwnNodes), the parts a
 // value holds (Holdings) and the pair layers' admitted cases (LayerAdmitted).
 // Outputs: per computation, the sources by node (retentionSources, with their layer paths, retentionPaths) and what a read through each
-// input meets (retentionLentLayers: each Lender, its kind, layer, bounding layer and state); per question, whether a position's Type can
+// input meets (retentionLentLayers: each Lender, its kind, layer and bounding layer); per question, whether a position's Type can
 // hold a source or an input lend its referent.
 // Invariants: a source is identified by its path (Revision 10): the layers it is formed through but those the premise catalog's
 // well-formedness rule relates to the layer above (Related), each of which a fit needs, so a Type is walked once per path; a fit compares
@@ -43,7 +43,7 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder, BoundType? Referent, bool Shared), bool> retentionBorrowAnswers = new(); // Borrows', alike.
     private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder), int> retentionWalked = new(); // Borrows' and Occurs' states, once each, reused.
     private readonly Dictionary<(BoundType Type, HoldStep Reach), int> retentionReaches = new(); // WrittenThrough's (Type, reach) depths, reused.
-    private readonly Dictionary<(BoundType Type, bool Written, BoundType? Life, bool Loan), int> retentionLent = new(); // Lent's walk, per input: the states met, each by its index (Lender.State).
+    private readonly HashSet<(BoundType Type, bool Written, BoundType? Life, bool Loan)> retentionLent = new(); // Lent's walk, per input: the states met.
     private readonly List<Lender> retentionLentLayers = new(); // What Lent met from each input (Lender), a run per input, per computation.
     private readonly Dictionary<(int Input, BoundType Position, PairCase[] Cases), bool> retentionLendAnswers = new(); // Lends' answers per computation, keyed by its view's cases (by reference).
     private (bool Walked, bool Any, int Start, int End)[] retentionLends = []; // Lent's walk per input of the computation (RetentionRows): any position, or its layers' run.
@@ -383,13 +383,13 @@ public sealed partial class Binding
         }
         else if (OwnLender(entry))
         {
-            this.retentionLentLayers.Add(new(exclusive ? LenderKind.Authority : LenderKind.Shared, entry, type, false, -1));
+            this.retentionLentLayers.Add(new(exclusive ? LenderKind.Authority : LenderKind.Shared, entry, type, false));
         }
         else
         {
             if (exclusive)
             {
-                this.retentionLentLayers.Add(new(LenderKind.Own, entry, type, false, -1));
+                this.retentionLentLayers.Add(new(LenderKind.Own, entry, type, false));
             }
 
             this.Lent(entry.Part!, exclusive, type, loan: false);
@@ -408,7 +408,7 @@ public sealed partial class Binding
     // Lends' walk over Holdings from an input: a Type read with write authority (`written`) or without, on a path whose borrows the layer
     // `life` bounds (SPEC 15.6.3: a reborrow lies within the outermost exclusive layer it is formed through, a borrow past a shared layer
     // within the last such layer; none for a by-value input's own storage; an rc or arc handle states none and changes none), and past a
-    // Type argument or not (`loan`), each state once per input, numbered in the order it is entered (retentionLent). It publishes what it
+    // Type argument or not (`loan`), each state once per input (retentionLent). It publishes what it
     // meets onto retentionLentLayers (Lender): what lends by an authority of its own (OwnLender: an abstract part, raw storage a value
     // owns, the object behind a view of an open struct), with write authority or without, a part Binding did not bind and Binding's Limit
     // (an incomplete run), and each exclusive layer met with write authority. It goes past every entry but an own-authority lender, a raw
@@ -418,8 +418,7 @@ public sealed partial class Binding
     // where the Loan's Type lends (an iterator's `next`, G2375's revision 1).
     private void Lent(BoundType type, bool written, BoundType? life, bool loan)
     {
-        var state = this.retentionLent.Count;
-        if (!this.retentionLent.TryAdd((type, written, life, loan), state))
+        if (!this.retentionLent.Add((type, written, life, loan)))
         {
             return;
         }
@@ -427,7 +426,7 @@ public sealed partial class Binding
         var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out var complete);
         if (!complete)
         {
-            this.retentionLentLayers.Add(new(LenderKind.Undecided, default, life, loan, state));
+            this.retentionLentLayers.Add(new(LenderKind.Undecided, default, life, loan));
         }
 
         for (var i = run.Start; i < run.End; i++)
@@ -435,7 +434,7 @@ public sealed partial class Binding
             var entry = this.retentionHeld[i];
             if (OwnLender(entry))
             {
-                this.retentionLentLayers.Add(new(written ? LenderKind.Authority : LenderKind.Shared, entry, life, loan, state));
+                this.retentionLentLayers.Add(new(written ? LenderKind.Authority : LenderKind.Shared, entry, life, loan));
                 continue;
             }
 
@@ -446,14 +445,14 @@ public sealed partial class Binding
 
             if (entry.Part is not { } part)
             {
-                this.retentionLentLayers.Add(new(LenderKind.Undecided, entry, life, loan, state)); // A part Binding did not bind: any.
+                this.retentionLentLayers.Add(new(LenderKind.Undecided, entry, life, loan)); // A part Binding did not bind: any.
                 continue;
             }
 
             var borrow = Dereference(entry);
             if (written && entry.Step == HoldStep.Exclusive && borrow)
             {
-                this.retentionLentLayers.Add(new(LenderKind.Exclusive, entry, life ?? type, loan, state));
+                this.retentionLentLayers.Add(new(LenderKind.Exclusive, entry, life ?? type, loan));
             }
 
             var step = EntryStep(entry);
@@ -630,9 +629,8 @@ public sealed partial class Binding
     private readonly record struct RetentionSource(int Node, int Input, BoundType? Own, Hold? Through, BoundType? Signature, (int Start, int Count) Path, bool Shared);
 
     // What Lent's walk met from an input (SPEC 15.5, 15.6.3): its kind, its entry (the layer for Exclusive and Own), the layer whose Origin
-    // bounds a borrow formed on its path (Life; null: none), whether it lies past a Type argument (Loan), and the state it was met in
-    // (State: its index in the input's walk, retentionLent; -1 at the input's own layer, above the walk's root).
-    private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan, int State);
+    // bounds a borrow formed on its path (Life; null: none) and whether it lies past a Type argument (Loan).
+    private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan);
 
     // How Lent met a lender: an exclusive layer with write authority (Exclusive); the input's own exclusive layer (Own); an own-authority
     // lender (OwnLender) with write authority (Authority) or only without it (Shared); a part Binding did not bind or an incomplete run
