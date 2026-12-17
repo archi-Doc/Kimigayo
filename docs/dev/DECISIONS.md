@@ -34268,8 +34268,11 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     comparison's parts (OweSignature) alike; on C1's head before this merge it served the roots only.
   - Amended by R7-M422: of the Known limits, inpc-nt-v (accepted by C1 alone) and b1-pst-i (V by O-802 (A); accepted only once C1 and
     RR-1 c2 are merged) are accepted with C1's projection atom: h's per-call Origin is solved as the meet of e and b, and the inner layer's atom
-    outlives b through the required input's d-layer and `d outlives b` (AssociatedCapabilityOriginTest's rows, pinned ""; the cause read,
-    not traced).
+    outlives b through the required input's d-layer and `d outlives b` (AssociatedCapabilityOriginTest's rows, pinned ""). Traced for
+    b1-pst-i: RR-1 c2's solve gives h's per-call Origin the meet `b and e` (O-802 (A), ContractRelations.Bound/Solved), and C1's
+    WellFormedPremises atom step asks the projection as one question, its atom (15.2.3), which OweSignature -> FirstUnproven -> OwedFit
+    -> ComparedFit proves whole from the comparison's premises (the required input gives `atom outlives d` and `d outlives e`; the
+    declared `d outlives b`), not through OwedFit's parts arm.
 - **R7-M418 An input lends an exclusive layer only on one path of its lender walk that gives access, Type and lifetime; the declaration
   check reads one fact (SPEC 15.5; PLAN G2348, G2374)** (Back; class 1; Major, an acceptance mover, accepted to refused; Q-1317, D-1967;
   landing 97bac1248)
@@ -34594,6 +34597,9 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - O-884 (A) (`owner-answer-o884.md`, 12-17 16:3x): g2215/p/form-v and hd-v are named temporary V losses of C1 under PLAN G2215.
     - O-887 (B)+(ii) (`owner-answer-o887.md`, 12-17 18:1x): no C1 change; the question is G2411's (an abstract pointee states
       OwnedOrigins(C)); its named class-3 V losses t-aop-i and t-aop2-i are removed by O-757's 2c.
+    - Owner O-890 (A) (12-17 20:50): l2-cid-i, l3-cid-i, l2-cown-i and l3-cown-i (I; dev refuses each only at its Constraint's own Type,
+      a record SPEC 15.6.1 does not give) are accepted with C1. They are exposures of G2416 (the 15.5 record dropped in a generic
+      function with a where row) and are named as G2416's routes. l2-cid-v is V gained by the same 15.6.1 reading.
   - **Rejected** (fix round): the plain form of phase 1 without the identity test (three I programs gain a dependent duplicate UOR: g2138 f-meth-k-i,
     g2242 mem-w-i, gains/c2 ts1d-i); removing C1's arms for the D9 losses (changes nothing, `fix1/phase2d/arm-removal-trial.diff`).
   - **Amends** R7-M413, R7-M277, R7-M359, R7-M417 and BU-302 (lines below); PLAN G2134, G2138, G2145 and the rows of PLAN-5.
