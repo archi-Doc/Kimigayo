@@ -443,7 +443,7 @@ public sealed partial class Binding
     // leaves slots open forms no Type, and the construction that solves them does.
     private void FormWrittenClauses(BoundType formed, Koto use)
     {
-        if (this.formingBody.IsBody && this.StatesClauses(formed) && !formed.OriginArguments.Contains(null!))
+        if (this.formingBody.IsBody && this.StatesClauses(formed))
         {
             this.FormOwnClauses(formed, use);
         }

@@ -213,10 +213,13 @@ public sealed partial class Binding
     // to state next (1 for the first; 0 for none).
     private static (Koto? Declaration, int Next, int Slot) ClausesOf(BoundType type) => (type.Symbol?.Declaration, 0, 0);
 
-    // Whether a use of `type` may owe a clause (NextClause): it has Origin arguments, which its declaration's and containers' clauses
-    // relate, or its clauses read its Type arguments (ReadsTypeArguments).
+    // Whether a use of `type` may owe a clause (NextClause): its Origin arguments are complete, so a slot left open (an omitted Origin that
+    // a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing here and its clauses are owed where it is bound, and it
+    // has Origin arguments, which its declaration's and containers' clauses relate, or its clauses read its Type arguments
+    // (ReadsTypeArguments).
     private bool StatesClauses(BoundType type)
-        => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 || this.ReadsTypeArguments(type);
+        => type.OriginArguments.Count == (type.Symbol?.Schema?.Origins.Count ?? type.OriginArguments.Count) && !type.OriginArguments.Contains(null!) &&
+            (OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 || this.ReadsTypeArguments(type));
 
     // Whether `type`'s clauses (NextClause) read its Type arguments: its declaration publishes a formation, which its Type arguments alone
     // may instantiate (O-757 (A): `Z<ref/i32 during o>`). Its declared relations and its containers' clauses read its Origin arguments alone.
