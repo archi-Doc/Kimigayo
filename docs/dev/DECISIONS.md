@@ -34042,6 +34042,86 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - (b) A transitive fact selected in head scopes: it opens `m-ref2-i`.
     - (c) A transitive fact shared by the body: it walks paths no use takes (`m-grow-v`'s chain), and its rests are not the use's.
     - (d) r8's copy of the column: it opens `c11when-i`.
+- **R7-M415 A handed callable keeps what a direct call of it keeps; at a known Self, by its conformance alone** (Back, 2026-12-17; PLAN G2301; design-t r6 to r8; M's reads r6 to r8; owner O-840 (A), O-860 (A)) SPEC 15.6.4, 15.6.1, 8.6.1, 8.8.2, 8.9.2, 8.2.3, 15.3.5.
+  - **Rule (known Self):** a function requirement handed at a Self with no abstract part (`Binding.AtKnownSelf`; not a Property's accessor) is read by the Contract's signature at that Self through the
+    reference that the conformance its fact selects states (`Binding.KnownConformance`: the conformance of that Contract declaration whose reference at Self is the fact's, Origins set aside; exact by 8.9.1,
+    so two matches with different references select none). The handing contract relates the Origins at each same place of the two references both ways (`ConformanceArguments`) and assumes, under
+    `OriginPremiseRule.Handed`, what every use of that conformance owes at Self (`AssumeConformanceConditions`), read by the record's key alone through G2389's fact (R7-M414): the supplied premises'
+    evidence (`SupplyPremises`) and every path's own conditions (`PathConditions`, in the scope of Self's declaration), with the conditions of the evidence for its `when` premises where each of them has
+    evidence. That evidence is the Origin-free match again, its reference related to the atom's at each same place, or a built-in row (a composed one's by its parts); it is read once per atom, and a Type
+    past the height limit has no content. Nothing is discharged: a record has no premise of a use. It writes no R4-M52 relations for that entry.
+  - **Reason:** O-840 (A): the handed requirement keeps what its direct call at that Self keeps, and a direct call relates only what the conformance relates (8.2.3: Contract arguments are invariant;
+    8.6.1, 8.8.2: every use of the conformance owes its published conditions and those of the evidence for its `when` premises, so a contract it is handed to may assume them). O-860 (A): one fact,
+    G2389's, read by the use's walk (`OweEvidence`) and by the record; the record copies no column.
+  - **Every path's own conditions** (M's G2389 r1 note): a use may prove a `when` atom by a premise of its own at a closed Type (b-idp's shape, S declaring no K), where the Origin-free match finds no
+    evidence; the path's own conditions are still assumed, as r8 assumed them. The union's cost (8.9.2): a record has no premise of a use, so it cannot discard a path's conditions that the use's premises establish, and assumes every available path's; `t-restart/p/r-nalt-v` (V: CA's path has no remaining condition under g's `p outlives q`) is refused, as dev refuses it (CLC 52:5); an extra premise only adds retention, so no I opens.
+  - **Rejected:** r8's copy of the column (`AddConformanceConditions`, `c11when-i`): it missed the `when` premises' evidence. Selecting the evidence in the use's scope: a record is a memo of its key, never
+    of the body that asks it.
+  - **Supersedes R4-M52 in part** (a known Self is no erased callee): `t2w2-d2-opn-v` and `d2-opnd-v` are accepted (dev refused the direct form). **Amends R7-M389:** its rows efi558 to efi562 change
+    by O-840 (A) (the handed Function Item's own instantiated signature keeps x, never the key), and its O-678 losses `vk-rowloc` and `vk-own` are won back.
+  - **Staged removal (stage T3):** Closure and Item rows (`Retains`) keep R4-M52's relations in T2cd. Section 2 of design-t gives no record row those relations; T3 removes them (named in T2's Ready and the
+    stage ledger).
+  - **A composed value's part in which no Loan can stand holds nothing of the composition** (15.6.4's raw sentence; design-t
+    14.2, 15.2): `Binding.HoldsNoLoan`, read by Bring and by Links for composed values: a raw layer whose step is Address, and a part
+    with no Origin and no abstract part at or below it (a scalar, an Origin-free aggregate); an input's own part is its own value.
+    **Variant A (the owner's O-867 (A)):** the Origin-free arm stays as revision 1 had it. Revision 2's sweep removed it (an Origin-free
+    composed part decided by `Meets`), which refused V programs dev accepts (`t-restart/out/r2-vs-r1.txt`: `interp-v`, `lend-v`,
+    `alias-v`, `n-hclo-v` and others), so T lands with the arm; the Origin-free input's own value is asked for by `MayHold` below.
+    The arm departs from 15.6's Holders sentence for a composed value: it leaves `hc-i`, `lend-i`, `lendf-i`, `alias-i`, `n-hclo-i`,
+    `n-lendreq-i`, `ne-hand-i` and `m-v-virt-i` accepted, as dev does (PLAN G2304, G2307, G2311; `hc-i`, `n-hclo-i` and `ne-hand-i`:
+    G2401).
+  - **Rule (composition):** a callable a contract hands its body keeps what its record keeps, composed (`Binding.Retention.Handed`: the least
+    fixpoint of what the body may pass each handed callable with a record and what it gives back, linked by the declared Types alone (`Meets`: Identical parts, a Borrow formed through a part, raw to raw, an object view place
+    conservatively; a handle place meets by its own Type only: a body forms a view from a handle or borrow, never a handle from a view or
+    borrow; M's ruling on design-t 5.3 (3), attack's `s5-rcbx-hr`),
+    brought to a storage through that storage's Whole closure). The handed relations are `OriginPremiseRule.Handed`: the Own closure leaves them
+    out, the Whole closure follows them. `Parts` (one walker of a declared Type's parts by reads) replaces HiddenKind and InputHolds.
+    **Supersedes G935's R1.3 fill** (Filled, Takes, Returns; Occurs and Hands go with them) **and amends R4-M154 rule 3** (Revision 9's fill)
+    and BU-66 for a callee with a record; an erased callee's own fill stays (Storages, HiddenFill).
+  - **R's exclusion is the input's own storage alone** (15.6.4; design-t 14.1): a pointer is never part of its own pointee (`Rows.Excluded`: `OwnStorage`), never a storage reached past a layer inside the
+    input's value. A handed Function value's own entry carries no Loan (15.6.4: its environment is Owned).
+
+  - **A handed requirement with no Declaring is read by its Contract's own reference as the key binds it** (M's ruling (b); 15.6.4 "for
+    a requirement the Contract's signature at the bound `Self`", 8.6.1): `TyCtxt.RequirementSignatures` passes a declaration's own
+    reference (its SelfType), which `HandedInstances` instantiates under the key's instance, so every requirement entry has a Declaring
+    and `Binding.HandedEvidence` forms its atom from it alone (no walk to the enclosing Contract). `HandedInstances` reads an entry's Self
+    and Contract reference by the substitution alone (they key the requirement call and hold no storage the record reads), so a Self
+    past Binding's storage bound is no Limit (design-t section 2; R7-T1's `req80`). **Amends R7-M173's SF-15 sentence**
+    ("Retention's RequirementSignatures the bound reference, else null"): a premise's signatures pass the bound reference, or the
+    declaration's own reference. `TyCtxt.RecordOf`'s `?? declared` is narrowed to a built-in row's own reference (row 2). Twins:
+    `t-restart/m-read/p/mr-gen-v`, `mr-proj-v` (V, accepted; dev CLC 21:5, 27:5).
+  - **A record's Own is placed where the record put it** (15.6.4 "through its writes"; design-t 13.1's Own row amended):
+    `OutputRetention.OwnTypes` publishes the storage Types at which the output's walk entered its Own root (past the first exclusive
+    layer from the root through parts held by value), and Compose's `WrittenValues` places Own by `Sites`, as a Reached entry, never at
+    the parameter's top referent. `rvTupUniqRcBad` and its Tuple, Option and Field twins are refused, as dev refuses them.
+  - **An input's own value asks for a handed callable's record wherever an output can hold a value of its Type** (15.6, Holders; 15.6.4
+    "retained only by a result or storage that can hold a value of its Type"; O-364 (a) (2)): `Binding.CallMayCarry` also answers true
+    where a by-value input, an exclusive input's referent or the call receiver has a holder among the result and the referents of the
+    non-shared parameters that holds a part of one Type with it or with a part it holds by value (Origins erased), or an abstract part (`MayHold`). `==`, `hash(ref/Self)`
+    and `less(Self, Self) -> bool` at a scalar stay free. `MayHold` is a may-filter: a sound over-approximation of `CanHold`'s test at
+    the instance, which stays the judgment (M's C1); past StorageBound Types it asks for the record, which decides, and only Binding's
+    Limit makes the record a Limit, as `MayCarry` (M's diff-read C1; `deep34-v`). Cost: the counts in the commit message; time on RP8's
+    hot path is K's slot.
+  - **Open limit, PLAN G2395 (the owner's O-867 (A)):** design-t 13.1's Abstract entry (what a handed callable's abstract result or
+    written part hides) stands at every abstract place with no Type test, so `RetentionTest.SettingOriginsAsideJoinsNoOtherTypes` rows
+    4 and 5 keep y's `Value` in store 0 (an over-retention: no acceptance moves over T's 1,372 programs). R2.4's probe
+    (`r24-probe/probe.txt`) found `Identical`, `OneButForOrigins`, `Fits` and `InForm` right (M's ruling `m-read/ruling-r24.md`), so
+    no Rows change; the rows are held at T's value with G2395 as the reason, and G2395's Back unit gives the entry its hiding part's Type.
+  - **The comparisons at Retention's sites** (R7-C3 C3c): Sites' two Origins-erased matches call `Fits` (Retention's one Origins-erased
+    Type test). `KnownConformance`'s two stay at their site with two rows of `TypeComparisonsOutsideTheJudgeStayAtTheirSites` (the owner's
+    O-869 (A)): `KnownConformance=1 declared`, R7-M414's Origin-free match, 8.9.1's selection key, of two published Types in the key's
+    scope; `=1 representation`, C12's guard over two images of one former (ContractType) in one scope, TyCtxt's interning. No judge member
+    answers it: `OneButForOrigins` is retention's may question (false without an identity premise), `IdentityProven` premise proof in a
+    view, and a premise-free "one Type" member would be a second meaning at the judge (F's `f-answer-r25.md`). **Removal:** the two rows
+    go when a record takes its conformance from the use's `SelectConformance` (R7-M414's other reader). `TyCtxt.Retention.cs:Same=3 record`
+    (OwnTypes, one more field of the record equality) stays while retention records are memoized by value.
+  - **Supersedes BU-66 in part (its G647 carrier-occurs fill) and R4-M154 Rev 3's per-carrier fill** where the carrier stands only in an
+    abstract part's projection that no premise makes the carrier's Type (8.2.3: `T.(Chain).Next` is not T without a premise; design-t
+    5.3): `t-restart/labels36/p/c-car-v2` (V) is accepted; `c-car-i2` (with `T.(Chain).Next is T`) stays refused. BU-66's fill rested on
+    the owner's 「すべて推奨どおり」; the reason that no longer holds is that a carrier met in such a projection was read as the carrier's
+    Type (K decides whether this needs the owner's word).
+  - **Supersedes O-360 (a) / BU-231 in part** (O-840 (A); 13.6 F4): the call of `n: u64`'s requirement reads the instantiated
+    signature, so a `W` of `u64` retains no Origin (RetentionTest EveryBinding rows 1584/1585: an empty record).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
