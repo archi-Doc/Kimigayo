@@ -34759,6 +34759,17 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     d-own-ex-i. Also I closed by O-895 (A)'s relabel: view-rest/g2348/rescope rs-and-own-v and rs-and-v, and the test row `by-value-own`
     (accepted to UC, the commit citing O-895 (A)). No other move in the 332 cells; the build's pair probe moved (see the hand-back).
   - **Overlap (M's C-5):** with G2399, whichever lands second re-runs the other's twin set (more positions reach phase 2).
+- **R7-M428 A declared pair layer read against an instance whose view selected its case is read in that case (SPEC 8.1.1; PLAN G2423)**
+  (Back; class 2; Q-1328, D-1976; landing 780a57af8)
+  - A declared pair layer read against an instance whose view selected its case is read in that case (`Selected`,
+    Binding.Retention.Declared.cs, BU-113's component; SPEC 8.1.1): the admitted case whose Form has the instance's constructor (Same),
+    else the owner case's target; the declared Type itself where it is no pair layer or the instance is one. One rule for its four readers:
+    Sites (a handed callable's written storages, Binding.Retention.Handed.cs), SignaturePast and DeclaredRun (StorageAt.Signature,
+    PlaceKey.Signature), and DeclaredComponent (RetentionAtom.Signature's component step, Atoms' RetentionParts, and SignaturePast's last
+    arm; now an instance member). It removes Sites' silent non-pairing at a pair slot, the cause of G2423's InternalInvariant
+    (CheckFaulted_Kd on valid programs). Rejected: a Sites clause for pair layers (a second copy of BU-113's pairing); giving the kept view
+    the instance's cases (R4-M246); reading any pair layer as abstract at its target (a coarser site, Links linking parts the write does
+    not produce); leaving the atom carrier on the old rule (B's ruling, 12-17: one rule replaces every existing use).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
