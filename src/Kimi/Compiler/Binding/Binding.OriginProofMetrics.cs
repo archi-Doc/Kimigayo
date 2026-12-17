@@ -14,7 +14,7 @@ public sealed partial class Binding
 /// </summary>
 internal sealed class OriginProofMetrics
 {
-    private readonly long[] edges = new long[(int)OriginPremiseRule.Value + 1];
+    private readonly long[] edges = new long[(int)OriginPremiseRule.Handed + 1];
     private long toReceiver;
     private long toStatic;
     private long unchanged;

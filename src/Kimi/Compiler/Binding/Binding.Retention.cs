@@ -14,8 +14,9 @@ namespace Kimi.Compiler;
 // them, so outside a computation the cases are unset (distinct from the empty view []) and a read of them is an InternalInvariant
 // (RetentionView.Cases). The cases are read only at the walk's direct calls of the producer (HeldRun, StoredRun, RetentionType, or the
 // `view` a walk position already takes); the producer and A5's key path never read the field. No computation starts while one is open.
-// The erased signature (ErasedSignature; DECISIONS R4-M154, Revision 9) is the one representation of a callable whose implementation the
-// call cannot see:
+// The erased signature (an instantiated signature Type with the Binder of its per-call Origins: a handed callable's HandedCallable, an
+// erased callee's ErasedCallee; DECISIONS R4-M154, Revision 9) is the one representation of a callable whose implementation the call
+// cannot see:
 // - Responsibility: what such a callable relates: each fixed Origin of an input outlives each fixed Origin of an output
 //   (AddErasedRelations), and the fixed Origins of its inputs are one where an output names a per-call Origin (JoinLent), both read from its
 //   signature alone; and, for an erased callee, what its declaration's own clauses state (AddClausePremises).
@@ -35,16 +36,12 @@ public sealed partial class Binding
     // RetentionState's value once the pass's bodies are bound and checked: outside every region version within a run.
     internal const int RetentionComplete = int.MaxValue;
 
-    // The occurrences in the contract being computed (RetentionAtom), the erased callable Types it names and each carrier's node,
-    // reused.
+    // The occurrences in the contract being computed (RetentionAtom), the callables it hands its body (HandedCallable: its Callable bounds
+    // and requirements, then the Function parts its Types hold, the list TyCtxt completes before the computation; Compose reads their Declared
+    // in the callee's kept view and their records, PLAN G2301; the relations their Signature's) and each
+    // carrier's node, reused.
     private readonly List<RetentionAtom> retentionAtoms = new();
-    private readonly List<BoundType> retentionCallables = new();
-    private readonly List<BoundType> retentionHanded = new(); // The Callable bounds' and requirements' signatures (RetentionPremises' bounds); Filled reads them with retentionCallables.
-
-    // The same two lists as the callee's declaration states them (ErasedSignature.Declared; the declared inputs' and result's Function
-    // parts), which Filled reads inside the binding of the callee's kept abstract Type (PLAN G935; D1: the walk state's Types).
-    private readonly List<BoundType> retentionOwnHanded = new();
-    private readonly List<BoundType> retentionOwnCallables = new();
+    private readonly List<HandedCallable> retentionHanded = new();
     private readonly Dictionary<BoundType, int> retentionCarriers = new(ReferenceEqualityComparer.Instance);
 
     // NeverFinite's walk and the regions it has read, reused.
@@ -80,29 +77,27 @@ public sealed partial class Binding
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
     private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredRawSources' visits, once per Type and position.
+    private readonly HashSet<(BoundType Self, BoundConformance Identity)> retentionEvidence = new(); // AssumeConformanceConditions' atoms read, per entry.
 
-    // G408B-16, G408B-17: the subjects of the findings a walk of the computation left undecided, from its first walk (HandedSignatures
-    // for a callee's contract, RetainsErased for an erased signature, each beginning it empty) to its rows: where a walk met a state past
-    // its bound where it asks and never entered it within the bound (Enters, the walks' Past reads), the Type of the value the missing
-    // finding concerns: the argument for the input fold and HiddenKind, `position` for Writes, the declared Type for ViewedDeclared, each
-    // part TyCtxt.HandedCallables left unentered past HandedBound, and each Type whose premise rows HandedSignatures read cut at the round
-    // bound (SPEC 8.3.3, G1406-70).
+    // G408B-16, G408B-17: the subjects of the findings a walk of the computation left undecided, from the walks that list its handed
+    // callables before it opens (TyCtxt.HandedSubjects: HandedSignatures' and TyCtxt.InstanceParts', each list beginning them empty) to
+    // its rows: where a walk met a state past its bound where it asks and never entered it within the bound (Enters, the walks' Past
+    // reads), the Type of the value the missing finding concerns: the argument for the input fold and Hidden, `position` for Writes,
+    // the declared Type for ViewedDeclared, each part TyCtxt.HandedCallables left unentered past HandedBound, and each Type whose premise
+    // rows HandedSignatures read cut at the round bound (SPEC 8.3.3, G1406-70).
     // The contract is Deep (its rows, CallRetention.IsDeep) only where a holder the rows name and one of these subjects can carry a Loan or
     // an address (HolderCarries, AnyCarries, after RetentionRows): a finding about a value that carries neither retains nothing, whatever
-    // the walk would have found, and elsewhere no verdict reads it (G408B-6 (3)). Cleared when the computation ends (EndRetention), so it
-    // holds HandedSignatures' and DeclareSignature's readings, which come before BeginRetention.
+    // the walk would have found, and elsewhere no verdict reads it (G408B-6 (3)). Cleared when the computation ends (EndRetention); the
+    // list's subjects, read before it opens, begin it.
     // Each subject carries the cases of the view it was read in (its writer's RetentionView.Cases), the one member MayCarry reads.
     private readonly List<(BoundType? Type, PairCase[] Cases)> retentionPast = new();
 
     // SPEC 15.6.4's abstract-Type sentence (DECISIONS BU-66): the computation is an erased callee's own (RetainsErased), whose
-    // implementation may retain any input at any abstract part (Binding.Retention.Rows.cs, Filled); every other fill is per input.
+    // implementation may retain any input at any abstract part (Binding.Retention.Rows.cs, Storages' erased arm, HiddenFill); a handed callable's
+    // rows are composed by its record (Binding.Retention.Handed.cs).
     private bool retentionErased;
     private bool retentionLimit; // Whether a walk of the computation was incomplete (CallRetention.Limit).
     private bool retentionUnsupported; // Whether the computation read a Limited premise table (PremiseClassesOf; CallRetention.Unsupported).
-
-    // Whether the walked declaration's premises identify Types (HasTypeIdentity over its constraint scope): then its declared inputs,
-    // result and handed signatures are taken in its view (Viewed; DeclareSignature, RetentionPremises).
-    private bool retentionViewed;
 
     // The views Identical judges in (SPEC 8.2.3: identity in the body the comparison stands in), set once per computation: the callee's
     // constraint scope for its kept reading (its declared Types: Parametric, OutputRetention.Handed), and for the instantiated one the
@@ -121,6 +116,9 @@ public sealed partial class Binding
     // which only rises within a run, so distinct states have distinct keys; Complete afterwards, which no mid-binding answer has.
     internal int RetentionState => this.retentionComplete ? RetentionComplete : this.regionVersion;
 
+    // The retention computations begun (BeginRetention), a test-visible work count (TyCtxt.Record's fixpoint: records computed per round).
+    internal int RetentionWork { get; private set; }
+
     // CI-F3 R3-Q1 (DECISIONS R7-M208): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
     // computation): [] for a callee with a declared target, whose declaration states its Types (DeclareSignature, R4-M246); a Closure's,
     // which has none (its declared Types are its inputs, BU-60), the call's.
@@ -138,15 +136,18 @@ public sealed partial class Binding
     // region its premises name is read at its value (AddRegionMeet), for every callee. `held`: the instance that holds a Value callee
     // (TyCtxt.HeldType; null on the declared path), read by ExtractHeldPremises, which enters its premises as an input's and reads the
     // walk under it; never one of `inputs`, the declaring Type (types?.Declaring) or its Origins
-    // (Instantiation). `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under and the view's cases;
-    // the kept reading's cases: KeptCases.
+    // (Instantiation). `bounds`: HandedSignatures' callables and declared parts, each instantiated as its inputs (its Signature, TyCtxt's
+    // HandedInstances) beside its declared signature, then the parts of the instance's Types no entry's Signature is (TyCtxt.InstanceParts,
+    // Declared null); the subjects of those walks (TyCtxt.HandedSubjects, the same query's) begin the computation's (retentionPast).
+    // `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under (TyCtxt.InstanceScope) and the view's
+    // cases; the kept reading's cases: KeptCases.
     internal CallRetention Retains(
         FunctionKoto callee,
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         Subst? types,
         BoundType? held,
-        ReadOnlySpan<ErasedSignature> bounds,
+        ReadOnlySpan<HandedCallable> bounds,
         RetentionView view)
     {
         var use = OriginBinder(callee);
@@ -155,6 +156,7 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
+            this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases)), view);
             this.DeclareSignature(target, inputs, result);
             environment = this.BeginRetention(use, inputs, result);
@@ -203,14 +205,22 @@ public sealed partial class Binding
     // does not enter: a virtual's comes with its receiver's, and a Contract reference's relates fixed Origins alone, which JoinLent joins.
     // Its implementation is unknown, so any abstract part of its outputs may hold each raw source's own value (rule 3, the owner's
     // reading of SPEC 15.6.4; DECISIONS BU-66).
-    // `cases`: the view's cases its instantiated inputs and result are read in; it has no declared Type, so its kept reading's are [].
-    internal CallRetention RetainsErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee, PairCase[] cases)
+    // `bounds`: the Function parts its Types hand it (TyCtxt.InstanceParts, Declared null: no declaration states them), whose subjects
+    // (TyCtxt.HandedSubjects) begin the computation's; it has no premise walk (HandedSignatures). `cases`: the view's cases its
+    // instantiated inputs and result are read in; it has no declared Type, so its kept reading's are [].
+    internal CallRetention RetainsErased(
+        Koto use,
+        ReadOnlySpan<BoundType> inputs,
+        BoundType result,
+        in ErasedCallee callee,
+        ReadOnlySpan<HandedCallable> bounds,
+        PairCase[] cases)
     {
         OriginPremiseEnvironment? environment = null;
         try
         {
             this.retentionDeclared.Clear();
-            this.retentionPast.Clear(); // No declaration and no premise walk (HandedSignatures): it begins with no subject.
+            this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(null, []), new(null, cases));
             if (callee.Binder is FunctionKoto declaration)
             {
@@ -219,11 +229,11 @@ public sealed partial class Binding
 
             environment = this.BeginRetention(use, inputs, result);
             this.retentionDeclared.Clear();
-            this.RetentionPremises(environment, null, callee.Binder, inputs, result, null, default);
+            this.RetentionPremises(environment, null, callee.Binder, inputs, result, null, bounds);
             this.AddClausePremises(environment, callee.Binder, callee.Types?.Declaring);
             if (callee.Types is { } types)
             {
-                this.AddConstraintPremises(environment, callee.Binder, types); // A Function value's and a destruction's state none.
+                this.AddConstraintPremises(environment, callee.Binder, types); // A Function value's, an abstract F's and a destruction's state none.
             }
 
             if (this.retentionLimit)
@@ -232,10 +242,10 @@ public sealed partial class Binding
             }
 
             var nodes = this.RetentionNodes(environment);
-            this.AddErasedRelations(environment, 0, callee.Binder);
+            this.AddErasedRelations(environment, 0, callee.Binder, OriginPremiseRule.Input);
             if (callee.Relates)
             {
-                this.JoinLent(environment, 0, callee.Binder, callee.Binder);
+                this.JoinLent(environment, 0, callee.Binder, callee.Host, OriginPremiseRule.Input);
             }
 
             this.AddOwnedParts(environment);
@@ -267,24 +277,30 @@ public sealed partial class Binding
     // identical Type: a skipped member's deeper chain is its walked mate's, Recurs-bounded, so the depth follows the first-walked member's
     // spelling. Each (subject, Contract) once; whether each substitutes (false: CallRetention.Limit). e2-7 (SPEC 8.3.3, 15.6.4;
     // G1406-70, BU-274, R7-M125): a reading cut at the round bound (FirstRows' Limited) keeps the rows it found, identities obtained
-    // before the limit, and lacks only rows past it, so the Type it read is a part past the bound (retentionPast), Deep where a holder
+    // before the limit, and lacks only rows past it, so the Type it read is a part past the bound (`subjects`), Deep where a holder
     // can carry (RetentionRows). That subject carries exactly when a missing row can matter: such a row hands a callable, a Function,
     // which MayCarry counts as carrying, and the Type names a parameter (a Type rooted in none has no row), which it counts too, so the
     // holders decide. The walk refuses once while the pass produces (ReadIdentityLimit at `use`, G1406-18 C2): the contract's one walk
-    // that refuses. It begins the computation's subjects (retentionPast) empty, so a walk no computation followed (its `false`, or an
-    // instance that does not substitute) leaves none to the next. `cases`: the kept reading's cases (KeptCases, read before the
-    // computation sets its views, CI-F2), in which each such subject is read (retentionPast): a Closure's, the call's; a declared
-    // callee's, [] (DECISIONS R7-M208, class i-s). The walk mixes the call's cased signature (i < own) with the callee's own premise
-    // Types, so an item's subject is read in the union: it carries wherever it carries in some case, which adds only SPEC 23.1.1's limit
-    // (Deep where a holder carries) and never a Language record.
-    internal bool HandedSignatures(Koto use, ReadOnlySpan<BoundType> signature, List<ErasedSignature> handed, PairCase[] cases)
+    // that refuses. Then a declared callee's declared Types (`signature`, its declared inputs and result) and the callables found are
+    // viewed (DeclaredParts) and their Function parts listed; a Closure's own Types are its instance's (BU-60), whose parts
+    // TyCtxt.InstanceParts lists. It returns its callables in `handed`, each in the callee's terms (Signature; Declared in its view: TyCtxt
+    // instantiates the Signature, HandedInstances), and the subjects of its walks in `subjects`, both begun empty, which Retains takes
+    // first (retentionPast), so a walk no computation followed (its `false`, or an instance that does not substitute) leaves none to the
+    // next. `cases`: the kept reading's cases (KeptCases, read before the computation sets its views, CI-F2), in which each such subject
+    // is read: a Closure's, the call's; a declared callee's, [] (DECISIONS R7-M208, class i-s).
+    internal bool HandedSignatures(
+        Koto use,
+        ReadOnlySpan<BoundType> signature,
+        List<HandedCallable> handed,
+        List<(BoundType? Type, PairCase[] Cases)> subjects,
+        PairCase[] cases)
     {
         handed.Clear();
+        subjects.Clear();
         this.retentionContracts.Clear();
         this.retentionReached.Clear();
         this.retentionWalk.Clear();
         this.retentionForms.Clear();
-        this.retentionPast.Clear();
         foreach (var type in signature)
         {
             this.Reach(type);
@@ -303,7 +319,7 @@ public sealed partial class Binding
             {
                 if (fact.Kind == ConstraintKind.Callable && this.AvailableConstraintFact(constraints, fact, out _))
                 {
-                    this.Hand(fact.RequiredType!, handed);
+                    this.Hand(fact.Subject, fact.RequiredType!, handed);
                 }
                 else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } &&
                     this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, handed))
@@ -327,7 +343,7 @@ public sealed partial class Binding
             var start = this.premiseRows.Count;
             if (this.FirstRows(type, scope, this.premiseRows) is { Limited: true } limited)
             {
-                this.retentionPast.Add((type, cases));
+                subjects.Add((type, cases));
                 this.ReadIdentityLimit(use, scope, limited);
             }
 
@@ -344,7 +360,7 @@ public sealed partial class Binding
 
                     if (row is { Available: true, Raw: null, Clause: { Kind: ConstraintKind.Callable, RequiredType: { } callable } })
                     {
-                        this.Hand(callable, handed);
+                        this.Hand(type, callable, handed);
                     }
                 }
             }
@@ -354,7 +370,25 @@ public sealed partial class Binding
             }
         }
 
+        this.DeclaredParts(use, signature, handed, subjects, cases);
         return true;
+    }
+
+    // SPEC 15.6.4, 8.6.1, 8.3.2 (t-restart plan revision 1, R1.2): the one decision of how a handed callable is read, by Binding's relations
+    // and by TyCtxt.RecordOf: a requirement at a Self with no abstract part (AtKnownSelf) is read by its atom `Self is reference` (its
+    // Declaring: a bound reference, or its Contract's own reference as the key binds it) where that atom has a declared or built-in
+    // evidence (HasEvidence); null for any other
+    // entry, which 15.6.4's erased reading takes (R4-M52): a known Self whose atom has none is a rejected program's, whose use has its record.
+    internal BoundConstraint? HandedEvidence(in HandedCallable entry)
+    {
+        if (!AtKnownSelf(entry))
+        {
+            return null;
+        }
+
+        var requirement = entry.Requirement!;
+        var atom = this.InternConstraint(new(ConstraintKind.Contract, requirement.Self, contract: this.BoundContractReference(requirement.Declaring!)));
+        return this.HasEvidence(atom) ? atom : null;
     }
 
     // The declaration that states a callee's signature (DeclareSignature's `target`): a call's target, else the callee's own symbol; null
@@ -400,7 +434,7 @@ public sealed partial class Binding
 
     // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
     // whether each substitutes.
-    private bool HandedContract(BoundType subject, BindingSymbol contract, List<ErasedSignature> handed)
+    private bool HandedContract(BoundType subject, BindingSymbol contract, List<HandedCallable> handed)
     {
         if (contract.Contract is null || !this.retentionContracts.Add((subject, contract)))
         {
@@ -415,28 +449,74 @@ public sealed partial class Binding
 
         for (var i = start; i < handed.Count; i++)
         {
-            this.Reach(handed[i].Signature);
+            this.Reach(handed[i].Signature!);
         }
 
         return true;
     }
 
-    // A Callable premise's signature (HandedSignatures), reached.
-    private void Hand(BoundType callable, List<ErasedSignature> handed)
+    // A Callable premise's signature on its subject (HandedSignatures), reached.
+    private void Hand(BoundType? subject, BoundType callable, List<HandedCallable> handed)
     {
-        handed.Add(new(callable, callable.Binder));
+        handed.Add(new(callable, callable, callable.Binder, subject, null, null));
         this.Reach(callable);
+    }
+
+    // The kept reading of what HandedSignatures found, before the computation opens (PLAN G2301): the declared Types of a callee whose
+    // declaration states them (DeclaredTarget; a Closure's own Types are its instance's, BU-60, whose parts TyCtxt.InstanceParts lists,
+    // Declared null, never instantiated twice), then each callable's Declared, each in the callee's view (ViewsDeclared: Viewed, SPEC 8.2.3; a part left
+    // unviewed past the bound is a subject, the declared Type, as Viewed publishes it), and the Function parts each holds (TyCtxt.HandedCallables,
+    // its parts past HandedBound subjects), each once in the list, in the callee's terms, which TyCtxt instantiates (HandedInstances). A
+    // callable's own signature is no part of it.
+    private void DeclaredParts(Koto use, ReadOnlySpan<BoundType> signature, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    {
+        var target = use is FunctionKoto callee ? DeclaredTarget(callee, null) : null;
+        var views = this.ViewsDeclared(target, this.ConstraintScope(use));
+        var bounds = handed.Count;
+        foreach (var type in target is null ? [] : signature)
+        {
+            this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, cases);
+        }
+
+        for (var i = 0; i < bounds; i++)
+        {
+            var viewed = views ? this.ViewedDeclared(handed[i].Declared!, subjects, cases) : handed[i].Declared!;
+            handed[i] = handed[i] with { Declared = viewed };
+            this.DeclaredPart(viewed, handed, subjects, cases);
+        }
+    }
+
+    // The Function parts of a declared Type into the list, each once among the Declared (DeclaredParts).
+    private void DeclaredPart(BoundType type, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    {
+        var callables = this.types.HandedCallables(type, out var past);
+        foreach (var part in past)
+        {
+            subjects.Add((part, cases));
+        }
+
+        foreach (var part in callables)
+        {
+            var listed = false;
+            for (var k = 0; !listed && k < handed.Count; k++)
+            {
+                listed = ReferenceEquals(handed[k].Declared, part);
+            }
+
+            if (!listed)
+            {
+                handed.Add(new(part, part, part.Binder, part, null, null));
+            }
+        }
     }
 
     // Begins a retention computation at `use`: resets the per-computation fields, registers each input's atoms and the result's atoms,
     // then rents the premise environment, which EndRetention returns.
     private OriginPremiseEnvironment BeginRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
+        this.RetentionWork++;
         this.retentionAtoms.Clear();
-        this.retentionCallables.Clear();
         this.retentionHanded.Clear();
-        this.retentionOwnHanded.Clear();
-        this.retentionOwnCallables.Clear();
         this.retentionCarriers.Clear();
         this.retentionReachedNodes.Clear();
         this.retentionRawSources.Clear();
@@ -466,10 +546,7 @@ public sealed partial class Binding
 
         this.retentionViews = default;
         this.retentionAtoms.Clear();
-        this.retentionCallables.Clear();
         this.retentionHanded.Clear();
-        this.retentionOwnHanded.Clear();
-        this.retentionOwnCallables.Clear();
         this.retentionCarriers.Clear();
         this.retentionReachedNodes.Clear();
         this.retentionRawSources.Clear();
@@ -481,18 +558,22 @@ public sealed partial class Binding
         this.retentionPast.Clear();
         this.retentionRegions.Clear();
         this.retentionEnvironments.Clear();
+        this.retentionParts.Clear();
+        this.retentionEvidence.Clear();
+        this.EndCompose();
     }
 
     // The walked signature as its declaration writes it (retentionDeclared): its function's parameter Types and result without any
     // substitution (`target`: a call's target, else the callee's own symbol, also for a Value call of a Function Item, whose signature
     // binds the generic's arguments; SPEC 7), or a Closure's own signature, the inputs and result themselves (`target` null); none where
     // the declaration's parameters are not the inputs. Each is taken in the declaring function's view where its premises identify Types
-    // (Viewed; SPEC 8.2.3; Binding.Retention.Declared.cs): `value: T` under `T is Option<V>` is an `Option<V>`. TyCtxt.Signature reads
-    // the declaration in place, so without such a premise this allocates nothing.
+    // (ViewsDeclared; Viewed, SPEC 8.2.3; Binding.Retention.Declared.cs): `value: T` under `T is Option<V>` is an `Option<V>`; the
+    // subjects of that view are HandedSignatures' (DeclaredParts), which reads the same declared Types before the computation.
+    // TyCtxt.Signature reads the declaration in place, so without such a premise this allocates nothing.
     private void DeclareSignature(BindingSymbol? target, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
         this.retentionDeclared.Clear();
-        this.retentionViewed = target is not null && HasTypeIdentity(this.retentionViews.Kept.Premises!); // The callee's scope: target declares it.
+        var views = this.ViewsDeclared(target, this.retentionViews.Kept.Premises); // The callee's scope: target declares it.
         if (target is null)
         {
             this.retentionDeclared.AddRange(inputs);
@@ -509,29 +590,29 @@ public sealed partial class Binding
                 return;
             }
 
-            this.retentionDeclared.Add(this.ViewedDeclared(input));
+            this.retentionDeclared.Add(views ? this.Viewed(input, out _)! : input);
         }
 
         if (declared is not null && count == inputs.Length)
         {
-            this.retentionDeclared.Add(this.ViewedDeclared(declared));
+            this.retentionDeclared.Add(views ? this.Viewed(declared, out _)! : declared);
         }
     }
 
-    // A declared Type as its function's body sees it, where the reading views it (Viewed): a part left unviewed past the bound leaves the
-    // view undecided (SPEC 8.3.3; G408B-2 C1: Declared publishes it and reads no retentionLimit), with the declared Type as its subject
-    // (retentionPast): such a part matters only where it names an abstract Type, which MayCarry counts as carrying.
-    private BoundType ViewedDeclared(BoundType declared)
-    {
-        if (!this.retentionViewed)
-        {
-            return declared;
-        }
+    // Whether a callee's declared Types are taken in its view: its declaration states them (`target`, DeclaredTarget) and its constraint
+    // scope's premises identify Types (DeclareSignature, DeclaredParts).
+    private bool ViewsDeclared(BindingSymbol? target, BindingScope? scope) => target is not null && HasTypeIdentity(scope!);
 
+    // A declared Type as its function's body sees it, where the reading views it (ViewsDeclared; Viewed): a part left unviewed past the
+    // bound leaves the view undecided (SPEC 8.3.3; G408B-2 C1: Declared publishes it and reads no retentionLimit), with the declared Type
+    // as its subject, in the kept reading's cases: such a part matters only where it names an abstract Type, which MayCarry counts as
+    // carrying.
+    private BoundType ViewedDeclared(BoundType declared, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    {
         var viewed = this.Viewed(declared, out var past)!;
         if (past)
         {
-            this.retentionPast.Add((declared, this.retentionViews.Kept.Cases));
+            subjects.Add((declared, cases));
         }
 
         return viewed;
@@ -571,10 +652,12 @@ public sealed partial class Binding
 
     // The contract's own premises (SPEC 15.6.4 step 3): each input's well-formedness and Types' relations (R2; a Closure's call receiver
     // as its body reads it, AddEnvironmentPremises; Retains reads each region its premises name at its value or sources), the declaring Type's
-    // relations and the result's well-formedness (R3); then the relations of each erased callable it may call, its Callable bounds and the
-    // callables its inputs and result hand it (TyCtxt.HandedCallables, nested ones included). Its clauses (R1) are AddClausePremises'. The
-    // enclosing declarations' premises follow from the catalog's walk (ExtractOriginPremises). `binder`: the one of the callee's own Origins,
-    // an erased callee's too, which a signature that it hands may name (JoinLent).
+    // relations and the result's well-formedness (R3); then the relations of each erased callable it may call, each entry of `bounds`, the
+    // list TyCtxt completed before the computation (retentionHanded): its Callable bounds and requirements and the Function parts of its
+    // declared Types (HandedSignatures, instantiated by TyCtxt.HandedInstances), then the parts of the instance's Types no entry's Signature
+    // is (TyCtxt.InstanceParts; an erased signature's only entries). Its clauses (R1) are AddClausePremises'. The enclosing declarations'
+    // premises follow from the catalog's walk (ExtractOriginPremises). `binder`: the one of the callee's own Origins, an erased callee's
+    // too, which a signature that it hands may name (JoinLent).
     private void RetentionPremises(
         OriginPremiseEnvironment environment,
         FunctionKoto? callee,
@@ -582,7 +665,7 @@ public sealed partial class Binding
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         BoundType? declaring,
-        ReadOnlySpan<ErasedSignature> bounds)
+        ReadOnlySpan<HandedCallable> bounds)
     {
         for (var i = 0; i < inputs.Length; i++)
         {
@@ -607,39 +690,10 @@ public sealed partial class Binding
         var output = this.OpenRetentionSite(callee, -1);
         this.AddDefinitionResultPremises(environment, result);
         this.Restore(output);
-        for (var i = 0; i < inputs.Length; i++)
-        {
-            var site = this.OpenRetentionSite(callee, i);
-            this.Handed(inputs[i], null, this.retentionViews.Instantiated.Cases, this.retentionCallables);
-            this.Restore(site);
-        }
-
-        var end = this.OpenRetentionSite(callee, -1);
-        this.Handed(result, null, this.retentionViews.Instantiated.Cases, this.retentionCallables);
-        this.Restore(end);
-        if (declaring is not null)
-        {
-            this.Handed(declaring, null, this.retentionViews.Instantiated.Cases, this.retentionCallables);
-        }
-
-        foreach (var declared in this.retentionDeclared)
-        {
-            this.Handed(declared, null, this.retentionViews.Kept.Cases, this.retentionOwnCallables);
-        }
-
+        this.retentionHanded.AddRange(bounds);
         foreach (var bound in bounds)
         {
-            this.retentionHanded.Add(bound.Signature);
-            this.AddErasedSignature(environment, bound, binder);
-            this.Handed(bound.Signature, bound.Signature, this.retentionViews.Instantiated.Cases, this.retentionCallables);
-            var own = this.ViewedDeclared(bound.Declared ?? bound.Signature);
-            this.retentionOwnHanded.Add(own); // As the callee's declaration states it, in its view.
-            this.Handed(own, own, this.retentionViews.Kept.Cases, this.retentionOwnCallables);
-        }
-
-        for (var i = 0; i < this.retentionCallables.Count; i++)
-        {
-            this.AddErasedSignature(environment, new(this.retentionCallables[i], this.retentionCallables[i].Binder), binder);
+            this.AddErasedSignature(environment, bound, binder, bound.Record is null ? OriginPremiseRule.Input : OriginPremiseRule.Handed);
         }
     }
 
@@ -715,30 +769,6 @@ public sealed partial class Binding
         environment.Instance = null;
     }
 
-    // The callables a contract's Type hands its body (TyCtxt.HandedCallables) into a list of the computation's erased callables
-    // (retentionCallables, or retentionOwnCallables for a declared Type), each once; a Callable bound (`self`), whose own relations
-    // RetentionPremises adds, only for the callables its signature names. The list may lack a callable in a part left unentered past
-    // HandedBound, each such part a subject (retentionPast): every callable it lists is a Function, which MayCarry counts as carrying, so
-    // a part that cannot carry holds none. Every entry runs this before its rows, so Filled's reads of the same Types add nothing. `cases`:
-    // the cases of the view `type` is read in (the caller's: Instantiated's for an instantiated Type, Kept's for a declared one), which
-    // each such subject keeps.
-    private void Handed(BoundType type, BoundType? self, PairCase[] cases, List<BoundType> callables)
-    {
-        var handed = this.types.HandedCallables(type, out var past);
-        foreach (var part in past)
-        {
-            this.retentionPast.Add((part, cases));
-        }
-
-        foreach (var callable in handed)
-        {
-            if (!ReferenceEquals(callable, self) && !callables.Contains(callable))
-            {
-                callables.Add(callable);
-            }
-        }
-    }
-
     // The Types a contract's Type reaches, each component at any depth (a projection's base among them), into retentionReached and the
     // walk's list (HandedSignatures).
     private void Reach(BoundType type)
@@ -754,26 +784,150 @@ public sealed partial class Binding
         }
     }
 
-    // An erased signature's own atoms, walked after the contract's, its relations added, then dropped with its raw sources, which are no
-    // inputs of the contract. `callee`: the Binder of the Origins of the callee that hands it.
-    private void AddErasedSignature(OriginPremiseEnvironment environment, ErasedSignature erased, Koto? callee)
+    // An erased signature's own atoms, walked after the contract's, its relations added under `rule`, then dropped with its raw sources,
+    // which are no inputs of the contract: OriginPremiseRule.Handed for an entry with a record, which Compose reads in their place (a
+    // contract's Own closure leaves them out, its Whole closure, the gate's, follows them), else Input, as an erased callee's own (an entry
+    // with no Declared, or one through which nothing that can carry a Loan passes: design-t section 4). Its per-call Origins are
+    // `entry`'s Binder's; `callee`: the Binder of the Origins of the callee that hands it; its call receiver input is walked as its input 0
+    // (TyCtxt.HandedReceiver: a Closure's environment, a bounded value's; removal: T2e's receiver as parameter 0, design-t 13.2). A
+    // requirement at a Self with no abstract part whose atom has evidence (HandedEvidence) relates its Contract arguments to those of the
+    // conformance its reference selects (KnownConformance, ConformanceArguments) and assumes what that evidence owes (AssumeEvidence,
+    // reading G2389's PathConditions and SupplyPremises), in place of an erased callee's relations (R4-M52's, AddErasedRelations and
+    // JoinLent; design-t 14.4, 15.1), which any other entry reads (15.6.4).
+    private void AddErasedSignature(OriginPremiseEnvironment environment, in HandedCallable entry, Koto? callee, OriginPremiseRule rule)
     {
-        var (atoms, signature) = (this.retentionAtoms, erased.Signature);
+        var (signature, binder, receiver) = (entry.Signature, entry.Binder, this.types.HandedReceiver(entry.Instance));
+        var atoms = this.retentionAtoms;
         var (start, raws) = (atoms.Count, this.retentionRawSources.Count);
         var inputs = signature.Components[0];
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
+        if (receiver is not null)
+        {
+            this.RetentionInput(receiver, 0, declared: null);
+        }
+
         for (var i = 0; !ReferenceEquals(inputs, BoundType.Unit) && i < inputs.Components.Count; i++)
         {
-            this.RetentionInput(inputs.Components[i], i, declared: null);
+            this.RetentionInput(inputs.Components[i], i + (receiver is null ? 0 : 1), declared: null);
         }
 
         var result = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null);
         this.RetentionWalk(signature.Components[1], result, OriginVariance.Covariant, callable: false); // An erased signature has no declared counterpart.
-        this.AddErasedRelations(environment, start, erased.Binder);
-        this.JoinLent(environment, start, erased.Binder, callee);
+        if (this.HandedEvidence(entry) is { } evidence)
+        {
+            this.retentionEvidence.Clear();
+            this.AssumeEvidence(environment, evidence, rule); // In place of R4-M52's relations: a known Self is no erased callee.
+        }
+        else
+        {
+            this.AddErasedRelations(environment, start, binder, rule);
+            this.JoinLent(environment, start, binder, callee, rule);
+        }
+
         atoms.RemoveRange(start, atoms.Count - start);
         this.retentionRawSources.RemoveRange(raws, this.retentionRawSources.Count - raws);
+    }
+
+    // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and
+    // the reference the Self's conformance states are one: the Origins at each same place of the two are related both ways, under `rule`
+    // with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not.
+    private void ConformanceArguments(OriginPremiseEnvironment environment, BoundType reference, BoundType conformance, OriginPremiseRule rule)
+    {
+        if (reference.Origin is { } a && conformance.Origin is { } b)
+        {
+            this.AddPremise(environment, a, b, equality: true, rule, BorrowPattern.None);
+        }
+
+        for (var i = 0; i < reference.OriginArguments.Count && i < conformance.OriginArguments.Count; i++)
+        {
+            this.AddPremise(environment, reference.OriginArguments[i], conformance.OriginArguments[i], equality: true, rule, BorrowPattern.None);
+        }
+
+        for (var i = 0; i < reference.Components.Count && i < conformance.Components.Count; i++)
+        {
+            this.ConformanceArguments(environment, reference.Components[i], conformance.Components[i], rule);
+        }
+    }
+
+    // SPEC 8.6.1, 8.8.2, 8.9.2 (design-t 15.1; G2389's design 6.1, O-860 (A)): what every use of `known`, the conformance of `self` that a
+    // handed requirement at a known Self selects, owes there (OweEvidence), assumed under `rule` and read by the record's key alone (the
+    // scope of `self`'s declaration; never a use, a body or a region value): its supplied premises' evidence (SupplyPremises), and each
+    // path's own conditions (PathConditions) with, where each of its `when` atoms has evidence (HasEvidence), that evidence's. Every
+    // path's own conditions, as r8 assumed: a use may prove a `when` atom by a premise of its own (M's G2389 r1 note, b-idp's shape). An
+    // extra premise only adds retention, and nothing is discharged: a record has no premise of a use. Each atom is read once
+    // (retentionEvidence); a Type past the height limit has no content (PathConditions and KnownConformance are null there).
+    private void AssumeConformanceConditions(OriginPremiseEnvironment environment, BoundType self, (BoundConformance Identity, BoundType Reference) known, OriginPremiseRule rule)
+    {
+        if (!this.retentionEvidence.Add((self, known.Identity)))
+        {
+            return;
+        }
+
+        var scope = this.ConstraintScope(self.Symbol!.Declaration);
+        foreach (var premise in new SupplyPremises(this, this.BoundContractReference(known.Reference).Contract!, self, scope))
+        {
+            this.AssumeEvidence(environment, premise, rule);
+        }
+
+        foreach (var path in this.impls.PathsOf(known.Identity))
+        {
+            if (this.PathConditions(path, self, scope) is not (var rows, var premises))
+            {
+                continue;
+            }
+
+            foreach (var row in rows)
+            {
+                this.AddPremise(environment, row.Longer, row.Shorter, equality: false, rule, BorrowPattern.None);
+            }
+
+            if (premises.TrueForAll(this.HasEvidence))
+            {
+                foreach (var premise in premises)
+                {
+                    this.AssumeEvidence(environment, premise, rule);
+                }
+            }
+        }
+    }
+
+    // Whether each atom of `premise` has evidence that a record reads (AssumeEvidence): a declared conformance's Origin-free match
+    // (KnownConformance, exact by SPEC 8.9.1) or a built-in row (ImplTable.Builtin). A premise that is no Contract atom selects none.
+    private bool HasEvidence(BoundConstraint premise) => premise switch
+    {
+        { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.HasEvidence(left) && this.HasEvidence(right),
+        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } =>
+            this.KnownConformance(subject, this.ContractReferenceType(contract)) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
+        _ => true,
+    };
+
+    // What the evidence for `premise` owes (AssumeConformanceConditions), with the atom's reference and the evidence's related at each
+    // same place (ConformanceArguments; SPEC 8.2.3: every use that took the path proved the atom); a composed built-in row's, its parts'
+    // (AddEvidenceRows).
+    private void AssumeEvidence(OriginPremiseEnvironment environment, BoundConstraint premise, OriginPremiseRule rule)
+    {
+        if (premise is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+        {
+            this.AssumeEvidence(environment, left, rule);
+            this.AssumeEvidence(environment, right, rule);
+        }
+        else if (premise is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract })
+        {
+            var reference = this.ContractReferenceType(contract);
+            if (this.KnownConformance(subject, reference) is { } known)
+            {
+                this.ConformanceArguments(environment, reference, known.Reference, rule);
+                this.AssumeConformanceConditions(environment, subject, known, rule);
+            }
+            else if (ImplTable.Builtin(subject, contract).Kind == ImplTable.BuiltinKind.Composed)
+            {
+                for (var i = 0; i < subject.Components.Count; i++)
+                {
+                    this.AssumeEvidence(environment, this.InternConstraint(new(ConstraintKind.Contract, subject.Components[i], contract: contract)), rule);
+                }
+            }
+        }
     }
 
     // An erased callable's relations (owner decision 2026-10-17, DECISIONS R4-M52): its implementation was compared where it was
@@ -783,8 +937,9 @@ public sealed partial class Binding
     // `set: (T, E)` taking the T by value), that carrier's ReachedNode, the storage its implementation may write through the part's
     // exclusive layers (SPEC 15.6.4 route 2 applied to its own signature); a result it returns replaces a part and reaches none (DECISIONS
     // R4-M154). Its per-call Origins (IsFixed, its Binder's) keep only its own premises: its well-formedness and, for an erased callee,
-    // its clauses (AddClausePremises); through them its fixed ones reach an output that lends (JoinLent).
-    private void AddErasedRelations(OriginPremiseEnvironment environment, int start, Koto? binder)
+    // its clauses (AddClausePremises); through them its fixed ones reach an output that lends (JoinLent). `rule`: the edges' rule, `Input`
+    // for an erased callee's own, `Handed` for a callable a contract hands its body (AddErasedSignature).
+    private void AddErasedRelations(OriginPremiseEnvironment environment, int start, Koto? binder, OriginPremiseRule rule)
     {
         var atoms = this.retentionAtoms;
         for (var i = start; i < atoms.Count; i++)
@@ -799,12 +954,12 @@ public sealed partial class Binding
             {
                 if ((atoms[j].Input == CallRetention.ResultOutput || atoms[j].Writable) && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment, longer, this.AtomNode(environment, atoms[j]), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment, longer, this.AtomNode(environment, atoms[j]), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
 
                 if (atoms[j] is { Input: >= 0, HiddenWritable: true, Carrier: { } carrier } && IsFixed(atoms[j], binder))
                 {
-                    AddPremiseEdge(environment, longer, this.ReachedNode(environment, carrier), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment, longer, this.ReachedNode(environment, carrier), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
             }
         }
@@ -823,8 +978,9 @@ public sealed partial class Binding
     // is neither finite in it, nor fixed around it (FixedAround), nor a region of it that is never finite (NeverFinite: a finite Origin outlives a
     // region only by a row of its body), or is one that the callee declares (`callee`, its Binder), which the call chooses, also where the
     // callee encloses the calling body (a recursive call), the two nodes are one. Finite ones stay one among themselves: a local that stores another's
-    // Borrow relates them, and the calling body's premises are no part of a contract's view (its valid loss: PLAN G2278).
-    private void JoinLent(OriginPremiseEnvironment environment, int start, Koto? binder, Koto? callee)
+    // Borrow relates them, and the calling body's premises are no part of a contract's view (its valid loss: PLAN G2278). `rule`: the edges'
+    // rule, as AddErasedRelations'.
+    private void JoinLent(OriginPremiseEnvironment environment, int start, Koto? binder, Koto? callee, OriginPremiseRule rule)
     {
         var atoms = this.retentionAtoms;
         var (first, several, lends) = (-1, false, false);
@@ -866,7 +1022,7 @@ public sealed partial class Binding
         }
 
         void Edge(int longer, int shorter)
-            => AddPremiseEdge(environment, longer, shorter, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            => AddPremiseEdge(environment, longer, shorter, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
 
         // A fixed input occurrence: no meet of a per-call Origin, and none inside the callee's own Type parameter.
         static bool IsJoined(in RetentionAtom atom, Koto? binder)
@@ -1124,18 +1280,33 @@ public sealed partial class Binding
 
     // What a call knows of the erased callable it calls beside its instantiated signature (TyCtxt.ErasedCallee for a callee with a
     // declaration): the Binder of its per-call Origins, whose clauses and Constraints it states; the call's substitution (Types: null for a
-    // Function value and a destruction), whose declaring Type is the Type or Contract reference that declares it; and whether its
-    // implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's.
-    // An override that makes two of its declaring Type's arguments one runs only behind a view at its base clause's arguments, all
+    // Function value, an abstract F and a destruction), whose declaring Type is the Type or Contract reference that declares it; whether its
+    // implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's; and
+    // Host, the Binder of the Origins the call chooses (JoinLent's `callee`, R7-M389): a direct call's its own Binder, a handed callable's
+    // the handing callee's (TyCtxt.RecordOf; PLAN G2301), so a recursive call reads none of the callee's own Origins as fixed around the
+    // body. An override that makes two of its declaring Type's arguments one runs only behind a view at its base clause's arguments, all
     // `static` (SPEC 15.8.1), which the struct's variance keeps exact (SPEC 15.3.5, Virtual slots); at `static` no argument carries a Loan
     // of the calling body, since no `uniq` has that Origin (SPEC 15.2.3). So a virtual's retention is the original's signature at the
     // receiver's static Type (O-845 (2)).
-    internal readonly record struct ErasedCallee(Koto? Binder, Subst? Types, bool Relates);
+    internal readonly record struct ErasedCallee(Koto? Binder, Subst? Types, bool Relates, Koto? Host);
 
-    // An erased signature (the head's contract): the instantiated signature Type and the Binder of its per-call Origins; for a callable a
-    // callee's premises hand its body, also that signature as the callee's declaration states it (Declared; null where it is the
-    // instantiated one), which retention reads inside the binding of the callee's kept abstract Type (Filled).
-    internal readonly record struct ErasedSignature(BoundType Signature, Koto? Binder, BoundType? Declared = null);
+    // SPEC 15.6.4: a callable the contract being computed hands its body, an erased callable it may call (the head's contract), in its two
+    // readings: Declared, its signature as the callee's declaration states it, in its view (the reading Compose links by, and HandedTypes);
+    // Signature, Declared under the callee's instance, in the view's cases (the
+    // instantiated reading, whose relations the computation adds: AddErasedSignature); Binder, the declaration binding its per-call Origins
+    // (a Function Type's FunctionTypeKoto, a requirement's own declaration, a Property accessor's Binder); Instance, the callable value's
+    // Type there (a Callable bound's subject, a Function part itself), null for a requirement; Requirement, a requirement's call on its Self
+    // and Contract reference there (TyCtxt.Synthesized, case-free), null for another. HandedSignatures lists the Callable bounds and
+    // requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
+    // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
+    // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own, its
+    // instance's already (BU-60); an erased signature's (RetainsErased). The list is complete before the computation opens.
+    internal readonly record struct HandedCallable(BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Requirement, CallRetention? Record);
+
+    // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4): whether a handed entry is a function requirement at a Self with no abstract part, read by
+    // the Contract's signature at that Self (TyCtxt.RecordOf: ContractRetains) and related by its conformance (AddErasedSignature), not as
+    // an erased callee: the one decision of that row.
+    internal static bool AtKnownSelf(in HandedCallable entry) => entry.Requirement is { Self.HasAbstractPart: false, Target.Property: null };
 
     // A retention computation's reading of its Types (retentionViews, TyCtxt's RetentionKey): the premise scope Identical judges in, and
     // the view's cases (SPEC 8.15.2) restricted by TyCtxt.CasesOf (the pair binders the call reads; for a callee or Type containing a

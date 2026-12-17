@@ -66,6 +66,48 @@ public sealed partial class Binding
     // The scaling rows' measure: the parts ContractType rewrote past its memo in this compilation (ContractTypeCore's runs).
     internal int ContractPartWork { get; private set; }
 
+    // SPEC 8.6.1, 8.2.3 (design-t 13.3, PLAN G2301): the Contract reference that the declared conformance of `self` which `reference`
+    // selects states, at `self` (KnownConformance), with the conformance's associated-Type bindings in it; null where `self` declares none.
+    // The one reading of a handed requirement at a known Self: its record (TyCtxt.RecordOf) and the relation of its Contract arguments
+    // (Binding.ConformanceArguments).
+    internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference)?.Reference;
+
+    // SPEC 8.6.1, 8.2.3 (design-t 15.1, M's C12): the declared conformance of `self` that a handed requirement's Contract reference
+    // `reference` selects, with its reference at `self` as ContractType forms it in the scope of `self`'s declaration (ConformanceInstance,
+    // its associated projections normalized; t-restart revision 1, R1.1): of `reference`'s Contract declaration, and one Type with
+    // `reference` but for Origins, which the handing contract relates at each same place (ConformanceArguments). `Self is Multipliable<f64>`
+    // and `Self is Multipliable<Vec2>` are two conformances, told apart by their Type arguments. Not SelectConformance: it compares
+    // complete Types, Origins included (SameCompleteType), and the reference's Origins are the handing callee's own (`Src<ref/i32 during
+    // j>` at a conformance `Src<ref/i32 during w>`), so it selects none. Exact by 8.9.1: two conformances differing by Origins alone
+    // collide, so two matches with different references select none (M's C12 guard), never the first; members naming one reference are
+    // one conformance (SelectConformance's set), the first its representative. Null where `self` declares none. The one lookup of
+    // ConformanceReference, AddErasedSignature's known-Self arm and the evidence its record reads (HasEvidence, AssumeEvidence).
+    private (BoundConformance Identity, BoundType Reference)? KnownConformance(BoundType self, BoundType reference)
+    {
+        if (self.Symbol is not { } owner || this.ConformancesOf(owner) is not { } identities)
+        {
+            return null;
+        }
+
+        var (erased, scope) = (this.types.Erase(reference), this.ConstraintScope(owner.Declaration));
+        (BoundConformance Identity, BoundType Reference)? found = null;
+        for (var i = 0; i < identities.Count; i++)
+        {
+            if (identities[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, reference.Symbol) && this.ConformanceInstance(formal, self) is { } instance &&
+                this.ContractType(instance, scope) is var bound && ReferenceEquals(this.types.Erase(bound), erased))
+            {
+                if (found is { } first && !ReferenceEquals(first.Reference, bound))
+                {
+                    return null;
+                }
+
+                found ??= (identities[i], bound);
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>Substitutes Contract Self and normalizes completed associated identities without performing member selection.</summary>
     /// <remarks>A Type with neither an abstract part nor an Origin is its own image: the environment substitutes slots and Origins, a
     /// Contract's Self is a Parameter and normalization rewrites only abstract kinds, so a shared closed part is never walked
