@@ -34700,6 +34700,26 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Reason.** Candidate selection and case interpretation had two copies of one loop (LowerEnds' and ChainCandidate's) with the
     same contract where they coincide (O-758); c1b's (2) trigger and c3-3 (r2) both anchor on one `RequestEnds`.
   - **Supersedes / amends:** none. The (a2) line is c1b's entry (the call solve keeps its own contract, ruling 13.1).
+- **R7-M426 (PLAN G2214, G2220): the region solver's per-call scratch is Binding's nested scratch.**
+  - **Representation:** `RegionScratch` (Binding.Scratch.cs, beside ScratchBuffers<T>), one set of the solver's per-call
+    collections: the binders walk's Nodes, Open, Path and Index; Work; Sets; Reads. There is one per open renting call, created
+    only beyond the deepest earlier rent, kept across calls and runs, emptied at its rent (RentRegionScratch), and returned in
+    reverse renting order (ReturnRegionScratch). An out-of-order return is a broken contract in every configuration; both returns
+    check the same rule.
+  - **Responsibility:** every per-call scratch of the region table's solver is rented there: the binders walk, the request and
+    floor fills, the reading-cycle partition and EntriesInTurn. No solver call creates a collection per call or passes one down.
+  - **Removes:** binderWalks and binderWalkDepth (G2214); the `work` parameter of RowBinders, ChainBits and UpperConditions; the
+    fresh collections of LeadsUp, ShorterRead, Choices, GatheredEnds and EntriesInTurn; Choices' double buffer.
+  - **Owner, why:** by share by meaning, it is the same nested, Binding-owned, checked scratch as ScratchBuffers<T>. Only the
+    payload differs: collections that grow during the call and need hash membership, emptied at the rent, where ScratchBuffers
+    rents an array of a count known at the rent. So it is a second payload of that owner, not a second stack on the region table.
+    Binding's two older nested stacks of growing collections have the same contract (LIFO, emptied at the rent, returned in
+    order): PairCases' binderLists (RentBinders / ReturnBinders, Binding.PairCases.cs:26, :728-746) and AssociatedTypes.Specification's
+    restWalks (Binding.AssociatedTypes.Specification.cs:79, :710-731, whose return is an unchecked decrement). They fold into this
+    family later (PLAN G2430); until then they stay where they are.
+  - **Rejected:** a stack owned by the region table (one contract under two owners); ScratchBuffers<T>'s arrays (a fixed count);
+    ranges of valueAtoms plus kept leaf sets (two forms); scanning EntriesInTurn's range (quadratic); a disposable lease (a wrapper
+    for `finally`).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
