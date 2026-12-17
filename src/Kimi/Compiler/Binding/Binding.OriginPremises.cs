@@ -87,7 +87,7 @@ public sealed partial class Binding
     // SPEC 15.6.1, 15.3.3, 15.3.7, 8.15.1 (owner O-789 (P)): the Type a direct fact of a declaration's own where clause names, whose
     // well-formedness is part of the declaration's public well-formedness: a Contract fact's reference Type, whose components are its
     // arguments, or a Type identity's required Type; null for any other fact. A fact under `or` or `not` is none (8.2.3). Its readers: a
-    // function's premises (ExtractOriginPremises) and each call's proof of them substituted (JudgeSelectedCall).
+    // function's premises (ExtractOriginPremises) and each use's proof of them under its substitution (RequireWhereTypes).
     private static BoundType? WhereType(BoundConstraint fact)
         => fact is { Kind: ConstraintKind.Contract, Contract.Type: { } reference } ? reference : fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: { } required } ? required : null;
 

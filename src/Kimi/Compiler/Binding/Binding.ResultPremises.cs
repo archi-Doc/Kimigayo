@@ -5,7 +5,8 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // SPEC 15.3.7, 15.6.1, 15.6.4 step 3: a signature's intrinsic well-formedness (every Origin stored below a borrow layer outlives that
-// layer's Origin, and its Types' own clauses hold) is a premise of its definition and an obligation at each use. For the
+// layer's Origin, and its Types' own clauses hold), with the Types its where clause names (RequireWhereTypes), is a premise of its
+// definition and an obligation at each use. For the
 // result, a relation that the callee's inputs and declared relations already prove needs no premise; only the others, which the
 // definition would otherwise fail, are carried to the uses: each call solves its Origins with them and proves them for its substituted
 // result, and a function reference or a conformance proves them from the required contract. Every input relation is a premise, so each
@@ -603,6 +604,28 @@ public sealed partial class Binding
                 }
 
                 this.FormBodyRelation(WellFormedRow(premise, at));
+            }
+        }
+    }
+
+    // SPEC 15.6.1, 15.3.7, 8.15.1, 10.5.3 (owner O-789 (P), O-873 (B)): the Types the callee's where clause names (WhereType) are premises
+    // of its body, which each use proves under its substitution, as a default's Type (no argument writes them): a selected call under its
+    // solve (JudgeSelectedCall), a Function Item where it is formed (CompleteFunctionItem). An Item's substitution has no per-call image,
+    // so a per-call Origin a where Type names stays the callee's own and is proven for every choice of it (SPEC 15.3.4), as the Item's
+    // Constraints are (ReferenceArgumentProof).
+    private void RequireWhereTypes(Koto use, FunctionKoto callee, in CallSubstitution substitution, BindingScope scope, BoundType? self, OriginInference? solved)
+    {
+        if (this.scopes.GetValueOrDefault(callee)?.Constraints is not { } clauses)
+        {
+            return;
+        }
+
+        foreach (var fact in clauses.DirectFacts)
+        {
+            if (WhereType(fact) is { } type && this.Substitute(self is null ? type : this.ContractType(type, scope, self, normalize: false), substitution) is { } instance)
+            {
+                var pattern = this.ContractType(this.CallMemberPattern(type, substitution.Declaring), scope, self, normalize: false);
+                this.RequireInputPremises(use, pattern, substitution, this.ContractType(instance, scope, self), null, Contribution.Signature, solved);
             }
         }
     }

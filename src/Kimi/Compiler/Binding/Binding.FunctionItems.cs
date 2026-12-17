@@ -537,11 +537,14 @@ public sealed partial class Binding
             this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, type));
         }
 
-        if (this.publishesConditions && symbol.Declaration is FunctionKoto function && this.types.SubstOfItem(type) is { } bound)
+        if (symbol.Declaration is FunctionKoto function && this.types.SubstOfItem(type) is { } bound)
         {
-            // SPEC 8.6.1, 10.5.3: forming the reference proves the function's Constraints; a later call of the value owes nothing more.
+            // SPEC 8.6.1, 10.5.3, 15.6.1: forming the reference proves the function's Constraints and its where Types; a later call of the
+            // value owes nothing more.
             var scope = this.ConstraintScope(use);
-            this.OweEvidence(function.TypeConstraints, this.SubstitutionOf(bound), null, scope, use);
+            var substitution = this.SubstitutionOf(bound);
+            this.RequireWhereTypes(use, function, substitution, scope, null, null);
+            this.OweEvidence(function.TypeConstraints, substitution, null, scope, use);
             this.OweMemberEvidence(symbol, ItemDeclaringType(type, function), scope, use);
         }
 
