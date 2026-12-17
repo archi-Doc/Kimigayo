@@ -423,7 +423,10 @@ public sealed partial class Binding
     // failed fact is read too: it has its own record (FailPremise). Every closure built from the environment (a request's, a body's oracle)
     // holds the edges, and an atom's node exists because a premise names it. A walk under a held instance adds none: its frames' Types are
     // the instance's arguments, whose facts are the use's own (ExtractHeldPremises).
-    private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from)
+    // SPEC 15.6.4 (o757 2c-R; PLAN G2278): `types` is the call's substitution where a retention reads a callee's own scopes (Retains,
+    // RetainsErased), null where the scopes are read as written: each fact's Types are instantiated as the callee's inputs are (TyCtxt.Apply,
+    // its own Origins kept), and an abstract side's atom by what its image stores (OwnedAtomNode), so the edges are the ones its body assumes.
+    private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from, Subst? types)
     {
         if (from is null || environment.Instance is not null)
         {
@@ -439,21 +442,50 @@ public sealed partial class Binding
 
             foreach (var fact in constraints.Facts)
             {
-                if (fact is { Kind: ConstraintKind.Contract, Subject: { IsAbstractType: true } subject, Contract.Declaration: { } contract } &&
+                if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract.Declaration: { } contract } &&
                     HirTables.Symbol(contract)?.Contract is { ImpliesOwned: true } &&
-                    this.OwnedOrigin(subject) is { } owned)
+                    this.OwnedAtomNode(environment, subject, from, types) is var owned and >= 0)
                 {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, owned), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    AddPremiseEdge(environment, owned, environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
             }
 
             foreach (var fact in constraints.IdentityFacts)
             {
-                this.IdentityPremises(environment, fact.Subject!, fact.RequiredType!, from);
-                this.IdentityPremises(environment, fact.RequiredType!, fact.Subject!, from);
+                this.IdentityPremises(environment, fact.Subject!, fact.RequiredType!, from, types);
+                this.IdentityPremises(environment, fact.RequiredType!, fact.Subject!, from, types);
             }
         }
     }
+
+    // The node of an abstract Type's owned atom as `types` instantiates it (AddConstraintPremises), OwnedOrigins of its image (SPEC 15.2.3):
+    // an abstract image's own atom (the Type's where the substitution keeps it), else what the image stores met in every case, as a clause's
+    // owned atom at an occurrence (OwnedMeet); -1 where the Type is no abstract Type, its image does not form, or the image stores nothing
+    // (an empty owned image forms no row; o757 ruling 39.3).
+    private int OwnedAtomNode(OriginPremiseEnvironment environment, BoundType type, Koto from, Subst? types)
+    {
+        if (!type.IsAbstractType || this.Instantiated(type, types) is not { } image)
+        {
+            return -1;
+        }
+
+        if (this.OwnedOrigin(image) is { } owned)
+        {
+            return this.PremiseNode(environment, owned);
+        }
+
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var meet = this.StoredMeetAt(image, from, ref slots);
+        for (var i = 0; i < (slots?.Count ?? 0); i++)
+        {
+            meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
+        }
+
+        return meet is null ? -1 : this.PremiseNode(environment, meet);
+    }
+
+    // A fact's Type as the call's substitution instantiates it (TyCtxt.Apply; null `types`: as written), null where it does not form.
+    private BoundType? Instantiated(BoundType type, Subst? types) => types is null ? type : this.types.Apply(type, types).Type;
 
     // A Type identity's premises from its side `side`, when abstract, to the other side `other` (AddConstraintPremises; SPEC 8.2.3, 15.2.3,
     // 8.1.2). Forward: OwnedOrigins(other) is S, what it stores in every case, plus each pair slot where its binder is a borrow; for each
@@ -464,16 +496,16 @@ public sealed partial class Binding
     // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
     // identity's own Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never
     // through that identity or what depends on it" (SPEC 8.2.3; the owner's O-792, O-793); every other judgment follows them.
-    private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from)
+    // Under a call's substitution (`types`) both sides are instantiated (OwnedAtomNode, Instantiated).
+    private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from, Subst? types)
     {
-        if (this.OwnedOrigin(side) is not { } owned)
+        if (this.OwnedAtomNode(environment, side, from, types) is not (>= 0 and var atom) || this.Instantiated(other, types) is not { } instance)
         {
             return;
         }
 
-        var atom = this.PremiseNode(environment, owned);
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var stored = this.StoredMeetAt(other, from, ref slots);
+        var stored = this.StoredMeetAt(instance, from, ref slots);
         var named = BorrowPattern.None;
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
@@ -495,7 +527,7 @@ public sealed partial class Binding
             AddPremiseEdge(environment, atom, this.PremiseNode(environment, meet ?? BoundOrigin.Static), OriginPremiseRule.Identity, CaseSet(pattern, varying.Less(pattern)));
         }
         while (!(pattern = pattern.Next(varying)).IsNone);
-        this.AddStoredPremises(environment, other, atom, OriginPremiseRule.Identity);
+        this.AddStoredPremises(environment, instance, atom, OriginPremiseRule.Identity);
     }
 
     // A premise in the Semantics cases `condition` (None: every case; a formation row's, SPEC 15.6.5).
@@ -578,7 +610,7 @@ public sealed partial class Binding
             own &= node is not DeclarationContainerKoto;
         }
 
-        this.AddConstraintPremises(environment, from);
+        this.AddConstraintPremises(environment, from, null);
 
         // SPEC 15.3.7, the owner's (a): a request made in a Callable comparison assumes the own well-formedness of the comparison's
         // required signature and of each enclosing comparison's; no other request sees them.

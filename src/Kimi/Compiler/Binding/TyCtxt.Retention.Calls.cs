@@ -286,9 +286,9 @@ internal sealed partial class TyCtxt
         var declaration = (FunctionKoto)callee.Declaration;
         return declaration switch
         {
-            { IsRequirement: true } when types?.Self?.HasAbstractPart == true => new(Binding.OriginBinder(declaration), types.Declaring, Relates: true),
-            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.VariesByInstance == true => new(Binding.OriginBinder(declaration), types.Declaring, Relates: false),
-            _ when types is not null && this.Implementation(callee, types, 1) is not null => new(Binding.OriginBinder(declaration), types.Declaring, Relates: false),
+            { IsRequirement: true } when types?.Self?.HasAbstractPart == true => new(Binding.OriginBinder(declaration), types, Relates: true),
+            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.VariesByInstance == true => new(Binding.OriginBinder(declaration), types, Relates: false),
+            _ when types is not null && this.Implementation(callee, types, 1) is not null => new(Binding.OriginBinder(declaration), types, Relates: false),
             _ => null,
         };
     }
