@@ -58,7 +58,7 @@ internal sealed partial class TyCtxt
         var types = subst is null ? null : this.Intern(subst.Target, subst.Self, subst.Declaring, subst.Types, subst.Lengths, [], []);
         var scope = types is not null && HasAbstractPart(types) ? binding.EffectPremises(definition) : binding.ConstraintScope(callee.Declaration);
         var held = types is null ? [] : this.CasesOf(types, cases);
-        var key = new RetentionKey(callee, null, types, new(scope, held), null, binding.RetentionState, null, null);
+        var key = this.ContractKey(callee, null, types, new(scope, held));
         if (this.retentions.TryGetValue(key, out var known))
         {
             return known;
@@ -123,9 +123,9 @@ internal sealed partial class TyCtxt
         var held = this.CasesOf(callee, signature, cases);
         var item = closure is null && core is { Kind: BoundTypeKind.FunctionItem, Symbol: not null } ? this.SubstOfItem(core) : null;
         var erased = item is not null ? this.ErasedCallee(core!.Symbol!, item) : null;
-        var key = owner is null ? new RetentionKey(null, signature, null, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null, bounded)
-            : erased is not null ? new RetentionKey(core!.Symbol, signature, item, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null, null)
-            : new RetentionKey(null, signature, core!.InstanceContext, new(null, held), core.Symbol, binding.RetentionState, receiver, null);
+        var key = owner is null ? this.ContractKey(null, signature, null, new(binding.ConstraintScope(use), held), bounded: bounded)
+            : erased is not null ? this.ContractKey(core!.Symbol, signature, item, new(binding.ConstraintScope(use), held))
+            : this.ContractKey(null, signature, core!.InstanceContext, new(null, held), core.Symbol, receiver);
         if (this.retentions.TryGetValue(key, out var known))
         {
             return known;
@@ -171,7 +171,7 @@ internal sealed partial class TyCtxt
         var use = binding.DefinitionUse(definition);
         var receiver = this.DestructionReceiver(part);
         var held = this.CasesOf(receiver, cases);
-        var key = new RetentionKey(null, receiver, null, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null, null);
+        var key = this.ContractKey(null, receiver, null, new(binding.ConstraintScope(use), held));
         if (this.retentions.TryGetValue(key, out var known))
         {
             return known;
@@ -203,7 +203,7 @@ internal sealed partial class TyCtxt
         };
 
         var signature = this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.IsEmpty ? BoundType.Unit : this.Tuple(inputs), result]);
-        var key = new RetentionKey(accessor.Property.Symbol, signature, null, new(binding.ConstraintScope(accessor.Binder), []), null, binding.RetentionState, null, null);
+        var key = this.ContractKey(accessor.Property.Symbol, signature, null, new(binding.ConstraintScope(accessor.Binder), []));
         if (this.retentions.TryGetValue(key, out var known))
         {
             return known;
@@ -592,6 +592,11 @@ internal sealed partial class TyCtxt
         stored = this.StoredParts(type, out parent);
         return type.Kind == BoundTypeKind.Function;
     }
+
+    // A contract's memo key (RetentionKey) at the retention state (Binding.RetentionState): the one construction of every key form
+    // (a callee under a Subst, a Value callee's signature, an erased destruction's receiver, an accessor requirement's erased signature).
+    private RetentionKey ContractKey(BindingSymbol? callee, BoundType? signature, Subst? types, Binding.RetentionView view, BindingSymbol? owner = null, SemanticsKind? receiver = null, BoundType? bounded = null)
+        => new(callee, signature, types, view, owner, binding.RetentionState, receiver, bounded);
 
     // The retention memo's key (R7-N5 B8b; DECISIONS BU-220), each field compared by reference and null where its form has none: Retains
     // over a callee symbol (Callee) keys its case-free interned Subst (Types) and its view (View: the scope it reads the instance under,

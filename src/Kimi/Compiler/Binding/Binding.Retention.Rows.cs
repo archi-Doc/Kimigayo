@@ -259,16 +259,11 @@ public sealed partial class Binding
         writes.Clear();
         for (var output = 0; output < inputs.Length; output++)
         {
-            if (NoStore(callee is null ? null : HirTables.Symbol(callee), output))
+            if (!this.OutputWalk(environment, output, inputs[output], callee, parametric))
             {
-                continue; // SPEC 5.2 Placement, 5.6, 4.9.6: NoStore, the contract stores no value here, so writes no storage.
+                continue;
             }
 
-            // A by-value input that is the callee's own kept Type (x: T): the callee may destroy it, and its cleanup runs the binding's own
-            // `drop` (SPEC 15.6.4 "including callee cleanup"), so that binding's storage is read instantiated, not in the callee's terms.
-            this.retentionParametric = parametric && !Hides(this.SignatureInput(output));
-            this.BeginStorages();
-            this.RootWalk(environment, inputs[output], this.SignatureInput(output));
             kept = this.Kept(inputs.Length);
             this.Hold(output, CollectionsMarshal.AsSpan(this.storageHolds), key);
             this.Storages(environment, links, kept, output);
@@ -299,16 +294,42 @@ public sealed partial class Binding
         BoundType result,
         (Transfer Key, FunctionKoto? Callee) call)
     {
-        this.BeginStorages();
-        var site = this.OpenRetentionSite(call.Callee, -1); // PLAN G651 U2b R11 OP1: the result's walk.
-        this.StorageWalk(environment, result, StorageAt.Output(OwnStorage, writable: true) with { Signature = this.SignatureResult });
-        this.Restore(site);
+        this.OutputWalk(environment, CallRetention.ResultOutput, result, call.Callee, this.retentionParametric);
         var kept = this.Kept(inputs);
         this.Hold(CallRetention.ResultOutput, CollectionsMarshal.AsSpan(this.storageHolds), call.Key);
-        site = this.OpenRetentionSite(call.Callee, -1); // As in RetentionRows: the fits read the result's walk's owner.
+        var site = this.OpenRetentionSite(call.Callee, -1); // As in RetentionRows: the fits read the result's walk's owner.
         this.Storages(environment, links, kept, CallRetention.ResultOutput);
         this.Restore(site);
         this.AbstractHolder();
+    }
+
+    // An output's storage walk from fresh storages (BeginStorages): input `output`'s from its root (RootWalk), read in the callee's terms
+    // where `parametric` (retentionParametric, per output), or the result's walked as an Own root (CallRetention.ResultOutput, ResultWrites'
+    // walk, under the result's site); false for an input through which the contract stores no value (NoStore: SPEC 5.2 Placement, 5.6,
+    // 4.9.6), which writes no storage.
+    private bool OutputWalk(OriginPremiseEnvironment environment, int output, BoundType type, FunctionKoto? callee, bool parametric)
+    {
+        if (output == CallRetention.ResultOutput)
+        {
+            this.retentionParametric = parametric;
+            this.BeginStorages();
+            var site = this.OpenRetentionSite(callee, -1); // PLAN G651 U2b R11 OP1: the result's walk.
+            this.StorageWalk(environment, type, StorageAt.Output(OwnStorage, writable: true) with { Signature = this.SignatureResult });
+            this.Restore(site);
+            return true;
+        }
+
+        if (NoStore(callee is null ? null : HirTables.Symbol(callee), output))
+        {
+            return false;
+        }
+
+        // A by-value input that is the callee's own kept Type (x: T): the callee may destroy it, and its cleanup runs the binding's own
+        // `drop` (SPEC 15.6.4 "including callee cleanup"), so that binding's storage is read instantiated, not in the callee's terms.
+        this.retentionParametric = parametric && !Hides(this.SignatureInput(output));
+        this.BeginStorages();
+        this.RootWalk(environment, type, this.SignatureInput(output));
+        return true;
     }
 
     // Each storage's kinds for the walk made (retentionKinds, by storage): Content where the closure from one of its targets reaches an
@@ -872,7 +893,7 @@ public sealed partial class Binding
     // Whether a value of an input's Type hands the body a callable (Filled; SPEC 15.6.4 "a callable value an input holds"): one of the
     // callables TyCtxt.HandedCallables lists for the Type, Origins erased: a Function part at any depth, a nominal Field's included
     // (`Maker<E, T>`'s `make: (E) -> T`), which the Type's components alone do not name. `argument` is an input or its declared Type,
-    // which RetentionPremises has handed (Handed), so the parts it leaves unentered past HandedBound are already subjects (retentionPast).
+    // which HandedPremises has handed (Handed), so the parts it leaves unentered past HandedBound are already subjects (retentionPast).
     private bool Hands(BoundType argument, BoundType callable)
     {
         var erased = this.types.Erase(callable);

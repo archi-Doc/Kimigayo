@@ -19,7 +19,7 @@ namespace Kimi.Compiler;
 // The declared counterpart is read in the declaring function's view (View; SPEC 8.2.3; PLAN G935 c3-2): an abstract Type of the
 // function's own declaration that its identity class gives a constructed form, or identifies with a Type the function does not own,
 // is that form, shown, and is no kept Type. Each carrier's Signature is formed in the view: the retention walks take the declared
-// inputs, the result and the handed signatures viewed at every depth (Viewed; DeclareSignature, RetentionPremises), so every
+// inputs, the result and the handed signatures viewed at every depth (Viewed; DeclareSignature, HandedPremises), so every
 // counterpart paired below them is in the view; the key walk views each step (OwnParts). Two own abstract Types an
 // identity premise identifies (`T is V`) both stay kept: View chooses no member between them, and the fit of one to the other is
 // Identical's (Binding.Retention.Rows.cs: Binding.TypeIdentity's judge), which HiddenKind, the write test and Occurs read.
