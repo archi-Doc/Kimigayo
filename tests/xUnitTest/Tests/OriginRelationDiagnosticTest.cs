@@ -576,11 +576,11 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenOriginRelation_Kd r")]
     // H24b: a body use in a local's initializer: the same.
     [InlineData("enum E {a}\n    origin a outlives static\n    One(ref/i32 during a)\nfunc take(e: E during b) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenOriginRelation_Kd r")]
-    // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M<m> L1; PLAN G2182): a formation root held back before PublishFormations (the
+    // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (the
     // projection normalizes only under Host's published formation) is the located limit at the root, and its declaration rests on it.
     // A1: an enum Case's projection.
     [InlineData("contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\nenum E {b}\n    One((Host during b).Item)\n", "Unsupported_Kd (Host during b).Item")]
-    // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M<m> L1; PLAN G2182): a formation root held back before PublishFormations (the
+    // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (the
     // projection normalizes only under Host's published formation) is the located limit at the root, and its declaration rests on it.
     // A4: a Property Type's projection.
     [InlineData("contract Source\n    associate Item\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold during a\n    public init() => ()\nstruct Other {b}\n    public let x: (Host during b).Item\n    public init(x: (Host during b).Item) => self.x = x@move\n", "Unsupported_Kd (Host during b).Item")]

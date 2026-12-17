@@ -598,7 +598,7 @@ public sealed partial class Binding
             // which may take no part (SPEC 15.3.6's exclusion, CandidateMeet), so the proof over them decides nothing (PLAN G2267). An Origin that only positions without evidence
             // name (PremiseSolved; SPEC 15.3.6, DECISIONS BU-99) takes the meet of its premises' longer ends as its upper bound, which
             // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above. An owned
-            // atom (SPEC 15.2.3, 15.6.4 step 3; DECISIONS R7-M<m>) is a fixed Origin of the use, an input end: its premise only shortens an
+            // atom (SPEC 15.2.3, 15.6.4 step 3; DECISIONS R7-M422) is a fixed Origin of the use, an input end: its premise only shortens an
             // existing bound and is never the variable's value (its premise in some cases is never written: BoundOrigins).
             for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
             {

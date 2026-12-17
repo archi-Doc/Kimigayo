@@ -714,7 +714,7 @@ public class ArchitectureRulesTest
     // `SubstitutionPairs`, so that file has no row.
     // PLAN G1369: `Binding.OriginDeclarations.Failures.cs` lost the dead first-failure copy (5 -> 4); `Binding.OriginDeclarations.cs`'s
     // SubstituteOriginEqualities reads the completed relations and counts a local's fixed regions (FixedRegions; 29 -> 28).
-    // O-757 (A) (DECISIONS R7-M<m>): `Binding.OriginClauses.cs`'s two are the declaration judge's publication of a struct's or enum's
+    // O-757 (A) (DECISIONS R7-M422): `Binding.OriginClauses.cs`'s two are the declaration judge's publication of a struct's or enum's
     // formation: MoveFormationRows, the formation's only writer, which forms the declaration it names, and PublishFormations' flip of
     // FormationPublished (rule W), that fact's only writer.
     [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]

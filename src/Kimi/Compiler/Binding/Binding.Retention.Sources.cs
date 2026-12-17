@@ -403,7 +403,7 @@ public sealed partial class Binding
     // its entry; SPEC 15.6.3, 15.6.4, 5.2): a part the layer's referent holds by value is a Place of the referent's Type (HoldsFrom, Borrows'
     // fit; any where the layer is a view that does not show its object whole), or the referent is punnable (TyCtxt.Punnable: a punned Place
     // over the bytes of a Place the layer reaches; its size is not tested, which only keeps more). The Punnable clause is temporary (P2,
-    // DECISIONS R7-M<n>): removal when PLAN G562 puts the punned Place into Holds (the one fit); LayerHolds then reads HoldsFrom alone.
+    // DECISIONS R7-M412): removal when PLAN G562 puts the punned Place into Holds (the one fit); LayerHolds then reads HoldsFrom alone.
     private bool LayerHolds(in Hold target, in Hold layer)
         => this.HoldsFrom(layer.Holds == HoldContent.Owned ? null : layer.Part, target, this.retentionViews.Instantiated) || this.types.Punnable(target.Part!);
 

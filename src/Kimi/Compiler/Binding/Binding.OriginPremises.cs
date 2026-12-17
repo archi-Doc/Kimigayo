@@ -416,7 +416,7 @@ public sealed partial class Binding
         return environment.Closure.Node(resolved, out _);
     }
 
-    // SPEC 15.2.3, 8.3.2, 8.2.3 (PLAN G2134; DECISIONS R7-M<m>; o757 ruling 38, O-789 (P)): the Origin premises the Constraints in scope
+    // SPEC 15.2.3, 8.3.2, 8.2.3 (PLAN G2134; DECISIONS R7-M422; o757 ruling 38, O-789 (P)): the Origin premises the Constraints in scope
     // supply, the one producer of their edges, each a premise of A's declaring scope (R1). `A is K` whose Contract is Owned or implies it
     // (BoundContract.ImpliesOwned): every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives `static`. A Type identity `A is Y` (A abstract; o757 ruling 40, design-2b-cs 1.2): OwnedOrigins(A)
     // is OwnedOrigins(Y), so A's atom outlives the meet of what Y stores, exactly per Semantics case (IdentityPremises), and each Origin Y
@@ -612,7 +612,7 @@ public sealed partial class Binding
             }
 
             // Only declaration contracts are assumptions: the use's own struct or enum D adds its formation once published, in every frame of
-            // D (SPEC 15.3.2, 15.3.3, 15.6.1; O-774 (A); DECISIONS R7-M<m> rule W): the remaining conditions are computed from the public
+            // D (SPEC 15.3.2, 15.3.3, 15.6.1; O-774 (A); DECISIONS R7-M422 rule W): the remaining conditions are computed from the public
             // premises before publication, and later judgments read the formation. An outer container adds its clauses alone. A local
             // relation being checked must never prove itself, and a Field's or payload's rows are its Type's formation, never an obligation
             // (PublishFormations).
@@ -859,7 +859,7 @@ public sealed partial class Binding
         }
     }
 
-    // Rule W (O-774 (A); DECISIONS R7-M<m>): a declaration's formation part (its rows after its Relations) is a premise once published;
+    // Rule W (O-774 (A); DECISIONS R7-M422): a declaration's formation part (its rows after its Relations) is a premise once published;
     // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises
     // and InputPremises, the premise readers of a Type's clauses.
     private bool AwaitsPublication(in (Koto? Declaration, int Next, int Slot) cursor) => this.FormationOf(cursor) is { FormationPublished: false };

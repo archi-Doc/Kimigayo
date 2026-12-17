@@ -158,7 +158,7 @@ public sealed partial class Binding
         var longerVariable = !bound.LongerOwn || inference.NamesSlotVariable(longer);
         if (!result)
         {
-            // An owned atom is a fixed Origin of the use (DECISIONS R7-M<m>): its input premise in some cases is no case limit of a call
+            // An owned atom is a fixed Origin of the use (DECISIONS R7-M422): its input premise in some cases is no case limit of a call
             // region; the selected call's row judges it in its cases (RequireInputPremises).
             if (condition.IsNone || !HoldsOwnedAtom(longer))
             {

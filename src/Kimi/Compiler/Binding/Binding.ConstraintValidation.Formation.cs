@@ -156,7 +156,7 @@ public sealed partial class Binding
         // pass-level validator forming it in its container's or an accessor's scope (a base, a Property Type's or an enum Case's
         // projection, an accessor's circular proof of its Field's Type). Removal condition: R7-E5 or G491 D1's owner decision, whichever
         // comes first; this part then judges only a Type with no written occurrence (PLAN G1459).
-        // SPEC 8.5.4 (DECISIONS R7-M<m>): in a family's formation scope (AssociatedFormationScope, owned by its requirement) the conformance's
+        // SPEC 8.5.4 (DECISIONS R7-M422): in a family's formation scope (AssociatedFormationScope, owned by its requirement) the conformance's
         // requirement proof reads its right-hand side's one judge, the specification's, the refinement's or the fixed side's published
         // well-formedness, and judges none of its Origin relations again.
         // A relation the case bound leaves undecided rests, as an Unknown does on its limit, on the definition's CaseLimit record.

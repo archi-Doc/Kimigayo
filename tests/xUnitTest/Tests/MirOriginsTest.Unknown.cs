@@ -987,7 +987,7 @@ public sealed partial class MirOriginsTest
     // an entry at 0; q3c2-own-v, through `static`), and is the located limit otherwise: i7-body, i7-wf and i7-wf-inv (`a` where s is
     // owner, `(a and o)` where s is ref) and q3c2-i (I, accepted before, fail-first; i7-body2 gets its record at `v`, y being `a` in
     // every case), and q3c-i and q3c-two-i (no entry at `common`: y.s exists where s is owner and has no entry there). A check reading
-    // the limit's image rests on it (23.1.2, rule W), as `need`'s `T is Owned` does (StaticOrigin, PLAN G<leaf>) and i7-ret-v's and
+    // the limit's image rests on it (23.1.2, rule W), as `need`'s `T is Owned` does (StaticOrigin, PLAN G1924) and i7-ret-v's and
     // i7-wf-inv's Closures do (PLAN G1920). The named V rows i7-body-v, i7-ret-v, q3c2-v and q3c-nouse-v keep the limit until P2 (O-678 (A)).
     // Its entries are read where every pair binder is an owner, so a cycle splitting its variable below the case with every borrow is read
     // as one membership: c4-split-o-i (I, fail-first: y.s was published `p`, and `r`'s record moved to b's cycle edge), c4-split-i and

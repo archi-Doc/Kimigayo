@@ -89,7 +89,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.2, 8.5.4, 15.3.3, 8.15.1 (O-757 (A), O-819 (B), O-789 (P); DECISIONS R7-M<m> L1): the struct or enum whose formation root
+    // SPEC 15.3.2, 8.5.4, 15.3.3, 8.15.1 (O-757 (A), O-819 (B), O-789 (P); DECISIONS R7-M422 L1): the struct or enum whose formation root
     // `node` is, a Type written directly as one of its Field's (instance storage), payload's or associated specification's declared Types,
     // as the requirement of one of its where clauses (a Constraint clause other than a conformance `Self is C`, which SPEC 8.6.1 keeps an
     // obligation of the declaration) or as its base (FormationOwner's first step, which FormationOwner reads at the end of its walk); null
@@ -143,7 +143,7 @@ public sealed partial class Binding
                 else
                 {
                     // SPEC 15.3.2, 6: a formation root names its owner's, an enclosing container's or a family's Origins only, so another
-                    // declaration's slot is a broken substitution (OccurrenceOrigins), never a row (DECISIONS R7-M<m>).
+                    // declaration's slot is a broken substitution (OccurrenceOrigins), never a row (DECISIONS R7-M422).
                     throw new InvalidOperationException($"The formation row of `{owner}` names `{origin}`, another declaration's Origin (InternalInvariant; PLAN G2138).");
                 }
             }
@@ -155,7 +155,7 @@ public sealed partial class Binding
         }
     }
 
-    // A formation is a set of relations (DECISIONS R7-M<m>): a row equal to one it holds, whatever its syntax, adds nothing, so the
+    // A formation is a set of relations (DECISIONS R7-M422): a row equal to one it holds, whatever its syntax, adds nothing, so the
     // publication's repetition ends once a pass adds no new relation.
     private static bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
     {
@@ -225,7 +225,7 @@ public sealed partial class Binding
         this.JudgeDeclarationRows();
     }
 
-    // SPEC 15.3.2, 15.3.3, 15.3.5, 15.6.1, 8.5.4 (O-757 (A), O-819 (B); PLAN G2138; DECISIONS R7-M<m>): a struct's or enum's formation, the
+    // SPEC 15.3.2, 15.3.3, 15.3.5, 15.6.1, 8.5.4 (O-757 (A), O-819 (B); PLAN G2138; DECISIONS R7-M422): a struct's or enum's formation, the
     // rows of its Fields', payloads' and associated specifications' declared Types and of its base Type (each layer's stored-Origin rows,
     // formed at the layer's binding, and each nested Type's clauses and formation, AddTypeClauseObligations) over its own Origins
     // (FormationRow): published, never judged.

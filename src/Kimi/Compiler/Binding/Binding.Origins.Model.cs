@@ -675,7 +675,7 @@ public sealed partial class Binding
         internal ReadOnlySpan<OriginRelation> FormationRows => CollectionsMarshal.AsSpan(this.formation);
 
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
-        // before it the formation is no premise (rule W, DECISIONS R7-M<m>), which its two premise readers test (ExtractOriginPremises' own
+        // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
         // Type, AddTypeClausePremises' formation part); the obligation side reads the formation under construction.
         internal bool FormationPublished => this.published;
 

@@ -297,7 +297,7 @@ public partial class ResultPremiseTest
     [InlineData("contract D\n    func one(self: ref/Self) -> i32\ncontract E\n    associate Y\n    Self.(E).Y is D\ncontract C\n    associate X is E\nfunc h<T>(x: ref/i32 during q, z: T) -> i32\n    T is C\n    let w: Option<ref/T.(C).X.(E).Y during q> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/T.(C).X.(E).Y during q")] // assoc-cl2-i (I)
     public void AnAbstractTypesOwnedOriginIsRelatedByEveryWalk(string program, string records) => AssertRecords(program, records);
 
-    // R10 at size n (o757 C1 2b; DECISIONS R7-M<r>): the identity `U is T.(Holder).Next^n`, or one at each depth 1 to n, relates every use,
+    // R10 at size n (o757 C1 2b; DECISIONS R7-M423): the identity `U is T.(Holder).Next^n`, or one at each depth 1 to n, relates every use,
     // and a fact adds at most four edges to an environment (one each way per side, no pair slot), so a closure's graph is linear in the
     // facts.
     [Theory]

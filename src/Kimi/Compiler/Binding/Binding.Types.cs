@@ -233,7 +233,7 @@ public sealed partial class Binding
             var withheld = this.Withholds(type);
             if (withheld && !this.RestedForm(type, scope))
             {
-                // SPEC 15.3.2, 8.5.4 (DECISIONS R7-M<m> L1; PLAN G2182): a formation root held back before PublishFormations (its projection
+                // SPEC 15.3.2, 8.5.4 (DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (its projection
                 // normalizes only under its own declaration's formation) is the located limit, removed when the staged formation lands; its
                 // declaration's pending Origins and every consumer rest on it (SPEC 23.1.2), as at BindType's other failing exits.
                 if (FormationRoot(syntax) is not null)
