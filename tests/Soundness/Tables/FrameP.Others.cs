@@ -184,7 +184,7 @@ internal static partial class FrameP
             Type: "Option<Rd<{W}>>",
             Literal: ".None"),
         new("functionResult", "noPremise", Type: "Option<() -> {W}>", Literal: ".None"),
-        new("functionInput", "var=- noPremise", Type: "Option<(Option<{W}>) -> i32>", Literal: ".None"),
+        new("functionInput", "var=- noPremise nestedInput", Type: "Option<(Option<{W}>) -> i32>", Literal: ".None"),
         new("-"),
     ];
 
