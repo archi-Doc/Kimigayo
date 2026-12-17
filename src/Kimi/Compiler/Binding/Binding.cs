@@ -356,6 +356,7 @@ public sealed partial class Binding
             for (var i = 0; i < container.Members.Count; i++)
             {
                 this.BindNode(container.Members[i], scope);
+                this.BindStoredParts(container.Members[i], scope);
             }
 
             for (var i = 0; i < container.NestedContainers.Count; i++)
