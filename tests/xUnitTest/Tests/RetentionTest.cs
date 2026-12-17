@@ -1555,12 +1555,22 @@ public sealed partial class RetentionTest
         Assert.True(c.Binding.HandedSignatures(run, declared, handed, [], []));
         var bound = handed.Single(static x => x.Instance is { Kind: BoundTypeKind.Parameter });
         var value = c.Types.SubstOf(Retentions(c, "run").Single().Call)!.Types.ToArray().Single(static x => x is { Kind: BoundTypeKind.Function })!;
-        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, Binding.OriginBinder(run), [], out _)!;
-        var abstractF = c.Types.RecordOf(bound, symbol, Binding.OriginBinder(run), [], out _)!;
+        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, Binding.OriginBinder(run), []).Record!;
+        var abstractF = c.Types.RecordOf(bound, symbol, Binding.OriginBinder(run), []).Record!;
         var every = "reached {0 Content, 1 Value, 2 Value}";
         Assert.Equal(string.Empty, Show(own));
         Assert.Equal($"result {{0 Content, 1 Value, 2 Value}}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));
     }
+
+    // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
+    // that storage keeps whatever the body or a handed callable may write there", O-838 (A)), 15.3.5 (PLAN G2304; T3, design 3.1, 3.2):
+    // a slot-like erased `at` handed at `uniq/S` lends s's storage through its result's `uniq` layer, so rc's store 2 keeps v (1 Value)
+    // that the body may write there; at `ref/S` the record's input has no writable atom, so it lends nothing.
+    [Theory]
+    [InlineData("uniq", "store 2: own {1 Value, 2 Value}")]
+    [InlineData("ref", "store 2: own {2 Content}")]
+    public void ALentLayersReferentIsTheLendingInputsStorage(string layer, string expected)
+        => Assert.Contains(expected, Declared(Bind($"func rc<S>(at: ({layer}/S during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: uniq/S during u) -> ()\n    origin a outlives u\n    return\n"), "rc"), StringComparison.Ordinal);
 
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; G2401 design section 3, s-chain and s-caps): Rule E adds no
     // record, walk or round. s-chain-n hands f on through n generic callees (k -> g -> h1 ... hn -> put), each its `uniq/F`; s-caps-n hands
