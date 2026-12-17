@@ -475,32 +475,26 @@ public sealed partial class Binding
         // from here). Uses read the failure through the failed-context read, the states through ValidateConformances' publication.
         this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
-        this.ValidateConstraintProjectionAccess();
+        this.ValidateConstraintProjectionAccess(0);
     }
 
     // SPEC 15.3.4, 9.3 (PLAN G2426): a body's function's Constraints bind with its rank, after the formations are published and before its
     // header, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
-    // passes 0 and 2 over those functions, under its Constraint-Type state, then their scopes' Contract premises (ExpandContractPremises').
+    // per-function work for those functions, in the state BindConstraints leaves (its associated bindings prepared, so a projection is
+    // normalized as it binds; bindingConstraintTypes is BindConstraints' own): passes 0 and 2, their scopes' Contract premises
+    // (ExpandContractPremises') and their projections' access (ValidateConstraintProjectionAccess').
     private void BindBodyFunctionConstraints()
     {
-        var binding = this.bindingConstraintTypes;
-        this.bindingConstraintTypes = true;
-        try
+        var uses = this.projectionUses.Count;
+        for (var pass = 0; pass < 3; pass += 2)
         {
-            for (var pass = 0; pass < 3; pass += 2)
+            for (var i = 0; i < this.nodes.Count; i++)
             {
-                for (var i = 0; i < this.nodes.Count; i++)
+                if (this.nodes[i] is FunctionKoto function && BodyFunction(function))
                 {
-                    if (this.nodes[i] is FunctionKoto function && BodyFunction(function))
-                    {
-                        this.BindFunctionConstraints(function, pass);
-                    }
+                    this.BindFunctionConstraints(function, pass);
                 }
             }
-        }
-        finally
-        {
-            this.bindingConstraintTypes = binding;
         }
 
         for (var i = 0; i < this.nodes.Count; i++)
@@ -510,6 +504,8 @@ public sealed partial class Binding
                 this.ExpandScopeContractPremises(this.scopes[function]);
             }
         }
+
+        this.ValidateConstraintProjectionAccess(uses);
     }
 
     // A function's Constraint clauses of BindConstraints' pass `pass` (0 or 2).
