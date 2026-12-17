@@ -657,8 +657,10 @@ internal sealed partial class TyCtxt
     // callee's instance, one rule for its three callees: a call's Subst, an Item's substitution (SubstOfItem) and a Closure's context
     // (BoundType.InstanceContext; a held callee's holds the holding instance, HeldType); null for none. Its Signature and Instance are read
     // as the instance's inputs are (Instance under `scope`, InstanceScope's, then CaseType in `cases`), its requirement call on the Self and
-    // Contract reference that instance gives, case-free; false where one does not substitute (CallRetention.Limit). Every entry is in the
-    // callee's terms here: the instance's own parts come after it (InstanceParts).
+    // Contract reference that instance gives, case-free, by the substitution alone (Apply): they key the call (Synthesized) and hold no
+    // storage the record reads, so a Self past Binding's storage bound is no Limit (design-t section 2), and the requirement's record reads
+    // its signature under that Self as its direct call does; false where one does not substitute (CallRetention.Limit). Every entry is in
+    // the callee's terms here: the instance's own parts come after it (InstanceParts).
     private bool HandedInstances(Subst? instance, BindingScope scope, ReadOnlySpan<PairCase> cases)
     {
         var handed = this.retentionBounds;
@@ -667,8 +669,8 @@ internal sealed partial class TyCtxt
             var entry = handed[i];
             var signature = this.Instance(entry.Signature, instance, scope);
             var value = entry.Instance is null ? null : this.Instance(entry.Instance, instance, scope);
-            var self = entry.Requirement?.Self is { } subject ? this.Instance(subject, instance, null) : null;
-            var reference = entry.Requirement?.Declaring is { } declaring ? this.Instance(declaring, instance, null) : null;
+            var self = entry.Requirement?.Self is { } subject ? Key(subject) : null;
+            var reference = entry.Requirement?.Declaring is { } declaring ? Key(declaring) : null;
             if (signature is null || (value is null && entry.Instance is not null) || (self is null && entry.Requirement is not null) ||
                 (reference is null && entry.Requirement?.Declaring is not null))
             {
@@ -684,6 +686,8 @@ internal sealed partial class TyCtxt
         }
 
         return true;
+
+        BoundType? Key(BoundType type) => instance is null ? type : this.Apply(type, instance).Type;
     }
 
     // SPEC 16.3.1, 15.6.4 (DECISIONS BU-47): the destruction receiver of a destroyed part, input 0 of its destruction's retention: `uniq/P`

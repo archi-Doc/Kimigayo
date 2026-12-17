@@ -119,8 +119,7 @@ public sealed partial class Binding
 
             this.retentionHoldParts.Clear();
             this.retentionHoldSeen.Clear();
-            var whole = this.HoldParts(Referent(Output(i)), true, false, cases);
-            complete &= whole;
+            var whole = this.HoldParts(Referent(Output(i)), true, false, cases, ref complete);
             var inputs = this.retentionHoldParts.Count;
             carries = !whole || this.MayHold(signature.Components[1], true, inputs, cases, ref complete);
             for (var j = 0; !carries && j < outputs; j++)
@@ -588,14 +587,13 @@ public sealed partial class Binding
     // `holder` (where `rooted`: the result, an exclusive parameter's referent) or a part it holds by value or past an exclusive layer can
     // hold a value of an input's Type or of a part the input holds by value (retentionHoldParts' first `inputs`): one Type, Origins erased
     // (Fits), or an abstract part. A may-filter for CallMayCarry and a sound over-approximation of CanHold's test at the instance, which
-    // stays the judgment (CanHold reads a computation's state; CallMayCarry runs outside any). Past StorageBound Types or at Binding's
-    // Limit it answers true and clears `complete`, as MayCarry.
+    // stays the judgment (CanHold reads a computation's state; CallMayCarry runs outside any). Past StorageBound Types it answers true, and
+    // the record decides; at Binding's Limit it also clears `complete`, as MayCarry.
     private bool MayHold(BoundType holder, bool rooted, int inputs, PairCase[] cases, ref bool complete)
     {
         var parts = this.retentionHoldParts;
         this.retentionHoldSeen.Clear();
-        var whole = this.HoldParts(holder, rooted, true, cases);
-        complete &= whole;
+        var whole = this.HoldParts(holder, rooted, true, cases, ref complete);
         var holds = !whole;
         for (var h = inputs; !holds && h < parts.Count; h++)
         {
@@ -611,8 +609,8 @@ public sealed partial class Binding
 
     // MayHold's fold, MayCarry's over HeldRun: `type` where `held`, and the parts it holds by value (the entries that pass on), on a
     // holder's side (`layers`) also past an exclusive layer, held from there, appended to retentionHoldParts, each Type once per state;
-    // false past StorageBound Types or at Binding's Limit.
-    private bool HoldParts(BoundType type, bool held, bool layers, PairCase[] cases)
+    // false past StorageBound Types or at Binding's Limit (the latter clears `complete`).
+    private bool HoldParts(BoundType type, bool held, bool layers, PairCase[] cases, ref bool complete)
     {
         if (!this.retentionHoldSeen.Add((type, held)))
         {
@@ -625,13 +623,14 @@ public sealed partial class Binding
         }
 
         var run = this.HeldRun(type, null, null, cases, out var whole);
+        complete &= whole;
         whole &= this.retentionHoldSeen.Count <= StorageBound;
         for (var i = run.Start; whole && i < run.End; i++)
         {
             var entry = this.retentionHeld[i];
             if (entry.Part is { } part && (Passes(entry) || (layers && entry.Step == HoldStep.Exclusive)))
             {
-                whole = this.HoldParts(part, held || entry.Step == HoldStep.Exclusive, layers, cases);
+                whole = this.HoldParts(part, held || entry.Step == HoldStep.Exclusive, layers, cases, ref complete);
             }
         }
 

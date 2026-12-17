@@ -1497,6 +1497,13 @@ public sealed partial class RetentionTest
         Check(40, chain: true);
     }
 
+    // SPEC 15.6.4 (design-t section 2: a record is a Limit only past HandedBound's recurrence; PLAN G2301): a requirement handed at a known
+    // Self past Binding's storage bound (g's `U.tag()` at Wrap^80<i32>, R7-T1's req80) keys its record by that Self and reads no storage of
+    // it, so g's record is no Limit (TyCtxt.HandedInstances reads the Self by the substitution alone; fail-before on a8e9a16e5: "limit").
+    [Fact]
+    public void ARequirementHandedAtASelfPastTheStorageBoundIsNoLimit()
+        => Assert.Equal([string.Empty], Calls(Bind(InstanceCollectorTest.DeepSource("req80")), "g"));
+
     // SPEC 15.6.4, O-840 (A) (design-t section 2, "of a Function value by its own Type"; PLAN G2301): a Callable bound's record, where
     // its instance is a concrete Function Type, is that Type's erased record (its stated result, its per-call Origins with its Binder), not
     // the bound's signature's: F := (Option<ref/i32>, Option<ref/i32>) -> Option<ref/i32 during static> keeps nothing, where the bound's
