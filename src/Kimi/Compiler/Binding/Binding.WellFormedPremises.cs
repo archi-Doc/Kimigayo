@@ -138,6 +138,8 @@ public sealed partial class Binding
 
         internal OriginVariance Variance { get; init; } // Above a layer, beside an argument part, the part's polarity (SPEC 15.3.5).
 
+        internal bool Covered { get; init; } // Above a layer, whether the argument part's own well-formedness covers the Type's declared relations (TypeClauses).
+
         internal int Step { get; set; }
 
         internal int Operand { get; set; } // The next operand of the meet that the step reads by operands (Premise).
@@ -213,6 +215,7 @@ public sealed partial class Binding
             this.session?.Close();
         }
 
+        // Whether `argument` has `type`'s Origin arguments, which alone its declared relations and its containers' clauses read (NextClause).
         private static bool SameOriginArguments(BoundType type, BoundType? argument)
         {
             if (argument is null)
@@ -308,8 +311,8 @@ public sealed partial class Binding
                 argument = null;
             }
 
-            var clauses = this.TypeClauses(type, argument);
-            this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, PatternClauses = clauses.Declaration is null || pattern is null ? default : ClausesOf(pattern), Variance = variance, ByBinding = byBinding });
+            var clauses = this.TypeClauses(type, argument, out var covered);
+            this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, PatternClauses = clauses.Declaration is null || pattern is null ? default : ClausesOf(pattern), Variance = variance, ByBinding = byBinding, Covered = covered });
         }
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
@@ -349,10 +352,15 @@ public sealed partial class Binding
             this.Push(new(pattern, type, argument, Stored: true) { Projection = projection, Signature = signature || held, ByBinding = byBinding });
         }
 
-        // The clauses a part's Type adds (SPEC 15.3.3; NextClause), with Origin arguments other than the argument's own Type's, whose
-        // well-formedness covers them.
-        private readonly (Koto? Declaration, int Next, int Slot) TypeClauses(BoundType type, BoundType? argument)
-            => !this.binding.StatesClauses(type) || (!this.ArgumentIsEvidence && SameOriginArguments(type, argument)) ? default : ClausesOf(type);
+        // The clauses a part's Type adds (SPEC 15.3.3, 15.6.1; NextClause), less those the argument part's own well-formedness covers: beside
+        // the same Origin arguments (SameOriginArguments; `covered`), its declared relations and its containers' clauses, and its rows that
+        // read its Type arguments (ReadsTypeArguments; NextPart asks FormationOf) only beside the same Type, its Type arguments included
+        // (O-866 (A)): `Rf<ref/i32 during a>{z}` owes `a outlives z` beside `Rf<ref/i32 during static>{z}`.
+        private readonly (Koto? Declaration, int Next, int Slot) TypeClauses(BoundType type, BoundType? argument, out bool covered)
+        {
+            covered = !this.ArgumentIsEvidence && SameOriginArguments(type, argument);
+            return !this.binding.StatesClauses(type) || (covered && (ReferenceEquals(type, argument) || !this.binding.ReadsTypeArguments(type))) ? default : ClausesOf(type);
+        }
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
         // part; none inside a slot's solution) and the use's, unless a comparison's definition proves it without its result premise, then
@@ -369,6 +377,11 @@ public sealed partial class Binding
             var pattern = frame.Pattern;
             if (this.binding.NextClause(frame.Type, ref frame.Clauses, this.use, out var clause))
             {
+                if (frame.Covered && this.binding.FormationOf(frame.Clauses) is null)
+                {
+                    return false; // A declared relation that the argument part's own well-formedness covers (TypeClauses).
+                }
+
                 // The pattern part's same row: one declaration, one position (a formation row the use selects no case of is skipped at
                 // both, since the pattern's argument for its binder is the use's own or what the call's binding replaces).
                 var own = (OriginRelation?)null;

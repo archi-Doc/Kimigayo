@@ -712,8 +712,8 @@ public sealed partial class Binding
     }
 
     // Whether the premises at `use` prove each of `premises` under `comparison`, which it consumes. The first relation they do not prove,
-    // an equality's failed direction, is kept for the comparison's failure (failedResultPremise); an input's clause is not, since a valid
-    // conversion fails one until the comparison's solve reads the inputs' conditions (PLAN G1084).
+    // an equality's failed direction, is kept for the comparison's failure (failedResultPremise), an input's clause too: its record is the
+    // Origin relation's (SPEC 15.6.1; O-866 (A)), never a Type mismatch or a failure without a relation.
     private bool ProvesPremises(WellFormedPremises premises, Koto use, in CallableInstance comparison)
     {
         foreach (var premise in premises)
@@ -725,11 +725,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (premise.Clause is null || premises.Subject == WellFormedSubject.NamedResult)
-            {
-                this.failedResultPremise ??= forward ? (premise.Substituted, premise.Value, premise.Condition) : (premise.Value, premise.Substituted, premise.Condition);
-            }
-
+            this.failedResultPremise ??= forward ? (premise.Substituted, premise.Value, premise.Condition) : (premise.Value, premise.Substituted, premise.Condition);
             return false;
         }
 

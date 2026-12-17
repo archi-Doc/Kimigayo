@@ -214,10 +214,20 @@ public sealed partial class Binding
     private static (Koto? Declaration, int Next, int Slot) ClausesOf(BoundType type) => (type.Symbol?.Declaration, 0, 0);
 
     // Whether a use of `type` may owe a clause (NextClause): it has Origin arguments, which its declaration's and containers' clauses
-    // relate, or its declaration publishes a formation, which its Type arguments alone may instantiate (O-757 (A): `Z<ref/i32 during o>`).
+    // relate, or its clauses read its Type arguments (ReadsTypeArguments).
     private bool StatesClauses(BoundType type)
-        => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 ||
-            (type.Symbol?.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && stated.FormationRows.Length != 0);
+        => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 || this.ReadsTypeArguments(type);
+
+    // Whether `type`'s clauses (NextClause) read its Type arguments: its declaration publishes a formation, which its Type arguments alone
+    // may instantiate (O-757 (A): `Z<ref/i32 during o>`). Its declared relations and its containers' clauses read its Origin arguments alone.
+    private bool ReadsTypeArguments(BoundType type)
+        => type.Symbol?.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && stated.FormationRows.Length != 0;
+
+    // The declaration of the clause NextClause last gave at `cursor` where that clause is a row of its formation (its rows after its
+    // Relations), the one kind that reads the Type's Type arguments (ReadsTypeArguments); null for a declared relation, its own or a
+    // container's.
+    private OriginDeclaration? FormationOf(in (Koto? Declaration, int Next, int Slot) cursor)
+        => this.originDeclarations.TryGetValue(cursor.Declaration!, out var stated) && cursor.Next > stated.Relations.Length ? stated : null;
 
     // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
     // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a region that its declaration published as an

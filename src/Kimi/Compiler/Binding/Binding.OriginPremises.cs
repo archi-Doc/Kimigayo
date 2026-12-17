@@ -919,10 +919,9 @@ public sealed partial class Binding
     }
 
     // Rule W (O-774 (A); DECISIONS R7-M<m>): a declaration's formation part (its rows after its Relations) is a premise once published;
-    // whether the clause NextClause last gave at `cursor` is such a row still unpublished. Its readers: AddTypeClausePremises and
-    // InputPremises, the premise readers of a Type's clauses.
-    private bool AwaitsPublication(in (Koto? Declaration, int Next, int Slot) cursor)
-        => this.originDeclarations.TryGetValue(cursor.Declaration!, out var stated) && cursor.Next > stated.Relations.Length && !stated.FormationPublished;
+    // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises
+    // and InputPremises, the premise readers of a Type's clauses.
+    private bool AwaitsPublication(in (Koto? Declaration, int Next, int Slot) cursor) => this.FormationOf(cursor) is { FormationPublished: false };
 
     // SPEC 15.6.1, 15.3.3 (PLAN G962 C1): a named function's definition assumes its result Type well formed (R3): every Origin stored
     // below a well-formedness layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call
