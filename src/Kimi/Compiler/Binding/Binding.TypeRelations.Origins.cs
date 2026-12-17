@@ -192,7 +192,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < leftParts.Origins.Count; i++)
             {
-                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i, this)), ref failure) is not { } met)
+                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i, this)), site, ref failure) is not { } met)
                 {
                     return null;
                 }
@@ -217,16 +217,17 @@ public sealed partial class Binding
         var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site, default);
         if (fit == OuterOriginFit.Relation)
         {
-            return this.PlaceCandidate(longer, shorter, polarity, ref failure);
+            return this.PlaceCandidate(longer, shorter, polarity, site, ref failure);
         }
 
         failure = fit == OuterOriginFit.Mismatch ? ComparisonFailure.Shape : failure;
         return ReferenceEquals(left.Origin, right.Origin) ? left.Origin : null;
     }
 
-    // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, but for a
-    // variable at an invariant one; at a contravariant one whose Origins differ, the Limit (null).
-    private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, ref ComparisonFailure failure)
+    // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one
+    // without a part's that takes no part (CandidateMeet, the join's node its former), but for a variable at an invariant one; at a
+    // contravariant one whose Origins differ, the Limit (null).
+    private BoundOrigin? PlaceCandidate(BoundOrigin left, BoundOrigin right, OriginVariance polarity, QuerySite site, ref ComparisonFailure failure)
     {
         if (polarity == OriginVariance.Contravariant && !ReferenceEquals(left, right))
         {
@@ -241,7 +242,7 @@ public sealed partial class Binding
             return this.PlaceVariable(right) ? left : right;
         }
 
-        return this.Meet(left, right);
+        return polarity == OriginVariance.Covariant && site.Node is { } node ? this.CandidateMeet(left, right, node) : this.Meet(left, right);
     }
 
     // SPEC 15.3.6, 15.4.4: whether a part's Origin is a variable of the joining body: a region of that body that no declaration gave

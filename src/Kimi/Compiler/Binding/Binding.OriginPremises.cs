@@ -85,11 +85,12 @@ public sealed partial class Binding
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
-    // The structural instances of reflexivity, `static`, shared anchors and meets (I1-I4) answer first, an anchor only where `longer`'s
-    // anchors are top in `body` (AnchorsTopIn); in a body that carries it, and for an exclusive borrow's, the closure decides. Otherwise one
+    // The structural instances of reflexivity, `static` and meets (I1, I2, I4) answer first; an anchor's top reading in its own body (I3,
+    // AnchorsTopIn) is the closure's alone (OriginPremiseRule.Anchor), which a request excludes where it records no row. Otherwise one
     // environment collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
     // and a single closure from `shorter` decides the relation; its work is linear in the graph (OriginPremiseClosure). The closure
-    // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body` is the body the request is made in.
+    // reaches no node by the rule `excluded`, as an edge or as a top seed (Target, which nothing carries, excludes none). `body` is the
+    // body the request is made in.
     private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
         if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))

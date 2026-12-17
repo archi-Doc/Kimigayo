@@ -128,9 +128,9 @@ public sealed partial class Binding
     private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
 
     // SPEC 8.6.1, 8.6.3: whether a conformance's result premise rests on the conforming Type's clauses and the conformance's own conditions
-    // too (CallableInstance.Conforming): a declared clause, every premise of a getter and one inside what a pair's binding formed, which no
-    // comparison asked before PLAN G2223, G2229 and G2249, so the reading accepts no program that was rejected. A function's other stored
-    // relations, asked since the first whole-contract comparison, do not: a slot that a nested signature binds owes no well-formedness of
+    // too (CallableInstance.Conforming): a declared clause, every premise of a getter and one inside what a pair's or a projection's binding
+    // formed, which no comparison asked before PLAN G2223, G2227, G2229 and G2249, so the reading accepts no program that was rejected. A
+    // function's other stored relations, asked since the first whole-contract comparison, do not: a slot that a nested signature binds owes no well-formedness of
     // its Type yet (PLAN G2225), so it would accept an invalid one. Temporary: it goes, with the test in ProvesPremises, when every
     // occurrence owes the Type's clauses (G2225) and every use of a conformance as evidence owes its conditions (G2242, G2256); every row
     // of a conformance reads both then.
@@ -189,9 +189,10 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
-    // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's.
+    // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's; inside a bound
+    // projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored).
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in WellFormedPremise premise, BoundType? owner)
-        => (premise.Longer is { } longer ? this.AtCall(longer, owner) : premise.Value, premise.Longer is null,
+        => (premise.Stored is { } longer ? this.AtCall(longer, owner) : premise.Value, premise.Stored is null,
             premise.Outer is { } outer ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null);
 
     // A pattern end of a result premise as a member's call sees it: the container's stored Origins are the receiver Type `owner`'s
@@ -207,7 +208,8 @@ public sealed partial class Binding
     // Their clauses stay in OriginInference.StaticClauses (AddPremiseClause) without the bounds: a clause fixes its ends whether or not the
     // premise bounds the solve (SPEC 15.3.6), and one added again closes the same.
     // A call's result premises are read under its binding (R7-M354): `pairs` beside `frame`, the callee's result under the call's Type slots
-    // (a value call's, its Function Item's); a comparison, or a call whose frame a slot leaves unformed, passes none (the callee's own walk).
+    // (a value call's, its Function Item's; a comparison's, its implementation's, under which its rows are read too, so each row has its
+    // bound); a call whose frame a slot leaves unformed passes none (the callee's own walk).
     private bool SolveCallOriginInference(
         OriginInference inference,
         Span<BoundOrigin> origins,
@@ -782,11 +784,11 @@ public sealed partial class Binding
             }
 
             // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
-            // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position and an evidence position both name is a
-            // variable the waiting part's check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed
-            // over the region and its Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a
-            // function binds Origin parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots
-            // are fixed at its callee's reference, so only Origin parameters open.
+            // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position names is a variable the waiting part's
+            // check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed over the region and its
+            // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a function binds Origin
+            // parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots are fixed at its
+            // callee's reference, so only Origin parameters open.
             if (function is not null)
             {
                 waited.OpenWaited();

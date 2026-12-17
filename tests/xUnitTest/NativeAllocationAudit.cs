@@ -26,14 +26,15 @@ internal static class NativeAllocationAudit
     ];
 
     // The kernel32 functions each platform layer routine may call (the Tatara plan's B7r1 and B7r2; C-468's N2): only the exit ends the
-    // process and only the pages routines map and release pages, so a second allocator or exit is caught by its call site. A runtime
-    // declaration no row names, the test runtime's two, may be called nowhere in an audited module.
+    // process and only the pages routines map and release pages, so a second allocator or exit is caught by its call site; the thread
+    // identity calls none. A runtime declaration no row names, the test runtime's two, may be called nowhere in an audited module.
     private static readonly (string Routine, string[] Symbols)[] LayerCalls =
     [
         (RuntimeAbi.Exit.Name, ["ExitProcess"]),
         (RuntimeAbi.Write.Name, ["GetStdHandle", "WriteFile", "GetLastError"]),
         (RuntimeAbi.Pages.Name, ["VirtualAlloc"]),
         (RuntimeAbi.ReleasePages.Name, ["VirtualFree", "GetLastError"]),
+        (RuntimeAbi.ThreadId.Name, []),
     ];
 
     // Each count lies in its bound at process exit; transferred, when given, bounds the bytes the transfer routine copies.
