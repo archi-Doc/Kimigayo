@@ -104,10 +104,10 @@ public sealed partial class Binding
 
     // The view's row 1 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its Declaration is B's contract (its or an
     // enclosing declaration's), else another declaration's atom, which no row of B judges (a broken contract, ClassifyAtom). Obligation
-    // formation reads the same predicate: a relation with such an end is its nested signature's declaration row, in no body (ForeignEnd). A
-    // projection's atom (OwnedOrigin) has no declaration: its row keeps its body, and its parts' ends decide theirs (RelateProjections).
+    // formation reads the same predicate: a relation with such an end is its nested signature's declaration row, in no body (ForeignEnd). An
+    // owned atom, a projection's included, has its root's declaration (OwnedOrigin).
     internal bool ForeignDeclarationAtom(BoundOrigin atom, ExecutableBody body)
-        => atom.Kind is OriginKind.Parameter or OriginKind.Input && atom.OwnedType is null && !this.InContract(atom.Declaration, body);
+        => atom.Kind is OriginKind.Parameter or OriginKind.Input && !this.InContract(atom.Declaration, body);
 
     // E4 (DECISIONS R4-M114, BU-102): an atom's part in a constructor's slice, the part whose unit formed it (1 the body's own, 2 its
     // layer's, the Field initializers'), a meet its operands' parts; a declaration atom or another body's names none, as no unit forms it.
@@ -220,14 +220,15 @@ public sealed partial class Binding
     // An atom's index in the slice's table, classed and given its part on its first appearance, as the unit of part `unit` names it (a
     // row's, or for an atom MIR reads its own); a class no precedence row gives, or a Dependent one, is a broken contract (BrokenContract),
     // checked before the atom is stored; in an incomplete compilation an atom no row classes rests on a Binding failure and is Dependent.
-    // No row classes a projection's atom (OwnedOrigin), an end of no row of a view (RelateProjections; PLAN G2264).
+    // An owned atom, a projection's included, is classed as any declaration's atom (O-757 C1; a row over a projection's atom that
+    // RelateProjections consumes never reaches a view).
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.
         IOriginRowSetBuilder builder = slice;
         if (!builder.Index.TryGetValue(atom, out var index))
         {
-            var entry = atom.OwnedType is null ? this.ClassifyAtom(atom, slice) : null;
+            var entry = this.ClassifyAtom(atom, slice);
             if (entry is null or { Kind: OriginAtomKind.Dependent })
             {
                 this.BrokenContract(site);

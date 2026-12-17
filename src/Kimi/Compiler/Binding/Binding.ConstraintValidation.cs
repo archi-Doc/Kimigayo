@@ -762,7 +762,8 @@ public sealed partial class Binding
         var frame = this.BeginJudgment(use);
         var mark = this.BeginAnswer();
         var read = this.RegionValuesAt(type, use); // SPEC 15.3.6, 15.4.4: its Origins read at the use, a `let` region as its value.
-        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])read.OriginArguments), scope, use);
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: OccurrenceOrigins(read, single)), scope, use);
         if (this.EndAnswer(mark, result) && !this.conformancesDecided)
         {
             this.judgedOccurrences.Set(node, false);

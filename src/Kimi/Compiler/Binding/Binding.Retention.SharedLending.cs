@@ -58,7 +58,7 @@ public sealed partial class Binding
             this.retentionViews = (new(null, []), new(null, []));
             this.ResetRetention();
             environment = this.RentRetention(use);
-            return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Declaring, null, null, null));
+            return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types?.Declaring, null, null, null));
         }
         finally
         {
@@ -134,7 +134,7 @@ public sealed partial class Binding
             Array.Clear(retained, 0, inputs.Length);
             foreach (var (_, node, _, _, _) in this.storageTargets)
             {
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Handed))
+                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
                 {
                     for (var occurrence = reached < first.Length ? first[reached] : -1; occurrence >= 0; occurrence = next[occurrence])
                     {
@@ -154,7 +154,7 @@ public sealed partial class Binding
 
                 var stamp = ++this.retentionStamp;
                 var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Handed))
+                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
                 {
                     if (reached < marks.Length)
                     {

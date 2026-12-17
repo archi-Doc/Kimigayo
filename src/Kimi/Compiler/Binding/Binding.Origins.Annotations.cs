@@ -97,7 +97,7 @@ public sealed partial class Binding
         }
 
         slot = ProjectedSlot(ref type, target.IdentifierName);
-        return slot < 0 ? null : type!.Kind == BoundTypeKind.Slice ? type.Origin : slot < type.OriginArguments.Count ? type.OriginArguments[slot] : null;
+        return slot < 0 ? null : QualifierSlot(type!, slot);
     }
 
     // SPEC 8.13.1: whether a node is one of a `specialize func` header's Type arguments.
@@ -208,6 +208,14 @@ public sealed partial class Binding
 
         return new(TypePosition.Explicit, syntax);
     }
+
+    // SPEC 15.3.3 (PLAN G2134): a Type of a declaration's storage or specification outside every signature, body, local and formation (a
+    // conformance argument, a Field's nested Function Type; FormationOwner's Types publish their rows, O-757 (A), O-819 (B)), where an
+    // abstract Type's owned atom forms no declaration row (CollectDeclarationRows). Temporary: its removal condition is B's decision on a
+    // conformance argument's atom rows (o757/design.md §6).
+    private bool StoredTypeSite(Koto syntax)
+        => FormationOwner(syntax) is null &&
+            this.TypeContext(syntax, this.ConstraintScope(syntax)) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
 
     // `resting` is the failed Type source the name's Origin rests on (FailedTypeSource), which BindOrigin completes the node on.
     private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope, out Koto? resting)

@@ -29,7 +29,7 @@ public sealed partial class Binding
     private readonly HashSet<BoundType> retentionFormed = new(ReferenceEqualityComparer.Instance); // InForm's walk, call scratch emptied before it returns (PLAN G949 S1-e).
     private readonly List<BoundType> retentionArguments = new(); // The contract's instantiated inputs, per computation.
     private readonly HashSet<(HoldAt At, HeldIn In, int Storage)> retentionMet = new();
-    private readonly Dictionary<(int Target, OriginPremiseRule Excluded), (int Start, int Count)> retentionClosures = new();
+    private readonly Dictionary<(int Target, OriginPremiseRules Excluded), (int Start, int Count)> retentionClosures = new();
     private readonly List<int> retentionClosureNodes = new();
     private readonly List<RetentionKind[]> retentionKinds = new();
     private readonly List<RetentionKind[]> retentionKindPool = new(); // retentionKinds' arrays, by storage, for the computation's input count.
@@ -418,7 +418,7 @@ public sealed partial class Binding
 
         foreach (var (storage, node, type, signature, reads) in this.storageTargets)
         {
-            foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Handed))
+            foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
             {
                 for (var atom = reached < links.First.Length ? links.First[reached] : -1; atom >= 0; atom = links.Next[atom])
                 {
@@ -451,7 +451,7 @@ public sealed partial class Binding
             }
 
             var stamp = ++this.retentionStamp;
-            foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Handed))
+            foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
             {
                 if (reached < links.Marks.Length)
                 {
@@ -459,7 +459,7 @@ public sealed partial class Binding
                 }
             }
 
-            foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Handed))
+            foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
             {
                 for (var source = reached < links.SourceFirst.Length ? links.SourceFirst[reached] : -1; source >= 0; source = links.SourceNext[source])
                 {
@@ -1152,11 +1152,11 @@ public sealed partial class Binding
 
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
     // work, OriginProofMetrics measured; SPEC 15.6.4, PLAN G2301): the Own closure leaves out OriginPremiseRule.Handed, the relations of the
-    // callables the contract hands its body, the Whole closure (Target: none left out) follows them; where the graph holds no edge of
-    // `excluded` both are one closure.
-    private ReadOnlySpan<int> Closure(OriginPremiseEnvironment environment, int target, OriginPremiseRule excluded)
+    // callables the contract hands its body, the Whole closure (the empty set: none left out) follows them; where the graph holds no edge
+    // of `excluded` both are one closure.
+    private ReadOnlySpan<int> Closure(OriginPremiseEnvironment environment, int target, OriginPremiseRules excluded)
     {
-        excluded = environment.Closure.HasEdges(excluded) ? excluded : OriginPremiseRule.Target; // Nothing to leave out: one closure (F8).
+        excluded = environment.Closure.HasEdges(excluded) ? excluded : default; // Nothing to leave out: one closure (F8).
         if (!this.retentionClosures.TryGetValue((target, excluded), out var run))
         {
             var closure = environment.Closure;
@@ -1178,7 +1178,7 @@ public sealed partial class Binding
     // Whether the Whole closure from a node reaches an occurrence of an input (the untie test).
     private bool Reaches(OriginPremiseEnvironment environment, int node, (int[] First, int[] Next, int[] SourceFirst, int[] SourceNext, int[] Marks) links)
     {
-        foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Target))
+        foreach (var reached in this.Closure(environment, node, default))
         {
             if (reached < links.First.Length && links.First[reached] >= 0)
             {

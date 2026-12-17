@@ -92,12 +92,15 @@ public sealed partial class Binding
         return slice;
     }
 
-    // RS-6b (§2, M's rulings 2.2 and 4.2): a body's ValueBinders, the binders the values its view reads by value depend on: the union of
-    // Table.Binders over the regions its walk carries (CarriedWalk: row 6, in turn included) and over its own call regions fixed at their
-    // calls, a layer's included (CallRegionsFixedIn: row 5), never the slice's atoms, which A5 extends after formation. Formed at its first
-    // read, once no body is being bound, and kept on the slice (a body's table holds once its slice forms; nothing Table.Binders reaches moves
-    // the region-graph version after Bind, so the walk's span stays valid). A5 reads it as its classes' key and F (MirOrigins.Classify).
-    internal BorrowPattern ValueBinders(ExecutableBody body)
+    // RS-6b (§2, M's rulings 2.2 and 4.2, amended by M's o757 ruling 47): a body's ValueBinders, the binders the values and the premises its
+    // view reads depend on. The values: the union of Table.Binders over the regions its walk carries (CarriedWalk: row 6, in turn included)
+    // and over its own call regions fixed at their calls, a layer's included (CallRegionsFixedIn: row 5), never the slice's atoms, which A5
+    // extends after formation. The premises: the binders an edge of the body's own oracle fixes as no borrow, whatever its rule
+    // (OriginPremiseClosure.OwnerCases), read from `relations`, that oracle, which A5 holds open for the body; none for a body with one view,
+    // whose cases no binder splits. Formed at its first read, once no body is being bound, and kept on the slice (a body's table holds once
+    // its slice forms; nothing Table.Binders reaches moves the region-graph version after Bind, so the walk's span stays valid). A5 reads it
+    // as its classes' key and F (MirOrigins.Classify).
+    internal BorrowPattern ValueBinders(ExecutableBody body, UniversalRelations? relations)
     {
         var slice = this.OriginRows(body);
         IOriginRowSetBuilder builder = slice;
@@ -106,7 +109,7 @@ public sealed partial class Binding
             return formed;
         }
 
-        var binders = BorrowPattern.None;
+        var binders = relations?.OwnerCases ?? BorrowPattern.None;
         foreach (var (region, _) in this.CarriedWalk(slice.Body.Definition?.Declaration))
         {
             binders |= this.Table.Binders(region);

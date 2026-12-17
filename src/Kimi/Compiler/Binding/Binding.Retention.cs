@@ -103,9 +103,10 @@ public sealed partial class Binding
     // constraint scope for its kept reading (its declared Types: Parametric, OutputRetention.Handed), and for the instantiated one the
     // scope TyCtxt read the instance under, the one decision of whose premises the instance's Types are read under (TyCtxt.Retains:
     // the calling definition's where the call brings an abstract part, else the callee's own; a Value callee's declaration's). None for
-    // an erased signature, which reads no declaration's Constraints. Each view also holds its cases (RetentionView.Cases): Instantiated the
-    // instance's, Kept the callee's declared reading's ([] for a declared callee, R4-M246; a Closure's, whose declared Types are its
-    // inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
+    // an erased signature, which reads its Constraints through no view (AddConstraintPremises instantiates them). Each view also holds its
+    // cases (RetentionView.Cases): Instantiated the instance's, Kept the callee's declared reading's ([] for a declared callee, R4-M246; a
+    // Closure's, whose declared Types are its inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their
+    // own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
 
     // Whether the running pass's bodies are bound and checked (RunPass after Check; StartPass clears it): true between Binds.
@@ -126,9 +127,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.4: the retention of a callee's contract whose inputs and result are instantiated (a function, or the closure or item a
     // Value call names), under the premises its body is checked under: its own part, its clauses substituted under the declaring Type,
-    // and the catalog's walk from its binder's parent outward. An output retains an input when the premises entail that an atom of the
-    // input outlives an atom of the output, or when both name one carrier. Its Callable bounds (HandedSignatures), instantiated as its
-    // inputs, are erased callables its body may call. `types`: the call's Subst (null: a Value callee's declared signature), whose Type
+    // the relations its own Constraint scopes supply as the call instantiates them (AddConstraintPremises; o757 2c-R: retention holds every
+    // relation the body that runs may assume), and the catalog's walk from its binder's parent outward. An output retains an input when
+    // the premises entail that an atom of the input outlives an atom of the output, or when both name one carrier. Its Callable bounds
+    // (HandedSignatures), instantiated as its inputs, are erased callables its body may call. `types`: the call's Subst (null: a Value
+    // callee's declared signature), whose Type
     // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). Each local
     // region its premises name is read at its value (AddRegionMeet), for every callee. `held`: the instance that holds a Value callee
     // (TyCtxt.HeldType; null on the declared path), read by ExtractHeldPremises, which enters its premises as an input's and reads the
@@ -169,6 +172,7 @@ public sealed partial class Binding
             this.OwnPremises(environment, callee, inputs, result, declaring);
             this.HandedPremises(environment, use, bounds);
             this.AddClausePremises(environment, use, declaring);
+            this.AddConstraintPremises(environment, callee, types);
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -196,10 +200,12 @@ public sealed partial class Binding
     // An erased signature's retention (its instantiated inputs and result, and the `callee` it calls, ErasedCallee): it reads its own
     // well-formedness, the clauses that the callee's Binder states (AddClausePremises: an erased callee's public contract binds every
     // implementation, SPEC 15.6.4) under the Type or Contract reference that declares it (null for a Function value and a destruction, which
-    // state none), and the relations of its fixed Origins (AddErasedRelations, JoinLent), which make the premises of `use`, the calling
-    // definition, redundant except for its pair layers' admitted cases. The declaring Type's own formation does not enter: a virtual's comes
-    // with its receiver's, and a Contract reference's relates fixed Origins alone, which JoinLent joins. Its implementation is unknown, so
-    // any abstract part of its outputs may hold each raw source's own value (rule 3, the owner's reading of SPEC 15.6.4; DECISIONS BU-66).
+    // state none), the relations its own Constraints supply where a call's substitution names it (AddConstraintPremises; SPEC 15.6.4,
+    // o757 2c-R: a requirement's, a virtual's), and the relations of its fixed Origins (AddErasedRelations, JoinLent), which make the
+    // premises of `use`, the calling definition, redundant except for its pair layers' admitted cases. The declaring Type's own formation
+    // does not enter: a virtual's comes with its receiver's, and a Contract reference's relates fixed Origins alone, which JoinLent joins.
+    // Its implementation is unknown, so any abstract part of its outputs may hold each raw source's own value (rule 3, the owner's
+    // reading of SPEC 15.6.4; DECISIONS BU-66).
     // `bounds`: the Function parts its Types hand it (TyCtxt.InstanceParts, Declared null: no declaration states them), whose subjects
     // (TyCtxt.HandedSubjects) begin the computation's; it has no premise walk (HandedSignatures). `cases`: the view's cases its
     // instantiated inputs and result are read in; it has no declared Type, so its kept reading's are [].
@@ -226,7 +232,12 @@ public sealed partial class Binding
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);
-            this.AddClausePremises(environment, callee.Binder, callee.Declaring);
+            this.AddClausePremises(environment, callee.Binder, callee.Types?.Declaring);
+            if (callee.Types is { } types)
+            {
+                this.AddConstraintPremises(environment, callee.Binder, types); // A Function value's, an abstract F's and a destruction's state none.
+            }
+
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -719,7 +730,7 @@ public sealed partial class Binding
         foreach (var relation in declaration.Relations)
         {
             var longer = this.Substitute(relation.Longer, substitution);
-            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, OriginPremiseRule.Declaration);
+            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, OriginPremiseRule.Declaration, BorrowPattern.None);
         }
     }
 
@@ -836,12 +847,12 @@ public sealed partial class Binding
     {
         if (reference.Origin is { } a && conformance.Origin is { } b)
         {
-            this.AddPremise(environment, a, b, equality: true, rule);
+            this.AddPremise(environment, a, b, equality: true, rule, BorrowPattern.None);
         }
 
         for (var i = 0; i < reference.OriginArguments.Count && i < conformance.OriginArguments.Count; i++)
         {
-            this.AddPremise(environment, reference.OriginArguments[i], conformance.OriginArguments[i], equality: true, rule);
+            this.AddPremise(environment, reference.OriginArguments[i], conformance.OriginArguments[i], equality: true, rule, BorrowPattern.None);
         }
 
         for (var i = 0; i < reference.Components.Count && i < conformance.Components.Count; i++)
@@ -879,7 +890,7 @@ public sealed partial class Binding
 
             foreach (var row in rows)
             {
-                this.AddPremise(environment, row.Longer, row.Shorter, equality: false, rule);
+                this.AddPremise(environment, row.Longer, row.Shorter, equality: false, rule, BorrowPattern.None);
             }
 
             if (premises.TrueForAll(this.HasEvidence))
@@ -1131,7 +1142,7 @@ public sealed partial class Binding
         for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
         {
             var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
-            if (environment.Closure.Origin(longer)?.OwnedType is not { } projection || environment.Closure.Repeats(edge))
+            if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge))
             {
                 continue;
             }
@@ -1279,15 +1290,16 @@ public sealed partial class Binding
     }
 
     // What a call knows of the erased callable it calls beside its instantiated signature (TyCtxt.ErasedCallee for a callee with a
-    // declaration): the Binder of its per-call Origins, whose clauses it states; the Type or Contract reference that declares it; whether
-    // its implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's;
-    // and Host, the Binder of the Origins the call chooses (JoinLent's `callee`, R7-M389): a direct call's its own Binder, a handed
-    // callable's the handing callee's (TyCtxt.RecordOf; PLAN G2301), so a recursive call reads none of the callee's own Origins as fixed
-    // around the body. An override that makes two of its declaring Type's arguments one runs only behind a view at its base clause's
-    // arguments, all `static` (SPEC 15.8.1), which the struct's variance keeps exact (SPEC 15.3.5, Virtual slots); at `static` no argument
-    // carries a Loan of the calling body, since no `uniq` has that Origin (SPEC 15.2.3). So a virtual's retention is the original's
-    // signature at the receiver's static Type (O-845 (2)).
-    internal readonly record struct ErasedCallee(Koto? Binder, BoundType? Declaring, bool Relates, Koto? Host);
+    // declaration): the Binder of its per-call Origins, whose clauses and Constraints it states; the call's substitution (Types: null for a
+    // Function value, an abstract F and a destruction), whose declaring Type is the Type or Contract reference that declares it; whether its
+    // implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's; and
+    // Host, the Binder of the Origins the call chooses (JoinLent's `callee`, R7-M389): a direct call's its own Binder, a handed callable's
+    // the handing callee's (TyCtxt.RecordOf; PLAN G2301), so a recursive call reads none of the callee's own Origins as fixed around the
+    // body. An override that makes two of its declaring Type's arguments one runs only behind a view at its base clause's arguments, all
+    // `static` (SPEC 15.8.1), which the struct's variance keeps exact (SPEC 15.3.5, Virtual slots); at `static` no argument carries a Loan
+    // of the calling body, since no `uniq` has that Origin (SPEC 15.2.3). So a virtual's retention is the original's signature at the
+    // receiver's static Type (O-845 (2)).
+    internal readonly record struct ErasedCallee(Koto? Binder, Subst? Types, bool Relates, Koto? Host);
 
     // SPEC 15.6.4: a callable the contract being computed hands its body, an erased callable it may call (the head's contract), in its two
     // readings: Declared, its signature as the callee's declaration states it, in its view (the reading Compose links by, and HandedTypes);

@@ -678,11 +678,13 @@ public class ConstraintBindingTest
     // PLAN G464 (SPEC 23.1.2, 8.3, 15.3.4; the Front's C-535 t1, t1f, t2, t3): the layers over a failed written occurrence rest on it
     // (RestLayersOnType), and an outer occurrence's own failure, a borrow layer's relation and a nested result's relation stay
     // independent records (t1, t1f: `Box<string> is i32` and `() -> Box<string> is i32` are Refuted at the outer Box too; t2: the
-    // Field's own record stays beside them); only a Field's record restating its written occurrence goes (t3, DECISIONS Q13, rule W).
+    // Field's relation is H's published formation, recorded at its use beside them, t2-use); only a Field's record restating its
+    // written occurrence goes (t3, DECISIONS Q13, rule W).
     [Theory]
     [InlineData("func f(b: Box<Box<string>>) -> i32 => 0\n", "2*UnsatisfiedConstraint_Kd")] // t1
     [InlineData("func f(b: Box<() -> Box<string>>) -> i32 => 0\n", "2*UnsatisfiedConstraint_Kd")] // t1f
-    [InlineData("struct H {q}\n    public let g: ref/(Box<string>, ref/i32 during q) during static\n", "1*UnprovenOriginRelation_Kd 2*UnsatisfiedConstraint_Kd")] // t2
+    [InlineData("struct H {q}\n    public let g: ref/(Box<string>, ref/i32 during q) during static\n", "2*UnsatisfiedConstraint_Kd")] // t2: the Field's `q outlives static` is H's published formation, proven at each use (O-757 (A), ruling 9.1; SPEC 15.6.1 Published conditions), so the declaration's record goes (owner O-877 (4))
+    [InlineData("struct H {q}\n    public let g: ref/(Box<string>, ref/i32 during q) during static\nfunc use(p: ref/i32) -> i32\n    let u: Option<H during p> = .None\n    return 0\n", "1*UnprovenOriginRelation_Kd 2*UnsatisfiedConstraint_Kd")] // t2-use: the use owes `p outlives static`, its own record beside the Field's two
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n\n    public init(x: ref/i32 during a) => self.x = x\nstruct H {q}\n    public let g: () -> (Box<string>, Option<T during q>)\n", "1*UnprovenOriginRelation_Kd 1*UnsatisfiedConstraint_Kd")] // t3
     public void ALayerOverAFailedOccurrenceKeepsTheIndependentRecords(string declaration, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct Box<T>\n    T is i32\n" + declaration));

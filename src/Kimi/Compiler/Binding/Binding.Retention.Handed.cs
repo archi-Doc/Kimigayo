@@ -466,7 +466,7 @@ public sealed partial class Binding
                 return;
             }
 
-            foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Target))
+            foreach (var reached in this.Closure(environment, node, default))
             {
                 for (var atom = reached < links.First.Length ? links.First[reached] : -1; atom >= 0; atom = links.Next[atom])
                 {

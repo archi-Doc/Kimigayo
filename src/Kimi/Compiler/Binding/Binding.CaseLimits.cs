@@ -141,6 +141,38 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.15.2, 23.1.1, 23.1.2 (M's o757 ruling 48, B's on req7): the limit of a relation at `at` that the case bound leaves undecided
+    // (OriginEntailment.Undecided). It rests on the CaseLimit record of the definition around it; a signature without parts has none, so the
+    // relation is the located limit itself.
+    private void LimitRelation(Koto at)
+    {
+        if (this.CaseLimitOf(Definition(at)) is { } definition)
+        {
+            this.RestOnPart(at, definition);
+        }
+        else
+        {
+            this.Fail(at, BindingFailure.Unsupported);
+        }
+    }
+
+    // The definition whose CaseLimit record an undecided relation in it rests on, demanded as NoCaseCause does; null for one without parts,
+    // which CheckCaseBound never bounds.
+    private Koto? CaseLimitOf(Koto? definition)
+    {
+        if (definition is null || !HasParts(definition))
+        {
+            return null;
+        }
+
+        if (this.RecordedFailure(definition) == BindingFailure.None)
+        {
+            this.CheckCaseBound(definition);
+        }
+
+        return definition;
+    }
+
     // Whether a definition's parts are verified, which the HIR publishes them on (PartsPublished). With no failure and not Invalid (a
     // definition resting on its premise error's records at its clauses is failed: R7-C3 C3d, F's C2/C3 ruling 331 (B)), CheckCaseBound
     // passed them: a count outside 1..CaseBound fails the definition when it is the first failure. A failed definition keeps its first

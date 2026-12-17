@@ -216,6 +216,9 @@ public sealed partial class Binding
     // Binding's own between Binds.
     private Dictionary<BoundOrigin, LocalRegion> localRegions;
     private int regionVersion;
+
+    // The published region values the find (Region) reaches: the library layer's, frozen with it (LibraryLayer.RegionValues), and the
+    // running pass's. Zero: no region has a value, so a read keeps every region (RegionValueAtUse, EqualValue's fast path).
     private int regionValues;
     private (int Members, int Variables) outlivesKept; // The outlives cycles' kept variables (above).
     private int waitingVisits; // The reading-cycle pass's visit counter (above).
@@ -3348,9 +3351,11 @@ public sealed partial class Binding
     }
 
     // PLAN G949 S1-1's freeze of the layer's part (FreezeLibrary, after CompleteLocalRegions): each row with its sources for the run
-    // reads current in every later pass (FrozenRegion, never the "never computed" -1).
+    // reads current in every later pass (FrozenRegion, never the "never computed" -1), and its published values count in every later
+    // pass's regionValues, so a library body reads a region as its value in every program alike.
     private void FreezeLocalRegions()
     {
+        this.Library.Layer.RegionValues = this.regionValues;
         foreach (var region in this.localRegions.Values)
         {
             if (region.Version == this.regionVersion)
@@ -3383,7 +3388,7 @@ public sealed partial class Binding
             fixedAtCall.Clear();
         }
 
-        this.regionValues = 0;
+        this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.pathSlots?.Clear();
         this.regionWork.Clear();
         this.regionVisited.Clear();
@@ -3888,7 +3893,7 @@ public sealed partial class Binding
                 return judgment;
             }
 
-            if (judgment == OriginJudgment.Unknown)
+            if (judgment == OriginJudgment.Unknown || (judgment == OriginJudgment.Undecided && result == OriginJudgment.Proven))
             {
                 result = judgment;
             }
@@ -4063,7 +4068,7 @@ public sealed partial class Binding
         // SPEC 15.3.6, 23.1 (the owner's O-835 (A)): for a call's region whose variable a clause made `static` (CloseStatics), that clause,
         // published with the call's openings (RecordOpenings) or by its construction (JoinOwnerBounds); a fit to it relates it (CallFitRow).
         // Reset with Solved.
-        internal OriginRelationKoto? StaticClause { get; set; }
+        internal Koto? StaticClause { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none.
         internal void Publish(BoundOrigin? value) => this.published = value is null ? default : new(value, BorrowPattern.None);

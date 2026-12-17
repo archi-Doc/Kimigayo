@@ -389,9 +389,20 @@ public sealed class BoundOrigin
 
     internal Koto? Occurrence { get; init; }
 
+    // SPEC 15.2.3, 15.6.1 (PLAN G2134): the abstract Type whose owned atom this is (Binding.OwnedOrigin, its one writer): the meet of
+    // OwnedOrigins(A) under every binding, a fixed Origin of A's declaring scope. Null for every other atom.
+    internal BoundType? OwnedType { get; init; }
+
+    internal bool IsOwned => this.OwnedType is not null;
+
+    // SPEC 15.2.3, Unresolved projections (PLAN G2264): the unresolved projection whose stored Origins this owned atom stands for; null for
+    // every other atom, a Type parameter's and a pair target's included. The premise graph and the rows of a layer that ask a projection's
+    // atom whole read it. Temporary, as those readers, until O-757's 2c makes the atom a Fixed atom of A5's view.
+    internal BoundType? Projection => this.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } type ? type : null;
+
     // SPEC 15.6.5, 15.3.4 (DECISIONS R7-M363): the declaration whose contract this atom belongs to, set when the atom is created: its
-    // binder. The ownership predicates read it (Binding.InContract); identity, the interner's key and the atoms' order stay the
-    // binder's.
+    // binder, except an owned atom's, which is its parameter's declaring declaration (Binding.OwnedOrigin). The ownership predicates read it
+    // (Binding.InContract); identity, the interner's key and the atoms' order stay the binder's.
     internal Koto? Declaration { get; init; }
 
     // SPEC 15.6.5: the root occurrence of the one Borrow a Place atom names (Binding.PlaceAtom), its identity beside its binder, which
@@ -423,10 +434,6 @@ public sealed class BoundOrigin
     // The body whose binding first formed the atom (Binding.ExecutableBodies.cs; DECISIONS R4-M101 E5): defined for a non-declaration
     // binder, which one body binds; a declaration binder's atom is read by its slot's role instead.
     internal ExecutableBody Body { get; init; }
-
-    // SPEC 15.2.3 (PLAN G2264): the unresolved projection whose stored Origins this atom stands for (Binding.OwnedOrigin, its one writer);
-    // null for every other atom. The premise graph and the rows of a layer read it; it is no Origin of a Type, a value or a solve.
-    internal BoundType? OwnedType { get; init; }
 
     // Whether a raw anchor's borrow is exclusive (SPEC 5.2.2, 15.2.3), part of its identity as its slot: a raw Place lent in both modes has
     // two atoms. Binding.LentOrigin alone forms the exclusive one.
@@ -594,7 +601,8 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
 //   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`;
-//   `Set`. Each is the state as the formation left it, with no judgment.
+//   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
+//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
 //   declaration's other clauses. A failed clause's bound Origins (the formation's FailedClauses)
 //   are no premise or obligation anywhere and name only the slots it leaves Unbound (RestsOnFailedClause). Every other
@@ -615,6 +623,8 @@ public sealed partial class Binding
         private readonly Dictionary<BoundOrigin, BoundOrigin> replacements = new(ReferenceEqualityComparer.Instance);
         private readonly List<PendingOriginSlot> pending = new(2);
         private readonly List<OriginRelation> relations = new(2);
+        private List<OriginRelation>? formation;
+        private bool published;
         private BindingScope? scope;
 
         // The body that opened it: a local's, or none for a declaration's (DECISIONS R4-M101 E1), whose late rows it owns.
@@ -660,6 +670,15 @@ public sealed partial class Binding
         // The clauses that bound, in order, each failed one aside: empty before completion, which adds them one by one.
         internal ReadOnlySpan<OriginRelation> Relations => CollectionsMarshal.AsSpan(this.relations);
 
+        // A struct's or enum's published well-formedness beside its clauses, in its own terms (PublishFormations): empty for every other
+        // owner and before the declaration judge publishes it.
+        internal ReadOnlySpan<OriginRelation> FormationRows => CollectionsMarshal.AsSpan(this.formation);
+
+        // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
+        // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
+        // Type, AddTypeClausePremises' formation part); the obligation side reads the formation under construction.
+        internal bool FormationPublished => this.published;
+
         // The failed part its Unbound pending Origins rest on (RestPendingOn), or null.
         internal Koto? PendingCause => this.pendingFailure;
 
@@ -680,6 +699,8 @@ public sealed partial class Binding
             this.replacements.Clear();
             this.pending.Clear();
             this.relations.Clear();
+            this.formation?.Clear();
+            this.published = false;
         }
 
         internal readonly struct Formation(OriginDeclaration declaration)
@@ -701,6 +722,10 @@ public sealed partial class Binding
             internal List<PendingOriginSlot> Pending => declaration.pending;
 
             internal List<OriginRelation> Relations => declaration.relations;
+
+            internal List<OriginRelation> FormationRows => declaration.formation ??= new(2);
+
+            internal ref bool Published => ref declaration.published;
         }
 
         // The substitutions as pairs for `foreach`, in the order the formation made them; it hands out no collection.
@@ -712,5 +737,7 @@ public sealed partial class Binding
 
     internal readonly record struct PendingOriginSlot(Koto Use, BindingScope Scope, TypeBindingContext Context, bool Exclusive, int Slot, BoundOrigin Origin, BindingSymbol? BorrowCondition);
 
-    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, OriginRelationKoto Syntax);
+    // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Condition its Semantics
+    // cases in its declaration's pair binders, SPEC 15.6.5).
+    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default);
 }
