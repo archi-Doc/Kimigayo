@@ -344,15 +344,11 @@ public sealed partial class Binding
             return true;
         }
 
-        if (NoStore(callee is null ? null : HirTables.Symbol(callee), output))
+        if (!this.BeginInputWalk(output, callee, parametric))
         {
             return false;
         }
 
-        // A by-value input that is the callee's own kept Type (x: T): the callee may destroy it, and its cleanup runs the binding's own
-        // `drop` (SPEC 15.6.4 "including callee cleanup"), so that binding's storage is read instantiated, not in the callee's terms.
-        this.retentionParametric = parametric && !Hides(this.SignatureInput(output));
-        this.BeginStorages();
         this.RootWalk(environment, type, this.SignatureInput(output));
         return true;
     }
@@ -361,9 +357,28 @@ public sealed partial class Binding
     // receiver by RootWalk's receiver rule (ReceiverWalk) from the literal's Closure Type `env`, with no receiver Origin.
     private bool ReceiverOutputWalk(OriginPremiseEnvironment environment, FunctionKoto literal, SemanticsKind receiver, BoundType env, bool parametric)
     {
-        this.retentionParametric = parametric;
+        if (!this.BeginInputWalk(0, literal, parametric))
+        {
+            return false;
+        }
+
+        this.ReceiverWalk(environment, literal, IsExclusive(receiver), env);
+        return true;
+    }
+
+    // An input output's walk from fresh storages (OutputWalk, ReceiverOutputWalk): false for an input through which the contract stores no
+    // value (NoStore: SPEC 5.2 Placement, 5.6, 4.9.6), which writes no storage; else its parametric reading set. A by-value input that is
+    // the callee's own kept Type (x: T): the callee may destroy it, and its cleanup runs the binding's own `drop` (SPEC 15.6.4 "including
+    // callee cleanup"), so that binding's storage is read instantiated, not in the callee's terms.
+    private bool BeginInputWalk(int output, FunctionKoto? callee, bool parametric)
+    {
+        if (NoStore(callee is null ? null : HirTables.Symbol(callee), output))
+        {
+            return false;
+        }
+
+        this.retentionParametric = parametric && !Hides(this.SignatureInput(output));
         this.BeginStorages();
-        this.ReceiverWalk(environment, literal, receiver != SemanticsKind.Ref, env);
         return true;
     }
 
