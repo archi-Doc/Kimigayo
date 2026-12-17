@@ -758,10 +758,12 @@ public sealed partial class Binding
         return true;
     }
 
-    // One direction of a premise of a comparison (ProvesPremises): proven at `use`, or left to the body's rows.
+    // One direction of a premise of a comparison (ProvesPremises): proven at `use`, left to the body's rows, or, for a projection's atom,
+    // proven by its parts (PartsOutlive; SPEC 15.2.3).
     private bool ProvesPremise(in WellFormedPremise premise, BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison)
         => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, premise.Condition) ||
-            this.LeavesBodyRows(longer, shorter, use, comparison, premise.Condition, premise.Clause);
+            this.LeavesBodyRows(longer, shorter, use, comparison, premise.Condition, premise.Clause) ||
+            (longer.Projection is { } projection && this.PartsOutlive(projection, shorter, use, comparison, premise.Condition));
 
     // SPEC 15.3.7, the owner's (a): the first part of the implementation's own well-formedness, its n-th input's or its result's, that the
     // required signatures' own well-formedness and the premises at `use` do not prove under the instantiation (null when every part

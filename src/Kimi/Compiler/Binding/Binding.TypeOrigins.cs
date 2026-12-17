@@ -473,35 +473,49 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each Origin argument of the
-    // projection, and each Origin that its subject and its Contract reference store, outlives the row's other end, in its own Semantics
-    // cases. A projection among those is one atom again (RetainRow). A part is discharged as its row is, but for a direct input's: a call
-    // judges the Origins stored directly there alone (RetainInnerOutlives). A relation that is not fixed (FixedRelation: a region end, which
-    // RetainRow splits at once) takes the parts the walk gave before O-757 C1 (B's B2, as G2264's contract: a Type parameter's own Origins
-    // are PLAN G2134's): no owned atom of a Type parameter or a pair target, which the region graph does not read. A fixed relation's
-    // parts, split after the published premises (RelateProjections), keep it: the declaration judge proves it from them. Temporary, as
-    // RetainRow's branch.
+    // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each of its parts (AtomParts)
+    // outlives the row's other end, in its own Semantics cases. A projection among those is one atom again (RetainRow). A part is
+    // discharged as its row is, but for a direct input's: a call judges the Origins stored directly there alone (RetainInnerOutlives), the
+    // projection's Origin arguments. A relation that is not fixed (FixedRelation: a region end, which RetainRow splits at once) takes the
+    // parts the walk gave before O-757 C1 (B's B2, as G2264's contract: a Type parameter's own Origins are PLAN G2134's): no owned atom of a
+    // Type parameter or a pair target, which the region graph does not read. A fixed relation's parts, split after the published premises
+    // (RelateProjections), keep it: the declaration judge proves it from them. Temporary, as RetainRow's branch.
     private void RetainParts(in BindingObligation row, BoundType projection)
     {
         var regionEnd = !this.FixedRelation(projection, row.Shorter!, default);
-
-        for (var i = 0; i < projection.OriginArguments.Count; i++)
-        {
-            this.RetainRow(row with { Type = projection, Longer = projection.OriginArguments[i] });
-        }
-
         var use = new UseScope(row.Use);
         var discharge = row.Discharge == OriginDischarge.CallBorrows ? OriginDischarge.Judgment : row.Discharge;
-        for (var i = 0; i < projection.Components.Count; i++)
+        foreach (var part in new AtomParts(this, projection, ref use, default))
         {
-            foreach (var stored in new StoredOrigins(this, projection.Components[i], ref use, default))
+            if (part.Direct)
             {
-                if (stored.Origin is { } longer && !(regionEnd && stored.IsOwnedAtom && stored.Type.Kind != BoundTypeKind.AssociatedProjection))
-                {
-                    this.RetainRow(row with { Type = stored.Type, Longer = longer, Discharge = discharge, Condition = row.Condition | RequiredCondition(stored.Case) });
-                }
+                this.RetainRow(row with { Type = projection, Longer = part.Origin });
+            }
+            else if (part.Origin is { } longer && !(regionEnd && part.IsOwnedAtom && part.Type.Kind != BoundTypeKind.AssociatedProjection))
+            {
+                this.RetainRow(row with { Type = part.Type, Longer = longer, Discharge = discharge, Condition = row.Condition | RequiredCondition(part.Case) });
             }
         }
+    }
+
+    // SPEC 15.2.3's forward implication, in a comparison (PLAN G2264; owner O-877 3 (A)): whether the atom of `projection` outlives `shorter`
+    // at `use` under `comparison` by its parts (AtomParts), the parts the body's rows take for the atom's row (RetainParts): each part
+    // outlives `shorter` by the premises or, a projection's atom again, by its own parts. Never in reverse: a part's relation does not
+    // follow from the atom's.
+    private bool PartsOutlive(BoundType projection, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var at = new UseScope(use);
+        foreach (var part in new AtomParts(this, projection, ref at, comparison))
+        {
+            var cases = condition | RequiredCondition(part.Case);
+            if (part.Origin is { } origin && !this.ProvesOriginOutlives(origin, shorter, use, this.formingBody, comparison, cases) &&
+                !(origin.Projection is { } inner && this.PartsOutlive(inner, shorter, use, comparison, cases)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // One query of the slot fixed point's visit of a declared Type: each distinct part once per polarity and position (visitedParts'
@@ -889,5 +903,67 @@ public sealed partial class Binding
 
         this.borrowParts.Set(type, query, deepest < 0 ? (0, 0u) : (deepest, this.borrowPath[deepest].Entry));
         return false;
+    }
+
+    // SPEC 15.2.3's forward implication (PLAN G2264): the parts of the atom of `projection` (OwnedOrigin) whose relations to an Origin imply
+    // its own: each Origin argument of the projection (Direct: stored in the projection itself), then each item of the Origins its subject
+    // and its Contract reference store (StoredOrigins, in `comparison`'s scope, none Direct; a projection among them is one atom again, a
+    // Type slot an item with no Origin). The one list of the implication: the body's rows (RetainParts) and a comparison's proof (PartsOutlive) read it.
+    // Temporary, as RetainRow's branch.
+    private ref struct AtomParts
+    {
+        private readonly Binding binding;
+        private readonly BoundType projection;
+        private readonly ref UseScope use;
+        private readonly CallableInstance comparison;
+        private StoredOrigins parts;
+        private int next;
+        private bool open;
+
+        internal AtomParts(Binding binding, BoundType projection, ref UseScope use, scoped in CallableInstance comparison)
+        {
+            this.binding = binding;
+            this.projection = projection;
+            this.use = ref use;
+            this.comparison = comparison;
+        }
+
+        public StoredOrigin Current { readonly get; private set; }
+
+        public readonly AtomParts GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            var arguments = this.projection.OriginArguments.Count;
+            if (this.next < arguments)
+            {
+                this.Current = new(this.projection, this.projection.OriginArguments[this.next++], BorrowPattern.None, Held: false, Direct: true, IsOwnedAtom: false);
+                return true;
+            }
+
+            while (!this.open || !this.parts.MoveNext())
+            {
+                this.Dispose();
+                if (this.next - arguments == this.projection.Components.Count)
+                {
+                    return false;
+                }
+
+                this.parts = new(this.binding, this.projection.Components[this.next++ - arguments], ref this.use, this.comparison);
+                this.open = true;
+            }
+
+            this.Current = this.parts.Current with { Direct = false };
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (this.open)
+            {
+                this.parts.Dispose();
+                this.open = false;
+            }
+        }
     }
 }

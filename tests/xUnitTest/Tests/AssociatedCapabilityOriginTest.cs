@@ -137,6 +137,26 @@ public class AssociatedCapabilityOriginTest
     public void AComparisonAsksTheWholeWhereEveryEndIsFixed(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
+    // SPEC 15.2.3, 15.3.7 (PLAN G2264; owner O-877 3 (A)): a whole-contract comparison proves the relation of a projection's atom from a
+    // premise stating it whole or from its parts, each Origin argument and what its subject stores (15.2.3's forward implication, the parts
+    // the body's rows take): the implementation's result `during z` against the required `during q` is well formed by x5's
+    // `OwnedOrigins(T) outlives z` (vJ; p1 with its argument a, `a outlives z`), by the whole atom at z (j6), as by T's own relation (vD).
+    // With x5 at q, no premise gives a part at z (xq-i, I).
+    [Theory]
+    [InlineData("vJ", "", "ref/(T)", "z", "T.(Kx).X", "")]
+    [InlineData("p1", "(step)", "ref/(T)", "z", "T.(Kx).X(a)", "")]
+    [InlineData("j6", "", "ref/(T.(Kx).X)", "z", "T.(Kx).X", "")]
+    [InlineData("vD", "", "ref/(T)", "z", "T", "")]
+    [InlineData("xq-i", "", "ref/(T)", "q", "T.(Kx).X", "IncompatibleContractImplementation_Kd: Self is K<T>")]
+    public void AComparisonProvesAProjectionsAtomWholeOrByItsParts(string form, string step, string x5, string at, string projection, string records)
+    {
+        var pick = $"func pick(v: ref/i32 during a, p: uniq/(ref/i32 during z), x5: Option<{x5} during {at}>, q0: ref/i32 during q) -> (Option<ref/({projection}) during ";
+        var program = $"contract Kx\n    associate X{step}\ncontract K<T>\n    T is Kx\n    {pick}q>, i32)\n        origin a outlives q\n" +
+            $"        origin z outlives q\n        origin a outlives z\nstruct M<T>\n    T is Kx\n    Self is K<T>\n    public init() => ()\n    public {pick}z>, i32)\n" +
+            "        origin a outlives z\n        p@follow = v\n        return (.None, 0)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // Known limits of the same rule (PLAN G2264; valid, rejected until O-757's 2c makes the atom one of A5's view): the relation of the atom
     // reaches no region, no bound of a call's solve and no end that a comparison of whole contracts quantifies, so the parts are asked there;
     // and no premise relates the atom to a part that it implies (15.2.3's second implication, e2; an identity premise, ident). Each with its way
