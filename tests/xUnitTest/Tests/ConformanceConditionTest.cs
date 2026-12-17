@@ -21,6 +21,9 @@ public class ConformanceConditionTest
     private const string OnS = "s: ref/S{t}";
     private const string OnOp = "s: ref/Op<S{t}>";
     private const string Pa = "contract PA\n    func pa(self: ref/Self) -> i32\ncontract CA: PA\ncontract CB: PA\nfunc gp<T>(t: ref/T) -> i32\n    T is PA\n    return 0\n";
+    private const string Kp = "struct Rf<T> {z}\n    public let d: ref/T during z\ncontract Keep<X>\n    func size(self: ref/Self) -> i32\n";
+    private const string Take = "func take<T>(t: ref/T, x: ref/i32 during a, q: ref/i32 during b) -> i32\n    T is Keep<Rf<ref/i32 during a> during b>\n    return t.size()\nfunc outer(x: ref/i32 during m, q: ref/i32 during e) -> i32\n";
+    private const string Call = "    let s: H0<ref/i32 during m> during e = H0.init()\n    return take(s@ref, x, q)\n";
     private const string Wr = "contract Z\n    func z(self: ref/Self) -> i32\nfunc gz<T>(t: ref/T) -> i32\n    T is Z\n    return 0\nstruct Wr<W> {w}\n    public let v: ref/W during w\n    Self is Z when W is ";
 
     // SPEC 8.6.1 "Every use of the conformance as evidence, directly or indirectly": each use owes `p outlives q`, one record at `use` where
@@ -236,4 +239,18 @@ public class ConformanceConditionTest
     [InlineData("a member of a Type that states it", S + Gr + "struct L {a, b}\n    Self is K\n    origin a outlives b\n" + Fields + Members + "    public func me(self: ref/Self) -> i32 => Gr.g(self)\n", "    return 0\n", "")]
     public void WhatUsesNoEvidenceOwesNothing(string form, string declarations, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, declarations + "func k(p: ref/i32, q: ref/i32, s: ref/S{t}) -> i32\n    origin t.a == p\n    origin t.b == q\n" + body, records, null);
+
+    // SPEC 8.6.1 (O-833 (A), owner O-875 (A); PLAN G2134, G2242 (7)): the Origin conditions of a conformance's bound Contract reference,
+    // its Type arguments' included, are the conformance's and owed at each use. An abstract Type's owned atom forms no row at the
+    // reference (StoredTypeSite), from a layer's stored Origins or a nested Type's formation alike, and a use that cannot prove it is
+    // refused at the call. A fixed condition is still judged at the reference: G2242 (7)'s narrowing (conf-nog-v, V, a named loss).
+    [Theory]
+    [InlineData("conf-v", "struct H0<Y> {c}\n    Self is Keep<Rf<Y> during c>\n", "", "")]
+    [InlineData("conf-opt-v", "struct H0<Y> {c}\n    Self is Keep<Option<Rf<Y> during c>>\n", "", "")]
+    [InlineData("conf-ref-v", "struct H0<Y> {c}\n    Self is Keep<ref/Y during c>\n", "", "")]
+    [InlineData("conf-use-v", "struct H0<Y> {c}\n    Self is Keep<Rf<Y> during c>\n", Take + "    origin m outlives e\n" + Call, "")]
+    [InlineData("conf-use-i", "struct H0<Y> {c}\n    Self is Keep<Rf<Y> during c>\n", Take + Call, "UnprovenOriginRelation_Kd take(s@ref, x, q)")]
+    [InlineData("conf-nog-v", "struct H1 {x, c}\n    Self is Keep<Rf<ref/i32 during x> during c>\n", "", "UnprovenOriginRelation_Kd Keep<Rf<ref/i32 during x> during c>")]
+    public void ABoundReferencesConditionsAreOwedAtEachUse(string form, string conformance, string use, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, Kp + conformance + "    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n" + use, records, null);
 }

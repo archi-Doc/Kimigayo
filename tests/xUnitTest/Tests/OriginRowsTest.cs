@@ -221,7 +221,8 @@ public sealed partial class OriginRowsTest
 
     // M's o757 ruling 48 (SPEC 8.2.3, 8.15.2, 15.3.2): a layer's identity premise numbers its slots' binder in the struct's own scope, so the
     // layer's oracle proves U's Origins outlive q where s is owner (U is i32) and where it is ref (z's formation gives c outlives q). Read on
-    // the graph: a written Type in a Field initializer forms no row for an abstract Type yet (StoredTypeSite).
+    // the graph, the layer's oracle itself (a Field initializer's written Type forms an abstract Type's owned-atom row as a body row; only
+    // a declaration row is consumed at a StoredTypeSite, owner O-875 (A)).
     [Fact]
     public void ALayersIdentityPremiseHoldsInEachOfItsCases()
     {

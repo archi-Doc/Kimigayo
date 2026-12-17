@@ -489,7 +489,9 @@ public sealed partial class Binding
     // A fixed-fixed HeldResult row its premises do not entail is the located limit at its use, the written borrow layer (F's ruling
     // O3-24), so no program is accepted on the part of a result premise no comparison proves; one with an Unbound end rests on its atom's
     // failed cause with no record (rule W), and is the limit there too where its atom has none (JudgeDeclarationRows). A formation root's
-    // row over a projection without evidence (FormationRow) rests on that projection's record.
+    // row over a projection without evidence (FormationRow) rests on that projection's record. An abstract Type's owned atom forms no row
+    // at a held declaration site (StoredTypeSite, PLAN G2134), whichever walk formed it: a layer's stored Origins or a nested Type's clause
+    // or formation (NextClause), so a conformance argument's condition has one verdict (SPEC 8.6.1, O-833 (A); owner O-875 (A)).
     private void CollectDeclarationRows()
     {
         var remaining = 0;
@@ -509,7 +511,8 @@ public sealed partial class Binding
 
                 this.obligationSet.Remove(new(obligation));
                 if (obligation.Discharge == OriginDischarge.CallBorrows || this.PublishedPremise(obligation, longer, shorter) ||
-                    (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner) is null))
+                    (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner) is null) ||
+                    (HoldsOwnedAtom(longer) && this.StoredTypeSite(obligation.Use)))
                 {
                     continue;
                 }

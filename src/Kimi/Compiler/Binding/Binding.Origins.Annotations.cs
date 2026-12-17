@@ -210,8 +210,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.3 (PLAN G2134): a Type of a declaration's storage or specification outside every signature, body, local and formation (a
-    // conformance argument, a Field's nested Function Type; FormationOwner's Types publish their rows, O-757 (A), O-819 (B)), whose owned
-    // atom's row it does not form. Temporary: its removal condition is B's decision on a conformance argument's atom rows (o757/design.md §6).
+    // conformance argument, a Field's nested Function Type; FormationOwner's Types publish their rows, O-757 (A), O-819 (B)), where an
+    // abstract Type's owned atom forms no declaration row (CollectDeclarationRows). Temporary: its removal condition is B's decision on a
+    // conformance argument's atom rows (o757/design.md §6).
     private bool StoredTypeSite(Koto syntax)
         => FormationOwner(syntax) is null &&
             this.TypeContext(syntax, this.ConstraintScope(syntax)) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
