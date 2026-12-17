@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 // candidate, one end per choice (EndsIn; RS-4b R1); any other operand is read at its own case as every LongerRead reader reads it.
 // One table says what a node met is to the walk (NodeOf).
 // Must not: record, read the candidate of a region while its set is open (VisitChains forms no value but of an enclosing body's region; a
-// request's bits are read once its walk has closed), take a relation absent in the case, or decide elsewhere than in NodeOf what a node is. A
+// request's bits are read once its walk has closed), take a relation absent in the case, or decide elsewhere than in NodeOf what a met node
+// is to CloseChains. A
 // `let` region's declaration keeps LowerEnds (15.3.6's exception).
 public sealed partial class Binding
 {
