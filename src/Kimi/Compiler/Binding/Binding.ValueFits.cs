@@ -60,7 +60,7 @@ public sealed partial class Binding
 
     // SPEC 10.1, 10.3, 10.4 step 2, 15.6.1: the one entry of every pre-selection fit (a candidate's result, argument, receiver, its
     // acquisition and adaptation): the structural part alone, every Origin binding equal inside Function Types too, so no Origin relation
-    // and no implementation well-formedness (FailedSignatureWellFormedness) drops a candidate for another to win; the selected candidate's
+    // and no implementation well-formedness (OweSignature) drops a candidate for another to win; the selected candidate's
     // own fit judges them (DECISIONS R4-M155, landing review B1). SPEC 4.3.1, 12.3.1: also a contextual array literal's element against the
     // expected element Type (BindContextualArrayLiteral), whose Origin part, a Function's contract included, the element's use-site fit to
     // the place's Type judges (PLAN G1379); its failure is the element's Type mismatch.

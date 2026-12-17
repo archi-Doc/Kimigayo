@@ -353,21 +353,11 @@ public sealed partial class Binding
 
     // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region. A
     // judging node that is itself a literal (JudgedAt: a function's whole expression body) is a node of that body, so its signature is no
-    // premise (proofSubject; PLAN G2245); a work is cached by its Type and scope, so no other subject of the moment is read.
+    // premise (CallableInstance.Literal; PLAN G2245); a work is cached by its Type and scope, so no other literal of the moment is read.
     private readonly struct StaticLeaf(Binding binding, Koto use, ExecutableBody body, Koto? function) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-        {
-            var subject = binding.proofSubject;
-            binding.proofSubject = use is FunctionKoto { IsAnonymous: true } ? use : null;
-            try
-            {
-                return binding.ProvesOriginOutlives(longer, shorter, use, body, condition) || binding.SolvedStatic(longer, function, condition);
-            }
-            finally
-            {
-                binding.proofSubject = subject;
-            }
-        }
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, new CallableInstance { Literal = use is FunctionKoto { IsAnonymous: true } literal ? literal : null }, condition) ||
+                binding.SolvedStatic(longer, function, condition);
     }
 }

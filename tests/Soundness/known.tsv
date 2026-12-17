@@ -3,7 +3,6 @@
 # PLAN row	family	closes with
 # A family is conditions as the exclusions', joined by a space, or single:name,name, of invalid programs that the compiler accepts; after "error " of
 # programs that end in an internal error, and after "excluded " of invalid programs among SPEC's exclusions (FrameP.Invalid) that it accepts.
-G269 (C)	source:heldResult,heldInput position:input parts:!#noPremise	C-a
 G2134, G2145	source:abstractT,abstractPair,abstractPairLayer caller:abstract	O-757 C1
 G2134	source:#generic source:!projectionArgument parts:#noPremise	O-757 C1
 G2228 (cf-i)	source:abstractT,abstractPair,abstractPairLayer position:result,resultInner use:conformance,conformanceGeneric	O-757 C1
@@ -14,4 +13,3 @@ G2227	source:abstractProjection	RR-2 c1
 G2227 (B2)	source:projectionOfPair	RR-2 c1 (B2 of its review)
 G2158	single:copy-case	G2158's unit
 G2258	error use:conformanceGeneric caller:nested	G2258 and G2085's unit
-G1084	error source:typeClause,containerClause position:input use:functionReference parts:array,option,optionInTuple,contraArgument	RR-1 c2

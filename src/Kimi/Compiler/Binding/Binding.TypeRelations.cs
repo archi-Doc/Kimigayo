@@ -57,8 +57,8 @@ public sealed partial class Binding
         => new RelationWalk(this, this, use, OriginPart.Judged).Fits(actual, expected, instance: comparison);
 
     // SPEC 10.7: an implementation's result R fits a required result Q when R <: Q or R is Never, at the result's top level only: the
-    // required result it is compared against.
-    private static BoundType CompatibleResult(BoundType result, BoundType required) => ReferenceEquals(result, BoundType.Never) ? BoundType.Never : required;
+    // result R is compared as, Q where R is Never (Q stays a premise).
+    private static BoundType CompatibleResult(BoundType result, BoundType required) => ReferenceEquals(result, BoundType.Never) ? required : result;
 
     // SPEC 15.3.5, 15.8.1: the Semantics invariant in their target (uniq, obj, objuniq, raw), the one set both arms of IsInvariantLayer
     // read.
@@ -69,82 +69,6 @@ public sealed partial class Binding
     // a Binding sees only the concrete layers.
     private static bool IsInvariantLayer(BoundType type, Binding? binding, Koto? use, in CallableInstance comparison)
         => (type.Semantics.ToMask() & InvariantTargets) != 0 || (binding is not null && binding.InvariantAdmitted(type, use, comparison));
-
-    // SPEC 10.7: within one Callable comparison, `a` outlives `b` after the implementation's call-time Origins are instantiated. The
-    // required per-call Origins are rigid: one outlives another only at the same position or by the own well-formedness of the
-    // comparison's required signatures (the owner's (a)), and a fixed Origin outlives one only when it is static, since the call that
-    // binds it may come after every point of the enclosing body. A meet outlives an Origin when each operand does, and an Origin
-    // outlives a meet when the premises alone prove it to outlive one operand, else by the comparison's one decision over the whole meet
-    // (SPEC 15.3.6: never split); nested meets stop at depth 8. `condition` is the Semantics cases the relation is
-    // required in (SPEC 15.6.5), so a premise of those cases proves it. `owner` is the walk's Binding, which reads Types' parts (PartsOf);
-    // `binding` gives the region facts, null for a walk that judges without them.
-    private static bool InstanceOutlives(BoundOrigin a, BoundOrigin b, in CallableInstance instance, Binding owner, Binding? binding, Koto? use, BorrowPattern condition = default)
-    {
-        return Outlives(a, b, instance, 0);
-
-        // The ends as written, before the implementation's per-call Origins are instantiated: every exit hands them so to the comparison's
-        // one decision for a region conjunct (LeavesBodyRows, directly or through FitOrigin), which instantiates where it reads them.
-        bool Outlives(BoundOrigin writtenLonger, BoundOrigin writtenShorter, in CallableInstance comparison, int depth)
-        {
-            if (depth > 8)
-            {
-                return false;
-            }
-
-            var longer = comparison.Instantiate(writtenLonger);
-            var shorter = comparison.Instantiate(writtenShorter);
-            if (ReferenceEquals(longer, shorter) || longer.Kind == OriginKind.Static)
-            {
-                return true;
-            }
-
-            if (longer.Kind == OriginKind.Intersection)
-            {
-                for (var i = 0; i < longer.Operands.Count; i++)
-                {
-                    if (!Outlives(longer.Operands[i], writtenShorter, comparison, depth + 1))
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
-            }
-
-            if (shorter.Kind == OriginKind.Intersection)
-            {
-                // SPEC 15.3.6: `x outlives a` proves `x outlives (a and b)`, and a meet on the right is never split into separate
-                // requirements. Each operand is tried by the premises alone (the comparison without its row sink, CallableInstance.Rows);
-                // with none proven, the meet goes whole to the one decision, as FitOrigin hands it without an implementation signature,
-                // so no operand's row stands for the meet.
-                var premises = comparison with { Rows = null };
-                for (var i = 0; i < shorter.Operands.Count; i++)
-                {
-                    if (Outlives(writtenLonger, shorter.Operands[i], premises, depth + 1))
-                    {
-                        return true;
-                    }
-                }
-
-                return binding is not null && binding.LeavesBodyRows(writtenLonger, writtenShorter, use!, comparison, condition, null);
-            }
-
-            if (comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter))
-            {
-                // A required per-call Origin relates to another only through the required signatures' own well-formedness; a local
-                // region at the longer end is the comparison's one decision's (LeavesBodyRows, the L1 lift), on the written ends.
-                return binding is not null && (binding.ProvesOriginOutlives(longer, shorter, use!, binding.formingBody, comparison, condition) ||
-                    binding.LeavesBodyRows(writtenLonger, writtenShorter, use!, comparison, condition, null));
-            }
-
-            if (shorter is { Kind: OriginKind.Inference, Open: true } && comparison.IsResultOnlyOrigin(longer, owner))
-            {
-                return true;
-            }
-
-            return binding is null ? OriginOutlives(longer, shorter) : binding.FitOrigin(writtenLonger, writtenShorter, use!, comparison, condition);
-        }
-    }
 
     // The images of an occurrence's declared Origin slots: its Origin arguments, or a Slice's one slot, its layer Origin, written into the
     // caller's `single` so that no Slice occurrence allocates.
@@ -192,7 +116,8 @@ public sealed partial class Binding
         return this.RestatedSignature(required, binder, level);
     }
 
-    // The required signature an implementation's is compared against (CompatibleResult): the required one, its result replaced.
+    // The required signature an implementation's is compared against: the required one, its result Never where the implementation's is
+    // (CompatibleResult).
     private BoundType CompatibleSignature(BoundType implementation, BoundType required)
     {
         if (implementation.Kind != BoundTypeKind.Function || required.Kind != BoundTypeKind.Function ||
@@ -201,7 +126,7 @@ public sealed partial class Binding
             return required;
         }
 
-        return ReferenceEquals(CompatibleResult(implementation.Components[1], required.Components[1]), required.Components[1]) ? required
+        return ReferenceEquals(CompatibleResult(implementation.Components[1], required.Components[1]), implementation.Components[1]) ? required
             : this.types.Rebuild(required, [required.Components[0], BoundType.Never], required.Origin, (BoundOrigin[])required.OriginArguments);
     }
 
