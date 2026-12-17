@@ -7,7 +7,9 @@ namespace Kimi.Compiler;
 // A conformance's Origin conditions (SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.1, 15.6.4 step 3; the owner's O-820 (B'), O-829 (D), O-831 (B); PLAN
 // G2242).
 // - Responsibility: each declared path publishes the Origin relations that its associated-Type bindings need to be well formed and that its
-//   Type's premises do not prove (PublishConformanceConditions, the column BoundConformancePath.OriginConditions); and whoever proves
+//   Type's premises do not prove (PublishConformanceConditions, the column BoundConformancePath.OriginConditions); a path's conditions at a
+//   Type (PathConditions) and the supplied premises (SupplyPremises), one level, which select and prove nothing (G2389, O-860 (A)):
+//   OweEvidence's walk and a record's closure read them; and whoever proves
 //   `T is C` in a body by a declared conformance owes them, substituted, at that use (OweEvidence), as rows of the body, which A5 judges.
 // - Inputs: the pass's paths with their bindings; the use's atom as its proof read it (ConformanceInput) and the proof's own answers, the
 //   selected conformance and each path's conditions, which are asked again and never carried.
@@ -37,6 +39,11 @@ public sealed partial class Binding
     // Whether some path of the pass publishes a condition. The library's publish none (KimiLibraryShapeTest), so a pass that reads its
     // frozen paths misses none.
     private bool publishesConditions;
+
+    private int evidencePaths;
+
+    /// <summary>Gets the paths whose conditions were read at a Type (PathConditions) in the latest pass, read by the scaling tests.</summary>
+    internal int EvidencePathWork => this.evidencePaths;
 
     // Each row once: the parts that a Type shares give theirs at every level.
     private static void Join(List<EvidenceRow> rows, List<EvidenceRow> more)
@@ -224,13 +231,9 @@ public sealed partial class Binding
         }
 
         this.evidenceSupplies[identity] = (depth, type.Height);
-        foreach (var (_, _, premise, clause) in new ContractSupply(this, shape, type, scope))
+        foreach (var premise in new SupplyPremises(this, shape, type, scope))
         {
-            // SPEC 8.5.4: a clause on a family (`Elem(step) is K`) holds for every `step`, so its specification proves it (PLAN G2242's second commit).
-            if (premise is not null && AssociatedHead(clause!) is not OriginApplicationKoto)
-            {
-                Join(rows, this.EvidenceRows(this.ContractConstraint(premise, scope, type), scope, use));
-            }
+            Join(rows, this.EvidenceRows(premise, scope, use));
         }
 
         this.evidenceSupplies[identity] = enclosing;
@@ -266,26 +269,20 @@ public sealed partial class Binding
         this.evidenceRests = available ? met : Math.Min(met, resting);
     }
 
-    // The conditions of one path at `type` that the use's premises do not prove, an inherited one's as its declared path's at the declared
-    // Self (ProveConformanceConditions).
+    // The conditions of one path at `type` (PathConditions; the proof of the path's conditions formed its declared Self) and of the evidence
+    // for its `when` premises that the use's premises do not prove.
     private List<EvidenceRow> PathRows(BoundConformancePath path, BoundType type, BindingScope scope, Koto use)
     {
         List<EvidenceRow> rows = [];
-        for (; path.InheritedFrom is { } source; path = path.DeclaredSelf is null ? source : path.DeclaredPath!)
+        var (own, premises) = this.PathConditions(path, type, scope)!.Value;
+        foreach (var row in own)
         {
-            type = this.StoredType(path.DeclaredSelf ?? path.InheritedBase!, type)!; // Formed by the proof of the path's conditions.
+            Add(row);
         }
 
-        Span<BoundOrigin> single = [BoundOrigin.Static];
-        var arguments = OccurrenceOrigins(type, single);
-        foreach (var (longer, shorter) in path.OriginConditions)
+        foreach (var premise in premises)
         {
-            Add(new(this.SubstituteStoredOrigin(longer, type.Symbol!.Declaration, arguments), this.SubstituteStoredOrigin(shorter, type.Symbol.Declaration, arguments), path.Declaration));
-        }
-
-        for (var i = 0; i < path.Premises?.Operands.Length; i++)
-        {
-            foreach (var row in this.SubstitutedPremise((IsKoto)path.Premises.Operands[i], type, scope) is { } premise ? this.EvidenceRows(premise, scope, use) : [])
+            foreach (var row in this.EvidenceRows(premise, scope, use))
             {
                 Add(row);
             }
@@ -307,6 +304,82 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.1, "Conditions of a conformance path", one level: the path read at its declared path and Self (DeclaredPathAt), its own
+    // conditions substituted there, each with its clause, and its `when` premises as atoms, which `scope` only forms; null where the declared
+    // Self does not form. It selects and proves nothing.
+    private (List<EvidenceRow> Rows, List<BoundConstraint> Premises)? PathConditions(BoundConformancePath path, BoundType type, BindingScope scope)
+    {
+        if (this.DeclaredPathAt(path, type) is not (var declared, var at))
+        {
+            return null;
+        }
+
+        this.evidencePaths++;
+        (List<EvidenceRow> Rows, List<BoundConstraint> Premises) conditions = ([], []);
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        var arguments = OccurrenceOrigins(at, single);
+        foreach (var (longer, shorter) in declared.OriginConditions)
+        {
+            conditions.Rows.Add(new(this.SubstituteStoredOrigin(longer, at.Symbol!.Declaration, arguments), this.SubstituteStoredOrigin(shorter, at.Symbol.Declaration, arguments), declared.Declaration));
+        }
+
+        for (var i = 0; i < declared.Premises?.Operands.Length; i++)
+        {
+            if (this.SubstitutedPremise((IsKoto)declared.Premises.Operands[i], at, scope) is { } premise)
+            {
+                conditions.Premises.Add(premise);
+            }
+        }
+
+        return conditions;
+    }
+
+    // SPEC 8.8.2: a path at `type` read as the path that declares it: an inherited path as its declared path at the declared Self
+    // (BoundConformancePath.DeclaredPath), or, where the generic Self was refused, the instance's formed one base clause at a time; any other
+    // as itself. Null where a Type does not form (one past the limit is refused here). The one walk from a path to the path that declares
+    // it, each step counted (InheritedPremiseWork).
+    private (BoundConformancePath Path, BoundType Type)? DeclaredPathAt(BoundConformancePath path, BoundType type)
+    {
+        for (; path.InheritedFrom is { } source; path = path.DeclaredSelf is null ? source : path.DeclaredPath!)
+        {
+            this.inheritedPremiseSteps++;
+            if (this.StoredType(path.DeclaredSelf ?? path.InheritedBase!, type) is not { } formed)
+            {
+                return null;
+            }
+
+            type = formed;
+        }
+
+        return (path, type);
+    }
+
     // A condition at a use, `Longer outlives Shorter`, of the conformance that `Clause` declares.
     private readonly record struct EvidenceRow(BoundOrigin Longer, BoundOrigin Shorter, IsKoto Clause);
+
+    // SPEC 8.6.1, 8.3.2: the premises that `self is shape`'s reference supplies (ContractSupply), each an atom that `scope` only forms, when
+    // reached. A clause on a family (`Elem(step) is K`) holds for every `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's
+    // second commit). It selects and proves nothing.
+    private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
+    {
+        private ContractSupply supply = new(binding, shape, self, scope);
+
+        public BoundConstraint Current { get; private set; } = null!;
+
+        public readonly SupplyPremises GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            while (this.supply.MoveNext())
+            {
+                if (this.supply.Current is { Premise: { } premise, Clause: { } clause } && AssociatedHead(clause) is not OriginApplicationKoto)
+                {
+                    this.Current = binding.ContractConstraint(premise, scope, self);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 }
