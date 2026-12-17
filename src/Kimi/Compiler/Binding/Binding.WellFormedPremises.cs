@@ -21,9 +21,11 @@ namespace Kimi.Compiler;
 // and checked in the use's (Value, Substituted): no comparison meets a pattern Origin with a solution's, so a recursive call's two sets of
 // Origins never meet.
 // Input: the pattern part, the call's or the comparison's substitution (its binding of the pattern's pairs; default for a walk whose
-// pattern is the Type at the use, in one set of terms), the Type it stands for at the use (the pattern itself or its substitution), the
-// argument's own Type beside it, the subject (WellFormedSubject, with the definition for a result), the use, and the Callable comparison
-// the walk is made in, its solve's bounds included, whose scope gives a pair layer's cases (RelationScope; default outside one).
+// pattern is the Type at the use, in one set of terms), the Type it stands for at the use (the pattern itself or its substitution, never
+// the class form of the use's view: under an identity premise that form has another shape than the pattern; PLAN G2227) and the table
+// that form was read in (ClassForm's `classes`: a selected call's; none where no form was read), the argument's own Type beside it, the
+// subject (WellFormedSubject, with the definition for a result), the use, and the Callable comparison the walk is made in, its solve's
+// bounds included, whose scope gives a pair layer's cases (RelationScope; default outside one).
 // Output: WellFormedPremise items, a stored relation or a clause; the entries consume them (Binding.ResultPremises.cs): a whole-contract
 // comparison proves each (Prove, Instance), a call's inference bounds by each or drops it again, and a selected call obliges each.
 // Invariants: lazy: an item is formed when MoveNext reaches it, so what a consumer adds between items (a bound, an obligation) is seen
@@ -147,6 +149,7 @@ public sealed partial class Binding
         private readonly Koto use;
         private readonly CallableInstance comparison;
         private readonly CallSubstitution pairs;
+        private readonly IdentityClasses? classes;
         private readonly OriginPremiseSession? session;
         private readonly uint query;
         private WellFormedFrame[] frames;
@@ -156,7 +159,7 @@ public sealed partial class Binding
         private (BoundOrigin? Outer, BoundOrigin Substituted, BorrowPattern Condition, uint Query) layer;
 
         internal WellFormedPremises(
-            Binding binding, BoundType pattern, in CallSubstitution pairs, BoundType type, BoundType? argument, WellFormedSubject subject, Koto? definition, Koto use, in CallableInstance comparison)
+            Binding binding, BoundType pattern, in CallSubstitution pairs, BoundType type, IdentityClasses? classes, BoundType? argument, WellFormedSubject subject, Koto? definition, Koto use, in CallableInstance comparison)
         {
             this.binding = binding;
             this.subject = subject;
@@ -164,6 +167,7 @@ public sealed partial class Binding
             this.use = use;
             this.comparison = comparison;
             this.pairs = pairs;
+            this.classes = classes;
             this.session = binding.OpenPremiseSession();
             this.query = binding.wellFormedParts.Begin(binding.storageVersion);
             this.frames = binding.wellFormedFrames.Rent(16);
@@ -277,13 +281,15 @@ public sealed partial class Binding
         }
 
         // SPEC 8.2.3 (PLAN G2227): the subject of an associated projection `pattern`, the root of a chain, as the call's binding makes it, where
-        // that is a constructed Type: then the projection is its binding there, the Type formed at its position, unless that is itself a
-        // projection, which has nothing to read. Over an abstract subject (null) a premise alone gives it, and no Origin of the subject is
-        // known to bound it (PLAN G2134), so it stays the projection; nothing is asked of the Contract solver here.
+        // that is a constructed Type or identical with one in the table the Type at the use was formed in (`classes`: its identity class's
+        // Member there, read without closing the subject again): then the projection is its binding there, the Type formed at its position,
+        // unless that is itself a projection, which has nothing to read. Over an abstract subject (null) the instance keeps the projection,
+        // and the walk asks its atom (SPEC 15.2.3; StatedWhole); nothing is asked of the Contract solver here.
         private readonly BoundType? BoundSubject(BoundType? pattern)
             => pattern is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var subject, ..] } || this.pairs.Binder is null ? null
                 : subject.Kind == BoundTypeKind.AssociatedProjection ? this.BoundSubject(subject)
-                : this.binding.Substitute(subject, this.pairs) is { IsAbstract: false } bound ? bound : null;
+                : this.binding.Substitute(subject, this.pairs) is { } bound &&
+                    (bound.IsAbstract ? this.binding.MemberOf(bound, this.classes) : bound) is { IsAbstract: false } constructed ? constructed : null;
 
         // A part above a borrow layer, as the walk meets it. A slot of the pattern (after the call's binding: PatternPart) is its
         // contributor's beside no argument, and beside an Evidence position's own Type the walk goes on over the slot's solution,

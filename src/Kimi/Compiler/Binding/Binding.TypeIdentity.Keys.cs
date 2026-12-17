@@ -111,7 +111,7 @@ public sealed partial class Binding
             return type;
         }
 
-        if (classes.Member(type) is { } member && !this.OperandContexts(member).Unresolved)
+        if (this.MemberOf(type, classes) is { } member)
         {
             table = classes;
             return member;
@@ -120,6 +120,12 @@ public sealed partial class Binding
         this.ReadIdentityPremiseError(scope, type); // R7-C3 (F's C2 ruling 276 (4)): a Type of an erroneous class is a failed input
         return type;
     }
+
+    // MemberOf in a table already read (`classes`, none: no table), which asks no closure of `type`: its class's Member there where it
+    // stands for a Type (its operand contexts resolved), else null. Its readers: MemberOf, and WellFormedPremises' BoundSubject in the
+    // table a call's instance was formed in (ClassForm's `classes`; PLAN G2227).
+    private BoundType? MemberOf(BoundType type, IdentityClasses? classes)
+        => classes?.Member(type) is { } member && !this.OperandContexts(member).Unresolved ? member : null;
 
     // ClassForm (R7-C2c2 c2-4b; design R4.12, R4.12b, R4.12c with F's ruling 211; SPEC 8.2.3: "all Type checking in the scope treats
     // identical Types as one Type"; an abstract Type "takes the form its binding ... fixes").
@@ -186,17 +192,23 @@ public sealed partial class Binding
     //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion)
+    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion) => this.ClassForm(type, scope, out completion, out _);
+
+    // ClassForm with `classes`, the table the form was read in (none where the Type stays as written: no abstract part, no identity premise
+    // or no table), in which a call's result premises read their subjects' Members (WellFormedPremises' input; PLAN G2227).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? classes)
     {
         completion = Completion.Complete;
-        return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion) : type;
+        classes = null;
+        return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion, out classes) : type;
     }
 
     // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,
     // in the view's classes.
-    private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
+    private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? classes)
     {
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        if ((classes = this.ClassesOf(scope, [type], out completion)) is null)
         {
             return type;
         }
