@@ -27,6 +27,7 @@ public sealed partial class Binding
 {
     // BindDeclarations' header ranks (HeaderRank; PLAN G2426).
     private const int DeclarationRank = 0;
+    private const int InferredRank = 1;
     private const int BodyRank = 2;
 
     private readonly Compilation compilation;
@@ -254,9 +255,16 @@ public sealed partial class Binding
         this.types.ResetViews();
     }
 
-    // SPEC 15.3.2, 15.3.4 (PLAN G2426): a header's rank in BindDeclarations: a function declared in an executable body (a module's top-level
-    // statements, a function's, a Closure's or an accessor's body) after the formations and the slots, every other header before them.
-    private static int HeaderRank(BindingSymbol symbol) => symbol is { Kind: BindingSymbolKind.Function, DeclaringBody.IsBody: true } ? BodyRank : DeclarationRank;
+    // SPEC 15.3.2, 15.3.4, 11.6 (PLAN G2426): a header's rank in BindDeclarations: a function declared in an executable body (a module's
+    // top-level statements, a function's, a Closure's or an accessor's body) after the formations and the slots; a stored Property with no
+    // written Type, whose initializer types it (the test BindHeader's inferringHeader reads), after the formations; every other header
+    // before them.
+    private static int HeaderRank(BindingSymbol symbol) => symbol switch
+    {
+        { Kind: BindingSymbolKind.Function, DeclaringBody.IsBody: true } => BodyRank,
+        { Property: { IsStored: true, Declaration.TypeKoto: null } } => InferredRank,
+        _ => DeclarationRank,
+    };
 
     // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound. False: run them again (VerifyEarlyReads).
     private bool BindDeclarations(BindingMode mode)
@@ -291,8 +299,12 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds (RequirePublishedFormation), so a
+        // part whose binding can enter a body binds after it: an inferred stored Property's header (its initializer, SPEC 11.6), a body's
+        // functions' Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts).
+        this.PublishFormations();
+        this.BindHeaders(InferredRank);
         this.PrepareStorage();
-        this.PublishFormations(); // SPEC 15.3.2, 15.3.3 (O-757 (A)): every Type's formation exists before any signature or body reads it.
         // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
         this.ComputeSlotProperties();
         // SPEC 15.3.4, 9.3 (DECISIONS BU-264; PLAN G2426): a body's function may name a body local in its Constraints and header, whose

@@ -433,6 +433,7 @@ public sealed partial class Binding
     {
         if (this.formingBody.IsBody && this.StatesClauses(formed))
         {
+            this.RequirePublishedFormation(formed, use);
             this.FormOwnClauses(formed, use);
         }
     }
