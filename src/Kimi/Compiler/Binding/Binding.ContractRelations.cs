@@ -111,7 +111,9 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.3.7, 15.6.4 step 3 (RR-1 c2 design 3.1; the owner's O-802 (A)): the comparison's one solve, over `inference`, whose
     // binder is the implementation's and whose comparison is the query. The implementation's per-call Origins, and a definition's Origin
     // parameters, are solved against the required parts, whose atoms stay rigid: per input `written[i]` its positional proposal
-    // (MatchInputOrigins), its fit to `demanded[i]` and its own well-formedness, read in the comparison; the result `produced`'s fit to
+    // (MatchInputOrigins), its fit to `demanded[i]` and its own well-formedness, read in the comparison beside `demanded[i]`, whose own
+    // well-formedness is a premise of the comparison (Assume) and so answers for a projection below a layer, as an argument's Type does at
+    // a call (CollectInputPremises' evidence; SPEC 15.2.3); the result `produced`'s fit to
     // `expected`; the binder's declared relations under `declaringType`; and a definition's result premises under `pairs` and `bound`
     // (SolveCallOriginInference). `site` is the comparison's judgment, `use` the node its input premises are read at. The solution is in
     // `origins` and `inputs`; false: no solution, the first bound that none satisfies in the inference's failure.
@@ -134,7 +136,7 @@ public sealed partial class Binding
             this.MatchInputOrigins(written[i], demanded[i], inference.Binder, origins, inputs);
             inference.Source = ((byte)(i + 1), null, false);
             this.CollectOriginInference(written[i], demanded[i], inference, site);
-            this.CollectInputPremises(written[i], written[i], null, inference, use, default);
+            this.CollectInputPremises(written[i], written[i], demanded[i], inference, use, default);
         }
 
         if (produced is not null && expected is not null)

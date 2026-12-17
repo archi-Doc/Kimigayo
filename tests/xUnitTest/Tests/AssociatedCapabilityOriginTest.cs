@@ -102,6 +102,8 @@ public class AssociatedCapabilityOriginTest
     // SPEC 15.4.4, 15.3.6, 15.6.4 step 3 (PLAN G2264): a local without a written Type and a call's argument bring a projection below the
     // same layer as their own value's, whose Type is well formed, so neither adds a bound: the local comes back, and the result of the
     // call keeps the argument's layer. None gives `y outlives b` back, and a layer that the parameter makes longer is asked (contravariance).
+    // SPEC 15.3.7: a comparison's required input is its solve's evidence likewise (conv-l-v); a required input at its own per-call Origin
+    // gives the implementation's result no fixed layer (c2-conv-pc-i).
     [Theory]
     [InlineData("var-l-v", Family + "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    var r = t\n    return r\n", "")]
     [InlineData("varas-l-v", Family + "func f<P>(t: ref/P.(K).X(y) during b, u: ref/P.(K).X(y) during b, y: ref/i32, n: i32) -> ref/P.(K).X(y) during b\n    P is K\n    var r = t\n    if n == 0\n        r = u\n    return r\n", "")]
@@ -112,6 +114,7 @@ public class AssociatedCapabilityOriginTest
     [InlineData("c2-var-i", Family + "func f<P>(t: ref/P.(K).X(y) during b, u: ref/P.(K).X(y) during c, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    origin b outlives c\n    var r = t\n    r = u\n    return r\n", "UnprovenOriginRelation_Kd: return r")]
     [InlineData("c2-var-y-i", Family + "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/i32 during b\n    P is K\n    var r = t\n    return y\n", "UnprovenOriginRelation_Kd: return y")]
     [InlineData("c2-id-y-i", Family + "func id<Q>(t: ref/Q.(K).X(z) during c, z: ref/i32) -> ref/Q.(K).X(z) during c\n    Q is K\n    return t\nfunc f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/i32 during b\n    P is K\n    let r = id<P>(t, y)\n    return y\n", "UnprovenOriginRelation_Kd: return y")]
+    [InlineData("c2-conv-pc-i", Family + "func id<Q>(t: ref/Q.(K).X(z) during c, z: ref/i32) -> ref/Q.(K).X(z) during c\n    Q is K\n    return t\nfunc f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> i32\n    P is K\n    P is Owned\n    let g: (ref/P.(K).X(y), ref/i32 during y) -> ref/P.(K).X(y) during b = id<P>\n    return 0\n", "UnprovenOriginContract_Kd: let g: (ref/P.(K).X(y), ref/i32 during y) -> ref/P.(K).X(y) during b = id<P>")]
     [InlineData("c2-contra-v", Family + "func ap<Q>(h: (ref/Q.(K).X(z) during c) -> i32, v: ref/i32 during z, u: uniq/(ref/i32 during c)) -> i32\n    Q is K\n    return 0\nfunc f<P>(h: (ref/P.(K).X(y) during b) -> i32, y: ref/i32, u: uniq/(ref/i32 during e), w: ref/i32 during b) -> i32\n    P is K\n    origin e outlives b\n    origin y outlives e\n    return ap<P>(h@move, y, u)\n", "")]
     public void AProjectionBelowItsEvidencesLayerAddsNoBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);

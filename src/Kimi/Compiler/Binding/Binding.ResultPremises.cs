@@ -513,7 +513,8 @@ public sealed partial class Binding
     // call requires those the argument's own Type does not satisfy (RequireInputPremises). A whole-contract comparison collects the
     // implementation's inputs too, under the comparison (OriginInference.Comparison: a pair layer's cases are read in its scope, PLAN G801),
     // so that its solve shortens the implementation's call Origins by them (the owner's O-802 (A)), and owes each after it (OweInput).
-    // `evidence`, the input's own Type where it has one, answers for a projection below a layer (WellFormedPremises.StatedWhole).
+    // `evidence`, the input's own Type where it has one (a comparison's: its required input), answers for a projection below a layer
+    // (WellFormedPremises.StatedWhole).
     private void CollectInputPremises(BoundType pattern, BoundType instantiated, BoundType? evidence, OriginInference inference, Koto use, in CallSubstitution pairs)
     {
         if (!instantiated.StoresOrigin)
