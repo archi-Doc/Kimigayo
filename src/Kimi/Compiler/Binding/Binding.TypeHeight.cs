@@ -213,18 +213,24 @@ public sealed partial class Binding
     /// <summary>Opens the retention input site (PLAN G651 U2b R11 OP1 Rev 2): input <paramref name="slot"/> of a callee's contract (-1: its
     /// result), read where the innermost owner is the callee's own body site (no node site open; its subject the callee's declaration: A5's
     /// own-contract read), is a node site at the written Type of that input (TyCtxt.SignatureSite; a destructor's receiver, which no
-    /// parameter writes, at the declaration). Elsewhere it opens nothing: in the run, in the collector's frame, and for a call's retention,
-    /// whose innermost owner is the caller's site.</summary>
+    /// parameter writes, at the declaration); read during the run where the running site is the callee's declaration (the declaration
+    /// check's query site, SPEC 15.5's fact: G2348 r4 R4.3), a site frame there (BeginSite), so a refusal is recorded at the input's
+    /// written Type (R7-M99's site), never site-less; a Closure literal's, whose inputs begin with its call receiver, stays the literal's.
+    /// Elsewhere it opens nothing: in the collector's frame, and for a call's retention, whose innermost owner is the caller's site.</summary>
     /// <param name="callee">The callee, or null for an erased signature, which names no callee syntax.</param>
     /// <param name="slot">The input's parameter slot, or -1 for the result.</param>
     /// <returns>The state it opens in, which <see cref="Restore"/> restores.</returns>
     private OwnerState OpenRetentionSite(FunctionKoto? callee, int slot)
     {
         var parent = this.Saved();
-        if (callee is not null && this.owner.Kind == AfterRunOwner.Body && this.owner.Subject == SourceRef.Written(callee))
+        var written = callee is null ? null : slot < callee.Parameters.Count ? TyCtxt.SignatureSite(callee, slot) : callee;
+        if (written is not null && this.owner.Kind == AfterRunOwner.Body && this.owner.Subject == SourceRef.Written(callee!))
         {
-            var written = slot < callee.Parameters.Count ? TyCtxt.SignatureSite(callee, slot) : callee;
             (this.answer, this.owner) = ((false, false), (AfterRunOwner.Node, SourceRef.Of(written)));
+        }
+        else if (written is not null && this.RunSite is { } site && ReferenceEquals(site, callee) && !callee!.IsAnonymous)
+        {
+            parent = parent with { Frame = this.BeginSite(written) };
         }
 
         return parent;
@@ -273,7 +279,14 @@ public sealed partial class Binding
     // The state an opener saves and its close restores.
     private OwnerState Saved() => new(this.answer, this.owner.Kind, this.owner.Subject, this.markStart);
 
-    private void Restore(OwnerState parent) => (this.answer, this.owner, this.markStart) = (parent.Answer, (parent.Kind, parent.Subject), parent.Start);
+    private void Restore(OwnerState parent)
+    {
+        (this.answer, this.owner, this.markStart) = (parent.Answer, (parent.Kind, parent.Subject), parent.Start);
+        if (parent.Frame is { } frame)
+        {
+            this.ResumeConsultation(frame);
+        }
+    }
 
     // Clears the after-run owner and its marks (the pass reset).
     private void ResetSites()
@@ -374,7 +387,8 @@ public sealed partial class Binding
 /// <param name="Kind">The innermost after-run owner.</param>
 /// <param name="Subject">Its site's subject.</param>
 /// <param name="Start">The open body site's first mark.</param>
-internal readonly record struct OwnerState((bool Open, bool Answered) Answer, Binding.AfterRunOwner Kind, SourceRef Subject, int Start);
+/// <param name="Frame">The running frame a retention input site opened during the run replaced (Binding.OpenRetentionSite), else null.</param>
+internal readonly record struct OwnerState((bool Open, bool Answered) Answer, Binding.AfterRunOwner Kind, SourceRef Subject, int Start, (int Start, Binding.QuerySite Site, bool Held, Koto? Judged)? Frame = null);
 
 /// <summary>A read of a published height refusal in an after-run site (PLAN G651 U2b R2): the refused instance's Type, or null for a
 /// substitution's refusal (keyed by its subject, as the collector's Formed keys its forming site); the innermost site's subject; whether

@@ -591,7 +591,7 @@ public sealed partial class Binding
     //   (LocalBorrowType keeps it), has its row: the region takes a raw Borrow's anchor too, which states nothing;
     // - to a finite Origin with no raw anchor in it, a local's Borrow or a meet with one: a chain past it to a fixed Origin is its own
     //   Refuted relation, and a Loan follows the values, which a call keeps by the premises its callee's body was checked under
-    //   (RetentionPremises);
+    //   (OwnPremises, HandedPremises);
     // - to a raw anchor of either kind, which EndsAtAnchor alone reads (an exclusive one is finite, but a chain past it is not Refuted,
     //   15.6.5): each call that takes the Borrow and a Closure's creation state it (EndsAtAnchor's readers), so an end whose call's value
     //   meets an anchor that no reader states (a slot over an anchor read through a clause of the call) is a row.

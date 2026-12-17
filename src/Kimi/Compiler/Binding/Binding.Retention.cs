@@ -166,7 +166,8 @@ public sealed partial class Binding
             this.Instantiation(types?.Self);
             this.Instantiation(declaring);
             this.CollectOriginResolvers(environment);
-            this.RetentionPremises(environment, callee, use, inputs, result, declaring, bounds);
+            this.OwnPremises(environment, callee, inputs, result, declaring);
+            this.HandedPremises(environment, use, bounds);
             this.AddClausePremises(environment, use, declaring);
             if (this.retentionLimit)
             {
@@ -223,7 +224,8 @@ public sealed partial class Binding
 
             environment = this.BeginRetention(use, inputs, result);
             this.retentionDeclared.Clear();
-            this.RetentionPremises(environment, null, callee.Binder, inputs, result, null, bounds);
+            this.OwnPremises(environment, null, inputs, result, null);
+            this.HandedPremises(environment, callee.Binder, bounds);
             this.AddClausePremises(environment, callee.Binder, callee.Declaring);
             if (this.retentionLimit)
             {
@@ -504,6 +506,26 @@ public sealed partial class Binding
     private OriginPremiseEnvironment BeginRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
         this.RetentionWork++;
+        this.ResetRetention();
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            this.RetentionInput(inputs[i], i, this.SignatureInput(i));
+        }
+
+        var atom = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null, Signature: this.SignatureResult);
+        this.RetentionWalk(result, atom, OriginVariance.Covariant, callable: false);
+        return this.RentRetention(use);
+    }
+
+    // Rents a retention computation's premise environment at `use` (BeginRetention; SPEC 15.5's fact, which registers no atoms), which
+    // EndRetention returns.
+    private OriginPremiseEnvironment RentRetention(Koto use)
+        => this.RentPremises(use, this.formingBody) ??
+            throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
+
+    // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact).
+    private void ResetRetention()
+    {
         this.retentionAtoms.Clear();
         this.retentionHanded.Clear();
         this.retentionCarriers.Clear();
@@ -513,15 +535,6 @@ public sealed partial class Binding
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
         (this.retentionLimit, this.retentionUnsupported) = (false, false);
-        for (var i = 0; i < inputs.Length; i++)
-        {
-            this.RetentionInput(inputs[i], i, this.SignatureInput(i));
-        }
-
-        var atom = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null, Signature: this.SignatureResult);
-        this.RetentionWalk(result, atom, OriginVariance.Covariant, callable: false);
-        return this.RentPremises(use, this.formingBody) ??
-            throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
     }
 
     // Ends a retention computation, from each entry point's `finally`: returns its premise environment where one was rented and clears
@@ -639,22 +652,12 @@ public sealed partial class Binding
         }
     }
 
-    // The contract's own premises (SPEC 15.6.4 step 3): each input's well-formedness and Types' relations (R2; a Closure's call receiver
-    // as its body reads it, AddEnvironmentPremises; Retains reads each region its premises name at its value or sources), the declaring Type's
-    // relations and the result's well-formedness (R3); then the relations of each erased callable it may call, each entry of `bounds`, the
-    // list TyCtxt completed before the computation (retentionHanded): its Callable bounds and requirements and the Function parts of its
-    // declared Types (HandedSignatures, instantiated by TyCtxt.HandedInstances), then the parts of the instance's Types no entry's Signature
-    // is (TyCtxt.InstanceParts; an erased signature's only entries). Its clauses (R1) are AddClausePremises'. The enclosing declarations'
-    // premises follow from the catalog's walk (ExtractOriginPremises). `binder`: the one of the callee's own Origins, an erased callee's
-    // too, which a signature that it hands may name (JoinLent).
-    private void RetentionPremises(
-        OriginPremiseEnvironment environment,
-        FunctionKoto? callee,
-        Koto? binder,
-        ReadOnlySpan<BoundType> inputs,
-        BoundType result,
-        BoundType? declaring,
-        ReadOnlySpan<HandedCallable> bounds)
+    // The contract's own premises (SPEC 15.6.4 step 3, 15.6.1): each input's well-formedness and Types' relations (R2; a Closure's call
+    // receiver as its body reads it, AddEnvironmentPremises; Retains reads each region its premises name at its value or sources), the
+    // declaring Type's relations and the result's well-formedness (R3), each read from the declaration's written Types. Its clauses (R1)
+    // are AddClausePremises'; the relations of the callables it may call, HandedPremises'. The enclosing declarations' premises follow
+    // from the catalog's walk (ExtractOriginPremises).
+    private void OwnPremises(OriginPremiseEnvironment environment, FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring)
     {
         for (var i = 0; i < inputs.Length; i++)
         {
@@ -679,6 +682,15 @@ public sealed partial class Binding
         var output = this.OpenRetentionSite(callee, -1);
         this.AddDefinitionResultPremises(environment, result);
         this.Restore(output);
+    }
+
+    // SPEC 15.6.4 step 3: the relations of each erased callable a contract's body may call, after its own premises (OwnPremises): each
+    // entry of `bounds`, the list TyCtxt completed before the computation (retentionHanded): its Callable bounds and requirements and the
+    // Function parts of its declared Types (HandedSignatures, instantiated by TyCtxt.HandedInstances), then the parts of the instance's
+    // Types no entry's Signature is (TyCtxt.InstanceParts; an erased signature's only entries). `binder`: the one of the callee's own
+    // Origins, an erased callee's too, which a signature that it hands may name (JoinLent).
+    private void HandedPremises(OriginPremiseEnvironment environment, Koto? binder, ReadOnlySpan<HandedCallable> bounds)
+    {
         this.retentionHanded.AddRange(bounds);
         foreach (var bound in bounds)
         {
