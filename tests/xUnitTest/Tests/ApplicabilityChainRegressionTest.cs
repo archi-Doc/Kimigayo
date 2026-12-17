@@ -116,15 +116,23 @@ public partial class ApplicabilityChainRegressionTest
     public void APerCallResultDoesNotMakeTheGenericCandidateBetter()
         => ScalarEmissionTest.EmitFixture("ApplicabilityChainRank", "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make(action: (ref/i32) -> ref/i32) -> i32 => 2\nfunc pick(n: ref/i32) -> ref/i32 during n => n\nrequire make(pick) == 2 else => $abort(\"rank\")", string.Empty);
 
+    // `U is Owned` gives the nested result `ref/U` its well-formedness (SPEC 15.3.4 Nested signatures, 15.6.1; M's ruling 45.3), so the
+    // ambiguity is the one record. Written without it, the call also records UnprovenOriginRelation_Kd at `ref/U` (O-757 C1; DECISIONS Q13,
+    // added and counted; owner O-877).
     [Fact]
     public void EqualGenericStructuresRemainAmbiguous()
     {
-        const string Source = "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make<U>(action: (ref/i32) -> ref/U) -> i32 => 2\n" +
-            "func pick(n: ref/i32) -> ref/i32 during n => n\npublic func main() -> ()\n    let r = make(pick)\n";
+        const string Make = "func make<T>(action: (ref/i32) -> T) -> i32 => 1\n";
+        const string Call = "func pick(n: ref/i32) -> ref/i32 during n => n\npublic func main() -> ()\n    let r = make(pick)\n";
+        const string Source = Make + "func make<U>(action: (ref/i32) -> ref/U) -> i32\n    U is Owned\n    return 2\n" + Call;
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.AmbiguousBinding_Kd), error.Code);
         Assert.Equal("make(pick)", Source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
         Assert.Equal(2, error.Related!.Length);
+        const string Bare = Make + "func make<U>(action: (ref/i32) -> ref/U) -> i32 => 2\n" + Call;
+        Assert.Equal(
+            [$"{nameof(DiagnosticCode.UnprovenOriginRelation_Kd)} ref/U", $"{nameof(DiagnosticCode.AmbiguousBinding_Kd)} make(pick)"],
+            DiagnosticCorpus.Check(Bare).Diagnostics.Select(x => $"{x.Code} {Bare.Substring(x.Span!.Value.Start, x.Span.Value.Length)}"));
     }
 
     // SPEC 10.5, 10.5.1: no Cartesian search, no evidence from a waiting result, and no fallback after the chosen expectation fails; a

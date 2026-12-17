@@ -581,7 +581,9 @@ public sealed partial class MirBorrowsTest
     // R7-C2c2 c2-3c (SPEC 8.3.2, 8.2.3): a Callable clause at any depth is a callable the premises hand, whatever the signature spells, by
     // the rows of the Types the contract reaches (its signature's and its handed signatures'), behind an identity in either premise order;
     // the bare twins are handed nothing with a raw input. Fails on 570e37947 (c2-3b): d3Bad, h3Bad, h4Bad, i3Bad, i3oBad and i4Bad valid.
-    [InlineData("rawDepth", "")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
+    // rawDepth: V by its labels, refused at `src.deep()` by O-757 C1: a named loss, owner O-877 (4) (the projection-to-subject containment
+    // returns with O-757 2c, design-2c l.150; ledger row 2).
+    [InlineData("rawDepth", "filli4: src.deep() UnprovenOriginRelation_Kd 1")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
     // PLAN G881 (SPEC 8.2.3, 8.3.2): U identified with a projection two or three links deep, or through a chain of one-link identities,
     // is one Type with it, so the supply along the projection's chain is U's (ContractSolver's row (5)): the callee is handed get and
     // F's callable (or W's writer), in either premise order and direction. Fails on 0d79855e3 (c2-3c): j2Bad, j2rBad, j2oBad, j3Bad,
