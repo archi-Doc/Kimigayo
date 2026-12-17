@@ -549,11 +549,13 @@ public sealed partial class Binding
 
         foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, evidence, WellFormedSubject.Bounds, null, use, default))
         {
-            // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origin (a layer's premise its
-            // layer's, by the enumeration; a clause relates Origin arguments of its own Type, since no SPEC form names a component's
-            // Origin in a clause), so the variables one key shares have one solution (Release check).
+            // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origins (a layer's premise its
+            // layer's, by the enumeration; a clause its own Type's: its Origin arguments, and where its clauses read its Type arguments,
+            // ReadsTypeArguments, the Origins those hold, a formation row's owned image and pair slot, O-757 (A), O-866 (A)). A component's
+            // key is a function of its parent's sub-Types, so the parent's clause holds alike at every position that shares that key, and
+            // the variables one key shares have one solution (Release check); any other slot variable is a broken contract.
             var bound = this.CallBound(premise, null); // An input pattern is already the call's (SlotSolution.Pattern): no member mapping.
-            if (premise.Clause is not null && (Foreign(inference, premise.Type, bound.Longer) || Foreign(inference, premise.Type, bound.Shorter)))
+            if (premise.Clause is not null && (Foreign(premise.Type, bound.Longer) || Foreign(premise.Type, bound.Shorter)))
             {
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
             }
@@ -566,8 +568,9 @@ public sealed partial class Binding
             }
         }
 
-        static bool Foreign(OriginInference inference, BoundType type, BoundOrigin end)
-            => inference.SolvesSlotVariable(end) && Array.IndexOf((BoundOrigin[])type.OriginArguments, end) < 0;
+        bool Foreign(BoundType type, BoundOrigin end)
+            => inference.SolvesSlotVariable(end) && Array.IndexOf((BoundOrigin[])type.OriginArguments, end) < 0 &&
+                !(this.ReadsTypeArguments(type) && this.MentionsOrigin(type, end));
     }
 
     // SPEC 15.3.7, 15.6.4 step 3: the selected call's obligations for the instantiated parameter Type of a slot it fills (SPEC 10.1 step 2),
