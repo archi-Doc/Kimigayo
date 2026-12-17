@@ -21,8 +21,9 @@ public sealed partial class Binding
     private const int Levels = 3; // In, Below, Deep.
 
     // Compose's values (design-t 5.4, 13.1): the contract's inputs (Callable -1, Row null), then, per callable with a record, its result
-    // (the record's Result row) and each storage its record says it may write through an argument (Own, each Reached entry), each with its
-    // declared Type (null: the Abstract entry, which no part shows) and the row that gives what it keeps in itself.
+    // (the record's Result row) and each storage its record says it may write through an argument, a bound's call receiver at parameter 0
+    // among them (G2401's Rule E: SPEC 15.6.4, "including storage reached through a Closure's captures") (Own, each Reached entry), each
+    // with its declared Type (null: the Abstract entry, which no part shows) and the row that gives what it keeps in itself.
     private readonly List<(BoundType? Declared, int Callable, StorageRetention? Row)> retentionValues = new();
     private readonly List<RetentionKind[]> retentionKeeps = new(); // Per value: what it keeps in itself, one read below and deeper (In, Below, Deep; each per input).
     private readonly List<(int Callable, int Argument, int Value, int Reads, int Depth)> retentionLinks = new(); // A value at `Reads` reads is a part of an argument's Type at `Depth` (Meets).
@@ -125,11 +126,7 @@ public sealed partial class Binding
             this.AddValue(declared.Components[1], k, record.Result, new RetentionKind[Levels * inputs]);
             foreach (var written in record.Writes)
             {
-                // The call receiver's writes are left out (removal: G2401's Commit 2, Rule E).
-                if (written.Output > 0 || handed[k].Instance is not { } value || !this.types.HasReceiverInput(value))
-                {
-                    this.WrittenValues(k, TyCtxt.Inputs(declared)[written.Output], TyCtxt.Inputs(handed[k].Signature)[written.Output], written, inputs);
-                }
+                this.WrittenValues(k, TyCtxt.Inputs(declared)[written.Output], TyCtxt.Inputs(handed[k].Signature)[written.Output], written, inputs);
             }
         }
 
@@ -175,8 +172,9 @@ public sealed partial class Binding
     // SPEC 15.6.4, "through its writes" (design-t 13.1): the storages a handed callable's record says it may write through its parameter
     // `declared` (`signature` instantiated), each a value: Own at the parts where the record's Own lies (its OwnTypes) and each Reached
     // entry at the parts whose counterpart in the Signature has the entry's Type, both by Sites (one inside the instance of an abstract
-    // part sits at that part); the Abstract entry with no part. An entry found nowhere is a broken contract: the record was computed over
-    // that Signature.
+    // part sits at that part, also one the instance holds past a reference, so it never reaches what the part hides: PLAN G2409, route 13,
+    // with G2395's Place-wise design); the Abstract entry with no part. An entry found nowhere is a broken contract: the record was
+    // computed over that Signature.
     private void WrittenValues(int k, BoundType declared, BoundType signature, OutputRetention written, int inputs)
     {
         var owns = written.OwnTypes.Length;
