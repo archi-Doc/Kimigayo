@@ -109,54 +109,6 @@ public sealed partial class Binding
     // arguments.
     private static bool NamedByOwnOrigins(BoundType type) => type.Origin is not null || type.OriginArguments.Count != 0;
 
-    // O-889 (A'), until PLAN G2415 (the crossing bound read as the pointee's OwnedOrigins): whether a crossing's pointee is a nominal Type
-    // OwnNodes names by its Origin arguments whose Type arguments hold an abstract part or an Origin other than those and `static`, which
-    // OwnedOrigins counts (SPEC 15.2.3). A borrow layer is not one: its well-formedness makes its referent's Origins outlive its own, as
-    // OwnOccurrences reads it. Lent's crossing step reads it.
-    private static bool OwnNodesOmit(BoundType type)
-    {
-        var named = type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && NamedByOwnOrigins(type);
-        for (var i = 0; named && i < type.Components.Count; i++)
-        {
-            if (Beyond(type.Components[i], type))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        // Whether a Type argument holds an abstract part or an Origin other than the Type's own and `static`.
-        static bool Beyond(BoundType part, BoundType type)
-        {
-            if (part.HasAbstractPart || (part.CarriesOrigin && part.Origin is { } origin && Other(type, origin)))
-            {
-                return true;
-            }
-
-            for (var i = 0; part.CarriesOrigin && i < part.OriginArguments.Count; i++)
-            {
-                if (Other(type, part.OriginArguments[i]))
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; part.CarriesOrigin && i < part.Components.Count; i++)
-            {
-                if (Beyond(part.Components[i], type))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        static bool Other(BoundType type, BoundOrigin origin)
-            => origin.Kind != OriginKind.Static && !ReferenceEquals(type.Origin, origin) && !type.OriginArguments.Contains(origin);
-    }
-
     // Begins a storage walk: no storage but the three fixed ones.
     private void BeginStorages()
     {
@@ -694,6 +646,60 @@ public sealed partial class Binding
         }
 
         return nodes;
+    }
+
+    // O-889 (A'), until PLAN G2415 (the crossing bound read as the pointee's OwnedOrigins): whether a crossing's pointee is a nominal Type
+    // OwnNodes names by its Origin arguments whose Type arguments hold an abstract part or an Origin other than those and `static`, which
+    // OwnedOrigins counts (SPEC 15.2.3), or a pair layer, which OwnNodes names by its slot, whose target is such a Type argument in a case
+    // that holds it by value (no well-formedness binds a non-borrow case, 15.6.1). A borrow layer is not one: its well-formedness makes
+    // its referent's Origins outlive its own, as OwnOccurrences reads it. Lent's crossing step reads it.
+    private bool OwnNodesOmit(BoundType type)
+    {
+        if (TryPairLayer(type, out _, out var target))
+        {
+            return (this.LayerAdmitted(type) & ~SemanticsMask.Borrow) != 0 && Beyond(target, type);
+        }
+
+        var named = type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && NamedByOwnOrigins(type);
+        for (var i = 0; named && i < type.Components.Count; i++)
+        {
+            if (Beyond(type.Components[i], type))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        // Whether a Type argument holds an abstract part or an Origin other than the Type's own and `static`.
+        static bool Beyond(BoundType part, BoundType type)
+        {
+            if (part.HasAbstractPart || (part.CarriesOrigin && part.Origin is { } origin && Other(type, origin)))
+            {
+                return true;
+            }
+
+            for (var i = 0; part.CarriesOrigin && i < part.OriginArguments.Count; i++)
+            {
+                if (Other(type, part.OriginArguments[i]))
+                {
+                    return true;
+                }
+            }
+
+            for (var i = 0; part.CarriesOrigin && i < part.Components.Count; i++)
+            {
+                if (Beyond(part.Components[i], type))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool Other(BoundType type, BoundOrigin origin)
+            => origin.Kind != OriginKind.Static && !ReferenceEquals(type.Origin, origin) && !type.OriginArguments.Contains(origin);
     }
 
     // What a value stored at a position brings past a layer it does not write through: every Origin occurrence's node (Occurrences), each

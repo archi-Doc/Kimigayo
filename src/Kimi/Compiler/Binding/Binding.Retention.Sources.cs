@@ -571,7 +571,7 @@ public sealed partial class Binding
 
             if (entry.Step is HoldStep.Address)
             {
-                var kind = OwnNodesOmit(entry.Part!) ? LenderKind.Unsupported : LenderKind.Cross; // O-889 (A'): until PLAN G2415.
+                var kind = this.OwnNodesOmit(entry.Part!) ? LenderKind.Unsupported : LenderKind.Cross; // O-889 (A'): until PLAN G2415.
                 this.retentionLentLayers.Add(new(kind, entry, entry.Part, loan, true)); // O-878 (R4), O-881 (A): the pointee's own Origins.
                 continue;
             }
