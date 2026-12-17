@@ -23,8 +23,18 @@ internal sealed partial class TyCtxt
     // reads (DECISIONS: G570).
     private readonly Dictionary<RetentionKey, CallRetention> retentions = new();
 
-    // The Callable bounds of the computation's premises, instantiated as its inputs; reused.
-    private readonly List<Binding.ErasedSignature> retentionBounds = new();
+    // Record's fixpoint (PLAN G2301): the records being computed, in Tarjan's order (recordStack), each one's frame while it is computed
+    // (recordAt), and the frame whose computation asks (recordAsker; -1: none). Empty between queries; cleared with the memo.
+    private readonly List<RecordFrame> recordStack = new();
+    private readonly Dictionary<RetentionKey, int> recordAt = new();
+
+    // The list of what a computation hands its body (Binding.HandedCallable), complete before it opens: the callables its premises hand
+    // and the Function parts of its declared Types (Binding.HandedSignatures), each instantiated as its inputs (Signature, HandedInstances)
+    // beside its declared signature, then the parts of the instance's Types no entry's Signature is (InstanceParts); and the subjects of
+    // those walks (HandedSubjects). Binding.Retains and RetainsErased take both; both cleared at each list's start (HandedSignatures,
+    // ErasedRetention) and reused.
+    private readonly List<Binding.HandedCallable> retentionBounds = new();
+    private readonly List<(BoundType? Type, PairCase[] Cases)> retentionSubjects = new();
 
     // HandedCallables' answers per interned Type (the callables, and the parts left unentered past HandedBound: [] within it), kept as the
     // retentions are, and its walk's scratch.
@@ -32,54 +42,38 @@ internal sealed partial class TyCtxt
     private readonly List<BoundType> handedFound = new();
     private readonly Dictionary<BoundType, int> handedSeen = new(ReferenceEqualityComparer.Instance); // Each part's shallowest depth (Binding.Enters).
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
+    private int recordAsker = -1; // Record's asking frame (recordStack).
 
-    // SPEC 15.6.4: a callee's retention under a call's Subst (a Fn, Requirement or Virtual MIR callee, the function the Subst targets, or an
-    // Intrinsic one's library declaration; its default templates are A5's), called in `definition`, in the Semantics case `cases` (SPEC
-    // 8.15; none for a case-free reading): every Type the instance hands its contract is read in the case after the call's substitution,
-    // never through a cased substitution (InstanceRetention; DECISIONS R4-M246), so its key holds the case-free substitution and the
-    // view's cases of the binders it reads (CasesOf).
-    // A requirement on a Self with no abstract part retains what its witness's instantiated contract retains (SPEC 8.15, 15.6.4): the Body
-    // RequirementImplementation answers, read under its own instance; any other answer keeps the requirement's contract (a shim's
-    // declaration is the requirement, a Storage witness's operation has its signature, a failure is the failed input).
+    // A Callable signature's inputs: its first component's, none for `()`; the one reading of a Function Type's parameters (Binding's
+    // Compose reads it too).
+    internal static BoundType[] Inputs(BoundType signature)
+        => ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
+
+    // SPEC 15.6.4: the retention of a direct call of a callee under its Subst (a Fn, Requirement or Virtual MIR callee, the function the
+    // Subst targets, or an Intrinsic one's library declaration; its default templates are A5's), called in `definition`, in the Semantics
+    // case `cases` (SPEC 8.15; none for a case-free reading): the contract of the function the call runs (ContractRetains). A requirement
+    // on a Self with no abstract part runs its witness (SPEC 8.15, 9, 15.6.4; DECISIONS R7-M127): the Body RequirementImplementation
+    // answers, read under its own instance, whose Self is none, so it runs itself; any other answer keeps the requirement's contract (a
+    // shim's declaration is the requirement, a Storage witness's operation has its signature, a failure is the failed input).
     internal CallRetention Retains(BindingSymbol callee, Subst? subst, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
     {
         Debug.Assert(subst is null || ReferenceEquals(subst.Target, callee));
-        if (subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs)
-        {
-            return this.Retains(runs.Target!, runs.Subst, definition, cases);
-        }
-
-        // Steps 1-2: the Types the call instantiates; the callee's own Origins stay its fresh regions. The instance is read as TyCtxt.Premised
-        // makes it in the scope of the definition whose abstract Types it names (SPEC 8.2.3: identical Types are one Type there, so one
-        // carrier; PLAN G986): the calling definition's where the call's Subst brings an abstract part (a requirement on an abstract Self:
-        // `I.Item`, not `I.LentItem(step)`, under `I is Iterator`), else the callee's own, whose declaration names every abstract Type left
-        // (its declared signature with no Subst, `T is U`: slot's T and y's U; its enclosing function's). The scope is the computation's
-        // instantiated view (Binding.Retains) and part of the key; the callee's own is one per callee, so it splits no key.
-        var types = subst is null ? null : this.Intern(subst.Target, subst.Self, subst.Declaring, subst.Types, subst.Lengths, [], []);
-        var scope = types is not null && HasAbstractPart(types) ? binding.EffectPremises(definition) : binding.ConstraintScope(callee.Declaration);
-        var held = types is null ? [] : this.CasesOf(types, cases);
-        var key = new RetentionKey(callee, null, types, new(scope, held), null, binding.RetentionState, null, null);
-        if (this.retentions.TryGetValue(key, out var known))
-        {
-            return known;
-        }
-
-        var retention = this.InstanceRetention(callee, types, scope, definition, cases, held) ?? CallRetention.Limit;
-        this.retentions.Add(key, retention);
-        return retention;
+        return subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs
+            ? this.ContractRetains(runs.Target!, runs.Subst, definition, cases)
+            : this.ContractRetains(callee, subst, definition, cases);
     }
 
     // SPEC 15.6.4, 8.4 (β′, DECISIONS R4-M154): the erased signatures of a Contract's requirements on a Self, each `(inputs) -> result` with
     // Self and the Contract reference's bindings substituted (a function requirement's parameters and result, a Property requirement's
     // present accessors' receiver, input and result) and the declaration binding its per-call Origins (the requirement, or the
     // accessor, else its Property), into `signatures`; whether every one substitutes (false: CallRetention.Limit).
-    internal bool RequirementSignatures(BoundType self, BindingSymbol contract, List<Binding.ErasedSignature> signatures)
+    internal bool RequirementSignatures(BoundType self, BindingSymbol contract, List<Binding.HandedCallable> signatures)
     {
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
         {
             var requirement = contract.Contract!.Requirements[i];
-            var reference = requirement.Contract; // SF-15: a bound reference (BoundContracts), or the declaration, which is no reference.
-            var subst = this.Synthesized(requirement.Symbol, self, ReferenceEquals(HirTables.Symbol(reference.Declaration), reference) ? null : reference.Type);
+            var reference = requirement.Contract; // SF-15: a bound reference (BoundContracts), or the declaration, read by its own reference.
+            var subst = this.Synthesized(requirement.Symbol, self, ReferenceEquals(HirTables.Symbol(reference.Declaration), reference) ? this.SelfType(reference) : reference.Type);
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, signatures) && this.AccessorSignature(property.Setter, subst, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, signatures);
@@ -101,15 +95,17 @@ internal sealed partial class TyCtxt
     // call's Shared side reads its environment and writes none of it, SPEC 15.8.2) over the callee (Binding.ClosureReceiver), whose
     // environment the walk reads as the body sees it (ClosureEnvironment); its key holds the instance, its definition (by its symbol),
     // context and that receiver. A callee that a Type's instance holds (HeldType), an item alike, has the walk of its enclosing
-    // declarations read under that instance (Binding.ExtractHeldPremises). A Closure whose definition did not bind is keyed as an item is,
-    // by the signature, its owner and context,
+    // declarations read under that instance (Binding.ExtractHeldPremises). A closure's or item's instance (its context, SubstOfItem; a held
+    // one's holds the holding instance) is read under InstanceScope, as a direct call's Subst is, which its key's View holds (PLAN G2278,
+    // G2301). A Closure whose definition did not bind is keyed as an item is, by the signature, its owner and context,
     // the shape of a bound one without a receiver, which is complete: a definition's bound state is fixed for one Binding result, whose
     // edit discards the memo. `cases`: the view the call reads the signature in (SPEC 8.15.2); both keys hold its cases of the binders
     // the callee and the signature read (CasesOf's rule: a Closure's or nested Item's callee, the whole view), so one case's answer
     // never serves another. An Item whose function is erased under its own substitution (ErasedCallee over SubstOfItem: an open key that
     // may select a specialization, a virtual on a varying Declaring, a requirement on an abstract Self) runs what a call of the function by
     // name runs, so it is read as InstanceRetention reads that call: erased, by that answer's Binder, Declaring and Relates, in the calling
-    // definition's view, keyed by its function, substitution and that view (SPEC 8.13.3, 6.4.1, 15.6.4; PLAN G2295).
+    // definition's view, keyed by its function, substitution and that view (SPEC 8.13.3, 6.4.1, 15.6.4; PLAN G2295). A closure's or
+    // item's that is not erased is a record that the records of what it hands may ask (Record, ValueRetention); an erased one's is not.
     internal CallRetention Retains(BoundType callee, BoundType signature, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
     {
         var closure = Closure(callee);
@@ -122,39 +118,33 @@ internal sealed partial class TyCtxt
         var held = this.CasesOf(callee, signature, cases);
         var item = closure is null && core is { Kind: BoundTypeKind.FunctionItem, Symbol: not null } ? this.SubstOfItem(core) : null;
         var erased = item is not null ? this.ErasedCallee(core!.Symbol!, item) : null;
+        var instance = item ?? core?.InstanceContext; // The callee's instance (HandedInstances, InstanceScope): an Item's substitution, a Closure's context.
         var key = owner is null ? new RetentionKey(null, signature, null, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null, bounded)
             : erased is not null ? new RetentionKey(core!.Symbol, signature, item, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null, null)
-            : new RetentionKey(null, signature, core!.InstanceContext, new(null, held), core.Symbol, binding.RetentionState, receiver, null);
+            : new RetentionKey(null, signature, instance, new(this.InstanceScope(instance, owner, definition), held), core!.Symbol, binding.RetentionState, receiver, null);
+        if (owner is not null && erased is null)
+        {
+            return this.Record(key, core, definition); // Its records may ask it (ValueRetention).
+        }
+
         if (this.retentions.TryGetValue(key, out var known))
         {
             return known;
         }
 
-        BoundType[] inputs = ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
-        CallRetention retention;
-        if (owner is null || erased is not null)
+        // The erased callable's signature in the calling definition's view, as a requirement's or a virtual's instance is read (Instance;
+        // SPEC 8.2.3): under `E is Node` its `ref/E` is a `ref/Node`, which an i32 never fits (PLAN G2295). Premises change only abstract
+        // parts (MirTypes.Premised).
+        BoundType[] inputs = bounded is null ? Inputs(signature) : [bounded, .. Inputs(signature)];
+        var premises = binding.EffectPremises(definition);
+        var read = new BoundType[inputs.Length];
+        for (var i = 0; i < inputs.Length; i++)
         {
-            // The erased callable's signature in the calling definition's view, as a requirement's or a virtual's instance is read
-            // (Instance; SPEC 8.2.3): under `E is Node` its `ref/E` is a `ref/Node`, which an i32 never fits (PLAN G2295). Premises change
-            // only abstract parts (MirTypes.Premised).
-            inputs = bounded is null ? inputs : [bounded, .. inputs];
-            var premises = binding.EffectPremises(definition);
-            var read = new BoundType[inputs.Length];
-            for (var i = 0; i < inputs.Length; i++)
-            {
-                read[i] = inputs[i].HasAbstractPart ? this.Instance(inputs[i], null, premises)! : inputs[i];
-            }
-
-            var output = signature.Components[1].HasAbstractPart ? this.Instance(signature.Components[1], null, premises)! : signature.Components[1];
-            retention = binding.RetainsErased(use, read, output, erased ?? new(signature.Binder, null, Relates: true), held);
-        }
-        else
-        {
-            inputs = receiver is { } kind ? [binding.ClosureReceiver(owner, kind, closure!), .. inputs] : inputs;
-            retention = !binding.HandedSignatures(owner, [.. signature.Components], this.retentionBounds, Binding.KeptCases(owner, null, held)) ? CallRetention.Limit
-                : binding.Retains(owner, inputs, signature.Components[1], null, HeldType(core!), CollectionsMarshal.AsSpan(this.retentionBounds), new(binding.ConstraintScope(owner), held));
+            read[i] = inputs[i].HasAbstractPart ? this.Instance(inputs[i], null, premises)! : inputs[i];
         }
 
+        var output = signature.Components[1].HasAbstractPart ? this.Instance(signature.Components[1], null, premises)! : signature.Components[1];
+        var retention = this.ErasedRetention(use, read, output, erased ?? new(signature.Binder, null, Relates: true, signature.Binder), held);
         this.retentions.Add(key, retention);
         return retention;
     }
@@ -175,7 +165,7 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, new(null, null, Relates: true), held);
+        var retention = this.ErasedRetention(use, [receiver], BoundType.Unit, new(null, null, Relates: true, null), held);
         this.retentions.Add(key, retention);
         return retention;
     }
@@ -233,7 +223,8 @@ internal sealed partial class TyCtxt
     // Closure part's environment as its body sees it (ClosureEnvironment) included, the Type itself among them; walked once per interned
     // Type (each part once) and kept until an edit, as the retentions are. `past`: the parts the walk met past HandedBound where Handed asks
     // and never entered within the bound (Binding.Enters), in the order met, so the list may lack a callable in one of them: its reader
-    // (Binding.Handed) makes each a subject of the contract's Limit (G408B-17). It names parts and asks no Binding predicate of them.
+    // (Binding.DeclaredPart, InstancePart) makes each a subject of the contract's Limit (G408B-17). It names parts and asks no Binding
+    // predicate of them.
     internal ReadOnlySpan<BoundType> HandedCallables(BoundType type, out ReadOnlySpan<BoundType> past)
     {
         if (!this.handedCallables.TryGetValue(type, out var known))
@@ -251,11 +242,71 @@ internal sealed partial class TyCtxt
         return known.Callables;
     }
 
+    // The subjects of the last list's walks (retentionSubjects: HandedSignatures', InstanceParts'), which the contract computed over the
+    // list begins with (Binding.Retains, RetainsErased).
+    internal ReadOnlySpan<(BoundType? Type, PairCase[] Cases)> HandedSubjects => CollectionsMarshal.AsSpan(this.retentionSubjects);
+
     internal void ResetRetentions()
     {
         this.retentions.Clear();
         this.handedCallables.Clear();
+        this.recordStack.Clear();
+        this.recordAt.Clear();
+        this.recordAsker = -1;
     }
+
+    // SPEC 15.6.4, O-840 (A) (PLAN G2301): what a handed callable keeps, the record of a direct call of it by its instantiated signature,
+    // which the handing callee `definition`'s body makes, decided once, by the instance: null for an entry with no Declared, which the body
+    // cannot call by a declaration, or through which nothing that can carry a Loan passes (Binding.CallMayCarry; the Limit where that walk
+    // met Binding's Limit); a Closure's and an Item's, the Value path's record (Retains); a requirement's on a Self with no abstract part,
+    // other than a Property's accessor, the requirement's own contract (ContractRetains) through the Contract reference the Self's
+    // conformance states (Binding.ConformanceReference), never its witness's; else an erased record, whose
+    // Origins the handing callee chooses (`host`, ErasedCallee.Host), with no memo of its own (the handing contract's memo holds it): a
+    // Function value's by its own Type, its stated result and its per-call Origins with its Binder, also where a Callable bound's instance
+    // is that Type (design-t section 2); a requirement's on an abstract Self, an accessor's and an abstract F's by the entry's signature, an
+    // abstract F's with its bounded receiver at input 0.
+    internal CallRetention? RecordOf(in Binding.HandedCallable entry, BindingSymbol definition, Koto host, PairCase[] cases)
+    {
+        var value = entry.Instance;
+        var closure = value is null ? null : Closure(value);
+        var core = value is null ? null : Binding.CallableCore(value);
+        var receiver = this.HandedReceiver(value);
+
+        var (signature, binder) = core is { Kind: BoundTypeKind.Function } ? (core, core.Binder) : (entry.Signature, entry.Binder);
+        if (entry.Declared is null || !binding.CallMayCarry(signature, receiver, cases, out var complete))
+        {
+            return null;
+        }
+
+        if (!complete)
+        {
+            return CallRetention.Limit;
+        }
+
+        if (closure is not null || core is { Kind: BoundTypeKind.FunctionItem })
+        {
+            var own = closure is not null ? binding.ClosureSignature(closure) : binding.FunctionItemSignature(core!);
+            return own is null ? CallRetention.Limit : this.Retains(value!, own, definition, cases);
+        }
+
+        if (binding.HandedEvidence(entry) is not null && entry.Requirement is { } requirement)
+        {
+            // The Contract's signature at the bound Self through the reference its conformance states (design-t 13.3; SPEC 8.6.1, 8.2.3).
+            var reference = binding.ConformanceReference(requirement.Self!, requirement.Declaring!) ?? requirement.Declaring;
+            return this.ContractRetains(requirement.Target, this.Synthesized(requirement.Target, requirement.Self!, reference), definition, cases);
+        }
+
+        BoundType[] inputs = receiver is null ? Inputs(signature) : [receiver, .. Inputs(signature)];
+        return this.ErasedRetention(binding.DefinitionUse(definition), inputs, signature.Components[1], new(binder, entry.Requirement?.Declaring, Relates: true, host), cases);
+    }
+
+    // SPEC 15.8.2, 8.10, 7.7.3 (PLAN G2296, G2301): the call receiver input of a handed callable's record, its input 0, by its instance: a
+    // Closure's (Binding.ClosureReceiver, in the receiver its Type admits), a Callable-bounded abstract value's (BoundedReceiver); null for
+    // any other, which has none. The one reading of it: RecordOf's record, and Binding's relations and links of the entry (Compose).
+    internal BoundType? HandedReceiver(BoundType? instance)
+        => instance is null ? null
+            : Closure(instance) is { } closure ? binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure)
+            : this.BoundedReceiver(instance);
 
     // The Closure Type a Value callee is without its acquisition layer (Binding.CallableCore), with a bound definition; null for any other.
     private static BoundType? Closure(BoundType callee)
@@ -284,11 +335,12 @@ internal sealed partial class TyCtxt
     private Binding.ErasedCallee? ErasedCallee(BindingSymbol callee, Subst? types)
     {
         var declaration = (FunctionKoto)callee.Declaration;
+        var binder = Binding.OriginBinder(declaration); // A direct call chooses its own Origins (Host).
         return declaration switch
         {
-            { IsRequirement: true } when types?.Self?.HasAbstractPart == true => new(Binding.OriginBinder(declaration), types.Declaring, Relates: true),
-            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.VariesByInstance == true => new(Binding.OriginBinder(declaration), types.Declaring, Relates: false),
-            _ when types is not null && this.Implementation(callee, types, 1) is not null => new(Binding.OriginBinder(declaration), types.Declaring, Relates: false),
+            { IsRequirement: true } when types?.Self?.HasAbstractPart == true => new(binder, types.Declaring, Relates: true, binder),
+            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.VariesByInstance == true => new(binder, types.Declaring, Relates: false, binder),
+            _ when types is not null && this.Implementation(callee, types, 1) is not null => new(binder, types.Declaring, Relates: false, binder),
             _ => null,
         };
     }
@@ -305,6 +357,173 @@ internal sealed partial class TyCtxt
 
         declared[count] = result;
         return declared;
+    }
+
+    // SPEC 15.6.4: a callee's own contract under a Subst, memoized (Record, since the records of what it hands may ask it): every Type the
+    // instance hands its contract is read in the case after the call's substitution, never through a cased substitution (InstanceRetention;
+    // DECISIONS R4-M246), so its key holds the case-free substitution and the view's cases of the binders it reads (CasesOf), the cases its
+    // computation reads.
+    private CallRetention ContractRetains(BindingSymbol callee, Subst? subst, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
+    {
+        Debug.Assert(subst is null || ReferenceEquals(subst.Target, callee));
+
+        // Steps 1-2: the Types the call instantiates; the callee's own Origins stay its fresh regions, the instance read under InstanceScope.
+        // The scope is the computation's instantiated view (Binding.Retains) and part of the key; the callee's own is one per callee, so it
+        // splits no key.
+        var types = subst is null ? null : this.Intern(subst.Target, subst.Self, subst.Declaring, subst.Types, subst.Lengths, [], []);
+        var scope = this.InstanceScope(types, callee.Declaration, definition);
+        var held = types is null ? [] : this.CasesOf(types, cases);
+        return this.Record(new RetentionKey(callee, null, types, new(scope, held), null, binding.RetentionState, null, null), null, definition);
+    }
+
+    // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2301): a record that a record may ask, the memoized contract
+    // of a callee under its instance (a Callee key: ContractRetains) or of a Value callee (an Owner key: the Value path, `core`), as the
+    // least fixpoint of the records that ask each other (RecordOf): the strongly connected sets over "asks the record of" in Tarjan's order
+    // (recordStack, recordAt, recordAsker), each set's members starting from the record that keeps nothing (CallRetention.None) and
+    // recomputed in rounds until no record changes (Rounds), then stored final (retentions). A record outside every cycle is computed once
+    // and gets no round. A key asked while it is computed answers its current record (Approximation) and marks it asked. A declaration open
+    // HandedBound times on the stack (a callee recurring at a growing instance) is the Limit, stored nowhere: a nested Limit is the outer
+    // one's. `definition`: the calling definition, which a Callee key's erased computation reads (InstanceRetention).
+    private CallRetention Record(in RetentionKey key, BoundType? core, BindingSymbol? definition)
+    {
+        if (this.retentions.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        if (this.recordAt.TryGetValue(key, out var at))
+        {
+            ref var frame = ref CollectionsMarshal.AsSpan(this.recordStack)[at];
+            frame.Asked = true;
+            this.Lower(at);
+            return frame.Approximation;
+        }
+
+        var (index, asker, same) = (this.recordStack.Count, this.recordAsker, 0);
+        foreach (var other in this.recordStack)
+        {
+            same += ReferenceEquals(other.Key.Callee ?? other.Key.Owner, key.Callee ?? key.Owner) ? 1 : 0;
+        }
+
+        if (same >= HandedBound)
+        {
+            return CallRetention.Limit;
+        }
+
+        this.recordStack.Add(new(key, core, definition, CallRetention.None, index, Asked: false));
+        this.recordAt.Add(key, index);
+        this.recordAsker = index;
+        var record = this.Recompute(index);
+        this.recordAsker = asker;
+        var (low, asked) = (this.recordStack[index].Low, this.recordStack[index].Asked);
+        CollectionsMarshal.AsSpan(this.recordStack)[index].Approximation = record;
+        if (low < index)
+        {
+            this.Lower(low); // A member of a set rooted below: open until its root ends.
+            return record;
+        }
+
+        if (asked || this.recordStack.Count > index + 1)
+        {
+            this.Rounds(index);
+        }
+
+        for (var i = index; i < this.recordStack.Count; i++)
+        {
+            this.retentions.Add(this.recordStack[i].Key, this.recordStack[i].Approximation);
+            this.recordAt.Remove(this.recordStack[i].Key);
+        }
+
+        record = this.recordStack[index].Approximation;
+        this.recordStack.RemoveRange(index, this.recordStack.Count - index);
+        return record;
+    }
+
+    // Record's step for a set rooted at or below frame `at`: the asking frame's Low becomes at most `at`.
+    private void Lower(int at)
+    {
+        if (this.recordAsker >= 0)
+        {
+            ref var asker = ref CollectionsMarshal.AsSpan(this.recordStack)[this.recordAsker];
+            asker.Low = Math.Min(asker.Low, at);
+        }
+    }
+
+    // Record's rounds over the strongly connected set from frame `index` up: each member recomputed in stack order, reading the others'
+    // current records, until a round changes none (CallRetention.Same). Records only grow, and a record is finite, so the rounds end.
+    private void Rounds(int index)
+    {
+        var asker = this.recordAsker;
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            for (var i = index; i < this.recordStack.Count; i++)
+            {
+                this.recordAsker = i;
+                var record = this.Recompute(i);
+                ref var member = ref CollectionsMarshal.AsSpan(this.recordStack)[i];
+                changed |= !record.Same(member.Approximation);
+                member.Approximation = record;
+            }
+        }
+
+        this.recordAsker = asker;
+    }
+
+    // A record's computation by its key's closed form (Record), the one dispatch: a Callee key's is the callee's contract under its instance
+    // (InstanceRetention), an Owner key's the Value callee's (ValueRetention).
+    private CallRetention Recompute(int index)
+    {
+        var frame = this.recordStack[index];
+        return frame.Key.Callee is { } callee
+            ? this.InstanceRetention(callee, frame.Key.Types, frame.Key.View.Premises!, frame.Definition, frame.Key.View.Cases, frame.Key.View.Cases) ?? CallRetention.Limit
+            : this.ValueRetention(frame.Core!, frame.Key);
+    }
+
+    // C8: the contract of a Closure or an Item whose function is not erased (Retains' Value path), from its key and its core alone (Record's
+    // computation): its owner, the core's declaration; its call receiver input over a Closure (the key's Receiver); its view, an Item's
+    // declared signature, its function's (Declared), under its substitution (the key's Types), a Closure's own Types, its instance's
+    // (BU-60), under its context for the callables its enclosing declarations hand it, both read under the key's scope (InstanceScope), a
+    // held one's too (HeldType: the instance that holds the callee is its context's); the records of what it hands asked first (Records).
+    private CallRetention ValueRetention(BoundType core, in RetentionKey key)
+    {
+        var owner = (FunctionKoto)core.Symbol!.Declaration!;
+        var signature = key.Signature!;
+        var (scope, held) = (key.View.Premises!, key.View.Cases);
+        BoundType[] inputs = key.Receiver is { } kind ? [binding.ClosureReceiver(owner, kind, core), .. Inputs(signature)] : Inputs(signature);
+        ReadOnlySpan<BoundType> view = core.Kind == BoundTypeKind.FunctionItem ? this.Declared(core.Symbol!) : [.. signature.Components];
+        if (!binding.HandedSignatures(owner, view, this.retentionBounds, this.retentionSubjects, Binding.KeptCases(owner, null, held)) ||
+            !this.HandedInstances(key.Types, scope, held))
+        {
+            return CallRetention.Limit;
+        }
+
+        this.InstanceParts(inputs, signature.Components[1], null, held);
+        return binding.Retains(owner, inputs, signature.Components[1], null, HeldType(core), this.Records(core.Symbol!, Binding.OriginBinder(owner), held), new(scope, held));
+    }
+
+    // SPEC 15.6.4, O-840 (A) (PLAN G2301): the list of what the contract of `definition` hands its body (retentionBounds, complete:
+    // HandedSignatures, HandedInstances, InstanceParts), each entry with its record (RecordOf) in list order, read in the contract's view
+    // `cases`, with `host` the Binder of its Origins. A record's own computation reuses the list and its subjects, so both are copied first
+    // and the subjects restored (HandedSubjects, which Binding.Retains takes). No computation is open: each record's opens and ends inside
+    // it. An empty list allocates nothing.
+    private Binding.HandedCallable[] Records(BindingSymbol definition, Koto host, PairCase[] cases)
+    {
+        if (this.retentionBounds.Count == 0)
+        {
+            return [];
+        }
+
+        var list = this.retentionBounds.ToArray();
+        var subjects = this.retentionSubjects.ToArray();
+        for (var i = 0; i < list.Length; i++)
+        {
+            list[i] = list[i] with { Record = this.RecordOf(list[i], definition, host, cases) };
+        }
+
+        this.retentionSubjects.Clear();
+        this.retentionSubjects.AddRange(subjects);
+        return list;
     }
 
     // The retention of a callee's contract and the callables its premises hand its body (Binding.HandedSignatures, erased callables it may
@@ -349,26 +568,127 @@ internal sealed partial class TyCtxt
 
         if (this.ErasedCallee(callee, types) is { } erased)
         {
-            return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, erased, held);
+            return this.ErasedRetention(binding.DefinitionUse(definition), inputs, result, erased, held);
         }
 
         var bounds = this.retentionBounds;
-        if (!binding.HandedSignatures(declaration, this.Declared(callee), bounds, Binding.KeptCases(declaration, types, held)))
+        if (!binding.HandedSignatures(declaration, this.Declared(callee), bounds, this.retentionSubjects, Binding.KeptCases(declaration, types, held)) ||
+            !this.HandedInstances(types, scope, cases))
         {
             return null;
         }
 
-        for (var i = 0; i < bounds.Count; i++)
-        {
-            if (this.Instance(bounds[i].Signature, types, scope) is not { } bound)
-            {
-                return null;
-            }
+        this.InstanceParts(inputs, result, types?.Declaring, held);
+        return binding.Retains(declaration, inputs, result, types, null, this.Records(callee, Binding.OriginBinder(declaration), held), new(scope, held));
+    }
 
-            bounds[i] = bounds[i] with { Signature = this.CaseType(bound, cases), Declared = bounds[i].Signature };
+    // SPEC 8.2.3 (PLAN G986, G2278): the premise scope a callee's instance is read under, one rule for its four sources (a call's Subst, an
+    // Item's SubstOfItem, a Closure's context, and the instance that holds a held callee, HeldType, which that context or substitution
+    // holds as its Declaring): the calling definition's (EffectPremises) where the instance brings an abstract part (a requirement on an
+    // abstract Self: `I.Item`, not `I.LentItem(step)`, under `I is Iterator`; a Closure held in `H<U>`, whose `U.(Acc).Arg` only the
+    // calling definition's premises identify), else the callee's own (`declaration`'s constraint scope), whose declaration names every
+    // abstract Type left (its declared signature with no Subst, `T is U`: slot's T and y's U; its enclosing function's). TyCtxt.Premised's
+    // rule: identical Types are one Type there, so one carrier. ContractRetains and the Value path read it, each into its key's View.
+    private BindingScope InstanceScope(Subst? instance, Koto declaration, BindingSymbol? definition)
+        => instance is not null && HasAbstractPart(instance) ? binding.EffectPremises(definition) : binding.ConstraintScope(declaration);
+
+    // SPEC 15.6.4 (PLAN G2301): the Function parts the Types of the instance hand the contract computed over them (HandedCallables), added
+    // to the list (retentionBounds) after its entries where no entry's Signature is the part, each once, Declared null: the parts of each
+    // input (a Closure's call receiver first), of the result, of the declaring Type and of each entry's Signature. The body cannot call a
+    // part only the instance shows (`T := (A) -> B`) by its declaration, a Closure's own parts are its instance's already (BU-60: never
+    // instantiated twice), and an erased signature's are its only entries (ErasedRetention). Each part HandedCallables left unentered past
+    // HandedBound is a subject (retentionSubjects) in the instance's cases `cases`: every callable the list may lack there is a Function,
+    // which Binding.MayCarry counts as carrying. The list is complete before the computation opens (Binding.RetentionPremises reads it).
+    private void InstanceParts(ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, PairCase[] cases)
+    {
+        var entries = this.retentionBounds.Count;
+        foreach (var input in inputs)
+        {
+            this.InstancePart(input, cases);
         }
 
-        return binding.Retains(declaration, inputs, result, types, null, CollectionsMarshal.AsSpan(bounds), new(scope, held));
+        this.InstancePart(result, cases);
+        if (declaring is not null)
+        {
+            this.InstancePart(declaring, cases);
+        }
+
+        for (var i = 0; i < entries; i++)
+        {
+            this.InstancePart(this.retentionBounds[i].Signature, cases);
+        }
+    }
+
+    // The Function parts of one instantiated Type into the list, each once among the Signatures (InstanceParts).
+    private void InstancePart(BoundType type, PairCase[] cases)
+    {
+        var callables = this.HandedCallables(type, out var past);
+        foreach (var part in past)
+        {
+            this.retentionSubjects.Add((part, cases));
+        }
+
+        var handed = this.retentionBounds;
+        foreach (var callable in callables)
+        {
+            var listed = false;
+            for (var k = 0; !listed && k < handed.Count; k++)
+            {
+                listed = ReferenceEquals(handed[k].Signature, callable);
+            }
+
+            if (!listed)
+            {
+                handed.Add(new(null, callable, callable.Binder, callable, null, null));
+            }
+        }
+    }
+
+    // An erased signature's retention (Binding.RetainsErased), over its list: the Function parts its Types hand it (InstanceParts), begun
+    // empty with its subjects, as HandedSignatures begins a declared callee's.
+    private CallRetention ErasedRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in Binding.ErasedCallee callee, PairCase[] cases)
+    {
+        this.retentionBounds.Clear();
+        this.retentionSubjects.Clear();
+        this.InstanceParts(inputs, result, null, cases);
+        return binding.RetainsErased(use, inputs, result, callee, CollectionsMarshal.AsSpan(this.retentionBounds), cases);
+    }
+
+    // SPEC 15.6.4 (PLAN G2301): each callable that Binding.HandedSignatures listed (retentionBounds), in the callee's terms, under the
+    // callee's instance, one rule for its three callees: a call's Subst, an Item's substitution (SubstOfItem) and a Closure's context
+    // (BoundType.InstanceContext; a held callee's holds the holding instance, HeldType); null for none. Its Signature and Instance are read
+    // as the instance's inputs are (Instance under `scope`, InstanceScope's, then CaseType in `cases`), its requirement call on the Self and
+    // Contract reference that instance gives, case-free, by the substitution alone (Apply): they key the call (Synthesized) and hold no
+    // storage the record reads, so a Self past Binding's storage bound is no Limit (design-t section 2), and the requirement's record reads
+    // its signature under that Self as its direct call does; false where one does not substitute (CallRetention.Limit). Every entry is in
+    // the callee's terms here: the instance's own parts come after it (InstanceParts).
+    private bool HandedInstances(Subst? instance, BindingScope scope, ReadOnlySpan<PairCase> cases)
+    {
+        var handed = this.retentionBounds;
+        for (var i = 0; i < handed.Count; i++)
+        {
+            var entry = handed[i];
+            var signature = this.Instance(entry.Signature, instance, scope);
+            var value = entry.Instance is null ? null : this.Instance(entry.Instance, instance, scope);
+            var self = entry.Requirement?.Self is { } subject ? Key(subject) : null;
+            var reference = entry.Requirement?.Declaring is { } declaring ? Key(declaring) : null;
+            if (signature is null || (value is null && entry.Instance is not null) || (self is null && entry.Requirement is not null) ||
+                (reference is null && entry.Requirement?.Declaring is not null))
+            {
+                return false;
+            }
+
+            handed[i] = entry with
+            {
+                Signature = this.CaseType(signature, cases),
+                Instance = value is null ? null : this.CaseType(value, cases),
+                Requirement = self is null ? null : this.Synthesized(entry.Requirement!.Target, self, reference),
+            };
+        }
+
+        return true;
+
+        BoundType? Key(BoundType type) => instance is null ? type : this.Apply(type, instance).Type;
     }
 
     // SPEC 16.3.1, 15.6.4 (DECISIONS BU-47): the destruction receiver of a destroyed part, input 0 of its destruction's retention: `uniq/P`
@@ -401,7 +721,7 @@ internal sealed partial class TyCtxt
     }
 
     // A function requirement's signature under a Subst into `signatures`; whether it substitutes.
-    private bool FunctionSignature(BindingSymbol function, Subst subst, List<Binding.ErasedSignature> signatures)
+    private bool FunctionSignature(BindingSymbol function, Subst subst, List<Binding.HandedCallable> signatures)
     {
         var result = this.Instance(function, subst, -1, null, out var count);
         var inputs = new BoundType[count];
@@ -415,12 +735,12 @@ internal sealed partial class TyCtxt
             inputs[i] = input;
         }
 
-        return result is not null && this.AddSignature(inputs, result, function.Declaration, signatures);
+        return result is not null && this.AddSignature(inputs, result, function.Declaration, subst, signatures);
     }
 
     // A present Property accessor's signature, `(receiver, input) -> result` with each it declares, under a Subst into `signatures`;
     // whether it substitutes.
-    private bool AccessorSignature(BoundAccessor accessor, Subst subst, List<Binding.ErasedSignature> signatures)
+    private bool AccessorSignature(BoundAccessor accessor, Subst subst, List<Binding.HandedCallable> signatures)
     {
         if (!accessor.IsPresent)
         {
@@ -442,15 +762,15 @@ internal sealed partial class TyCtxt
         }
 
         var result = accessor.Result is null ? BoundType.Unit : this.Instance(accessor.Result, subst, null);
-        return result is not null && this.AddSignature(CollectionsMarshal.AsSpan(inputs), result, accessor.Binder, signatures);
+        return result is not null && this.AddSignature(CollectionsMarshal.AsSpan(inputs), result, accessor.Binder, subst, signatures);
     }
 
-    // The erased signature of the Function Type `(inputs) -> result` with the Binder of its per-call Origins into `signatures`, once.
-    private bool AddSignature(ReadOnlySpan<BoundType> inputs, BoundType result, Koto binder, List<Binding.ErasedSignature> signatures)
+    // The erased signature of the Function Type `(inputs) -> result` with the Binder of its per-call Origins, of the requirement call
+    // `requirement`, into `signatures`, once, in the callee's terms (its Declared and Signature alike).
+    private bool AddSignature(ReadOnlySpan<BoundType> inputs, BoundType result, Koto binder, Subst requirement, List<Binding.HandedCallable> signatures)
     {
-        var signature = new Binding.ErasedSignature(
-            this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.IsEmpty ? BoundType.Unit : this.Tuple(inputs), result]),
-            binder);
+        var type = this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.IsEmpty ? BoundType.Unit : this.Tuple(inputs), result]);
+        var signature = new Binding.HandedCallable(type, type, binder, null, requirement, null);
         if (!signatures.Contains(signature))
         {
             signatures.Add(signature);
@@ -551,5 +871,9 @@ internal sealed partial class TyCtxt
     // one declaration, so two calls share a key exactly when they share the callee or signature, the instantiation, the scope or owner, the
     // receiver and the state: the hits and misses a key by the owner's node would give. An erased callable also keys its call receiver input
     // (Bounded, BoundedReceiver; PLAN G2296): a Function value and Callable-bounded values of one signature differ in it.
+    // A record being computed (Record's stack): its key, the core an Owner key's computation reads (ValueRetention), the calling definition a
+    // Callee key's erased computation reads, its current record, the lowest frame its computation reached, and whether one asked it open.
+    private record struct RecordFrame(RetentionKey Key, BoundType? Core, BindingSymbol? Definition, CallRetention Approximation, int Low, bool Asked);
+
     private readonly record struct RetentionKey(BindingSymbol? Callee, BoundType? Signature, Subst? Types, Binding.RetentionView View, BindingSymbol? Owner, int State, SemanticsKind? Receiver, BoundType? Bounded);
 }
