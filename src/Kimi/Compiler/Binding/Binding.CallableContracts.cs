@@ -17,10 +17,12 @@ public sealed partial class Binding
         var inference = this.BeginOriginInference(this.RentInference(requirement.Binder, implementation.Binder));
         var demanded = this.RentTypes(requirement.InputCount);
         var written = this.RentTypes(requirement.InputCount);
+        var instantiated = this.RentTypes(requirement.InputCount);
         var count = 0;
         var session = this.OpenPremiseSession(); // PLAN G1082: the comparison's proof requests share its premise environment.
         try
         {
+            var pairs = SubstitutionOf(implementation.Binder, declaringType, arguments.AsSpan(0, requirement.GenericCount), default);
             for (var i = 0; i < requirement.InputCount; i++)
             {
                 var required = this.WrittenSignaturePart(requirement, i); // R7-C2e2 e2-5b: both sides as written, formed in the comparison (design R3.2).
@@ -54,7 +56,16 @@ public sealed partial class Binding
                     return OwedContract.Refused;
                 }
 
+                // SPEC 8.6.3 (owner O-885): the input's Types under the correspondence (`pairs`), its one application, over which the solve
+                // reads its well-formedness (Bound). A Type it does not form (a slot it leaves unbound, or past the height limit with
+                // RefuseHeight's record) refuses the conformance, as `corresponded` above does.
                 written[count] = this.ContractType(actual, scope);
+                if (this.Substitute(written[count], pairs) is not { } image)
+                {
+                    return OwedContract.Refused;
+                }
+
+                instantiated[count] = image;
                 demanded[count++] = required;
             }
 
@@ -70,9 +81,8 @@ public sealed partial class Binding
             // (SPEC 8.1.2) as the rows after the solve are, and its declared relations.
             var produced = this.WrittenSignaturePart(implementation, implementation.InputCount);
             var projected = produced is not null && expected is not null && this.ProjectCallableType(produced, declaringType) is { } part ? this.ContractType(part, scope) : null;
-            var pairs = SubstitutionOf(implementation.Binder, declaringType, arguments.AsSpan(0, requirement.GenericCount), default);
             var bound = produced is not null && Corresponding(produced) is { } corresponding ? this.ContractType(corresponding, scope, self) : null;
-            if (!this.Bound(inference, written.AsSpan(0, count), demanded.AsSpan(0, count), projected, expected, origins, inputs, declaringType, pairs, bound, conformance.Use, requirement.Binder))
+            if (!this.Bound(inference, written.AsSpan(0, count), instantiated.AsSpan(0, count), demanded.AsSpan(0, count), projected, expected, origins, inputs, declaringType, pairs, bound, conformance.Use, requirement.Binder))
             {
                 // SPEC 15.3.6: no candidate or a conflict may rest on a skipped held pair. An early verdict (R7-C2e2 e2-5b R2.1): every
                 // later part reads the solution (the Origins bound here).
@@ -113,6 +123,7 @@ public sealed partial class Binding
         finally
         {
             session?.Close();
+            this.typeScratch.Return(instantiated, clearArray: true);
             this.typeScratch.Return(written, clearArray: true);
             this.typeScratch.Return(demanded, clearArray: true);
             this.ReturnInference(inference);

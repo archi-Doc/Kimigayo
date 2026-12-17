@@ -483,6 +483,18 @@ public partial class ResultPremiseTest
     public void AConformanceSolvesUnderTheRequirementsTypeParameters(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
+    // SPEC 10.7, 8.6.3 (owner O-885; F1 of F's (C) check): a reference's comparison (ContractFits) reads each input's well-formedness over
+    // its member, already the image under the reference's Type arguments, with no second application: `f<U, T>` within `f<T, U>` is never
+    // substituted back. fs-swaprn-i keeps 7.7.4's Owned record (one more application gave UnprovenOriginContract_Kd in its place); with
+    // `T is Owned` and `U is Owned` fs-swap-v and fs-swapr-v fit, and fs-swapr-i's result is not proven (no premise gives b outlives a).
+    [Theory]
+    [InlineData("fs-swap-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> i32\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> i32 = f<U, T>\n    return 0\n", "")]
+    [InlineData("fs-swapr-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "")]
+    [InlineData("fs-swapr-i", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> ref/U during a = f<U, T>\n    return x\n", "UnprovenOriginContract_Kd: let g: (ref/U during b, ref/T during a) -> ref/U during a = f<U, T>")]
+    [InlineData("fs-swaprn-i", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "UnprovenConstraint_Kd: let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>")]
+    public void AReferenceReadsItsInputsUnderItsTypeArgumentsOnce(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     // SPEC 8.1.2, 8.6.3 (PLAN G2249): a layer that a pair's binding formed and the same layer as written are two parts, whose rows rest on
     // other premises (WellFormedPremise.ByBinding): the answer does not depend on which of them the result Type names first.
     [Fact]

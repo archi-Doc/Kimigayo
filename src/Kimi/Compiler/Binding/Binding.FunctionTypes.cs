@@ -533,7 +533,7 @@ public sealed partial class Binding
                 // The solver's own failure: the first bound, a member's position or a declared clause, that no solution satisfies.
                 var produced = Read(Declared(function.Parameters.Count));
                 var memberCount = function.Parameters.Count;
-                if (!this.Bound(inference, members.AsSpan(0, memberCount), requiredMembers.AsSpan(0, memberCount), produced, required.Components[1], origins, inputs, null, pairs, produced, use, use))
+                if (!this.Bound(inference, members.AsSpan(0, memberCount), members.AsSpan(0, memberCount), requiredMembers.AsSpan(0, memberCount), produced, required.Components[1], origins, inputs, null, pairs, produced, use, use))
                 {
                     return this.Unsolved(heldMark, inference.Failure); // SPEC 15.3.6: no solution rests on a held pair it read.
                 }
