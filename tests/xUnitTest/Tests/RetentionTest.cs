@@ -2047,12 +2047,15 @@ public sealed partial class RetentionTest
     // AWriterOfAFreshValueOfTheTypeKeepsTheArgumentThere. Fails on f7e5308d3: the rows with a fresh T keep nothing in `*x`.
     // set's own entry is Owned (design-t 14.1 F2), and `*x` leaves the storages set may write where f cannot form their layer from it:
     // `ref/T during a` (15.6.5) and the payload past `raw/T`, which holds nothing (15.6.4's raw sentence).
+    // ku (2, `ref/i32 during u`) and set (3, a Function value) are kept nowhere: neither is an Object Target value, handle or borrow
+    // (design-t 5.3 (3)'s X side) nor Identical to the fresh handle's payload (case 1), so the handle place holds neither (15.6.4: storage
+    // holds an argument only through a part that can hold its Type; M's ruling on the object arm). R2.6 had kept them as dev's over-retention.
     [Theory]
-    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/T) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content, 1 Value, 2 Value, 3 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value, 2 Value, 3 Value}")]
+    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/T) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
     [InlineData("func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ())", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {1 Value}")]
     [InlineData("contract PutRc<E>\n    Self is ObjectPayload\n    func put(slot: uniq/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
     [InlineData("contract PutRc<E>\n    Self is ObjectPayload\n    func put(slot: ref/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
-    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/Bx<raw/T>) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {1 Value, 2 Value, 3 Value}")]
+    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/Bx<raw/T>) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {1 Value}")]
     public void AWriterOfAFreshValueOfTheTypeWritesItsStorage(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(HiddenWritableShapes + function + "\n    return\n"), "f"));
 
