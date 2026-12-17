@@ -409,10 +409,13 @@ public partial class OriginRelationDiagnosticTest
     // R7-M95 E4d (F's ruling 39's owed rows; SPEC 10.7, 15.6.1): a whole-contract comparison's first record is its node's problem, at
     // the slot's key, so the node's one Binding.Issues row has the record's code and its one record is published: a Function-typed value
     // converted at a let (RecordComparisonFacts; p2a) and a Function Item erased at a call argument (RecordCondition or the reference's
-    // comparison; p2bv).
+    // comparison; p2bv-u2). p2bv-u2's inputs are uniq-invariant with their Origins written, so apply's a and b are k's x and w and h's
+    // `during y` cannot fit `during b` without x outlives w;
+    // with plain `ref/i32` inputs (p2bv) the call is valid (SPEC 15.6.4, 15.6.1, 15.3.6 and 10.8 sentence 2: b' = (k's a and k's b);
+    // PLAN G2342), so that form keeps no record (CallOriginRelationTest's p2bv-v row).
     [Theory]
     [InlineData("p2a", "func k(a: ref/i32, b: ref/i32, f: (ref/i32 during a) -> ref/i32 during a) -> i32\n    let g: (ref/i32 during a) -> ref/i32 during b = f\n    return 0\n", "UnprovenOriginContract_Kd f")]
-    [InlineData("p2bv", "func h(y: ref/i32, z: ref/i32) -> ref/i32 during y => y\nfunc apply(f: (ref/i32 during a, ref/i32 during b) -> ref/i32 during b, a: ref/i32, b: ref/i32) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32) -> i32\n    return apply(h, a, b)\n", "UnprovenOriginContract_Kd h")]
+    [InlineData("p2bv-u2", "func h(y: ref/i32, z: ref/i32) -> ref/i32 during y => y\nfunc apply(f: (ref/i32 during a, ref/i32 during b) -> ref/i32 during b, ra: uniq/(ref/i32 during a), rb: uniq/(ref/i32 during b)) -> i32 => 0\nfunc k(a: uniq/(ref/i32 during x), b: uniq/(ref/i32 during w)) -> i32\n    return apply(h, a, b)\n", "UnprovenOriginContract_Kd h")]
     public void AContractsFirstRecordIsItsNodesSlotProblem(string form, string body, string records)
     {
         AssertRecords(form, body, records, null);
@@ -430,6 +433,9 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("eq", InvOf + DeferredC + "Inv = $abort(\"no\")\n    let d: " + DeferredOf + "Inv during static = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|==|s/i32|static")]
     [InlineData("con", BoxOf + DeferredFrame + "    let c: (" + DeferredOf + "Box during static) -> i32 = $abort(\"no\")\n    let d: (" + DeferredOf + "Box) -> i32 = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the 1st parameter's result|outlives|s/i32|static")]
     [InlineData("call", BoxOf + "func need<F, A, B, V>(h: ref/F, w: A, k: B, v: uniq/V) -> i32\n    F is Callable<(A, B) -> V>\n    return 0\n" + DeferredC + "Box = $abort(\"no\")\n    let n = need(c@ref, x@move, k@move, b)\n" + DeferredEnd, "UnprovenConstraint_Kd", "the result|outlives|x|static")]
+    [InlineData("call-vr", BoxOf + "func need<F, A, V>(h: ref/F, w: A, v: uniq/V) -> i32\n    F is Callable<(A) -> V>\n    return 0\n" + "func g<s/T>(p: ref/i32 during static, x: s/i32, b: uniq/(Box during static)) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c: (s/i32) -> Box during r = $abort(\"no\")\n" + "    let n = need(c@ref, x@move, b)\n    r = p\n    return 0\n", "UnprovenConstraint_Kd", "the result|outlives|r|static")]
+    [InlineData("call-vr-sw", BoxOf + "func need<F, A, V>(w: A, h: ref/F, v: uniq/V) -> i32\n    F is Callable<(A) -> V>\n    return 0\n" + "func g<s/T>(p: ref/i32 during static, x: s/i32, b: uniq/(Box during static)) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c: (s/i32) -> Box during r = $abort(\"no\")\n" + "    let n = need(x@move, c@ref, b)\n    r = p\n    return 0\n", "UnprovenConstraint_Kd", "the result|outlives|r|static")]
+    [InlineData("call-vr-ref", BoxOf + "func need<F, A, V>(h: ref/F, w: A, v: uniq/V) -> i32\n    F is Callable<(A) -> V>\n    return 0\n" + "func g(p: ref/i32 during static, x: ref/i32, b: uniq/(Box during static)) -> i32\n    var r = p\n    let c: (ref/i32) -> Box during r = $abort(\"no\")\n" + "    let n = need(c@ref, x@move, b)\n    r = p\n    return 0\n", "UnprovenConstraint_Kd", "the result|outlives|r|static")]
     [InlineData("cond", "func g<s/T>(d: ref/i32, e: ref/i32, z: ref/i32, y: ref/(s/T during d) during e, f: (i32) -> s/i32 during (d and z)) -> i32\n    s is owner or ref\n    let h: (i32) -> s/i32 during e = f@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|(d and z)|e")]
     [InlineData("rest-two", "func f(r: ref/i32, q: ref/i32, h: (ref/i32, ref/i32) -> ref/i32) -> i32\n    let k: ref/i32 = nosuch()\n    let g: (ref/i32 during k, ref/i32 during r) -> ref/i32 during q = h@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|r|q")]
     [InlineData("rest-one", "func f(r: ref/i32, q: ref/i32, h: (ref/i32) -> ref/i32) -> i32\n    let k: ref/i32 = nosuch()\n    let g: (ref/i32 during (k and r)) -> ref/i32 during q = h@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|r|q")]

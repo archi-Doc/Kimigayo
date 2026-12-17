@@ -269,7 +269,9 @@ public sealed partial class Binding
     // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Reads), so that no premise proves
     // what the limit leaves open, until G936's late solve. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
     // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, and a
-    // failing chain there is its own record. Read once no body is being
+    // failing chain there is its own record. Nor is a call's slot variable (IsSlotVariable, PLAN G2342): its solve is complete, so one it
+    // left without a value is 15.3.6's local region, an inferred region of the body that no waiting part bounds after selection (15.6.5;
+    // join-captured). Read once no body is being
     // bound, when every bound of the pass is recorded. A call fixes its regions in RecordOpening and FixCallRegions (PLAN G1862).
     internal bool FormingCallRegion(BoundOrigin origin)
     {
@@ -286,7 +288,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return IsCallRegion(origin) && this.Region(origin) is not { FixedBy: not RegionFixing.None };
+        return IsCallRegion(origin) && !IsSlotVariable(origin) && this.Region(origin) is not { FixedBy: not RegionFixing.None };
     }
 
     // SPEC 15.6.5 (its Closure sentence and last clause; DECISIONS R7-O2 A1), 7.7.2, 8.15.2, 15.3.6 (O-466 (b); D-993's bullet: a region

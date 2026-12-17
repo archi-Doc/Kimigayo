@@ -536,7 +536,8 @@ public sealed partial class Binding
     // With `evidence`, the actual is a known call signature (SPEC 10.5, 10.8): an argument's, or the parts an anonymous header writes.
     // Its structure and Semantics are evidence, and its Origins are not compared: applicability judges no Origin part (SPEC 15.6.1),
     // and the argument fits the substituted parameter after selection. An Origin the signature itself quantifies, such as a per-call
-    // input, lies beyond the call and never solves an Origin in a slot: it becomes an open region that other evidence fills.
+    // input, is never itself the solution of an Origin inside a slot (SPEC 10.8, O-854 (I)): it is instantiated as the call's evidence
+    // variable (OpenKnownOrigins), whose bounds from this comparison contribute to the solve under 15.3.6.
     // With `relateLater`, the actual is a value's Type whose Origin relations to the solution are judged after selection (SPEC 15.6.1),
     // so Origin evidence never fails a structurally equal slot binding; `polarity` is the position's (ComponentPolarity), 0 below an
     // exclusive layer or an invariant schema slot. `binder` is the solve's binder (SolveBinder): its Declaration's Constraints decide a
@@ -659,15 +660,14 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (evidence is { Binder: { } signatureBinder } known)
-            {
-                actual = this.OpenKnownOrigins(actual, signatureBinder, known.Source);
-            }
-
             // G1128 R1.3 (h): S's position at a function reference (structural, neither a value's Type nor a known signature) is a
             // binding too: its first and every later one that differs in its Origins (the met branch below), so the reference's limit
             // reads its distinct bindings (VariableReferenceSlot). A later one of the same normalized Type is that binding (SPEC 10.8).
             var reference = structural && !relateLater && evidence is null;
+
+            // SPEC 10.8, 15.3.4 (PLAN G2342): a call's evidence opens the per-call Origins it would lend a slot (OpenKnownOrigins). S's at a
+            // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
+            actual = reference ? actual : this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
             if (arguments[slot] is { } previous)
             {
                 // R7-C2c2 c2-4b (design R4.12c, J4): a slot's bindings agree (SPEC 10.8 Solving: an explicit Type argument is kept; the
@@ -675,16 +675,9 @@ public sealed partial class Binding
                 // class's form in the solve's view (SlotFrame.View), once, before every comparison below; the Completion unthreaded
                 // (ClassForm's contract). The evidence is formed at Infer's head (R7-C3), so a first binding and a decomposition read it formed.
                 previous = this.ClassForm(previous, frame.View, out _); // the evidence is formed at Infer's head
-                if (!ReferenceEquals(previous, actual) && (this.HasOpenOrigin(previous) || this.HasOpenOrigin(actual)))
-                {
-                    // SPEC 10.8: no argument fixes a slot first by traversal order. Another argument's Origin at an open position
-                    // solves it, whichever comes first; two open positions keep the earlier region.
-                    previous = this.FillOpenOrigins(previous, actual, false);
-                    actual = this.FillOpenOrigins(actual, previous, true);
-                }
 
                 var held = false;
-                if (((relateLater && !structural) || evidence is not null) && (ReferenceEquals(previous, actual) ||
+                if ((relateLater || evidence is not null) && (ReferenceEquals(previous, actual) ||
                     (this.FitsStructuralPart(actual, previous, out held) && this.FitsStructuralPart(previous, actual))))
                 {
                     // SPEC 10.8 (as revised; O-450 (a), O-451 (a)), 15.3.6: Origin evidence for a slot never makes the candidate
@@ -753,7 +746,7 @@ public sealed partial class Binding
             }
 
             frame.SetType(slot, actual);
-            if ((relateLater && !structural) || evidence is not null || reference)
+            if (relateLater || evidence is not null || reference)
             {
                 frame.AddBinding(slot, actual, polarity);
             }
@@ -816,23 +809,32 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < patternParts.Types.Count; i++)
+        // PLAN G2342: a Function Type pair's parts are read across its per-call quantifier (inferPairs, read by OpenKnownOrigins).
+        var enclosing = this.EnterInferPair(pattern, actual, polarity);
+        try
         {
-            if (!this.Infer(
-                patternParts.Types[i],
-                actualParts.Types[i],
-                binder,
-                frame,
-                inferOrigins,
-                lengths,
-                commonOrigins,
-                structural,
-                evidence,
-                relateLater,
-                this.ComponentPolarity(pattern, i, polarity, default)))
+            for (var i = 0; i < patternParts.Types.Count; i++)
             {
-                return false;
+                if (!this.Infer(
+                    patternParts.Types[i],
+                    actualParts.Types[i],
+                    binder,
+                    frame,
+                    inferOrigins,
+                    lengths,
+                    commonOrigins,
+                    structural,
+                    evidence,
+                    relateLater,
+                    this.ComponentPolarity(pattern, i, polarity, default)))
+                {
+                    return false;
+                }
             }
+        }
+        finally
+        {
+            this.LeaveInferPair(enclosing);
         }
 
         return true;
@@ -855,7 +857,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (ReferenceEquals(previous, supplied) || (((relateLater && !structural) || evidence is not null) && previous.ContainsOpenSlot != supplied.ContainsOpenSlot))
+            if (ReferenceEquals(previous, supplied) || ((relateLater || evidence is not null) && previous.ContainsOpenSlot != supplied.ContainsOpenSlot))
             {
                 return true;
             }

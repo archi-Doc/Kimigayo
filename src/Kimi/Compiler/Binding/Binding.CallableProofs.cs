@@ -24,8 +24,8 @@ public sealed partial class Binding
         var subject = this.report.Constraint(facts[1]).Subject!;
         var contract = this.report.Origin(facts[2]).Contract!.Value;
         var receiver = ReceiverAtom(contract.Longer) ? (FunctionKoto)contract.Longer.Binder! : null;
-        var longer = receiver is not null ? new DiagnosticOrigin("closure", "call receiver") : OriginDisplay(contract.Longer, null);
-        var shorter = OriginDisplay(contract.Shorter, null);
+        var longer = receiver is not null ? new DiagnosticOrigin("closure", "call receiver") : OriginDisplay(contract.Longer, null, node: contract.LongerNode);
+        var shorter = OriginDisplay(contract.Shorter, null, node: contract.ShorterNode);
         var related = new List<(string Role, Koto At, string? Label)>(3) { ("constraint", clause, null) };
         if (longer.Kind == "omitted" && OmittedAt(contract.Longer) is { } longerAt)
         {

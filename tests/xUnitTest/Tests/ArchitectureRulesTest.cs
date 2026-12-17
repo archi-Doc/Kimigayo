@@ -226,7 +226,7 @@ public class ArchitectureRulesTest
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: InferExpectedResult's `ref/U` read, moved
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
         "Binding.CallSlots.cs:FormedApplication=1 unchanged",
-        "Binding.CallSlots.cs:Infer=4 formed",
+        "Binding.CallSlots.cs:Infer=3 formed",
         "Binding.CallSlots.cs:Infer=2 sufficient",
         "Binding.CallSlots.cs:Infer=1 unchanged",
         "Binding.CallSlots.cs:IsFormedLayer=1 finding", // PLAN G898 (D-next): a layer of a pair admitting only owner is its target by the pair row, read as written
@@ -357,8 +357,6 @@ public class ArchitectureRulesTest
         "Binding.NumericConversions.cs:TryFloatLiteral=1 kind",
         "Binding.ObjectViews.cs:FindObjectErasure=1 declared",
         "Binding.ObjectViews.cs:FindObjectErasure=2 key",
-        "Binding.OpenOrigins.cs:FillOpenOrigins=1 sufficient",
-        "Binding.OpenOrigins.cs:FillOpenOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:OpenKnownOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:OpenSlotOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:PerCallStandIn=1 unchanged",

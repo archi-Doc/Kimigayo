@@ -463,7 +463,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
             "func h(p: ref/i32, q: ref/i32) -> ref/i32 during q => make(p, pick)\npublic func main() -> ()\n    Console.writeLine(\"\\(g()@follow)\")\n";
         var rejected = DiagnosticCorpus.Check(escape);
         Assert.False(rejected.Accepted);
-        Assert.Equal(["pick", "pick"], rejected.Diagnostics.Select(x => Text(escape, x.Span)));
+        // SPEC 10.8 sentence 2 (O-854 (I); PLAN G2342): pick's instantiation bounds T by x, so each failure is the call's relation (local@ref
+        // outlives static, refuted; p outlives q, unproven), and pick's contract then fits: a record moved from the argument to the call.
+        Assert.Equal(["make(local@ref, pick)", "make(p, pick)"], rejected.Diagnostics.Select(x => Text(escape, x.Span)));
     }
 
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
