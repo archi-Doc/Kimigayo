@@ -85,7 +85,8 @@ public sealed partial class Binding
             // (ContractRelations.Owe), the result premises, a getter's too, under the conformance (SPEC 15.3.7, 11.9.1). R7-C3 (C-f4;
             // design §3, J3; SPEC 8.2.3, 8.6.3; DECISIONS BU-209): the walk forms the root's pair in the comparison's one view, its relation
             // scope, the requirement's premises at this conformance (`scope`), and compares against the required side formed there
-            // (`formed`); the slots' correspondence above and the solve read the Types as given.
+            // (`formed`); the slots' correspondence above and the solve read the Types as given, the solve's input premises over the
+            // correspondence (ContractRelations.Bound; owner O-885).
             for (int i = 0, j = 0; i < requirement.InputCount; i++)
             {
                 if (requirement.Input(i) is null)
