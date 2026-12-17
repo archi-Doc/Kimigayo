@@ -13061,6 +13061,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     part, and the `EntryStep` reading, PLAN G1520) has no subject, and the Exposure's rcPastWriteBad pin is V (RC-F54, M's raw-c ruling
     59) with no untie from B1b (RC-F56). Stays: R1 and R2's result-position untie (safe layers; RetentionTest :812-816, :1555-1557,
     :1602 unchanged), and `Holding.Unstated` with `Held`'s Address arm, which `Moved` reads as its gate (SPEC 15.7; RC-F52 item 2).
+  - **Superseded in part** by R7-M418 (Q-1317, G2348, G2374): "a state is entered at most three times in an output's walk". Reason: `NoAccess` joins `StorageAt`'s key, so at most four.
 - **BU-281 SPEC 19.4 source checks move from Binding to Parsing: protected forms, effect-item placement, the receiver shorthand
   (PLAN G1511)** (2026-11-28; Major; `artifacts/units/srcchk`, F's rulings SC-1 to SC-5) SPEC 7.3.1, 7.5, 8.11.1, 9.4.1, 19.4.
   Excluded syntax and a resting Compilation skipped Binding's 9.4 and 7.5/8.11.1 checks, and a bare `self` without a receiver place
@@ -33826,6 +33827,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     needs the walk below the argument (Weak's support: S as a stored position; a Contract nominal's arguments). (3) Once O-844 is SPEC text, Lends may narrow per position (M's read): precision only.
 
   - **Superseded in part** by R7-M412 (Q-1308, G2375): `Lends` answers per position Type, not once per input and computation.
+  - **Superseded in part** by R7-M418 (Q-1317, G2348, G2374): its lender reading (`Lends` as one "lends" answer). Reason: the same as R7-M412's. Its KeepsRead rule stands.
 - **R7-M406 A slot that the relations and published clauses of its local declaration, call or construction put above `static` is `static` (one closure, `CloseStatics`); a fit to it relates the clause**
   (Front, 2026-12-16; PLAN G2266 commit 3, the owner's O-835 (A); Major, an acceptance mover; review ACCEPT WITH CONDITIONS,
   `artifacts/units/g2267/c3/review/review.md`; Q13 consent M 12-16 15:3x, `artifacts/units/g2267/c3/m-q13/read.md`) SPEC 15.3.6, 15.2.3, 23.1.
@@ -34016,6 +34018,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     HeldByValue's `Loan<T>` pass until U3a, outside Lends), `kr-pun-{ref,uniq}-d1-i` and `kr-spec-stored-i` (accepted invalid: G562),
     `kr2-ownl-v` and `kr3-ownl-v` (invalid: the result's referent can hold w's `ref/i32 during a`, 15.6.4).
   - **Rows.** `RetentionTest.AnExclusivePositionKeepsAReadOnlyWhereALayerCanHoldIt` (new, 17; 7 fail before). No existing row moves.
+  - **Superseded in part** by R7-M418 (Q-1317, G2348, G2374): its `any`, its first-yes stop and its (Type, authority) visit key in the lender walk; `TyCtxt.Punnable` gains its second reader through Every. Reason: these served one reader that needed only "some layer holds"; SPEC 15.5 as O-853 (I) reads it needs access, Type and lifetime per lender on one path. KeepsRead's answers are unchanged.
 - **R7-M413 A raw anchor's top reading is the premise closure's rule I3 alone, and Type identity's Origin attribute excludes it**
   (Front, 2026-12-16; PLAN G2377, G2378, class 1, native leaks; Major, an acceptance mover; Q-1309, D-1959; commit 8a7abea42;
   `artifacts/units/g2377/`: design.md, review/review.md; routes `ret-hold/g2373/anchors/routes.md`) SPEC 8.2.3, 15.2.3, 15.3.6, 15.6.1,
@@ -34243,6 +34246,110 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     row (Owe asks the premises again); an exception by form (O-802 (A)); `FitOrigin` as the one leaf (above); a bool or depth parameter
     steering the arm; a held-only rule in `EnterStored` or `Owe` for the named losses (C-a's mode again); OweInput at every nested level
     (B1 (a): it accepted `g269c/o802/p/sx-1561-c`, I).
+- **R7-M418 An input lends an exclusive layer only on one path of its lender walk that gives access, Type and lifetime; the declaration
+  check reads one fact (SPEC 15.5; PLAN G2348, G2374)** (Back; class 1; Major, an acceptance mover, accepted to refused; Q-1317, D-1967;
+  landing a3d772b05)
+  - **Basis:** the owner's O-844 (A), O-846 (b)(R), O-852 (A), O-853 (I), O-856 (A), O-861 (B) and O-863; M's R1, R2, B1 and B2, the blind
+    labels `m-blind-o856`, M's reads `restart/m-read/read.md`, `pph-read/read.md`, `r4-read/read.md` (C1 to C3) and rulings
+    `r4-read/ruling-2c.md`, `ruling-need-noown.md`, `ruling-review.md`; B's rulings 1 to 5.
+  - **SPEC:** 15.5, 15.6.3, 15.6.4, 15.3.5, 15.2.3, 8.15, 5.2, 5.2.2, 23.1.2; IMPL 21.3.2.
+  - **Rule.**
+    - G2375's walk `Lent` records each lender it meets as `Lender(Kind, Layer, Life, Loan)`: Kind Exclusive, Own, Authority, Shared, Past (a
+      shared step it does not go past) or Undecided; Life the path's bounding layer (15.6.3); Loan whether the path passed a Type argument.
+    - An input lends an exclusive position p of the result, or of an output the call writes, through no shared layer only on one such path
+      whose lender is Authority, Undecided, or Exclusive/Own fitting by `HoldsFrom` alone, whose Life lasts p's Origin (`static` lasts every
+      Origin) and whose Loan is unset. A row (p, i) forms where i lends p only past a shared layer and no input lends p through no shared
+      layer.
+    - **The output that holds p** lends p through no shared layer as any input does, its own pointee included (O-861 (B)); it never lends p
+      past a shared layer.
+    - **The gate (O-863, M's C1):** each input's walk goes through no shared layer first (`LentRun`; its own shared layer is a `Past` lender
+      read from its Type). Where some input lends p through no shared layer, p has no row and nothing past a shared step is walked.
+      Otherwise an input is resumed past its `Past` lenders (`Resume`) only where p's output may retain it (15.6.4, per argument: the
+      closure from the output's targets reaches an Origin the input's Type states). KeepsRead's `Lends` (a may-fact) resumes every `Past`
+      lender at once.
+    - **Limits (R7-M99, M's C2):** each walk runs under its input's site, so a part past H is one located `TypeHeightLimit_Kd` at the
+      input's written Type, never site-less; a memo hit fails that site again. An output walk's or a referent's limit rests their positions.
+      An input walk's limit rests a position only through its Undecided lender on a path that lasts the position, so the judgment, never the
+      order of the walks, decides; every other position is judged.
+    - **Must polarity:** hiding a row reads the shown fit alone, an accessor requirement's too (no may-fit for its unknown implementation).
+      `TyCtxt.Punnable` answers No, May or Every; KeepsRead reads `!= No` (P2, R7-M412). A row whose referent is Every-punnable, where a
+      lasting exclusive layer met with write authority could hold it, is **Punned**: one location-only `Unsupported_Kd` at the layer, until
+      PLAN G562's sized punned fit.
+  - **Representation:**
+    - SPEC 15.5's fact `Binding.SharedLendingFact` (rows `LendingRow(Output, Layer, Referent, Input, Punned)` and Limit sites), computed by
+      `Binding.SharedLending` (`Binding.Retention.SharedLending.cs`) and published memoized by `TyCtxt.SharedLending` beside `Retains` under
+      the same `ContractKey` (`ResetRetentions` clears both); key rows: a declaration with no Subst, a Closure over its Value signature, a
+      bodyless accessor requirement.
+    - The census first: the fact's premises (`OwnPremises`, clauses, held, owned parts, region meets) enter only at an output's first
+      lending position; one premise environment per fact computation (the retention computation's, as Retains rents it), never a second
+      beside it. The fact registers no atoms (`ResetRetention`, `RentRetention`).
+    - `Lender` with `LenderKind.Past`, `LentRuns` (`LentRun`, `Resume`); `StorageAt.NoAccess` (no write access to the position through the
+      output; set past a shared layer or handle and past `HoldStep.Loan`); `Punning` (No/May/Every); `TyCtxt.ValueInputs`; `BeginRows` (the
+      rows prologue `RetentionRows` and the fact share).
+    - After the merge with W-588 (head a3d772b05): `TyCtxt.ValueInputs` is T's `TyCtxt.Inputs` (R7-M415): one reading of a Function Type's
+      parameters, shared by Retains and the Closure fact. The `ArchitectureRulesTest` row `TyCtxt.Retention.Calls.cs:ValueInputs=1 kind` is
+      gone; T's `Inputs=1 kind` row covers it. `RetentionPremises`' split now runs over T's handed list: `OwnPremises` (the written Types)
+      and `HandedPremises(env, binder, bounds)` (T's `HandedCallable` list).
+  - **Consumer:** the declaration check alone, `Binding.Origins.SharedLending.cs` (Final's prologue, under `OpenQuerySite`). It proves
+    `Owned`, then records UC or UnsatisfiedConstraint, or `Unsupported_Kd` for a Punned row. A5 and calls see nothing of it: the whole
+    contract is G2375's again.
+  - **Rejected:**
+    - c1's occurrence keys (C-a, K(p); park.md); a second walker and the prototype's seeded re-run; Place-grained walks; a form clause for
+      `rs-byval-own-i`; P2 in the must test;
+    - the whole contract per declaration (revision 2: group B's cost, walkers entering unread inputs with no site); the written graph and
+      dominators (only O-861 (A) needed them, `commits/graph-o861A.patch`); a case tag on each Lender;
+    - atoms in the fact (they walked inputs with no site); a premise environment before the census; resting every position that reads a
+      limited walk (it rests C2's own independent position);
+    - retention computations as queries that record nothing (revision 2's `QueryRetention`): no reader remained once the check stopped
+      computing contracts.
+  - **Supersedes in part R7-M412** (G2375): its `any`, its first-yes stop and its (Type, authority) visit key; `TyCtxt.Punnable` gains its
+    second reader through Every. **Reason:** these served one reader that needed only "some layer holds"; SPEC 15.5 as O-853 (I) reads it
+    needs access, Type and lifetime per lender on one path. KeepsRead's answers are unchanged.
+  - **Supersedes in part R7-M405:** its lender reading (`Lends` as one "lends" answer), for the same reason. Its KeepsRead rule stands.
+  - **Supersedes in part BU-278:** "a state is entered at most three times in an output's walk". **Reason:** `NoAccess` joins `StorageAt`'s
+    key, so at most four.
+  - **Readings:** the design's readings (a) to (h); M's rulings above.
+  - **Build (R4):** steps 2a, 2b, 2c and review round r2 on `claude/b-g2348r`.
+    - **2a (restructuring, no behaviour change):** `OutputWalk` (Binding.Retention.Rows.cs) is an output's one storage walk from fresh
+      storages: an input's root walk (NoStore skip, per-output parametric reading, RootWalk) or the result walked as an Own root
+      (ResultWrites' walk, under the result's site). `ContractKey` (TyCtxt.Retention.Calls.cs) is the one construction of a contract's memo
+      key at the retention state. `RetentionPremises` splits into `OwnPremises` (the declaration's written Types) and `HandedPremises` (the
+      callables a body may call; SPEC 15.6.4 step 3). Reason: the 15.5 fact reads the declaration's own premises and its outputs' walks,
+      never the handed callables (R4.2).
+    - **2b (O-861 (B) final):** a written output's own pointee is a permitted lending path, limited only by lifetime (SPEC 15.5's letter;
+      the owner's O-861 (B)); the interim's removal condition goes. `Lender` is `(Kind, Layer, Life, Loan)`: `State` and the state index
+      lost their last reader (the held graph, which (B) does not take); `retentionLent` is a visit set. Rejected: the written graph
+      (`commits/graph-o861A.patch`), which only O-861 (A) needed.
+    - **2c (SPEC 15.5's fact, its gate and its sites; M's ruling-2c and ruling-need-noown):** `Binding.SharedLending`
+      (`Binding.Retention.SharedLending.cs`) computes the fact one per `ContractKey`; `TyCtxt.SharedLending` publishes it memoized beside
+      `Retains` (`ResetRetentions` clears both), with three key rows: a declaration with no Subst, a Closure over its Value signature, a
+      bodyless accessor requirement. The check (`JudgeSharedLending`) reads it under `OpenQuerySite` and fails each Limit site again on a
+      memo hit. **The census first:** each output's walk (`OutputWalk`, the result as an Own root) runs under its input site; only at the
+      first lending position (`Lending`: reads Exclusive, `!NoAccess`) do the declaration's own premises enter (`OwnPremises`, clauses,
+      held, owned parts, region meets), so a contract with no lending position reads no premise, lender or referent (OriginProofScaling's
+      counters as on dev). **No atoms:** the fact registers none; C1's retention test is Type-level (the closure from an output's targets
+      reaches an Origin an input's Type states, `Occurrences`). **The gate:** `Lent` stops at a shared step as a `Past` lender (the input's
+      own shared layer read from its Type in `LentRun`); `Resume` walks past it only where no input lends the position through no shared
+      layer and the output may retain the input (C1, 15.6.4 per argument); KeepsRead's `Lends` resumes every `Past` at once. **Sites:**
+      `OpenRetentionSite`'s during-run arm opens `BeginSite` at the input's written Type under the check's query site, so a part past H is
+      the located `TypeHeightLimit_Kd` there (R7-M99), never site-less. **Removed:** `CallRetention.SharedLent`, `retentionSharedLent`,
+      `Storages`' lending call, `RetainsRequirementAccessor` (its key row moves to the fact's table). Rejected: atom registration in the
+      fact (it walked inputs with no site: pph-wr-lim's Limit at 77:6); a second premise environment built before the census
+      (OriginProofScaling's counters grew on position-free contracts).
+    - **Named LIM losses of 2c (V by SPEC, refused with one located `TypeHeightLimit_Kd`, IMPL 21.3.2):** `r4/p/pph-wr-lim` (w's written
+      storage past H, 77:11); `r4/p/pph-need-v` and `r4/p2/need-noown` (w's inner layer of Origin a needs k's part past H, at k's written
+      Type 80:11; M 10:3x, `r4-read/ruling-need-noown.md`).
+    - **Review round r2 (B1, M's C2 form, `r4-read/ruling-review.md`):** an input walk's Limit records its site and rests no position by
+      itself; a position rests exactly where the walk's Undecided lender is on a path that lasts it (`Lenders`/`Lasts`); `OutputWalk`'s and
+      `PositionReferent`'s Limits keep resting. Also: the accessor fact sets no `retentionErased` (no may-fit on the must side);
+      `QueryRetention`/`Retaining` removed (no reader left; calls record a proof limit as on dev); `BeginRows` shares the rows prologue.
+  - **Left:**
+    - the `u` use issue (PLAN G2406);
+    - SPEC revision candidates 1 and 2 (M's blind labels);
+    - the Punned rows (G562);
+    - the cases rule (`case-i`, `acc-case-i`, `acc-root-i`, `c-ppos-{ar,hid}-{rc,arc}`, commit 3);
+    - G2376's Value rows;
+    - G2381.
 - **R7-M419** (PLAN G2342, G2225, G2234; O-850 (A); the stop-1 ruling `g2342/r2/cd/ruling.md`): **a call's one solve values every slot, and the occurrences that bind a slot share that value** (SPEC 10.8, 10.7, 15.3.6). An Origin that a known call signature or an entered Function Type pair quantifies per call is the call's evidence variable (EvidenceVariable: one per occurrence and key, the call's first slot variables), never a fill of another argument's Origin (FillOpenOrigins removed). A slot position that any binding fills with a fixed Origin or with an evidence variable is a slot variable of the skeleton (BecomesSlotVariable), the one representative; an evidence variable never stands for a slot and only bounds it. **A per-call Origin is never a slot's solution, and its instantiation's bounds take part in the solve (SPEC 10.8 sentence 2, O-854 (I)):** SlotSolution.InferFrom and InferCallableSignatures instantiate an argument's known call signature with the call's evidence variables (OpenKnownOrigins) before the comparison, so every position of it, a part without a slot included, bounds them at its polarity, and the instantiated signature's own premises bound them too (CollectSignaturePremises, 15.3.7: q <= p for `-> ref/(.. during p) during q`); whether the instantiation changed the signature is read from the published facts (its Origin summary names one of the call's evidence variables), never by comparing Types. **The solve reads each variable at its candidate in turn (15.3.6):** Hold takes a variable's representative only when the variables its row reads, through every variable not held, reach no slot variable without a value; where none is ready, only a reading cycle is taken, and every other variable waits for its candidates, so a partial value never feeds a held one. Variables on a cycle of every-case outlives bounds are solved as one (a representative also reads each other member's equality partner or upper meet). The solve values a slot variable from the fixed Origins, a limit only some Semantics cases require included (Edges reads the upper bounds Limits reads, so such a variable takes its candidate rather than waiting on an evidence variable); one that reaches no candidate is 15.3.6's local region, its own, and Hold holds it there once no representative is taken (a call is formed in an executable body); the members of one outlives cycle are held at one such region (OwnRegion). Such a slot variable is no forming call region in the body's classes (`Binding.OriginClasses`, IsSlotVariable): its solve is complete, so it is an inferred region of the body that no waiting part bounds after selection (15.6.5; join-captured). A bound whose other end is an evidence variable gives the callee variable no polarity, at every bound site (GivesNoPolarity: Add and AddInputBound), so the opening's shape test reads it as before the instantiation. The Callable proof, a known signature's fit, the result and a construction read the frame after RestoreSlotValues. RR-2 C1's owed rows read the solution after FixCallRegions (RequireSlotSolutions, OwesSolution; StatesSolution asks the judge whether the expected result's Type is the solution). A record names an unnamed stand-in end's node where its check fails (OriginContractFact/OriginRelationFact LongerNode, ShorterNode from StandInNode: an evidence variable's occurrence, else the Binder), which OriginDisplay shows. Representation: a call's evidence variables are the Work family NodeColumns.EvidenceVariables (the row of Binding's pooled lists + 1 at the call's SyntaxId), released at the freeze; no node-keyed table in Binding. Rejected: an equality class or unification of the occurrences (forces T = U and refuses valid calls); the least index as a class name (indices follow argument order); the Callable bound's pairing minting no variable (reopens route 2); a Callable reader clause turning a solved call region into Unknown (hides a wrong solve value); the adapter reading the Work family after the call (a stale row's silent fallback); "no candidate while a bound reads an unvalued variable" in Limits (Converge and the checks read Limits, so a reading cycle's members got no value and y-g-cla-T-iT0-let-v was refused); Hold taking an equality class at once while it reads an outside variable's partial value (rev1/p/n2).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
