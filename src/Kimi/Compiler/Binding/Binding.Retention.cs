@@ -437,6 +437,26 @@ public sealed partial class Binding
     // then rents the premise environment, which EndRetention returns.
     private OriginPremiseEnvironment BeginRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
+        this.ResetRetention();
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            this.RetentionInput(inputs[i], i, this.SignatureInput(i));
+        }
+
+        var atom = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null, Signature: this.SignatureResult);
+        this.RetentionWalk(result, atom, OriginVariance.Covariant, callable: false);
+        return this.RentRetention(use);
+    }
+
+    // Rents a retention computation's premise environment at `use` (BeginRetention; SPEC 15.5's fact, which registers no atoms), which
+    // EndRetention returns.
+    private OriginPremiseEnvironment RentRetention(Koto use)
+        => this.RentPremises(use, this.formingBody) ??
+            throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
+
+    // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact).
+    private void ResetRetention()
+    {
         this.retentionAtoms.Clear();
         this.retentionCallables.Clear();
         this.retentionHanded.Clear();
@@ -449,15 +469,6 @@ public sealed partial class Binding
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
         (this.retentionLimit, this.retentionUnsupported) = (false, false);
-        for (var i = 0; i < inputs.Length; i++)
-        {
-            this.RetentionInput(inputs[i], i, this.SignatureInput(i));
-        }
-
-        var atom = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null, Signature: this.SignatureResult);
-        this.RetentionWalk(result, atom, OriginVariance.Covariant, callable: false);
-        return this.RentPremises(use, this.formingBody) ??
-            throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
     }
 
     // Ends a retention computation, from each entry point's `finally`: returns its premise environment where one was rented and clears

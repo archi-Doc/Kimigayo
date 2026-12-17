@@ -482,7 +482,7 @@ public class ArchitectureRulesTest
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
-        "TyCtxt.Retention.Calls.cs:Retains=1 kind",
+        "TyCtxt.Retention.Calls.cs:ValueInputs=1 kind",
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
         "TyCtxt.Substitutions.cs:MapHeld=1 unchanged",

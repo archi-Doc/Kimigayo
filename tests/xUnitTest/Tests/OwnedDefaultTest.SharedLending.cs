@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
 using Kimi.Diagnostics;
 using Xunit;
 
@@ -23,6 +24,12 @@ public partial class OwnedDefaultTest
     // The slot of a cellar as `Cells.slot` lends it (SPEC 15.5's example), and a function that writes through it.
     private const string Reg = "    public func slot(self: ref/Self) -> uniq/(ref/i32 during self.a) during self\n        unsafe\n" +
         "            let p: raw/(ref/i32 during self.a) = Native.next(self.cellar)@raw/(ref/i32)\n            Raw.initialize(p, self.first)\n            return (*p)@uniq\n";
+
+    // Types past Binding's height limit H (IMPL A.4, 21.3.2): D12<T>.Item doubles its Type at each level, so Box<(D12<i32>.Item, i32)>'s
+    // Field v passes H (G2348 r4's twins).
+    private static readonly string PastH = "contract HasItem\n    associate Item\nstruct D0<T>\n    Self is HasItem\n    associate HasItem.Item is (T, i32)\n" +
+        string.Concat(Enumerable.Range(1, 12).Select(static i => $"struct D{i}<T>\n    Self is HasItem\n    associate HasItem.Item is D{i - 1}<D{i - 1}<T>.Item>.Item\n")) +
+        "struct Box<T>\n    var v: D12<T>.Item\nstruct Outer<T>\n    var b: Box<T>\nstruct Two<T> {a}\n    var c: Cells during a\n    var o: Outer<T>\n";
 
     [Theory]
     [InlineData("result", Reg, "UnprovenConstraint_Kd uniq/(ref/i32 during self.a) during self <- ref/Self")] // design row 1
@@ -90,10 +97,45 @@ public partial class OwnedDefaultTest
     [InlineData("punned-abstract", "func lend<T>(t: ref/T during u, w: uniq/i64 during u) -> uniq/T during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/T during u <- ref/T during u")] // pun-abs-i: the must side reads the shown fit alone, never Punnable's May (C1)
     [InlineData("punned-raw", "func lend(k: ref/(Cells during a) during u, w: uniq/(uniq/i16 during b) during u) -> uniq/(raw/(ref/i32 during a)) during u => $abort(\"x\")\n", "Unsupported_Kd uniq/(raw/(ref/i32 during a)) during u <- ")] // pun-raw-i: a punned Place, G562's sized fit (5.2)
     [InlineData("punned-raw-own", "func lend(k: ref/(Cells during a) during u, w: uniq/(uniq/i64 during b) during u) -> uniq/(raw/(ref/i32 during a)) during u => $abort(\"x\")\n", "Unsupported_Kd uniq/(raw/(ref/i32 during a)) during u <- ")] // pun-raw-v, valid: located Unsupported until G562 (K's consent 00:42)
-    [InlineData("limit", "func lend(c: ref/(Cells during a), d: " + Nest33 + ") -> uniq/(ref/i32 during a) during c => $abort(\"x\")\n", "")] // M's C1, open (PLAN G2348): an uncalled contract past the bound is not judged
+    [InlineData("limit", "func lend(c: ref/(Cells during a), d: " + Nest33 + ") -> uniq/(ref/i32 during a) during c => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during c <- ref/(Cells during a)")] // I by SPEC 15.5 (label pending M): c lends past Cells' raw layer, d by value lends nothing through; the fact reads no contract Limit
     [InlineData("refuted", "func slot(c: ref/(Cells during a)) -> uniq/(WriteWindow during a) during c => $abort(\"x\")\n", "UnsatisfiedConstraint_Kd uniq/(WriteWindow during a) during c <- ref/(Cells during a)")] // 2.1: a referent refuted Owned
     public void EveryDeclarationsOwnContractIsJudged(string form, string declaration, string record)
         => Assert.Equal((form, record), (form, SharedLendingRecords(Cellar + declaration)));
+
+    // G2348 r4 (M's rule, O-863; R4.2's gate, M's C1 and C2): the twins of a part past Binding's height limit H (PastH). An input is walked
+    // past its shared layer only where no input lends the position through no shared layer and the position's output may retain it
+    // (15.6.4, per argument); where a judgment needs a part past H, the record is one located TypeHeightLimit_Kd at that input's written
+    // Type (IMPL 21.3.2, R7-M99), never an internal error. pph-need-v and need-noown are named LIM losses (V by SPEC; w's inner layer of
+    // Origin a needs k's part past H, M's ruling of 12-17 10:3x), as is pph-wr-lim (written storage past H).
+    [Theory]
+    [InlineData("pos-past-h", "func p(x: ref/Outer<(D12<i32>.Item, i32)>, k: ref/(Cells during a) during u, w: uniq/(uniq/(ref/i32 during a) during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")] // w lends the result layer through no shared layer
+    [InlineData("pph-nox", "func p(k: ref/(Cells during a) during u, w: uniq/(uniq/(ref/i32 during a) during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")]
+    [InlineData("pph-nopos", "func p(x: ref/Outer<(D12<i32>.Item, i32)>, k: ref/(Cells during a) during u) -> i64 => $abort(\"x\")\n", "")] // no lending position: no premise, no lender
+    [InlineData("pph-xonly", "func p(x: ref/Outer<(D12<i32>.Item, i32)>, w: uniq/(uniq/(ref/i32 during a) during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")]
+    [InlineData("pph-res-v", "func p(k: ref/(Cells during a) during u) -> ref/Outer<(D12<i32>.Item, i32)> during u => $abort(\"x\")\n", "")] // the result's Own-root walk stops at its shared layer
+    [InlineData("pph-life-i", "func p(x: ref/Outer<(D12<i32>.Item, i32)>, k: ref/(Cells during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cells during a) during u")] // x is not retained
+    [InlineData("pph-nest-i", "struct Pin {a}\n    var cel: ref/(Cells during a) during a\nfunc p(x: ref/(Pin during u) during s) -> uniq/(ref/i32 during u) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during u) during u <- ref/(Pin during u) during s")] // a deeper shared layer that lasts u
+    [InlineData("pph-stat-i", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: ref/Q during s, z: ref/(ref/i32 during a) during u) -> (uniq/(ref/i32 during a) during u, ref/Q during s) => $abort(\"x\")\n", "UnprovenConstraint_Kd (uniq/(ref/i32 during a) during u, ref/Q during s) <- ref/Q during s")] // M's C1: tuple.1 retains k, whose static Field lends
+    [InlineData("pph-need-i", "func p(k: ref/(Two<(D12<i32>.Item, i32)> during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "TypeHeightLimit_Kd ref/(Two<(D12<i32>.Item, i32)> during a) during u <- ")] // k resumed past its layer: the part past H
+    [InlineData("pph-need-v", "func p(k: ref/(Two<(D12<i32>.Item, i32)> during a) during u, w: uniq/(uniq/(ref/i32 during a) during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "TypeHeightLimit_Kd ref/(Two<(D12<i32>.Item, i32)> during a) during u <- ")] // named LIM loss: w's inner layer needs k past H
+    [InlineData("need-noown", "func p(k: ref/(Two<(D12<i32>.Item, i32)> during a) during u, w: uniq/(uniq/(ref/i32 during a) during a) during u) => ()\n", "TypeHeightLimit_Kd ref/(Two<(D12<i32>.Item, i32)> during a) during u <- ")] // named LIM loss, as pph-need-v
+    [InlineData("need-noinner", "func p(k: ref/(Two<(D12<i32>.Item, i32)> during a) during u, w: uniq/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "")] // pph-need-i's V twin: w lends the result layer
+    [InlineData("pph-wr-lim", "func p(w: uniq/Outer<(D12<i32>.Item, i32)> during u) => ()\n", "TypeHeightLimit_Kd uniq/Outer<(D12<i32>.Item, i32)> during u <- ")] // named LIM loss: written storage past H
+    public void APartPastTheHeightLimitIsWalkedOnlyWhereAJudgmentNeedsIt(string form, string declaration, string record)
+        => Assert.Equal((form, record), (form, SharedLendingRecords(Cellar + PastH + declaration)));
+
+    // R4.3's memo: a warm pass reads the fact's Limit and fails its site again, so the record stays.
+    [Theory]
+    [InlineData("pph-need-i", "func p(k: ref/(Two<(D12<i32>.Item, i32)> during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n")]
+    [InlineData("pph-wr-lim", "func p(w: uniq/Outer<(D12<i32>.Item, i32)> during u) => ()\n")]
+    public void AWarmPassKeepsTheHeightLimitRecord(string form, string declaration)
+    {
+        var c = MinimalEmissionTest.Analyze(Cellar + PastH + declaration + "public func main() => ()\n");
+        var cold = Assert.Single(CompilationTestHelper.BindingErrors(c));
+        c.Binding.Bind(BindingMode.Final);
+        var warm = Assert.Single(CompilationTestHelper.BindingErrors(c));
+        Assert.Equal((form, "TypeHeightLimit_Kd", cold), (form, warm.Code, warm));
+    }
 
     // Design row 7, G2348's regression (attack-rc/p/n-st-val-i, n-cl-rc-i): a registry's `slot` lends its cellar's slot through the shared
     // self, and a caller through a shared borrow or an rc handle stores a shorter borrow there. Accepted before; refused at `slot` now.

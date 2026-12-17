@@ -23,6 +23,10 @@ internal sealed partial class TyCtxt
     // reads (DECISIONS: G570).
     private readonly Dictionary<RetentionKey, CallRetention> retentions = new();
 
+    // SPEC 15.5's fact of a declaration's own contract (Binding.SharedLending), under its contract's key, with the same lifetime
+    // (ResetRetentions): the declaration check reads it, never the contract (G2348 r4 R4.2).
+    private readonly Dictionary<RetentionKey, Binding.SharedLendingFact> sharedLending = new();
+
     // The Callable bounds of the computation's premises, instantiated as its inputs; reused.
     private readonly List<Binding.ErasedSignature> retentionBounds = new();
 
@@ -131,7 +135,7 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        BoundType[] inputs = ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
+        var inputs = ValueInputs(signature);
         CallRetention retention;
         using var query = binding.QueryRetention();
         if (owner is null || erased is not null)
@@ -183,15 +187,59 @@ internal sealed partial class TyCtxt
         return retention;
     }
 
-    // SPEC 15.5's declaration check (Binding.Origins.SharedLending.cs): a bodyless accessor requirement's own contract, its erased signature
-    // as callers read it (RequirementSignatures' AccessorSignature) in the Contract's own terms, with no Subst; keyed by its Property's symbol,
-    // that Function Type (a `get`'s or a `set`'s), its Binder's scope and the retention state. Null for an accessor the requirement does
-    // not declare, or one that results in Unit.
-    internal CallRetention? RetainsRequirementAccessor(BoundAccessor accessor)
+    // SPEC 15.5's fact (Binding.SharedLending) of a callee's own contract, with no Subst: the contract Retains computes for the callee
+    // with no Subst, under its key (ContractKey), its signature instantiated as Retains instantiates it (Instances); none where it does not
+    // form (SignatureFormed: the check rests on that failure).
+    internal Binding.SharedLendingFact SharedLending(BindingSymbol callee)
+    {
+        var scope = binding.ConstraintScope(callee.Declaration);
+        var key = this.ContractKey(callee, null, null, new(scope, []));
+        if (this.sharedLending.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        using var query = binding.QueryRetention();
+        var fact = this.Instances(callee, null, scope, [], out var inputs) is { } result
+            ? binding.SharedLending((FunctionKoto)callee.Declaration, inputs, result, null, new(scope, [])) : Binding.SharedLendingFact.None;
+        this.sharedLending.Add(key, fact);
+        return fact;
+    }
+
+    // SPEC 15.5's fact of a Closure's own contract over its Value signature, its call receiver at input 0 (Retains' Value-callee key and
+    // inputs for a bound Closure, in no case); none for a Closure whose definition did not bind.
+    internal Binding.SharedLendingFact SharedLending(BoundType callee, BoundType signature)
+    {
+        if (Closure(callee) is not { } closure)
+        {
+            return Binding.SharedLendingFact.None;
+        }
+
+        var owner = (FunctionKoto)closure.Symbol!.Declaration!;
+        var receiver = this.ClosureReceiverIn(closure);
+        var held = this.CasesOf(callee, signature, []);
+        var key = this.ContractKey(null, signature, closure.InstanceContext, new(null, held), closure.Symbol, receiver);
+        if (this.sharedLending.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        BoundType[] inputs = [binding.ClosureReceiver(owner, receiver, closure), .. ValueInputs(signature)];
+        using var query = binding.QueryRetention();
+        var fact = binding.SharedLending(owner, inputs, signature.Components[1], HeldType(closure), new(binding.ConstraintScope(owner), held));
+        this.sharedLending.Add(key, fact);
+        return fact;
+    }
+
+    // SPEC 15.5's fact of a bodyless accessor requirement's own contract: its erased signature as callers read it (RequirementSignatures'
+    // AccessorSignature) in the Contract's own terms, with no Subst; keyed by its Property's symbol, that Function Type (a `get`'s or a
+    // `set`'s), its Binder's scope and the retention state. None for an accessor the requirement does not declare, or one that results in
+    // Unit.
+    internal Binding.SharedLendingFact SharedLending(BoundAccessor accessor)
     {
         if (accessor is not { IsPresent: true, Result: { } result })
         {
-            return null;
+            return Binding.SharedLendingFact.None;
         }
 
         ReadOnlySpan<BoundType> inputs = (accessor.Receiver, accessor.Input) switch
@@ -204,15 +252,15 @@ internal sealed partial class TyCtxt
 
         var signature = this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.IsEmpty ? BoundType.Unit : this.Tuple(inputs), result]);
         var key = this.ContractKey(accessor.Property.Symbol, signature, null, new(binding.ConstraintScope(accessor.Binder), []));
-        if (this.retentions.TryGetValue(key, out var known))
+        if (this.sharedLending.TryGetValue(key, out var known))
         {
             return known;
         }
 
         using var query = binding.QueryRetention();
-        var retention = binding.RetainsErased(accessor.Binder, inputs, result, new(accessor.Binder, null, Relates: true), []);
-        this.retentions.Add(key, retention);
-        return retention;
+        var fact = binding.SharedLendingErased(accessor.Binder, inputs, result, new(accessor.Binder, null, Relates: true));
+        this.sharedLending.Add(key, fact);
+        return fact;
     }
 
     // SPEC 15.8.2, 8.10 (DECISIONS R4-M126 D-6, R4-M148): whether a Value callee's contract has the call receiver input, input 0: the
@@ -303,6 +351,7 @@ internal sealed partial class TyCtxt
     internal void ResetRetentions()
     {
         this.retentions.Clear();
+        this.sharedLending.Clear();
         this.handedCallables.Clear();
     }
 
@@ -320,6 +369,10 @@ internal sealed partial class TyCtxt
 
         return found;
     }
+
+    // A Value callee's declared inputs (Retains, SharedLending): its Function Type's parameter Types, none for Unit.
+    private static BoundType[] ValueInputs(BoundType signature)
+        => ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
 
     // SPEC 15.6.4 (β′, DECISIONS R4-M154 rule 3, Revision 9): what a call knows of a callee (Binding.ErasedCallee) whose implementation is
     // erased at the call, read as its own instantiated signature (Binding.RetainsErased), else null: a requirement on a Self with an
@@ -365,37 +418,12 @@ internal sealed partial class TyCtxt
     // `held`: the key's cases (Retains), the computation's view.
     private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, BindingSymbol? definition, ReadOnlySpan<PairCase> cases, PairCase[] held)
     {
-        if (!this.SignatureFormed(callee) || this.Instance(callee, types, -1, scope, out var count) is not { } instance)
+        if (this.Instances(callee, types, scope, cases, out var inputs) is not { } result)
         {
             return null;
         }
 
-        var result = this.CaseType(instance, cases);
         var declaration = (FunctionKoto)callee.Declaration;
-        BoundType[] inputs;
-        if (declaration.IsDestructor)
-        {
-            if (this.Instance(AdtDef.ReceiverType(binding, declaration)!, types, scope) is not { } layer)
-            {
-                return null;
-            }
-
-            inputs = [this.CaseType(this.DestructionReceiver(layer), cases)];
-        }
-        else
-        {
-            inputs = new BoundType[count];
-            for (var i = 0; i < count; i++)
-            {
-                if (this.Instance(callee, types, i, scope, out _) is not { } input)
-                {
-                    return null;
-                }
-
-                inputs[i] = this.CaseType(input, cases);
-            }
-        }
-
         if (this.ErasedCallee(callee, types) is { } erased)
         {
             return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, erased, held);
@@ -418,6 +446,45 @@ internal sealed partial class TyCtxt
         }
 
         return binding.Retains(declaration, inputs, result, types, null, CollectionsMarshal.AsSpan(bounds), new(scope, held));
+    }
+
+    // A callee's result and inputs (`inputs`) as the Types instantiate them, each read in `cases` (CaseType); a `drop`'s input 0, its
+    // destruction receiver over the layer the Types instantiate; null where its signature did not form (SignatureFormed) or one does not
+    // substitute (Instance).
+    private BoundType? Instances(BindingSymbol callee, Subst? types, BindingScope scope, ReadOnlySpan<PairCase> cases, out BoundType[] inputs)
+    {
+        inputs = [];
+        if (!this.SignatureFormed(callee) || this.Instance(callee, types, -1, scope, out var count) is not { } instance)
+        {
+            return null;
+        }
+
+        var result = this.CaseType(instance, cases);
+        var declaration = (FunctionKoto)callee.Declaration;
+        if (declaration.IsDestructor)
+        {
+            if (this.Instance(AdtDef.ReceiverType(binding, declaration)!, types, scope) is not { } layer)
+            {
+                return null;
+            }
+
+            inputs = [this.CaseType(this.DestructionReceiver(layer), cases)];
+            return result;
+        }
+
+        var read = new BoundType[count];
+        for (var i = 0; i < count; i++)
+        {
+            if (this.Instance(callee, types, i, scope, out _) is not { } input)
+            {
+                return null;
+            }
+
+            read[i] = this.CaseType(input, cases);
+        }
+
+        inputs = read;
+        return result;
     }
 
     // SPEC 16.3.1, 15.6.4 (DECISIONS BU-47): the destruction receiver of a destroyed part, input 0 of its destruction's retention: `uniq/P`

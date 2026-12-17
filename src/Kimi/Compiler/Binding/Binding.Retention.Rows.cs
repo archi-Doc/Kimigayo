@@ -40,7 +40,6 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionHandedTypes = new(); // HandedTypes' answer for the output being written, reused.
     private readonly List<(int Storage, int Input, int Start, int Count)> retentionPairs = new(); // Each a run of retentionConjuncts.
     private readonly List<(BoundOrigin Longer, BoundOrigin Shorter)> retentionConjuncts = new();
-    private readonly List<(int Output, BoundType Layer, BoundType Referent, int Input, bool Punned)> retentionSharedLent = new(); // CallRetention.SharedLent, per computation (SharedLending).
     private int[] retentionFirst = []; // The links of RetentionRows by node and by atom or source, and the closure marks by node, reused.
     private int[] retentionNext = [];
     private int[] retentionSourceFirst = [];
@@ -190,15 +189,12 @@ public sealed partial class Binding
 
         this.retentionClosures.Clear();
         this.retentionClosureNodes.Clear();
-        this.retentionSharedLent.Clear();
         this.BeginStorages();
         this.RetentionSources(environment, inputs);
         var sources = this.retentionSources;
         var undecided = Reused(ref this.retentionUndecided, inputs.Length);
         Array.Clear(undecided, 0, inputs.Length);
-        Array.Clear(Reused(ref this.retentionLends, inputs.Length), 0, inputs.Length);
-        this.retentionLentLayers.Clear();
-        this.retentionLendAnswers.Clear();
+        this.BeginLent(inputs.Length);
         foreach (var (input, kind) in this.retentionRawSources)
         {
             undecided[input].Raw |= kind ?? RetentionKind.Value; // A raw source: its own value at its own layer, else its entry's kind (BU-66, A2).
@@ -280,7 +276,7 @@ public sealed partial class Binding
             return this.retentionLimit ? CallRetention.Limit : CallRetention.Unsupported;
         }
 
-        return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep, this.retentionSharedLent.ToArray());
+        return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep);
     }
 
     // The result walked as an Own root, the walk an input's output takes, for its Limit and `deep` reads alone; it publishes no record.
@@ -381,7 +377,7 @@ public sealed partial class Binding
 
         this.retentionPairs.Clear();
         this.retentionConjuncts.Clear();
-        foreach (var (storage, node, type, signature, _, reads, noAccess) in this.storagePositions)
+        foreach (var (storage, node, type, signature, _, reads, _) in this.storagePositions)
         {
             // R's exclusion (SPEC 15.6.4): storage written through a raw layer input `output` holds never retains that input's own value.
             var excluded = output >= 0 && !this.storageBorrowed.Contains(storage) ? output : -1;
@@ -430,14 +426,6 @@ public sealed partial class Binding
                     this.Conjoined(storage, found.Input, start, count, this.CanHold(type, found));
                 }
             }
-
-            // SPEC 15.5 (G2348's rule over G2375's walk): an exclusive position (reads Exclusive: an exclusive borrow in every admitted
-            // case) of the result's own walk or of a storage an input's write reaches, where the output gives write access to it (R1,
-            // StorageAt.NoAccess; ResultWrites' walk of the result as an Own root publishes no record).
-            if (reads == PositionReads.Exclusive && !noAccess && (output >= 0 || storage == ResultStorage))
-            {
-                this.SharedLending(environment, output, type!, signature, links.Marks, stamp);
-            }
         }
 
         foreach (var (storage, signature, bound) in this.storageBound)
@@ -454,94 +442,6 @@ public sealed partial class Binding
                 storage[i] = (kind & RetentionKind.Chain) != 0 ? kind & ~RetentionKind.Content : kind;
             }
         }
-    }
-
-    // SPEC 15.5 as the owner's O-853 (I) reads it (CallRetention.SharedLent; DECISIONS R7-M<m>): an input lends an exclusive position
-    // (`layer`, of output `output`'s storage or the result's) on one path of its Lent walk that gives access, Type and lifetime together.
-    // Lifetime: the path's bounding layer (Lender.Life) lasts the position's own Origin, every node of it in the position's closure (marked
-    // `stamp`); never an Origin the input only shares. Access and Type: an own-authority lender met with write authority, or an exclusive
-    // layer met with it (the input's own one included) whose referent can hold the position's by the shown fit alone (LayerHolds: a must
-    // fact, which hides a row, reads no Punnable May), lends it through no shared layer, as does an undecided part (it rests on its
-    // failure, or Binding's Limit); an own-authority lender met only without write authority lends it past a shared layer. Nothing met past
-    // a Type argument counts (C-b).
-    // The output whose storage holds the position never lends it past a shared layer: what it holds there it holds already. Through no
-    // shared layer it lends as any input does, each path bounded by its own layer's Life (Lasts): SPEC 15.5's letter (the owner's O-861
-    // (B): a written output's own pointee is a permitted lending path, limited only by lifetime). A row (output, layer, referent, input,
-    // Punned) forms for each input that lends the position past a shared layer
-    // where no input lends it through no shared layer. Punned where the referent is punnable for every binding (TyCtxt.Punnable Every) and
-    // an exclusive layer some input met with write authority, outside a Type argument, on a path that lasts the position, could hold it as
-    // a punned Place (SPEC 5.2), which only G562's sized fit decides: the position keeps its first row alone, which the declaration check
-    // records as the located Unsupported_Kd.
-    private void SharedLending(OriginPremiseEnvironment environment, int output, BoundType layer, BoundType? signature, int[] marks, int stamp)
-    {
-        if (this.PositionReferent(layer) is not { Part: { } referent } target)
-        {
-            return; // A referent Binding did not bind rests on its failure.
-        }
-
-        var (rows, punned) = (this.retentionSharedLent.Count, false);
-        for (var input = 0; input < this.retentionArguments.Count; input++)
-        {
-            if (!this.Admits(signature, input))
-            {
-                continue;
-            }
-
-            var own = input == output;
-            var run = this.LentRun(input);
-            var (through, shared) = (false, false);
-            for (var i = run.Start; !through && i < run.End; i++)
-            {
-                var lender = this.retentionLentLayers[i];
-                if (lender.Loan || !this.Lasts(environment, lender.Life, marks, stamp))
-                {
-                    continue;
-                }
-
-                var layered = lender.Kind is LenderKind.Exclusive or LenderKind.Own;
-                through = lender.Kind is LenderKind.Authority or LenderKind.Undecided || (layered && this.LayerHolds(target, lender.Layer));
-                shared |= lender.Kind == LenderKind.Shared;
-                punned |= layered;
-            }
-
-            if (through)
-            {
-                this.retentionSharedLent.RemoveRange(rows, this.retentionSharedLent.Count - rows);
-                return;
-            }
-
-            if (shared && !own)
-            {
-                this.retentionSharedLent.Add((output, layer, referent, input, false));
-            }
-        }
-
-        if (punned && this.retentionSharedLent.Count > rows && this.types.Punnable(referent) == Punning.Every)
-        {
-            var (_, _, _, first, _) = this.retentionSharedLent[rows];
-            this.retentionSharedLent[rows] = (output, layer, referent, first, true);
-            this.retentionSharedLent.RemoveRange(rows + 1, this.retentionSharedLent.Count - rows - 1);
-        }
-    }
-
-    // Whether a path's bounding layer (`life`; null: none) lasts a position's Origin: the position's closure (marked `stamp`) reaches every
-    // node naming the layer's own value (OwnNodes).
-    private bool Lasts(OriginPremiseEnvironment environment, BoundType? life, int[] marks, int stamp)
-    {
-        if (life is null)
-        {
-            return true;
-        }
-
-        foreach (var (node, _) in this.OwnNodes(environment, life))
-        {
-            if (node >= marks.Length || marks[node] != stamp)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     // SPEC 15.6.4's abstract-storage sentence in the callee's terms (the owner's O-353 (a), O-360 (a); PLAN G935): the storage that holds

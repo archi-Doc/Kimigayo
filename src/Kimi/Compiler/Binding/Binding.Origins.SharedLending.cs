@@ -9,10 +9,11 @@ namespace Kimi.Compiler;
 // Responsibility: for each declaration whose contract a caller reads (a function or method, a Closure over its Value signature, a
 // requirement, a bodyless accessor requirement over its erased signature, a foreign import, a constructor, an accessor with a body through
 // its executing function, AccessorFunction, a virtual or overriding function; its own contract, whatever an original declares), each
-// exclusive position of its result or of a storage it may write that only a shared input may lend
-// (CallRetention.SharedLent) needs the position's referent Type proven Owned (15.2.3) under the declaration's premises.
-// Input: the declaration's own call retention, from TyCtxt's one memo (Retains with no Subst; RetainsRequirementAccessor), its
-// SharedLent rows; the Owned proof the erasure uses (ProveOwned, OwnedOrigins).
+// exclusive position of its result or of a storage it may write that only a shared input may lend needs the position's referent Type
+// proven Owned (15.2.3) under the declaration's premises.
+// Input: the declaration's own contract's fact of SPEC 15.5 (TyCtxt.SharedLending, memoized beside Retains under the contract's key;
+// Binding.Retention.SharedLending.cs), never the contract: its rows and its limit sites; the Owned proof the erasure uses (ProveOwned,
+// OwnedOrigins).
 // Output: per row not proven, at a Punned position (the referent punnable for every binding, which only PLAN G562's sized punned fit
 // decides, SPEC 5.2) one location-only Unsupported_Kd at the site; otherwise the Owned record (RecordOwned, through the constraint
 // family's recorder: Refuted is
@@ -21,14 +22,15 @@ namespace Kimi.Compiler;
 // the Origin through which R's OwnedOrigins member is not static, from the proof's own work (OwnedMember), and the lending input's
 // declared Type (Related, "input"); the adapter forms the text (ReportOwnedConversion).
 // Invariants: judged once, in the Final pass's prologue (Binding.Check.cs, ProduceFailures, beside JudgeObligations' Owned kind), where
-// every rejection the pass decides is recorded (an inherited binding's included), never in a provisional pass; a contract past
-// Binding's limits (CallRetention.Limit, Unsupported) or Deep, whose rows a missing exclusive route past the bound may leave, judges
-// nothing (A5 records the limit at its calls); an Error proof rests on the failed part it read, with no record.
+// every rejection the pass decides is recorded (an inherited binding's included), never in a provisional pass; the fact is read under
+// the check's query site at the declaration (OpenQuerySite; G651 a2, F2), so what it forms has a running site and a part past Binding's
+// height limit that a judgment needs is the located TypeHeightLimit_Kd at the input's written Type (OpenRetentionSite), which the check
+// fails again on a memo hit (the fact's Limits; Fail is idempotent); an Error proof rests on the failed part it read, with no record.
 // Must not: read a body or a raw pointer (SPEC 5: outside the analysis; where the contract does not show the lending, 5.2.2's
 // obligation), judge at a call (O-844's (B), rejected), read raw layers again (retention's), or re-run a proof to explain itself.
 public sealed partial class Binding
 {
-    // The syntax a SharedLent row is recorded at: the output's declared Type as written (the result's, or the written input's; a Closure's
+    // The syntax a fact's row is recorded at: the output's declared Type as written (the result's, or the written input's; a Closure's
     // call receiver, input `shift` - 1, is the literal), else the declaration (a constructor's `Self`). The record's text names the layer's
     // referent and its Related the lending input.
     private static Koto SharedLendingSite(Koto owner, int output, int shift)
@@ -45,10 +47,10 @@ public sealed partial class Binding
     private static Koto LendingInput(Koto owner, int input, int shift)
         => input < shift || input - shift >= InputCount(owner) ? owner : InputType(owner, input - shift) ?? owner;
 
-    // The contract callers read of a declaration (TyCtxt.Retains, no Subst; a Closure's over its Value signature, its call receiver at input
-    // 0, `shift` 1), or null for a node that declares none; a contract over a signature
-    // that did not form is the Limit (TyCtxt.SignatureFormed), which rests on that failure.
-    private CallRetention? LendingContract(Koto owner, out int shift)
+    // SPEC 15.5's fact of the contract callers read of a declaration (TyCtxt.SharedLending, no Subst; a Closure's over its Value
+    // signature, its call receiver at input 0, `shift` 1), or null for a node that declares none; a signature that did not form has none
+    // (TyCtxt.SignatureFormed), which rests on that failure.
+    private SharedLendingFact? LendingFact(Koto owner, out int shift)
     {
         shift = 0;
         if (owner is FunctionKoto { IsAnonymous: true } literal)
@@ -59,7 +61,7 @@ public sealed partial class Binding
             }
 
             shift = this.types.HasReceiverInput(closure) ? 1 : 0;
-            return this.types.Retains(closure, this.ClosureDefinitionSignature(closure)!, null, []);
+            return this.types.SharedLending(closure, this.ClosureDefinitionSignature(closure)!);
         }
 
         var function = owner switch
@@ -69,7 +71,7 @@ public sealed partial class Binding
             _ => null,
         };
 
-        return function is not null && HirTables.Symbol(function) is { } callee ? this.types.Retains(callee, null, null, []) : null;
+        return function is not null && HirTables.Symbol(function) is { } callee ? this.types.SharedLending(callee) : null;
     }
 
     private void JudgeSharedLending()
@@ -77,27 +79,38 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var owner = this.nodes[i];
+            var (shift, get, set) = (0, (SharedLendingFact?)null, (SharedLendingFact?)null);
+            var site = this.OpenQuerySite(owner); // G2348 r4 R4.3: the fact's walks run under a site; the Owned proofs open their own.
             if (owner is PropertyKoto { IsContractRequirement: true } && HirTables.Symbol(owner)?.Property is { } property)
             {
-                this.JudgeLending(owner, this.types.RetainsRequirementAccessor(property.Getter), 0);
-                this.JudgeLending(owner, this.types.RetainsRequirementAccessor(property.Setter), 0);
+                (get, set) = (this.types.SharedLending(property.Getter), this.types.SharedLending(property.Setter));
             }
             else
             {
-                this.JudgeLending(owner, this.LendingContract(owner, out var shift), shift);
+                get = this.LendingFact(owner, out shift);
             }
+
+            this.CloseQuerySite(site);
+            this.JudgeLending(owner, get, shift);
+            this.JudgeLending(owner, set, shift);
         }
     }
 
-    // Each SharedLent row of one contract not proven Owned: its record; a Punned position's (its one row) the location-only Unsupported_Kd.
-    private void JudgeLending(Koto owner, CallRetention? retention, int shift)
+    // Each row of one contract's fact not proven Owned: its record; a Punned position's (its one row) the location-only Unsupported_Kd. A
+    // limit site the fact took is failed again (a memo hit's record).
+    private void JudgeLending(Koto owner, SharedLendingFact? fact, int shift)
     {
-        if (retention is not { IsLimit: false, IsDeep: false })
+        if (fact is null)
         {
             return;
         }
 
-        foreach (var (output, _, referent, input, punned) in retention.SharedLent)
+        foreach (var limit in fact.Limits)
+        {
+            _ = this.Fail(limit, BindingFailure.TypeHeightLimit);
+        }
+
+        foreach (var (output, _, referent, input, punned) in fact.Rows)
         {
             var site = SharedLendingSite(owner, output, shift);
             this.failedCause = null;
