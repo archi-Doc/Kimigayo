@@ -119,7 +119,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var node = this.nodes[i];
-            if (node is not (FunctionKoto or DeclarationContainerKoto or PropertyAccessorKoto) || HirTables.Symbol(node)?.Schema is not { } schema)
+            if (node is not DeclarationContainerKoto || HirTables.Symbol(node)?.Schema is not { } schema)
             {
                 continue;
             }
@@ -257,40 +257,7 @@ public sealed partial class Binding
     private bool VisitSlotTypes(SlotPropertyWork work, bool collectEdges)
     {
         var changed = false;
-        if (work.Owner is FunctionKoto function)
-        {
-            for (var i = 0; i < function.Parameters.Count; i++)
-            {
-                if (this.ParameterOf(new FnSig(function), i) is { } input)
-                {
-                    Visit(input, -1, StoragePosition.Stored);
-                }
-            }
-
-            if (function.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
-            {
-                Visit(result, 1, StoragePosition.Stored);
-            }
-        }
-        else if (work.Owner is PropertyAccessorKoto accessor)
-        {
-            var operation = Accessor(accessor);
-            if (operation.Receiver is { } receiver)
-            {
-                Visit(receiver, -1, StoragePosition.Stored);
-            }
-
-            if (operation.Input is { } input)
-            {
-                Visit(input, -1, StoragePosition.Stored);
-            }
-
-            if (operation.Result is { } result)
-            {
-                Visit(result, 1, StoragePosition.Stored);
-            }
-        }
-        else if (work.Owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { Adt: { } shape })
+        if (work.Owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { Adt: { } shape })
         {
             for (var i = 0; i < shape.Types.Count; i++)
             {
@@ -455,8 +422,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.5 (DECISIONS BU-44): a conditional slot, the outer Origin of a pair layer of `whole`'s binder, is a use only in that
-    // binder's borrow cases: that binder when it admits a borrow and `schema` lists it, every case where the schema lists no such binder (a
-    // function's or accessor's use of its Container's), and no use where it admits no borrow.
+    // binder's borrow cases: that binder when it admits a borrow and `schema` lists it, every case where the schema lists no such binder,
+    // and no use where it admits no borrow.
     private SlotCases ConditionalUse(DeclarationSchema schema, BoundType whole)
         => !this.TakesBorrow(whole) ? default : PairOrdinal(schema, whole) is >= 0 and var ordinal ? new(false, this.SingleBinder(ordinal)) : new(true, default);
 
