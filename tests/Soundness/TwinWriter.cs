@@ -43,8 +43,8 @@ internal sealed partial class TwinWriter
     private readonly bool isRelated; // carry states the relation.
 
     // SPEC gives a lender no premise from some carriers, as from a Function Type's parts (15.3.4). Where it needs the relation all the same, it
-    // states it: in a clause or, since no clause can name the Origins in T (15.2.3), by an input Option<ref/T during e> that holds nothing (15.6.1).
-    // Where the carrier's well-formedness is an obligation that no premise gives, in a Function Type's result, judged where it stands
+    // states it: in a clause or, since no clause can name the Origins in T (15.2.3), by an input Option<uniq/T during e> that holds nothing (15.6.1);
+    // exclusive, since a shared one would show the contract lending an exclusive layer over T through a shared layer (15.5). Where the carrier's well-formedness is an obligation that no premise gives, in a Function Type's result, judged where it stands
     // (15.3.4), or in an implementation, whose own signature is no premise there (15.3.7), a carrier over T needs OwnedOrigins(T) to outlive e
     // as well (15.2.3): a T that holds b witnesses the relation so; another T, as a projection's subject, holds none of carry's Origins and is
     // witnessed in every twin. A nested input's well-formedness is a premise of its signature, proven at each of its calls (15.6.1): no witness.
@@ -150,7 +150,7 @@ internal sealed partial class TwinWriter
         if (this.lenderWitnesses || this.witnessesT)
         {
             var witnessed = this.lenderWitnesses ? lent : concrete ? source.Instance : source.Generic;
-            contract.Inputs.Add(new("x5", at.Write($"Option<ref/({witnessed}) during {{e}}>")));
+            contract.Inputs.Add(new("x5", at.Write($"Option<uniq/({witnessed}) during {{e}}>")));
         }
 
         return contract;
