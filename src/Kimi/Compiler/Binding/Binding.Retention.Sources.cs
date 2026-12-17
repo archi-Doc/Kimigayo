@@ -11,8 +11,9 @@ namespace Kimi.Compiler;
 // (RetentionSources, Source, Through: a value of its Type, of a part it holds by value, or a borrow formed through it, each named by its
 // layer's node with the layers it is formed through), whether a position can hold one (CanHold, Holds, Borrows, Fits), whether a read
 // through an input may lend an exclusive position's referent (Lends: LentRun, Lent, LayerHolds; PLAN G2375) with the walks past its raw
-// layers that only SPEC 15.5's reader resumes (Crossings, PastCrossings; G2404), and whether an abstract part may keep an input by an erased callee's fill (Binding.Retention.Rows.cs; DECISIONS BU-66) or a handed callable's
-// composed record (Binding.Retention.Handed.cs; PLAN G2301);
+// layers that only SPEC 15.5's reader resumes (Crossings, PastCrossings; G2404), and whether an abstract part may keep an input by an
+// erased callee's fill (Binding.Retention.Rows.cs; DECISIONS BU-66) or a handed callable's composed record (Binding.Retention.Handed.cs;
+// PLAN G2301);
 // Binding.Retention.Rows.cs reads them into a storage's Value kinds and pairs.
 // Inputs: the contract's instantiated inputs, the walk's visits, the nodes of a Type's own layers and arguments (OwnNodes), the parts a
 // value holds (Holdings) and the pair layers' admitted cases (LayerAdmitted).
@@ -743,8 +744,8 @@ public sealed partial class Binding
     private readonly record struct RetentionSource(int Node, int Input, BoundType? Own, Hold? Through, BoundType? Signature, (int Start, int Count) Path, bool Shared);
 
     // What Lent's walk met from an input (SPEC 15.5, 15.6.3): its kind, its entry (the layer for Exclusive and Own), the Type whose own
-    // Origins bound a borrow formed on its path (Life; null: none), whether it lies past a Type argument (Loan) and whether past a raw layer
-    // stating no Origin (Raw: SPEC 15.6.4's raw-layer rules cut retention there; O-874's 15.6.4 sentence: they do not limit 15.5's
+    // Origins bound a borrow formed on its path (Life; null: none), whether it lies past a Type argument (Loan) and whether past a raw
+    // layer stating no Origin (Raw: SPEC 15.6.4's raw-layer rules cut retention there; O-874's 15.6.4 sentence: they do not limit 15.5's
     // examination). A step's Life, Loan and Raw are those of what lies past it.
     private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan, bool Raw);
 

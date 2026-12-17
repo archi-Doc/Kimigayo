@@ -249,14 +249,15 @@ public sealed partial class Binding
     // output may retain it (`retained`, SPEC 15.6.4: per argument), else one met past a raw layer stating no Origin alone (Lender.Raw;
     // O-874's 15.6.4 sentence: the raw-layer retention rules do not limit 15.5's examination; G2348 R4.1's walker 3 the cost). A crossing
     // no bound is read for (LenderKind.Unsupported, O-889 (A'), until PLAN G2415) rests the position, with its input's located
-    // Unsupported_Kd, only where its phases (0 and 1 together, or 2) find no input that lends the position through, in any order. Punned where the
-    // referent is punnable for every binding (TyCtxt.Punnable Every) and an exclusive layer some input met with write authority, outside a
-    // Type argument, on a path that lasts the position, could hold it as a punned Place (SPEC 5.2), which only G562's sized fit decides:
-    // the position keeps its first row alone, which the declaration check records as the located Unsupported_Kd. Each walk runs under its
-    // input's site, the referent's under the output's. A refused referent rests the position (no row, SPEC 23.1.2). An input walk's limit
-    // is recorded at its site (Limited) and rests nothing by itself: the walk's incompleteness is its Undecided lender (Lent publishes it for
-    // a fresh refusal, a memo hit and a silently read refused instance alike), which rests the position exactly where it lies on a path
-    // that lasts the position (Lenders, Lasts), so whether a judgment reads the refused part decides, never the order of the walks (M's C2).
+    // Unsupported_Kd, only where its phases (0 and 1 together, or 2) find no input that lends the position through, in any order. Punned
+    // where the referent is punnable for every binding (TyCtxt.Punnable Every) and an exclusive layer some input met with write authority,
+    // outside a Type argument, on a path that lasts the position, could hold it as a punned Place (SPEC 5.2), which only G562's sized fit
+    // decides: the position keeps its first row alone, which the declaration check records as the located Unsupported_Kd. Each walk runs
+    // under its input's site, the referent's under the output's. A refused referent rests the position (no row, SPEC 23.1.2). An input
+    // walk's limit is recorded at its site (Limited) and rests nothing by itself: the walk's incompleteness is its Undecided lender (Lent
+    // publishes it for a fresh refusal, a memo hit and a silently read refused instance alike), which rests the position exactly where it
+    // lies on a path that lasts the position (Lenders, Lasts), so whether a judgment reads the refused part decides, never the order of the
+    // walks (M's C2).
     private void PositionRows(OriginPremiseEnvironment environment, FunctionKoto? callee, int output, BoundType layer, BoundType? signature, int[] marks, int stamp, bool[] retained)
     {
         var site = this.OpenRetentionSite(callee, output);
