@@ -187,7 +187,7 @@ internal sealed partial class TyCtxt
         }
 
         var fact = this.Instances(callee, null, scope, [], out var inputs) is { } result
-            ? binding.SharedLending((FunctionKoto)callee.Declaration, inputs, result, null, new(scope, [])) : Binding.SharedLendingFact.None;
+            ? binding.SharedLending((FunctionKoto)callee.Declaration, inputs, result, new(scope, [])) : Binding.SharedLendingFact.None;
         this.sharedLending.Add(key, fact);
         return fact;
     }

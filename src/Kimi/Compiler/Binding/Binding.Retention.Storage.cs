@@ -132,22 +132,29 @@ public sealed partial class Binding
     {
         if (this.BorrowReferent(input, out var outer, out var exclusive) is { } referent && ReceiverClosure(outer, referent) is { } receiver)
         {
-            var (captures, bindings) = (BoundClosure.Of(receiver)!.Captures, this.ClosureEnvironment(referent));
-            if (exclusive)
-            {
-                this.retentionHolders.Add((bindings, this.retentionViews.Instantiated.Cases)); // The receiver's referent: its environment, an Own root.
-            }
-
-            for (var i = 0; exclusive && i < bindings.Components.Count; i++)
-            {
-                var binding = StorageAt.Output(OwnStorage, captures[i].Environment.MutableCapture) with { Captured = true };
-                this.StorageWalk(environment, this.RetentionType(bindings.Components[i]), binding);
-            }
-
+            this.ReceiverWalk(environment, receiver, exclusive, referent);
             return;
         }
 
         this.StorageWalk(environment, input, StorageAt.Output(-1, writable: false) with { Signature = declared });
+    }
+
+    // RootWalk's walk of a Closure literal's call receiver (`literal`, its Closure Type `env`; `exclusive`: the receiver is): past a shared
+    // one nothing, past an exclusive one each environment binding (a `var` one a position); it reads no receiver Origin ρ, so SPEC 15.5's
+    // census walks an unformed receiver by it (ReceiverOutputWalk).
+    private void ReceiverWalk(OriginPremiseEnvironment environment, FunctionKoto literal, bool exclusive, BoundType env)
+    {
+        var (captures, bindings) = (BoundClosure.Of(literal)!.Captures, this.ClosureEnvironment(env));
+        if (exclusive)
+        {
+            this.retentionHolders.Add((bindings, this.retentionViews.Instantiated.Cases)); // The receiver's referent: its environment, an Own root.
+        }
+
+        for (var i = 0; exclusive && i < bindings.Components.Count; i++)
+        {
+            var binding = StorageAt.Output(OwnStorage, captures[i].Environment.MutableCapture) with { Captured = true };
+            this.StorageWalk(environment, this.RetentionType(bindings.Components[i]), binding);
+        }
     }
 
     // The one walk (DECISIONS R4-M154, r2.3): a Type the walk visits, once per state it is in (StorageAt, the path's reduced prefix

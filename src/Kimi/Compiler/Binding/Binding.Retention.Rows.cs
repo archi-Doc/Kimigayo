@@ -357,6 +357,16 @@ public sealed partial class Binding
         return true;
     }
 
+    // Output 0 of SPEC 15.5's fact of a Closure literal whose call receiver (R, not Owner) is not formed: OutputWalk's input walk over the
+    // receiver by RootWalk's receiver rule (ReceiverWalk) from the literal's Closure Type `env`, with no receiver Origin.
+    private bool ReceiverOutputWalk(OriginPremiseEnvironment environment, FunctionKoto literal, SemanticsKind receiver, BoundType env, bool parametric)
+    {
+        this.retentionParametric = parametric;
+        this.BeginStorages();
+        this.ReceiverWalk(environment, literal, receiver != SemanticsKind.Ref, env);
+        return true;
+    }
+
     // Each storage's kinds for the walk made (retentionKinds, by storage): Content where the closure from one of its targets reaches an
     // occurrence of an input (none for a raw input's own layer), Value where the closure from a position's node reaches a source the
     // position can hold (CanHold), Content for one it cannot, Value over Content, each Content where the target or position keeps a read
