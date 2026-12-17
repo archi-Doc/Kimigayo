@@ -34166,7 +34166,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     3)`); a waiting part fitted again instead of erased at its final Type (an erasure has no fit of its own); telling a Type argument's
     Origin from a slot by its object; the selection's outer node asked whether an argument is a callable (a parenthesized one kept the
     old context's Function Type: B1); PLAN G1957's C4 in this unit (`ca/c2fix/design.md` 4: it loses valid programs as built); a located
-    `Unsupported_Kd` for the explicit construction of "Lost, valid" (a test for one form; F ruling 21 C3). For (2): the held part in a comparison
+    `Unsupported_Kd` for the explicit construction named under "Lost, valid" below (a test for one form; F ruling 21 C3). For (2): the held part in a comparison
     too (a literal's own input premise proves its own conversion, and a Function Type's value, which has no solve, loses five valid
     programs); `EnterStored` over the `StoredOrigins` walk (a premise's pattern end would be lost).
   - **Lost, valid (shown to the owner, O-678; owner O-862 (A)):** an explicit construction in the Type's own body whose result is returned during a meet,
