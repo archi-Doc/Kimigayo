@@ -354,6 +354,9 @@ is restricted to Parsing/Binding.
     fixes the region's binders), removed with the top fallback at RS-6a c3-3.
   - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by its one case-free reader, FixedRegion (RS-7b moved PathRegion, RestingPart, AddRegionValueRows and Reaches to the entries), removed by RS-7f
     once RS-7b (Reaches among them) has moved them.
+  - RS-7f c1a's (DECISIONS R7-M425): `LetCases` (`Binding.LocalRegions.cs`), with `IRequestCases` and `RequestEnds`' type parameter
+    (Transitional `RS-7f c2`), a `let` close's per-case candidates for the one request loop (`RequestEnds`); removed by RS-7f c2
+    (the exact per-case `V_b`, M's ruling 14.2, leaves `LowerEnds` no caller; `ChainCases` stays as the one implementation).
   - G966's (DECISIONS R7-M321): `JoinOwnerClauses` (`Binding.Structs.cs`), removed with `ConstructorType`'s match by PLAN G1957's C4.
   - RR-1 c2's (DECISIONS R7-M417): `ContractRelations.ComparedFit`'s own readings beside `FitOrigin` (a required per-call Origin related only through the required signatures' well-formedness or the comparison's row; a meet operand by operand), removed when `FitOrigin` reads them at every comparison with 0 moves; `StoredOrigin.Held`, read only by `InputPremises.SkipNestedLayer`, removed when that reads the held part from the walk; `ContractRelations.RestsOnSplit`, BU-240's verdict, removed with it (PLAN G886 (R)).
   - O-757 C1's (DECISIONS R7-M422): `WellFormedPremises.TypeClauses`' formation rows beside the same Type only (ArchitectureRulesTest
