@@ -34425,6 +34425,40 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     bound's Shared or Exclusive body (RecordOf's lift, SPEC 8.10)". Row 1's green condition admitted a bound's receiver Type change (F to
     `R/F`): RetentionTest.AHandedFunctionValueIsRecordedByItsOwnType's abstract F reads input 0 as `ref/F` (SPEC 8.10 `Callable<S>` is
     `Callable<ref, S>`; 7.7), as the direct `ref/F` rows do.
+- **R7-M421** (G2404; O-874 (I)+(R), O-876 (A), O-878 (R4), O-881 (A), O-883 (1), O-887 (B), O-888 (A), O-889 (A'), O-891 (a)). **SPEC 15.5's lender walk crosses a raw layer.**
+  - A raw layer, owning or not, is a crossing that `Binding.Lent` publishes (`LenderKind.Cross`) and does not go past. Only 15.5's reader
+    resumes it (`Crossings`, `PastCrossings`):
+    - with the authority of the run that met it (a shared restriction stays; no write authority is added);
+    - past an owning layer with the path's bound kept (its pointee is stored content of the holder, SPEC 5.7); past a non-owning one with
+      the pointee Type as the bound (`Lender.Life` = the pointee, read through `OwnNodes`: an abstract pointee's carrier, O-887 (B); a
+      Tuple's occurrences; none where it has none), read by `Lasts` as a condition on the path, never as a relation the program must
+      prove (O-881 B1, B2);
+    - (O-889 (A'), until PLAN G2415) never past a non-owning layer into a nominal pointee whose Type arguments hold an abstract part or
+      an Origin other than its Origin arguments and `static`, which `OwnNodes` would leave out of OwnedOrigins (O-888 (A)): `Lent`
+      publishes `LenderKind.Unsupported` there, and where no input lends the position through (phases 0 and 1 together, or 2, in any
+      order) the position rests and the input takes one located `Unsupported_Kd` (pb, pc2, pc3, pq, pp: a pair layer admitting the
+      owner case; by the owner's O-891 (a) also the V pair-var-uniq, p3-pairuniq and x3-swapuniq until G2415; po, po-sw, pu, pcs and
+      pp-b keep their V);
+    - marking what it meets past a non-owning layer (`Lender.Raw`); an owning crossing passes on the mark it was met with.
+  - The gate: every admitted input's own run first (`LentRun`); where none lends the position through no shared layer, every admitted
+    input's crossings, all walked before any is read (one condition per position, its limits the same in any order); then, past a shared
+    layer, `Resume` and `PastCrossings`. An exclusive input through a raw layer lends through no shared layer: `pc` Valid.
+  - Past a shared layer, an input the position's output does not retain is examined too, and only its Raw-marked lenders count
+    (`Lenders`' `RawThrough`, `RawShared`). Reason: O-874's 15.6.4 sentence (the raw-layer retention rules do not limit 15.5's
+    examination).
+  - Named LIM class (O-883 (1); Q13 added records): an input whose lending-path walk reaches a Type past H through any layer takes one
+    located `TypeHeightLimit_Kd` at that input. Moved G2348 rows: `pos-past-h`, `pph-xonly` (V; PLAN G2410 regains them) and
+    `pph-life-i`'s added record; G2404's `rh-life-i`, `rh-life-v`.
+  - 15.6.4's `Lends`, `AnyLends` and `Resume` skip crossings: retention and reach through raw layers are unchanged, with no walk.
+  - G2411 (Middle, the premise catalog) owns the carrier premise an abstract pointee's bound needs (s-g-i, sg-con-i, pc2-d stay
+    accepted until it lands; pc2 is refused by G2415's Unsupported_Kd at c, and k's record follows G2411). s-clp-i is relabelled V (M's blind labeller).
+  - Rejected: narrowing the rest to positions where a row formed or the crossing lay past a shared layer (651d058d9; the code
+    review's RA4: pq accepted, since the crossing is not walked); a Raw mark on every walk (a retention-side walk, a LIM at calls); the per-argument gate limiting the raw examination;
+    stopping at an owning raw layer; a Raw mark from an owning crossing; the owner's first O-878 wording ("a raw layer", "must outlive":
+    q2 Invalid and s-life-p an error, O-881); reading OwnedOrigins (`Occurrences`) for every Life now (it reopens SPEC's `lend<T>` and
+    13 more rows before G2411's carrier premises and a pair layer's slot); an Unsupported crossing resting a position another input
+    lends through (order-dependent records, the code review's RA1); a borrow-layer pointee in the Unsupported class (its
+    well-formedness already orders its referent's Origins, RA2).
 - **R7-M422 An abstract Type's Owned Origins are one owned atom whose premises only the Constraints in scope supply; each use proves a
   Type's published well-formedness, a callee's where Types included** (Middle, 2026-12-17; PLAN G2134, G2138, G2145, G2195, G2228, G2230,
   G2273; the owner's O-757 (A), O-773 (S), O-774 (A), O-789 (P), O-792 (C), O-814 (A), O-833 (A), O-866 (A), O-870 (A), O-872 (V),
@@ -34639,6 +34673,33 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Removes:** a judge query per extraction (`QueryConstraint`, which PLAN G2195 was to store once per scope; G2195 closes).
   - **Rejected:** a judge query per Contract fact (434 s on one query of TypeHeight row 1); ContractSolver as the owner (its component row
     prohibits a Binding write).
+- **R7-M425 One request over the cases above k serves a `let` close and the walk (`RequestEnds`; O-758: case interpretation has one
+  canonical implementation where the contracts coincide)** (Front, 2026-12-17; RS-7f c1a, Minor, behaviour unchanged; e7a322332;
+  design `artifacts/units/rs-7/design-7f.md` §2.8, re-anchor `rs-7/c1ab-r3/design.md`, M's rulings 13.3, 14.2 (a), 25.1 and 45;
+  the owner's O-758 (B); `o758/list.md` row 5 (b)) SPEC 15.3.6, 15.6.5 (unchanged; an implementation contract).
+  - **The member.** `RequestEnds` (`Binding.LocalRegions.cs`) is the one loop over k | s for each non-empty s within u (k | u first,
+    then descending, stopping at the first case with no candidate). It answers: whether every case has a candidate (All); whether the
+    request's ceiling, read in each case (`IRequestCases.LeastIn`, G2175's exact test), outlives that case's end (Exact); else `high`,
+    k | u's, as the fallback's one Origin that outlives each case's end and the least (Every).
+  - **Two cases types.** `IRequestCases` gives a case's candidate with what it is compared as (none where there is none),
+    `LeastIn(s)` and the comparison of two candidates in a case. `LetCases` (LowerEnds: CaseStrongest, or the upper meet read in turn
+    where proven to outlive L_k; compared as itself through the forming body's premises; `LeastIn` = `(L_k, L_k)`) and `ChainCases`
+    (ChainCandidate: its CaseEnd with `LongerRead`; compared by `EndOutlives`; `LeastIn` = `ReadEnd(ceiling, k | s)`).
+  - **What stays with each caller.** LowerEnds keeps its memo (`CaseMember.Ends`). ChainCandidate keeps its post-loop mapping and its
+    mixed arm with `Dominates` and `Ceiled`. The callers read `top` and `high` before the loop and pass them in (ruling 25.1 (A-ii)),
+    so each keeps its read order: ChainCandidate's `CeilingRead` (whose RegionLimit records) and G2175's `OneValueAbove` stay before the
+    loop, as on dev. c1b's both-ways test reads the same `LeastIn`: one per-case least read for both implementations.
+  - **The lazy order and its one named deviation.** Where L_k is none, LowerEnds no longer reads k | u's candidate, a read nothing used
+    (its counts only fall there). Nothing else in the order moves: no record is reachable from the deviation.
+  - **`StrongestOf`.** StrongestEnd's two passes are `StrongestOf(start, count, region, borrows)` over valueAtoms' (End, Read) halves,
+    first of equals; StrongestEnd is its one caller until RS-7f c1b moves a `let` row's selection onto it (row 5 (a2)).
+  - **Temporary:** `LetCases`, `IRequestCases` and `RequestEnds`' type parameter (Transitional `RS-7f c2`); removal condition below
+    (ruling 14.2 (a)). `CeilingRead` and `Ceiled` stay in Chains under RS-6a c3-3's removal; nothing temporary enters `IRequestCases`.
+  - **Rejected.** A mode flag steering one loop for both callers; a delegate for the per-case reads (it allocates per call);
+    ruling 25.1's (A-i), which reorders `OneValueAbove`; (B), because RS-6a c3-3 and c1b anchor on `RequestEnds`.
+  - **Reason.** Candidate selection and case interpretation had two copies of one loop (LowerEnds' and ChainCandidate's) with the
+    same contract where they coincide (O-758); c1b's (2) trigger and c3-3 (r2) both anchor on one `RequestEnds`.
+  - **Supersedes / amends:** none. The (a2) line is c1b's entry (the call solve keeps its own contract, ruling 13.1).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
