@@ -76,7 +76,7 @@ public sealed partial class Binding
                 if (path.AssociatedStorage.TryGetValue(associated, out var stored) && this.FormedBinding(path, associated) is { StoresOrigin: true } type &&
                     (stored.NamesAssociatedProjection || this.SpecificationPart(path, associated) is null))
                 {
-                    foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, path.Declaration, default))
+                    foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
                     {
                         Publish(path, premise.Value, premise.Substituted, premise.Condition);
                         if (premise.Equality)

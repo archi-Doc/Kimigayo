@@ -471,13 +471,14 @@ public sealed partial class Binding
     // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each of its parts (AtomParts)
     // outlives the row's other end, in its own Semantics cases. A projection among those is one atom again (RetainRow). A part is
     // discharged as its row is, but for a direct input's: a call judges the Origins stored directly there alone (RetainInnerOutlives), the
-    // projection's Origin arguments. A relation that is not fixed (FixedRelation: a region end, which RetainRow splits at once) takes the
-    // parts the walk gave before O-757 C1 (B's B2, as G2264's contract: a Type parameter's own Origins are PLAN G2134's): no owned atom of a
-    // Type parameter or a pair target, which the region graph does not read. A fixed relation's parts, split after the published premises
+    // projection's Origin arguments. A relation that is not fixed (FixedRelation over the end's published value, RegionValueAtUse, which a
+    // call's region has (PLAN G2422): a region end with none, which RetainRow splits at once) takes the parts the walk gave before O-757 C1
+    // (B's B2, as G2264's contract: a Type parameter's own Origins are PLAN G2134's): no owned atom of a Type parameter or a pair target,
+    // which the region graph does not read. A fixed relation's parts, split after the published premises
     // (RelateProjections), keep it: the declaration judge proves it from them. Temporary, as RetainRow's branch.
     private void RetainParts(in BindingObligation row, BoundType projection)
     {
-        var regionEnd = !this.FixedRelation(projection, row.Shorter!, default);
+        var regionEnd = !this.FixedRelation(projection, this.CompletedOrigin(this.RegionValueAtUse(row.Shorter!, row.Use, row.Condition)), default);
         var use = new UseScope(row.Use);
         var discharge = row.Discharge == OriginDischarge.CallBorrows ? OriginDischarge.Judgment : row.Discharge;
         foreach (var part in new AtomParts(this, projection, ref use, default))
