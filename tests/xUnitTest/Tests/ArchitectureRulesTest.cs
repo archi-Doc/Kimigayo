@@ -429,7 +429,6 @@ public class ArchitectureRulesTest
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:Parts=1 key",
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
-        "Binding.Retention.cs:AddErasedSignature=1 kind",
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
@@ -482,6 +481,7 @@ public class ArchitectureRulesTest
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
         "TyCtxt.Retention.Calls.cs:Inputs=1 kind",
         "TyCtxt.Retention.Calls.cs:InstancePart=1 key", // PLAN G2301: the list's scan of its Signatures (T1's instantiated Handed scan, moved before the computation).
+        "TyCtxt.Retention.Calls.cs:RecordOf=1 key", // G2401 (design-t 13.2): a bound's entry is the one whose Instance is not its Signature (Binding.Hand), the list's own Types, no verdict.
         "TyCtxt.Retention.cs:Same=3 record", // PLAN G2301, O-869 (A): TyCtxt.Record's rounds compare two records' kept Types, storage entries and Own's storage Types (OwnTypes), no verdict; stays while retention records are memoized by value.
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",

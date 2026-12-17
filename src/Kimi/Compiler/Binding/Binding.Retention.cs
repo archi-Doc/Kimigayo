@@ -308,7 +308,7 @@ public sealed partial class Binding
             {
                 if (fact.Kind == ConstraintKind.Callable && this.AvailableConstraintFact(constraints, fact, out _))
                 {
-                    this.Hand(fact.Subject, fact.RequiredType!, handed);
+                    this.Hand(fact.Subject!, fact, handed);
                 }
                 else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } &&
                     this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, handed))
@@ -347,9 +347,9 @@ public sealed partial class Binding
                         return false;
                     }
 
-                    if (row is { Available: true, Raw: null, Clause: { Kind: ConstraintKind.Callable, RequiredType: { } callable } })
+                    if (row is { Available: true, Raw: null, Clause: { Kind: ConstraintKind.Callable } clause })
                     {
-                        this.Hand(type, callable, handed);
+                        this.Hand(type, clause, handed);
                     }
                 }
             }
@@ -444,10 +444,15 @@ public sealed partial class Binding
         return true;
     }
 
-    // A Callable premise's signature on its subject (HandedSignatures), reached.
-    private void Hand(BoundType? subject, BoundType callable, List<HandedCallable> handed)
+    // SPEC 8.10, 15.6.4 (design-t 13.2): a Callable premise's signature on its subject F (HandedSignatures), reached, as one entry whose
+    // Declared and Signature have the call receiver at parameter 0, read once from the fact's mask (CallableReceiver): `uniq/F` or `ref/F`,
+    // F itself under `owner`; then the signature's parameters. Its Instance is F, the value the receiver acquires.
+    private void Hand(BoundType subject, BoundConstraint fact, List<HandedCallable> handed)
     {
-        handed.Add(new(callable, callable, callable.Binder, subject, null, null));
+        var (callable, kind) = (fact.RequiredType!, CallableReceiver(fact.Mask));
+        var receiver = kind == SemanticsKind.Owner ? subject : this.types.Reference(kind, subject);
+        var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([receiver, .. TyCtxt.Inputs(callable)]), callable.Components[1]], binder: callable.Binder);
+        handed.Add(new(signature, signature, callable.Binder, subject, null, null));
         this.Reach(callable);
     }
 
@@ -777,28 +782,22 @@ public sealed partial class Binding
     // which are no inputs of the contract: OriginPremiseRule.Handed for an entry with a record, which Compose reads in their place (a
     // contract's Own closure leaves them out, its Whole closure, the gate's, follows them), else Input, as an erased callee's own (an entry
     // with no Declared, or one through which nothing that can carry a Loan passes: design-t section 4). Its per-call Origins are
-    // `entry`'s Binder's; `callee`: the Binder of the Origins of the callee that hands it; its call receiver input is walked as its input 0
-    // (TyCtxt.HandedReceiver: a Closure's environment, a bounded value's; removal: T2e's receiver as parameter 0, design-t 13.2). A
-    // requirement at a Self with no abstract part whose atom has evidence (HandedEvidence) relates its Contract arguments to those of the
-    // conformance its reference selects (KnownConformance, ConformanceArguments) and assumes what that evidence owes (AssumeEvidence,
-    // reading G2389's PathConditions and SupplyPremises), in place of an erased callee's relations (R4-M52's, AddErasedRelations and
-    // JoinLent; design-t 14.4, 15.1), which any other entry reads (15.6.4).
+    // `entry`'s Binder's; `callee`: the Binder of the Origins of the callee that hands it; a bound's call receiver is its Signature's
+    // parameter 0 (Hand). A requirement at a Self with no abstract part whose atom has evidence (HandedEvidence) relates its Contract
+    // arguments to those of the conformance its reference selects (KnownConformance, ConformanceArguments) and assumes what that evidence
+    // owes (AssumeEvidence, reading G2389's PathConditions and SupplyPremises), in place of an erased callee's relations (R4-M52's,
+    // AddErasedRelations and JoinLent; design-t 14.4, 15.1), which any other entry reads (15.6.4).
     private void AddErasedSignature(OriginPremiseEnvironment environment, in HandedCallable entry, Koto? callee, OriginPremiseRule rule)
     {
-        var (signature, binder, receiver) = (entry.Signature, entry.Binder, this.types.HandedReceiver(entry.Instance));
+        var (signature, binder) = (entry.Signature, entry.Binder);
         var atoms = this.retentionAtoms;
         var (start, raws) = (atoms.Count, this.retentionRawSources.Count);
-        var inputs = signature.Components[0];
+        var inputs = TyCtxt.Inputs(signature);
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
-        if (receiver is not null)
+        for (var i = 0; i < inputs.Length; i++)
         {
-            this.RetentionInput(receiver, 0, declared: null);
-        }
-
-        for (var i = 0; !ReferenceEquals(inputs, BoundType.Unit) && i < inputs.Components.Count; i++)
-        {
-            this.RetentionInput(inputs.Components[i], i + (receiver is null ? 0 : 1), declared: null);
+            this.RetentionInput(inputs[i], i, declared: null);
         }
 
         var result = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null);
@@ -1284,12 +1283,13 @@ public sealed partial class Binding
     // instantiated reading, whose relations the computation adds: AddErasedSignature); Binder, the declaration binding its per-call Origins
     // (a Function Type's FunctionTypeKoto, a requirement's own declaration, a Property accessor's Binder); Instance, the callable value's
     // Type there (a Callable bound's subject, a Function part itself), null for a requirement; Requirement, a requirement's call on its Self
-    // and Contract reference there (TyCtxt.Synthesized, case-free), null for another. HandedSignatures lists the Callable bounds and
-    // requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
+    // and Contract reference there (TyCtxt.Synthesized, case-free), null for another; Record, what it keeps (TyCtxt.RecordOf), and
+    // ReceiverLift, the reads by which that record's input 0 lies above the entry's parameter 0 (RecordOf's lift: 1 or 0).
+    // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
     // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own, its
     // instance's already (BU-60); an erased signature's (RetainsErased). The list is complete before the computation opens.
-    internal readonly record struct HandedCallable(BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Requirement, CallRetention? Record);
+    internal readonly record struct HandedCallable(BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Requirement, CallRetention? Record, int ReceiverLift = 0);
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4): whether a handed entry is a function requirement at a Self with no abstract part, read by
     // the Contract's signature at that Self (TyCtxt.RecordOf: ContractRetains) and related by its conformance (AddErasedSignature), not as

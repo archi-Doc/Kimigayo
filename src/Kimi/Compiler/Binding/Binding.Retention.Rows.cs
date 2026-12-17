@@ -91,40 +91,39 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 (PLAN G2301): whether a handed callable's record can matter, so TyCtxt.RecordOf asks it: something that can carry a
     // Loan or an address (MayCarry) may leave a direct call of it by its instantiated `signature`: its result, or a parameter that is no
-    // shared borrow (an exclusive layer through its referent, any other itself), its call receiver input `receiver` counted as one (a
-    // Closure's environment, an abstract F's, SPEC 7.7.3); or an input's own value has a holder among the call's outputs that can hold a
+    // shared borrow (an exclusive layer through its referent, any other itself), a bound's call receiver among them (its parameter 0,
+    // Binding.Hand; SPEC 7.7.3, 8.10); or an input's own value has a holder among the call's outputs that can hold a
     // value of its Type (MayHold; 15.6 Holders: a value read from a part carries the holder's Loans, so an Origin-free `u64` may carry
     // them): the inputs a by-value parameter and an exclusive one's referent, the holders the result and what a parameter that is no
     // shared borrow refers to past an exclusive layer. `==(ref/Self, ref/Self)`, `hash(ref/Self) -> u64`, `less(Self, Self) -> bool` at
     // i32, a predicate: none. Asked in the handing contract's Handed phase, outside any computation: its walk state is cleared before and
     // after, and it sets no field; `complete` is false where MayCarry or MayHold met Binding's Limit, that record's Limit.
-    internal bool CallMayCarry(BoundType signature, BoundType? receiver, PairCase[] cases, out bool complete)
+    internal bool CallMayCarry(BoundType signature, PairCase[] cases, out bool complete)
     {
         this.retentionCarried.Clear();
         complete = true;
-        var carries = this.MayCarry(signature.Components[1], cases, ref complete) || (receiver is not null && this.ParameterMayCarry(receiver, cases, ref complete));
+        var carries = this.MayCarry(signature.Components[1], cases, ref complete);
         var parameters = signature.Components[0].Components;
         for (var i = 0; !carries && i < parameters.Count; i++)
         {
             carries = this.ParameterMayCarry(parameters[i], cases, ref complete);
         }
 
-        var outputs = parameters.Count + (receiver is null ? 0 : 1);
-        for (var i = 0; !carries && i < outputs; i++)
+        for (var i = 0; !carries && i < parameters.Count; i++)
         {
-            if (Shared(Output(i)))
+            if (Shared(parameters[i]))
             {
                 continue;
             }
 
             this.retentionHoldParts.Clear();
             this.retentionHoldSeen.Clear();
-            var whole = this.HoldParts(Referent(Output(i)), true, false, cases, ref complete);
+            var whole = this.HoldParts(Referent(parameters[i]), true, false, cases, ref complete);
             var inputs = this.retentionHoldParts.Count;
             carries = !whole || this.MayHold(signature.Components[1], true, inputs, cases, ref complete);
-            for (var j = 0; !carries && j < outputs; j++)
+            for (var j = 0; !carries && j < parameters.Count; j++)
             {
-                carries = !Shared(Output(j)) && this.MayHold(Referent(Output(j)), Exclusive(Output(j)) && j != i, inputs, cases, ref complete); // An input's own storage is no holder of itself.
+                carries = !Shared(parameters[j]) && this.MayHold(Referent(parameters[j]), Exclusive(parameters[j]) && j != i, inputs, cases, ref complete); // An input's own storage is no holder of itself.
             }
         }
 
@@ -133,8 +132,6 @@ public sealed partial class Binding
         this.retentionHoldSeen.Clear();
         return carries;
 
-        // The call's outputs: its call receiver input first, then its parameters.
-        BoundType Output(int index) => receiver is null ? parameters[index] : index == 0 ? receiver : parameters[index - 1];
         static bool Shared(BoundType parameter) => parameter is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.ObjRef };
         static bool Exclusive(BoundType parameter) => parameter is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq or SemanticsKind.ObjUniq };
         static BoundType Referent(BoundType parameter) => Exclusive(parameter) ? parameter.Components[0] : parameter;

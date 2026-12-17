@@ -106,6 +106,19 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records($"{head}{indent}let t9 = r@follow\n{indent}y@follow = 5\n{indent}return t9\npublic func main() => ()\n"));
     }
 
+    // SPEC 8.10 ("`owner` acquires by Copy or `@move`, borrows the value for a Shared or Exclusive body"), 7.7.3, 15.6.4 (G2401's stop 1,
+    // M's ruling): at an owner bound, a Closure with a Shared (f-own) or Exclusive (s1-ownu) body is called through a borrow of the acquired
+    // value, so its record's input 0 lies one read above the bound's parameter 0 (TyCtxt.RecordOf's lift): r, its result, keeps the captured
+    // borrow of m. `m = 5` while r is used after is invalid; after r's last use it is valid (fail-before on the receiver-as-parameter-0 WIP
+    // without the lift: each -i accepted).
+    [Theory]
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    let k = func [m@ref] () => m\n    let r = app(k@move)\n    m = 5\n    return see(r)\n", "ComparisonLoanConflict_Kd m = 5")] // f-own-i
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    let k = func [m@ref] () => m\n    let r = app(k@move)\n    let z9 = see(r)\n    m = 5\n    return z9\n", "")] // f-own-v
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    var n: i32 = 2\n    let p = m@ref\n    var w = n@uniq\n    let k = func [p, w@move] ()\n        w@follow = 3\n        return p\n    let r = app(k@move)\n    m = 5\n    return see(r)\n", "ComparisonLoanConflict_Kd m = 5")] // s1-ownu-i
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    var n: i32 = 2\n    let p = m@ref\n    var w = n@uniq\n    let k = func [p, w@move] ()\n        w@follow = 3\n        return p\n    let r = app(k@move)\n    let z9 = see(r)\n    m = 5\n    return z9\n", "")] // s1-ownu-v
+    public void AnOwnerBoundBorrowsItsValueForASharedOrExclusiveBody(string source, string expected)
+        => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
+
     // SPEC 15.6.4 "through its writes" (design-t 13.1; BU-66): a writer handed `uniq/Bx<uniq/T during a>` may write its E argument into
     // the T behind the borrow Bx holds, so f's x keeps child, and g's other with it; v@follow = 5 while its Loan is held (r6-bxa-i, a guard
     // of the written storages each Reached entry names; its V twin r6-bxa-v is refused alike, PLAN G2301's precision gap).

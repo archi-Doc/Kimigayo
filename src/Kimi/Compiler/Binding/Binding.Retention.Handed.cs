@@ -26,9 +26,9 @@ public sealed partial class Binding
     private readonly List<(BoundType? Declared, int Callable, StorageRetention? Row)> retentionValues = new();
     private readonly List<RetentionKind[]> retentionKeeps = new(); // Per value: what it keeps in itself, one read below and deeper (In, Below, Deep; each per input).
     private readonly List<(int Callable, int Argument, int Value, int Reads, int Depth)> retentionLinks = new(); // A value at `Reads` reads is a part of an argument's Type at `Depth` (Meets).
-    private readonly List<RetentionKind[]> retentionArgs = new(); // Per callable and argument (its receiver first where it has one): what the body may pass there.
-    private readonly List<(int Callable, bool Receiver, int Start)> retentionComposed = new(); // Per callable with a record: its list index, receiver input, first argument.
-    private readonly Dictionary<(BoundType Type, bool Kept), (int Start, int Count, bool Cut)> retentionPartRuns = new(); // Parts, per Type, view and computation.
+    private readonly List<RetentionKind[]> retentionArgs = new(); // Per callable and argument (a bound's receiver first, its parameter 0): what the body may pass there.
+    private readonly List<(int Callable, int Start)> retentionComposed = new(); // Per callable with a record: its list index, first argument.
+    private readonly Dictionary<BoundType, (int Start, int Count, bool Cut)> retentionPartRuns = new(ReferenceEqualityComparer.Instance); // Parts, per Type and computation.
     private readonly List<(BoundType Part, int Reads)> retentionPartList = new();
     private readonly Dictionary<(BoundType Type, int Reads), int> retentionPartDepths = new(); // Parts' walk: Enters' depths.
     private readonly List<BoundType> retentionSites = new(); // Sites' answer, reused.
@@ -44,10 +44,11 @@ public sealed partial class Binding
     // A part in which no Loan of the composition stands (design-t 14.2, 15.2): SPEC 15.6.4's raw sentence, a raw layer whose step is
     // Address (StepOf, the raw step's owner) carries an address, never a Loan; and a part with no Origin and no abstract part at or below
     // it (a scalar, an Origin-free aggregate), held by the owner's O-867 (A): without it, revision 2 refused valid programs dev accepts
-    // (t-restart/out/r2-vs-r1.txt). That arm departs from 15.6's Holders sentence for a composed value: it leaves `lend-i`, `lendf-i`,
-    // `alias-i`, `n-lendreq-i` (PLAN G2304, G2307), `m-v-virt-i` (G2311), `hc-i`, `n-hclo-i` and `ne-hand-i` (G2401) accepted, as dev
-    // does; removal: the unit of their open issue. A composed value's part of this kind holds nothing of the composition (Bring, Links);
-    // an input's own part is its own value (a raw source's address) and links as any part.
+    // (t-restart/out/r2-vs-r1.txt), each on its string-interpolation line (the library writer's record). That arm departs from 15.6's
+    // Holders sentence for a composed value: it leaves only `hc-i` (with `hc2-i` and `hc-tup-i`) accepted, as dev does; `lend-i`,
+    // `lendf-i`, `alias-i` and `n-lendreq-i` are PLAN G2304's and G2307's (T3), `m-v-virt-i` G2311's, `n-hclo-i` and `ne-hand-i` G2401's
+    // (the receiver's writes). Removal: PLAN G2401's held rows (M's `Loan<T>` answer, then H1 rerun). A composed value's part of this kind
+    // holds nothing of the composition (Bring, Links); an input's own part is its own value (a raw source's address) and links as any part.
     private static bool HoldsNoLoan(BoundType part) => part.IsPointer ? StepOf(part) == HoldStep.Address : !part.CarriesAnyOrigin && !part.HasAbstractPart;
 
     // A record's kinds for its input `input` (never indexed past its Kinds: CallRetention.None has none), a pair counted as Value (5.7).
@@ -99,9 +100,8 @@ public sealed partial class Binding
                 this.retentionPast.Add((handed[k].Signature, this.retentionViews.Instantiated.Cases));
             }
 
-            var receiver = this.types.HandedReceiver(handed[k].Instance) is not null;
-            this.retentionComposed.Add((k, receiver, this.retentionArgs.Count));
-            for (var j = receiver ? -1 : 0; j < TyCtxt.Inputs(declared).Length; j++)
+            this.retentionComposed.Add((k, this.retentionArgs.Count));
+            for (var j = 0; j < TyCtxt.Inputs(declared).Length; j++)
             {
                 this.retentionArgs.Add(new RetentionKind[Levels * inputs]);
             }
@@ -119,16 +119,16 @@ public sealed partial class Binding
             this.AddValue(this.SignatureInput(i), -1, null, keep);
         }
 
-        foreach (var (k, receiver, _) in this.retentionComposed)
+        foreach (var (k, _) in this.retentionComposed)
         {
             var (declared, record) = (handed[k].Declared!, handed[k].Record!);
             this.AddValue(declared.Components[1], k, record.Result, new RetentionKind[Levels * inputs]);
             foreach (var written in record.Writes)
             {
-                var parameter = written.Output - (receiver ? 1 : 0);
-                if (parameter >= 0)
+                // The call receiver's writes are left out (removal: G2401's Commit 2, Rule E).
+                if (written.Output > 0 || handed[k].Instance is not { } value || !this.types.HasReceiverInput(value))
                 {
-                    this.WrittenValues(k, TyCtxt.Inputs(declared)[parameter], TyCtxt.Inputs(handed[k].Signature)[parameter], written, inputs); // Removal: T2e's receiver (13.2).
+                    this.WrittenValues(k, TyCtxt.Inputs(declared)[written.Output], TyCtxt.Inputs(handed[k].Signature)[written.Output], written, inputs);
                 }
             }
         }
@@ -145,9 +145,9 @@ public sealed partial class Binding
         for (var changed = true; changed;)
         {
             changed = false;
-            foreach (var (k, receiver, start) in this.retentionComposed)
+            foreach (var (k, start) in this.retentionComposed)
             {
-                changed |= this.Give(k, receiver, start, inputs);
+                changed |= this.Give(k, start, inputs);
             }
         }
     }
@@ -253,31 +253,19 @@ public sealed partial class Binding
         this.retentionHeld.RemoveRange(mine.Start, mine.End - mine.Start);
     }
 
-    // The links of every value into every argument of a callable with a record (Meets over their Parts), once per computation; a
-    // callable's receiver input (TyCtxt.HandedReceiver) takes each input whose instantiated Type holds it (its declared subject is the
-    // instance's: TyCtxt.HandedInstances).
+    // The links of every value into every argument of a callable with a record (Meets over their Parts), once per computation; a bound's
+    // call receiver is its parameter 0 (Hand): `f: uniq/F` meets `uniq/F` at no layer, a value holding F meets its F one layer down; then
+    // at its record's input 0 (RecordOf's lift).
     private void Links(int inputs)
     {
-        foreach (var (k, receiver, start) in this.retentionComposed)
+        foreach (var (k, start) in this.retentionComposed)
         {
-            var entry = this.retentionHanded[k];
-            var parameters = TyCtxt.Inputs(entry.Declared!);
-            for (var a = receiver ? -1 : 0; a < parameters.Length; a++)
+            var (parameters, lift) = (TyCtxt.Inputs(this.retentionHanded[k].Declared!), this.retentionHanded[k].ReceiverLift);
+            for (var a = 0; a < parameters.Length; a++)
             {
-                var argument = start + a + (receiver ? 1 : 0);
+                var argument = start + a;
                 for (var x = 0; x < this.retentionValues.Count; x++)
                 {
-                    if (a < 0)
-                    {
-                        if (x < inputs && this.HoldsInstance(this.retentionArguments[x], entry.Instance!) is var reads && reads >= 0)
-                        {
-                            // The receiver `R/F` is a Borrow formed through the place that holds F: one layer above it (design-t 2).
-                            this.retentionLinks.Add((k, argument, x, reads, this.types.HandedReceiver(entry.Instance) is { Kind: BoundTypeKind.Semantics } ? 1 : 0));
-                        }
-
-                        continue;
-                    }
-
                     if (this.retentionValues[x].Declared is not { } value)
                     {
                         continue;
@@ -296,7 +284,7 @@ public sealed partial class Binding
                         {
                             if (this.Meets(this.retentionPartList[p].Part, this.retentionPartList[q].Part))
                             {
-                                this.retentionLinks.Add((k, argument, x, this.retentionPartList[p].Reads, this.retentionPartList[q].Reads));
+                                this.retentionLinks.Add((k, argument, x, this.retentionPartList[p].Reads, this.retentionPartList[q].Reads + (a == 0 ? lift : 0)));
                             }
                         }
                     }
@@ -305,33 +293,12 @@ public sealed partial class Binding
         }
     }
 
-    // The fewest reads at which an instantiated input's Type holds a callable's instance, -1 for none (Links' receiver input).
-    private int HoldsInstance(BoundType input, BoundType instance)
-    {
-        var (from, count, cut) = this.Parts(input, this.retentionViews.Instantiated);
-        var reads = -1;
-        if (cut)
-        {
-            this.retentionPast.Add((input, this.retentionViews.Instantiated.Cases));
-        }
-
-        for (var p = from; p < from + count; p++)
-        {
-            if (this.Identical(this.retentionPartList[p].Part, instance, this.retentionViews.Instantiated) && (reads < 0 || this.retentionPartList[p].Reads < reads))
-            {
-                reads = this.retentionPartList[p].Reads;
-            }
-        }
-
-        return reads;
-    }
-
     // One round for callable k (design-t 5.4): its arguments from their links, then its result and the arguments it writes from its
     // record's rows; whether a value grew.
-    private bool Give(int k, bool receiver, int start, int inputs)
+    private bool Give(int k, int start, int inputs)
     {
         var record = this.retentionHanded[k].Record!;
-        var count = TyCtxt.Inputs(this.retentionHanded[k].Declared!).Length + (receiver ? 1 : 0);
+        var count = TyCtxt.Inputs(this.retentionHanded[k].Declared!).Length;
         foreach (var (callable, argument, value, reads, depth) in this.retentionLinks)
         {
             if (callable != k)
@@ -397,13 +364,13 @@ public sealed partial class Binding
     // Compose's): each (part, reads) once, entered at the shallowest depth it is met at (Enters, the bounded walks' rule, PLAN G571): none at
     // the Type itself, a part held by value at its holder's, one more past a borrow or a raw layer stating an Origin (Chain's level from the
     // second), nothing past a raw layer stating no Origin. `Cut`: the walk left a part past StorageBound; its reader names the subject.
-    // Keyed by the view until T2e's receiver drops the instantiated reading (M's C5).
+    // Keyed by the Type alone (M's C5): Sites reads an instance's Types in the instantiated view, every other reader a declared Type in
+    // the kept one.
     private (int Start, int Count, bool Cut) Parts(BoundType declared) => this.Parts(declared, this.retentionViews.Kept);
 
     private (int Start, int Count, bool Cut) Parts(BoundType declared, RetentionView view)
     {
-        var key = (declared, ReferenceEquals(view.Cases, this.retentionViews.Kept.Cases) && ReferenceEquals(view.Premises, this.retentionViews.Kept.Premises));
-        if (this.retentionPartRuns.TryGetValue(key, out var known))
+        if (this.retentionPartRuns.TryGetValue(declared, out var known))
         {
             return known;
         }
@@ -412,7 +379,7 @@ public sealed partial class Binding
         var start = this.retentionPartList.Count;
         Walk(declared, 0, 0);
         known = (start, this.retentionPartList.Count - start, Past(this.retentionPartDepths, StorageBound));
-        this.retentionPartRuns.Add(key, known);
+        this.retentionPartRuns.Add(declared, known);
         return known;
 
         void Walk(BoundType type, int reads, int depth)

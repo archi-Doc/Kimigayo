@@ -1508,7 +1508,9 @@ public sealed partial class RetentionTest
     // its instance is a concrete Function Type, is that Type's erased record (its stated result, its per-call Origins with its Binder), not
     // the bound's signature's: F := (Option<ref/i32>, Option<ref/i32>) -> Option<ref/i32 during static> keeps nothing, where the bound's
     // (A, B) -> B over abstract A and B keeps every input wherever it may (BU-66). F still abstract, the record is the bound's, its receiver at
-    // input 0 (twins for T2d: ret-hold/t2bfix/p/t2bf-st-*).
+    // input 0 (twins for T2d: ret-hold/t2bfix/p/t2bf-st-*): `ref/F`, since SPEC 8.10's `Callable<S>` means `Callable<ref, S>` and a Shared
+    // call only reads it (7.7), so input 0 is Content and no store (design-t 13.2), as the direct `ref/F` rows of
+    // ABoundedCallWritesWhatItsReceiverHoldsIntoItsArgument and CallableBoundsRelateTheirFixedOrigins read it (15.6.4).
     [Fact]
     public void AHandedFunctionValueIsRecordedByItsOwnType()
     {
@@ -1523,11 +1525,11 @@ public sealed partial class RetentionTest
         Assert.True(c.Binding.HandedSignatures(run, declared, handed, [], []));
         var bound = handed.Single(static x => x.Instance is { Kind: BoundTypeKind.Parameter });
         var value = c.Types.SubstOf(Retentions(c, "run").Single().Call)!.Types.ToArray().Single(static x => x is { Kind: BoundTypeKind.Function })!;
-        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, Binding.OriginBinder(run), [])!;
-        var abstractF = c.Types.RecordOf(bound, symbol, Binding.OriginBinder(run), [])!;
-        var every = "reached {0 Value, 1 Value, 2 Value}";
+        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, Binding.OriginBinder(run), [], out _)!;
+        var abstractF = c.Types.RecordOf(bound, symbol, Binding.OriginBinder(run), [], out _)!;
+        var every = "reached {0 Content, 1 Value, 2 Value}";
         Assert.Equal(string.Empty, Show(own));
-        Assert.Equal($"result {{0 Value, 1 Value, 2 Value}}, store 0: own {{}}, {every}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));
+        Assert.Equal($"result {{0 Content, 1 Value, 2 Value}}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));
     }
 
     // SPEC 15.6.4 ("of a part it holds by value", "a payload's holder being that of the handle it is reached through", "or a borrow formed
