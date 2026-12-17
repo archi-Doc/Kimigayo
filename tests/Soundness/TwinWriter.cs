@@ -11,7 +11,7 @@ namespace Soundness;
 //
 // Names in a program. carry: o the lent value or its borrow, p the long input. The lender: w the input whose Type states the relation (c0 under a
 // Constraint), v the lent value, p the long input, q9 a borrow at the long Origin, k0 the Route's helper. Both: q0 an Origin below both others, and
-// x5 or w8, the input by which a function over T states the relation.
+// x5 or w8, the input by which a function over T states the relation or T's Origins.
 // Checker tells by the names where an Error stands: carry's locals w0, w1, w2 and c7 hold the carrier; the frame is `outer`, if any, and `run`.
 
 /// <summary>A program of a combination.</summary>
@@ -44,7 +44,11 @@ internal sealed partial class TwinWriter
 
     // SPEC gives a lender no premise from some carriers, as from a Function Type's parts (15.3.4). Where it needs the relation all the same, it
     // states it: in a clause or, since no clause can name the Origins in T (15.2.3), by an input Option<ref/T during e> that holds nothing (15.6.1).
+    // Where the carrier's well-formedness is no premise at all, in a Function Type's parts or in an implementation, whose conditions only the
+    // requirement's premises prove (15.3.7), a carrier over T needs OwnedOrigins(T) to outlive e as well (15.2.3): a T that holds b witnesses
+    // the relation so; another T, as a projection's subject, holds none of carry's Origins and is witnessed in every twin.
     private readonly bool lenderWitnesses;
+    private readonly bool witnessesT;
     private readonly bool lenderStates;
 
     private readonly List<string> declarations = [];
@@ -63,7 +67,9 @@ internal sealed partial class TwinWriter
         this.isAnonymous = rows.Use.Is("closure");
         this.conforms = rows.Use.Name is "conformance" or "conformanceGeneric";
         var hasNoPremise = rows.Parts.Is("noPremise") || rows.Source.Is("noPremise");
-        this.lenderWitnesses = this.isRelated && this.lendsT && (this.conforms || hasNoPremise);
+        var isUnproven = this.conforms || rows.Parts.Is("noPremise");
+        this.lenderWitnesses = this.isRelated && this.lendsT && isUnproven;
+        this.witnessesT = isUnproven && !this.lendsT && rows.Source.Generic is not null;
         this.lenderStates = this.isRelated && hasNoPremise && !this.lenderWitnesses;
     }
 
@@ -141,9 +147,10 @@ internal sealed partial class TwinWriter
             contract.Inputs.Add(helper with { Type = at.Write(helper.Type) });
         }
 
-        if (this.lenderWitnesses)
+        if (this.lenderWitnesses || this.witnessesT)
         {
-            contract.Inputs.Add(new("x5", at.Write($"Option<ref/({lent}) during {{e}}>")));
+            var witnessed = this.lenderWitnesses ? lent : concrete ? source.Instance : source.Generic;
+            contract.Inputs.Add(new("x5", at.Write($"Option<ref/({witnessed}) during {{e}}>")));
         }
 
         return contract;
