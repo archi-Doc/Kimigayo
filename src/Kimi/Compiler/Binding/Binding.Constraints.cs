@@ -410,14 +410,7 @@ public sealed partial class Binding
                 var node = this.nodes[i];
                 if (node is FunctionKoto function && pass != 1)
                 {
-                    for (var j = 0; j < function.TypeConstraints.Count; j++)
-                    {
-                        var clause = (IsKoto)function.TypeConstraints[j];
-                        if (Binds(clause, this.scopes[function], pass))
-                        {
-                            this.BindConstraint(clause, this.scopes[function]);
-                        }
-                    }
+                    this.BindFunctionConstraints(function, pass);
                 }
                 else if (node is DeclarationContainerKoto container && pass != 2)
                 {
@@ -430,7 +423,7 @@ public sealed partial class Binding
                     for (var j = 0; j < container.ConstraintNodes.Count; j++)
                     {
                         var clause = container.ConstraintNodes[j];
-                        if (Binds(clause, this.scopes[container], pass))
+                        if (this.BindsConstraint(clause, this.scopes[container], pass))
                         {
                             this.BindConstraint(clause, this.scopes[container]);
                         }
@@ -476,13 +469,26 @@ public sealed partial class Binding
         this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
         this.ValidateConstraintProjectionAccess();
-
-        // A recovery clause binds in each pass of its list; any other in the first, or in the later one when it waits for the
-        // conformances, and a Semantics premise in none (BindSemanticsPremises bound it).
-        bool Binds(IsKoto clause, BindingScope scope, int pass)
-            => IsRecovery(clause, out _) || (this.DeferredConstraint(clause, scope) is var order && (order & ClauseOrder.Semantics) == 0 &&
-                ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
     }
+
+    // A function's Constraint clauses of BindConstraints' pass `pass` (0 or 2).
+    private void BindFunctionConstraints(FunctionKoto function, int pass)
+    {
+        for (var j = 0; j < function.TypeConstraints.Count; j++)
+        {
+            var clause = (IsKoto)function.TypeConstraints[j];
+            if (this.BindsConstraint(clause, this.scopes[function], pass))
+            {
+                this.BindConstraint(clause, this.scopes[function]);
+            }
+        }
+    }
+
+    // A recovery clause binds in each pass of its list; any other in the first, or in the later one when it waits for the
+    // conformances, and a Semantics premise in none (BindSemanticsPremises bound it).
+    private bool BindsConstraint(IsKoto clause, BindingScope scope, int pass)
+        => IsRecovery(clause, out _) || (this.DeferredConstraint(clause, scope) is var order && (order & ClauseOrder.Semantics) == 0 &&
+            ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
 
     // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; removed at R7-D2 d3 with clausesBindable, when a reader demands the premises it reads): the
     // Semantics premises of every clause list the passes bind, a conditional conformance's premise list included, bind before any other
