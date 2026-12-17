@@ -28,7 +28,7 @@ namespace Kimi.Compiler;
 // comparison proves each (Prove, Instance), a call's inference bounds by each or drops it again, and a selected call obliges each.
 // Invariants: lazy: an item is formed when MoveNext reaches it, so what a consumer adds between items (a bound, an obligation) is seen
 // by the holds after it, in the walk's order. A relation is held, and never an item, where it holds by itself, where the argument's
-// kept Origin satisfies it, or where the result's definition proves it without its result premise (proofSubject), but a selected
+// kept Origin satisfies it, or where the result's definition proves it without its result premise (DefinitionProves), but a selected
 // call's clauses (WellFormedSubject).
 // One query of wellFormedParts per enumeration and one per borrow layer's stored walk, a frame above it: a pattern part met again beside
 // the same argument part and substituted part is skipped (DECISIONS BU-132, R4-M164 U1e), as its first meet, complete in the query,
@@ -50,12 +50,6 @@ public sealed partial class Binding
 
     // The enumerations' frame stacks: a consumer may begin another enumeration between the items of one.
     private readonly ScratchBuffers<WellFormedFrame> wellFormedFrames = new();
-
-    // The definition whose contract the present proof requests judge, which is no evidence for them (SPEC 15.6.1: none proves itself): of
-    // one that assumes its result, the result premise alone, while a use asks whether its other premises prove a relation (DefinitionProves);
-    // of an anonymous function, its whole contract, a premise of its body alone, while the comparison made at its own literal is judged,
-    // nested comparisons included (ContractFits; SPEC 15.3.7; PLAN G2224). Part of each premise environment's key (OriginPremiseSession).
-    private Koto? proofSubject;
 
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own
     // clauses included); the result a definition assumes (AssumesResult) in a whole-contract comparison, whose definition may prove each
@@ -319,22 +313,13 @@ public sealed partial class Binding
         // DECISIONS BU-99). A pair layer of the pattern stores what its formation stores (PatternPart), any other layer only beside the same
         // shape. A held Function Type stores its fixed Origins, never its per-call ones (SPEC 15.2.3, 15.3.4): its Type, its pattern part and
         // the argument part beside them are read as StoredSignature gives them (DECISIONS BU-73's one reading, StoredOrigins' too), so each
-        // use outside a comparison proves the part its definition assumes (SPEC 15.6.1, 15.6.4 step 3; PLAN G269 (C)).
-        // Temporary: inside a whole-contract comparison, its solve's bounds included, a held Function Type adds no premise. The comparison
-        // would not discharge it over the implementation's solvable call Origins (SPEC 15.3.7), rejecting valid conversions
-        // (TypeBindingTest.PerCallBinders l1v, e1v, b1v; SPEC 10.7), so a definition proves such an Origin of its result without that part of
-        // its result premise (OriginPremiseRule.HeldResult) or is the located limit (OriginDischarge.HeldResult). It goes with both once the
-        // comparison solves those Origins for it (PLAN G1337, G269 (C)'s part C-b; the owner's O-802 (A)).
+        // use proves the part its definition assumes (SPEC 15.6.1, 15.6.4 step 3; PLAN G269 (C)), a whole-contract comparison too, over its
+        // solution of the implementation's call Origins (SPEC 15.3.7; the owner's O-802 (A); PLAN G1337).
         private void EnterStored(BoundType? pattern, BoundType type, BoundType? argument, bool signature, BoundType? projection, bool byBinding)
         {
             this.binding.OriginProofMetrics?.WellFormedPart();
             byBinding |= FormedByBinding(pattern, type);
             var held = type.Kind == BoundTypeKind.Function;
-            if (held && InComparison(this.comparison))
-            {
-                return;
-            }
-
             type = this.binding.StoredSignature(type);
             pattern = this.PatternPart(pattern, type, ref projection, out _) is { } part ? this.binding.StoredSignature(part) : null;
             var shape = pattern ?? type;
@@ -574,25 +559,12 @@ public sealed partial class Binding
         private readonly bool SameAtUse(BoundOrigin a, BoundOrigin b, BorrowPattern condition)
             => ReferenceEquals(this.binding.OriginAtUse(a, this.use, this.comparison, condition), this.binding.OriginAtUse(b, this.use, this.comparison, condition));
 
-        // Whether the result's definition proves the relation, in its own terms, without its result premise (proofSubject).
+        // Whether the result's definition proves the relation, in its own terms, without the rule Result (SPEC 15.6.1: no premise proves
+        // itself; RR-1 c2 design 5 point 2): its own result premise and an enclosing function's, whose row is then owed at the use inside
+        // that function. A Closure's result is no premise: nothing is set aside.
         private readonly bool DefinitionProves(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-        {
-            if (this.definition is not { } definition)
-            {
-                return false;
-            }
-
-            var subject = this.binding.proofSubject;
-            this.binding.proofSubject = AssumesResult(definition) ? definition : null; // A Closure's result is no premise: nothing is set aside.
-            try
-            {
-                return this.binding.ProvesOriginOutlives(longer, shorter, definition, this.binding.formingBody, condition);
-            }
-            finally
-            {
-                this.binding.proofSubject = subject;
-            }
-        }
+            => this.definition is { } definition && this.binding.ProvesOriginOutlives(
+                longer, shorter, definition, this.binding.formingBody, default(CallableInstance), condition, AssumesResult(definition) ? OriginPremiseRules.Of(OriginPremiseRule.Result) : default);
 
         private void Push(in WellFormedFrame frame)
         {

@@ -244,7 +244,7 @@ public sealed partial class Binding
                         // cases meets S (SplitState): the record names the Item, its Note the erasure's part, decided from that
                         // search's verdict (DecideErasure; no second search).
                         this.unformedWrites = signatureMark;
-                        _ = this.DecideErasure(use, candidateItem, required, fits: false, ComparisonFailure.Shape, out var erasure); // Independent.
+                        _ = this.DecideErasure(use, candidateItem, required, OwedContract.Refused, out var erasure); // Independent.
                         return this.FailMismatch(use, use, candidateItem, required, erasure);
                     }
 
@@ -835,11 +835,11 @@ public sealed partial class Binding
                 // region conjuncts and drops them; the erasure at the value forms them (ErasesToFunction). The candidate reads its
                 // signature's verdict below, so its parts that failed where written are wildcards of the comparison (rule W).
                 var rows = this.comparisonRows.Count;
-                var fits = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame, operations, origins, inputs, this.RefutedSignatureParts(function));
+                var owed = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame, operations, origins, inputs, this.RefutedSignatureParts(function));
                 this.DropComparisonRows(rows);
-                if (!fits)
+                if (owed.Proof != ConstraintProof.Proven)
                 {
-                    row.ReferenceFailure = row.ReferenceFailure with { Contract = this.contractFailure }; // PLAN G515: kept where it fails.
+                    row.ReferenceFailure = row.ReferenceFailure with { Contract = owed.Failure }; // PLAN G515: kept where it fails.
                     return CandidateApplicability.Inapplicable;
                 }
             }

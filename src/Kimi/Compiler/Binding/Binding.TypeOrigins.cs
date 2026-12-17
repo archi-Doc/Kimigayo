@@ -215,12 +215,10 @@ public sealed partial class Binding
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
                 // binding, guarantees its own stored Origins outlive the borrow: each call judges them as the instantiated input's
-                // well-formedness (RequireInputPremises), whether its argument is a Borrow formed there or an existing reference. A layer
-                // of a definition's assumed result Type walks as AssumedResult (a held Function Type below it forms HeldResult rows).
+                // well-formedness (RequireInputPremises), whether its argument is a Borrow formed there or an existing reference.
                 var discharge = context is { Position: TypePosition.Parameter, Direct: true, Owner: FunctionKoto function } &&
                     origin is { Kind: OriginKind.Input } && ReferenceEquals(origin.Binder, function) && origin.Slot == context.Slot &&
-                    (AdtDef.IsStruct(type.SafeReferent) || TryPairLayer(type, out _, out _)) ? OriginDischarge.CallBorrows
-                    : context.Position == TypePosition.Result && AssumesResult(context.Owner) ? OriginDischarge.AssumedResult : OriginDischarge.Judgment;
+                    (AdtDef.IsStruct(type.SafeReferent) || TryPairLayer(type, out _, out _)) ? OriginDischarge.CallBorrows : OriginDischarge.Judgment;
                 if (AnnotatedLocal(context, use) is { } variable)
                 {
                     this.localLayerSites.Add((variable, use)); // A Local layer's rows are Judgment rows (RetainLocalWellFormedness).
@@ -406,21 +404,18 @@ public sealed partial class Binding
 
     // SPEC 15.6.1: each relation is the well-formedness of the Type occurrence `use` (WellFormed), never a fit of a value: every Origin
     // of OwnedOrigins(inner) (SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives `outer`, its own
-    // stored Type the row's Type. `discharge` applies to the Origins stored directly in `inner`; those of its parts are judged, except
-    // below a definition's assumed result layer (AssumedResult, whose own rows are Judgment rows): there a held Function Type's Origins
-    // form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). An abstract Type's owned atom (PLAN G2134) forms no
-    // HeldResult row (a held callable signature's part, SPEC 15.2.3); CollectDeclarationRows consumes its row in a held declaration site.
-    // `condition` is the Semantics case in which `outer` stores `inner`; a stored slot is stored only in its binder's borrow cases
-    // (RequiredCondition of its item's Case, SPEC 15.6.5). The layers below one written layer share its use's scope; a written Type's
-    // retention is in no comparison (default). A revisit would form the same rows, which the obligation list keeps once (DECISIONS BU-19).
-    // An unresolved projection is one Origin here (its owned atom), whose row RetainRow takes.
+    // stored Type the row's Type. `discharge` applies to the Origins stored directly in `inner`; those of its parts are judged, an abstract
+    // Type's owned atom among them (PLAN G2134); CollectDeclarationRows consumes its row in a held declaration site. `condition` is the
+    // Semantics case in which `outer` stores `inner`; a stored slot is stored only in its binder's borrow cases (RequiredCondition of its
+    // item's Case, SPEC 15.6.5). The layers below one written layer share its use's scope; a written Type's retention is in no comparison
+    // (default). A revisit would form the same rows, which the obligation list keeps once (DECISIONS BU-19). An unresolved projection is
+    // one Origin here (its owned atom), whose row RetainRow takes.
     private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge = OriginDischarge.Judgment, BorrowPattern condition = default)
     {
         foreach (var stored in new StoredOrigins(this, inner, ref use, default))
         {
-            var row = discharge == OriginDischarge.AssumedResult ? stored.Held ? OriginDischarge.HeldResult : OriginDischarge.Judgment
-                : stored.Direct ? discharge : OriginDischarge.Judgment;
-            if (stored.Origin is { } longer && !(stored.IsOwnedAtom && row == OriginDischarge.HeldResult))
+            var row = stored.Direct ? discharge : OriginDischarge.Judgment;
+            if (stored.Origin is { } longer)
             {
                 this.RetainRow(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
             }

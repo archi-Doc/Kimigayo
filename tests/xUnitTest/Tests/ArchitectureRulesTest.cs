@@ -274,6 +274,7 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs:ReadsTypeHead=1 sufficient", // O-639 (e) A1b: one object is One without the Type head
         "Binding.ContractAgreement.cs:ReferencesRelate=1 sufficient", // O-639 (e) A1b: a pair that reads no Type head is One or Apart by its forms
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
+        "Binding.ContractRelations.cs:OweInput=1 sufficient",
         "Binding.ContractSolver.Rows.cs:Add=1 key",
         "Binding.ContractSolver.Rows.cs:DropClassKeys=1 key",
         "Binding.ContractSolver.Rows.cs:EnumerateClosed=1 key",
@@ -378,7 +379,7 @@ public class ArchitectureRulesTest
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
-        "Binding.Origins.Model.cs:Same=2 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
+        "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
         "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
         "Binding.OwnedConversions.cs:JudgeErasedOwned=1 key",
         "Binding.PairCases.cs:CaseType=1 unchanged",
@@ -411,7 +412,6 @@ public class ArchitectureRulesTest
         "Binding.RecursiveContracts.cs:IsRecursive=2 declared",
         "Binding.RecursiveContracts.cs:OfSearchSelf=1 declared",
         "Binding.ResultPremises.cs:DefinitionContractFits=1 kind",
-        "Binding.ResultPremises.cs:ProvesInputPremises=1 sufficient",
         "Binding.ResultPremises.cs:SolveValueCallOrigins=1 kind",
         "Binding.ResultPropagation.Parts.cs:AddResultPart=1 kind",
         "Binding.ResultPropagation.Parts.cs:DeliveredSource=1 kind", // A join's Never source delivers no value (AddResults, RestValue)
@@ -640,10 +640,10 @@ public class ArchitectureRulesTest
     [InlineData("Writes of a use's imported environment", "src/Kimi/Compiler/Binding", @"\.importedContainers\[", "Binding.ResolvePath.cs=1")]
     // PLAN G647: a walk of one Type's parts has no count of its own, so a depth or count compared with a literal stays at the census's
     // sites, over the whole compiler (Mir/Build and Mir/Analysis are in scope and have none): Origin-term nesting (FunctionTypes'
-    // inner Origin, TypeRelations' InstanceOutlives), a record path's length (TypeRelations.Walk) and sizes that bound no walk
+    // inner Origin), a record path's length (TypeRelations.Walk) and sizes that bound no walk
     // (Attributes' stackalloc threshold, SlotSet's word count, TemporaryKotoList's inline slots). A walk over syntax has none
     // (SyntaxNesting's bound, IMPL A.4; D-932). A walk across a declaration names its bound, which this pattern does not read.
-    [InlineData("A walk's own count", "src/Kimi/Compiler", @"\b(?:[dD]epth|layers|count|steps|level|fields)\s*(?:<=|>=|==|<|>)\s*(?:[2-9]|\d\d+)\b", "Binding/Binding.Attributes.cs=1;Binding/Binding.FunctionTypes.cs=1;Binding/Binding.SlotSet.cs=1;Binding/Binding.TypeRelations.Walk.cs=1;Binding/Binding.TypeRelations.cs=1;Parsing/Koto/Common/TemporaryKotoList.cs=2")]
+    [InlineData("A walk's own count", "src/Kimi/Compiler", @"\b(?:[dD]epth|layers|count|steps|level|fields)\s*(?:<=|>=|==|<|>)\s*(?:[2-9]|\d\d+)\b", "Binding/Binding.Attributes.cs=1;Binding/Binding.FunctionTypes.cs=1;Binding/Binding.SlotSet.cs=1;Binding/Binding.TypeRelations.Walk.cs=1;Parsing/Koto/Common/TemporaryKotoList.cs=2")]
     // DECISIONS R7-C2e1: a view's state is counted where it is written, so a ConstraintEnvironment's fact sets are written only by its own
     // members (Invalid and the flags have private setters), and a BindingScope's link only through its counting setters.
     [InlineData("Writes of a constraint environment's fact sets", "src/Kimi/Compiler", @"\b(?:Facts|DirectFacts|DerivedFacts)\.(?:Add|Remove\w*|Clear|UnionWith|ExceptWith|IntersectWith|SymmetricExceptWith|Insert|TrimExcess)\(", "Binding/Binding.Constraints.Model.cs=6")] // R7-C3 (F's C2 rulings 272-273): a failed premise stays in the sets (its state)
@@ -704,7 +704,7 @@ public class ArchitectureRulesTest
     // are reviewed rows too (G563-C's implementation review N2, F's G563C-6): Constraints.cs 5 (NormalizedForm's declaration and its
     // ClassForm, NormalizeProofConstraint's subject and required Type, NormalizedContract's reference), Contracts.Expansion.cs 2 ((iv): the parameters and each supplied reference).
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=4;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
@@ -718,6 +718,10 @@ public class ArchitectureRulesTest
     // formation: MoveFormationRows, the formation's only writer, which forms the declaration it names, and PublishFormations' flip of
     // FormationPublished (rule W), that fact's only writer.
     [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
+    // Rests and Refused, and the makers CompareContracts (the walk's verdict), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
+    // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
+    [InlineData("Makers of a root comparison's verdict", "src/Kimi/Compiler", @"\bOwedContract\(", "Binding/Binding.ContractRelations.cs=7")]
     // PLAN G949 S1-0b r2 and r3 (the library-layer dump's number rule, KimiLibraryShapeTest.LibraryLayer): a number naming a walk's or
     // memo's order, or a change counter, is read only by the walk or memo that assigns it. Each row counts every name through which the
     // number is reached, its holder and a member returning it included:

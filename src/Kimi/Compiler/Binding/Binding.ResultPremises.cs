@@ -16,15 +16,6 @@ namespace Kimi.Compiler;
 // replaced a required Origin. One enumeration serves both (WellFormedPremises); each entry here consumes it.
 public sealed partial class Binding
 {
-    // The relation a whole-contract comparison's premises did not prove (ProvesPremises), with the Semantics cases it was required
-    // in, kept for its failure (PremiseFailure); its readers clear it before the proof.
-    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? failedResultPremise;
-
-    // The failure of the last definition's solve that did not hold (ContractFits; DefinitionContractFits reads it), and the declared clause a solve's
-    // CheckCallOriginRelations did not prove, with its substituted ends.
-    private ComparisonFailure contractFailure;
-    private (BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax)? failedCallClause;
-
     // SPEC 15.3.7, 10.7, 15.3.6: the contract comparison of a callable definition, a Function Item's or an anonymous function's (a
     // Closure Type's, board D-822): only the implementation's instantiable call Origins are solved, all together, including an Item's
     // named and result-only universals and every per-call Origin of a direct borrowed input, against the required contract, under the
@@ -33,18 +24,17 @@ public sealed partial class Binding
     // over an open evidence region (SPEC 10.8) is compared the same way, under the same premises, row sink and well-formedness proof, for
     // both definitions (board D-822's B1: no premise-free known-signature comparison beside it). None of its readers reads the definition's
     // signature verdict, so every part is compared, one that failed where written too (no wildcard; DECISIONS Q13 rule W, ContractFits).
-    internal bool DefinitionContractFits(BoundType item, BoundType required, Koto use, List<BindingObligation>? rows, out ComparisonFailure failure)
+    internal OwedContract DefinitionContractFits(BoundType item, BoundType required, Koto use, List<BindingObligation>? rows)
     {
-        failure = ComparisonFailure.Shape; // A shape no walk decided fails on its own (FitProof; OE-419).
         if (item.Kind is not (BoundTypeKind.FunctionItem or BoundTypeKind.Closure) || item.Symbol is not { Declaration: FunctionKoto function } symbol)
         {
-            return false;
+            return OwedContract.Refused; // A shape no walk decided fails on its own (OE-419).
         }
 
         if (required is not { Kind: BoundTypeKind.Function, Components.Count: 2 } ||
             (ReferenceEquals(required.Components[0], BoundType.Unit) ? 0 : required.Components[0].Components.Count) != function.Parameters.Count)
         {
-            return false;
+            return OwedContract.Refused;
         }
 
         var origins = this.originScratch.Rent(function.Origins.Count);
@@ -54,9 +44,7 @@ public sealed partial class Binding
         Array.Clear(inputs, 0, inputCount);
         try
         {
-            var fits = this.ContractFits(use, symbol, this.ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
-            failure = fits ? default : this.contractFailure;
-            return fits;
+            return this.ContractFits(use, symbol, this.ContractComparison(required, rows), null, item, null, default, origins, inputs, 0);
         }
         finally
         {
@@ -73,9 +61,9 @@ public sealed partial class Binding
             return true; // An abstract Type's owned atom is a fixed Origin of its declaring scope in every call (SPEC 15.2.3; PLAN G2134).
         }
 
-        if (origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto })
+        if (origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto, IsRigid: false } && !ReferenceEquals(origin.Binder, inference.Binder))
         {
-            return false; // A nested Function Type's per-call input is bound by that Type, never by this call (SPEC 15.3.4).
+            return false; // A nested Function Type's declared per-call input is bound by that Type, never by this solve (SPEC 15.3.4).
         }
 
         if (origin is { Kind: OriginKind.Parameter, Slot: < 0 })
@@ -83,7 +71,7 @@ public sealed partial class Binding
             return false; // A pair's outer Origin `o` is bound by its Type argument, never solved by a call (SPEC 8.1.1).
         }
 
-        if (ReferenceEquals(origin.Binder, inference.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input)
+        if (!origin.IsRigid && ReferenceEquals(origin.Binder, inference.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input)
         {
             if (origin.Kind == OriginKind.Parameter && discover)
             {
@@ -137,7 +125,7 @@ public sealed partial class Binding
     // too (CallableInstance.Conforming): a declared clause, every premise of a getter and one inside what a pair's or a projection's binding
     // formed, which no comparison asked before PLAN G2223, G2227, G2229 and G2249, so the reading accepts no program that was rejected. A
     // function's other stored relations, asked since the first whole-contract comparison, do not: a slot that a nested signature binds owes no well-formedness of
-    // its Type yet (PLAN G2225), so it would accept an invalid one. Temporary: it goes, with the test in ProvesPremises, when every
+    // its Type yet (PLAN G2225), so it would accept an invalid one. Temporary: it goes, with the test in FirstUnproven, when every
     // occurrence owes the Type's clauses (G2225) and every use of a conformance as evidence owes its conditions (G2242, G2256); every row
     // of a conformance reads both then.
     private static bool ReadsConformingType(in WellFormedPremise premise, Koto? definition) => premise.Clause is not null || premise.ByBinding || definition is PropertyAccessorKoto;
@@ -281,7 +269,7 @@ public sealed partial class Binding
     // BoundOrigins), among the run's bounds that its opening reads (CollectCaseLimits): a call adds them before it opens, as its inputs'
     // premises and declared relations, so an Origin that a result premise limits only in some cases opens for its case limits and each case
     // reads its own (R7-M256); its solve adds them again (SolveCallOriginInference). A whole-contract comparison's solve reads them in that
-    // comparison (OriginInference.Comparison), as its proofs do (ProvesResultPremises).
+    // comparison (OriginInference.Comparison), as its proofs do (OweResult).
     private void AddResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
         var type = HirTables.Symbol(function)!.Type!;
@@ -538,9 +526,11 @@ public sealed partial class Binding
     // SPEC 15.3.7, 15.6.4 step 3, 15.3.6: an input's well-formedness, its parameter pattern beside the Type `instantiated` that a call
     // collects for that input, a slot's solution included (PLAN G1115), shortens the call's solution where the arguments alone would leave
     // an instantiated input ill formed (SolveOriginInference): every premise is an upper bound of its layer's Origin, and the selected
-    // call requires those the argument's own Type does not satisfy (RequireInputPremises). Only a call collects it: a whole-contract
-    // comparison proves it instead (ProvesInputPremises), since the required contract's input premises are no premises at its use.
-    // `evidence`, the input's own Type where it has one, is the walk's argument (WellFormedPremises.ArgumentIsEvidence).
+    // call requires those the argument's own Type does not satisfy (RequireInputPremises). A whole-contract comparison collects the
+    // implementation's inputs too, under the comparison (OriginInference.Comparison: a pair layer's cases are read in its scope, PLAN G801),
+    // so that its solve shortens the implementation's call Origins by them (the owner's O-802 (A)), and owes each after it (OweInput).
+    // `evidence`, the input's own Type where it has one (a comparison's: its required input), is the walk's argument
+    // (WellFormedPremises.ArgumentIsEvidence).
     private void CollectInputPremises(BoundType pattern, BoundType instantiated, BoundType? evidence, OriginInference inference, Koto use, in CallSubstitution pairs)
     {
         if (!instantiated.StoresOrigin)
@@ -548,7 +538,7 @@ public sealed partial class Binding
             return;
         }
 
-        foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, evidence, WellFormedSubject.Bounds, null, use, default))
+        foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, evidence, WellFormedSubject.Bounds, null, use, inference.Comparison))
         {
             // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origins (a layer's premise its
             // layer's, by the enumeration; a clause its own Type's: its Origin arguments, and where its clauses read its Type arguments,
@@ -708,125 +698,6 @@ public sealed partial class Binding
     // ends at a raw anchor": FormInferredType's Held asks it, so a binding's relation is held there exactly where a reader states it, and
     // is a row where none does. Removed with both readers and Held's test when a raw Borrow is a region with a source (RegionSolution).
     private bool EndsAtAnchor(BoundOrigin end, Koto use) => this.RegionValueAtUse(end, use, BorrowPattern.None) is var read && HasAnchor(read) && !FixedIn(read, this.formingBody);
-
-    // SPEC 15.3.7: a whole-contract comparison proves the implementation's instantiated input well formed from the premises at `use`
-    // wherever its solve replaced an Origin of the required input, whose own well-formedness covers every position it kept.
-    private bool ProvesInputPremises(BoundType implementation, BoundType required, Koto use, in CallableInstance comparison)
-        => ReferenceEquals(implementation, required) || !implementation.StoresOrigin ||
-            this.ProvesPremises(new(this, implementation, default, implementation, required, WellFormedSubject.Input, null, use, comparison), use, comparison);
-
-    // SPEC 15.3.7 (the owner's (a)): a whole-contract comparison proves the implementation's result condition for its substituted result
-    // from the required contract's premises at `use`: the result premises of a definition that assumes them, a named function's or a
-    // getter's (AssumedResult; PLAN G2229), its Types' clauses included (PLAN G2223); an anonymous function's result well-formedness,
-    // which is no premise of its body (SPEC 15.3.4, 15.6.1, DECISIONS R4-M162) and which every comparison judges. `pairs` is the binding
-    // of the definition's Type slots, so a pair binder's layer is read as the layer it forms (PatternPart; PLAN G2249).
-    private bool ProvesResultPremises(Koto definition, in CallSubstitution pairs, BoundType result, Koto use, in CallableInstance comparison)
-    {
-        if (definition is not FunctionKoto { IsAnonymous: true })
-        {
-            return AssumedResult(definition) is not { StoresOrigin: true } assumed ||
-                this.ProvesPremises(new(this, assumed, pairs, result, null, WellFormedSubject.NamedResult, definition, use, comparison), use, comparison);
-        }
-
-        if (result.StoresOrigin && this.FailedWellFormedness(result, comparison, use) is { } failed)
-        {
-            this.failedResultPremise = failed; // A Type clause's too: the comparison's failure names it (ContractFits).
-            return false;
-        }
-
-        return true;
-    }
-
-    // Whether the premises at `use` prove each of `premises` under `comparison`, which it consumes. The first relation they do not prove,
-    // an equality's failed direction, is kept for the comparison's failure (failedResultPremise), an input's clause too: its record is the
-    // Origin relation's (SPEC 15.6.1; O-866 (A)), never a Type mismatch or a failure without a relation.
-    private bool ProvesPremises(WellFormedPremises premises, Koto use, in CallableInstance comparison)
-    {
-        foreach (var premise in premises)
-        {
-            var row = ReadsConformingType(premise, premises.Definition) ? comparison : comparison with { Conforming = null };
-            var forward = this.ProvesPremise(premise, premise.Value, premise.Substituted, use, row);
-            if (forward && (!premise.Equality || this.ProvesPremise(premise, premise.Substituted, premise.Value, use, row)))
-            {
-                continue;
-            }
-
-            this.failedResultPremise ??= forward ? (premise.Substituted, premise.Value, premise.Condition) : (premise.Value, premise.Substituted, premise.Condition);
-            return false;
-        }
-
-        return true;
-    }
-
-    // One direction of a premise of a comparison (ProvesPremises): proven at `use`, left to the body's rows, or, for a projection's atom,
-    // proven by its parts (PartsOutlive; SPEC 15.2.3).
-    private bool ProvesPremise(in WellFormedPremise premise, BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison)
-        => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, premise.Condition) ||
-            this.LeavesBodyRows(longer, shorter, use, comparison, premise.Condition, premise.Clause) ||
-            (longer.Projection is { } projection && this.PartsOutlive(projection, shorter, use, comparison, premise.Condition));
-
-    // SPEC 15.3.7, the owner's (a): the first part of the implementation's own well-formedness, its n-th input's or its result's, that the
-    // required signatures' own well-formedness and the premises at `use` do not prove under the instantiation (null when every part
-    // holds), with the failing relation.
-    private (int Part, BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FailedSignatureWellFormedness(BoundType actual, in CallableInstance instance, Koto use)
-    {
-        var inputs = actual.Components[0];
-        for (var i = 0; i <= inputs.Components.Count; i++)
-        {
-            if (this.FailedWellFormedness(i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1], instance, use) is { } failed)
-            {
-                return (i, failed.Longer, failed.Shorter, failed.Condition);
-            }
-        }
-
-        return null;
-    }
-
-    // The first relation of a signature part's own well-formedness (its stored relations and its Types' clauses) that the instance's
-    // premises and those at `use` do not prove under the instantiation, null when each holds: FailedSignatureWellFormedness's per part,
-    // and an anonymous function's result condition in a whole-contract comparison (ProvesResultPremises; board D-822).
-    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FailedWellFormedness(BoundType part, in CallableInstance instance, Koto use)
-    {
-        foreach (var premise in new WellFormedPremises(this, part, default, part, null, WellFormedSubject.Input, null, use, instance))
-        {
-            if (!InstanceOutlives(premise.Value, premise.Substituted, instance, this, this, use, premise.Condition) ||
-                (premise.Equality && !InstanceOutlives(premise.Substituted, premise.Value, instance, this, this, use)))
-            {
-                return (premise.Value, premise.Substituted, premise.Condition);
-            }
-        }
-
-        return null;
-    }
-
-    // The failure of a premise a Prove enumeration did not prove, under `comparison` at `use` (ContractFits), classed as every failed
-    // condition of the comparison is (ComparedRegionLimit).
-    private ComparisonFailure PremiseFailure(ComparisonFailureKind kind, Koto use, in CallableInstance comparison)
-        => this.failedResultPremise is { } failed
-            ? new(
-                this.ComparedRegionLimit(failed.Longer, failed.Shorter, false, use, comparison, failed.Condition) ? ComparisonFailureKind.Limit : kind,
-                failed.Longer,
-                failed.Shorter,
-                false,
-                comparison)
-            : default;
-
-    // An Origin as the comparison sees it: every per-call input of the implementation replaced by the required input at its position.
-    private BoundOrigin Instantiated(BoundOrigin origin, in CallableInstance instance)
-    {
-        if (origin.Kind != OriginKind.Intersection)
-        {
-            return instance.Instantiate(origin);
-        }
-
-        var meet = BoundOrigin.Static;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            meet = this.Meet(meet, this.Instantiated(origin.Operands[i], instance));
-        }
-
-        return meet;
-    }
 
     // SPEC 10.2 row 2, 15.3.6 (PLAN G585): a part that waits at `ref/U during a` for a value call's solve is a borrowed owner temporary,
     // of U (Materialization) or of its own Type (a fill, a mixed range), at a root or nested row: its Place Origin is an input bound of

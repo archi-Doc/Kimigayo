@@ -4592,6 +4592,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     instance is imaged (R7-P7b-2) and the fixed point reads the Closure's signature, so no Origin leaves the container unimaged;
     the removal condition's "OriginArgumentVariance" reading is met through the signature walk. v1's UnprovenOriginRelation_Kd,
     which BU-73's reduction called correct, goes (CbOnlyView is contravariant).
+  - Superseded in part by R7-M417 (Q-1316): the O3-B2 amendment's "A use's walk (`WellFormedPremises.EnterStored`) enters no held Function Type yet" now holds for no use, a whole-contract comparison included. Its reason, "the whole-contract comparison would not discharge the obligation", no longer holds: the comparison solves the implementation's per-call Origins and owes the held part, and l1v, e1v, b1v stay accepted. `OriginPremiseRule.HeldResult`, `OriginDischarge.HeldResult` and `AssumedResult` and the located limit (PLAN G1337) are gone.
 - **BU-74 A recorded argument part's relation to its call is one published column, `ArgumentPart.Relation` (`CallRelation`)**
   (2026-11-01; PLAN G216 (a) Part 1 U1.6g3a and U1.6g3b; the owner's 「U1.6g3 をどうしますか？ 続ける」, 2026-10-31) The owner's rule: ArgumentKinds
   publishes a part's relation to its call as one fact, and no consumer infers that relation from BoundType or BindingState. G1b B4 (a
@@ -5189,6 +5190,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     G811-o (G826) states in its own DECISIONS line); until G826 lands this line names that reading as G827's assumption.
   - Extended by BU-209 (PLAN G801): the requirement comparison carries its scope (`CallableInstance.Scope`) as well as its required
     signature.
+  - Amended by R7-M417 (Q-1316): the two whole-contract comparisons (`ContractFits`, `CompareCallableContracts`; the SLC amendment's candidate) are one walk rooted at its Function arm, which compares the implementation after its solution (O-802 (A)) with one Origin leaf, `ContractRelations.ComparedFit`, at every level. The walk's part stays `Contract` for a conversion and `Judged` for a conformance until C7.
 
 - **BU-94 The position row is what an argument position is to its call** (2026-11-05; G216 (a) U1, the Position Rows proposal
   `docs/proposals/2026-11-03 G216 (a) Position Rows.md` §4-§6; the planning session's design `artifacts\verify\g216a-oracle\
@@ -8848,7 +8850,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     and inherited by nested Callable comparisons), else the scope of its use, none for a declaration's own relation. A binder's
     point (`Binding.AdmittedScope(binder, relationScope)`) is that scope when the binder is in scope there (its declaring scope on
     the chain), else the binder's declaring scope: a requirement's own binder, an implementation's own before correspondence and a
-    callee's binder are read at their own signature's clauses. Readers: `RelationWalk` and the use-keyed walks that compose its
+    callee's binder are read at their own signature's clauses. Readers: `RelationWalk`, its root pair's formation included (`RelationWalk.Form`, RR-1 c2's fix round 2: a conformance's pair is
+    formed in the conformance's scope, not in the requirement's own, where its identity premise `U is T` names the Contract's T), and the
+    use-keyed walks that compose its
     variance (`CheckTypeUse`, `FailedOriginRelation`, `CollectCallRelations`); `CollectOriginInference` (in a requirement comparison
     under the comparison's scope; at a call with no relation scope, so the declaring scope, as slot unification's `Infer`);
     `InactiveOuterOrigin`; `PairSlotCondition`'s admitted set (its bit keeps the use's binder order); `AddTypePremises`. G831's
@@ -33084,6 +33088,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Shared with G2134's entry (lands with G2134 c2; PLAN G2134): its atom is read by this rule's own ends as the call's fixed Origin; the walk's `TryPairLayer` shape and target read (G2134 c1, behavior unchanged; rf-orig-i, rf-app2-i) is G2134's.
   - **O-761 (a) (owner, 2026-12-14).** A result premise's meet proves itself: `g` (`leak(q, m@ref)`, `pair` unused) is valid, since the call's `p` has the upper bounds `q` and `M outlives p'` and its solution is their meet (SPEC 15.6.4 step 3, 15.3.6); OriginPremiseCatalogTest's row is relabelled accepted, and its twin `h`, which returns `pair.1` as `during q`, keeps the use's obligation observable (A5's UnsatisfiedOriginRelation_Kd at the returned value, ComparisonLoanConflict_Kd at `m`; SPEC 15.6.5).
 
+  - Amended by R7-M417 (Q-1316): a whole-contract comparison's solve (`ContractRelations.Bound`, `Solved`) reads its result bounds under the implementation's `Pairs` too. Its binder may be a Function Type (a nested comparison), whose declared atoms alone are its variables (`KnownToInference`, `OriginInference.IsVariable`; a rigid atom is a fixed Origin of the solve).
 - **R7-M380 A comparison proves what its implementation assumes, from premises that are not its own** (Q-1272, D-1922, 2026-12-15; Front,
   Binding; O-803 (A), O-804 (A); `artifacts/units/root-relations/design.md` D1 to D4, `rr1c1/`; PLAN G2223, G2224, G2228, G2229, G2249;
   SPEC 15.3.3, 15.3.5, 15.3.7, 15.6.1, 8.1.2, 8.6.3, 11.9.1). Five places accepted an invalid program, each with a native dangling read.
@@ -33160,6 +33165,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - the required result as evidence for the implementation's: it sees an inferred Item's condition for that requirement alone (r-pub-same-v);
     - the conditions of every conformance of the Type, as its formation (O-782 (A), withdrawn for bindings by O-820): a walk over the Type's
       paths at each comparison, 2, 11 and 44 ms at 50, 100 and 200 conformances beside dev's 19, 92 and 563 ms. That cost is gone; G2253 keeps dev's own.
+  - Amended by R7-M417 (Q-1316): D2's `proofSubject` is gone. The comparison names the literal it judges (`CallableInstance.Literal`), and `DefinitionProves` asks with `excluded`. The meet that `InstanceOutlives` tried operand by operand with the request's sink set aside is `ContractRelations.ComparedFit`'s, so the rows are still read from the environment's comparison: the whole meet is not handed to `FitOrigin` (ComparedFit's removal condition).
 
 - **R7-M381 An Origin that a local's initializer omits is bounded by what the body making the fit classes, and by what a literal's body publishes** (Middle, 2026-12-16; Q-1277, D-1926; PLAN G2269; class 1) SPEC 15.4.4, 15.3.4, 15.3.6, 15.3.7, 15.8.2, 8.10.
   - **Rule.** A fit of an open initializer takes its longer end as a bound only where `ClassedIn` classes it in the body making the fit (`BoundedInitializer`, one condition for the recording fit and its answer); every other fit is the pure proof, so a Function Type's per-call Origin never bounds. A fit made in a body inside the initializer bounds the Origin with what that body publishes of the longer end (`PublishedBound`, over `ResolveLocalResultOrigins` and `AdmissibleSources`, the part of `PublishedOrigin` that finds the sources), read when the local's declaration closes. Of that the Origin takes only what its own body classes, never itself, and a Closure's receiver only where that Closure's body is its body or encloses it. With no source there is no bound, never an invented `static`.
@@ -33648,7 +33654,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - E2, 15.2.3's second implication;
     - a Type identity premise;
     - a Function value at its own per-call Origin;
-    - L1, an input at its own per-call Origin converted to a fixed one (`inpc-l-v`, way out `inpc-o-v`);
+    - L1, an input at its own per-call Origin converted to a fixed one: accepted since RR-1 c2's 2b (aaacc23a2) where another premise proves the atom's relation (`inpc-l-v`,
+    by t's layer; blind label V). Still a limit where the only proof is the required input's well-formedness (`inpc-nt-v`, and
+    `attack-fix2/p/a-fv2r-v` two deep; refused as on dev; way out `inpc-nt-o-v`): the comparison's solve reads the required input as
+    evidence at every level (b8258de00), the nested owe (OweSignature) does not. The root form (`conv-l-v`, `conv-nt-v`) is accepted on dev
+    and on RR-1 c2;
     - L2, a contravariant required input (`contra-l-v`, way out `c2-contra-v`; valid by 15.3.7, BU-93).
     - The way out of each is `origin y outlives b`, or a respelling.
   - **Rejected:**
@@ -33660,7 +33670,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - valid lost: the known limits above, each named;
     - 8 valid won back by r2 against its first build, all accepted on dev (`c2-fnres-v`, `q1-fnres-r-v`, `q1-fnres-same-v`, `q1-fnres-let-v`, `r2-rec-v`, `r2-rec-r-v`, `r2-fnres-same-r-v` and one more, `g2264/r2-state.md` 15:10), with no invalid program moved.
     - Corpus, heavy (18,487), genset (142,603) and call_sets: 0 moves, against W-580 and W-581's dev.
-  - **Rows:** `AssociatedCapabilityOriginTest` (theories of the atom, C2's 12 rows and the known-limit rows `inpc-*`, `contra-l-v`), `OriginProofScalingTest.AChainOfNestedProjectionsHasOneAtomPerProjection` (atoms − n and parts − n constant, and rows equal at every size), `OriginPremiseCatalogTest`, `RetentionTest`, `AssociatedFormationTest`, and `KimiLibraryShapeTest`'s library layer.
+  - **Rows:** `AssociatedCapabilityOriginTest` (theories of the atom, C2's 12 rows and the known-limit rows `inpc-nt-v`, `inpc-nt-o-v`, `inpc-nt-i`, `b1-pst-i`, `contra-l-v` (`inpc-l-v`, `inpc-o-v` accepted, in
+AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfNestedProjectionsHasOneAtomPerProjection` (atoms − n and parts − n constant, and rows equal at every size), `OriginPremiseCatalogTest`, `RetentionTest`, `AssociatedFormationTest`, and `KimiLibraryShapeTest`'s library layer.
 - **R7-M399 Regions that each outlive the other are one variable, at a place and in the walk** (Q-1294, D-1944, PLAN G2338, 2026-12-16; Middle; 8774b348e, 6026c5cb2). Two halves, each a commit; verdicts move for valid programs alone, records as named below.
   - **At an invariant position a place takes one region, not the meet of its sources' regions.** SPEC 14.9.2 step 2 gives the common Type Origins that are local regions, and each source's fit to it ordinary relations; at an invariant position that is an equality with one variable (15.3.6). `PlaceCandidate` takes the other source's Origin where a source's is a variable of the joining body (`PlaceVariable`: a region of that body that no declaration gave a value, a `let` region without a candidate among them; 15.4.4; an enclosing body's region is fixed, 15.6.5), as a call's Type slot does (`FillOpenOrigins`); the fits are unchanged. Covariant positions and two Origins with a value (a `let` region's, a raw borrow's) keep the meet, so two unrelated ones keep each record of their equality.
   - **A meet that holds a call's region is that region**, so the walk over a call region's bounds (`LocalRegionSources`, `FollowsRow`) follows the meet's own row where the meet holds the walk's start. The walk reaches only Origins that outlive its start, and the start outlives a meet that holds it (15.2.2), so a bound of the meet is the start's by transitivity. It serves the places that write a meet themselves: an annotation's omitted Origin, a Field's slot. A start that its call fixed (`FixedBy: Call`) never has such a row: the recorder judges the relation against its value and records no bound on it (`Add` in `RecordLocalRegionBound`, LocalRegions 3563, `TakesNoLaterBound`).
@@ -34163,6 +34174,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `EnterStored` adds no held part there, and `AddResultBounds` / `RemoveResultBounds` pass the solve's own comparison, so that is one
     fact for every enumeration. `HeldResult`, `AssumedResult` and G1337's located limit stay. **Removal condition:** the comparison solves
     the implementation's per-call Origins (PLAN G269 (C)'s comparison half, RR-1 c2; the owner's O-802 (A)).
+    Its removal condition is met by R7-M417 (Q-1316): the comparison solves the implementation's per-call Origins, so the exception, `HeldResult`, `AssumedResult` and G1337's limit went.
   - **Rejected.** For (1): the form at the selection with every slot asserted as solved (a waiting part's is not: 15 valid programs ended
     in `CheckFaulted_Kd`); the arguments matched again at the inferred Types (114 valid programs of the O-732 / O-739 sets, `S.init(n,
     3)`); a waiting part fitted again instead of erased at its final Type (an erasure has no fit of its own); telling a Type argument's
@@ -34177,6 +34189,60 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `UnprovenOriginRelation_Kd`. The written way is a local at the meet, `let q: ref/i32 during (x and z) = w` (cl-w, ly-w; the row
     own-way-v). PLAN G1957's C4 accepts them again.
   - **Left (PLAN):** the comparison half (G269 (C), G1337); G1957's C4; G2017, G2292, G2294 as on dev.
+- **R7-M417 A whole-contract comparison is one walk, and `ContractRelations` states its rows** (Front, 2026-12-17; PLAN G269 (C)'s
+  comparison half, G1337, G1084's input half, G1192, G2241; class 1 with native leaks (routes R26 to R32) and class 3; Major, an
+  acceptance mover; Q-1316, D-1966; commits 001317246 to a721d58a6; `artifacts/units/root-relations/rr1c2/`: design.md (Revision 4),
+  f-ruling.md, code-review/, m-q13/consent.md; the owner's O-802 (A), O-803 (A), O-820 (B'), O-868 (A)) SPEC 15.3.6, 15.3.7, 15.6.1,
+  15.6.4 step 3, 15.2.3, 8.6.1, 8.6.3, 10.7. Amends BU-73, BU-93, BU-209, R7-M354, R7-M380, R7-M398.
+  - **Rule.** A comparison assumes the required contract and those of the comparisons around it, never an anonymous implementation's own:
+    it names the literal it judges (`CallableInstance.Literal`), and a definition's set-aside names the rule it may not use (`excluded`).
+    It solves the implementation's per-call Origins from every constraint it gives (O-802 (A)): input and result compatibility, each
+    input's well-formedness read beside the required input as its evidence (so a projection there adds no bound), the declared clauses,
+    the result read under the implementation's `Pairs`. Then it fits the members under the solution and owes every row of the
+    implementation, the held part of a result included: each input's, the declared clauses, the result's. Each is proven from the place's
+    premises, the required sides per level and what the same comparison already owes on a call's region (D-1922), never from a bound.
+    One arm does this at every depth: `ContractFits` and `CompareCallableContracts` form the implementation's signature and start
+    `RelationWalk` at its Function arm (`FunctionFits`), which a reference, an erasure, a Callable proof, a requirement Item, a
+    conformance, an accessor and a Function Type's value share. The walk forms its root pair in its relation's scope (`RelationScope`,
+    BU-209), so a conformance's pair is formed in the conformance's view.
+  - **New representation: the canonical component `ContractRelations`** (`Binding/Binding.ContractRelations.cs`). Assume and AssumeOwed;
+    `Bound`, a root comparison's one solve, and `Solved`, a nested one's; `ComparedFit`, the one Origin leaf of a comparison's members and
+    owed rows at every depth; `Owe` (OweInput, OweClauses, OweResult; OweSignature at a nested level), which the arm calls once per
+    comparison after its members fit; `ComparedContract`, the implementation of one comparison (signature, definition, declaring Type,
+    `Pairs`, the solution's columns); `OwedContract`, a root comparison's verdict (Proof and Failure, get-only; `Rests`, `Refused`), which
+    only the component's files make (`CompareContracts`, `Unsolved`, `RestsOnSplit`; ArchitectureRulesTest "Makers of a root comparison's
+    verdict") and every publisher reads. A failure is returned, never kept in a field.
+  - **Removes:** the lazy instantiation `P := R`, a second and weaker solve (`CallableInstance.Actual`, `ActualBinder`, `Instantiate`,
+    `InstanceOutlives`); the two roots' own member fits and rows (`ProvesInputPremises`, `ProvesResultPremises`, `ProvesPremises`,
+    `FailedWellFormedness`, `CheckCallOriginRelations`; `FirstUnfit` joins `FirstUnproven`); `proofSubject` and its save-and-restore
+    blocks; the fields `failedResultPremise`, `contractFailure`, `failedCallClause`; C-a's exception in `WellFormedPremises.EnterStored`
+    (a comparison added no held part), `OriginPremiseRule.HeldResult`, `OriginDischarge.HeldResult` and `AssumedResult` and G1337's
+    located limit; `CompareCallableContracts`' second `ClassForm`. With them go the accepted routes R26 to R32 (a comparison owed no held
+    part of a result) and G1084's `InternalInvariant_Kd` on a failed input clause.
+  - **Moves, against the remainder 489955979 (gates on 6c029beb1; `rr1c2/expected.tsv`):** 116 V gained (blind labels V, 44 of them by
+    O-802 (A)'s reading); 49 I closed (R26 to R32 with conv-f, conv-s-call, con-f-m, cyc3-f-m, fs-h-i); 58 record rows of 56 rejected
+    programs (M's Q13 consent, `m-q13/consent.md`; fn-clause-i's `InternalInvariant_Kd` becomes its `UnprovenOriginContract_Kd`).
+    Outside the gates: fa-nest-v is a V gain against dev; conv-nt-v, fa-conf3b-v and fb-org-v, refused inside the branch, are accepted
+    again, as on dev.
+    - **Named losses (the owner's O-868 (A); PLAN G2233's held witnesses):** h-init-v, hr-ref-v and fn-h-v (`rr1c2/gen-lost/p/`,
+      `rr1c2/fix2/p/`), accepted on dev only because a comparison owed no held part, are refused at the waiting `.None` like their non-held
+      twins. G2233's fix regains them.
+  - **Known limits (valid, refused):** a nested comparison's owe (OweSignature) reads no required input, so an atom proven only by the
+    required input's well-formedness stays refused, as on dev: inpc-nt-v, `attack-fix2/p/a-fv2r-v` (two deep), b1-pst-i (way out
+    inpc-nt-o-v; R7-M398's L1); G2264's L2 (contra-l-v) as R7-M398 names it. At a definition's root comparison the walk forms the
+    implementation's side in the use's view, never the required side (`CallableInstance.Expected` is its maker's); the twins abs-in and
+    abs-res (`rr1c2/p/`) hold their labels. A per-call Origin at both polarities is not shortened (both-v, PLAN G2244; the shared solver).
+  - **Temporary:** `ComparedFit`'s own readings beside `FitOrigin` (a required per-call Origin relates only through the required
+    signatures' well-formedness or the comparison's row; a meet is read operand by operand, the shorter end by premises alone) go when
+    `FitOrigin` reads them at every comparison with 0 moves (`FitOrigin` alone accepts `rr1c1/p-er/er-inner-v`, V, class 3, and moves
+    OriginRelationDiagnosticTest's def, eq and con). `StoredOrigin.Held` stays for its one reader, `InputPremises.SkipNestedLayer`, until
+    that reads the held part from the walk. Left: `FunctionWitness.SetOrigins` and `BoundPropertyWitness` still store the
+    `ConstraintProof` read from `OwedContract.Proof`.
+  - **Rejected:** a comparison member beside the walk (two entries into one rule); a lazy instantiation; an ambient subject field; a place
+    rule (r-lit-inclo-v); the required result's clauses as a premise (r-pub-same-v); the required input's Type as evidence for an owed
+    row (Owe asks the premises again); an exception by form (O-802 (A)); `FitOrigin` as the one leaf (above); a bool or depth parameter
+    steering the arm; a held-only rule in `EnterStored` or `Owe` for the named losses (C-a's mode again); OweInput at every nested level
+    (B1 (a): it accepted `g269c/o802/p/sx-1561-c`, I).
 - **R7-M419** (PLAN G2342, G2225, G2234; O-850 (A); the stop-1 ruling `g2342/r2/cd/ruling.md`): **a call's one solve values every slot, and the occurrences that bind a slot share that value** (SPEC 10.8, 10.7, 15.3.6). An Origin that a known call signature or an entered Function Type pair quantifies per call is the call's evidence variable (EvidenceVariable: one per occurrence and key, the call's first slot variables), never a fill of another argument's Origin (FillOpenOrigins removed). A slot position that any binding fills with a fixed Origin or with an evidence variable is a slot variable of the skeleton (BecomesSlotVariable), the one representative; an evidence variable never stands for a slot and only bounds it. **A per-call Origin is never a slot's solution, and its instantiation's bounds take part in the solve (SPEC 10.8 sentence 2, O-854 (I)):** SlotSolution.InferFrom and InferCallableSignatures instantiate an argument's known call signature with the call's evidence variables (OpenKnownOrigins) before the comparison, so every position of it, a part without a slot included, bounds them at its polarity, and the instantiated signature's own premises bound them too (CollectSignaturePremises, 15.3.7: q <= p for `-> ref/(.. during p) during q`); whether the instantiation changed the signature is read from the published facts (its Origin summary names one of the call's evidence variables), never by comparing Types. **The solve reads each variable at its candidate in turn (15.3.6):** Hold takes a variable's representative only when the variables its row reads, through every variable not held, reach no slot variable without a value; where none is ready, only a reading cycle is taken, and every other variable waits for its candidates, so a partial value never feeds a held one. Variables on a cycle of every-case outlives bounds are solved as one (a representative also reads each other member's equality partner or upper meet). The solve values a slot variable from the fixed Origins, a limit only some Semantics cases require included (Edges reads the upper bounds Limits reads, so such a variable takes its candidate rather than waiting on an evidence variable); one that reaches no candidate is 15.3.6's local region, its own, and Hold holds it there once no representative is taken (a call is formed in an executable body); the members of one outlives cycle are held at one such region (OwnRegion). Such a slot variable is no forming call region in the body's classes (`Binding.OriginClasses`, IsSlotVariable): its solve is complete, so it is an inferred region of the body that no waiting part bounds after selection (15.6.5; join-captured). A bound whose other end is an evidence variable gives the callee variable no polarity, at every bound site (GivesNoPolarity: Add and AddInputBound), so the opening's shape test reads it as before the instantiation. The Callable proof, a known signature's fit, the result and a construction read the frame after RestoreSlotValues. RR-2 C1's owed rows read the solution after FixCallRegions (RequireSlotSolutions, OwesSolution; StatesSolution asks the judge whether the expected result's Type is the solution). A record names an unnamed stand-in end's node where its check fails (OriginContractFact/OriginRelationFact LongerNode, ShorterNode from StandInNode: an evidence variable's occurrence, else the Binder), which OriginDisplay shows. Representation: a call's evidence variables are the Work family NodeColumns.EvidenceVariables (the row of Binding's pooled lists + 1 at the call's SyntaxId), released at the freeze; no node-keyed table in Binding. Rejected: an equality class or unification of the occurrences (forces T = U and refuses valid calls); the least index as a class name (indices follow argument order); the Callable bound's pairing minting no variable (reopens route 2); a Callable reader clause turning a solved call region into Unknown (hides a wrong solve value); the adapter reading the Work family after the call (a stale row's silent fallback); "no candidate while a bound reads an unvalued variable" in Limits (Converge and the checks read Limits, so a reading cycle's members got no value and y-g-cla-T-iT0-let-v was refused); Hold taking an equality class at once while it reads an outside variable's partial value (rev1/p/n2).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).

@@ -276,12 +276,13 @@ public class ConditionalConformanceBindingTest
     // SPEC 8.1.2, 8.8.2, 15.6.1, 15.3.7 (PLAN G801): an implementation input's well-formedness needs a pair layer's slot only in the
     // borrow cases the conformance scope admits: under `when s is owner` the input stores no `a`, as the layer itself or as a borrow's
     // target, so it needs no premise (rejected before G801's merge fix); without the `when` the ref case needs `p outlives a` (or
-    // `a outlives p`), which no premise of the requirement gives.
+    // `a outlives p`), which no premise of the requirement gives where `a` stores the layer; where p is the implementation's own layer
+    // (the second pair), the comparison's solve shortens p by the input's well-formedness (the owner's O-802 (A); RR-1 c2 commit 3).
     [Theory]
     [InlineData(" when s is owner", "s/(ref/i32 during static) during a", "s/(ref/i32 during p) during a", "clean")]
     [InlineData("", "s/(ref/i32 during static) during a", "s/(ref/i32 during p) during a", "1*IncompatibleContractImplementation_Kd")]
     [InlineData(" when s is owner", "ref/(s/(ref/i32 during static) during static) during static", "ref/(s/(ref/i32 during static) during a) during p", "clean")]
-    [InlineData("", "ref/(s/(ref/i32 during static) during static) during static", "ref/(s/(ref/i32 during static) during a) during p", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("", "ref/(s/(ref/i32 during static) during static) during static", "ref/(s/(ref/i32 during static) during a) during p", "clean")]
     public void AnImplementationInputsPairSlotNeedsAPremiseOnlyInTheConformanceScopesBorrowCases(string condition, string required, string written, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             "contract M<P>\n    func put(self: uniq/Self, p: ref/i32, value: P) -> i32\n" +
@@ -291,10 +292,11 @@ public class ConditionalConformanceBindingTest
 
     // SPEC 8.1.2, 8.8.2, 15.6.1, 15.3.7 (PLAN G801): a required input's pair slot is a premise of the comparison in the borrow cases the
     // conformance scope admits: under `when s is ref` the required `w` gives `a outlives p` in every case, which the written `value`
-    // needs (rejected before G801's merge fix); without the `when` the owner case has no such premise.
+    // needs (rejected before G801's merge fix); without the `when` the owner case has no such premise, and the comparison's solve shortens
+    // the written `value`'s per-call layer by its own well-formedness instead (the owner's O-802 (A); RR-1 c2 commit 3).
     [Theory]
     [InlineData(" when s is ref", "clean")]
-    [InlineData("", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("", "clean")]
     public void ARequiredInputsPairSlotIsAPremiseInTheConformanceScopesBorrowCases(string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             "contract M<P>\n    func put(self: uniq/Self, p: ref/i32, w: ref/P during p, value: ref/(ref/i32 during static) during p) -> i32\n" +
