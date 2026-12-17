@@ -141,6 +141,18 @@ public class BaseInputFormationBindingTest
         }));
     }
 
+    // PLAN G2426 (M's C-4; SPEC 15.3.2): j4's first Bind runs its declarations twice (VerifyEarlyReads' second run), and the completed run
+    // publishes the formations before every body as one run does: e1-i's local, which a nested header demands, owes Zs's formation
+    // (UnprovenOriginRelation_Kd at its annotation, the check's own record; dev accepted it).
+    [Fact]
+    public void ADeclarationRerunPublishesTheFormationsBeforeTheBodies()
+    {
+        var c = MinimalEmissionTest.Analyze(J4 + "\n" + EarlyLocal);
+        Assert.True((bool)typeof(Binding).GetField("secondRun", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!);
+        var records = DiagnosticCorpus.LocatedRecords(J4 + "\n" + EarlyLocal + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)));
+        Assert.Equal(["UnprovenOriginRelation_Kd 20:12"], records);
+    }
+
     // PLAN G949 S1-r1a (s1r1-design 1.3, v2 and v3): j4's Bind after an edit restarts. Its second run has a counter value of its own, one
     // past the first run's, and runs as a second run (StartRuns once per Bind, so the runs end); the work counters are the last run's,
     // equal to a warm Bind's one run. A restart that kept the first run's counter, or a work counter zeroed once per Bind, fails here; one
@@ -229,6 +241,9 @@ public class BaseInputFormationBindingTest
 
     // R7-N2d: j4, whose first Bind runs its declarations twice.
     internal const string J4 = "contract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Middle\nopen struct Middle\n    public func m(self) -> i32 => 1\n    protected func pm(self) -> i32 => 1\n    protected struct N\n        public init() => ()\n    public init() => ()\ncontract K<T>\nstruct D: Source.(HasBase).Parent\n    Self is K<D.N>\n    public init(): base() => ()";
+
+    private const string EarlyLocal = "struct Zs<T> {s}\n    public let d: ref/T during static\n    public let v: ref/i32 during s\nfunc f(o: ref/i32) -> i32\n" +
+        "    var w: Option<Zs<ref/i32 during o>{k}> = .None\n    func inner(y: Option<ref/i32 during k.s>) -> i32 => 0\n    return 0";
 
     private const string Rx4Contracts = "contract K<T>\ncontract HasBase\n    associate Parent\n";
 
