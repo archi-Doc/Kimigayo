@@ -44,10 +44,10 @@ public sealed partial class Binding
     // A part in which no Loan of the composition stands (design-t 14.2, 15.2): SPEC 15.6.4's raw sentence, a raw layer whose step is
     // Address (StepOf, the raw step's owner) carries an address, never a Loan; and a part with no Origin and no abstract part at or below
     // it (a scalar, an Origin-free aggregate), held by the owner's O-867 (A): without it, revision 2 refused valid programs dev accepts
-    // (t-restart/out/r2-vs-r1.txt). That arm departs from 15.6's Holders sentence for a composed value: it leaves `hc-i`, `lend-i`, `lendf-i`,
-    // `alias-i`, `n-lendreq-i` (PLAN G2304, G2307), `m-v-virt-i` (G2311), `n-hclo-i` and `ne-hand-i` accepted, as dev does; removal: the
-    // unit of their open issue. A composed value's part of this kind holds nothing of the composition (Bring, Links); an input's own part
-    // is its own value (a raw source's address) and links as any part.
+    // (t-restart/out/r2-vs-r1.txt). That arm departs from 15.6's Holders sentence for a composed value: it leaves `lend-i`, `lendf-i`,
+    // `alias-i`, `n-lendreq-i` (PLAN G2304, G2307), `m-v-virt-i` (G2311), `hc-i`, `n-hclo-i` and `ne-hand-i` (G2401) accepted, as dev
+    // does; removal: the unit of their open issue. A composed value's part of this kind holds nothing of the composition (Bring, Links);
+    // an input's own part is its own value (a raw source's address) and links as any part.
     private static bool HoldsNoLoan(BoundType part) => part.IsPointer ? StepOf(part) == HoldStep.Address : !part.CarriesAnyOrigin && !part.HasAbstractPart;
 
     // A record's kinds for its input `input` (never indexed past its Kinds: CallRetention.None has none), a pair counted as Value (5.7).
