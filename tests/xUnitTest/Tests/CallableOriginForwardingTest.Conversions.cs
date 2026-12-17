@@ -1227,7 +1227,10 @@ public partial class CallableOriginForwardingTest
     // Type proven Callable at a Type argument (cal2) are valid. Equality by one clause (eq2) holds without premises. two2_n and uniq2_n are
     // valid too (the owner's O-802 (A), SPEC 15.3.7): the Closure's per-call input is bounded by its input's well-formedness, which the
     // comparison's solve reads (RR-1 c2 commit 3), and so is cal2_n's Function Type in its Callable proof, a nested comparison, which
-    // solves as a root does (RR-1 c2 commit 3b). The invalid twins lack a clause the relation needs (one1_n, two2_none).
+    // solves as a root does (RR-1 c2 commit 3b). So is a Function value's at a conversion (b1-st-i, rr1c2/fix2/b1/; b1-st-v adds
+    // `b outlives e`): its per-call input is solved as the meet of e and b, its own input's well-formedness among the bounds (O-802 (A),
+    // k-owner/owner-answers-o802.md), a gain of RR-1 c2's 3b that dev refuses. The invalid twins lack a clause the relation needs (one1_n,
+    // two2_none).
     // An inferred parameter's Function Type, identical to the required one, keeps its condition, its result's well-formedness at the use
     // (pnest1, as ResultPremiseTest's n1a at the root; dev: a fact-less UnprovenConstraint_Kd at the call); a `static` argument proves it
     // (pnest1_c).
@@ -1243,6 +1246,8 @@ public partial class CallableOriginForwardingTest
     [InlineData("arg2", ValueRun + InnerHead + BothWays + "    return run(" + InnerClosure + ", w)\n", "")]
     [InlineData("cal2", CallableHolder + InnerHead + BothWays + InnerHolder, "")]
     [InlineData("cal2_n", CallableHolder + InnerHead + BOutlivesA + InnerHolder, "")]
+    [InlineData("b1-st-i", "func f(h: (ref/(ref/i32 during b)) -> i32, x: ref/i32 during b, y: ref/i32 during d, w: ref/i32 during e) -> i32\n    origin d outlives b\n    let g: (ref/(ref/i32 during d) during e) -> i32 = h@move\n    return 0\n", "")]
+    [InlineData("b1-st-v", "func f(h: (ref/(ref/i32 during b)) -> i32, x: ref/i32 during b, y: ref/i32 during d, w: ref/i32 during e) -> i32\n    origin d outlives b\n    origin b outlives e\n    let g: (ref/(ref/i32 during d) during e) -> i32 = h@move\n    return 0\n", "")]
     [InlineData("pnest1", NestedClauseHead + "func host() -> i32\n    let a = 1\n    return k(a@ref, func [] (g) => 5)\n", "UnprovenOriginContract_Kd func [] (g) => 5; UnprovenOriginRelation_Kd Option<T during q>")]
     [InlineData("pnest1_c", NestedClauseHead + "func host(s: ref/i32 during static) -> i32\n    return k(s, func [] (g) => 5)\n", "UnprovenOriginRelation_Kd Option<T during q>")]
     public void AClosuresContractIsJudgedWithItsUsesPremises(string form, string body, string records)
