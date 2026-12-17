@@ -44,9 +44,10 @@ internal sealed partial class TwinWriter
 
     // SPEC gives a lender no premise from some carriers, as from a Function Type's parts (15.3.4). Where it needs the relation all the same, it
     // states it: in a clause or, since no clause can name the Origins in T (15.2.3), by an input Option<ref/T during e> that holds nothing (15.6.1).
-    // Where the carrier's well-formedness is no premise at all, in a Function Type's parts or in an implementation, whose conditions only the
-    // requirement's premises prove (15.3.7), a carrier over T needs OwnedOrigins(T) to outlive e as well (15.2.3): a T that holds b witnesses
-    // the relation so; another T, as a projection's subject, holds none of carry's Origins and is witnessed in every twin.
+    // Where the carrier's well-formedness is an obligation that no premise gives, in a Function Type's result, judged where it stands
+    // (15.3.4), or in an implementation, whose own signature is no premise there (15.3.7), a carrier over T needs OwnedOrigins(T) to outlive e
+    // as well (15.2.3): a T that holds b witnesses the relation so; another T, as a projection's subject, holds none of carry's Origins and is
+    // witnessed in every twin. A nested input's well-formedness is a premise of its signature, proven at each of its calls (15.6.1): no witness.
     private readonly bool lenderWitnesses;
     private readonly bool witnessesT;
     private readonly bool lenderStates;
@@ -67,9 +68,8 @@ internal sealed partial class TwinWriter
         this.isAnonymous = rows.Use.Is("closure");
         this.conforms = rows.Use.Name is "conformance" or "conformanceGeneric";
         var hasNoPremise = rows.Parts.Is("noPremise") || rows.Source.Is("noPremise");
-        var isUnproven = this.conforms || rows.Parts.Is("noPremise");
-        this.lenderWitnesses = this.isRelated && this.lendsT && isUnproven;
-        this.witnessesT = isUnproven && !this.lendsT && rows.Source.Generic is not null;
+        this.lenderWitnesses = this.isRelated && this.lendsT && (this.conforms || hasNoPremise);
+        this.witnessesT = (this.conforms || rows.Parts.Is("noPremise")) && !rows.Parts.Is("nestedInput") && !this.lendsT && rows.Source.Generic is not null;
         this.lenderStates = this.isRelated && hasNoPremise && !this.lenderWitnesses;
     }
 
