@@ -21,6 +21,22 @@ public partial class ResultPremiseTest
 
     private const string Chain = nameof(DiagnosticCode.UnprovenOriginRelation_Kd) + ": ";
 
+    private const string SourceItem = "contract Source\n    associate Item\n";
+
+    private const string PickItem = "func pick<T>(t: ref/T, y: uniq/(ref/i32 during z)) -> Option<ref/T.(Source).Item during z>\n    T is Source\n    return .None\n";
+
+    private const string TakeAt = "func take(w: Option<ref/(ref/i32 during c) during z>, x: ref/i32 during c, y: uniq/(ref/i32 during z))\n    y@follow = x\n";
+
+    private const string OuterU = "func outer<U>(s: ref/U during o, x: ref/i32 during b, y: uniq/(ref/i32 during e))\n";
+
+    private const string ItemIdentity = "    U is Source\n    U.(Source).Item is ref/i32 during b\n";
+
+    private const string ItemGetter = "struct G<T> {d}\n    T is Source\n";
+
+    private const string ItemGetterIt = "    public computed it: Option<ref/T.(Source).Item during d>\n        get() -> Option<ref/T.(Source).Item during d> => .None\n";
+
+    private const string Pk = "func pk(self: ref/Self, y: uniq/(ref/i32 during z)) -> Option<ref/Self.Item during z>";
+
     // SPEC 15.3.7, 15.6.4 step 3 (PLAN G2227): a comparison's solve takes the bound of every row that it owes, a projection's or a slot's layer
     // included. bound-bare-v and slot-bare-v (formerly bound-i, slot-i) are valid by SPEC 10.8 sentence 2 (O-854 (I); PLAN G2342): pick's instantiation bounds R's
     // outer Origin by its own premises (z <= B's Origin <= e, z <= b), so the Callable bound is proven; slot-use-i returns that R where it
@@ -62,6 +78,16 @@ public partial class ResultPremiseTest
         { "projection-same-name", "contract Source\n    associate Item(step) is ref/i32 during step\nstruct S\n    Self is Source\n    associate Item(step) is ref/i32 during step\n    public init() => ()\nfunc pick<T>(w: Option<ref/T.(Source).Item(b) during z>, a: ref/i32 during z, b: ref/i32) -> ref/i32 during z\n    T is Source\n    return a\nfunc outer(p: ref/i32 during e, b: ref/i32) -> ref/i32 during e\n#\n    return pick<S>(.None, p, b)\n", Chain + "return pick<S>(.None, p, b)" },
         { "projection-identity", Projected + "func pick<T>(w: Option<ref/T.(Source).Item during z>, a: ref/i32 during z, y: ref/i32) -> ref/i32 during z\n    T is Source\n    T.(Source).Item is ref/i32 during y\n    return a\nfunc outer(p: ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n#\n    return pick<S during b>(.None, p, o)\n", Chain + "return pick<S during b>(.None, p, o)" },
         { "projection-method", Projected + "struct W<I>\n    I is Source\n    public let i: I\n    public init(i: I) => self.i = i@move\n    public func at(self: ref/Self, y: uniq/(ref/i32 during z)) -> Option<ref/I.(Source).Item during z>\n        return .None\nfunc outer(s: ref/W<S during b>, x: ref/i32 during b, y: uniq/(ref/i32 during e))\n#\n    let w = s.at(y)\n", Chain + "let w = s.at(y)" },
+
+        // SPEC 8.2.3, 15.2.3 (PLAN G2227's abstract half): under an identity premise the projection over an abstract subject is `ref/i32 during b`,
+        // so the call owes `b outlives e` at a named call, a method, a requirement, a Closure body and a value call of a Function Item, and under
+        // a subject identical with a constructed Type (sb-iv). Fail first on dev: every row was accepted (the native `g2227b/p/j-absid-n2`).
+        { "abstract-identity", SourceItem + PickItem + TakeAt + OuterU + "#\n" + ItemIdentity + "    let w = pick(s, y)\n    take(w@move, x, y)\n", Chain + "let w = pick(s, y)" },
+        { "abstract-method", SourceItem + PickItem + TakeAt + "struct W<T>\n    T is Source\n    public let n: i32\n    public init(t: ref/T) => self.n = 0\n    public func none(self: ref/Self, y: uniq/(ref/i32 during z)) -> (i32, Option<ref/T.(Source).Item during z>) => (0, .None)\n" + OuterU + "#\n" + ItemIdentity + "    let k = W.init(s)\n    let w = k.none(y).1\n    take(w@move, x, y)\n", Chain + "let w = k.none(y).1" },
+        { "abstract-requirement", SourceItem + "    " + Pk + "\n" + TakeAt + OuterU + "#\n" + ItemIdentity + "    let w = s.pk(y)\n    take(w@move, x, y)\n", Chain + "let w = s.pk(y)" },
+        { "abstract-closure", SourceItem + PickItem + TakeAt + OuterU + "#\n" + ItemIdentity + "    let c9 = func (s2: ref/U during o, x2: ref/i32 during b, y2: uniq/(ref/i32 during e)) -> () => take(pick(s2, y2), x2, y2)\n    c9(s, x, y)\n", Chain + "let c9 = func (s2: ref/U during o, x2: ref/i32 during b, y2: uniq/(ref/i32 during e)) -> () => take(pick(s2, y2), x2, y2)" },
+        { "abstract-item", SourceItem + PickItem + TakeAt + OuterU + "#\n" + ItemIdentity + "    let g = pick<U>\n    let w = g(s, y)\n    take(w@move, x, y)\n", Chain + "let w = g(s, y)" },
+        { "abstract-subject-item", SourceItem + "    " + Pk + "\nstruct W<X>\n    Self is Source\n    associate Item is X\n    public let n: i32\n    public init() => self.n = 0\n    public " + Pk + " => .None\n" + PickItem + TakeAt + OuterU + "#\n    U is W<ref/i32 during b>\n    let g = pick<U>\n    let w = g(s, y)\n    take(w@move, x, y)\n", Chain + "let w = g(s, y)" },
     };
 
     // SPEC 8.5.4, 15.2.3: a family's binding may meet its parameter with the subject's Origin, and the projection's own Origin argument in it is the
@@ -112,11 +138,24 @@ public partial class ResultPremiseTest
         CompilationTestHelper.AssertRecordsAtLines(premise, program, records);
     }
 
-    // What a call does not owe: a relation between regions that its uses meet (item-locals), and a projection over an abstract subject, which has
-    // no bound by its own Origins that the call could ask for (O-810 (A)).
+    // What a call does not owe: a relation between regions that its uses meet (item-locals), and a projection over an abstract subject beyond
+    // what SPEC 15.2.3's forward implication gives: OwnedOrigins(T) outlives o, so the projection's Origin b does (O-810 (A)).
     [Theory]
     [InlineData("item-locals", Ends + MakeEnds + "func outer()\n    let one: i32 = 1\n    var sx: ref/i32 = one@ref\n    var sy: ref/i32 = one@ref\n    let g = mk\n    let w = g(sx@uniq, sy@uniq)\n")]
     [InlineData("projection-abstract", "contract Source\n    associate Item\n    func peek(self: ref/Self) -> ref/Self.Item\nfunc take(w: ref/(ref/i32 during c) during z, x: ref/i32 during c, y: uniq/(ref/i32 during z))\n    y@follow = x\nfunc g<T>(t: ref/T during o, x: ref/i32 during b, y: uniq/(ref/i32 during o))\n    T is Source\n    T.(Source).Item is ref/i32 during b\n    take(t.peek(), x, y)\n")]
+    [InlineData("abstract-forward", SourceItem + PickItem + TakeAt + OuterU + "    origin o outlives e\n" + ItemIdentity + "    let w = pick(s, y)\n    take(w@move, x, y)\n")]
     public void ACallOwesNoMoreOfItsTypes(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, string.Empty);
+
+    // SPEC 15.2.3, "Neither implication holds in reverse": the projection's Origin b outlives e, which gives nothing of OwnedOrigins(U)
+    // (abstract-reverse). Open: G2227's getter route. The getter rows are invalid by SPEC 15.6.1 (`k.it` owes `b outlives e`, and
+    // getter-no-identity OwnedOrigins(U) outlives e; the native `g2227b/p/gt2-absid-n` reads a dead frame on dev) and pin dev's acceptance
+    // until the open issue's fix gives each its record at `let w = k.it`.
+    [Theory]
+    [InlineData("abstract-reverse", SourceItem + PickItem + TakeAt + "func pickT<T>(t: ref/T, y: uniq/(ref/i32 during z)) -> Option<ref/T during z>\n    return .None\n" + OuterU + "    origin b outlives e\n" + ItemIdentity + "    let w = pickT(s, y)\n", Chain + "let w = pickT(s, y)")]
+    [InlineData("getter-no-identity", SourceItem + PickItem + TakeAt + ItemGetter + "    public let n: i32\n    public init(t: ref/T, r: uniq/(ref/i32 during d)) => self.n = 0\n" + ItemGetterIt + "func sink<V>(w: Option<ref/V during z>, y: uniq/(ref/i32 during z))\n    return\nfunc outer<U>(s: ref/U during o, y: uniq/(ref/i32 during e))\n    U is Source\n    let k = G.init(s, y)\n    let w = k.it\n    sink(w@move, y)\n", "")]
+    [InlineData("getter-identity", SourceItem + PickItem + TakeAt + ItemGetter + "    public let r: ref/i32 during d\n    public init(t: ref/T, r: ref/i32 during d) => self.r = r\n" + ItemGetterIt + OuterU + ItemIdentity + "    let k = G.init(s, y@follow)\n    let w = k.it\n    take(w@move, x, y)\n", "")]
+    [InlineData("getter-identity-pinned", SourceItem + PickItem + TakeAt + ItemGetter + "    public let n: i32\n    public init(t: ref/T, r: uniq/(ref/i32 during d)) => self.n = 0\n" + ItemGetterIt + OuterU + ItemIdentity + "    let k = G.init(s, y)\n    let w = k.it\n    take(w@move, x, y)\n", "")]
+    public void AnAbstractSubjectsProjectionAtACall(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 }
