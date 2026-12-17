@@ -352,6 +352,7 @@ internal struct NodeColumns
     internal PagedColumn<InvocationKoto?[]?> PropertyCalls; // Kept: a property access's synthesized accessor calls (Binding.PropertyCalls.cs).
     internal PagedColumn<MemberAccessKoto?> StorageProjections; // Kept: an accessor body's synthesized `self` storage projection (Binding.PropertyCalls.cs).
     internal StampedColumn<BoundType?, Binding.PassCounter> PropertyUpdateInputs; // Work: a property update's destination Type, the running pass's working state, released at the freeze (Binding.PropertyCalls.cs).
+    internal StampedColumn<int, Binding.PassCounter> EvidenceVariables; // Work: a call's evidence variables, its row of Binding's pooled lists + 1, the running pass's working state, released at the freeze (Binding.OpenOrigins.cs).
     internal PagedColumn<InvocationKoto?[]?> IndexerCalls; // Kept: an index expression's synthesized `index` and `indexUniq` calls (Binding.Indexers.cs).
     internal PagedColumn<InvocationKoto?> ViewRangeCalls; // Kept: a view's range selection's synthesized `slice` call (Binding.Views.cs).
     internal PagedColumn<InvocationKoto?> RangeCalls; // Kept: a range or position key's synthesized PositionSyntax call (Binding.Ranges.cs).
@@ -428,6 +429,7 @@ internal struct NodeColumns
         this.PropertyCalls.Grow(length);
         this.StorageProjections.Grow(length);
         this.PropertyUpdateInputs.Grow(length);
+        this.EvidenceVariables.Grow(length);
         this.IndexerCalls.Grow(length);
         this.ViewRangeCalls.Grow(length);
         this.RangeCalls.Grow(length);
@@ -498,6 +500,7 @@ internal struct NodeColumns
         this.EffectBoundRejections.Freeze(binding);
         this.ReceiverOperations.Release();
         this.PropertyUpdateInputs.Release();
+        this.EvidenceVariables.Release();
         this.InferredArrayLengths.Freeze(binding);
         this.ArrayInferenceShapes.Freeze(binding);
         this.ResultContexts.Release();
@@ -559,6 +562,7 @@ internal struct NodeColumns
             PropertyCalls = this.PropertyCalls.Renumbered(length),
             StorageProjections = this.StorageProjections.Renumbered(length),
             PropertyUpdateInputs = this.PropertyUpdateInputs.Renumbered(length),
+            EvidenceVariables = this.EvidenceVariables.Renumbered(length),
             IndexerCalls = this.IndexerCalls.Renumbered(length),
             ViewRangeCalls = this.ViewRangeCalls.Renumbered(length),
             RangeCalls = this.RangeCalls.Renumbered(length),

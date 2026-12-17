@@ -34,8 +34,8 @@ internal enum OriginPremiseRule : byte
     Result,
 
     /// <summary>R3's part inside a held Function Type: the fixed Origins it stores outliving the outer borrow (SPEC 15.2.3, 15.6.1), the one
-    /// part of R3 no call carries yet (WellFormedPremises.EnterStored), so a HeldResult row's proof excludes it (OriginDischarge.HeldResult).
-    /// It goes with OriginDischarge.HeldResult (PLAN's O3-B2 issue).</summary>
+    /// part of R3 no comparison proves yet (WellFormedPremises.EnterStored), so a HeldResult row's proof excludes it (OriginDischarge.HeldResult).
+    /// It goes with OriginDischarge.HeldResult (PLAN G1337).</summary>
     HeldResult,
 
     /// <summary>R4: associated formation and requirement relations.</summary>
@@ -53,6 +53,11 @@ internal enum OriginPremiseRule : byte
     /// <summary>SPEC 15.3.6, 15.6.5: a local region equals its value in a body's oracle that reads it so, its own or one carrying it
     /// (Binding.UniversalRelations; R7-O2 A1).</summary>
     Value,
+
+    /// <summary>SPEC 15.6.4 (PLAN G2301): the relations of a callable that a contract hands its body (Binding.AddErasedSignature: its erased
+    /// relations, its joined fixed Origins and its edges to a carrier's reached storage), which an erased callee's own relations, R2's
+    /// `Input`, are not: a retention computation's Own closure leaves them out, its Whole closure follows them.</summary>
+    Handed,
 }
 
 /// <summary>
@@ -101,6 +106,7 @@ internal sealed class OriginPremiseClosure
     private int topCount;
     private int stamp;
     private BorrowPattern borrowCases; // The binders an edge's cases borrow (AddEdge); after Truncate possibly more, which only asks more.
+    private uint edgeRules; // The rules an edge was added under (AddEdge, a bit per rule); after Truncate possibly more, which only keys more closures.
     private BorrowPattern ownerCases; // Those an edge's cases fix as no borrow.
 
     /// <summary>Gets the nodes of the current graph.</summary>
@@ -169,8 +175,15 @@ internal sealed class OriginPremiseClosure
         this.operandNodeCount = 0;
         this.topCount = 0;
         (this.borrowCases, this.ownerCases) = (BorrowPattern.None, BorrowPattern.None);
+        this.edgeRules = 0;
         this.Body = default;
     }
+
+    /// <summary>Whether an edge of <paramref name="rule"/> may be in the graph (Binding's retention Closure: without one, a closure that
+    /// leaves the rule out reaches what the whole closure reaches; design-t 13.5's F8).</summary>
+    /// <param name="rule">The catalog rule.</param>
+    /// <returns>False where no edge of the rule was added since the last Clear.</returns>
+    internal bool HasEdges(OriginPremiseRule rule) => (this.edgeRules & (1u << (int)rule)) != 0;
 
     /// <summary>Gets the current graph's size: its nodes, edges, meet incidences, meet operands and top-like nodes (PLAN G1082).</summary>
     internal (int Nodes, int Edges, int Links, int Operands, int Tops) Mark => (this.nodeCount, this.edgeCount, this.meetLinkCount, this.operandNodeCount, this.topCount);
@@ -341,6 +354,7 @@ internal sealed class OriginPremiseClosure
         this.firstIncoming[shorter] = this.edgeCount++;
         this.borrowCases |= cases.Fixed;
         this.ownerCases |= OwnerFixed(cases);
+        this.edgeRules |= 1u << (int)rule;
     }
 
     /// <summary>Adds to the local-place start set (AddPlace) each longer end of an edge of <paramref name="rule"/> into

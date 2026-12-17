@@ -59,6 +59,24 @@ public sealed partial class Binding
         }
     }
 
+    // Whether `type`, a pattern of the callee's declaration, holds the Type slot `slot` of `function` itself above every nested signature and
+    // outside a projection's subject, so a Type that stands for the pattern holds the slot's whole solution; each distinct part once in `query`.
+    private bool HoldsSlot(BoundType type, Koto function, int slot, uint query)
+    {
+        if (type.Kind is BoundTypeKind.Function or BoundTypeKind.AssociatedProjection || !this.FirstVisit(type, query))
+        {
+            return false;
+        }
+
+        var holds = type.Kind == BoundTypeKind.Parameter && OwnSlot(type, function) == slot;
+        for (var i = 0; i < type.Components.Count && !holds; i++)
+        {
+            holds = this.HoldsSlot(type.Components[i], function, slot, query);
+        }
+
+        return holds;
+    }
+
     private bool SlotPart(BoundType type, Koto function, SlotSet slots, uint query)
     {
         if (OwnSlot(type, function) is >= 0 and var slot && slots.Contains(slot))

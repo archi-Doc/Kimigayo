@@ -36,7 +36,7 @@ namespace Kimi.Compiler;
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
 // The walk's two by-value criteria: a part held by value (HeldByValue, an rc or arc payload's included) for the input fold's parts, which
-// HiddenKind, InForm and the fits read too, and one a write of the value writes (ByValue) for the positions' leaves, which also serves the
+// Parts, InForm and the fits read too, and one a write of the value writes (ByValue) for the positions' leaves, which also serves the
 // key walk (OwnParts, Binding.Retention.PlaceKeys.cs); the walked signature's declared counterparts are paired by the one rule in
 // Binding.Retention.Declared.cs.
 
@@ -66,6 +66,7 @@ public sealed partial class Binding
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
+    private readonly List<BoundType> storageOwn = new(); // The Own roots' Types the output's walk entered (Past), erased: Written's OwnTypes.
     private readonly Dictionary<BoundType, int> storageResultSeen = new(ReferenceEqualityComparer.Instance); // ResultLeaves' walk: the Types met, once each (value 0).
     private readonly List<(HoldAt At, int Storage)> storageHolds = new();
     private readonly List<BoundType> storageHidden = new();
@@ -117,6 +118,7 @@ public sealed partial class Binding
         this.storageTargets.Clear();
         this.storageBound.Clear();
         this.storageKept.Clear();
+        this.storageOwn.Clear();
         this.storageHolds.Clear();
         this.storageHidden.Clear();
     }
@@ -381,6 +383,7 @@ public sealed partial class Binding
             if (at.Storage < 0)
             {
                 this.retentionHolders.Add((referent, this.retentionViews.Instantiated.Cases)); // An Own root: the storages past its exclusive layers lie inside it.
+                this.storageOwn.Add(this.types.Erase(this.Parametric(at.Signature) ? at.Signature! : referent)); // Named as a Reached storage.
             }
 
             this.StorageWalk(environment, referent, at with { Storage = past, Writable = true, Untie = UntieBelow(at.Untie, written), NoAccess = at.NoAccess || !written });
@@ -819,8 +822,8 @@ public sealed partial class Binding
 
     // HeldRun of a declared Type in `view`, and where it is abstract each form a body of the view can give its value (PremiseForms: a
     // deep or an Origin-bound identity View does not show), as a part at its own address: a body that makes `T` an `(E, i32)` stores the E
-    // (SPEC 15.6.4 "a part it holds by value"). Read by the walks that judge a kept Type (HiddenKind, WrittenThrough, InForm) and by
-    // HiddenKind's walk of an input's parts for a handed callable (Takes).
+    // (SPEC 15.6.4 "a part it holds by value"). Read by the walks that judge a kept Type (Parts, WrittenThrough, InForm), Parts serving
+    // Compose's links too.
     private HeldRange FormRun(BoundType type, RetentionView view, out bool complete)
     {
         var run = this.HeldRun(type, null, null, view.Cases, out complete);
@@ -867,7 +870,7 @@ public sealed partial class Binding
     // SPEC 15.6.4 "a part it holds by value", read with 15.6's Holders (a value read from a part carries every Loan its holder carries; the
     // storage an obj, rc or arc handle owns is part of the value) and 15.6.2 (a payload step is an own step): an entry that passes a holding
     // walk on (Hold.PassesOn) and has an address (a Type argument has none, SPEC 15.3.5, but Loan<T>'s until U3a, G416 D4; row 10). The
-    // retention readers' criterion (G2082): the input fold (Reach, Parts), HiddenKind, InForm and the fits (Holds, Borrows); it decides no
+    // retention readers' criterion (G2082): the input fold (Reach, Parts), Compose's Parts, InForm and the fits (Holds, Borrows); it decides no
     // write.
     private bool HeldByValue(BoundType type, in Hold entry)
         => entry.PassesOn && (entry.Step != HoldStep.Loan || type.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan);

@@ -159,7 +159,8 @@ public sealed partial class Binding
         if (forward is OriginJudgment.Refuted or OriginJudgment.Unknown || backward is OriginJudgment.Refuted or OriginJudgment.Unknown)
         {
             var refuted = forward == OriginJudgment.Refuted || backward == OriginJudgment.Refuted;
-            var fact = new OriginRelationFact(at, longer, this.SuppliedAtUse(longer, at, condition), shorter, row.Equality, null, refuted, row.Clause, WellFormed: row.WellFormed);
+            var fact = new OriginRelationFact(
+                at, longer, this.SuppliedAtUse(longer, at, condition), shorter, row.Equality, null, refuted, row.Clause, WellFormed: row.WellFormed, LongerNode: this.StandInNode(longer), ShorterNode: this.StandInNode(shorter));
             this.callRelationScratch.Add((at, fact));
             return;
         }
@@ -272,8 +273,8 @@ public sealed partial class Binding
     // BU-26 E3) is Binding's direct proof and forms no edge, as a relation Binding proves forms no row for A5 (2a0-D D1); region inference
     // and the rejected clauses never decide a row. A fixed-fixed row waits to be judged at once, one with an Unbound end for JudgeChains.
     // A fixed-fixed HeldResult row its premises do not entail is the located limit at its use, the written borrow layer (F's ruling
-    // O3-24), so no program is accepted on the part of a result premise no call carries; one with an Unbound end rests on its atom's failed
-    // cause with no record (rule W), and is the limit there too where its atom has none (JudgeDeclarationRows).
+    // O3-24), so no program is accepted on the part of a result premise no comparison proves; one with an Unbound end rests on its atom's
+    // failed cause with no record (rule W), and is the limit there too where its atom has none (JudgeDeclarationRows).
     private void CollectDeclarationRows()
     {
         var remaining = 0;
@@ -320,10 +321,10 @@ public sealed partial class Binding
     }
 
     // Whether the published premises at the row's use entail its relation, both ways for an equality. A HeldResult row's exclude the held
-    // Function Type parts of a result premise (OriginPremiseRule.HeldResult), the one part no call carries (WellFormedPremises.EnterStored):
-    // a relation the other premises prove, another component's stored Origins and the result Type's clauses included, is the calls' too,
-    // as each call proves those premises for its instantiation (SPEC 15.6.1, 15.6.4 step 3; DECISIONS BU-73's amendment, F's rulings
-    // O3-24, O3-27).
+    // Function Type parts of a result premise (OriginPremiseRule.HeldResult), the one part no comparison proves
+    // (WellFormedPremises.EnterStored): a relation the other premises prove, another component's stored Origins and the result Type's
+    // clauses included, is the uses' too, as each use proves those premises for its instantiation (SPEC 15.6.1, 15.3.7, 15.6.4 step 3;
+    // DECISIONS BU-73's amendment, F's rulings O3-24, O3-27).
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
         var excluded = row.Discharge == OriginDischarge.HeldResult ? OriginPremiseRule.HeldResult : OriginPremiseRule.Target;
@@ -392,7 +393,8 @@ public sealed partial class Binding
         var longer = this.OriginAtUse(written, use, BorrowPattern.None);
         var shorter = this.OriginAtUse(reversed ? relation.Longer : relation.Shorter, use, BorrowPattern.None);
         var refuted = RefutesOriginRelation(longer, shorter, this.formingBody);
-        return new OriginRelationFact(use, longer, this.SuppliedAtUse(written, use, BorrowPattern.None), shorter, relation.Equality, null, refuted, use);
+        return new OriginRelationFact(
+            use, longer, this.SuppliedAtUse(written, use, BorrowPattern.None), shorter, relation.Equality, null, refuted, use, LongerNode: this.StandInNode(longer), ShorterNode: this.StandInNode(shorter));
     }
 
     // The declaration part: a Field's, Case's, alias's or associated formation's own clause, which Binding alone judges, is recorded

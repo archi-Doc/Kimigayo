@@ -237,8 +237,8 @@ internal sealed partial class TyCtxt
     // The callers decide by what they have: an Item's call passes the Item's reference (Dispatch's Witness(item)); a comparison's
     // Requirement leaf (TyCtxt.Comparison) and the instance collector's witnesses (InstanceCollector.Witnesses, two) pass their
     // Contract's Type, a non-generic Contract's, where only the key moves; a premise's signatures (Retention.Calls' RequirementSignatures)
-    // pass the bound reference BoundContracts publishes, null for a declaration; a call-less requirement (MirEffects.Solve) and a tuple
-    // operator (MirBuilder.Calls.Comparisons), each run by declaration, pass null.
+    // pass the bound reference BoundContracts publishes, or a declaration's own reference (its SelfType), which the key's instance binds;
+    // a call-less requirement (MirEffects.Solve) and a tuple operator (MirBuilder.Calls.Comparisons), each run by declaration, pass null.
     internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType? reference)
         => this.Intern(requirement, self, reference, [], [], [], []);
 

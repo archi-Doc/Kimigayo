@@ -226,7 +226,7 @@ public class ArchitectureRulesTest
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: InferExpectedResult's `ref/U` read, moved
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
         "Binding.CallSlots.cs:FormedApplication=1 unchanged",
-        "Binding.CallSlots.cs:Infer=4 formed",
+        "Binding.CallSlots.cs:Infer=3 formed",
         "Binding.CallSlots.cs:Infer=2 sufficient",
         "Binding.CallSlots.cs:Infer=1 unchanged",
         "Binding.CallSlots.cs:IsFormedLayer=1 finding", // PLAN G898 (D-next): a layer of a pair admitting only owner is its target by the pair row, read as written
@@ -287,6 +287,8 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
         "Binding.ContractTypes.cs:ContractTypeCore=2 unchanged",
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
+        "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
+        "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
         "Binding.ContractTypes.cs:WithConformingSelf=1 unchanged",
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
         "Binding.Contracts.Expansion.cs:AddReachedPasses=1 declared",
@@ -355,8 +357,6 @@ public class ArchitectureRulesTest
         "Binding.NumericConversions.cs:TryFloatLiteral=1 kind",
         "Binding.ObjectViews.cs:FindObjectErasure=1 declared",
         "Binding.ObjectViews.cs:FindObjectErasure=2 key",
-        "Binding.OpenOrigins.cs:FillOpenOrigins=1 sufficient",
-        "Binding.OpenOrigins.cs:FillOpenOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:OpenKnownOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:OpenSlotOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:PerCallStandIn=1 unchanged",
@@ -423,8 +423,6 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
         "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
-        "Binding.Retention.Rows.cs:Hands=1 key",
-        "Binding.Retention.Rows.cs:TakesPart=1 kind",
         "Binding.Retention.Rows.cs:Writes=1 kind",
         "Binding.Retention.Rows.cs:Written=1 key",
         "Binding.Retention.Sources.cs:CaseFits=1 key",
@@ -432,7 +430,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:Parts=1 key",
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:AddErasedSignature=1 kind",
-        "Binding.Retention.cs:Handed=2 key",
+        "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
@@ -482,7 +480,9 @@ public class ArchitectureRulesTest
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
-        "TyCtxt.Retention.Calls.cs:ValueInputs=1 kind",
+        "TyCtxt.Retention.Calls.cs:Inputs=1 kind",
+        "TyCtxt.Retention.Calls.cs:InstancePart=1 key", // PLAN G2301: the list's scan of its Signatures (T1's instantiated Handed scan, moved before the computation).
+        "TyCtxt.Retention.cs:Same=3 record", // PLAN G2301, O-869 (A): TyCtxt.Record's rounds compare two records' kept Types, storage entries and Own's storage Types (OwnTypes), no verdict; stays while retention records are memoized by value.
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
         "TyCtxt.Substitutions.cs:MapHeld=1 unchanged",

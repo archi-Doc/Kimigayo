@@ -417,6 +417,20 @@ public sealed partial class Binding
             return false; // SPEC 10.5.1, 10.2.1: the nested call waits, or the call rests on its record (SolveSelected).
         }
 
+        // SPEC 10.8.1, 10.5.4: a waiting part of an inferred construction is completed at the Type that the slots solved so far bound
+        // (ConstructorType), so the selected candidate's checks, which form its parameter Types, run once more there. A slot that only a waiting
+        // part gives is solved by the re-trial below, and its bounds join where the construction's own Type is formed (PublishSelected).
+        if (evaluation.Evaluated[winner].State == CandidateApplicability.Waiting && selected.IsConstructor && selectedType is { OriginArguments.Count: > 0 } &&
+            this.InfersConstruction(call))
+        {
+            selectedType = this.ConstructorType(evaluation, winner, selected, evaluation.Frames[winner].Types);
+            evaluation.Evaluated[winner].DeclaringType = selectedType;
+            if (!this.CheckDefaulted(ref evaluation, winner, this.Solution(evaluation, winner, selected, selectedType), evaluation.OperationsOf(winner)))
+            {
+                return false;
+            }
+        }
+
         if (!this.SupportedFunction(evaluation.CalleeSite, symbol))
         {
             this.MarkWaitingHeaders(call); // As a failed selection (FailWaitingSelection); the record is the callee's (SPEC 22.1, R8).
@@ -521,9 +535,13 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 10.8.1: every slot is solved here, a waiting part's too, and bounds an inferred construction's Origins, as its explicit form's
+        // Type arguments do; the fixed-binding check solves the constructor's own Origins at this Type (ValidateFixedConstruction).
         if (selected.IsConstructor && selectedType is not null)
         {
-            selectedType = this.ConstructionType(selected, selectedType, solveFrame.Types);
+            selectedType = selectedType.OriginArguments.Count != 0 && this.InfersConstruction(call)
+                ? this.ConstructorType(evaluation, winner, selected, solveFrame.Types)
+                : this.ConstructionType(selected, selectedType, solveFrame.Types);
         }
 
         if (selected.IsConstructor && selectedType is not null && this.InfersConstruction(call))
@@ -598,6 +616,7 @@ public sealed partial class Binding
         var pairs = SubstitutionOf(selected, selectedType, solveFrame.Types, solveFrame.Lengths);
         this.RequireResultPremises(selected, result, call, pairs); // SPEC 15.3.7: the callee's result premises.
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
+        this.RequireSlotSolutions(this.Solution(evaluation, winner, selected, selectedType), call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweEvidence(selected.TypeConstraints, pairs, evaluation.Self, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         this.OweMemberEvidence(symbol, selectedType, evaluation.Scope, call);
         if (evaluation.RequirementContractOf(winner) is { } contract && evaluation.Self is { } self)

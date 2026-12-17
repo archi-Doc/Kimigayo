@@ -232,15 +232,15 @@ public enum OriginDischarge : byte
     /// <summary>The well-formedness walk's state at a borrow layer of a definition's assumed result Type (SPEC 15.6.1, R3; AssumesResult):
     /// its rows are Judgment rows, which the result premise proves, and a held Function Type below the layer forms HeldResult rows. Never
     /// stored on an obligation: RetainInnerOutlives, the one writer of the rows it reaches, stores Judgment or HeldResult in its place. It
-    /// goes with HeldResult (PLAN's O3-B2 issue).</summary>
+    /// goes with HeldResult (PLAN G1337).</summary>
     AssumedResult,
 
     /// <summary>A fixed Origin of a Function Type held below a borrow layer of a definition's assumed result Type (SPEC 15.2.3, 15.6.1):
-    /// the result premise assumes it (AddStoredPremises, R3's held part: OriginPremiseRule.HeldResult) but no call carries that part yet
-    /// (WellFormedPremises.EnterStored), so the definition proves it from its premises without that part; where they do not, the row is
-    /// the located Unsupported_Kd at its use, the written borrow layer (CollectDeclarationRows, PublishedPremise). It goes when EnterStored
-    /// carries a held Function Type's fixed Origins to each call and the whole-contract comparison discharges them over the
-    /// implementation's solvable call Origins (SPEC 15.3.7; PLAN's O3-B2 issue).</summary>
+    /// the result premise assumes it (AddStoredPremises, R3's held part: OriginPremiseRule.HeldResult) but no whole-contract comparison
+    /// proves that part yet (WellFormedPremises.EnterStored), so the definition proves it from its premises without that part; where they
+    /// do not, the row is the located Unsupported_Kd at its use, the written borrow layer (CollectDeclarationRows, PublishedPremise). It
+    /// goes when the whole-contract comparison discharges a held Function Type's fixed Origins, which each call proves, over the
+    /// implementation's solvable call Origins (SPEC 15.3.7; PLAN G1337).</summary>
     HeldResult,
 }
 
@@ -424,13 +424,12 @@ public sealed class BoundOrigin
     // Its binder and slot give stable identity; local constraints and value flow determine the actual Loans.
     internal bool Open { get; init; }
 
-    // An open stand-in, which later evidence or the body's solve fills (a call's region, an argument's per-call stand-in): Open and
-    // not a local input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display
-    // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, the fill of open positions
-    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in, and the each-bound reading of a call's open region
+    // An open stand-in, which the body's solve values (a call's region, a call's variable for an evidence Origin): Open and not a local
+    // input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display of an omitted
+    // Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the each-bound reading of a call's open region
     // (the body oracle's source arm, UniversalRelations.Outlives, and SolvedStatic; PLAN G1756), which a local input, a region
-    // variable (Binding.LocalRegions' RegionVariable), never takes. `HasOpenOrigin` and Fill's `supplied.Open` ask
-    // about any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
+    // variable (Binding.LocalRegions' RegionVariable), never takes. `HasOpenOrigin` asks about any open Origin (a pre-gate, an inferred
+    // value no identity refutes).
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }

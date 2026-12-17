@@ -92,7 +92,8 @@ public sealed partial class Binding
             this.DropComparisonRows(rows);
         }
 
-        return new(at, member, this.ContractEnd(this.Instantiated(longer, instance)), this.ContractEnd(this.Instantiated(shorter, instance)), failure.Equality);
+        var (longerEnd, shorterEnd) = (this.ContractEnd(this.Instantiated(longer, instance)), this.ContractEnd(this.Instantiated(shorter, instance)));
+        return new(at, member, longerEnd, shorterEnd, failure.Equality, LongerNode: this.StandInNode(longerEnd), ShorterNode: this.StandInNode(shorterEnd));
     }
 
     // SPEC 10.7, 15.6.1: the record of an erasure that failed only its signature's fit (ErasesToFunction's Condition part, whose
@@ -126,13 +127,14 @@ public sealed partial class Binding
         var at = this.compilation.SyntaxOf(facts[0].Site);
         var subjectType = this.report.Constraint(facts[0]).Subject!;
         var (kind, n) = ((OwnedMemberKind)(byte)facts[1].Value, (int)(facts[1].Value >> 8));
+        var relation = this.FactOf(index, ProblemFactKind.OriginRecord) is { } record ? this.report.Origin(record).Relation : null;
         if (kind == OwnedMemberKind.SharedLending)
         {
             // SPEC 15.5 (Binding.Origins.SharedLending.cs): the exclusive layer at `at`, its referent the subject, the Origin through which
             // the referent is not Owned where the proof's work names one, the lending input related.
             var lender = this.FactOf(index, ProblemFactKind.Related) is { } input ? this.compilation.SyntaxOf(input.Site) : at;
-            var nonStatic = this.FactOf(index, ProblemFactKind.OriginRecord) is { } entered ? this.report.Origin(entered).Relation?.Longer : null;
-            var shown = nonStatic is null ? (DiagnosticOrigin?)null : OriginDisplay(nonStatic, null);
+            var nonStatic = relation?.Longer;
+            var shown = nonStatic is null ? (DiagnosticOrigin?)null : OriginDisplay(nonStatic, null, node: relation?.LongerNode);
             var referent = shown is { } entering ? DiagnosticTypeName(subjectType, nonStatic, entering.Text) : DiagnosticTypeName(subjectType);
             var lending = "Exclusive lending through shared access requires an Owned referent (SPEC 15.5, 15.2.3); " +
                 $"input {n + 1} may lend this exclusive layer only past a shared layer, and {referent} " +
@@ -150,7 +152,7 @@ public sealed partial class Binding
             return;
         }
 
-        var failing = this.FactOf(index, ProblemFactKind.OriginRecord) is { } record ? this.report.Origin(record).Relation?.Longer : null;
+        var failing = relation?.Longer;
         var borrow = this.FactOf(index, ProblemFactKind.Related) is { } source ? this.compilation.SyntaxOf(source.Site) : null;
         var closure = kind is OwnedMemberKind.Capture or OwnedMemberKind.TypeArgument && subjectType is { Kind: BoundTypeKind.Closure, Symbol.Declaration: FunctionKoto declaration } ? declaration : null;
         var inherited = this.FactOf(index, ProblemFactKind.Actual);
@@ -166,7 +168,7 @@ public sealed partial class Binding
         var subject = DiagnosticTypeName(subjectType);
         var entry = named is { Operation: not null and not Constants.MoveOperation } borrowEntry ? borrowEntry : (CaptureKoto?)null;
         var origin = failing is null ? (DiagnosticOrigin?)null
-            : entry is { } written ? new DiagnosticOrigin("borrow", written.Name + "@" + written.Operation) : OriginDisplay(failing, borrow);
+            : entry is { } written ? new DiagnosticOrigin("borrow", written.Name + "@" + written.Operation) : OriginDisplay(failing, borrow, node: relation?.LongerNode);
 
         // SPEC 23.1: a borrow end is related at its syntax: a capture entry that borrows, or the Borrow a captured binding was
         // initialized by; otherwise at the capture entry or the converted value. An omitted end is related at its Type occurrence.

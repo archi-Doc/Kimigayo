@@ -120,7 +120,7 @@ public sealed partial class Binding
             Array.Clear(retained, 0, inputs.Length);
             foreach (var (_, node, _, _, _) in this.storageTargets)
             {
-                foreach (var reached in this.Closure(environment, node))
+                foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Handed))
                 {
                     for (var occurrence = reached < first.Length ? first[reached] : -1; occurrence >= 0; occurrence = next[occurrence])
                     {
@@ -140,7 +140,7 @@ public sealed partial class Binding
 
                 var stamp = ++this.retentionStamp;
                 var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-                foreach (var reached in this.Closure(environment, node))
+                foreach (var reached in this.Closure(environment, node, OriginPremiseRule.Handed))
                 {
                     if (reached < marks.Length)
                     {
