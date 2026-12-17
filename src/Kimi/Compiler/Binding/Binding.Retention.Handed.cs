@@ -155,8 +155,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
     // that storage keeps whatever the body or a handed callable may write there", O-838 (A)), 15.3.5 (T3, design 3.1): per callable with
     // a record and each exclusive layer of its result's Declared Type (Parts; an abstract referent included), the lent place: an Abstract
-    // entry (Declared null, no row) keeping what each value keeps at every part of it that meets the layer's referent (Meets; a composed
-    // value's part that holds no Loan aside, as Links): the body's writes and a handed writer's alike. Bring places it where a storage's
+    // entry (Declared null, no row) keeping what each value keeps at every part of it that stands in the layer's referent (StandsIn; a
+    // composed value's part that holds no Loan aside, as Links): the body's writes and a handed writer's alike. Bring places it where a storage's
     // part is hidden, and the gate picks the lending input's storage by AddErasedSignature's lent relation (LendRelations). Nothing reads a
     // lent place but Bring, so it is computed once, after the fixpoint, over the values before it; a bare abstract result part has none
     // (the body cannot write into what it hides), only the relation.
@@ -185,7 +185,7 @@ public sealed partial class Binding
                     for (var p = start; p < start + size; p++)
                     {
                         var (part, reads) = this.retentionPartList[p];
-                        if ((x >= inputs && HoldsNoLoan(part)) || !this.Meets(part, referent))
+                        if ((x >= inputs && HoldsNoLoan(part)) || !this.StandsIn(part, referent))
                         {
                             continue;
                         }
@@ -200,6 +200,25 @@ public sealed partial class Binding
                 this.AddValue(null, k, null, keep);
             }
         }
+    }
+
+    // SPEC 15.6.4 ("that storage keeps whatever the body or a handed callable may write there"; T3 c1b, C-2's attacker): the one meet of a
+    // lent place: whether a value's part may stand in the storage whose Type is `referent`: it meets the referent or a part the referent
+    // holds by value (Meets over the referent's own Parts walk at reads 0: a Field, a base's Field, a Tuple element, an Option or Enum
+    // payload, an element), into which the body may write it or build a value around it. A part past a layer is another storage: past an
+    // exclusive one, that layer's own lent place; past a shared one, none.
+    private bool StandsIn(BoundType part, BoundType referent)
+    {
+        var (from, count, _) = this.Parts(referent);
+        for (var r = from; r < from + count; r++)
+        {
+            if (this.retentionPartList[r].Reads == 0 && this.Meets(part, this.retentionPartList[r].Part))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Clears what Compose kept for the computation (EndRetention): no Type stays past it.
