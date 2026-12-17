@@ -56,7 +56,7 @@ public sealed partial class Binding
     // what lies past it so: past a pair layer only where its binder admits an exclusive Semantics (IsInvariantLayer, BU-3); past no
     // callable Type, shared layer (SharedLayer) or raw layer whose step at its position (`step`) is Shared. The atom walk narrows
     // RetentionAtom.HiddenWritable by it (RetentionWalk, RetentionParts), and a handed callable's write test descends by it
-    // (WrittenThrough: Filled's Fill.Writes, Handed), so the storage a writer reaches is decided by one rule.
+    // (WrittenThrough: HandedTypes), so the storage a writer reaches is decided by one rule.
     private bool HiddenWritableBelow(BoundType type, HoldStep step)
         => TryPairLayer(type, out _, out _) ? IsInvariantLayer(type, this, null, default)
             : !IsCallable(type) && !SharedLayer(type) && step != HoldStep.Shared;
