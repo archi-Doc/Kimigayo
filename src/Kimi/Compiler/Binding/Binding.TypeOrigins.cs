@@ -495,16 +495,17 @@ public sealed partial class Binding
 
     // SPEC 15.2.3's forward implication, in a comparison (PLAN G2264; owner O-877 3 (A)): whether the atom of `projection` outlives `shorter`
     // at `use` under `comparison` by its parts (AtomParts), the parts the body's rows take for the atom's row (RetainParts): each part
-    // outlives `shorter` by the premises or, a projection's atom again, by its own parts. Never in reverse: a part's relation does not
-    // follow from the atom's.
-    private bool PartsOutlive(BoundType projection, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    // outlives `shorter` by the reader's leaf (the proof's, ProofLeaf) or, a projection's atom again, by its own parts. Never in reverse: a
+    // part's relation does not follow from the atom's.
+    private bool PartsOutlive<TLeaf>(BoundType projection, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, TLeaf leaf)
+        where TLeaf : struct, IOriginConjunct
     {
         var at = new UseScope(use);
         foreach (var part in new AtomParts(this, projection, ref at, comparison))
         {
             var cases = condition | RequiredCondition(part.Case);
-            if (part.Origin is { } origin && !this.ProvesOriginOutlives(origin, shorter, use, this.formingBody, comparison, cases) &&
-                !(origin.Projection is { } inner && this.PartsOutlive(inner, shorter, use, comparison, cases)))
+            if (part.Origin is { } origin && !leaf.Holds(origin, shorter, cases) &&
+                !(origin.Projection is { } inner && this.PartsOutlive(inner, shorter, use, comparison, cases, leaf)))
             {
                 return false;
             }

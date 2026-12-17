@@ -158,10 +158,14 @@ public sealed partial class Binding
     // A formation is a set of relations (DECISIONS R7-M422): a row equal to one it holds, whatever its syntax, adds nothing, so the
     // publication's repetition ends once a pass adds no new relation.
     private static bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
+        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition);
+
+    // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition`.
+    private static bool HoldsEqual(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition)
     {
         foreach (var held in rows)
         {
-            if (ReferenceEquals(held.Longer, longer) && ReferenceEquals(held.Shorter, shorter) && held.Equality == row.Equality && held.Condition == row.Condition)
+            if (ReferenceEquals(held.Longer, longer) && ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && held.Condition == condition)
             {
                 return true;
             }
