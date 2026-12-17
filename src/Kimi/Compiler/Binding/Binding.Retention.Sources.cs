@@ -325,9 +325,9 @@ public sealed partial class Binding
     private bool Lends(int input, BoundType position)
     {
         Debug.Assert(this.retentionHeld.Count == 0, "Lends runs inside a retention walk.");
-        var lent = this.LentRun(input);
-        var past = this.Resume(input); // A may-fact: every Past lender, at once (R7-M412).
-        if (this.AnyLends(lent.Start, lent.End) || this.AnyLends(past.Start, past.End))
+        _ = this.Resume(input); // A may-fact: every Past lender, at once (R7-M412), past the input's own run (LentRun).
+        var lent = this.retentionLends[input];
+        if (lent.Any || lent.PastAny)
         {
             return true;
         }
@@ -368,7 +368,7 @@ public sealed partial class Binding
     }
 
     // Whether a run of retentionLentLayers met what lends to any position: an own-authority lender met with any authority, or an undecided
-    // part.
+    // part. Read once per run (LentRun, Resume keep it: LentRuns.Any, PastAny), never per Lends query.
     private bool AnyLends(int start, int end)
     {
         var any = false;
@@ -417,7 +417,7 @@ public sealed partial class Binding
             this.retentionLentLayers.Add(new(LenderKind.Past, entry, type, false));
         }
 
-        known = known with { Walked = true, Start = start, End = this.retentionLentLayers.Count };
+        known = known with { Walked = true, Start = start, End = this.retentionLentLayers.Count, Any = this.AnyLends(start, this.retentionLentLayers.Count) };
         return (known.Start, known.End);
     }
 
@@ -441,7 +441,7 @@ public sealed partial class Binding
                 this.ResumePast(input, i);
             }
 
-            known = known with { Resumed = true, PastStart = past, PastEnd = this.retentionLentLayers.Count };
+            known = known with { Resumed = true, PastStart = past, PastEnd = this.retentionLentLayers.Count, PastAny = this.AnyLends(past, this.retentionLentLayers.Count) };
         }
 
         return (known.PastStart, known.PastEnd);
@@ -692,8 +692,9 @@ public sealed partial class Binding
     // bounds a borrow formed on its path (Life; null: none) and whether it lies past a Type argument (Loan).
     private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan);
 
-    // Lent's runs from one input (LentRun, Resume): whether each is walked, and its range of retentionLentLayers.
-    private readonly record struct LentRuns(bool Walked, int Start, int End, bool Resumed, int PastStart, int PastEnd);
+    // Lent's runs from one input (LentRun, Resume): whether each is walked, its range of retentionLentLayers and whether it met what lends
+    // to any position (AnyLends).
+    private readonly record struct LentRuns(bool Walked, int Start, int End, bool Any, bool Resumed, int PastStart, int PastEnd, bool PastAny);
 
     // How Lent met a lender: an exclusive layer with write authority (Exclusive); the input's own exclusive layer (Own); an own-authority
     // lender (OwnLender) with write authority (Authority) or only without it (Shared); a shared step it does not go past (Past: its entry,

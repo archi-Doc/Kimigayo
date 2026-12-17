@@ -28,6 +28,7 @@ public sealed partial class Binding
     private readonly List<(int Node, int Input)> lendingOccurrences = new(); // Each Origin an input's Type states (LendingPremisesOf), per computation.
     private readonly List<int> lendingNodes = new(); // One input's Occurrences (LendingPremisesOf), reused.
     private bool[] lendingRetained = []; // Per input, whether the output walked may retain it (LendingRows), reused.
+    private bool[] lendingShared = []; // Per input, phase 0's past-a-shared-layer answer over its own run (PositionRows), reused.
 
     // SPEC 15.5's fact of a callee's own contract with no Subst (TyCtxt.SharedLending): Retains' entry, then the rows (LendingRows) under
     // the declaration's own premises (LendingPremises: its clauses at its Origin binder, its enclosing declarations' read under `held`, the
@@ -235,7 +236,7 @@ public sealed partial class Binding
             return; // A referent Binding did not bind rests on its failure, a refused one on the limit.
         }
 
-        var (rows, punned) = (this.lendingRows.Count, false);
+        var (rows, punned, runShared) = (this.lendingRows.Count, false, Reused(ref this.lendingShared, this.retentionArguments.Count));
         for (var phase = 0; phase < 2; phase++)
         {
             for (var input = 0; input < this.retentionArguments.Count; input++)
@@ -249,7 +250,8 @@ public sealed partial class Binding
                 (at, refused) = this.RunningLimit();
                 var run = this.LentRun(input);
                 var past = phase == 1 ? this.Resume(input) : default;
-                var (through, shared, layered) = this.Lenders(environment, run.Start, run.End, position, marks, stamp);
+                var (through, shared, layered) = phase == 0 ? this.Lenders(environment, run.Start, run.End, position, marks, stamp) : (false, runShared[input], false);
+                runShared[input] = shared; // Phase 1 reads phase 0's answer over the same run (the same position, marks and lenders).
                 var beyond = this.Lenders(environment, past.Start, past.End, position, marks, stamp);
                 _ = this.Limited(at, refused);
                 this.Restore(site);
