@@ -27,6 +27,7 @@ public sealed partial class Binding
 {
     private readonly List<LendingRow> lendingRows = new(); // LendingRows' rows, per computation.
     private readonly List<Koto> lendingLimits = new(); // LendingRows' limit sites, per computation.
+    private readonly List<Koto> lendingUnsupported = new(); // LendingRows' Unsupported crossing sites (O-889 (A'), PLAN G2415), per computation.
     private readonly List<(int Node, int Input)> lendingOccurrences = new(); // Each Origin an input's Type states (LendingPremisesOf), per computation.
     private readonly List<int> lendingNodes = new(); // One input's Occurrences (LendingPremisesOf), reused.
     private bool[] lendingRetained = []; // Per input, whether the output walked may retain it (LendingRows), reused.
@@ -106,6 +107,7 @@ public sealed partial class Binding
         this.BeginLent(inputs.Length);
         this.lendingRows.Clear();
         this.lendingLimits.Clear();
+        this.lendingUnsupported.Clear();
         var (first, next) = ((int[]?)null, (int[]?)null); // The occurrences' index (LendingPremisesOf), once the premises entered.
         var retained = Reused(ref this.lendingRetained, inputs.Length);
         for (var output = CallRetention.ResultOutput; output < inputs.Length; output++)
@@ -167,9 +169,11 @@ public sealed partial class Binding
             }
         }
 
-        var fact = this.lendingRows.Count == 0 && this.lendingLimits.Count == 0 ? SharedLendingFact.None : new([.. this.lendingRows], [.. this.lendingLimits]);
+        var fact = this.lendingRows.Count == 0 && this.lendingLimits.Count == 0 && this.lendingUnsupported.Count == 0 ? SharedLendingFact.None
+            : new([.. this.lendingRows], [.. this.lendingLimits], [.. this.lendingUnsupported]);
         this.lendingRows.Clear();
         this.lendingLimits.Clear();
+        this.lendingUnsupported.Clear();
         return fact;
     }
 
@@ -281,11 +285,17 @@ public sealed partial class Binding
                 _ = this.Limited(at, refused);
                 this.Restore(site);
                 punned |= met.Layered;
+                var unsupported = met.Unsupported || crossed.Unsupported; // A crossing no bound is read for rests the position (O-889 (A')).
+                if (unsupported && at is not null && !this.lendingUnsupported.Contains(at))
+                {
+                    this.lendingUnsupported.Add(at);
+                }
+
                 runShared[input] = phase == 0 ? met.Shared : runShared[input]; // Phase 2 reads phase 0's answer over the same run (the same position, marks and lenders).
                 var (through, shared) = phase < 2 ? (met.Through, false)
                     : retained[input] ? (met.Through || crossed.Through, runShared[input] || met.Shared || crossed.Shared)
                     : (met.RawThrough || crossed.RawThrough, met.RawShared || crossed.RawShared);
-                lent |= through;
+                lent |= through || unsupported;
                 if (lent && phase != 1)
                 {
                     this.lendingRows.RemoveRange(rows, this.lendingRows.Count - rows);
@@ -314,15 +324,16 @@ public sealed partial class Binding
     // What a run of retentionLentLayers lends a position (`target`, its referent entry) on paths that last it (Lasts), past no Type
     // argument: through no shared layer (an own-authority lender with write authority, an undecided part, or an exclusive layer that can
     // hold the referent, LayerHolds), past one (an own-authority lender without write authority), each also as met past a raw layer stating
-    // no Origin (RawThrough, RawShared: Lender.Raw), and whether it met an exclusive layer with write authority (Punned's condition). A step
-    // (Past, Cross) is no lender.
-    private (bool Through, bool Shared, bool Layered, bool RawThrough, bool RawShared) Lenders(OriginPremiseEnvironment environment, (int Start, int End) run, in Hold target, int[] marks, int stamp)
+    // no Origin (RawThrough, RawShared: Lender.Raw), whether it met an exclusive layer with write authority (Punned's condition), and
+    // whether it met a crossing no bound is read for (Unsupported, O-889 (A'), with no Lasts). A step (Past, Cross) is no lender.
+    private (bool Through, bool Shared, bool Layered, bool RawThrough, bool RawShared, bool Unsupported) Lenders(OriginPremiseEnvironment environment, (int Start, int End) run, in Hold target, int[] marks, int stamp)
     {
-        var (through, shared, layered, rawThrough, rawShared) = (false, false, false, false, false);
-        for (var i = run.Start; !rawThrough && i < run.End; i++)
+        var (through, shared, layered, rawThrough, rawShared, unsupported) = (false, false, false, false, false, false);
+        for (var i = run.Start; i < run.End; i++)
         {
             var lender = this.retentionLentLayers[i];
-            if (lender.Loan || lender.Kind is LenderKind.Past or LenderKind.Cross || (through && !lender.Raw) || !this.Lasts(environment, lender.Life, marks, stamp))
+            unsupported |= lender is { Kind: LenderKind.Unsupported, Loan: false };
+            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !lender.Raw) || !this.Lasts(environment, lender.Life, marks, stamp))
             {
                 continue;
             }
@@ -334,7 +345,7 @@ public sealed partial class Binding
             layered |= own;
         }
 
-        return (through, shared, layered, rawThrough, rawShared);
+        return (through, shared, layered, rawThrough, rawShared, unsupported);
     }
 
     // Whether a path's bounding layer (`life`; null: none) lasts a position's Origin: the position's closure (marked `stamp`) reaches every
@@ -384,19 +395,23 @@ public sealed partial class Binding
     /// layer and referent, an input that lends it only past a shared layer, and whether only a punned Place could hide the row.</summary>
     internal readonly record struct LendingRow(int Output, BoundType Layer, BoundType Referent, int Input, bool Punned);
 
-    /// <summary>SPEC 15.5's fact of one contract (TyCtxt.SharedLending): its rows, and the sites where a walk a judgment needed took
+    /// <summary>SPEC 15.5's fact of one contract (TyCtxt.SharedLending): its rows, the sites where a walk a judgment needed took
     /// Binding's height limit (each judgment that read it rests, SPEC 23.1.2), which the declaration check fails again on a memo hit, so a
-    /// warm pass keeps the record (Fail is idempotent). Immutable.</summary>
-    internal sealed class SharedLendingFact(LendingRow[] rows, Koto[] limits)
+    /// warm pass keeps the record (Fail is idempotent), and the inputs whose crossing no bound is read for (O-889 (A'), until PLAN
+    /// G2415), each the check's located Unsupported_Kd. Immutable.</summary>
+    internal sealed class SharedLendingFact(LendingRow[] rows, Koto[] limits, Koto[] unsupported)
     {
-        /// <summary>No row and no limit.</summary>
-        internal static readonly SharedLendingFact None = new([], []);
+        /// <summary>No row, no limit and no Unsupported site.</summary>
+        internal static readonly SharedLendingFact None = new([], [], []);
 
         /// <summary>Gets the rows.</summary>
         internal LendingRow[] Rows { get; } = rows;
 
         /// <summary>Gets the sites whose walk took the height limit.</summary>
         internal Koto[] Limits { get; } = limits;
+
+        /// <summary>Gets the input sites whose crossing no bound is read for.</summary>
+        internal Koto[] Unsupported { get; } = unsupported;
     }
 
     // Whose own premises a fact reads (LendingPremisesOf): the callee whose input sites the reads open (null for an erased signature), the

@@ -571,7 +571,8 @@ public sealed partial class Binding
 
             if (entry.Step is HoldStep.Address)
             {
-                this.retentionLentLayers.Add(new(LenderKind.Cross, entry, entry.Part, loan, true)); // O-878 (R4): the pointee's own Origins.
+                var kind = OwnNodesOmit(entry.Part!) ? LenderKind.Unsupported : LenderKind.Cross; // O-889 (A'): until PLAN G2415.
+                this.retentionLentLayers.Add(new(kind, entry, entry.Part, loan, true)); // O-878 (R4), O-881 (A): the pointee's own Origins.
                 continue;
             }
 
@@ -755,8 +756,10 @@ public sealed partial class Binding
     // lender (OwnLender) with write authority (Authority) or only without it (Shared); a shared step it does not go past (Past: its entry,
     // and the Life, Type argument and Raw marks of what lies past it); a raw layer, owning or not, it does not go past (Cross, SPEC 15.5
     // with O-874 (I)+(R), O-876 (A): past an owning one the bound kept and the Raw mark as met, past one stating no Origin the pointee
-    // Type's own Origins, O-878 (R4), and the Raw mark), which only 15.5's reader resumes (Crossings, PastCrossings); a part Binding did not
-    // bind or an incomplete run (Undecided).
+    // Type's own Origins, O-878 (R4), and the Raw mark), which only 15.5's reader resumes (Crossings, PastCrossings); a raw layer stating
+    // no Origin whose pointee's parts hold Origins its own nodes leave out (OwnNodesOmit), which no walk goes past and which rests the
+    // position on one located Unsupported_Kd at the input (Unsupported; O-889 (A'), PLAN G2415 removes it with the crossing bound read as
+    // the pointee's OwnedOrigins, with or after G2411); a part Binding did not bind or an incomplete run (Undecided).
     private enum LenderKind : byte
     {
         Exclusive,
@@ -765,6 +768,7 @@ public sealed partial class Binding
         Shared,
         Past,
         Cross,
+        Unsupported,
         Undecided,
     }
 }

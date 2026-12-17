@@ -105,6 +105,58 @@ public sealed partial class Binding
     private static HoldStep EntryStep(in Hold entry)
         => entry.Step is not (HoldStep.Shared or HoldStep.Exclusive) && (entry.Flags & HoldFlags.ReadOnly) != 0 ? HoldStep.Shared : entry.Step;
 
+    // Whether OwnNodes leaves out an Origin of a Type's OwnedOrigins (SPEC 15.2.3): a Type it names by its own Origins alone (a layer's
+    // Origin, a nominal Type's Origin arguments; a pair layer's slot), a part of which holds an abstract part or another Origin. G2404's
+    // crossing step reads it (Lent, O-889 (A')); PLAN G2415 removes it, with the crossing bound read as the pointee's OwnedOrigins.
+    private static bool OwnNodesOmit(BoundType type)
+    {
+        if (TryPairLayer(type, out _, out var target))
+        {
+            return target.HasAbstractPart || target.CarriesOrigin;
+        }
+
+        var named = !IsCarrier(type) && !Abstract(type) && (type.Origin is not null || type.OriginArguments.Count != 0);
+        for (var i = 0; named && i < type.Components.Count; i++)
+        {
+            if (Beyond(type.Components[i], type))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        // Whether a part holds an abstract part or an Origin the Type does not name itself.
+        static bool Beyond(BoundType part, BoundType type)
+        {
+            if (part.HasAbstractPart || (part.CarriesOrigin && part.Origin is { } origin && !Names(type, origin)))
+            {
+                return true;
+            }
+
+            for (var i = 0; part.CarriesOrigin && i < part.OriginArguments.Count; i++)
+            {
+                if (!Names(type, part.OriginArguments[i]))
+                {
+                    return true;
+                }
+            }
+
+            for (var i = 0; part.CarriesOrigin && i < part.Components.Count; i++)
+            {
+                if (Beyond(part.Components[i], type))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool Names(BoundType type, BoundOrigin origin)
+            => ReferenceEquals(type.Origin, origin) || type.OriginArguments.Contains(origin);
+    }
+
     // Begins a storage walk: no storage but the three fixed ones.
     private void BeginStorages()
     {

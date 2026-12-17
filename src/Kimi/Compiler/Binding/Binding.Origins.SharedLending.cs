@@ -110,6 +110,11 @@ public sealed partial class Binding
             _ = this.Fail(limit, BindingFailure.TypeHeightLimit);
         }
 
+        foreach (var input in fact.Unsupported)
+        {
+            _ = this.RecordErasure(input, BindingFailure.Unsupported, []); // O-889 (A'): a crossing bound G2404 does not read yet (PLAN G2415).
+        }
+
         foreach (var (output, _, referent, input, punned) in fact.Rows)
         {
             var site = SharedLendingSite(owner, output, shift);
