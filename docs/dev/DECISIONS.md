@@ -34070,9 +34070,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     **Variant A (the owner's O-867 (A)):** the Origin-free arm stays as revision 1 had it. Revision 2's sweep removed it (an Origin-free
     composed part decided by `Meets`), which refused V programs dev accepts (`t-restart/out/r2-vs-r1.txt`: `interp-v`, `lend-v`,
     `alias-v`, `n-hclo-v` and others), so T lands with the arm; the Origin-free input's own value is asked for by `MayHold` below.
-    The arm departs from 15.6's Holders sentence for a composed value: it leaves `hc-i`, `lend-i`, `lendf-i`, `alias-i`, `n-hclo-i`,
-    `n-lendreq-i`, `ne-hand-i` and `m-v-virt-i` accepted, as dev does (PLAN G2304, G2307, G2311; `hc-i`, `n-hclo-i` and `ne-hand-i`:
-    G2401).
+    The arm departs from 15.6's Holders sentence for a composed value, and only there: it leaves `hc-i` (an Origin-free `u64` that
+    carries a Loan by Holders) accepted, as dev does (PLAN G2401). Revision 2's other refusals of invalid programs (`lend-i`, `lendf-i`,
+    `alias-i`, `n-lendreq-i`, `m-v-virt-i`, `n-hclo-i`, `ne-hand-i`) sat on each program's interpolation line, as their V twins' did
+    (`r2-vs-r1.txt`), so the arm does not hold them: they stay with PLAN G2304 and G2307 (T3), G2311, and G2401 (Compose drops a handed
+    callable's record writes through its call receiver, removal condition T2e, design-t 13.2; `g2401/design.md` facts 1 to 3).
   - **Rule (composition):** a callable a contract hands its body keeps what its record keeps, composed (`Binding.Retention.Handed`: the least
     fixpoint of what the body may pass each handed callable with a record and what it gives back, linked by the declared Types alone (`Meets`: Identical parts, a Borrow formed through a part, raw to raw, an object view place
     conservatively; a handle place meets by its own Type only: a body forms a view from a handle or borrow, never a handle from a view or
