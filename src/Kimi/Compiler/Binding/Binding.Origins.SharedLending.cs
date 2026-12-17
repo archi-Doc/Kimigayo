@@ -5,7 +5,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // SPEC 15.5, exclusive lending through shared access, judged on the contract (15.6.4; the owner's O-844 (A) and O-846 (b)(R); DECISIONS
-// R7-M<m>), a result rule of the signature beside 15.4.3's (Binding.Origins.Annotations.cs).
+// R7-M418), a result rule of the signature beside 15.4.3's (Binding.Origins.Annotations.cs).
 // Responsibility: for each declaration whose contract a caller reads (a function or method, a Closure over its Value signature, a
 // requirement, a bodyless accessor requirement over its erased signature, a foreign import, a constructor, an accessor with a body through
 // its executing function, AccessorFunction, a virtual or overriding function; its own contract, whatever an original declares), each

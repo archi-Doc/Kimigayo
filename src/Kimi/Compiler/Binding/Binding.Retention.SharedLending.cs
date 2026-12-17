@@ -5,7 +5,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // SPEC 15.5's one fact of a contract (TyCtxt.SharedLending, memoized beside TyCtxt.Retains under the same key; G2348 r4 R4.2, DECISIONS
-// R7-M<m>), the rows the declaration check judges (Binding.Origins.SharedLending.cs).
+// R7-M418), the rows the declaration check judges (Binding.Origins.SharedLending.cs).
 // Responsibility: per exclusive position of the result or of a storage an input's write reaches that the output gives write access to
 // (reads Exclusive, StorageAt.NoAccess false), each input that lends it only past a shared layer where no input lends it through no shared
 // layer (the row test, PositionRows), and where a walk a judgment needs takes Binding's height limit, that limit's site.
@@ -203,7 +203,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.5 as the owner's O-853 (I) reads it (DECISIONS R7-M<m>): an input lends an exclusive position (`layer`, of output `output`'s
+    // SPEC 15.5 as the owner's O-853 (I) reads it (DECISIONS R7-M418): an input lends an exclusive position (`layer`, of output `output`'s
     // storage or the result's) on one path of its Lent walk that gives access, Type and lifetime together. Lifetime: the path's bounding
     // layer (Lender.Life) lasts the position's own Origin, every node of it in the position's closure (marked `stamp`); never an Origin the
     // input only shares. Access and Type: an own-authority lender met with write authority, or an exclusive layer met with it (the input's
