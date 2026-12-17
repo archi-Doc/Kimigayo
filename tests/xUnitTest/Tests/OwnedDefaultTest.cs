@@ -6,7 +6,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 7.2.3: a default may produce an independent owned value and temporarily inspect a prepared argument.
-public class OwnedDefaultTest
+public partial class OwnedDefaultTest
 {
     private const string CopyText = "func copyText(x: ref/string) -> string => Text.toString(x)\n";
 

@@ -876,7 +876,10 @@ public class ClosureReceiverClassificationTest
         // large one is what the added units cost:
         // - A function beside the Closure adds nothing (one capture use, 500 and 8,000 plain functions; the twin has no Closure, since
         //   any Closure's Classify would pay a store by the module): 0 B, bounded by 4 B a function either way. A store by the module's
-        //   syntax ids costs eight ids a function (1 B an id: 60,000 B).
+        //   syntax ids costs eight ids a function (1 B an id: 60,000 B). So does a Closure called through its exclusive receiver (a `var`
+        //   capture, `exclusive`), whose receiver Origin no step of the Bind forms (G2348: SPEC 15.5's fact forms it only where a judgment
+        //   needs it): 0 B, bounded by 2 B a function, half of the 4 B a function the module's first atom row pays for its column's
+        //   directory (30,000 B), so the row refuses that store whatever the collector's 8 KB reading.
         // - A capture use of one consumer adds its node's row, 32 B and a 4-byte bucket, which the table's doubling keeps under 96 B a use
         //   (4,000 and 8,000 elements of one literal, 303,136 B, 76 B a use; the twin's `c` is the Closure's body local).
         // The series opens with the large capturing program, unread: a process's first Bind of a size also pays what it keeps across
@@ -885,13 +888,14 @@ public class ClosureReceiverClassificationTest
         // or less. Without the concurrent collector every reading is the same in every run.
         [Theory]
         [InlineData(false, 500, 8000, -4, 4)]
+        [InlineData(false, 500, 8000, -2, 2, true)]
         [InlineData(true, 4000, 8000, 36, 96)]
-        public void AColdClassificationPaysByTheNodesItMeets(bool uses, int small, int large, int least, int most)
+        public void AColdClassificationPaysByTheNodesItMeets(bool uses, int small, int large, int least, int most, bool exclusive = false)
         {
             var compilations = new Compilation[5];
             var bytes = AllocationMeasurement.MeasureSeries(compilations.Length, i =>
             {
-                var c = compilations[i] = CompilationTestHelper.Parse(Source(uses, capture: (i & 1) == 0, i is 1 or 2 ? small : large), "Hello.kimi");
+                var c = compilations[i] = CompilationTestHelper.Parse(Source(uses, capture: (i & 1) == 0, exclusive, i is 1 or 2 ? small : large), "Hello.kimi");
                 return () => c.Bind();
             });
             Assert.All(compilations, static x => Assert.True(x.Binding.Result.IsComplete, MinimalEmissionTest.Describe(x)));
@@ -900,7 +904,7 @@ public class ClosureReceiverClassificationTest
             output.WriteLine($"cold Bind bytes {string.Join(", ", bytes)}; the store's growth {growth} B over {units} units");
             Assert.True(growth >= (least * units) - 64 && growth <= (most * units) + 64, $"cold Bind bytes {string.Join(", ", bytes)}; the store's growth {growth} B over {units} units");
 
-            static string Source(bool uses, bool capture, int size)
+            static string Source(bool uses, bool capture, bool exclusive, int size)
             {
                 if (uses)
                 {
@@ -909,7 +913,9 @@ public class ClosureReceiverClassificationTest
                 }
 
                 return string.Concat(Enumerable.Range(0, size).Select(static k => $"func f{k}(a: i32) -> i32 => a + {k} * 2\n")) +
-                    (capture ? "func g() -> i32\n    let c: i32 = 1\n    let f = func [c] () -> i32\n        return c\n    return f()\n()\n" : "func g() -> i32\n    let c: i32 = 1\n    return c\n()\n");
+                    (!capture ? "func g() -> i32\n    let c: i32 = 1\n    return c\n()\n"
+                    : exclusive ? "func g() -> i32\n    let c: i32 = 1\n    var f = func [var c] () -> i32\n        c += 1\n        return c\n    return f()\n()\n"
+                    : "func g() -> i32\n    let c: i32 = 1\n    let f = func [c] () -> i32\n        return c\n    return f()\n()\n");
             }
         }
     }
