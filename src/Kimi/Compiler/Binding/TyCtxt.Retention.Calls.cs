@@ -68,7 +68,6 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        using var query = binding.QueryRetention(); // A query that records nothing (Binding.Retaining): a limit is the contract's fact.
         var retention = this.InstanceRetention(callee, types, scope, definition, cases, held) ?? CallRetention.Limit;
         this.retentions.Add(key, retention);
         return retention;
@@ -137,7 +136,6 @@ internal sealed partial class TyCtxt
 
         var inputs = ValueInputs(signature);
         CallRetention retention;
-        using var query = binding.QueryRetention();
         if (owner is null || erased is not null)
         {
             // The erased callable's signature in the calling definition's view, as a requirement's or a virtual's instance is read
@@ -181,7 +179,6 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        using var query = binding.QueryRetention();
         var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, new(null, null, Relates: true), held);
         this.retentions.Add(key, retention);
         return retention;
@@ -199,7 +196,6 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        using var query = binding.QueryRetention();
         var fact = this.Instances(callee, null, scope, [], out var inputs) is { } result
             ? binding.SharedLending((FunctionKoto)callee.Declaration, inputs, result, null, new(scope, [])) : Binding.SharedLendingFact.None;
         this.sharedLending.Add(key, fact);
@@ -225,7 +221,6 @@ internal sealed partial class TyCtxt
         }
 
         BoundType[] inputs = [binding.ClosureReceiver(owner, receiver, closure), .. ValueInputs(signature)];
-        using var query = binding.QueryRetention();
         var fact = binding.SharedLending(owner, inputs, signature.Components[1], HeldType(closure), new(binding.ConstraintScope(owner), held));
         this.sharedLending.Add(key, fact);
         return fact;
@@ -257,7 +252,6 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        using var query = binding.QueryRetention();
         var fact = binding.SharedLendingErased(accessor.Binder, inputs, result, new(accessor.Binder, null, Relates: true));
         this.sharedLending.Add(key, fact);
         return fact;
@@ -335,8 +329,9 @@ internal sealed partial class TyCtxt
     }
 
     // Whether every Type of a callee's signature formed (Signature). A contract read over one that did not, its own or a handed
-    // requirement's, rests on that failure (SPEC 23.1.2): InstanceRetention and FunctionSignature read this first and give no retention
-    // (CallRetention.Limit, which the declaration check reads as undecided, with no record); no call selects such a callee.
+    // requirement's, rests on that failure (SPEC 23.1.2): Instances (a call's contract, SPEC 15.5's fact) and FunctionSignature read this
+    // first and give no retention (CallRetention.Limit) and no fact (SharedLendingFact.None: the declaration check judges nothing, with no
+    // record); no call selects such a callee.
     internal bool SignatureFormed(BindingSymbol callee)
     {
         var formed = this.Signature(callee, null, -1, out var count) is not null;

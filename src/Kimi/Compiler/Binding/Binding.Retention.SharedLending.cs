@@ -10,9 +10,11 @@ namespace Kimi.Compiler;
 // (reads Exclusive, StorageAt.NoAccess false), each input that lends it only past a shared layer where no input lends it through no shared
 // layer (the row test, PositionRows), and where a walk a judgment needs takes Binding's height limit, that limit's site.
 // Inputs: the contract's declared and instantiated signature, Holdings, and the declaration's own premises (OwnPremises, its clauses, the
-// enclosing declarations' from the catalog's walk), read only once an output has a lending position (the census first).
-// Output: SharedLendingFact: the rows (LendingRow), and the sites whose walk took the limit (Limits), on which every judgment that read
-// that walk rests (SPEC 23.1.2); every other position is judged.
+// enclosing declarations' from the catalog's walk), read only once an output has a lending position: one premise environment per fact
+// computation (the retention computation's, as Retains rents it), never a second beside it; the census first.
+// Output: SharedLendingFact: the rows (LendingRow), and the sites whose walk took the limit (Limits). An output walk's or a referent's
+// limit rests its positions; an input walk's rests a position only through its Undecided lender on a path that lasts the position
+// (SPEC 23.1.2, M's C2); every other position is judged.
 // Invariants: the one storage walk (OutputWalk, the result as an Own root), the one position predicate (Lending), the one Lent; each walk
 // runs under its input's site (OpenRetentionSite: during the run, at the input's written Type under the check's query site), so a refusal
 // is the located TypeHeightLimit_Kd there, never site-less; it records nothing itself.
@@ -49,9 +51,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.5's fact of an erased signature's own contract (an accessor requirement's, TyCtxt.SharedLending): RetainsErased's entry
-    // (its implementation unknown, retentionErased), then the rows under its own premises (its clauses at its Binder under the Type or
-    // Contract reference that declares it).
+    // SPEC 15.5's fact of an erased signature's own contract (an accessor requirement's, TyCtxt.SharedLending): RetainsErased's entry,
+    // then the rows under its own premises (its clauses at its Binder under the Type or Contract reference that declares it). Its unknown
+    // implementation adds no may-fit (retentionErased stays unset): a fit that hides a row reads the shown fit alone (C1's must side).
     internal SharedLendingFact SharedLendingErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee)
     {
         OriginPremiseEnvironment? environment = null;
@@ -62,7 +64,6 @@ public sealed partial class Binding
             this.retentionViews = (new(null, []), new(null, []));
             this.ResetRetention();
             environment = this.RentRetention(use);
-            this.retentionErased = true;
             return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Declaring, null, null));
         }
         finally
@@ -84,12 +85,7 @@ public sealed partial class Binding
     private SharedLendingFact LendingRows(OriginPremiseEnvironment environment, ReadOnlySpan<BoundType> inputs, BoundType result, in LendingPremises premises)
     {
         var callee = premises.Callee;
-        var parametric = callee is not null && this.TransferKey(callee) == Transfer.None;
-        this.retentionCallee = callee;
-        this.retentionArguments.Clear();
-        this.retentionArguments.AddRange(inputs);
-        this.retentionFills.Clear();
-        this.retentionTakes.Clear();
+        var parametric = this.BeginRows(inputs, callee);
         this.retentionClosures.Clear();
         this.retentionClosureNodes.Clear();
         this.BeginLent(inputs.Length);
@@ -223,7 +219,10 @@ public sealed partial class Binding
     // referent is punnable for every binding (TyCtxt.Punnable Every) and an exclusive layer some input met with write authority, outside a
     // Type argument, on a path that lasts the position, could hold it as a punned Place (SPEC 5.2), which only G562's sized fit decides:
     // the position keeps its first row alone, which the declaration check records as the located Unsupported_Kd. Each walk runs under its
-    // input's site, the referent's under the output's; where one of them takes Binding's limit, the position rests (no row, SPEC 23.1.2).
+    // input's site, the referent's under the output's. A refused referent rests the position (no row, SPEC 23.1.2). An input walk's limit
+    // is recorded at its site (Limited) and rests nothing by itself: the walk's incompleteness is its Undecided lender (Lent publishes it for
+    // a fresh refusal, a memo hit and a silently read refused instance alike), which rests the position exactly where it lies on a path
+    // that lasts the position (Lenders, Lasts), so whether a judgment reads the refused part decides, never the order of the walks (M's C2).
     private void PositionRows(OriginPremiseEnvironment environment, FunctionKoto? callee, int output, BoundType layer, BoundType? signature, int[] marks, int stamp, bool[] retained)
     {
         var site = this.OpenRetentionSite(callee, output);
@@ -252,10 +251,10 @@ public sealed partial class Binding
                 var past = phase == 1 ? this.Resume(input) : default;
                 var (through, shared, layered) = this.Lenders(environment, run.Start, run.End, position, marks, stamp);
                 var beyond = this.Lenders(environment, past.Start, past.End, position, marks, stamp);
-                limited = this.Limited(at, refused);
+                _ = this.Limited(at, refused);
                 this.Restore(site);
                 punned |= layered;
-                if (limited || through || beyond.Through)
+                if (through || beyond.Through)
                 {
                     this.lendingRows.RemoveRange(rows, this.lendingRows.Count - rows);
                     return;

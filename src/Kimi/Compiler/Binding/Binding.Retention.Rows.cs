@@ -165,18 +165,8 @@ public sealed partial class Binding
     {
         // The input occurrences and the sources at a node, linked indexes.
         var atoms = this.retentionAtoms;
-        // SPEC states a transfer operation's rows (TransferKey); every other callee's are read from its declared signature.
-        var parametric = callee is not null && this.TransferKey(callee) == Transfer.None;
+        var parametric = this.BeginRows(inputs, callee);
         this.retentionParametric = parametric;
-        this.retentionCallee = callee;
-        this.retentionArguments.Clear();
-        this.retentionFills.Clear();
-        this.retentionTakes.Clear();
-        foreach (var input in inputs)
-        {
-            this.retentionArguments.Add(input);
-        }
-
         var (first, next) = (Reused(ref this.retentionFirst, environment.Closure.NodeCount + 1), Reused(ref this.retentionNext, atoms.Count));
         Array.Fill(first, -1);
         for (var i = 0; i < atoms.Count; i++)
@@ -277,6 +267,19 @@ public sealed partial class Binding
         }
 
         return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep);
+    }
+
+    // Begins a computation's rows (RetentionRows, SPEC 15.5's LendingRows): its callee (retentionCallee) and inputs (retentionArguments),
+    // with no fill or take read yet; whether the callee's rows are read in its own terms (parametric, OutputWalk's per output): SPEC states
+    // a transfer operation's rows (TransferKey), and every other callee's are read from its declared signature.
+    private bool BeginRows(ReadOnlySpan<BoundType> inputs, FunctionKoto? callee)
+    {
+        this.retentionCallee = callee;
+        this.retentionArguments.Clear();
+        this.retentionArguments.AddRange(inputs);
+        this.retentionFills.Clear();
+        this.retentionTakes.Clear();
+        return callee is not null && this.TransferKey(callee) == Transfer.None;
     }
 
     // The result walked as an Own root, the walk an input's output takes, for its Limit and `deep` reads alone; it publishes no record.

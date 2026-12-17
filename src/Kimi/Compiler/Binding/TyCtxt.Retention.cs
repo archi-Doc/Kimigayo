@@ -79,8 +79,6 @@
 // storage, SPEC 5.2 Placement, 5.6, and the value `replace` and `exchange` place in their target, 15.7; and every input a 4.9 operation
 // does not write, 4.9.6, DECISIONS R7-M165) is no output: the call writes no storage through it, so it has no Writes entry and nothing
 // unties it (PLAN G780).
-// Every computation is a query that records nothing, whoever asks (Binding.Retaining: a proof's limit it reaches is no refusal); its
-// limits are its own facts (Limit, Unsupported, Deep), which A5 records at the call (R4-M51).
 // Keeps: whether the result or a storage the call may write may hold an input (MirValidator.ConstantRecords).
 // Files: this one (the contract and its records RetentionKind, RetentionUntie, StorageRetention, OutputRetention, CallRetention); TyCtxt.Retention.Calls.cs
 // (TyCtxt.Retains, RetainsErasedDestruction and their memo, the callables handed to a body); Binding.Retention.cs with .Atoms.cs,
